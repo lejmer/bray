@@ -8,7 +8,7 @@ use bray_checker::{TargetAbiValue, TargetCallableAbiRequirement, TargetValidityR
 use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionEvaluationFailure, DiagnosticEmissionFailure,
-    DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
+    DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, NamedTypeSymbolId, TypeExpressionTemplate};
@@ -33,12 +33,8 @@ pub(super) fn semantic_query_failure_diagnostics(
         crate::fact::diagnostic_semantic_query_failure(error),
     ));
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(anchor.range().start().bytes()),
-        DiagnosticKind::CheckingCapacityExceeded,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::emission_failure(failure));
+    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingCapacityExceeded, SeverityKind::Error)
+        .with_arg(DiagnosticArg::emission_failure(failure));
 
     DiagnosticBag::single(
         diagnostic
@@ -199,6 +195,7 @@ impl Compilation {
 
             if let AnySymbolId::Static(declaration) = owner {
                 sources.push(self.static_instance_template(declaration)?.diagnostics().clone());
+                sources.push(self.static_initial_value_diagnostics(declaration, cancellation)?);
 
                 return Ok((bound, sources));
             }

@@ -213,7 +213,8 @@ fn a_value_in_another_allocation_does_not_matter() {
 
 #[test]
 fn a_raw_allocation_never_frees_a_value_that_needs_cleanup() {
-    let write = "trusted core.memory.write<Node>(typed<Node>(allocation.pointer.address), make());";
+    let written = "core.memory.write<Node>(typed<Node>(allocation.pointer.address), make())";
+    let write = format!("trusted {written};");
 
     let freed = format!(
         "trusted func f(allocation: std.memory.RawAllocation) uses(manual_alloc, raw_memory, unchecked_init) {{
@@ -222,14 +223,14 @@ fn a_raw_allocation_never_frees_a_value_that_needs_cleanup() {
         }}"
     );
 
-    assert_eq!(errors_with_owner(&freed), unproven("std.memory.deallocate(allocation)"));
+    assert_eq!(errors_with_owner(&freed), unproven(written));
 
     let dropped = format!("{{ {write} }}");
 
     let function =
         format!("trusted func f(allocation: std.memory.RawAllocation) uses(raw_memory, unchecked_init) {dropped}");
 
-    assert_eq!(errors_with_owner(&function), unproven(&dropped));
+    assert_eq!(errors_with_owner(&function), unproven(written));
 
     let resolved = format!(
         "trusted func f(allocation: std.memory.RawAllocation) uses(manual_alloc, raw_memory, unchecked_init) {{

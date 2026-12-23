@@ -5,12 +5,13 @@ use bray_bound_tree::{
     SelectedOperation, SemanticSelection, StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageAccessRoot,
     StorageBinding, StorageBindingTarget, StorageIdentity, StorageIdentityId, StoragePlan, StorageProjection,
 };
-use bray_diagnostics::{DiagnosticBag, DiagnosticId, DiagnosticKind};
+use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableParameterMode, CallableSignatureQuery, ReceiverMode, SymbolQueryRequest, TypeData,
     TypeExpressionTemplate,
 };
 
+use crate::type_representation::is_unsized;
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
 /// Reports each access that changes or moves storage without the right to do so.
@@ -48,7 +49,7 @@ where
         let purpose = storage.effective_purpose(plan);
         let diagnostic = super::diagnostic::storage_access_diagnostic(request, storage, kind, plan.access(), purpose)?;
 
-        diagnostics.add(diagnostic.with_id(DiagnosticId::from_index(diagnostics.len())));
+        diagnostics.add(diagnostic);
     }
 
     Ok(diagnostics)
@@ -164,12 +165,7 @@ where
 
         // A slice or a trait view has no fixed size, so no storage can hold it as a value of its own. The value of a
         // block or a call takes it from an expression inside, which has the error.
-        if takes_place_value(self.storage, plan)
-            && matches!(
-                self.request.semantic_values().type_data(record.reached_type()),
-                TypeData::Slice(_) | TypeData::TraitView(_)
-            )
-        {
+        if takes_place_value(self.storage, plan) && is_unsized(self.request.semantic_values(), record.reached_type()) {
             // The declared type of a binding is the mistake if it asks for such a value, and has its own error.
             return Ok((!self.initializes_declared_type(plan)).then_some(DiagnosticKind::CheckingUnsizedValue));
         }

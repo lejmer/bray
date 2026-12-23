@@ -7,9 +7,9 @@ use bray_bound_tree::{
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticCondition,
     DiagnosticContractObligation, DiagnosticContractObligationKind, DiagnosticExecutionProofFailure,
-    DiagnosticExpressionCategory, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticOwnedInputChange, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, DiagnosticType, DiagnosticWitnessTransfer, SeverityKind,
+    DiagnosticExpressionCategory, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticOwnedInputChange, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
+    DiagnosticType, DiagnosticWitnessTransfer, SeverityKind,
 };
 use bray_ir::MirRequiredProof;
 use bray_source::{SourceSpan, TextRange, TextSize};
@@ -110,7 +110,6 @@ pub fn unproven_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
         };
 
         let mut diagnostic = Diagnostic::new(
-            DiagnosticId::from_index(diagnostics.len()),
             match requirement.domain {
                 PredicateDomain::Value | PredicateDomain::Storage => DiagnosticKind::CheckingRequirementNotProven,
                 PredicateDomain::Trusted => DiagnosticKind::CheckingTrustedObligationNotProven,
@@ -169,11 +168,10 @@ pub fn missing_proof_diagnostics<C: CheckerRequestContext + ?Sized>(
 
     for MissingProof { source, required, elements } in missing {
         let span = request.source(*source).span();
-        let id = DiagnosticId::from_index(diagnostics.len());
 
         let diagnostic = match required {
             MirRequiredProof::NoElseBody => {
-                Diagnostic::new(id, DiagnosticKind::CheckingElseBodyRequired, SeverityKind::Error)
+                Diagnostic::new(DiagnosticKind::CheckingElseBodyRequired, SeverityKind::Error)
                     .with_primary_span(span)
                     .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ConditionCanFail, span))
                     .with_note(DiagnosticNote::new(DiagnosticNoteKind::AddElseBody))
@@ -203,7 +201,7 @@ pub fn missing_proof_diagnostics<C: CheckerRequestContext + ?Sized>(
                         |name| DiagnosticArg::declaration_name(DiagnosticName::of(&name)),
                     );
 
-                Diagnostic::new(id, DiagnosticKind::CheckingCallableResultRequired, SeverityKind::Error)
+                Diagnostic::new(DiagnosticKind::CheckingCallableResultRequired, SeverityKind::Error)
                     .with_primary_span(span)
                     .with_arg(name)
                     .with_arg(DiagnosticArg::expected_type(expected))
@@ -215,16 +213,14 @@ pub fn missing_proof_diagnostics<C: CheckerRequestContext + ?Sized>(
 
                 let span = expression_span(request, iterated_expression(request, *source));
 
-                array_generator_diagnostic(id, span, problem, note)
+                array_generator_diagnostic(span, problem, note)
             }
             MirRequiredProof::OneYield { array, .. } => array_generator_diagnostic(
-                id,
                 span,
                 iteration_problem(request, *array, false)?,
                 DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement,
             ),
             MirRequiredProof::NoBreak { array } => array_generator_diagnostic(
-                id,
                 span,
                 iteration_problem(request, *array, true)?,
                 DiagnosticNoteKind::ArrayGeneratorMustNotBreak,
@@ -254,20 +250,16 @@ pub fn witness_transfer_diagnostics<C: CheckerRequestContext + ?Sized>(
         });
 
         diagnostics.add(
-            Diagnostic::new(
-                DiagnosticId::from_index(diagnostics.len()),
-                DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
-                SeverityKind::Error,
-            )
-            .with_primary_span(source.span())
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::UnestablishedCondition,
-                source.span(),
-            ))
-            .with_note(
-                DiagnosticNote::new(DiagnosticNoteKind::TrustedWitnessTransferRequired).with_arg(transfer.clone()),
-            )
-            .with_arg(transfer),
+            Diagnostic::new(DiagnosticKind::CheckingTrustedWitnessTransferNotProven, SeverityKind::Error)
+                .with_primary_span(source.span())
+                .with_label(DiagnosticLabel::primary(
+                    DiagnosticLabelKind::UnestablishedCondition,
+                    source.span(),
+                ))
+                .with_note(
+                    DiagnosticNote::new(DiagnosticNoteKind::TrustedWitnessTransferRequired).with_arg(transfer.clone()),
+                )
+                .with_arg(transfer),
         );
     }
 
@@ -294,18 +286,14 @@ pub fn unfollowed_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
             actual: condition,
         };
 
-        let mut diagnostic = Diagnostic::new(
-            DiagnosticId::from_index(diagnostics.len()),
-            DiagnosticKind::CheckingRequirementNotProven,
-            SeverityKind::Error,
-        )
-        .with_primary_span(*span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnestablishedCondition, *span))
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::LifecycleRequirementFromType))
-        .with_arg(DiagnosticArg::contract_obligation(obligation))
-        .with_arg(DiagnosticArg::execution_proof_failure(
-            DiagnosticExecutionProofFailure::Unproven,
-        ));
+        let mut diagnostic = Diagnostic::new(DiagnosticKind::CheckingRequirementNotProven, SeverityKind::Error)
+            .with_primary_span(*span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnestablishedCondition, *span))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::LifecycleRequirementFromType))
+            .with_arg(DiagnosticArg::contract_obligation(obligation))
+            .with_arg(DiagnosticArg::execution_proof_failure(
+                DiagnosticExecutionProofFailure::Unproven,
+            ));
 
         if let Some(anchor) = request.symbols().declaration_syntax_anchor(declaration) {
             diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
@@ -337,7 +325,7 @@ pub fn unproven_postcondition_diagnostics<C: CheckerRequestContext + ?Sized>(
 
         let (completions, ends) = lacking.entry(postcondition.clause).or_default();
 
-        completions.insert(completion_span(request, source));
+        completions.insert(completion_span(request.context(), source));
         ends.extend(postcondition.evidence_ends.iter().copied());
     }
 
@@ -375,7 +363,7 @@ pub fn unproven_postcondition_diagnostics<C: CheckerRequestContext + ?Sized>(
             ),
         };
 
-        let diagnostic = Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), kind, SeverityKind::Error)
+        let diagnostic = Diagnostic::new(kind, SeverityKind::Error)
             .with_primary_span(span)
             .with_arg(cause.clone())
             .with_arg(obligation.clone())
@@ -411,15 +399,12 @@ fn with_evidence_ends<'a, C: CheckerRequestContext + ?Sized>(
 }
 
 /// Returns the source of a completion. A body that runs off its end completes at its closing brace.
-fn completion_span<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    source: BoundSourceAnchor,
-) -> SourceSpan {
-    let span = request.source(source).span();
+pub(super) fn completion_span<C: CheckerRequestContext + ?Sized>(context: &C, source: BoundSourceAnchor) -> SourceSpan {
+    let span = context.source(source).span();
 
     if !matches!(
         source.syntax().syntax_kind(),
-        SyntaxKind::CallableBodyBlockExpression | SyntaxKind::BlockExpression
+        SyntaxKind::CallableBodyBlockExpression | SyntaxKind::BlockExpression | SyntaxKind::DestructorMemberDeclaration
     ) {
         return span;
     }
@@ -435,12 +420,11 @@ fn completion_span<C: CheckerRequestContext + ?Sized>(
 
 /// Creates the error for a postcondition that mentions an input of its body, although the body changes or moves it.
 pub fn changed_input_diagnostic(
-    id: DiagnosticId,
     mention: SourceSpan,
     input: DiagnosticName,
     change: DiagnosticOwnedInputChange,
 ) -> Diagnostic {
-    Diagnostic::new(id, DiagnosticKind::CheckingPostconditionChangedOwnedInput, SeverityKind::Error)
+    Diagnostic::new(DiagnosticKind::CheckingPostconditionChangedOwnedInput, SeverityKind::Error)
         .with_primary_span(mention)
         .with_arg(DiagnosticArg::referenced_name(input))
         .with_arg(DiagnosticArg::owned_input_change(change))

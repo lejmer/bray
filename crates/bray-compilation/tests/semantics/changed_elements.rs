@@ -124,6 +124,39 @@ fn a_write_at_an_index_changes_only_the_element_with_that_index() {
 }
 
 #[test]
+fn a_write_after_a_loop_changes_what_the_loop_established() {
+    assert_unproven(
+        r#"
+            func other_element(pos xs: &mut [u32])
+                requires(xs.length() > 2)
+            {
+                let mut index: usize = 0;
+                xs[index] = 5;
+
+                while index < 1 { index += 1; xs[index] = 5; }
+
+                xs[2] = 0;
+                positive(xs[index]);
+            }
+
+            func same_element(pos xs: &mut [u32])
+                requires(xs.length() > 2)
+            {
+                let mut index: usize = 0;
+                xs[index] = 5;
+
+                while index < 1 { index += 1; xs[index] = 5; }
+
+                xs[1] = 0;
+                positive(xs[index]);
+            }
+        "#,
+        DiagnosticKind::CheckingRequirementNotProven,
+        &["positive(xs[index])"],
+    );
+}
+
+#[test]
 fn a_write_through_a_borrow_of_an_element_changes_only_that_element() {
     assert_unproven(
         r#"
@@ -441,14 +474,16 @@ fn an_element_that_stays_broken_or_may_be_used_is_an_error() {
         &[
             "xs[index].end = 0",
             "xs[other].end = 0",
-            "xs[2].start = 0",
-            "xs[index].start = 0",
+            "xs[index].end = 0",
+            "xs[1].end = 0",
+            // The two writes in `moving` can change different elements, so each of them can leave one broken.
+            "xs[index].end = 0",
             "xs[index].start = 1",
-            "&xs[0]",
-            "&xs[other]",
-            "&xs.*",
-            "&xs[0].left",
-            "&xs[1]",
+            "xs[index].end = 0",
+            "xs[index].end = 0",
+            "xs[index].end = 0",
+            "xs[index].left.end = 0",
+            "xs[index].end = 0",
         ],
     );
 }

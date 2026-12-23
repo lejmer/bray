@@ -26,5 +26,6 @@ mod returned_dependencies;
 mod standard_library;
 mod targets;
 mod type_forms;
+mod unimported_implementations;
 mod unused_imports;
 mod witnesses;

@@ -279,6 +279,18 @@ impl ValidatedPackageInterface {
         )
     }
 
+    /// Decodes the source locations of the declarations that can fail in cleanup. Only reports of such failures need
+    /// them, so no semantic decoding requests them.
+    pub fn decode_source_provenance(
+        &self,
+    ) -> Result<Arc<[crate::InterfaceSourceProvenance]>, InterfaceValidationError> {
+        let Some(section) = self.section(crate::InterfaceSectionTag::SourceProvenance)? else {
+            return Ok(Arc::from([]));
+        };
+
+        crate::semantic::decode_source_provenance(section, self.limits)
+    }
+
     /// Decodes and validates the complete semantic closure of this interface.
     pub fn validate_complete(&self) -> Result<(), InterfaceValidationError> {
         let surface = self.decode_identity_surface()?;
@@ -685,7 +697,7 @@ fn validate_section_contract(
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        DiagnosticArg, DiagnosticId, DiagnosticInterfaceLimit, DiagnosticInterfaceValidationFailure, DiagnosticKind,
+        DiagnosticArg, DiagnosticInterfaceLimit, DiagnosticInterfaceValidationFailure, DiagnosticKind,
     };
     use bray_messages::DiagnosticRenderer;
     use bray_symbols::PackageIdentity;
@@ -1430,6 +1442,11 @@ mod tests {
             .unwrap_or_else(|error| panic!("semantics must decode: {error:?}"));
 
         assert!(interface.decoded_sections[provenance].get().is_none());
+
+        assert!(
+            interface.decode_source_provenance().is_err(),
+            "source locations are decoded when a report asks for them"
+        );
     }
 
     #[test]
@@ -1494,9 +1511,7 @@ mod tests {
             maximum: 10,
         };
 
-        let diagnostic = error.into_diagnostic(DiagnosticId::new(4));
-
-        assert_eq!(diagnostic.id(), DiagnosticId::new(4));
+        let diagnostic = error.into_diagnostic();
 
         assert_eq!(diagnostic.kind(), DiagnosticKind::InterfaceResourceLimitExceeded);
 
@@ -1521,7 +1536,7 @@ mod tests {
             expected: crate::InterfaceSectionHash::from_bytes([0; 32]),
             actual: crate::InterfaceSectionHash::from_bytes([1; 32]),
         }
-        .into_diagnostic(DiagnosticId::new(5));
+        .into_diagnostic();
 
         let expected = format!(
             "package-interface contracts section declares checksum BLAKE3 {}, but its bytes have checksum BLAKE3 {}",
@@ -1533,8 +1548,8 @@ mod tests {
 
         let unsupported_revision = unsupported_format_revision();
 
-        let revision = InterfaceValidationError::UnsupportedFormatRevision { actual: unsupported_revision }
-            .into_diagnostic(DiagnosticId::new(6));
+        let revision =
+            InterfaceValidationError::UnsupportedFormatRevision { actual: unsupported_revision }.into_diagnostic();
 
         let expected = format!(
             "package interface uses format revision {}, but this compiler requires {}",

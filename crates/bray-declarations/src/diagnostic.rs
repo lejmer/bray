@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticModuleTrust, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticVisibility,
     SeverityKind,
 };
@@ -277,21 +277,17 @@ fn duplicate_name_diagnostic(
     let first_span = declaration_span(first);
     let duplicate_span = declaration_span(duplicate);
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(duplicate_span.start().bytes()),
-        DiagnosticKind::DeclarationDuplicateName,
-        SeverityKind::Error,
-    )
-    .with_primary_span(duplicate_span)
-    .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::of(name)))
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::DuplicateDeclaration,
-        duplicate_span,
-    ))
-    .with_related_location(DiagnosticRelatedLocation::new(
-        DiagnosticRelatedLocationKind::FirstDeclaration,
-        first_span,
-    ));
+    let diagnostic = Diagnostic::new(DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
+        .with_primary_span(duplicate_span)
+        .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::of(name)))
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::DuplicateDeclaration,
+            duplicate_span,
+        ))
+        .with_related_location(DiagnosticRelatedLocation::new(
+            DiagnosticRelatedLocationKind::FirstDeclaration,
+            first_span,
+        ));
 
     PendingDiagnostic::new(duplicate_span, diagnostic)
 }
@@ -343,17 +339,16 @@ fn conflicting_module_diagnostic(
     let first_span = module_part_span(first);
     let conflicting_span = module_part_span(conflicting);
 
-    let mut diagnostic =
-        Diagnostic::new(DiagnosticId::new(conflicting_span.start().bytes()), kind, SeverityKind::Error)
-            .with_primary_span(conflicting_span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::ConflictingModuleDeclaration,
-                conflicting_span,
-            ))
-            .with_related_location(DiagnosticRelatedLocation::new(
-                DiagnosticRelatedLocationKind::FirstDeclaration,
-                first_span,
-            ));
+    let mut diagnostic = Diagnostic::new(kind, SeverityKind::Error)
+        .with_primary_span(conflicting_span)
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::ConflictingModuleDeclaration,
+            conflicting_span,
+        ))
+        .with_related_location(DiagnosticRelatedLocation::new(
+            DiagnosticRelatedLocationKind::FirstDeclaration,
+            first_span,
+        ));
 
     for arg in args {
         diagnostic = diagnostic.with_arg(arg);

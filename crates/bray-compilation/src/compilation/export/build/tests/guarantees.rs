@@ -1593,7 +1593,7 @@ fn execution_guarantees_follow_transitive_provider_dependencies() {
         .with_dependency_interfaces([execution_dependency(&provider)])
         .with_package_interface_export(PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0)));
 
-    let wrapper = Compilation::load(request).expect("fixture input must load");
+    let wrapper = Compilation::load(request);
 
     assert!(wrapper.check_diagnostics().is_empty(), "{:?}", wrapper.check_diagnostics());
 
@@ -2442,8 +2442,7 @@ fn checked_total_calls_support_imported_static_termination() {
 
     assert!(!source.check_diagnostics().has_errors(), "{:#?}", source.check_diagnostics());
 
-    let consumer = execution_consumer(
-        &provider,
+    let consumer = crate::test_support::compilation_with_dependencies(
         r"
         module app;
 
@@ -2462,6 +2461,9 @@ fn checked_total_calls_support_imported_static_termination() {
             );
         };
     ",
+        [super::fixtures::implementation_dependency(export(
+            &provider,
+        ))],
     );
 
     assert!(

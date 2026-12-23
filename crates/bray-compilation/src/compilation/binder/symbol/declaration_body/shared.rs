@@ -197,9 +197,7 @@ pub(super) fn contract_assertion(
 ) -> BindingQueryResult<Option<Option<bray_symbols::ConstantValueId>>> {
     use bray_bound_tree::{BoundExpression, BoundLiteralKind, BoundStructuredExpressionKind};
 
-    use bray_diagnostics::{
-        Diagnostic, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
-    };
+    use bray_diagnostics::{Diagnostic, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind};
 
     let Some(assertion) = entry.assertion else {
         return Ok(None);
@@ -267,8 +265,7 @@ pub(super) fn contract_assertion(
         let node = source(expression)?;
         let span = bray_source::SourceSpan::new(node.source().source_id(), node.range());
 
-        let diagnostic =
-            Diagnostic::new(DiagnosticId::new(span.start().bytes()), kind, SeverityKind::Error).with_primary_span(span);
+        let diagnostic = Diagnostic::new(kind, SeverityKind::Error).with_primary_span(span);
 
         // The uncheckable condition names its cause in the message and in the label.
         diagnostics.add(match argument {

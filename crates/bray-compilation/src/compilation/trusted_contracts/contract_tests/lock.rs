@@ -333,7 +333,7 @@ fn production_condition_variable_releases_and_reacquires_authority() {
 fn production_spin_lock_rejects_detached_authority() {
     for (body, expected) in [
         (
-            "let marker = lock.prepared.instance;",
+            "let marker = lock.instance;",
             DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
         ),
         (
@@ -349,11 +349,11 @@ fn production_spin_lock_rejects_detached_authority() {
             DiagnosticKind::CheckingMissingMutationAuthority,
         ),
         (
-            "let mut original = lock; original.prepared.locked = core.atomic.initialize<u32>(0);",
+            "let mut original = lock; original.locked = core.atomic.initialize<u32>(0);",
             DiagnosticKind::CheckingMissingMutationAuthority,
         ),
         (
-            "let forged: std.sync.SpinLock<u32> = { prepared = { instance = internal std.sync.spin_lock.Marker {}, locked = core.atomic.initialize<u32>(0), value = core.memory.guarded<u32>(8) } }; let guard = forged.lock();",
+            "let forged: std.sync.SpinLock<u32> = { instance = internal std.sync.spin_lock.Marker {}, locked = core.atomic.initialize<u32>(0), value = core.memory.guarded<u32>(8) }; let guard = forged.lock();",
             DiagnosticKind::CheckingTrustedObligationNotProven,
         ),
     ] {
@@ -445,7 +445,7 @@ fn production_guard_cleanup_survives_loop_payload_transitions() {
             extern trusted async func suspend();
             async func production_probe<T>(pos lock: &std.sync.SpinLock<Payload<T>>, pos mut pending: Pending<T>)
                 with(disposable<T>())
-                requires(trusted std.sync.spin_lock.valid(&lock.prepared.instance))
+                requires(trusted std.sync.spin_lock.valid(&lock.instance))
             {{
                 while true
                 {{

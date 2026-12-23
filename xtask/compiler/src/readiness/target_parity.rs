@@ -131,7 +131,7 @@ fn view(package: &str, sources: Vec<SourceInput>, target: NativeTarget) -> Resul
     )
     .with_standard_library_source_authority();
 
-    let compilation = Compilation::load(request).map_err(|error| format!("could not load {package}: {error:?}"))?;
+    let compilation = Compilation::load(request);
     let contracts = contracts(&compilation)?;
 
     Ok(TargetView { compilation, contracts })

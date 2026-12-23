@@ -59,8 +59,7 @@ fn unproved_asserted_requirements_execute_before_declared_calls() {
             bray_symbols::PackageIdentity::try_new("example.package").expect("fixture package identity must be valid"),
             vec![crate::test_support::source_input(&source, 0)],
             options,
-        ))
-        .expect("fixture input must load");
+        ));
 
         assert!(
             compilation.check_diagnostics().is_empty(),
@@ -1729,8 +1728,7 @@ fn nested_argument_calls_keep_the_declared_requirement_type() {
         bray_symbols::PackageIdentity::try_new("example.package").expect("fixture package identity must be valid"),
         vec![crate::test_support::source_input(source, 0)],
         options,
-    ))
-    .expect("fixture input must load");
+    ));
 
     assert!(
         compilation.check_diagnostics().is_empty(),

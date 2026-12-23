@@ -276,7 +276,7 @@ fn required_states(paths: &MovePaths, place: &MirPlace) -> Vec<(MirPlace, MirPat
 }
 
 /// Returns the operations of a block and its terminator, in execution order.
-fn locations(unit: &MirUnit, block: MirBlockId) -> impl Iterator<Item = BodyLocation> {
+pub(super) fn locations(unit: &MirUnit, block: MirBlockId) -> impl Iterator<Item = BodyLocation> {
     unit.block(block)
         .expect("a checked block belongs to its body")
         .operations()

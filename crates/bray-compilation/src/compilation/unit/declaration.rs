@@ -495,24 +495,20 @@ mod tests {
 
         let index = previous.declared_units().expect("fixture declarations must bind their units");
 
-        let unchanged = previous
-            .updated_sources(vec![source_input(SOURCE, 0)])
-            .expect("fixture `updated_sources` call must succeed");
+        let unchanged = previous.updated_sources(vec![source_input(SOURCE, 0)]);
 
         assert!(std::ptr::eq(
             index,
             unchanged.declared_units().expect("fixture declarations must bind their units")
         ));
 
-        let changed = previous
-            .updated_sources(vec![source_input(
-                r"module app;
+        let changed = previous.updated_sources(vec![source_input(
+            r"module app;
 
                 static REPLACED: i32 = 2;
                 func check() {}",
-                1,
-            )])
-            .expect("fixture `updated_sources` call must succeed");
+            1,
+        )]);
 
         assert!(changed.state.declared_units.get().is_none());
 

@@ -416,8 +416,9 @@ through them lead back to it. It only says how the inputs of those calls compare
 A caller that provides an implementation combines it with what the caller itself passes on.
 
 A loop that takes elements from a cursor can use the number of elements that the cursor has left as its measure. The
-cursor's implementation of `FiniteIterator` carries the proof that this number exists. A `for` loop lowers to the same
-calls of `next` as a loop written by hand, so the check treats the two alike.
+cursor's implementation of `FiniteIterator` carries the proof that this number exists. A `for` loop over any other
+source than a range or borrowed elements lowers to the same calls of `next` as a loop written by hand, so the check
+treats the two alike.
 
 When an implementation declares `remaining`, the check also proves at each return of `next` that the number is exact.
 Other bodies can then rely on it. An array generator has one proof, that the number which its cursor's `remaining`

@@ -17,7 +17,7 @@ struct UtcOffset
 {
     internal state: UtcOffsetState;
 
-    construct(seconds: i32) -> Result<Self, TimeError>
+    const construct(seconds: i32) -> Result<Self, TimeError>
     {
         if seconds < -MAXIMUM_UTC_OFFSET_SECONDS || seconds > MAXIMUM_UTC_OFFSET_SECONDS
         {
@@ -27,7 +27,7 @@ struct UtcOffset
         return Ok(offset_from_seconds(seconds));
     }
 
-    construct utc() -> Self
+    const construct utc() -> Self
     {
         return offset_from_seconds(0);
     }
@@ -491,7 +491,7 @@ trusted internal func resolve_local_platform(
     return Ok(resolution);
 }
 
-internal func offset_from_seconds(pos seconds: i32) -> UtcOffset
+internal const func offset_from_seconds(pos seconds: i32) -> UtcOffset
 {
     return
     {

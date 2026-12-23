@@ -1,6 +1,6 @@
 use bray_bound_tree::{BoundUnit, BoundUnitKey, CheckedTemplateKind};
 use bray_declarations::SyntaxAnchor;
-use bray_diagnostics::{DiagnosticBag, DiagnosticId, DiagnosticResult};
+use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 
 use super::{SourceTemplate, SourceTemplateInput, SourceTemplateRequest, build_source_template};
@@ -186,7 +186,6 @@ impl Compilation {
             .map_or(whole, |(_, expression)| expression.origin().source_anchor().syntax());
 
         diagnostics.add(bray_checker::constant_eligibility_diagnostic(
-            DiagnosticId::from_index(diagnostics.len()),
             bound,
             SourceSpan::new(cause.source_id(), cause.range()),
         ));

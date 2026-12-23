@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::encoding::{SourceUtf8Error, decode_source_bytes, leading_utf8_bom_len, normalize_source_text};
 use crate::id::SourceId;
 use crate::identity::SourceIdentity;
@@ -75,7 +77,7 @@ impl SourceLoader {
         identity: SourceIdentity,
         origin: SourceOrigin,
         version: impl Into<SourceVersion>,
-        text: impl Into<String>,
+        text: impl Into<Arc<str>>,
     ) -> Result<SourceSnapshot, SourceLoadError> {
         let text = normalize_source_text(text.into());
 
@@ -106,7 +108,7 @@ impl SourceLoader {
             }
         };
 
-        self.load_decoded_text(identity, origin, version, text)
+        self.load_decoded_text(identity, origin, version, text.into())
     }
 
     fn load_content(
@@ -127,7 +129,7 @@ impl SourceLoader {
         identity: SourceIdentity,
         origin: SourceOrigin,
         version: impl Into<SourceVersion>,
-        text: String,
+        text: Arc<str>,
     ) -> Result<SourceSnapshot, SourceLoadError> {
         let text = SourceNewlinePolicy::DEFAULT.normalize_text(text);
         let source_id = self.next_source_id()?;
@@ -160,10 +162,25 @@ fn validate_source_byte_count(byte_count: usize, leading_bom_len: usize) -> Resu
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::{SourceLoadError, SourceLoader, validate_source_byte_count};
     use crate::{
         SourceId, SourceIdentity, SourceInput, SourceOrigin, SourceOriginKind, SourceUtf8Error, SourceVersion, TextSize,
     };
+
+    #[test]
+    fn loading_text_shares_the_allocation_of_the_input() {
+        let text: Arc<str> = Arc::from("module main\n");
+
+        let input = SourceInput::file(SourceIdentity::new(1), "main.bray", SourceVersion::new(1), Arc::clone(&text));
+
+        let snapshot = SourceLoader::new()
+            .load_input(input)
+            .unwrap_or_else(|error| panic!("valid text should load: {error:?}"));
+
+        assert!(Arc::ptr_eq(&snapshot.shared_text(), &text));
+    }
 
     #[test]
     fn source_loader_turns_inputs_into_snapshots() {

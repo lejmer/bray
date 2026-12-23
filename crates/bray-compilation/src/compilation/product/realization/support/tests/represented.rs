@@ -275,8 +275,7 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
     "#;
 
     for imported in [false, true] {
-        let compilation =
-            Compilation::load(standard_memory_request(source, imported)).expect("fixture input must load");
+        let compilation = Compilation::load(standard_memory_request(source, imported));
 
         let diagnostics = compilation.check_diagnostics();
 
@@ -469,7 +468,7 @@ fn allocation_owner_ends_balance_their_admissions() {
         }
     "#;
 
-    let compilation = Compilation::load(standard_memory_request(source, false)).expect("fixture input must load");
+    let compilation = Compilation::load(standard_memory_request(source, false));
 
     let diagnostics = compilation.check_diagnostics();
 

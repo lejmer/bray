@@ -1585,6 +1585,37 @@ trusted func folds_end_over_moved_collections() -> Result<unit, std.memory.Memor
 }
 
 @test
+func folds_over_a_generator_run_every_iteration()
+{
+    let mut produced: usize = 0;
+
+    let every: bool = all(
+        {
+            each item in 0..9
+            {
+                produced += 1;
+
+                yield item != 2;
+            }
+        }
+    );
+
+    let some: bool = any(
+        {
+            each item in 0..9
+            {
+                produced += 1;
+
+                yield item == 2;
+            }
+        }
+    );
+
+    assert(!every && some);
+    assert(produced == 18);
+}
+
+@test
 trusted func hash_collection_capacity_overflow_is_reported() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut zero_sized_values: std.collection.HashMap<u64, unit> = try std.collection.HashMap<u64, unit>();

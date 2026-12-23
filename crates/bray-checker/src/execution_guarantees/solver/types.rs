@@ -714,7 +714,7 @@ impl ValueTypes {
         }
     }
 
-    pub(super) fn is_boolean(&self, value: &ExecutionCondition) -> bool {
+    pub(crate) fn is_boolean(&self, value: &ExecutionCondition) -> bool {
         match value.computed_value().kind() {
             K::Boolean(_)
             | K::Predicate(..)
@@ -723,6 +723,10 @@ impl ValueTypes {
             | K::Entry { .. }
             | K::Every { .. }
             | K::JoinPath(_) => true,
+            // `&` and `|` combine integers or booleans, and both sides have the same type.
+            K::Operation(BoundOperator::BitwiseAnd | BoundOperator::BitwiseOr, operands) => {
+                operands.iter().any(|operand| self.is_boolean(operand))
+            }
             K::Operation(operator, _) => !is_arithmetic(*operator),
             _ => matches!(self.scalar(value), Some(ScalarType::Boolean)),
         }

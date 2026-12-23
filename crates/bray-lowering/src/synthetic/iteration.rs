@@ -17,6 +17,16 @@ pub(crate) struct IterationLowerer<'a> {
     pub(crate) source: bray_ir::MirSourceAnchor,
 }
 
+/// Where control goes after a step of a loop.
+pub(crate) struct IterationStep {
+    /// Reached with the next item.
+    pub(crate) item: MirBlockId,
+    /// The item, which only its own block sets.
+    pub(crate) value: MirOperand,
+    /// Reached when no items are left.
+    pub(crate) exhausted: MirBlockId,
+}
+
 impl IterationLowerer<'_> {
     /// Lowers a built-in operation that makes a cursor from `input`, or that advances or counts the cursor that `input`
     /// borrows. Returns where the operation ends and its result.
@@ -118,6 +128,18 @@ impl IterationLowerer<'_> {
         Ok(place)
     }
 
+    /// Returns the place that an operand reads, or a new one that holds its value.
+    pub(crate) fn operand_place(&mut self, block: MirBlockId, value: &MirOperand) -> Result<MirPlace, LoweringError> {
+        match value {
+            MirOperand::Copy(place) | MirOperand::Move(place) => Ok(place.clone()),
+            value => {
+                let ty = self.builder.operand_type(value);
+
+                self.materialize_synthetic_place(block, self.source.clone(), value.clone(), ty)
+            }
+        }
+    }
+
     pub(super) fn push_nullable_present(
         &mut self,
         block: MirBlockId,
@@ -168,6 +190,33 @@ impl IterationLowerer<'_> {
         )
     }
 
+    /// Ends a block with a step of a loop. Where `available` holds, `take` gives the item. No items are left otherwise.
+    pub(super) fn step(
+        &mut self,
+        block: MirBlockId,
+        available: MirOperand,
+        take: impl FnOnce(&mut Self, MirBlockId) -> Result<MirOperand, LoweringError>,
+    ) -> Result<IterationStep, LoweringError> {
+        let source = self.source.clone();
+
+        let item = self.builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
+        let exhausted = self.builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
+
+        self.builder.set_terminator(
+            block,
+            source,
+            MirTerminatorKind::Branch {
+                condition: available,
+                then_edge: MirEdge::new(item, []),
+                else_edge: MirEdge::new(exhausted, []),
+            },
+        );
+
+        let value = take(self, item)?;
+
+        Ok(IterationStep { item, value, exhausted })
+    }
+
     /// Ends a step of a cursor. Where `available` holds, `take` gives the present element. The cursor is exhausted
     /// otherwise.
     pub(super) fn next_element(
@@ -213,21 +262,7 @@ impl IterationLowerer<'_> {
         result: TypeId,
         take: impl FnOnce(&mut Self, MirBlockId, MirOperand) -> Result<MirOperand, LoweringError>,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
-        let source = self.source.clone();
-        let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
-
-        let length = self.sequence_length(block, sequence, index.ty())?;
-
-        let available = self.push_typed_value_operation(
-            block,
-            source.clone(),
-            MirOperationKind::Binary {
-                operator: MirBinaryOperator::LessThan,
-                left: MirOperand::Copy(index.clone()),
-                right: length,
-            },
-            boolean,
-        )?;
+        let available = self.has_element(block, index, sequence)?;
 
         self.next_element(block, available, result, |lowering, item| {
             let present = take(lowering, item, MirOperand::Copy(index.clone()))?;
@@ -236,6 +271,28 @@ impl IterationLowerer<'_> {
 
             Ok(present)
         })
+    }
+
+    /// Returns whether `sequence`, a borrow of an array or a slice, has an element at `index`.
+    pub(super) fn has_element(
+        &mut self,
+        block: MirBlockId,
+        index: &MirPlace,
+        sequence: &MirPlace,
+    ) -> Result<MirOperand, LoweringError> {
+        let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
+        let length = self.sequence_length(block, sequence, index.ty())?;
+
+        self.push_typed_value_operation(
+            block,
+            self.source.clone(),
+            MirOperationKind::Binary {
+                operator: MirBinaryOperator::LessThan,
+                left: MirOperand::Copy(index.clone()),
+                right: length,
+            },
+            boolean,
+        )
     }
 
     /// Adds one to the position of a cursor.

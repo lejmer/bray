@@ -6,7 +6,7 @@ use bray_diagnostics::{
     DiagnosticBindingFailure, DiagnosticCallableOverloadArm, DiagnosticCallableOverloadProblem,
     DiagnosticCallbackStateProblem, DiagnosticConstructionInputRejection, DiagnosticEmissionEvaluationFailure,
     DiagnosticEmissionFailure, DiagnosticFactRuntimeFailure, DiagnosticFailureField, DiagnosticFailureValue,
-    DiagnosticGenericParameterCategory, DiagnosticId, DiagnosticInspectionFailure, DiagnosticInspectionFailureDetail,
+    DiagnosticGenericParameterCategory, DiagnosticInspectionFailure, DiagnosticInspectionFailureDetail,
     DiagnosticInspectionOutputFormat, DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceLimit,
     DiagnosticInterfaceSection, DiagnosticInterfaceSymbolIdentity, DiagnosticInterfaceSymbolKind,
     DiagnosticInterfaceSynthesizedIdentity, DiagnosticKind, DiagnosticLayoutOption, DiagnosticLayoutProblem,
@@ -33,21 +33,17 @@ use crate::toolchain::LlvmToolPathError;
 
 #[test]
 fn json_output_preserves_an_absent_standard_library_dependency() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::NativeProductPreparationFailed,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::actual_product_identity(bray_testing::diagnostic_name(
-        "example.output",
-    )))
-    .with_arg(DiagnosticArg::target_triple(bray_testing::diagnostic_name(
-        "x86_64-unknown-linux-gnu",
-    )))
-    .with_arg(DiagnosticArg::native_product_failure_kind(
-        DiagnosticNativeProductFailureKind::MissingStandardLibrary,
-    ))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::StandardLibraryDependencyRequired));
+    let diagnostic = Diagnostic::new(DiagnosticKind::NativeProductPreparationFailed, SeverityKind::Error)
+        .with_arg(DiagnosticArg::actual_product_identity(bray_testing::diagnostic_name(
+            "example.output",
+        )))
+        .with_arg(DiagnosticArg::target_triple(bray_testing::diagnostic_name(
+            "x86_64-unknown-linux-gnu",
+        )))
+        .with_arg(DiagnosticArg::native_product_failure_kind(
+            DiagnosticNativeProductFailureKind::MissingStandardLibrary,
+        ))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::StandardLibraryDependencyRequired));
 
     let mut output = Vec::new();
 
@@ -97,13 +93,9 @@ fn json_output_keeps_the_details_of_standard_library_manifest_problems() {
     ];
 
     for (problem, expected) in cases {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::StandardLibraryManifestInvalid,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::file_path("std/manifest.json"))
-        .with_arg(DiagnosticArg::standard_library_manifest_problem(problem));
+        let diagnostic = Diagnostic::new(DiagnosticKind::StandardLibraryManifestInvalid, SeverityKind::Error)
+            .with_arg(DiagnosticArg::file_path("std/manifest.json"))
+            .with_arg(DiagnosticArg::standard_library_manifest_problem(problem));
 
         let mut output = Vec::new();
 
@@ -122,15 +114,11 @@ fn json_output_keeps_the_details_of_standard_library_manifest_problems() {
 
 #[test]
 fn json_output_serializes_runtime_artifact_problems_with_typed_details() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::RuntimeArtifactMetadataInvalid,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
-    .with_arg(DiagnosticArg::runtime_artifact_problem(
-        DiagnosticRuntimeArtifactProblem::DuplicateComponent(bray_testing::diagnostic_name("runtime.scheduler")),
-    ));
+    let diagnostic = Diagnostic::new(DiagnosticKind::RuntimeArtifactMetadataInvalid, SeverityKind::Error)
+        .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
+        .with_arg(DiagnosticArg::runtime_artifact_problem(
+            DiagnosticRuntimeArtifactProblem::DuplicateComponent(bray_testing::diagnostic_name("runtime.scheduler")),
+        ));
 
     let mut output = Vec::new();
 
@@ -174,13 +162,9 @@ fn json_output_keeps_the_parse_problems_of_runtime_artifact_problems() {
     ];
 
     for (problem, expected) in cases {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::RuntimeArtifactMetadataInvalid,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
-        .with_arg(DiagnosticArg::runtime_artifact_problem(problem));
+        let diagnostic = Diagnostic::new(DiagnosticKind::RuntimeArtifactMetadataInvalid, SeverityKind::Error)
+            .with_arg(DiagnosticArg::artifact_path("runtime/bray-runtime.brayrt"))
+            .with_arg(DiagnosticArg::runtime_artifact_problem(problem));
 
         let mut output = Vec::new();
 
@@ -256,7 +240,7 @@ fn inspection_failures_keep_exact_leaf_context_in_json() {
             )]),
     };
 
-    let diagnostic = DiagnosticProjectCommandFailure::Inspection(failure).diagnostic(DiagnosticId::new(0));
+    let diagnostic = DiagnosticProjectCommandFailure::Inspection(failure).diagnostic();
 
     let mut output = Vec::new();
 
@@ -279,13 +263,12 @@ fn inspection_failures_keep_exact_leaf_context_in_json() {
 
 #[test]
 fn emission_evaluation_failures_use_domain_named_json_categories() {
-    let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
-        .with_arg(DiagnosticArg::emission_failure(DiagnosticEmissionFailure::Evaluation(
-            DiagnosticEmissionEvaluationFailure::Cycle(bray_diagnostics::DiagnosticEvaluationFailureDetail::new(
-                "cycle",
-                [],
+    let diagnostic =
+        Diagnostic::new(DiagnosticKind::EmissionFailed, SeverityKind::Error).with_arg(DiagnosticArg::emission_failure(
+            DiagnosticEmissionFailure::Evaluation(DiagnosticEmissionEvaluationFailure::Cycle(
+                bray_diagnostics::DiagnosticEvaluationFailureDetail::new("cycle", []),
             )),
-        )));
+        ));
 
     let mut output = Vec::new();
 
@@ -318,7 +301,7 @@ fn product_query_failures_preserve_exact_context_in_emission_and_native_json() {
         ],
     );
 
-    let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
+    let diagnostic = Diagnostic::new(DiagnosticKind::EmissionFailed, SeverityKind::Error)
         .with_arg(DiagnosticArg::emission_failure(DiagnosticEmissionFailure::Evaluation(
             DiagnosticEmissionEvaluationFailure::Product(failure.clone()),
         )))
@@ -366,7 +349,7 @@ fn runtime_failures_preserve_exact_context_in_emission_and_native_json() {
         ],
     );
 
-    let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
+    let diagnostic = Diagnostic::new(DiagnosticKind::EmissionFailed, SeverityKind::Error)
         .with_arg(DiagnosticArg::emission_failure(DiagnosticEmissionFailure::Evaluation(
             DiagnosticEmissionEvaluationFailure::Runtime(failure.clone()),
         )))
@@ -418,7 +401,7 @@ fn imported_template_mismatches_preserve_exact_context_in_emission_and_native_js
         ],
     );
 
-    let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
+    let diagnostic = Diagnostic::new(DiagnosticKind::EmissionFailed, SeverityKind::Error)
         .with_arg(DiagnosticArg::emission_failure(DiagnosticEmissionFailure::Evaluation(
             DiagnosticEmissionEvaluationFailure::SemanticQuery(failure.clone()),
         )))
@@ -471,7 +454,7 @@ fn imported_template_mismatches_preserve_exact_context_in_emission_and_native_js
 
 #[test]
 fn semantic_value_payloads_reach_evaluation_and_native_product_json() {
-    let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
+    let diagnostic = Diagnostic::new(DiagnosticKind::EmissionFailed, SeverityKind::Error)
         .with_arg(DiagnosticArg::emission_failure(DiagnosticEmissionFailure::Evaluation(
             DiagnosticEmissionEvaluationFailure::SemanticValue(DiagnosticSemanticValueFailure::CapacityExhausted {
                 kind: "type",
@@ -518,8 +501,39 @@ fn semantic_value_payloads_reach_evaluation_and_native_product_json() {
 }
 
 #[test]
+fn json_output_numbers_diagnostics_across_groups() {
+    let group = |count| {
+        DiagnosticBag::from(
+            (0..count)
+                .map(|offset| {
+                    Diagnostic::new(DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error)
+                        .with_arg(DiagnosticArg::text_offset(TextSize::new(offset)))
+                })
+                .collect::<Vec<_>>(),
+        )
+    };
+
+    let mut output = Vec::new();
+
+    super::write_json_diagnostic_groups([(&group(2), None), (&group(1), None)], &mut output)
+        .unwrap_or_else(|error| panic!("JSON diagnostics should write: {error:?}"));
+
+    let output: serde_json::Value =
+        serde_json::from_slice(&output).unwrap_or_else(|error| panic!("JSON diagnostics should parse: {error:?}"));
+
+    let ids = output["diagnostics"]
+        .as_array()
+        .expect("a report holds a list of diagnostics")
+        .iter()
+        .map(|diagnostic| diagnostic["id"].clone())
+        .collect::<Vec<_>>();
+
+    assert_eq!(ids, [0, 1, 2]);
+}
+
+#[test]
 fn json_output_serializes_structured_diagnostics() {
-    let diagnostic = Diagnostic::new(DiagnosticId::new(3), DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error)
+    let diagnostic = Diagnostic::new(DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error)
         .with_arg(DiagnosticArg::text_offset(TextSize::new(5)))
         .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8));
 
@@ -546,7 +560,7 @@ fn json_output_serializes_structured_diagnostics() {
 
     let diagnostic_json = &output_json["diagnostics"][0];
 
-    assert_eq!(diagnostic_json["id"], 3);
+    assert_eq!(diagnostic_json["id"], 0);
     assert_eq!(diagnostic_json["code"], 1002);
     assert_eq!(diagnostic_json["kind"], "source_invalid_utf8");
     assert_eq!(diagnostic_json["severity"], "error");
@@ -565,7 +579,6 @@ fn json_output_serializes_structured_diagnostics() {
 #[test]
 fn target_predicate_value_kind_mismatch_keeps_typed_json_context() {
     let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
         DiagnosticKind::ProjectManifestTargetPredicateValueKindMismatch,
         SeverityKind::Error,
     )
@@ -628,18 +641,14 @@ fn json_output_preserves_related_locations_and_suggestions() {
     )
     .unwrap_or_else(|error| panic!("test suggestion should be valid: {error:?}"));
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::DeclarationDuplicateName,
-        SeverityKind::Error,
-    )
-    .with_primary_span(duplicate)
-    .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("first")))
-    .with_related_location(DiagnosticRelatedLocation::new(
-        DiagnosticRelatedLocationKind::FirstDeclaration,
-        first,
-    ))
-    .with_suggestion(suggestion);
+    let diagnostic = Diagnostic::new(DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
+        .with_primary_span(duplicate)
+        .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("first")))
+        .with_related_location(DiagnosticRelatedLocation::new(
+            DiagnosticRelatedLocationKind::FirstDeclaration,
+            first,
+        ))
+        .with_suggestion(suggestion);
 
     let mut output = Vec::new();
 
@@ -662,7 +671,7 @@ fn json_output_preserves_related_locations_and_suggestions() {
 
 #[test]
 fn json_output_preserves_typed_binding_arguments() {
-    let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::BindingWrongNameKind, SeverityKind::Error)
+    let diagnostic = Diagnostic::new(DiagnosticKind::BindingWrongNameKind, SeverityKind::Error)
         .with_arg(DiagnosticArg::referenced_name(bray_testing::diagnostic_name("Size")))
         .with_arg(DiagnosticArg::expected_name_kind(DiagnosticNameKind::Type));
 
@@ -690,76 +699,63 @@ fn json_output_preserves_typed_binding_arguments() {
 
 #[test]
 fn json_output_preserves_typed_checker_arguments() {
-    let type_diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingIncompatibleExpressionType,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::expected_type(DiagnosticType::Named(DiagnosticNamedType::new(
-        [
-            bray_testing::diagnostic_name("collection"),
-            bray_testing::diagnostic_name("MoveCursor"),
-        ],
-        [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
-    ))))
-    .with_arg(DiagnosticArg::actual_type(DiagnosticType::Named(DiagnosticNamedType::new(
-        [
-            bray_testing::diagnostic_name("collection"),
-            bray_testing::diagnostic_name("ReadCursor"),
-        ],
-        [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
-    ))));
+    let type_diagnostic = Diagnostic::new(DiagnosticKind::CheckingIncompatibleExpressionType, SeverityKind::Error)
+        .with_arg(DiagnosticArg::expected_type(DiagnosticType::Named(DiagnosticNamedType::new(
+            [
+                bray_testing::diagnostic_name("collection"),
+                bray_testing::diagnostic_name("MoveCursor"),
+            ],
+            [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
+        ))))
+        .with_arg(DiagnosticArg::actual_type(DiagnosticType::Named(DiagnosticNamedType::new(
+            [
+                bray_testing::diagnostic_name("collection"),
+                bray_testing::diagnostic_name("ReadCursor"),
+            ],
+            [DiagnosticTypeArgument::Type(DiagnosticType::I32)],
+        ))));
 
-    let selection_diagnostic = Diagnostic::new(
-        DiagnosticId::new(1),
-        DiagnosticKind::CheckingAmbiguousCandidate,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::selection_kind(DiagnosticSelectionKind::Operator))
-    .with_arg(DiagnosticArg::selection_candidates(DiagnosticSelectionCandidates::new([
-        DiagnosticSelectionCandidate::new(
-            DiagnosticSelectionCandidateIdentity::NamedDeclaration {
-                identity: DiagnosticInterfaceSymbolIdentity::SourceDeclaration {
-                    owner: Box::new(DiagnosticInterfaceSymbolIdentity::Module {
-                        owner: Box::new(DiagnosticInterfaceSymbolIdentity::Package(bray_testing::diagnostic_name(
-                            "example.package",
-                        ))),
-                        path: Box::new([bray_testing::diagnostic_name("math")]),
-                    }),
-                    kind: DiagnosticInterfaceSymbolKind::Function,
-                    declaration: 3,
+    let selection_diagnostic = Diagnostic::new(DiagnosticKind::CheckingAmbiguousCandidate, SeverityKind::Error)
+        .with_arg(DiagnosticArg::selection_kind(DiagnosticSelectionKind::Operator))
+        .with_arg(DiagnosticArg::selection_candidates(DiagnosticSelectionCandidates::new([
+            DiagnosticSelectionCandidate::new(
+                DiagnosticSelectionCandidateIdentity::NamedDeclaration {
+                    identity: DiagnosticInterfaceSymbolIdentity::SourceDeclaration {
+                        owner: Box::new(DiagnosticInterfaceSymbolIdentity::Module {
+                            owner: Box::new(DiagnosticInterfaceSymbolIdentity::Package(bray_testing::diagnostic_name(
+                                "example.package",
+                            ))),
+                            path: Box::new([bray_testing::diagnostic_name("math")]),
+                        }),
+                        kind: DiagnosticInterfaceSymbolKind::Function,
+                        declaration: 3,
+                    },
+                    name: bray_testing::diagnostic_name("combine"),
                 },
-                name: bray_testing::diagnostic_name("combine"),
-            },
-            DiagnosticSelectionCandidateSignature::Callable {
-                parameter_types: Box::new([DiagnosticType::I32, DiagnosticType::I32]),
-                result_type: DiagnosticType::I32,
-            },
-        ),
-        DiagnosticSelectionCandidate::new(
-            DiagnosticSelectionCandidateIdentity::BuiltIn,
-            DiagnosticSelectionCandidateSignature::Operation {
-                operand_types: Box::new([DiagnosticType::I32, DiagnosticType::I32]),
-                result_type: Some(DiagnosticType::I32),
-            },
-        ),
-    ])));
+                DiagnosticSelectionCandidateSignature::Callable {
+                    parameter_types: Box::new([DiagnosticType::I32, DiagnosticType::I32]),
+                    result_type: DiagnosticType::I32,
+                },
+            ),
+            DiagnosticSelectionCandidate::new(
+                DiagnosticSelectionCandidateIdentity::BuiltIn,
+                DiagnosticSelectionCandidateSignature::Operation {
+                    operand_types: Box::new([DiagnosticType::I32, DiagnosticType::I32]),
+                    result_type: Some(DiagnosticType::I32),
+                },
+            ),
+        ])));
 
-    let trait_diagnostic = Diagnostic::new(
-        DiagnosticId::new(2),
-        DiagnosticKind::CheckingIncompatibleTraitFulfillment,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::trait_fulfillment_mismatch(
-        DiagnosticTraitFulfillmentMismatch::GenericParameterCategory {
-            ordinal: 1,
-            required: DiagnosticGenericParameterCategory::Type,
-            provided: DiagnosticGenericParameterCategory::Constant,
-        },
-    ));
+    let trait_diagnostic = Diagnostic::new(DiagnosticKind::CheckingIncompatibleTraitFulfillment, SeverityKind::Error)
+        .with_arg(DiagnosticArg::trait_fulfillment_mismatch(
+            DiagnosticTraitFulfillmentMismatch::GenericParameterCategory {
+                ordinal: 1,
+                required: DiagnosticGenericParameterCategory::Type,
+                provided: DiagnosticGenericParameterCategory::Constant,
+            },
+        ));
 
     let overload_diagnostic = Diagnostic::new(
-        DiagnosticId::new(3),
         DiagnosticKind::CheckingConflictingCallableOverloadSignature,
         SeverityKind::Error,
     )
@@ -780,33 +776,29 @@ fn json_output_preserves_typed_checker_arguments() {
         },
     ));
 
-    let rejection_diagnostic = Diagnostic::new(
-        DiagnosticId::new(4),
-        DiagnosticKind::CheckingIncompatibleCandidate,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::selection_kind(DiagnosticSelectionKind::Construction))
-    .with_arg(DiagnosticArg::selection_rejections(
-        DiagnosticSelectionRejections::try_from_prefix(
-            [DiagnosticRejectedSelectionCandidate::new(
-                DiagnosticSelectionCandidate::new(
-                    DiagnosticSelectionCandidateIdentity::BuiltIn,
-                    DiagnosticSelectionCandidateSignature::Operation {
-                        operand_types: Box::new([DiagnosticType::I32]),
-                        result_type: Some(DiagnosticType::I32),
-                    },
-                ),
-                DiagnosticSelectionRejectionReason::ConstructionInput(
-                    DiagnosticConstructionInputRejection::UnknownName {
-                        provided: bray_testing::diagnostic_name("y"),
-                        accepted: Box::new([bray_testing::diagnostic_name("x")]),
-                    },
-                ),
-            )],
-            1,
-        )
-        .unwrap_or_else(|_| panic!("one rejection must fit the diagnostic bound")),
-    ));
+    let rejection_diagnostic = Diagnostic::new(DiagnosticKind::CheckingIncompatibleCandidate, SeverityKind::Error)
+        .with_arg(DiagnosticArg::selection_kind(DiagnosticSelectionKind::Construction))
+        .with_arg(DiagnosticArg::selection_rejections(
+            DiagnosticSelectionRejections::try_from_prefix(
+                [DiagnosticRejectedSelectionCandidate::new(
+                    DiagnosticSelectionCandidate::new(
+                        DiagnosticSelectionCandidateIdentity::BuiltIn,
+                        DiagnosticSelectionCandidateSignature::Operation {
+                            operand_types: Box::new([DiagnosticType::I32]),
+                            result_type: Some(DiagnosticType::I32),
+                        },
+                    ),
+                    DiagnosticSelectionRejectionReason::ConstructionInput(
+                        DiagnosticConstructionInputRejection::UnknownName {
+                            provided: bray_testing::diagnostic_name("y"),
+                            accepted: Box::new([bray_testing::diagnostic_name("x")]),
+                        },
+                    ),
+                )],
+                1,
+            )
+            .unwrap_or_else(|_| panic!("one rejection must fit the diagnostic bound")),
+        ));
 
     let mut output = Vec::new();
 
@@ -911,19 +903,16 @@ fn json_output_preserves_typed_checker_arguments() {
 
 #[test]
 fn json_output_preserves_bounded_pattern_missing_cases() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingNonExhaustiveMatch,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::pattern_coverage(DiagnosticPatternCoverage::new(
-        DiagnosticType::Named(DiagnosticNamedType::new([bray_testing::diagnostic_name("Choice")], [])),
-        [
-            DiagnosticPatternMissingCase::UnionVariant(bray_testing::diagnostic_name("Second")),
-            DiagnosticPatternMissingCase::RemainingValues,
-        ],
-        3,
-    )));
+    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingNonExhaustiveMatch, SeverityKind::Error).with_arg(
+        DiagnosticArg::pattern_coverage(DiagnosticPatternCoverage::new(
+            DiagnosticType::Named(DiagnosticNamedType::new([bray_testing::diagnostic_name("Choice")], [])),
+            [
+                DiagnosticPatternMissingCase::UnionVariant(bray_testing::diagnostic_name("Second")),
+                DiagnosticPatternMissingCase::RemainingValues,
+            ],
+            3,
+        )),
+    );
 
     let mut output = Vec::new();
 
@@ -963,13 +952,9 @@ fn json_output_preserves_the_parts_of_types() {
     ]);
 
     let diagnostics = DiagnosticBag::from(vec![
-        Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::CheckingIncompatibleExpressionType,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::expected_type(expected))
-        .with_arg(DiagnosticArg::actual_type(actual)),
+        Diagnostic::new(DiagnosticKind::CheckingIncompatibleExpressionType, SeverityKind::Error)
+            .with_arg(DiagnosticArg::expected_type(expected))
+            .with_arg(DiagnosticArg::actual_type(actual)),
     ]);
 
     let mut output = Vec::new();
@@ -1001,30 +986,19 @@ fn json_output_preserves_the_parts_of_types() {
 #[test]
 fn json_output_preserves_propagation_and_array_cardinality_causes() {
     let diagnostics = DiagnosticBag::from(vec![
-        Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::CheckingNoCompatiblePropagationBoundary,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::propagation_problem(
-            DiagnosticPropagationProblem::NullableBoundaryUnavailable {
+        Diagnostic::new(DiagnosticKind::CheckingNoCompatiblePropagationBoundary, SeverityKind::Error).with_arg(
+            DiagnosticArg::propagation_problem(DiagnosticPropagationProblem::NullableBoundaryUnavailable {
                 operand: DiagnosticType::Nullable(Box::new(DiagnosticType::U8)),
                 available_boundaries: vec![DiagnosticType::I32].into_boxed_slice(),
-            },
-        )),
-        Diagnostic::new(
-            DiagnosticId::new(1),
-            DiagnosticKind::CheckingNoCompatiblePropagationBoundary,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::propagation_problem(
-            DiagnosticPropagationProblem::ResultBoundaryUnavailable {
+            }),
+        ),
+        Diagnostic::new(DiagnosticKind::CheckingNoCompatiblePropagationBoundary, SeverityKind::Error).with_arg(
+            DiagnosticArg::propagation_problem(DiagnosticPropagationProblem::ResultBoundaryUnavailable {
                 source_error: DiagnosticType::I32,
                 available_errors: vec![DiagnosticType::I64].into_boxed_slice(),
-            },
-        )),
+            }),
+        ),
         Diagnostic::new(
-            DiagnosticId::new(2),
             DiagnosticKind::CheckingArrayGeneratorCardinalityNotProvable,
             SeverityKind::Error,
         )
@@ -1036,7 +1010,6 @@ fn json_output_preserves_propagation_and_array_cardinality_causes() {
             },
         )),
         Diagnostic::new(
-            DiagnosticId::new(3),
             DiagnosticKind::CheckingArrayGeneratorCardinalityNotProvable,
             SeverityKind::Error,
         )
@@ -1082,27 +1055,20 @@ fn json_output_preserves_propagation_and_array_cardinality_causes() {
 
 #[test]
 fn json_output_preserves_memory_operation_and_callback_causes() {
-    let memory = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::target_triple(bray_testing::diagnostic_name(
-        "wasm32-unknown-unknown",
-    )))
-    .with_arg(DiagnosticArg::memory_operation(DiagnosticMemoryOperation::SizeDetermination))
-    .with_arg(DiagnosticArg::native_product_failure_kind(
-        DiagnosticNativeProductFailureKind::CodegenBackendNotSelected,
-    ));
+    let memory = Diagnostic::new(DiagnosticKind::CheckingTargetMemoryOperationUnavailable, SeverityKind::Error)
+        .with_arg(DiagnosticArg::target_triple(bray_testing::diagnostic_name(
+            "wasm32-unknown-unknown",
+        )))
+        .with_arg(DiagnosticArg::memory_operation(DiagnosticMemoryOperation::SizeDetermination))
+        .with_arg(DiagnosticArg::native_product_failure_kind(
+            DiagnosticNativeProductFailureKind::CodegenBackendNotSelected,
+        ));
 
-    let callback = Diagnostic::new(
-        DiagnosticId::new(1),
-        DiagnosticKind::CheckingInvalidCallbackStateContext,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::callback_state_problem(
-        DiagnosticCallbackStateProblem::ContextParameterNotFirst { actual_ordinal: 2 },
-    ));
+    let callback = Diagnostic::new(DiagnosticKind::CheckingInvalidCallbackStateContext, SeverityKind::Error).with_arg(
+        DiagnosticArg::callback_state_problem(DiagnosticCallbackStateProblem::ContextParameterNotFirst {
+            actual_ordinal: 2,
+        }),
+    );
 
     let diagnostics = DiagnosticBag::single(memory).merged(&DiagnosticBag::single(callback));
     let mut output = Vec::new();
@@ -1144,12 +1110,8 @@ fn json_output_preserves_exact_storage_access_path() {
         DiagnosticType::Boolean,
     );
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingMissingMutationAuthority,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::storage_access(access));
+    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingMissingMutationAuthority, SeverityKind::Error)
+        .with_arg(DiagnosticArg::storage_access(access));
 
     let mut output = Vec::new();
 
@@ -1179,15 +1141,12 @@ fn json_output_preserves_exact_storage_access_path() {
 
 #[test]
 fn json_output_preserves_type_representation_causes() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingInvalidLayoutDirective,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::layout_problem(DiagnosticLayoutProblem::OptionNotPowerOfTwo {
-        option: DiagnosticLayoutOption::Packing,
-        value: 6,
-    }));
+    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingInvalidLayoutDirective, SeverityKind::Error).with_arg(
+        DiagnosticArg::layout_problem(DiagnosticLayoutProblem::OptionNotPowerOfTwo {
+            option: DiagnosticLayoutOption::Packing,
+            value: 6,
+        }),
+    );
 
     let mut output = Vec::new();
 
@@ -1211,37 +1170,33 @@ fn json_output_preserves_type_representation_causes() {
 
 #[test]
 fn json_output_serializes_package_interface_diagnostic_args() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::InterfaceResourceLimitExceeded,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::new(
-        DiagnosticArgName::InterfaceLimit,
-        DiagnosticArgValue::InterfaceLimit(DiagnosticInterfaceLimit::ImplementationEntryCount),
-    ))
-    .with_arg(DiagnosticArg::new(
-        DiagnosticArgName::InterfaceSection,
-        DiagnosticArgValue::InterfaceSection(DiagnosticInterfaceSection::Contracts),
-    ))
-    .with_arg(DiagnosticArg::new(
-        DiagnosticArgName::ActualCount,
-        DiagnosticArgValue::Count(12),
-    ))
-    .with_arg(DiagnosticArg::new(
-        DiagnosticArgName::ExpectedRevision,
-        DiagnosticArgValue::Revision(1),
-    ))
-    .with_note(
-        DiagnosticNote::new(DiagnosticNoteKind::InterfaceDependencyContext)
-            .with_arg(DiagnosticArg::expected_package_identity(bray_testing::diagnostic_name(
-                "example.dependency",
-            )))
-            .with_arg(DiagnosticArg::expected_product_identity(bray_testing::diagnostic_name(
-                "library",
-            )))
-            .with_arg(DiagnosticArg::artifact_path("dependency.brayi")),
-    );
+    let diagnostic = Diagnostic::new(DiagnosticKind::InterfaceResourceLimitExceeded, SeverityKind::Error)
+        .with_arg(DiagnosticArg::new(
+            DiagnosticArgName::InterfaceLimit,
+            DiagnosticArgValue::InterfaceLimit(DiagnosticInterfaceLimit::ImplementationEntryCount),
+        ))
+        .with_arg(DiagnosticArg::new(
+            DiagnosticArgName::InterfaceSection,
+            DiagnosticArgValue::InterfaceSection(DiagnosticInterfaceSection::Contracts),
+        ))
+        .with_arg(DiagnosticArg::new(
+            DiagnosticArgName::ActualCount,
+            DiagnosticArgValue::Count(12),
+        ))
+        .with_arg(DiagnosticArg::new(
+            DiagnosticArgName::ExpectedRevision,
+            DiagnosticArgValue::Revision(1),
+        ))
+        .with_note(
+            DiagnosticNote::new(DiagnosticNoteKind::InterfaceDependencyContext)
+                .with_arg(DiagnosticArg::expected_package_identity(bray_testing::diagnostic_name(
+                    "example.dependency",
+                )))
+                .with_arg(DiagnosticArg::expected_product_identity(bray_testing::diagnostic_name(
+                    "library",
+                )))
+                .with_arg(DiagnosticArg::artifact_path("dependency.brayi")),
+        );
 
     let bag = DiagnosticBag::single(diagnostic);
 
@@ -1293,12 +1248,8 @@ fn json_output_preserves_nested_package_interface_symbol_identities() {
         identity: DiagnosticInterfaceSynthesizedIdentity::CallableParameter(2),
     };
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::InterfaceCompilerDeclarationExported,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::interface_symbol_identity(identity));
+    let diagnostic = Diagnostic::new(DiagnosticKind::InterfaceCompilerDeclarationExported, SeverityKind::Error)
+        .with_arg(DiagnosticArg::interface_symbol_identity(identity));
 
     let mut output = Vec::new();
 
@@ -1322,13 +1273,9 @@ fn json_output_preserves_nested_package_interface_symbol_identities() {
 
 #[test]
 fn json_output_serializes_runtime_abi_arguments_as_typed_versions() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::StandardLibraryRuntimeAbiMismatch,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::expected_runtime_abi(DiagnosticRuntimeAbiVersion::new(2, 1)))
-    .with_arg(DiagnosticArg::actual_runtime_abi(DiagnosticRuntimeAbiVersion::new(1, 4)));
+    let diagnostic = Diagnostic::new(DiagnosticKind::StandardLibraryRuntimeAbiMismatch, SeverityKind::Error)
+        .with_arg(DiagnosticArg::expected_runtime_abi(DiagnosticRuntimeAbiVersion::new(2, 1)))
+        .with_arg(DiagnosticArg::actual_runtime_abi(DiagnosticRuntimeAbiVersion::new(1, 4)));
 
     let mut output = Vec::new();
 
@@ -1351,7 +1298,7 @@ fn json_output_serializes_runtime_abi_arguments_as_typed_versions() {
 
 #[test]
 fn json_output_serializes_syntax_diagnostic_args() {
-    let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::SyntaxExpectedToken, SeverityKind::Error)
+    let diagnostic = Diagnostic::new(DiagnosticKind::SyntaxExpectedToken, SeverityKind::Error)
         .with_arg(DiagnosticArg::expected_syntax_kind(SyntaxKind::FuncKeyword))
         .with_arg(DiagnosticArg::actual_syntax_kind(SyntaxKind::IdentifierToken))
         .with_arg(DiagnosticArg::token_text(bray_testing::diagnostic_snippet("main")));
@@ -1395,22 +1342,14 @@ fn json_output_serializes_syntax_diagnostic_args() {
 
 #[test]
 fn json_output_serializes_declaration_diagnostic_args() {
-    let visibility = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::DeclarationConflictingModuleVisibility,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("core")))
-    .with_arg(DiagnosticArg::expected_visibility(DiagnosticVisibility::Public))
-    .with_arg(DiagnosticArg::actual_visibility(DiagnosticVisibility::Internal));
+    let visibility = Diagnostic::new(DiagnosticKind::DeclarationConflictingModuleVisibility, SeverityKind::Error)
+        .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("core")))
+        .with_arg(DiagnosticArg::expected_visibility(DiagnosticVisibility::Public))
+        .with_arg(DiagnosticArg::actual_visibility(DiagnosticVisibility::Internal));
 
-    let trust = Diagnostic::new(
-        DiagnosticId::new(1),
-        DiagnosticKind::DeclarationConflictingModuleTrust,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::expected_module_trust(DiagnosticModuleTrust::Trusted))
-    .with_arg(DiagnosticArg::actual_module_trust(DiagnosticModuleTrust::Ordinary));
+    let trust = Diagnostic::new(DiagnosticKind::DeclarationConflictingModuleTrust, SeverityKind::Error)
+        .with_arg(DiagnosticArg::expected_module_trust(DiagnosticModuleTrust::Trusted))
+        .with_arg(DiagnosticArg::actual_module_trust(DiagnosticModuleTrust::Ordinary));
 
     let bag = DiagnosticBag::from(vec![visibility, trust]);
     let mut output = Vec::new();
@@ -1481,12 +1420,8 @@ fn json_output_serializes_resolved_source_locations() {
         TextRange::new(TextSize::new(3), TextSize::new(4)),
     );
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::LexicalInvalidCharacter,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span);
+    let diagnostic =
+        Diagnostic::new(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error).with_primary_span(span);
 
     let bag = DiagnosticBag::single(diagnostic);
 
@@ -1561,13 +1496,9 @@ fn json_storage_failures_preserve_revision_and_permission_details() {
     ];
 
     for (problem, key, expected_key, expected, actual_key, actual) in cases {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::RetainedGenerationInvalid,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::file_path("build/application"))
-        .with_arg(DiagnosticArg::retained_generation_problem(problem));
+        let diagnostic = Diagnostic::new(DiagnosticKind::RetainedGenerationInvalid, SeverityKind::Error)
+            .with_arg(DiagnosticArg::file_path("build/application"))
+            .with_arg(DiagnosticArg::retained_generation_problem(problem));
 
         let mut bytes = Vec::new();
 
@@ -1591,19 +1522,15 @@ fn callable_result_diagnostic_preserves_json_context() {
         TextRange::new(TextSize::new(0), TextSize::new(12)),
     );
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingCallableResultRequired,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("missing")))
-    .with_arg(DiagnosticArg::expected_type(DiagnosticType::Boolean))
-    .with_label(bray_diagnostics::DiagnosticLabel::primary(
-        bray_diagnostics::DiagnosticLabelKind::CallableResultRequired,
-        span,
-    ))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::ReturnRequiredResult));
+    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingCallableResultRequired, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("missing")))
+        .with_arg(DiagnosticArg::expected_type(DiagnosticType::Boolean))
+        .with_label(bray_diagnostics::DiagnosticLabel::primary(
+            bray_diagnostics::DiagnosticLabelKind::CallableResultRequired,
+            span,
+        ))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ReturnRequiredResult));
 
     let mut output = Vec::new();
 
@@ -1625,11 +1552,12 @@ fn callable_result_diagnostic_preserves_json_context() {
 
 #[test]
 fn native_artifact_read_json_preserves_typed_path_and_io_cause() {
-    let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
-        .with_arg(DiagnosticArg::emission_failure(DiagnosticEmissionFailure::NativeRead {
+    let diagnostic = Diagnostic::new(DiagnosticKind::EmissionFailed, SeverityKind::Error).with_arg(
+        DiagnosticArg::emission_failure(DiagnosticEmissionFailure::NativeRead {
             path: PathBuf::from("build/math.lib"),
             kind: bray_diagnostics::DiagnosticIoErrorKind::PermissionDenied,
-        }));
+        }),
+    );
 
     let mut bytes = Vec::new();
 
@@ -1677,7 +1605,7 @@ fn finalization_diagnostics_preserve_owner_and_ownership_end() {
             "checking_async_finalization_outside_async_callable",
         ),
     ] {
-        let diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+        let diagnostic = Diagnostic::new(kind, SeverityKind::Error)
             .with_primary_span(span)
             .with_arg(DiagnosticArg::actual_type(DiagnosticType::Named(DiagnosticNamedType::new(
                 [bray_testing::diagnostic_name("Value")],
@@ -1716,7 +1644,7 @@ fn test_catalog_version_failure_preserves_both_versions_in_json() {
         actual: 2,
         supported: 1,
     }
-    .diagnostic(DiagnosticId::new(0));
+    .diagnostic();
 
     let mut output = Vec::new();
 
@@ -1739,21 +1667,17 @@ fn repeated_array_copy_failure_preserves_json_type_and_guidance() {
         TextRange::new(TextSize::new(0), TextSize::new(12)),
     );
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingRepeatedArrayElementNotCopyable,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_arg(DiagnosticArg::actual_type(DiagnosticType::Named(DiagnosticNamedType::new(
-        [bray_testing::diagnostic_name("Owner")],
-        [],
-    ))))
-    .with_label(bray_diagnostics::DiagnosticLabel::primary(
-        bray_diagnostics::DiagnosticLabelKind::RepeatedArrayElement,
-        span,
-    ))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::ConstructArrayElementsIndividually));
+    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingRepeatedArrayElementNotCopyable, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_arg(DiagnosticArg::actual_type(DiagnosticType::Named(DiagnosticNamedType::new(
+            [bray_testing::diagnostic_name("Owner")],
+            [],
+        ))))
+        .with_label(bray_diagnostics::DiagnosticLabel::primary(
+            bray_diagnostics::DiagnosticLabelKind::RepeatedArrayElement,
+            span,
+        ))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ConstructArrayElementsIndividually));
 
     let mut output = Vec::new();
 
@@ -1782,18 +1706,14 @@ fn repeated_array_copy_failure_preserves_json_type_and_guidance() {
 fn predicate_block_failure_preserves_syntax_and_remedy_in_json() {
     let span = SourceSpan::new(bray_source::SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingPredicateBlockNotAllowed,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_arg(DiagnosticArg::actual_syntax_kind(bray_syntax::SyntaxKind::MatchExpression))
-    .with_label(bray_diagnostics::DiagnosticLabel::primary(
-        bray_diagnostics::DiagnosticLabelKind::ForbiddenPredicateBlock,
-        span,
-    ))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper));
+    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingPredicateBlockNotAllowed, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_arg(DiagnosticArg::actual_syntax_kind(bray_syntax::SyntaxKind::MatchExpression))
+        .with_label(bray_diagnostics::DiagnosticLabel::primary(
+            bray_diagnostics::DiagnosticLabelKind::ForbiddenPredicateBlock,
+            span,
+        ))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper));
 
     let mut output = Vec::new();
 
@@ -1821,20 +1741,16 @@ fn predicate_block_failure_preserves_syntax_and_remedy_in_json() {
 fn changed_owned_input_failure_names_the_parameter_and_change_in_json() {
     let span = SourceSpan::new(bray_source::SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingPostconditionChangedOwnedInput,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_arg(DiagnosticArg::referenced_name(bray_testing::diagnostic_name("count")))
-    .with_arg(DiagnosticArg::owned_input_change(
-        bray_diagnostics::DiagnosticOwnedInputChange::Moved,
-    ))
-    .with_label(bray_diagnostics::DiagnosticLabel::primary(
-        bray_diagnostics::DiagnosticLabelKind::ChangedOwnedInput,
-        span,
-    ));
+    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingPostconditionChangedOwnedInput, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_arg(DiagnosticArg::referenced_name(bray_testing::diagnostic_name("count")))
+        .with_arg(DiagnosticArg::owned_input_change(
+            bray_diagnostics::DiagnosticOwnedInputChange::Moved,
+        ))
+        .with_label(bray_diagnostics::DiagnosticLabel::primary(
+            bray_diagnostics::DiagnosticLabelKind::ChangedOwnedInput,
+            span,
+        ));
 
     let mut output = Vec::new();
 

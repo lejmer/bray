@@ -13,7 +13,7 @@ use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::{BodyFacts, block_index};
 use crate::body::filled_arrays::SourceCount;
-use crate::body::obligations::{BodyClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
+use crate::body::obligations::{BodyClauses, UnprovenPostcondition, UnprovenRequirement};
 use crate::body::suspension::ObservedTask;
 use crate::body::terms::BodyTerms;
 use crate::body::types::TrustedTypes;
@@ -112,27 +112,22 @@ pub(in crate::body) struct BodyPremises<'body> {
 }
 
 impl KnownFacts {
-    /// Returns what the types of values require and the body doesn't prove.
-    pub(in crate::body) fn unproven_values(&self) -> impl Iterator<Item = &UnprovenValue> {
-        self.values.unproven()
-    }
-
     fn proves_everything(&self) -> bool {
-        self.unproven.is_empty() && self.postconditions.is_empty() && self.unproven_values().next().is_none()
+        self.unproven.is_empty() && self.postconditions.is_empty() && self.values.unproven().next().is_none()
     }
 }
 
 impl BodyPremises<'_> {
     /// Finds the facts of the whole body, and decides what its calls require and what its declaration promises.
     pub(in crate::body) fn find(&self) -> Result<KnownFacts, SemanticValueStoreError> {
-        let mut known = self.find_keeping(&KeptFacts::new())?;
+        let known = self.find_keeping(&KeptFacts::new())?;
 
         // Most bodies prove everything without what their merges keep.
         if known.proves_everything() {
             return Ok(known);
         }
 
-        let goals = std::mem::take(&mut known.failed);
+        let goals = known.failed.clone();
 
         self.find_with_merges(known, &goals, |found| {
             if found.proves_everything() {

@@ -8,7 +8,7 @@ use bray_symbols::AnySymbolId;
 
 use super::candidate::{diagnostic_candidate, selection_candidate_locations};
 use super::rejection::{diagnostic_rejection, failure_candidates};
-use crate::diagnostic::{diagnostic_id, expression_span};
+use crate::diagnostic::expression_span;
 use crate::selection::{CandidateSelection, SelectionFailure, SelectionRejectedCandidate};
 use crate::{CheckerOutcome, CheckerRequestContext, CheckerUnitView};
 
@@ -32,7 +32,7 @@ where
 
     let span = expression_span(request, expression);
 
-    let mut diagnostic = Diagnostic::new(diagnostic_id(0), diagnostic_kind, SeverityKind::Error)
+    let mut diagnostic = Diagnostic::new(diagnostic_kind, SeverityKind::Error)
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
         .with_arg(DiagnosticArg::selection_kind(kind));

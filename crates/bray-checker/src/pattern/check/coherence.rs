@@ -5,7 +5,7 @@ use bray_diagnostics::{Diagnostic, DiagnosticKind, DiagnosticLabel, DiagnosticLa
 use bray_symbols::{LocalBindingSymbolId, StructFieldTypeQuery, UnionPayloadFieldTypeQuery};
 
 use super::state::PatternChecker;
-use crate::diagnostic::{diagnostic_id, pattern_span};
+use crate::diagnostic::pattern_span;
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider};
 
 impl<C> PatternChecker<'_, '_, C>
@@ -35,13 +35,9 @@ where
         let span = pattern_span(self.request, id);
 
         self.diagnostics.push(
-            Diagnostic::new(
-                diagnostic_id(self.diagnostics.len()),
-                DiagnosticKind::BindingIncoherentAlternativePattern,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::AlternativePattern, span)),
+            Diagnostic::new(DiagnosticKind::BindingIncoherentAlternativePattern, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::AlternativePattern, span)),
         );
 
         Ok(false)

@@ -1,8 +1,8 @@
 use bray_checker::{ExecutionObligation, ExecutionVerificationFailure};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticExecutionProofFailure as FailureCause, DiagnosticId, DiagnosticKind,
-    DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticExecutionProofFailure as FailureCause, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 
@@ -56,7 +56,7 @@ pub(in crate::compilation) fn hinted_guarantee_diagnostic(
 
     let cause = DiagnosticArg::execution_proof_failure(failure.cause);
 
-    let mut diagnostic = Diagnostic::new(DiagnosticId::new(source.start().bytes()), kind, SeverityKind::Error)
+    let mut diagnostic = Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(source)
         .with_arg(cause.clone())
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ContractNotVerified, source));
@@ -98,17 +98,13 @@ pub(in crate::compilation) fn hinted_guarantee_diagnostic(
 }
 
 pub(super) fn unrepresentable_condition_diagnostic(source: SourceSpan) -> Diagnostic {
-    Diagnostic::new(
-        DiagnosticId::new(source.start().bytes()),
-        DiagnosticKind::CheckingContractConditionNotPortable,
-        SeverityKind::Error,
-    )
-    .with_primary_span(source)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::ContractConditionNotPortable,
-        source,
-    ))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::StatePortableCondition))
+    Diagnostic::new(DiagnosticKind::CheckingContractConditionNotPortable, SeverityKind::Error)
+        .with_primary_span(source)
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::ContractConditionNotPortable,
+            source,
+        ))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::StatePortableCondition))
 }
 
 pub(super) fn source_span(anchor: SyntaxAnchor) -> SourceSpan {

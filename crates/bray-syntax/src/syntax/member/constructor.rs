@@ -16,6 +16,14 @@ define_source_syntax_node! {
         required_tokens: [],
         optional_tokens: [
             {
+                /// Returns the first optional `const` modifier token.
+                const_token;
+                /// Appends a `const` modifier token.
+                push_const_token;
+                kind: SyntaxKind::ConstKeyword;
+                slot: "constructor_member_modifiers.const_token";
+            },
+            {
                 /// Returns the first optional `trusted` modifier token.
                 trusted_token;
                 /// Appends a `trusted` modifier token.

@@ -1,20 +1,15 @@
 use std::path::PathBuf;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_symbols::ProductIdentity;
 
 use super::model::{ProjectManifestProblem, ProjectManifestViolation};
 
-pub(super) fn invalid_manifest_diagnostic(
-    id: DiagnosticId,
-    path: PathBuf,
-    problem: ProjectManifestProblem,
-) -> Diagnostic {
+pub(super) fn invalid_manifest_diagnostic(path: PathBuf, problem: ProjectManifestProblem) -> Diagnostic {
     let base = |kind, field| {
-        Diagnostic::new(id, kind, SeverityKind::Error)
+        Diagnostic::new(kind, SeverityKind::Error)
             .with_arg(DiagnosticArg::file_path(path.clone()))
             .with_arg(DiagnosticArg::project_manifest_field(field))
     };

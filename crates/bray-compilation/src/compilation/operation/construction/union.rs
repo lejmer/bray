@@ -3,10 +3,9 @@ use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget, BoundUnqualifiedVariantExpression,
     ConstructionInputId, ConstructionTarget,
 };
-use bray_checker::{ConstructionInputSurface, OperationCandidate, OperationCandidateState};
+use bray_checker::{ConstructionInputSurface, OperationCandidate};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::DefaultValueProvider;
@@ -240,7 +239,7 @@ impl Compilation {
             return Ok(None);
         };
 
-        let is_recovered = inputs.iter().any(|(_, is_recovered)| *is_recovered);
+        let state = self.declared_inputs_state(&inputs, diagnostics)?;
         let inputs = inputs.into_iter().map(|(input, _)| input);
 
         let key = binding_context
@@ -256,11 +255,7 @@ impl Compilation {
             ConstructionTarget::UnionVariant(variant),
             result_type,
             inputs,
-            if is_recovered {
-                OperationCandidateState::Recovered
-            } else {
-                OperationCandidateState::Available
-            },
+            state,
         )))
     }
 
@@ -317,7 +312,7 @@ pub(super) fn unqualified_variant_diagnostic(
     let anchor = variant.origin().source_anchor().syntax();
     let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
-    Diagnostic::new(DiagnosticId::new(anchor.range().start().bytes()), kind, SeverityKind::Error)
+    Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
         .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(

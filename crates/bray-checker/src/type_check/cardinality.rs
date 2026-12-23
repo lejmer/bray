@@ -1,7 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArrayGeneratorCardinalityProblem, DiagnosticArrayLength, DiagnosticId,
-    DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticType,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArrayGeneratorCardinalityProblem, DiagnosticArrayLength, DiagnosticKind,
+    DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticType, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{ConstantTermId, TypeData, TypeId};
@@ -11,13 +10,11 @@ use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
 /// Creates the error for an array generator that isn't known to fill its array.
 pub(crate) fn array_generator_diagnostic(
-    id: DiagnosticId,
     span: SourceSpan,
     problem: DiagnosticArrayGeneratorCardinalityProblem,
     note: DiagnosticNoteKind,
 ) -> Diagnostic {
     Diagnostic::new(
-        id,
         DiagnosticKind::CheckingArrayGeneratorCardinalityNotProvable,
         SeverityKind::Error,
     )

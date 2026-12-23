@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use bray_messages::LanguageServerMessage;
-use bray_source::{SourceEditError, SourceOrigin, SourceUriError, TextSizeOverflow};
+use bray_source::{SourceOrigin, SourceUriError, TextSizeOverflow};
 use bray_symbols::ProductIdentity;
 
 use crate::panic::ContainedPanic;
@@ -13,7 +13,6 @@ pub(crate) enum WorkspaceError {
         cause: std::io::Error,
     },
     SourceInput(bray_tooling::SourceInputError),
-    CompilationLoad(bray_compilation::CompilationLoadError),
     CompilationOrder {
         pending: Vec<ProductIdentity>,
     },
@@ -35,7 +34,6 @@ pub(crate) enum WorkspaceError {
     },
     MissingDocumentUri,
     InvalidEdit,
-    SourceEdit(SourceEditError),
     InvalidVersion {
         actual: i64,
     },
@@ -62,7 +60,7 @@ pub(crate) enum WorkspaceError {
     },
     DependencyEncoding {
         product: ProductIdentity,
-        cause: bray_package_interface::InterfaceValidationError,
+        cause: bray_package_interface::PackageImplementationArtifactBuildError,
     },
     Panicked(ContainedPanic),
     ProjectLoad(bray_diagnostics::DiagnosticBag),
@@ -73,7 +71,6 @@ impl WorkspaceError {
         match self {
             Self::SourceRead { .. }
             | Self::SourceInput(_)
-            | Self::CompilationLoad(_)
             | Self::CompilationOrder { .. }
             | Self::GenerationExhausted { .. } => LanguageServerMessage::CompilationFailed,
             Self::DocumentNotFound => LanguageServerMessage::DocumentNotFound,
@@ -81,7 +78,7 @@ impl WorkspaceError {
             | Self::InvalidSourceOrigin { .. }
             | Self::InvalidDocumentPath { .. }
             | Self::MissingDocumentUri => LanguageServerMessage::InvalidDocumentUri,
-            Self::InvalidEdit | Self::SourceEdit(_) => LanguageServerMessage::InvalidDocumentEdit,
+            Self::InvalidEdit => LanguageServerMessage::InvalidDocumentEdit,
             Self::InvalidVersion { .. } | Self::NonIncreasingVersion { .. } | Self::VersionExhausted { .. } => {
                 LanguageServerMessage::InvalidDocumentVersion
             }
@@ -113,10 +110,6 @@ impl WorkspaceError {
                 "reason": "source_input",
                 "cause": format!("{cause:?}"),
             }),
-            Self::CompilationLoad(cause) => json!({
-                "reason": "compilation_load",
-                "cause": format!("{cause:?}"),
-            }),
             Self::CompilationOrder { pending } => json!({
                 "reason": "compilation_order",
                 "pending": pending.iter().map(|value| format!("{value:?}")).collect::<Vec<_>>(),
@@ -143,10 +136,6 @@ impl WorkspaceError {
             }),
             Self::MissingDocumentUri => json!({ "reason": "missing_document_uri" }),
             Self::InvalidEdit => json!({ "reason": "invalid_edit" }),
-            Self::SourceEdit(cause) => json!({
-                "reason": "source_edit",
-                "cause": format!("{cause:?}"),
-            }),
             Self::InvalidVersion { actual } => json!({
                 "reason": "invalid_version",
                 "actual": actual,

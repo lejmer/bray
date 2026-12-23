@@ -133,9 +133,23 @@ const DUPLICATE_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Tex
 
 const INVALID_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text("invalid declaration form")];
 
-const INVALID_PRODUCT_ENTRY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "this callable does not satisfy the selected product entry contract",
+const INVALID_PRODUCT_ENTRY: &[MessageTemplatePart] = &[MessageTemplatePart::Text("remove or change this")];
+
+const MISSING_ENTRYPOINT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "no function here starts the program",
 )];
+
+const DUPLICATE_ENTRYPOINT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this is one more entry function")];
+
+const INACTIVE_UNION_PAYLOAD: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "match this variant before using its fields",
+)];
+
+const ABSENT_NULLABLE_VALUE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the nullable may hold nothing here",
+)];
+
+const ABSENT_VALUE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("a value is needed here")];
 
 const INVALID_FOREIGN_BOUNDARY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this declaration does not satisfy the foreign boundary contract",
@@ -186,6 +200,10 @@ const MISSING_STORAGE_OWNERSHIP: &[MessageTemplatePart] = &[MessageTemplatePart:
 const ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this value carries a dependency beyond the referenced storage's scope",
 )];
+const UNPROVEN_TYPE_REQUIREMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "nothing proves the requirement of the type after this",
+)];
+
 const OUTLIVING_LENT_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "the borrow outlives the call here",
 )];
@@ -327,6 +345,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::MemoryOperationFailure => MessageTemplate::new(MEMORY_OPERATION_FAILURE),
         DiagnosticLabelKind::TargetControlContractBreak => MessageTemplate::new(TARGET_CONTROL_CONTRACT_BREAK),
         DiagnosticLabelKind::UnestablishedCondition => MessageTemplate::new(UNESTABLISHED_CONDITION),
+        DiagnosticLabelKind::UnprovenTypeRequirement => MessageTemplate::new(UNPROVEN_TYPE_REQUIREMENT),
         DiagnosticLabelKind::TrustedCallable => MessageTemplate::new(&[
             MessageTemplatePart::Text("trusted requirement of "),
             MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
@@ -429,6 +448,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
             "this type doesn't meet the with clause of its declaration",
         )]),
         DiagnosticLabelKind::InvalidProductEntry => MessageTemplate::new(INVALID_PRODUCT_ENTRY),
+        DiagnosticLabelKind::MissingEntrypoint => MessageTemplate::new(MISSING_ENTRYPOINT),
+        DiagnosticLabelKind::DuplicateEntrypoint => MessageTemplate::new(DUPLICATE_ENTRYPOINT),
+        DiagnosticLabelKind::AbsentValue => MessageTemplate::new(ABSENT_VALUE),
         DiagnosticLabelKind::InvalidForeignBoundary => MessageTemplate::new(INVALID_FOREIGN_BOUNDARY),
         DiagnosticLabelKind::OverlappingImplementation => MessageTemplate::new(OVERLAPPING_IMPLEMENTATION),
         DiagnosticLabelKind::UngroupedImplementationOverload => MessageTemplate::new(UNGROUPED_IMPLEMENTATION_OVERLOAD),
@@ -451,12 +473,8 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::MissingMutationAuthority => MessageTemplate::new(MISSING_MUTATION_AUTHORITY),
         DiagnosticLabelKind::MissingStorageOwnership => MessageTemplate::new(MISSING_STORAGE_OWNERSHIP),
         DiagnosticLabelKind::UnsizedValue => MessageTemplate::new(UNSIZED_VALUE),
-        DiagnosticLabelKind::InactiveUnionPayload => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "match this variant before using its fields",
-        )]),
-        DiagnosticLabelKind::AbsentNullableValue => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "the nullable may hold nothing here",
-        )]),
+        DiagnosticLabelKind::InactiveUnionPayload => MessageTemplate::new(INACTIVE_UNION_PAYLOAD),
+        DiagnosticLabelKind::AbsentNullableValue => MessageTemplate::new(ABSENT_NULLABLE_VALUE),
         DiagnosticLabelKind::EscapingStorageDependency => MessageTemplate::new(ESCAPING_STORAGE_DEPENDENCY),
         DiagnosticLabelKind::OutlivingLentBorrow => MessageTemplate::new(OUTLIVING_LENT_BORROW),
         DiagnosticLabelKind::StoredBorrow => MessageTemplate::new(STORED_BORROW),

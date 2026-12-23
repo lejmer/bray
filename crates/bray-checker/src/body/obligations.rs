@@ -298,12 +298,30 @@ pub struct MissingProof {
     pub elements: SourceElements,
 }
 
-/// Something that a type requires of every value, when a body creates or changes a value and nothing proves it where the
-/// value is used next.
+/// Where a value that a body changed has to satisfy what its type requires again.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TypeRequirementPoint {
+    /// The body uses the whole value or completes.
+    Use(BoundSourceAnchor),
+    /// The body can panic or be cancelled while something can still use the value afterwards.
+    Failure(BoundSourceAnchor),
+}
+
+impl TypeRequirementPoint {
+    pub(super) const fn source(self) -> BoundSourceAnchor {
+        match self {
+            Self::Use(source) | Self::Failure(source) => source,
+        }
+    }
+}
+
+/// Something that a type requires of every value, when a body creates or changes a value and nothing proves it again
+/// before the value is used next.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UnprovenValue {
-    /// Where the value has to satisfy it, in a body that has source.
-    pub source: Option<BoundSourceAnchor>,
+    /// The last change of the value that it depends on, in a body that has source.
+    pub change: Option<BoundSourceAnchor>,
+    pub required_at: Option<TypeRequirementPoint>,
     /// The declaration of the type.
     pub declaration: AnySymbolId,
     /// The condition over the value. `None` when it has no form that a body can read, so nothing proves it.
@@ -312,6 +330,30 @@ pub struct UnprovenValue {
     pub trusted: bool,
     /// Whether the body left the value itself alone and changed memory that the value may lead to.
     pub is_only_reached: bool,
+}
+
+impl UnprovenValue {
+    /// Whether one of several others already says that the same change breaks the same requirement. That one then names the
+    /// use of the value or the failure that tells more.
+    pub(super) fn adds_to(&self, others: &mut [Self]) -> bool {
+        let is_same = |other: &&mut Self| {
+            (self.change, self.declaration, self.condition) == (other.change, other.declaration, other.condition)
+        };
+
+        let Some(other) = others.iter_mut().find(is_same) else {
+            return false;
+        };
+
+        // Of two uses or two failures, the first stays.
+        let is_use = matches!(self.required_at, Some(TypeRequirementPoint::Use(_)));
+
+        if other.required_at.is_none() || is_use && matches!(other.required_at, Some(TypeRequirementPoint::Failure(_)))
+        {
+            other.required_at = self.required_at;
+        }
+
+        true
+    }
 }
 
 /// What a body doesn't prove of the contracts that it has to keep.
@@ -430,7 +472,7 @@ impl<'body> Obligations<'body> {
 
             unproven.requirements.clone_from(&known.unproven);
             unproven.postconditions.clone_from(&known.postconditions);
-            unproven.values.extend(known.unproven_values().cloned());
+            unproven.values = self.premises.unproven_values(known)?;
         }
 
         let transfers_witnesses = transfers_values(unit)

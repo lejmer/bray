@@ -442,7 +442,7 @@ fn compilation(bundle: &Path) -> Result<Compilation, BuildError> {
     let request = CompilationRequest::with_options(package, [source].into(), options)
         .with_standard_library_root(standard_library_root(bundle)?);
 
-    Compilation::load(request).map_err(|error| BuildError::conformance("configured-root", format!("{error:?}")))
+    Ok(Compilation::load(request))
 }
 
 fn standard_library_interface_result(

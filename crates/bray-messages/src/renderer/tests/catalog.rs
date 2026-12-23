@@ -1,6 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
-    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocationKind, DiagnosticSourceInput,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticLabelKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocationKind, DiagnosticSourceInput,
     DiagnosticSourceInputOrigin, DiagnosticSuggestionKind, SeverityKind,
 };
 
@@ -135,7 +135,7 @@ fn primary_messages_never_contain_recovery_instructions() {
 
 #[test]
 fn renderer_renders_diagnostic_messages_from_structured_catalog() {
-    let diagnostic = Diagnostic::new(DiagnosticId::new(7), DiagnosticKind::SourceFileReadFailed, SeverityKind::Error)
+    let diagnostic = Diagnostic::new(DiagnosticKind::SourceFileReadFailed, SeverityKind::Error)
         .with_arg(DiagnosticArg::source_input(DiagnosticSourceInput::new(
             0,
             bray_source::SourceInputKind::File,
@@ -146,7 +146,6 @@ fn renderer_renders_diagnostic_messages_from_structured_catalog() {
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
-    assert_eq!(rendered.id(), DiagnosticId::new(7));
     assert_eq!(rendered.kind(), DiagnosticKind::SourceFileReadFailed);
     assert_eq!(rendered.severity(), SeverityKind::Error);
 

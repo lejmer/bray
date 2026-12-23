@@ -8,7 +8,7 @@
 use bray_binder::SymbolQueryProvider;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    Diagnostic, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
@@ -173,7 +173,7 @@ impl Compilation {
         };
 
         diagnostics.add(
-            Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), kind, SeverityKind::Error)
+            Diagnostic::new(kind, SeverityKind::Error)
                 .with_primary_span(span)
                 .with_label(DiagnosticLabel::primary(label, span))
                 .with_note(DiagnosticNote::new(note)),

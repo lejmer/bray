@@ -166,12 +166,12 @@ fn a_member_function_that_does_not_fit_its_context_has_one_error() {
         ),
         (
             "let run: func(pos value: usize) -> usize = Holder(Maker).next;",
-            DiagnosticKind::CheckingNoApplicableCandidate,
+            DiagnosticKind::CheckingMissingViewImplementation,
             "Holder(Maker).next",
         ),
         (
             "let result = Holder(Maker).next(1);",
-            DiagnosticKind::CheckingNoApplicableCandidate,
+            DiagnosticKind::CheckingMissingViewImplementation,
             "Holder(Maker).next",
         ),
         (
@@ -212,8 +212,14 @@ fn each_path_without_an_implementation_has_its_own_error() {
     assert_eq!(
         errors_in("let first = Holder(Maker).next(1); let second = Holder(Maker).base(1);"),
         [
-            (DiagnosticKind::CheckingNoApplicableCandidate, "Holder(Maker).next".to_owned()),
-            (DiagnosticKind::CheckingNoApplicableCandidate, "Holder(Maker).base".to_owned()),
+            (
+                DiagnosticKind::CheckingMissingViewImplementation,
+                "Holder(Maker).next".to_owned()
+            ),
+            (
+                DiagnosticKind::CheckingMissingViewImplementation,
+                "Holder(Maker).base".to_owned()
+            ),
         ]
     );
 }

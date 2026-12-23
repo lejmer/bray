@@ -120,7 +120,7 @@ impl Compilation {
             let body = self.visible_body_with_cancellation(key, cancellation)?;
             let body = body.result().value().as_ref();
 
-            body.is_some_and(|body| body.facts().keeps(ExecutionProperty::Total))
+            body.is_some_and(|body| body.facts().keeps_apart_from_capacity(ExecutionProperty::Total))
         } else {
             !self.total_scopes(key, cancellation)?.is_empty()
         };

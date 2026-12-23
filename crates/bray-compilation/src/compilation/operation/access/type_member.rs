@@ -3,8 +3,8 @@
 use bray_binder::{BindingQueryContext, InherentTypeMemberLookup, NameAccess};
 use bray_checker::{normalize_type_valued_members, resolve_type_expression_template};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticResult, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -86,13 +86,7 @@ impl Compilation {
         let Some(implementation) =
             self.member_substitution(context, surface.value(), origin, arguments, subject, &mut diagnostics)?
         else {
-            diagnostics.add(inapplicable_member_diagnostic(
-                context,
-                DiagnosticId::from_index(diagnostics.len()),
-                member.into(),
-                subject,
-                reference,
-            )?);
+            diagnostics.add(inapplicable_member_diagnostic(context, member.into(), subject, reference)?);
 
             return Ok(DiagnosticResult::new(MemberLookupResult::Found(error), diagnostics));
         };
@@ -117,7 +111,6 @@ impl Compilation {
 /// Reports a member whose implementation doesn't apply to the type it is used with.
 pub(in crate::compilation) fn inapplicable_member_diagnostic(
     context: &CompilationBindingContext<'_>,
-    id: DiagnosticId,
     member: AnySymbolId,
     subject: TypeId,
     span: SourceSpan,
@@ -130,12 +123,10 @@ pub(in crate::compilation) fn inapplicable_member_diagnostic(
     let subject = bray_checker::diagnostic_type(&CompilationCheckerContext::new(*context), subject)
         .map_err(FactQueryError::from)?;
 
-    Ok(
-        Diagnostic::new(id, DiagnosticKind::CheckingInapplicableMember, SeverityKind::Error)
-            .with_arg(DiagnosticArg::referenced_name(DiagnosticName::of(name)))
-            .with_arg(DiagnosticArg::actual_type(subject))
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InapplicableMember, span))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::MeetMemberImplementation)),
-    )
+    Ok(Diagnostic::new(DiagnosticKind::CheckingInapplicableMember, SeverityKind::Error)
+        .with_arg(DiagnosticArg::referenced_name(DiagnosticName::of(name)))
+        .with_arg(DiagnosticArg::actual_type(subject))
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InapplicableMember, span))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::MeetMemberImplementation)))
 }

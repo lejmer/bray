@@ -3,7 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_binder::SymbolQueryProvider;
 use bray_package_interface::{
     InterfaceConstantCallableBody, InterfaceConstantCode, InterfaceExecutableTemplate, InterfaceNativeBoundary,
-    InterfaceSemantics, InterfaceSymbolReference, PackageInterfaceSurface, commit_interface_semantic_fragments,
+    InterfaceSemantics, InterfaceSourceProvenance, InterfaceSymbolReference, PackageInterfaceSurface,
+    commit_interface_semantic_fragments,
 };
 use bray_symbols::{
     AnySymbolId, CallableConstness, CallableDefinitionId, CallableSignatureQuery, ExternalSymbolKey,
@@ -95,6 +96,8 @@ pub(in crate::compilation::export) fn build_semantics(
 
     constant_callable_bodies.extend(super::code::waiting_code_bodies(compilation, &mut export)?);
 
+    let provenance = cleanup_provenance(compilation, selected, &export)?;
+
     let semantics = InterfaceSemantics::new()
         .with_contracts([], callable_contracts)
         .with_applications(
@@ -106,7 +109,8 @@ pub(in crate::compilation::export) fn build_semantics(
         .with_values(export.types, export.constant_values, export.constant_terms)
         .with_implementations(implementations, coherence)
         .with_target_dependencies(target_dependencies, [])
-        .with_runtime_requirements(runtime_requirements);
+        .with_runtime_requirements(runtime_requirements)
+        .with_provenance(provenance);
 
     let semantics = crate::profile::profile_operation(
         compilation.state.fact_runtime.profile(),
@@ -117,6 +121,39 @@ pub(in crate::compilation::export) fn build_semantics(
     .map_err(super::super::error::commit_error)?;
 
     Ok((semantics, constant_callable_bodies, executable_templates, native_boundaries))
+}
+
+/// Returns where the package declares the bodies whose errors a cleanup report can show.
+fn cleanup_provenance(
+    compilation: &Compilation,
+    selected: &BTreeSet<AnySymbolId>,
+    export: &SemanticExporter<'_>,
+) -> Result<Vec<InterfaceSourceProvenance>, PackageInterfaceExportError> {
+    let mut provenance = Vec::new();
+
+    for symbol in selected.iter().copied() {
+        if !matches!(
+            symbol,
+            AnySymbolId::Finalizer(_) | AnySymbolId::ScopeExit(_) | AnySymbolId::TraitScopeExitFulfillment(_)
+        ) {
+            continue;
+        }
+
+        let location = compilation
+            .source_declaration_location(symbol)
+            .map_err(super::super::fact_query_export_error)?;
+
+        if let Some((document, line)) = location {
+            provenance.push(
+                InterfaceSourceProvenance::try_new(export.symbol_reference(symbol)?, document, line)
+                    .unwrap_or_else(|rule| panic!("a declaration has a source location: {rule:?}")),
+            );
+        }
+    }
+
+    provenance.sort();
+
+    Ok(provenance)
 }
 
 fn constant_callable_bodies(

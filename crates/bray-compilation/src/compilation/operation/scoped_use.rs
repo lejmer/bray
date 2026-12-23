@@ -2,7 +2,7 @@ use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundStructuredExpression, BoundUnit, CheckedExpressionTypes, SelectedScopedUse};
 use bray_checker::semantic_unit_context;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticSelectionKind, SeverityKind,
 };
 use bray_source::SourceSpan;
@@ -149,16 +149,12 @@ impl Compilation {
         let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
         diagnostics.add(
-            Diagnostic::new(
-                DiagnosticId::new(anchor.range().start().bytes()),
-                DiagnosticKind::CheckingIncompatibleExpressionType,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatibleExpressionType, span))
-            .with_arg(DiagnosticArg::expected_type(bray_checker::diagnostic_type(&context, expected)?))
-            .with_arg(DiagnosticArg::actual_type(bray_checker::diagnostic_type(&context, actual)?))
-            .with_arg(DiagnosticArg::selection_kind(DiagnosticSelectionKind::ScopeExit)),
+            Diagnostic::new(DiagnosticKind::CheckingIncompatibleExpressionType, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatibleExpressionType, span))
+                .with_arg(DiagnosticArg::expected_type(bray_checker::diagnostic_type(&context, expected)?))
+                .with_arg(DiagnosticArg::actual_type(bray_checker::diagnostic_type(&context, actual)?))
+                .with_arg(DiagnosticArg::selection_kind(DiagnosticSelectionKind::ScopeExit)),
         );
 
         Ok(())
@@ -169,12 +165,8 @@ fn scoped_selection_diagnostic(expression: &BoundStructuredExpression, kind: Dia
     let anchor = expression.origin().source_anchor().syntax();
     let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
-    Diagnostic::new(
-        DiagnosticId::new(anchor.range().start().bytes()),
-        DiagnosticKind::CheckingNoApplicableCandidate,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
-    .with_arg(DiagnosticArg::selection_kind(kind))
+    Diagnostic::new(DiagnosticKind::CheckingNoApplicableCandidate, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+        .with_arg(DiagnosticArg::selection_kind(kind))
 }

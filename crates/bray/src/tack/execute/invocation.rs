@@ -113,7 +113,7 @@ fn write_tack_output_failure(
         operation,
         error: DiagnosticIoErrorKind::from(error),
     }
-    .diagnostic(bray_diagnostics::DiagnosticId::new(0));
+    .diagnostic();
 
     let diagnostics = DiagnosticBag::single(diagnostic);
 

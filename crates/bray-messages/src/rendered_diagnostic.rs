@@ -1,14 +1,13 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticCode, DiagnosticId, DiagnosticKind, DiagnosticLabelKind, DiagnosticLabelStyle,
-    DiagnosticNoteKind, DiagnosticRelatedLocationKind, DiagnosticSourceEdit, DiagnosticSuggestionApplicability,
-    DiagnosticSuggestionKind, SeverityKind,
+    Diagnostic, DiagnosticCode, DiagnosticKind, DiagnosticLabelKind, DiagnosticLabelStyle, DiagnosticNoteKind,
+    DiagnosticRelatedLocationKind, DiagnosticSourceEdit, DiagnosticSuggestionApplicability, DiagnosticSuggestionKind,
+    SeverityKind,
 };
 use bray_source::SourceSpan;
 
 /// User-facing rendering of one structured diagnostic.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RenderedDiagnostic {
-    id: DiagnosticId,
     kind: DiagnosticKind,
     severity: SeverityKind,
     primary_span: Option<SourceSpan>,
@@ -29,7 +28,6 @@ impl RenderedDiagnostic {
         suggestions: Vec<RenderedDiagnosticSuggestion>,
     ) -> Self {
         Self {
-            id: diagnostic.id(),
             kind: diagnostic.kind(),
             severity: diagnostic.severity(),
             primary_span: diagnostic.primary_span(),
@@ -39,11 +37,6 @@ impl RenderedDiagnostic {
             related_locations,
             suggestions,
         }
-    }
-
-    /// Returns the diagnostic record identity.
-    pub const fn id(&self) -> DiagnosticId {
-        self.id
     }
 
     /// Returns the stable diagnostic category.

@@ -12,8 +12,8 @@ use crate::{
 
 use super::common::{finish_table, invalid_symbol, lookup, resolve_symbol, resolve_symbol_key};
 use super::{
-    ImportedImplementation, ImportedRuntimeRequirement, ImportedSemantics, ImportedSourceProvenance,
-    InterfaceSemanticInternError, InterfaceSymbolResolver, InternState,
+    ImportedImplementation, ImportedRuntimeRequirement, ImportedSemantics, InterfaceSemanticInternError,
+    InterfaceSymbolResolver, InternState,
 };
 use crate::semantic::model::{ImportedConstraint, ImportedTargetProperty};
 
@@ -45,7 +45,6 @@ impl InternState<'_> {
 
         let abi_dependencies = self.convert_records(&semantics.abi_dependencies, symbols)?;
         let runtime_requirements = self.convert_runtime_requirements(semantics, symbols)?;
-        let provenance = self.convert_provenance(semantics, symbols)?;
         let declaration_templates = self.convert_declaration_templates(semantics, symbols)?;
 
         Ok(ImportedSemantics {
@@ -73,7 +72,6 @@ impl InternState<'_> {
             target_dependencies: target_dependencies.into(),
             abi_dependencies: abi_dependencies.into(),
             runtime_requirements: runtime_requirements.into(),
-            provenance: provenance.into(),
         })
     }
 
@@ -222,26 +220,6 @@ impl InternState<'_> {
                     owner: resolve_symbol(symbols, &input.owner)?,
                     frames: input.frames.clone(),
                     requirements,
-                })
-            })
-            .collect()
-    }
-
-    pub(super) fn convert_provenance(
-        &self,
-        semantics: &InterfaceSemantics,
-        symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<Vec<ImportedSourceProvenance>, InterfaceSemanticInternError> {
-        semantics
-            .provenance
-            .iter()
-            .map(|input| {
-                Ok(ImportedSourceProvenance {
-                    symbol: resolve_symbol(symbols, &input.symbol)?,
-                    // Imported semantics retain the Arc-backed document identity independently.
-                    document: input.document.clone(),
-                    start: input.start,
-                    end: input.end,
                 })
             })
             .collect()

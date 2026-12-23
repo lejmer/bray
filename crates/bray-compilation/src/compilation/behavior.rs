@@ -753,7 +753,7 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
         )
         .with_package_interface_export(PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0)));
 
-        let library = Compilation::load(request).expect("fixture input must load");
+        let library = Compilation::load(request);
         let diagnostics = library.check_diagnostics();
 
         assert!(diagnostics.is_empty(), "library: {diagnostics:?}");

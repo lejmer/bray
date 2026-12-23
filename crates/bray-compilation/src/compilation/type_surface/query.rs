@@ -544,8 +544,7 @@ impl Missing
         let request = CompilationRequest::new(package_identity(), vec![source_input("module app;", 0)])
             .with_dependency_interfaces([encoded_semantic_dependency(&interface)]);
 
-        let compilation =
-            Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+        let compilation = Compilation::load(request);
 
         let skeleton = compilation
             .imported_symbol_skeleton_result()

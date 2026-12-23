@@ -17,7 +17,7 @@ fn compilation(source: &str) -> Compilation {
         scalar_target::extended_options(),
     );
 
-    Compilation::load(request).expect("real power source loads")
+    Compilation::load(request)
 }
 
 fn real_value(role: RepresentationRole, bits: u128) -> RealConstantBits {

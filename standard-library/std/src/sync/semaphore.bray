@@ -17,7 +17,7 @@ struct Semaphore
     internal generation: core.atomic.Atomic<u32>;
     internal maximum: usize;
 
-    construct(initial: usize, maximum: usize) -> Result<Self, SemaphoreError>
+    const construct(initial: usize, maximum: usize) -> Result<Self, SemaphoreError>
     {
         if maximum == 0
         {

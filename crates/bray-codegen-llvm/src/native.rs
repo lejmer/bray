@@ -14,4 +14,4 @@ pub(crate) use core::{
 };
 
 pub(crate) use product::{invoke_product_control, product_observation_type};
-pub(crate) use source::{mir_source_anchor_value, source_anchor_type};
+pub(crate) use source::mir_source_anchor_value;

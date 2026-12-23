@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_syntax::SyntaxKind;
@@ -116,7 +116,7 @@ fn pending_diagnostic(
 ) -> PendingDiagnostic {
     let span = anchor_span(anchor);
 
-    let diagnostic = Diagnostic::new(DiagnosticId::new(span.start().bytes()), kind, SeverityKind::Error)
+    let diagnostic = Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(span)
         .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(module)))
         .with_label(DiagnosticLabel::primary(label, span))

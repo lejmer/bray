@@ -123,10 +123,7 @@ pub(crate) fn compilation_with_options(source: &str, options: CompilationOptions
 pub(crate) fn compilation_with_sources_and_options(sources: &[&str], options: CompilationOptions) -> Compilation {
     let request = CompilationRequest::with_options(package_identity(), source_inputs(sources), options);
 
-    match Compilation::load(request) {
-        Ok(compilation) => compilation,
-        Err(error) => panic!("test compilation must load: {error:?}"),
-    }
+    Compilation::load(request)
 }
 
 pub(crate) fn compilation_with_sources_and_worker_budget(sources: &[&str], worker_budget: WorkerBudget) -> Compilation {
@@ -144,10 +141,7 @@ pub(crate) fn compilation_with_sources_product_and_worker_budget(
         CompilationOptions::new(worker_budget, product_kind, bray_compilation::SelectedTarget::baseline()),
     );
 
-    match Compilation::load(request) {
-        Ok(compilation) => compilation,
-        Err(error) => panic!("test compilation must load: {error:?}"),
-    }
+    Compilation::load(request)
 }
 
 pub(crate) fn source_inputs(sources: &[&str]) -> Vec<SourceInput> {

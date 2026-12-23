@@ -126,7 +126,7 @@ struct TimeOfDay
     internal state: TimeOfDayState;
 
     /// Creates a validated time from clock components.
-    construct(pos hour: u32, pos minute: u32, pos second: u32, nanosecond: u32 = 0) -> Result<Self, TimeError>
+    const construct(pos hour: u32, pos minute: u32, pos second: u32, nanosecond: u32 = 0) -> Result<Self, TimeError>
     {
         if hour >= 24 || minute >= 60 || second >= 60 || nanosecond >= NANOSECONDS_PER_SECOND
         {
@@ -181,7 +181,7 @@ struct LocalDateTime
     internal state: LocalDateTimeState;
 
     /// Combines a date and time without changing either component.
-    construct(pos date: Date, pos time: TimeOfDay) -> Self
+    const construct(pos date: Date, pos time: TimeOfDay) -> Self
     {
         return
         {
@@ -258,7 +258,7 @@ struct CalendarPeriod
 {
     internal state: CalendarPeriodState;
 
-    construct(years: i32 = 0, months: i32 = 0, days: i32 = 0) -> Self
+    const construct(years: i32 = 0, months: i32 = 0, days: i32 = 0) -> Self
     {
         return
         {
@@ -300,7 +300,7 @@ internal func date_from_parts(pos year: i32, pos month: u32, pos day: u32) -> Da
     };
 }
 
-internal func time_from_parts(pos hour: u32, pos minute: u32, pos second: u32, pos nanosecond: u32) -> TimeOfDay
+internal const func time_from_parts(pos hour: u32, pos minute: u32, pos second: u32, pos nanosecond: u32) -> TimeOfDay
 {
     return
     {

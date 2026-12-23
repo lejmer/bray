@@ -1,5 +1,5 @@
 use bray_compiler_known::{ImplementationHook, IntegerRepresentation};
-use bray_diagnostics::{DiagnosticBag, DiagnosticId};
+use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     CallableInstanceData, ConstantValueData, ConstantValueId, ConstantValueKind, SemanticValueStore,
     SemanticValueStoreError, TypeData, TypeId,
@@ -36,7 +36,7 @@ where
         .and_then(|()| budget.try_charge_elements(sequence::copied_elements(values, hook, arguments)));
 
     if let Err(problem) = charged {
-        return match problem.render(context, DiagnosticId::new(0), None, || Ok(result_type)) {
+        return match problem.render(context, None, || Ok(result_type)) {
             Ok(diagnostic) => {
                 let mut diagnostics = DiagnosticBag::new();
 
@@ -307,11 +307,16 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
         (ImplementationHook::RawPointerIsNull, [argument]) => {
             let argument = values.constant_value_data(values.observed_constant_value(*argument));
 
-            let ConstantValueKind::StaticAddress(_) = argument.kind() else {
-                return Ok(None);
+            let is_null = match argument.kind() {
+                ConstantValueKind::StaticAddress(_) => false,
+                ConstantValueKind::NullPointer => true,
+                _ => return Ok(None),
             };
 
-            values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(false)))?
+            values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(is_null)))?
+        }
+        (ImplementationHook::RawPointerNull, []) => {
+            values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::NullPointer))?
         }
         (ImplementationHook::RawPointerByteAddress, [argument]) => {
             let argument = values.constant_value_data(values.observed_constant_value(*argument));
@@ -320,11 +325,21 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
             values.intern_constant_value(ConstantValueData::new(result_type, argument.kind().clone()))?
         }
         (ImplementationHook::AtomicInitialize, [argument]) => {
-            let argument = values.constant_value_data(*argument);
+            let mut argument = values.constant_value_data(*argument);
+
+            // Atomic storage holds the scalar inside a transparent struct.
+            while let ConstantValueKind::Product(fields) = argument.kind()
+                && let [(_, field)] = fields.as_ref()
+            {
+                argument = values.constant_value_data(*field);
+            }
 
             if !matches!(
                 argument.kind(),
-                ConstantValueKind::Boolean(_) | ConstantValueKind::Integer(_) | ConstantValueKind::StaticAddress(_)
+                ConstantValueKind::Boolean(_)
+                    | ConstantValueKind::Integer(_)
+                    | ConstantValueKind::StaticAddress(_)
+                    | ConstantValueKind::NullPointer
             ) {
                 return Ok(None);
             }

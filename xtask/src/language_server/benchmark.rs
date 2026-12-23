@@ -11,9 +11,9 @@ use crate::{progress, workspace};
 
 /// The measured documents, from small to large, beneath the standard library workspace.
 const DOCUMENTS: [&str; 3] = [
-    "std/src/order.bray",
-    "std/src/collection/hash_map.bray",
+    "std/src/order/ordering.bray",
     "std/src/path/path.bray",
+    "std/src/collection/hash_map.bray",
 ];
 
 /// A function that the benchmark adds to the end of each document, up to the place where it types.
@@ -22,6 +22,9 @@ const TYPING_CONTEXT: &str = "\nfunc language_server_benchmark(count: usize)\n{\
 /// The text that the benchmark types there. Each keystroke continues a name, which is where an editor asks for
 /// completion.
 const TYPED_NAME: &str = "count";
+
+/// The pause between two messages that measure whether the server is busy.
+const PROBE_INTERVAL: Duration = Duration::from_millis(1);
 
 pub(super) struct Benchmark<'a> {
     pub(super) server: &'a Path,
@@ -76,7 +79,7 @@ fn measure_document(client: &mut Client, benchmark: &Benchmark<'_>, path: &str) 
         document.wait_for_diagnostics(client)?;
 
         document.type_character(client)?;
-        event_loop_wait.push(event_loop_wait_time(client)?);
+        event_loop_wait.push(document.event_loop_wait(client)?);
         document.wait_for_diagnostics(client)?;
     }
 
@@ -91,14 +94,6 @@ fn measure_document(client: &mut Client, benchmark: &Benchmark<'_>, path: &str) 
         repeated_semantic_tokens: Latency::of(repeated_semantic_tokens),
         event_loop_wait: Latency::of(event_loop_wait),
     })
-}
-
-/// Measures how long a message waits before the server handles it. The event loop itself rejects a method that the
-/// server does not know, so the answer needs no worker.
-fn event_loop_wait_time(client: &mut Client) -> Result<Duration, String> {
-    let request = client.request("bray/benchmark", Value::Null)?;
-
-    client.answer_time(&request)
 }
 
 /// An open document that the benchmark types into.
@@ -182,13 +177,37 @@ impl Document {
 
     /// Returns the time from the last keystroke until the server published the diagnostics of the resulting text.
     fn wait_for_diagnostics(&self, client: &mut Client) -> Result<Duration, String> {
-        let message = client.receive(|message| {
-            message["method"] == "textDocument/publishDiagnostics"
-                && message["params"]["uri"] == self.uri.as_str()
-                && message["params"]["version"] == self.version
-        })?;
+        let message = client.receive(|message| self.has_diagnostics(message))?;
 
         Ok(message.received - self.last_keystroke)
+    }
+
+    fn has_diagnostics(&self, message: &Value) -> bool {
+        message["method"] == "textDocument/publishDiagnostics"
+            && message["params"]["uri"] == self.uri.as_str()
+            && message["params"]["version"] == self.version
+    }
+
+    /// Returns the longest time that a message waited before the server handled it, from the last keystroke until
+    /// after the diagnostics of the resulting text.
+    ///
+    /// The event loop itself rejects a method that the server does not know, so the answer needs no worker.
+    fn event_loop_wait(&self, client: &mut Client) -> Result<Duration, String> {
+        let mut longest = Duration::ZERO;
+
+        loop {
+            // The server can be busy right after it published the diagnostics, so one more message follows them.
+            let last = client.has_received(|message| self.has_diagnostics(message));
+            let request = client.request("bray/benchmark", Value::Null)?;
+
+            longest = longest.max(client.answer_time(&request)?);
+
+            if last {
+                return Ok(longest);
+            }
+
+            std::thread::sleep(PROBE_INTERVAL);
+        }
     }
 
     /// Returns the time from the last keystroke until the server answered a completion request at the cursor.

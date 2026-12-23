@@ -273,7 +273,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.initialize_value(value, ty, "constant.complex")
             }
             ConstantValueKind::String(text) => self.string_constant(mapping.semantic_type(), ty, text),
-            ConstantValueKind::Unit | ConstantValueKind::NullableAbsent => self.zeroed_value(ty, "constant.empty"),
+            ConstantValueKind::Unit | ConstantValueKind::NullableAbsent | ConstantValueKind::NullPointer => {
+                self.zeroed_value(ty, "constant.empty")
+            }
             ConstantValueKind::NullablePresent(child) => {
                 let child = self.constant(*child)?;
 

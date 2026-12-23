@@ -249,6 +249,13 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectCommandFailureJson
         native_operation: &'static str,
         failure: DiagnosticProjectProcessFailureJson,
     },
+    ProgramEnded {
+        program: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        signal: Option<i64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        exception: Option<u32>,
+    },
     ProcessExit {
         operation: &'static str,
         program: String,
@@ -310,10 +317,6 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectCommandFailureJson
     CapacityExceeded {
         operation: &'static str,
     },
-    CompilationDiagnosticCapacityExceeded {
-        count: u64,
-    },
-    CompilationDiagnosticCountUnrepresentable,
     Inspection {
         failure: DiagnosticInspectionFailureJson,
     },
@@ -376,6 +379,18 @@ impl DiagnosticProjectCommandFailureJson {
                 native_operation: native_operation.as_str(),
                 failure: DiagnosticProjectProcessFailureJson::from_failure(*failure),
             },
+            Failure::ProgramEnded { program, termination } => {
+                let (signal, exception) = match termination {
+                    bray_diagnostics::DiagnosticProcessTermination::Signal(signal) => (Some(*signal), None),
+                    bray_diagnostics::DiagnosticProcessTermination::Exception(code) => (None, Some(*code)),
+                };
+
+                Self::ProgramEnded {
+                    program: path_to_output_string(program),
+                    signal,
+                    exception,
+                }
+            }
             Failure::ProcessExit { operation, program, code } => Self::ProcessExit {
                 operation: operation.as_str(),
                 program: path_to_output_string(program),
@@ -439,10 +454,6 @@ impl DiagnosticProjectCommandFailureJson {
             },
             Failure::MissingTestHostLocation(test) => Self::MissingTestHostLocation { test: test.as_str().to_owned() },
             Failure::CapacityExceeded(operation) => Self::CapacityExceeded { operation: operation.as_str() },
-            Failure::CompilationDiagnosticCapacityExceeded { count } => {
-                Self::CompilationDiagnosticCapacityExceeded { count: *count }
-            }
-            Failure::CompilationDiagnosticCountUnrepresentable => Self::CompilationDiagnosticCountUnrepresentable,
             Failure::Inspection(failure) => Self::Inspection {
                 failure: DiagnosticInspectionFailureJson::from_failure(failure),
             },

@@ -11,6 +11,6 @@ mod ty;
 
 pub use model::{
     ImportedGenericDeclaration, ImportedImplementation, ImportedRuntimeRequirement, ImportedSemanticRecord,
-    ImportedSemantics, ImportedSourceProvenance, InterfaceSemanticInternError, InterfaceSymbolResolver,
+    ImportedSemantics, InterfaceSemanticInternError, InterfaceSymbolResolver,
 };
 pub(super) use state::InternState;

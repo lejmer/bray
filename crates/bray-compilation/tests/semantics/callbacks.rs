@@ -40,7 +40,7 @@ fn bootstrap_pool_callbacks_reject_data_pointer_replacement() {
     )
     .with_standard_library_source_authority();
 
-    let compilation = Compilation::load(request).expect("bootstrap callback fixture must load");
+    let compilation = Compilation::load(request);
 
     let checked = crate::test_support::source_function_lowering(&compilation, "poison");
 
@@ -147,5 +147,5 @@ fn standard_callback_compilation(source: &str) -> Compilation {
     )
     .with_standard_library_source_authority();
 
-    Compilation::load(request).unwrap_or_else(|error| panic!("standard callback compilation must load: {error:?}"))
+    Compilation::load(request)
 }

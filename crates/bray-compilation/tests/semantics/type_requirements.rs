@@ -61,7 +61,7 @@ fn a_type_requirement_is_a_checked_condition_about_the_value() {
         errors(declarations),
         [
             (DiagnosticKind::CheckingIncompatibleExpressionType, 2),
-            (DiagnosticKind::CheckingNoApplicableCandidate, 3),
+            (DiagnosticKind::BindingUnresolvedName, 3),
             (DiagnosticKind::CheckingContractAssertionNotCheckable, 4),
         ]
     );
@@ -607,8 +607,8 @@ fn a_value_built_from_copied_fields_owns_nothing() {
         found,
         [
             (DiagnosticKind::CheckingTrustedObligationNotProven, 18),
+            (DiagnosticKind::CheckingTrustedObligationNotProven, 21),
             (DiagnosticKind::CheckingTrustedObligationNotProven, 23),
-            (DiagnosticKind::CheckingTrustedObligationNotProven, 20),
         ]
     );
 }
@@ -773,7 +773,7 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
 #[test]
 fn a_loop_that_lends_a_value_by_shared_borrow_keeps_what_its_type_requires() {
     // The guard ends in each round, which can change the atomic part of the owner. A value that breaks what its type
-    // requires is an error where the loop first lends it, and only there.
+    // requires is an error where the body makes it, and only there.
     let source = "trusted module app;
     using core.atomic;
     struct Marker {}
@@ -796,7 +796,7 @@ fn a_loop_that_lends_a_value_by_shared_borrow_keeps_what_its_type_requires() {
         while !busy { busy = try_lock(&owner) matches none; }
     }";
 
-    assert_eq!(errors_in(source), [(DiagnosticKind::CheckingTrustedObligationNotProven, 20)]);
+    assert_eq!(errors_in(source), [(DiagnosticKind::CheckingTrustedObligationNotProven, 18)]);
 }
 
 #[test]

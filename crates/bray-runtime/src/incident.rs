@@ -14,7 +14,7 @@ mod tests {
     use std::panic::panic_any;
     use std::sync::{Arc, Mutex};
 
-    use bray_runtime_abi::{NativeCleanupIncident, NativeRuntimeStatus, NativeSourceAnchor, NativeTypeIdentity};
+    use bray_runtime_abi::{NativeCleanupIncident, NativeReportFormat};
 
     use crate::RuntimePanic;
 
@@ -30,75 +30,18 @@ mod tests {
         EVENTS.with_borrow_mut(std::mem::take)
     }
 
-    extern "C" fn report(payload: usize, _: &mut bray_runtime_abi::NativeRunOutcome) -> NativeRuntimeStatus {
-        record("report", payload);
-
-        NativeRuntimeStatus::SUCCESS
-    }
-
-    fn native(payload: usize, report: bray_runtime_abi::NativeCleanupIncidentReportCallback) -> NativeCleanupIncident {
-        NativeCleanupIncident::new(
-            payload,
-            NativeTypeIdentity::new([7; 32]),
-            NativeSourceAnchor::unavailable(),
-            report,
-        )
-    }
-
-    extern "C" fn release_published_panic(payload: usize, _: usize, _: &mut bray_runtime_abi::NativeRunOutcome) {
-        record("native release", payload);
-    }
-
-    fn published_panic(payload: usize) -> bray_runtime_abi::NativeRunOutcome {
-        let mut reserved = bray_runtime_abi::NativeReportRecords::default();
-
-        assert_eq!(crate::report_provider::bray_runtime_report_records_admit(1, &mut reserved), 0);
-
-        let mut report = crate::frame::native_report(bray_runtime_abi::NativePanicPrimary::new(
-            bray_runtime_abi::NativePanicCause::MESSAGE,
-            NativeSourceAnchor::unavailable(),
-            bray_runtime_abi::NativePanicMessage::new(payload, 0, None, Some(release_published_panic)),
-        ));
-
-        report.set_reserved(reserved.head);
-
-        bray_runtime_abi::NativeRunOutcome::panicked(report)
-    }
-
-    extern "C" fn failing_report(
-        payload: usize,
-        outcome: &mut bray_runtime_abi::NativeRunOutcome,
-    ) -> NativeRuntimeStatus {
-        record("report", payload);
-        *outcome = published_panic(1);
-
-        NativeRuntimeStatus::PANICKED
-    }
-
     #[test]
-    fn reporting_reads_the_borrowed_failure_and_leaves_it_to_the_caller() {
-        assert!(super::report(&native(3, report)).is_success());
-        assert_eq!(events(), [("report", 3)]);
-    }
+    fn reporting_leaves_the_failure_to_the_caller() {
+        let failure = 73_i32;
+        let mut format = NativeReportFormat::new();
 
-    #[test]
-    fn a_report_failure_is_reported_without_new_admission_and_later_reports_continue() {
-        let _failure = crate::outgoing::tests::reject_admission();
+        format.signed(0, 4);
+        format.text("\n");
 
-        assert_eq!(super::report(&native(7, failing_report)), NativeRuntimeStatus::PANICKED);
-        assert!(super::report(&native(8, report)).is_success());
+        let incident = NativeCleanupIncident::new(std::ptr::from_ref(&failure).addr(), format.into_bytes().leak());
 
-        assert_eq!(events(), [("report", 7), ("native release", 1), ("report", 8)]);
-    }
-
-    #[test]
-    fn reporting_status_keeps_its_cause() {
-        extern "C" fn rejected(_: usize, _: &mut bray_runtime_abi::NativeRunOutcome) -> NativeRuntimeStatus {
-            NativeRuntimeStatus::INVALID_ARGUMENT
-        }
-
-        assert_eq!(super::report(&native(1, rejected)), NativeRuntimeStatus::INVALID_ARGUMENT);
-        assert!(events().is_empty());
+        assert!(super::report(&incident).is_success());
+        assert_eq!(failure, 73);
     }
 
     struct Release(usize);

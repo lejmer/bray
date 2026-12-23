@@ -40,7 +40,7 @@ pub(crate) fn publish_diagnostics(
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
+    use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, SeverityKind};
 
     use super::{DiagnosticPublicationOrder, OrderedDiagnosticCollection, publish_diagnostics};
 
@@ -58,19 +58,15 @@ mod tests {
         );
 
         assert_eq!(
-            diagnostics.iter().map(|diagnostic| diagnostic.id()).collect::<Vec<_>>(),
-            [DiagnosticId::new(0), DiagnosticId::new(1)]
+            diagnostics.iter().collect::<Vec<_>>(),
+            first.iter().chain(&second).collect::<Vec<_>>()
         );
     }
 
     fn diagnostic_bag(id: u32) -> DiagnosticBag {
         DiagnosticBag::single(
-            Diagnostic::new(
-                DiagnosticId::new(id),
-                DiagnosticKind::DeclarationDuplicateName,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::actual_count(u64::from(id))),
+            Diagnostic::new(DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
+                .with_arg(DiagnosticArg::actual_count(u64::from(id))),
         )
     }
 }

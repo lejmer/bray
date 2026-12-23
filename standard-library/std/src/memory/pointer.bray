@@ -27,7 +27,7 @@ extern func address_of_mut<T>(pos value: &mut T) -> DataPointer<T>
         trusted core.memory.finalization_pending<T>(pointer = result, count = 1),
     );
 
-extern func null<T>() -> DataPointer<T>;
+extern const func null<T>() -> DataPointer<T>;
 
 extern const func is_null<T>(pos pointer: DataPointer<T>) -> bool;
 
@@ -199,10 +199,10 @@ trusted internal func slice_pointer_mut<T>(pos values: &mut [T], count: usize) -
 
 // The caller vouches that several threads can access the memory at `address`, and that the result doesn't own what
 // is stored there.
-trusted internal func shared_pointer<T>(pos address: DataPointer<T>) -> core.memory.SharedPointer<T>
+trusted internal const func shared_pointer<T>(pos address: DataPointer<T>) -> core.memory.SharedPointer<T>
     executes(pure, total)
 {
-    let shared = trusted lambda(pos pointer: DataPointer<T>) -> DataPointer<T>
+    let shared = trusted const lambda(pos pointer: DataPointer<T>) -> DataPointer<T>
         ensures(trusted core.memory.shared_access<T>(pointer = result))
         executes(pure, total)
     {

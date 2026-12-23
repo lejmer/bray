@@ -278,8 +278,7 @@ mod tests {
 
         let request = CompilationRequest::new(package, vec![source]).with_standard_library_source_authority();
 
-        let compilation =
-            Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+        let compilation = Compilation::load(request);
 
         assert!(
             compilation.check_diagnostics().is_empty(),

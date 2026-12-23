@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticInterfaceLimit, DiagnosticKind, DiagnosticResult,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticInterfaceLimit, DiagnosticKind, DiagnosticResult, SeverityKind,
 };
 use bray_package_interface::{
     ImportedInterfaceSymbolResolver, ImportedSemanticRecord, ImportedSemantics, LoadedInterfaceSurface,
@@ -153,6 +152,29 @@ impl super::super::Compilation {
             },
         )
         .map(Some)
+    }
+
+    /// Returns where a compiled dependency declares the finalizers and `exit` bodies that it exports.
+    pub(in crate::compilation) fn imported_source_provenance(
+        &self,
+        interface: ImportedInterfaceId,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<[bray_package_interface::InterfaceSourceProvenance]>, crate::CodegenPreparationError> {
+        let loaded = self
+            .loaded_dependency_interface_with_cancellation(interface, cancellation)?
+            .unwrap_or_else(|| panic!("an imported declaration has its loaded interface: {interface:?}"));
+
+        let validated = loaded
+            .validated()
+            .unwrap_or_else(|| panic!("an imported declaration has a valid interface: {interface:?}"));
+
+        validated.decode_source_provenance().map_err(|error| {
+            let input = self
+                .dependency_interface_input(interface)
+                .unwrap_or_else(|| panic!("a loaded interface has its input: {interface:?}"));
+
+            crate::CodegenPreparationError::Diagnostics(validation_diagnostics(error, input))
+        })
     }
 
     pub(in crate::compilation) fn dependency_interface_input(
@@ -517,17 +539,13 @@ fn load_dependency_interface(
 
     if surface.identity().package() != input.package() {
         let diagnostics = contextual_interface_diagnostic(
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::InterfacePackageIdentityMismatch,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(
-                &input.package(),
-            )))
-            .with_arg(DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::of(
-                &surface.identity().package(),
-            ))),
+            Diagnostic::new(DiagnosticKind::InterfacePackageIdentityMismatch, SeverityKind::Error)
+                .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(
+                    &input.package(),
+                )))
+                .with_arg(DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::of(
+                    &surface.identity().package(),
+                ))),
             input,
         );
 
@@ -536,17 +554,13 @@ fn load_dependency_interface(
 
     if surface.identity().product() != input.product() {
         let diagnostics = contextual_interface_diagnostic(
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::InterfaceProductIdentityMismatch,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::of(
-                &input.product(),
-            )))
-            .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
-                &surface.identity().product(),
-            ))),
+            Diagnostic::new(DiagnosticKind::InterfaceProductIdentityMismatch, SeverityKind::Error)
+                .with_arg(DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::of(
+                    &input.product(),
+                )))
+                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+                    &surface.identity().product(),
+                ))),
             input,
         );
 
@@ -648,8 +662,7 @@ pub(super) mod tests {
         )
         .with_standard_library_root(root);
 
-        let compilation = Compilation::load(request)
-            .unwrap_or_else(|error| panic!("compilation must retain discovery failures: {error:?}"));
+        let compilation = Compilation::load(request);
 
         assert!(compilation.dependency_interfaces().is_empty());
 
@@ -684,7 +697,7 @@ pub(super) mod tests {
         .with_dependency_interfaces([explicit.clone()])
         .with_standard_library_root(root);
 
-        let compilation = Compilation::load(request).expect("fixture input must load");
+        let compilation = Compilation::load(request);
 
         assert_eq!(compilation.dependency_interfaces(), &[explicit]);
         assert!(compilation.native_implementation_inputs().is_empty());
@@ -816,8 +829,7 @@ pub(super) mod tests {
         )
         .with_standard_library_root(root);
 
-        let compilation = Compilation::load(request)
-            .unwrap_or_else(|error| panic!("compilation must retain discovery failures: {error:?}"));
+        let compilation = Compilation::load(request);
 
         assert!(diagnostic_kinds(compilation.check_diagnostics()).contains(&DiagnosticKind::PackageArtifactReadFailed));
     }
@@ -1211,7 +1223,7 @@ pub(super) mod tests {
         )
         .with_dependency_interfaces(dependencies);
 
-        Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
+        Compilation::load(request)
     }
 
     fn compilation_with_standard_library_root(root: StandardLibraryRoot) -> Compilation {
@@ -1226,7 +1238,7 @@ pub(super) mod tests {
         )
         .with_standard_library_root(root);
 
-        Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
+        Compilation::load(request)
     }
 
     fn write_standard_library_fixture(

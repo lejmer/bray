@@ -574,9 +574,8 @@ mod tests {
                 .is_none()
         );
 
-        let updated = original
-            .updated_sources(vec![source_input(
-                r#"
+        let updated = original.updated_sources(vec![source_input(
+            r#"
                     module app;
 
                     @symbol(name = "value_native")
@@ -586,9 +585,8 @@ mod tests {
                         return 1;
                     }
                 "#,
-                1,
-            )])
-            .expect("fixture `updated_sources` call must succeed");
+            1,
+        )]);
 
         assert!(updated.check_diagnostics().is_empty());
 
@@ -1466,7 +1464,7 @@ func third()
         )
         .with_platform_services([binding]);
 
-        crate::Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
+        crate::Compilation::load(request)
     }
 
     fn compilation_with_link_kind(source: &str, name: &str, kind: NativeLinkKind) -> crate::Compilation {

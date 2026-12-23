@@ -96,7 +96,7 @@ func synchronization_owners_guard_and_publish_values()
         assert(guard.get() == 11);
     }
 
-    let once: std.sync.Once<i32> = std.sync.Once<i32>.empty();
+    let once: std.sync.Once<i32> = std.sync.Once<i32>();
 
     assert(once.get_or_init(initialized_value) == 37);
 
@@ -113,7 +113,7 @@ func synchronization_owners_guard_and_publish_values()
 @test
 func concurrency_model_failed_once_initialization_can_be_retried()
 {
-    let once: std.sync.Once<i32> = std.sync.Once<i32>.empty();
+    let once: std.sync.Once<i32> = std.sync.Once<i32>();
 
     assert(std.testing.assert_error<&i32, i32>(once.get_or_try_init<i32>(failed_initialization)) == 19);
 
@@ -186,10 +186,7 @@ async func concurrency_model_reader_writer_lock_admits_a_pending_writer_before_l
     assert(order.load(order = std.atomic.LoadOrder.Acquire) == 2);
 }
 
-static REENTERED_ONCE: std.sync.Once<i32> =
-{
-    prepared = std.sync.Once<i32>.prepare()
-};
+static REENTERED_ONCE: std.sync.Once<i32> = std.sync.Once<i32>();
 
 internal static REENTRY_VERIFIED: core.atomic.Atomic<bool> = core.atomic.initialize<bool>(false);
 

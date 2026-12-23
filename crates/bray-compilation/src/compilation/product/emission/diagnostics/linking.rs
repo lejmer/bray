@@ -1,7 +1,7 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionArtifactOperation, DiagnosticEmissionFailure,
-    DiagnosticEmissionLinkPlanFailure, DiagnosticEmissionStagingFailure, DiagnosticId, DiagnosticIoErrorKind,
-    DiagnosticKind, DiagnosticLinkInputKind, DiagnosticLinkedArtifactKind, DiagnosticLinkedProductKind, SeverityKind,
+    DiagnosticEmissionLinkPlanFailure, DiagnosticEmissionStagingFailure, DiagnosticIoErrorKind, DiagnosticKind,
+    DiagnosticLinkInputKind, DiagnosticLinkedArtifactKind, DiagnosticLinkedProductKind, SeverityKind,
 };
 use bray_emitter::{LinkPlanConstructionError, LinkStagingError};
 use bray_linker::{
@@ -26,20 +26,16 @@ pub(super) fn link_plan_failure_diagnostics(
         LinkPlanConstructionError::MissingLinkedProduct => DiagnosticEmissionLinkPlanFailure::MissingLinkedProduct,
         LinkPlanConstructionError::TargetMismatch { planned, selected } => {
             return DiagnosticBag::single(
-                Diagnostic::new(
-                    DiagnosticId::new(0),
-                    DiagnosticKind::EmissionTargetMismatch,
-                    SeverityKind::Error,
-                )
-                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
-                    &product,
-                )))
-                .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(
-                    &planned,
-                )))
-                .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(
-                    &selected,
-                ))),
+                Diagnostic::new(DiagnosticKind::EmissionTargetMismatch, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+                        &product,
+                    )))
+                    .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(
+                        &planned,
+                    )))
+                    .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(
+                        &selected,
+                    ))),
             );
         }
         LinkPlanConstructionError::DuplicateStagedArtifact(artifact) => {
@@ -186,12 +182,7 @@ pub(super) fn staging_failure_diagnostics(
     let failure = match error {
         LinkStagingError::Storage(error) => {
             // The emission error retains its owned context after diagnostic rendering.
-            return DiagnosticBag::single(
-                error
-                    .as_ref()
-                    .clone()
-                    .into_diagnostic(DiagnosticId::new(0), SeverityKind::Error),
-            );
+            return DiagnosticBag::single(error.as_ref().clone().into_diagnostic(SeverityKind::Error));
         }
         LinkStagingError::DuplicateContribution(artifact) => {
             DiagnosticEmissionStagingFailure::DuplicateContribution(diagnostic_artifact(artifact))

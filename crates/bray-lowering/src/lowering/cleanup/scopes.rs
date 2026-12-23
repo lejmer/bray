@@ -23,21 +23,21 @@ impl ScopeEnds {
     pub(in crate::lowering) fn new(input: &LoweringInput<'_>) -> Self {
         let unit = input.unit();
 
-        let body = match unit.root() {
+        let whole = match unit.root() {
             BoundUnitRoot::CallableBody { body, .. } | BoundUnitRoot::AnonymousCallable { body, .. } => {
                 unit.view().callable_body(body).and_then(|body| match body.kind() {
-                    BoundCallableBodyKind::Block(block) => Some(block),
+                    BoundCallableBodyKind::Block(block) => Some(StorageScope::Block(block)),
                     BoundCallableBodyKind::Error(_) => None,
                 })
             }
-            BoundUnitRoot::ExpressionSequence(block) => Some(block),
-            BoundUnitRoot::Expression(_) => None,
+            BoundUnitRoot::ExpressionSequence(block) => Some(StorageScope::Block(block)),
+            BoundUnitRoot::Expression(expression) => Some(StorageScope::Unit(expression)),
         };
 
         let mut storage = input.scope_storage();
 
-        if let Some(body) = body {
-            storage.remove(&StorageScope::Block(body));
+        if let Some(whole) = whole {
+            storage.remove(&whole);
         }
 
         Self { storage, points: Vec::new() }

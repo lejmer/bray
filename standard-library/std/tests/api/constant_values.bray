@@ -1,0 +1,84 @@
+module bray.standard_library_tests.constant_values;
+
+using std.format;
+using std.fs;
+using std.random;
+using std.sync;
+using std.testing;
+using std.time;
+
+const DELAY: Result<std.time.Duration, std.time.ClockError> = std.time.Duration(1, 5);
+
+const LATE: Result<std.time.Duration, std.time.ClockError> = std.time.Duration(1, 1000000000);
+
+const STAMP: Result<std.time.Timestamp, std.time.ClockError> = std.time.Timestamp(7);
+
+const NOON: Result<std.time.TimeOfDay, std.time.TimeError> = std.time.TimeOfDay(12, 0, 0);
+
+const MONTH: std.time.CalendarPeriod = std.time.CalendarPeriod(months = 1);
+
+const UTC: std.time.UtcOffset = std.time.UtcOffset.utc();
+
+const HOUR_EAST: Result<std.time.UtcOffset, std.time.TimeError> = std.time.UtcOffset(seconds = 3600);
+
+const WIDE: std.format.Options = std.format.Options(width = 6);
+
+const NEW_FILE: std.fs.OpenOptions = std.fs.OpenOptions(
+    access = std.fs.FileAccess.ReadWrite,
+    creation = std.fs.FileCreation.CreateNew,
+);
+
+static GENERATOR: std.sync.Mutex<std.random.Generator> = std.sync.Mutex<std.random.Generator>(
+    std.random.Generator(seed = [1; 32])
+);
+
+@test
+func constants_hold_validated_time_values() -> Result<unit, std.time.ClockError>
+{
+    let delay: std.time.Duration = try DELAY;
+
+    assert(delay.seconds() == 1);
+    assert(delay.nanoseconds() == 5);
+    assert(LATE matches Error(_));
+
+    let stamp: std.time.Timestamp = try STAMP;
+
+    assert(stamp.seconds() == 7);
+    assert(stamp.nanoseconds() == 0);
+
+    return Ok(unit);
+}
+
+@test
+func constants_hold_validated_calendar_values() -> Result<unit, std.time.TimeError>
+{
+    let noon: std.time.TimeOfDay = try NOON;
+    let hour_east: std.time.UtcOffset = try HOUR_EAST;
+
+    assert(noon.hour() == 12);
+    assert(noon.minute() == 0);
+    assert(MONTH.months() == 1);
+    assert(UTC.seconds() == 0);
+    assert(hour_east.seconds() == 3600);
+
+    return Ok(unit);
+}
+
+@test
+func constants_hold_options()
+{
+    assert(WIDE.width == 6);
+    assert(WIDE.precision matches none);
+    assert(NEW_FILE.creation matches CreateNew);
+}
+
+@test
+func a_static_mutex_holds_a_seeded_generator()
+{
+    let mut guard: std.sync.MutexGuard<std.random.Generator> = GENERATOR.lock();
+
+    assert(guard.get_mut().next_u64() == 10851025925711500946);
+    assert(guard.get_mut().next_u64() == 10851025925711500946);
+    assert(guard.get_mut().next_u64() == 3255307777710489645);
+    guard.keep();
+}

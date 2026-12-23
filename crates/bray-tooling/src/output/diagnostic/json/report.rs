@@ -31,6 +31,11 @@ pub(in crate::output::diagnostic) fn write_json_diagnostic_groups<'diagnostic>(
         diagnostics.extend(diagnostic_jsons(bag, sources));
     }
 
+    // Each group numbers its own diagnostics. The report numbers them across the groups.
+    for (id, diagnostic) in (0..).zip(&mut diagnostics) {
+        diagnostic.id = id;
+    }
+
     let report = DiagnosticJsonReport { has_errors, diagnostics };
 
     // serde_json converts a writer failure back into the writer's own I/O error.
@@ -48,7 +53,8 @@ pub(crate) fn diagnostic_jsons(diagnostics: &DiagnosticBag, sources: Option<&Sou
 fn diagnostic_jsons_from_map(diagnostics: &DiagnosticBag, source_map: &DiagnosticSourceMap<'_>) -> Vec<DiagnosticJson> {
     diagnostics
         .iter()
-        .map(|diagnostic| DiagnosticJson::from_diagnostic(diagnostic, source_map))
+        .zip(0..)
+        .map(|(diagnostic, id)| DiagnosticJson::from_diagnostic(id, diagnostic, source_map))
         .collect()
 }
 
@@ -60,6 +66,7 @@ struct DiagnosticJsonReport {
 
 #[derive(Serialize)]
 pub(crate) struct DiagnosticJson {
+    /// The position of the diagnostic in its report.
     id: u32,
     code: u32,
     kind: &'static str,
@@ -73,9 +80,9 @@ pub(crate) struct DiagnosticJson {
 }
 
 impl DiagnosticJson {
-    fn from_diagnostic(diagnostic: &Diagnostic, source_map: &DiagnosticSourceMap<'_>) -> Self {
+    fn from_diagnostic(id: u32, diagnostic: &Diagnostic, source_map: &DiagnosticSourceMap<'_>) -> Self {
         Self {
-            id: diagnostic.id().raw(),
+            id,
             code: diagnostic.kind().code().raw(),
             kind: diagnostic.kind().as_str(),
             severity: diagnostic.severity().as_str(),

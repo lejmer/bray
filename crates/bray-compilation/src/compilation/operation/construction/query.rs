@@ -1,9 +1,12 @@
+use std::collections::BTreeSet;
+
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructConstructionExpression};
+use bray_checker::{ConstructionInputSurface, OperationCandidateState};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticExpressionCategory, DiagnosticId, DiagnosticKind,
-    DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticExpressionCategory, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, NamedTypeSymbolId, TypeData, TypeId};
@@ -187,6 +190,29 @@ impl Compilation {
                 .unwrap_or_else(|| SemanticResolution::new(key.expression(), result_type, [], None))
                 .with_expectations(expectations),
         ))
+    }
+
+    /// Returns whether a construction can use the inputs that a declaration has. An input comes with whether its default
+    /// has an error.
+    pub(super) fn declared_inputs_state(
+        &self,
+        inputs: &[(ConstructionInputSurface, bool)],
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<OperationCandidateState, FactQueryError> {
+        let mut names = BTreeSet::new();
+
+        // The construction carries the error of a repeated name, so that nothing uses it any further.
+        if !inputs.iter().all(|(input, _)| names.insert(input.name())) {
+            *diagnostics = diagnostics.merged(self.product_source_graph()?.diagnostics());
+
+            return Ok(OperationCandidateState::Recovered);
+        }
+
+        Ok(if inputs.iter().any(|(_, is_recovered)| *is_recovered) {
+            OperationCandidateState::Recovered
+        } else {
+            OperationCandidateState::Available
+        })
     }
 
     fn construction_result_type(
@@ -414,7 +440,31 @@ fn construction_diagnostic(
     let anchor = construction.origin().source_anchor().syntax();
     let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
-    Diagnostic::new(DiagnosticId::new(anchor.range().start().bytes()), kind, SeverityKind::Error)
+    Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(label, span))
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_diagnostics::DiagnosticKind;
+
+    use crate::test_support::{compilation, diagnostic_kinds};
+
+    #[test]
+    fn a_construction_with_repeated_field_names_reports_only_the_declaration() {
+        for source in [
+            "struct Order { a: i32; a: i32; }\nfunc make() -> Order { return Order { a = 1 }; }\n",
+            "struct Order { a: i32; b: i32; b: bool; }\nfunc make() -> Order { return Order { a = 1, b = 2 }; }\n",
+            "union Order { Some(a: i32, a: i32); None; }\nfunc make() -> Order { return Order.Some(a = 1); }\n",
+        ] {
+            let compilation = compilation(&format!("module app;\n{source}"));
+
+            assert_eq!(
+                diagnostic_kinds(compilation.check_diagnostics()),
+                [DiagnosticKind::DeclarationDuplicateName],
+                "{source}"
+            );
+        }
+    }
 }

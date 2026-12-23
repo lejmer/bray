@@ -21,7 +21,7 @@ struct Generator
     internal mut state2: u64;
     internal mut state3: u64;
 
-    construct(pos seed: bytes<32>) -> Self
+    const construct(pos seed: bytes<32>) -> Self
     {
         let mut state0: u64 = seed_word(&seed, start = 0);
         let state1: u64 = seed_word(&seed, start = 8);
@@ -146,20 +146,19 @@ async func fill_entropy_async(pos destination: &mut [u8]) -> Result<unit, Entrop
     return fill_entropy(destination);
 }
 
-internal func seed_word(pos seed: &bytes<32>, start: usize) -> u64
+internal const func seed_word(pos seed: &bytes<32>, start: usize) -> u64
+    requires(start <= 24)
 {
-    let mut value: u128 = 0;
-    let mut multiplier: u128 = 1;
+    let mut value: u64 = 0;
 
     let byte_count: usize = 8;
 
     for index in 0..byte_count
     {
-        value += seed[start + index] as u128 * multiplier;
-        multiplier *= 256;
+        value |= seed[start + index] as u64 << 8 * index as u64;
     }
 
-    return std.numeric.truncate_to<u64>(value);
+    return value;
 }
 
 internal func rotate_left(value: u64, distance: u64) -> u64

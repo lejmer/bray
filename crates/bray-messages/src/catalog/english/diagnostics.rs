@@ -1110,9 +1110,27 @@ const CHECKING_MISSING_MUTATION_AUTHORITY: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
 ];
 
+const CHECKING_ABSENT_VALUE_WITHOUT_NULLABLE_TYPE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("a value of type "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
+    MessageTemplatePart::Text(" can't be `none`"),
+];
+
+const NOTE_NULLABLE_TYPE_REQUIRED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("Only a type with `?` can be `none`. Write "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
+    MessageTemplatePart::Text(" as the type when the value can be missing."),
+];
+
+const NOTE_TEST_ENTRY_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Nothing calls a test function with values. Write it without parameters and without a result type, or with the result type `Result<unit, E>`. It can be `async`.",
+)];
+
 const CHECKING_UNSIZED_VALUE: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("value without a fixed size: "),
-    MessageTemplatePart::Arg(DiagnosticArgName::StorageAccess),
+    MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+    MessageTemplatePart::Text(" has the type "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+    MessageTemplatePart::Text(", which has no fixed size"),
 ];
 
 const CHECKING_MISSING_STORAGE_OWNERSHIP: &[MessageTemplatePart] = &[
@@ -1378,7 +1396,7 @@ const CHECKING_ENTRYPOINT_NOT_ALLOWED: &[MessageTemplatePart] = &[
 ];
 
 const CHECKING_MISSING_ENTRYPOINT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "executable product requires an entry point",
+    "a program needs a function to start with",
 )];
 
 const CHECKING_DUPLICATE_ENTRYPOINT: &[MessageTemplatePart] = &[
@@ -1387,25 +1405,21 @@ const CHECKING_DUPLICATE_ENTRYPOINT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" entry points"),
 ];
 
-const CHECKING_ENTRY_CANNOT_BE_GENERIC: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("product entry function declares "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ActualCount),
-    MessageTemplatePart::Text(" generic parameters"),
-];
+const CHECKING_ENTRY_CANNOT_BE_GENERIC: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "an entry function can't have generic parameters",
+)];
 
-const CHECKING_ENTRY_CANNOT_TAKE_PARAMETERS: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("product entry function requires "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ActualCount),
-    MessageTemplatePart::Text(" caller-supplied parameters"),
-];
+const CHECKING_ENTRY_CANNOT_TAKE_PARAMETERS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "an entry function can't have parameters",
+)];
 
 const CHECKING_INVALID_ENTRYPOINT_RESULT: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("entry point has unsupported result type "),
+    MessageTemplatePart::Text("an entry function can't return "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
 ];
 
 const CHECKING_INVALID_TEST_RESULT: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("test entry has unsupported result type "),
+    MessageTemplatePart::Text("a test function can't return "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
 ];
 
@@ -1429,11 +1443,11 @@ const CHECKING_DUPLICATE_TEST_IDENTITY: &[MessageTemplatePart] = &[
 ];
 
 const CHECKING_ENTRY_CANNOT_BE_CONSTANT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "product entry function cannot be constant",
+    "an entry function can't be `const`",
 )];
 
 const CHECKING_ENTRY_CANNOT_REQUIRE_TRUST: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "product entry function requires a trusted caller",
+    "an entry function can't require a trusted condition from its caller",
 )];
 
 const CHECKING_EXPORT_DEPENDS_ON_INTERNAL_DECLARATION: &[MessageTemplatePart] = &[
@@ -1769,6 +1783,14 @@ const CHECKING_MISSING_VIEW_IMPLEMENTATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" cannot be used as "),
     MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
     MessageTemplatePart::Text(", because the type does not implement the trait"),
+];
+
+const CHECKING_IMPLEMENTATION_NOT_IMPORTED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("the implementation "),
+    MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+    MessageTemplatePart::Text(" for "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+    MessageTemplatePart::Text(" is not imported"),
 ];
 
 const CHECKING_INCOMPATIBLE_PATTERN: &[MessageTemplatePart] = &[
@@ -2116,7 +2138,7 @@ const NOTE_ASYNCHRONOUS_CALLABLE_REQUIRED: &[MessageTemplatePart] = &[MessageTem
 )];
 
 const NOTE_EXECUTABLE_ENTRYPOINT_REQUIRED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "declare one valid module-level main function or mark one function with @entrypoint",
+    "Declare one function `main` in a module, such as `func main()`, or mark the function that starts the program with `@entrypoint`.",
 )];
 
 const NOTE_ENTRYPOINT_DIRECTIVE_REQUIRES_EXECUTABLE_PRODUCT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2124,7 +2146,7 @@ const NOTE_ENTRYPOINT_DIRECTIVE_REQUIRES_EXECUTABLE_PRODUCT: &[MessageTemplatePa
 )];
 
 const NOTE_PRODUCT_ENTRY_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "use a non-generic, non-constant function without parameters or trusted caller requirements and with a supported result type",
+    "Nothing calls an entry function with values. Write it as `func main()`, or with the result type `i32` or `Result<unit, E>`. It can be `async`.",
 )];
 
 const NOTE_TEST_DIRECTIVE_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2153,6 +2175,10 @@ const NOTE_BLOCK_END_GIVES_UNIT: &[MessageTemplatePart] = &[MessageTemplatePart:
 
 const NOTE_IMPLEMENT_TRAIT_OF_VIEW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "implement the trait for this type, or use a value of a type that implements it. A named implementation of another package needs a `using` declaration for it here, and an implementation with a `with(...)` clause only applies where its conditions hold",
+)];
+
+const NOTE_IMPORT_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a named implementation of another package only counts where it is imported. Add a `using` declaration for it below the module header",
 )];
 
 const NOTE_BOX_DISPOSABLE_VALUE_IN_VIEW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2427,7 +2453,7 @@ const NOTE_IMPLEMENT_REFINED_TRAIT: &[MessageTemplatePart] = &[MessageTemplatePa
     "Implement the trait that the refinement refines. A type meets the refinement when the declarations of that implementation promise what the refinement states.",
 )];
 const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Use only literals, other constants, values built from them, built-in operators and calls of `const` functions here.",
+    "Use only literals, other constants, values built from them, built-in operators and calls of `const` functions and constructors here.",
 )];
 
 const NOTE_CONSTANT_READS_ONLY_CONSTANTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2436,8 +2462,8 @@ const NOTE_CONSTANT_READS_ONLY_CONSTANTS: &[MessageTemplatePart] = &[MessageTemp
 
 const NOTE_CONSTANT_DEFAULT_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "A default of a `const` function's parameter must be a constant expression. Use only literals, other constants, \
-     values built from them, built-in operators and calls of `const` functions, or remove the default and pass the \
-     value at each call.",
+     values built from them, built-in operators and calls of `const` functions and constructors, or remove the \
+     default and pass the value at each call.",
 )];
 
 const NOTE_CONSTANT_EVALUATION_MUST_FIT_LIMITS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2554,6 +2580,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::WriteThroughBorrow
         | DiagnosticNoteKind::TakeOwnershipOrCopy
         | DiagnosticNoteKind::BorrowUnsizedStorage
+        | DiagnosticNoteKind::NullableTypeRequired
         | DiagnosticNoteKind::CheckActiveVariant
         | DiagnosticNoteKind::CheckValuePresence
         | DiagnosticNoteKind::FinishBeforeSynchronousEnd
@@ -2627,6 +2654,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::TypeInferenceNeedsConstraint
         | DiagnosticNoteKind::BlockEndGivesUnit
         | DiagnosticNoteKind::ImplementTraitOfView
+        | DiagnosticNoteKind::ImportImplementation
         | DiagnosticNoteKind::BoxDisposableValueInView
         | DiagnosticNoteKind::ConsumeOwnedView
         | DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
@@ -2686,6 +2714,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ExecutableEntrypointRequired
         | DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct
         | DiagnosticNoteKind::ProductEntryRequirements
+        | DiagnosticNoteKind::TestEntryRequirements
         | DiagnosticNoteKind::TestDirectiveRequirements
         | DiagnosticNoteKind::UniqueTestIdentityRequired
         | DiagnosticNoteKind::PublicDependencyRequired
@@ -2869,6 +2898,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::CheckingDifferentValueTypes => MessageTemplate::new(CHECKING_DIFFERENT_VALUE_TYPES),
         DiagnosticKind::CheckingMissingViewImplementation => MessageTemplate::new(CHECKING_MISSING_VIEW_IMPLEMENTATION),
+        DiagnosticKind::CheckingImplementationNotImported => MessageTemplate::new(CHECKING_IMPLEMENTATION_NOT_IMPORTED),
         DiagnosticKind::CheckingCapacityExceeded => MessageTemplate::new(CHECKING_CAPACITY_EXCEEDED),
         DiagnosticKind::CheckingIncompatiblePattern => MessageTemplate::new(CHECKING_INCOMPATIBLE_PATTERN),
         DiagnosticKind::CheckingRefutablePattern => MessageTemplate::new(CHECKING_REFUTABLE_PATTERN),
@@ -3063,6 +3093,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingMissingMutationAuthority => MessageTemplate::new(CHECKING_MISSING_MUTATION_AUTHORITY),
         DiagnosticKind::CheckingMissingStorageOwnership => MessageTemplate::new(CHECKING_MISSING_STORAGE_OWNERSHIP),
         DiagnosticKind::CheckingUnsizedValue => MessageTemplate::new(CHECKING_UNSIZED_VALUE),
+        DiagnosticKind::CheckingAbsentValueWithoutNullableType => {
+            MessageTemplate::new(CHECKING_ABSENT_VALUE_WITHOUT_NULLABLE_TYPE)
+        }
         DiagnosticKind::CheckingInactiveUnionPayload => MessageTemplate::new(CHECKING_INACTIVE_UNION_PAYLOAD),
         DiagnosticKind::CheckingAbsentNullableValue => MessageTemplate::new(CHECKING_ABSENT_NULLABLE_VALUE),
         DiagnosticKind::CheckingEscapingStorageDependency => MessageTemplate::new(CHECKING_ESCAPING_STORAGE_DEPENDENCY),
@@ -3604,6 +3637,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         }
         DiagnosticNoteKind::ModuleDependencyRequiresUsing
         | DiagnosticNoteKind::RemoveUnusedUsing
+        | DiagnosticNoteKind::ImportImplementation
         | DiagnosticNoteKind::StandardLibraryDependencyRequired
         | DiagnosticNoteKind::AddTrustedToModule
         | DiagnosticNoteKind::RemoveTrustedFromModule => module_note_template(kind),
@@ -3708,6 +3742,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_ENTRYPOINT_DIRECTIVE_REQUIRES_EXECUTABLE_PRODUCT)
         }
         DiagnosticNoteKind::ProductEntryRequirements => MessageTemplate::new(NOTE_PRODUCT_ENTRY_REQUIREMENTS),
+        DiagnosticNoteKind::TestEntryRequirements => MessageTemplate::new(NOTE_TEST_ENTRY_REQUIREMENTS),
         DiagnosticNoteKind::TestDirectiveRequirements => MessageTemplate::new(NOTE_TEST_DIRECTIVE_REQUIREMENTS),
         DiagnosticNoteKind::UniqueTestIdentityRequired => MessageTemplate::new(NOTE_UNIQUE_TEST_IDENTITY_REQUIRED),
         DiagnosticNoteKind::PublicDependencyRequired => MessageTemplate::new(NOTE_PUBLIC_DEPENDENCY_REQUIRED),
@@ -3736,18 +3771,10 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::TargetSelectionNeedsIndirection => MessageTemplate::new(&[MessageTemplatePart::Text(
             "`.*` names the target of a borrow, a box or a `DataPointer<T>`. Remove it to use the value itself, or select the field that holds the pointer, as in `p.address.*`.",
         )]),
-        DiagnosticNoteKind::ParenthesizeComparison => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "A `<` starts a generic argument list when its matching `>` is followed by a token such as `(`. If it compares values, put the comparison in parentheses, as in `(a < b) || c > (d)`.",
-        )]),
-        DiagnosticNoteKind::ComparePresentValue => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "A plain value on the right adapts to the nullable type only through a copy, and this type can't be copied. Compare the present value instead, as in `if let ?present = first && present == other`.",
-        )]),
-        DiagnosticNoteKind::CompareWhatViewOrCallableGives => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Trait views and callables have no equality or order. Compare a value that they give access to instead, such as the result of a method or a call.",
-        )]),
-        DiagnosticNoteKind::MeetTraitRefinement => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "The type implements the trait that the refinement refines, but the declarations of that implementation don't promise what the refinement states. For example, `TotalOrder` asks for a `compare` that returns `Ordering` rather than `Ordering?`. Use a type whose implementation promises it.",
-        )]),
+        DiagnosticNoteKind::ParenthesizeComparison
+        | DiagnosticNoteKind::ComparePresentValue
+        | DiagnosticNoteKind::CompareWhatViewOrCallableGives
+        | DiagnosticNoteKind::MeetTraitRefinement => comparison_note_template(kind),
         DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Compare the operands with a bound first, for example in a requirement or an `if`, or use a checked, wrapping or saturating operation from `std.numeric`.",
         )]),
@@ -3778,6 +3805,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::WriteThroughBorrow => MessageTemplate::new(NOTE_WRITE_THROUGH_BORROW),
         DiagnosticNoteKind::TakeOwnershipOrCopy => MessageTemplate::new(NOTE_TAKE_OWNERSHIP_OR_COPY),
         DiagnosticNoteKind::BorrowUnsizedStorage => MessageTemplate::new(NOTE_BORROW_UNSIZED_STORAGE),
+        DiagnosticNoteKind::NullableTypeRequired => MessageTemplate::new(NOTE_NULLABLE_TYPE_REQUIRED),
         DiagnosticNoteKind::CheckActiveVariant => MessageTemplate::new(NOTE_CHECK_ACTIVE_VARIANT),
         DiagnosticNoteKind::CheckValuePresence => MessageTemplate::new(NOTE_CHECK_VALUE_PRESENCE),
         DiagnosticNoteKind::FinishBeforeSynchronousEnd => MessageTemplate::new(NOTE_FINISH_BEFORE_SYNCHRONOUS_END),
@@ -3823,6 +3851,7 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_MODULE_DEPENDENCY_REQUIRES_USING)
         }
         DiagnosticNoteKind::RemoveUnusedUsing => MessageTemplate::new(NOTE_REMOVE_UNUSED_USING),
+        DiagnosticNoteKind::ImportImplementation => MessageTemplate::new(NOTE_IMPORT_IMPLEMENTATION),
         DiagnosticNoteKind::StandardLibraryDependencyRequired => {
             MessageTemplate::new(NOTE_STANDARD_LIBRARY_DEPENDENCY_REQUIRED)
         }
@@ -3888,6 +3917,25 @@ const fn type_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_STORE_RECURSIVE_FIELD_INDIRECTLY)
         }
         _ => panic!("only a note about types has a template here"),
+    }
+}
+
+/// Returns the notes about comparisons.
+const fn comparison_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::ParenthesizeComparison => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A `<` starts a generic argument list when its matching `>` is followed by a token such as `(`. If it compares values, put the comparison in parentheses, as in `(a < b) || c > (d)`.",
+        )]),
+        DiagnosticNoteKind::ComparePresentValue => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A plain value on the right adapts to the nullable type only through a copy, and this type can't be copied. Compare the present value instead, as in `if let ?present = first && present == other`.",
+        )]),
+        DiagnosticNoteKind::CompareWhatViewOrCallableGives => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Trait views and callables have no equality or order. Compare a value that they give access to instead, such as the result of a method or a call.",
+        )]),
+        DiagnosticNoteKind::MeetTraitRefinement => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "The type implements the trait that the refinement refines, but the declarations of that implementation don't promise what the refinement states. For example, `TotalOrder` asks for a `compare` that returns `Ordering` rather than `Ordering?`. Use a type whose implementation promises it.",
+        )]),
+        _ => panic!("only a note about comparisons has a template here"),
     }
 }
 

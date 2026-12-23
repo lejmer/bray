@@ -59,7 +59,7 @@ struct Atomic<T>
     internal storage: core.atomic.Atomic<T>;
 
     /// Creates atomic storage initialized with a value.
-    construct(pos value: T) -> Self
+    const construct(pos value: T) -> Self
     {
         let storage: Atomic<T> =
         {

@@ -9,7 +9,6 @@ mod checking;
 mod code;
 mod diagnostic;
 mod emission;
-mod id;
 mod inspection;
 mod interface;
 mod kind;
@@ -89,7 +88,6 @@ pub use emission::{
     DiagnosticSemanticQueryReason, DiagnosticSemanticValueFailure, DiagnosticSourceRole,
     DiagnosticUnsupportedEmissionReason,
 };
-pub use id::DiagnosticId;
 pub use inspection::{
     DiagnosticBoundInspectionFailure, DiagnosticInspectionFailure, DiagnosticInspectionFailureDetail,
     DiagnosticInspectionFailureReason, DiagnosticInspectionOutputFormat, DiagnosticInspectionResource,
@@ -117,12 +115,13 @@ pub use linker::{
 pub use mir_rule::{DiagnosticMirValidationRule, DiagnosticMirValidationSite, DiagnosticMirValidationSubject};
 pub use note::{DiagnosticNote, DiagnosticNoteKind};
 pub use project::{
-    DiagnosticMessageCatalogProblem, DiagnosticPathRequirement, DiagnosticProfileComparisonProblem,
-    DiagnosticProfileContext, DiagnosticProfileDescriptorKind, DiagnosticProfileValidationProblem,
-    DiagnosticProjectCommandFailure, DiagnosticProjectDependencyCycleMember, DiagnosticProjectGeneratorFailure,
-    DiagnosticProjectManifestField, DiagnosticProjectOperation, DiagnosticProjectProcessFailure,
-    DiagnosticProjectSelectionProblem, DiagnosticReusableBuildIdentityPart, DiagnosticTestBatchProblem,
-    DiagnosticTestExecutionPlanProblem, DiagnosticTestSchedulingProblem, DiagnosticToolStream,
+    DiagnosticMessageCatalogProblem, DiagnosticPathRequirement, DiagnosticProcessTermination,
+    DiagnosticProfileComparisonProblem, DiagnosticProfileContext, DiagnosticProfileDescriptorKind,
+    DiagnosticProfileValidationProblem, DiagnosticProjectCommandFailure, DiagnosticProjectDependencyCycleMember,
+    DiagnosticProjectGeneratorFailure, DiagnosticProjectManifestField, DiagnosticProjectOperation,
+    DiagnosticProjectProcessFailure, DiagnosticProjectSelectionProblem, DiagnosticReusableBuildIdentityPart,
+    DiagnosticTestBatchProblem, DiagnosticTestExecutionPlanProblem, DiagnosticTestSchedulingProblem,
+    DiagnosticToolStream,
 };
 pub use quality::{DiagnosticQualityContract, DiagnosticQualityIssue};
 pub use related::{DiagnosticRelatedLocation, DiagnosticRelatedLocationKind};

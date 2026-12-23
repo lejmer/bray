@@ -2,8 +2,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticKind, DiagnosticNote,
-    DiagnosticNoteKind, DiagnosticRetainedGenerationProblem, DiagnosticStorageOperation, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind,
+    DiagnosticRetainedGenerationProblem, DiagnosticStorageOperation, SeverityKind,
 };
 
 /// Filesystem operation that failed while maintaining managed build storage.
@@ -152,7 +152,7 @@ impl StorageError {
     }
 
     /// Converts the failure to a locale-neutral diagnostic without losing its path or cause.
-    pub fn into_diagnostic(self, id: DiagnosticId, severity: SeverityKind) -> Diagnostic {
+    pub fn into_diagnostic(self, severity: SeverityKind) -> Diagnostic {
         let kind = match self.kind {
             StorageErrorKind::ArtifactLength { .. } => DiagnosticKind::RetainedArtifactLengthMismatch,
             StorageErrorKind::ArtifactDigest { .. } => DiagnosticKind::RetainedArtifactDigestMismatch,
@@ -165,7 +165,7 @@ impl StorageError {
             StorageErrorKind::Cancelled => DiagnosticKind::BuildStorageCancelled,
         };
 
-        let diagnostic = Diagnostic::new(id, kind, severity).with_arg(DiagnosticArg::file_path(self.path));
+        let diagnostic = Diagnostic::new(kind, severity).with_arg(DiagnosticArg::file_path(self.path));
 
         match self.kind {
             StorageErrorKind::ArtifactLength { expected, actual } => diagnostic
@@ -209,18 +209,14 @@ mod tests {
     use std::path::Path;
 
     use bray_diagnostics::{
-        DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticKind, DiagnosticRetainedGenerationProblem,
-        SeverityKind,
+        DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticKind, DiagnosticRetainedGenerationProblem, SeverityKind,
     };
     use bray_testing::assert_goal_state_diagnostic_kind;
 
     use super::{StorageError, StorageErrorKind, StorageOperation};
 
     fn diagnostic(kind: StorageErrorKind) -> DiagnosticBag {
-        DiagnosticBag::single(
-            StorageError::new(Path::new("managed-state"), kind)
-                .into_diagnostic(DiagnosticId::new(0), SeverityKind::Error),
-        )
+        DiagnosticBag::single(StorageError::new(Path::new("managed-state"), kind).into_diagnostic(SeverityKind::Error))
     }
 
     #[test]

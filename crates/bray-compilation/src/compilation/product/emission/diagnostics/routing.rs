@@ -1,6 +1,6 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionFailure, DiagnosticEmissionLinkPlanFailure,
-    DiagnosticEmissionPlanningFailure, DiagnosticId, DiagnosticKind, SeverityKind,
+    DiagnosticEmissionPlanningFailure, DiagnosticKind, SeverityKind,
 };
 use bray_package_interface::InterfaceValidationError;
 use bray_symbols::ProductIdentity;
@@ -30,40 +30,32 @@ pub(super) fn product_emission_failure_diagnostics(
     match kind {
         ProductEmissionErrorKind::Cancelled => DiagnosticBag::new(),
         ProductEmissionErrorKind::ProductMismatch { requested, selected_package, .. } => DiagnosticBag::single(
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::EmissionProductMismatch,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
-                &requested,
-            )))
-            .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(
-                &selected_package,
-            ))),
+            Diagnostic::new(DiagnosticKind::EmissionProductMismatch, SeverityKind::Error)
+                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+                    &requested,
+                )))
+                .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(
+                    &selected_package,
+                ))),
         ),
         ProductEmissionErrorKind::TargetMismatch { requested, selected } => DiagnosticBag::single(
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::EmissionTargetMismatch,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
-                &product,
-            )))
-            .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(
-                &requested,
-            )))
-            .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(
-                &selected,
-            ))),
+            Diagnostic::new(DiagnosticKind::EmissionTargetMismatch, SeverityKind::Error)
+                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+                    &product,
+                )))
+                .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(
+                    &requested,
+                )))
+                .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(
+                    &selected,
+                ))),
         ),
         ProductEmissionErrorKind::PackageInterfaceUnavailable
         | ProductEmissionErrorKind::PackageInterface(_)
         | ProductEmissionErrorKind::PackageInterfaceEncoding(_)
         | ProductEmissionErrorKind::PackageImplementationValidation(_)
         | ProductEmissionErrorKind::PackageImplementationContent(_) => match package_interface_validation_error(kind) {
-            Some(error) => DiagnosticBag::single(error.clone().into_diagnostic(DiagnosticId::new(0))),
+            Some(error) => DiagnosticBag::single(error.clone().into_diagnostic()),
             None => package_interface_failure_diagnostics(kind, product, target).unwrap_or_default(),
         },
         ProductEmissionErrorKind::NativeIndexSizeLimitExceeded => {
@@ -186,7 +178,6 @@ mod tests {
             TargetIdentity::try_new("example-target").unwrap_or_else(|| panic!("target identity must be valid"));
 
         let errors = bray_diagnostics::DiagnosticBag::single(bray_diagnostics::Diagnostic::new(
-            bray_diagnostics::DiagnosticId::new(0),
             DiagnosticKind::CheckingCapacityExceeded,
             bray_diagnostics::SeverityKind::Error,
         ));

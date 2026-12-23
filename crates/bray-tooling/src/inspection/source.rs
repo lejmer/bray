@@ -242,9 +242,6 @@ mod tests {
     fn compilation_from_text(text: &str) -> Compilation {
         let input = SourceInput::virtual_text(SourceIdentity::new(0), "main", SourceVersion::new(0), text);
 
-        match Compilation::load_sources(package_identity(), vec![input]) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation should build: {error:?}"),
-        }
+        Compilation::load_sources(package_identity(), vec![input])
     }
 }

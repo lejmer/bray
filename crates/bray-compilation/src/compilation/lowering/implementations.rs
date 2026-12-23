@@ -132,7 +132,8 @@ impl Compilation {
 
                 // The error shows the condition as the trait states it.
                 UnprovenValue {
-                    source: Some(source),
+                    change: Some(source),
+                    required_at: None,
                     declaration,
                     condition: requirement.condition(),
                     trusted: requirement.domain() == PredicateDomain::Trusted,

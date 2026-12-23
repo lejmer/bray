@@ -61,8 +61,7 @@ fn synchronous_i32_executable_hosts_emit_native_units() {
         CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
     );
 
-    let compilation = crate::Compilation::load_with_codegen(request, codegen)
-        .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+    let compilation = crate::Compilation::load_with_codegen(request, codegen);
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -350,8 +349,7 @@ fn imported_aggregate_static_borrows_emit_valid_native_units() {
         crate::test_support::runtime_standard_library_dependency(&target),
     ]);
 
-    let compilation = crate::Compilation::load_with_codegen(request, codegen)
-        .expect("fixture compilation must load for code generation");
+    let compilation = crate::Compilation::load_with_codegen(request, codegen);
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -458,8 +456,7 @@ fn assert_consumer_emits_native_units(provider: &'static str, executable_templat
         crate::test_support::runtime_standard_library_dependency(&target),
     ]);
 
-    let compilation = crate::Compilation::load_with_codegen(request, codegen)
-        .expect("fixture compilation must load for code generation");
+    let compilation = crate::Compilation::load_with_codegen(request, codegen);
 
     assert!(
         compilation.check_diagnostics().is_empty(),

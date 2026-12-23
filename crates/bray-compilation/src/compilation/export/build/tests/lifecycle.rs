@@ -734,7 +734,7 @@ fn aggregate_static_initializers_export_for_source_independent_consumers() {
 pub(super) fn static_initializer_evaluation(
     consumer: &Compilation,
     function: &str,
-) -> bray_diagnostics::DiagnosticResult<bray_checker::EvaluatedConstantCall> {
+) -> bray_diagnostics::DiagnosticResult<Option<bray_checker::EvaluatedConstantCall>> {
     let semantics = consumer
         .expression_semantics_with_cancellation(
             source_function_body_key(consumer, function),
@@ -772,7 +772,8 @@ pub(super) fn static_initializer_evaluation(
 
     consumer
         .evaluate_static_initializer(
-            instance,
+            instance.template().declaration(),
+            instance.substitution(),
             template.value().duration(),
             result_type,
             ConstantEvaluationLimits::default(),
@@ -786,7 +787,7 @@ fn static_initializer_value(consumer: &Compilation, function: &str) -> ConstantV
 
     assert!(evaluated.diagnostics().is_empty(), "{:#?}", evaluated.diagnostics());
 
-    evaluated.value().value()
+    evaluated.value().as_ref().expect("a static without errors has a value").value()
 }
 
 fn collect_integer_constants(compilation: &Compilation, value: ConstantValueId, integers: &mut Vec<u64>) {
@@ -1424,11 +1425,21 @@ fn imported_incident_report_keeps_the_error_and_ends_it_after_the_report() {
     let mut transferred = 0;
 
     for operation in mir.operations() {
-        let MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident { incident: place, .. }) =
-            operation.kind()
+        let MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident {
+            incident: place,
+            declaration,
+            ..
+        }) = operation.kind()
         else {
             continue;
         };
+
+        let (_, line) = consumer
+            .cleanup_declaration_location(declaration.symbol(), &crate::CancellationToken::new())
+            .expect("the interface's source locations must decode")
+            .expect("the interface tells where the finalizer is declared");
+
+        assert_eq!(line, 5, "the report names the line of the imported finalizer");
 
         assert!(mir.operations().iter().any(
             |operation| matches!(operation.kind(), MirOperationKind::Store { destination, .. } if destination == place)
@@ -1841,9 +1852,7 @@ fn source_and_imported_statics_can_hold_a_function() {
     let consumer = crate::test_support::compilation_with_dependencies(consumer_source, [dependency]);
 
     for checked in [&provider, &consumer] {
-        let evaluated = static_initializer_evaluation(checked, "observe");
-
-        assert!(evaluated.diagnostics().is_empty(), "{:?}", evaluated.diagnostics());
+        static_initializer_value(checked, "observe");
     }
 }
 

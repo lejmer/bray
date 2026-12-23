@@ -25,32 +25,24 @@ internal struct ReportDomain
     consumed: core.atomic.Atomic<u64>;
 }
 
-internal static STORAGE: Uninit<ReportDomain> =
-{
-    let prepared = std.sync.SpinLock<bray.runtime.bootstrap.ReportPool>.prepare(
-        {
-            slabs = none,
-            free = 0,
-            available = 0,
-            total = 0,
-            credits = 0,
-            storage = none,
-            next_epoch = 1,
-            remaining_epochs = std.numeric.U64_MAX - 1,
-        }
-    );
-
-    yield internal std.memory.store_without_cleanup<ReportDomain>(
-        {
-            pool =
+internal static STORAGE: Uninit<ReportDomain> = internal std.memory.store_without_cleanup<ReportDomain>(
+    {
+        pool = std.sync.SpinLock<bray.runtime.bootstrap.ReportPool>(
             {
-                prepared = prepared
-            },
-            constructed = core.atomic.initialize<u64>(0),
-            consumed = core.atomic.initialize<u64>(0)
-        }
-    );
-};
+                slabs = none,
+                free = 0,
+                available = 0,
+                total = 0,
+                credits = 0,
+                storage = none,
+                next_epoch = 1,
+                remaining_epochs = std.numeric.U64_MAX - 1,
+            }
+        ),
+        constructed = core.atomic.initialize<u64>(0),
+        consumed = core.atomic.initialize<u64>(0)
+    }
+);
 
 trusted internal func domain() -> &ReportDomain
     borrows(&bray.runtime.bootstrap.domain.BINDING, &STORAGE)
@@ -87,7 +79,7 @@ trusted internal func lock() -> std.sync.SpinLockGuard<bray.runtime.bootstrap.Re
     let pool = &storage.pool;
 
     let initialized = trusted lambda(pos pool: &std.sync.SpinLock<bray.runtime.bootstrap.ReportPool>)
-        ensures(trusted std.sync.spin_lock.valid(&pool.prepared.instance))
+        ensures(trusted std.sync.spin_lock.valid(&pool.instance))
         executes(pure, total) {};
 
     initialized(pool);

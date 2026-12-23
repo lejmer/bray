@@ -12,6 +12,7 @@ use bray_symbols::{CallableSignatureQuery, GenericConstraintsQuery, GenericTypeC
 use super::super::built_in_operator::{self};
 use super::super::pattern_reference::PreparedPatternReferences;
 use crate::type_check::{ExpressionTypeSession, SessionProgress, has_reported_part};
+use crate::type_representation::is_unsized;
 use crate::{
     CallableCandidate, CallableSelectionRequest, CandidateSelection, CheckerOutcome, CheckerQueryError,
     CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
@@ -255,8 +256,19 @@ where
                         prepared_call,
                     );
 
+                // No candidate can take an argument without a fixed size. The argument has its own error.
+                let takes_unsized = call_arguments(request, prepared_call)
+                    .filter_map(|argument| types.expression(argument))
+                    .any(|argument| is_unsized(request.semantic_values(), argument.ty()));
+
                 for diagnostic in selection_diagnostics {
                     let is_rejected = diagnostic.kind() == DiagnosticKind::CheckingNoApplicableCandidate;
+
+                    if takes_unsized
+                        && (is_rejected || diagnostic.kind() == DiagnosticKind::CheckingIncompatibleCandidate)
+                    {
+                        continue;
+                    }
 
                     match materialized.rejection_hint {
                         Some(rejection) => {
@@ -408,16 +420,12 @@ where
         CandidateRejection::Condition { condition, subject } => {
             let span = diagnostic.primary_span().expect("a call without candidates has a span");
 
-            Diagnostic::new(
-                diagnostic.id(),
-                DiagnosticKind::CheckingTypeConditionNotSatisfied,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::actual_type(crate::diagnostic_type(request.context(), subject)?))
-            .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&condition)))
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::CallNeedsTypeCondition))
+            Diagnostic::new(DiagnosticKind::CheckingTypeConditionNotSatisfied, SeverityKind::Error)
+                .with_arg(DiagnosticArg::actual_type(crate::diagnostic_type(request.context(), subject)?))
+                .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&condition)))
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::CallNeedsTypeCondition))
         }
     })
 }

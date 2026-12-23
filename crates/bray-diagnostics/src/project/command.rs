@@ -450,6 +450,15 @@ pub enum DiagnosticProfileValidationProblem {
     InvalidNativeCodegenInventory,
 }
 
+/// How the target ended a program that didn't exit by itself.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticProcessTermination {
+    /// A Unix signal ended the program.
+    Signal(i64),
+    /// A Windows exception ended the program.
+    Exception(u32),
+}
+
 /// Exact structured cause of a failed project command operation.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticProjectCommandFailure {
@@ -545,6 +554,13 @@ pub enum DiagnosticProjectCommandFailure {
         /// Exact stable platform failure, including an I/O category when applicable.
         failure: DiagnosticProjectProcessFailure,
     },
+    /// The target ended the selected program.
+    ProgramEnded {
+        /// Exact executable path.
+        program: PathBuf,
+        /// Signal or exception that ended the program.
+        termination: DiagnosticProcessTermination,
+    },
     /// A child process completed unsuccessfully.
     ProcessExit {
         /// Project operation owning the child process.
@@ -637,21 +653,14 @@ pub enum DiagnosticProjectCommandFailure {
     MissingTestHostLocation(crate::DiagnosticName),
     /// A finite command count exceeded its compact representation.
     CapacityExceeded(DiagnosticProjectOperation),
-    /// Compilation loading exhausted the compact diagnostic identity space.
-    CompilationDiagnosticCapacityExceeded {
-        /// Exact number of diagnostics that already occupy compact identities.
-        count: u64,
-    },
-    /// The host diagnostic count exceeds the locale-neutral protocol representation.
-    CompilationDiagnosticCountUnrepresentable,
     /// Compiler inspection report construction violated an internal contract.
     Inspection(DiagnosticInspectionFailure),
 }
 
 impl DiagnosticProjectCommandFailure {
     /// Converts an input or operational command failure into its structured diagnostic.
-    pub fn diagnostic(self, id: DiagnosticId) -> Diagnostic {
-        Diagnostic::new(id, DiagnosticKind::ProjectCommandFailed, SeverityKind::Error)
+    pub fn diagnostic(self) -> Diagnostic {
+        Diagnostic::new(DiagnosticKind::ProjectCommandFailed, SeverityKind::Error)
             .with_arg(DiagnosticArg::project_command_failure(self))
     }
 }
@@ -719,6 +728,6 @@ impl DiagnosticProjectOperation {
 use std::path::PathBuf;
 
 use crate::{
-    Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticExternalToolOperation, DiagnosticId,
+    Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticExternalToolOperation,
     DiagnosticInspectionFailure, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind,
 };

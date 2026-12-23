@@ -13,7 +13,7 @@ struct RwLock<T>
     interrupted: core.atomic.Atomic<u32>;
     value: core.memory.Guarded<T>;
 
-    trusted construct(pos value: T) -> Self
+    trusted const construct(pos value: T) -> Self
         ensures(trusted std.sync.rw_lock.valid(&result.instance))
     {
         return

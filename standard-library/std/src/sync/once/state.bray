@@ -17,13 +17,6 @@ static CURRENT: core.atomic.Atomic<u8> = core.atomic.initialize<u8>(0);
 
 struct Marker {}
 
-// Immutable fields keep the returned witness carrier paired with its prepared storage.
-struct Prepared<T>
-{
-    instance: Marker;
-    state: State<T>;
-}
-
 trusted predicate valid(marker: &Marker);
 
 trusted predicate acquired(marker: &Marker);
