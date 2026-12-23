@@ -1,0 +1,155 @@
+module recursive_values;
+
+using core.atomic;
+
+internal static DROPPED: core.atomic.Atomic<i32> = core.atomic.initialize<i32>(0);
+
+/// The digits of the items dropped since the last call, in their order.
+func take_dropped() -> i32
+{
+    let dropped = core.atomic.load<i32, 1>(&DROPPED);
+
+    core.atomic.store<i32, 4>(&DROPPED, 0);
+
+    return dropped;
+}
+
+struct Item
+{
+    id: i32;
+
+    destruct()
+    {
+        core.atomic.store<i32, 4>(&DROPPED, core.atomic.load<i32, 1>(&DROPPED) * 10 + self.id);
+    }
+}
+
+struct Chain
+{
+    item: Item;
+    mut next: (box Chain)?;
+}
+
+union Tree
+{
+    Leaf(item: Item);
+    Node(left: box Tree, right: box Tree);
+}
+
+struct Pending
+{
+    item: Item;
+    work: Future<unit>;
+    next: (box Pending)?;
+}
+
+func chain(first: i32) -> Chain
+{
+    return Chain
+    {
+        item = Item
+        {
+            id = first
+        },
+        next = box(
+            Chain
+            {
+                item = Item
+                {
+                    id = first + 1
+                },
+                next = none
+            }
+        )
+    };
+}
+
+func leaf(id: i32) -> Tree
+{
+    return Tree.Leaf(
+        item = Item
+        {
+            id = id
+        }
+    );
+}
+
+func drop_chain()
+{
+    let values = chain(first = 1);
+}
+
+func replace_rest() -> i32
+{
+    let mut values = chain(first = 3);
+
+    values.next = none;
+
+    return take_dropped();
+}
+
+func drop_tree()
+{
+    let tree = Tree.Node(left = box(leaf(id = 5)), right = box(leaf(id = 6)));
+}
+
+async func work() {}
+
+async func drop_pending()
+{
+    let pending = Pending
+    {
+        item = Item
+        {
+            id = 7
+        },
+        work = work(),
+        next = box(
+            Pending
+            {
+                item = Item
+                {
+                    id = 8
+                },
+                work = work(),
+                next = none
+            }
+        )
+    };
+}
+
+async func main() -> i32
+{
+    drop_chain();
+
+    if take_dropped() != 21
+    {
+        return 1;
+    }
+
+    if replace_rest() != 4
+    {
+        return 2;
+    }
+
+    if take_dropped() != 3
+    {
+        return 3;
+    }
+
+    drop_tree();
+
+    if take_dropped() != 65
+    {
+        return 4;
+    }
+
+    await drop_pending();
+
+    if take_dropped() != 87
+    {
+        return 5;
+    }
+
+    return 0;
+}

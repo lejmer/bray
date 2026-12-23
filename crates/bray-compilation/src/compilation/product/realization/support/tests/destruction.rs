@@ -491,32 +491,31 @@ fn owned_indirection_uses_storage_policy_teardown() {
         83,
     );
 
-    let failed = broadcast
-        .blocks()
+    let kinds = broadcast
+        .operations()
         .iter()
-        .find_map(|block| {
-            let MirTerminatorKind::CheckCallOutcome { panicked, .. } = block.terminator().kind() else {
-                return None;
-            };
+        .map(|operation| operation.kind())
+        .collect::<Vec<_>>();
 
-            Some(panicked.target())
-        })
-        .expect("storage projection checks its failure outcome");
-
-    let reachable = bray_ir::reachable_blocks(&broadcast, [failed], &Default::default());
-
-    assert!(reachable.iter().any(|id| broadcast.block(*id).expect("fixture broadcast must retain its selected MIR block").operations().iter().any(|id|
-        matches!(broadcast.operation(*id).expect("fixture MIR operation must exist").kind(),
-            MirOperationKind::Store { destination, .. }
-                if matches!(broadcast.storage(destination.storage()).expect("fixture `storage` call must succeed").kind(), bray_ir::MirStorageKind::Parameter(2)))
-    )), "storage projection failures write the enclosing report");
+    // A storage policy can't fail to lend its target, so only the target has failures.
+    assert!(
+        kinds.iter().any(|kind| {
+            matches!(kind, MirOperationKind::Cleanup { phase: MirCleanupPhase::TaskCancellation, .. })
+                && kind.cleanup_collection().is_some_and(|collection| {
+                    broadcast
+                        .storage(collection.report().storage())
+                        .is_some_and(|report| report.kind() == &bray_ir::MirStorageKind::Parameter(2))
+                })
+        }),
+        "failures of the target write the enclosing report: {kinds:?}"
+    );
 
     assert!(
-        reachable.iter().any(|id| matches!(
-            broadcast.block(*id).expect("fixture MIR block must exist").terminator().kind(),
-            MirTerminatorKind::Return { value: None }
-        )),
-        "a failed projection returns to the enclosing traversal"
+        broadcast
+            .blocks()
+            .iter()
+            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Return { value: None })),
+        "a broadcast returns to the enclosing traversal"
     );
 
     assert!(
@@ -682,11 +681,7 @@ fn cancelling_lifecycle_expansion_owner_preserves_waiters_and_cached_result() {
 
     let unit = MirUnitId::new(0);
 
-    let cell = compilation
-        .state
-        .generated_lifecycle
-        .cell((instance.key().clone(), unit))
-        .expect("fixture `cell` call must succeed");
+    let cell = compilation.state.generated_lifecycle.cell((instance.key().clone(), unit));
 
     let (started_tx, started_rx) = mpsc::channel();
 

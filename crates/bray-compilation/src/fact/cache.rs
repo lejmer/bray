@@ -160,7 +160,8 @@ impl<T> FactCell<T> {
         self.get_if_published(key).is_some()
     }
 
-    pub(super) fn is_vacant(&self) -> bool {
+    #[cfg(test)]
+    fn is_vacant(&self) -> bool {
         let state = self.storage.state.lock().expect("retained fact state must remain unpoisoned");
 
         matches!(*state, FactCellState::Vacant)

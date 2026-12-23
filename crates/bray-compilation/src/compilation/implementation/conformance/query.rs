@@ -62,7 +62,7 @@ impl Compilation {
             .into());
         }
 
-        let cell = self.state.trait_implementation_conformance.cell(implementation)?;
+        let cell = self.state.trait_implementation_conformance.cell(implementation);
 
         let result = cell.get_or_compute(
             &self.state.fact_runtime,

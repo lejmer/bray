@@ -152,7 +152,7 @@ impl Compilation {
 
         let key = OptimizedMirQueryKey::new(realization.key().clone(), raw.unit(), options, hasher.finalize());
 
-        let cell = self.state.optimized_mir.cell(key.clone())?;
+        let cell = self.state.optimized_mir.cell(key.clone());
 
         let result = cell.get_or_compute_requested(
             &self.state.fact_runtime,

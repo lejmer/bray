@@ -48,7 +48,7 @@ where
             .profile()
             .map(|profile| (profile, crate::profile::profile_query_kind(&key)));
 
-        let cell = self.cells.cell(request.owner())?;
+        let cell = self.cells.cell(request.owner());
 
         let published = cell.get_or_compute(runtime, key, cancellation, || {
             let result = compute()?;

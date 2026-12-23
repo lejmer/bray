@@ -76,7 +76,7 @@ impl Compilation {
         key: CallableTypeDirectiveKey,
         cancellation: &crate::fact::CancellationToken,
     ) -> Result<Arc<DiagnosticResult<DirectiveSurface>>, FactQueryError> {
-        let cell = self.state.callable_type_directives.cell(key)?;
+        let cell = self.state.callable_type_directives.cell(key);
 
         let result = cell.get_or_compute(
             &self.state.fact_runtime,

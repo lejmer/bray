@@ -101,7 +101,10 @@ one depends on. Reused values are remapped into snapshot-local identities. Cache
 choices, and discarding caches cannot change compilation semantics.
 
 Result-affecting semantic limits participate in the relevant identity. Worker count, request priority, cancellation, and
-cache retention do not. Variable-size caches have bounded retention without disrupting coordination of in-flight work.
+cache retention do not.
+
+A snapshot keeps every result that it computes, so later phases never compute one again. Its memory follows the size of
+the program. A new snapshot keeps only the earlier results that are still valid.
 
 [Snapshot reuse](snapshot-reuse.md) describes the identities and dependencies that keep results valid across source
 edits.

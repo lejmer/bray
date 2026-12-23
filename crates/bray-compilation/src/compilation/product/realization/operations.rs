@@ -428,7 +428,7 @@ impl Compilation {
         }
 
         let query = (instance.clone(), unit);
-        let cell = self.state.generated_lifecycle.cell(query.clone())?;
+        let cell = self.state.generated_lifecycle.cell(query.clone());
 
         let result = cell.get_or_compute_requested(
             &self.state.fact_runtime,

@@ -38,7 +38,7 @@ impl Compilation {
         >,
         FactQueryError,
     > {
-        let cell = self.state.implementation_selections.cell(key)?;
+        let cell = self.state.implementation_selections.cell(key);
 
         let result = cell.get_or_compute(
             &self.state.fact_runtime,

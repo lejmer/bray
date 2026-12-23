@@ -33,7 +33,7 @@ impl Compilation {
         subject: NamedTypeSymbolId,
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<TypeAssociatedSurface>>, FactQueryError> {
-        let cell = self.state.type_associated_surfaces.cell(subject)?;
+        let cell = self.state.type_associated_surfaces.cell(subject);
 
         let result = cell.get_or_compute(
             &self.state.fact_runtime,
