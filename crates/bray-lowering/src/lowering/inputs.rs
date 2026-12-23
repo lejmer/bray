@@ -108,16 +108,13 @@ impl Lowerer<'_> {
                 panic!("view default retains its checked receiver")
             };
 
-            self.lower_trait_view_default_target(
-                id,
-                current,
-                source,
-                selection,
-                *ordinal,
-                *ty,
-                value.clone(),
-                &mut preceding,
-            )?
+            // The call itself still needs the view, so the lookup of the default leaves it where it is.
+            let view = match value {
+                MirOperand::Move(place) => MirOperand::Copy(Self::retained_place(place)),
+                value => Self::retained_operand(value),
+            };
+
+            self.lower_trait_view_default_target(id, current, source, selection, *ordinal, *ty, view, &mut preceding)?
         } else {
             MirCallTarget::DefaultValue {
                 owner: Self::default_callable_owner(selection, callable),

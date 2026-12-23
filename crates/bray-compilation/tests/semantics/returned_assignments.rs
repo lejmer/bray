@@ -502,3 +502,48 @@ fn returned_propagated_errors_reject_local_storage() {
         DiagnosticKind::CheckingEscapingStorageDependency,
     );
 }
+
+#[test]
+fn a_reference_from_outside_the_body_cannot_take_in_a_borrow_of_a_local() {
+    let compilation = compilation(
+        r#"
+            module app;
+
+            struct Holder { mut value: &bool; }
+
+            extern trusted func shared() -> &mut Holder borrows();
+
+            func set(pos holder: &mut Holder, pos given: Holder)
+            {
+                holder.value = given.value;
+            }
+
+            func pass(pos given: Holder)
+            {
+                set(shared(), given);
+            }
+
+            func store()
+            {
+                let local: bool = true;
+
+                shared().value = &local;
+            }
+
+            func hand_over()
+            {
+                let local: bool = true;
+
+                set(shared(), { value = &local });
+            }
+        "#,
+    );
+
+    let kinds = compilation
+        .check_diagnostics()
+        .iter()
+        .map(|diagnostic| diagnostic.kind())
+        .collect::<Vec<_>>();
+
+    assert_eq!(kinds, [DiagnosticKind::CheckingEscapingStorageDependency; 2]);
+}

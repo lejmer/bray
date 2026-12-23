@@ -1393,6 +1393,8 @@ fn an_owned_view_keeps_the_borrows_of_its_value() {
 #[test]
 fn a_method_of_a_trait_view_can_keep_a_borrow_behind_the_view() {
     for (receiver, call, is_kept) in [
+        ("&mut view Accept", "acceptor.accept({ item = &first }, 1);", true),
+        // The lookup of the default comes before the lookup of the method.
         ("&mut view Accept", "acceptor.accept({ item = &first });", true),
         ("&view Accept", "acceptor.look({ item = &first });", false),
     ] {
@@ -1402,11 +1404,11 @@ fn a_method_of_a_trait_view_can_keep_a_borrow_behind_the_view() {
             struct Number {{ mut value: usize; }}
             struct Holder {{ mut item: &Number; }}
 
-            trait Accept {{ mut func accept(pos given: Holder); func look(pos given: Holder); }}
+            trait Accept {{ mut func accept(pos given: Holder, pos count: usize = 1); func look(pos given: Holder); }}
 
             impl Holder(Accept)
             {{
-                mut func accept(pos given: Holder) {{ self.item = given.item; }}
+                mut func accept(pos given: Holder, pos count: usize = 1) {{ self.item = given.item; }}
                 func look(pos given: Holder) {{}}
             }}
 
