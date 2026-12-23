@@ -171,7 +171,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
     fn visit(&mut self, event: SyntaxWalkEvent<'_>) -> SyntaxWalkControl {
         match event {
             SyntaxWalkEvent::EnterNode(node) => self.enter_node(node),
-            SyntaxWalkEvent::Token(token) => self.write_token(&token),
+            SyntaxWalkEvent::Token(token) => self.write_token(&token.to_token()),
             SyntaxWalkEvent::ExitNode(node) => self.exit_node(node),
         }
     }

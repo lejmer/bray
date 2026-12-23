@@ -17,7 +17,7 @@ impl Compilation {
         walk_syntax_node(source_unit, |event| match event {
             SyntaxWalkEvent::EnterNode(node) if node.full_range().end() <= start => SyntaxWalkControl::SkipChildren,
             SyntaxWalkEvent::Token(token) if token.range().start() >= start && !token.is_missing() => {
-                first = Some(token);
+                first = Some(token.to_token());
 
                 SyntaxWalkControl::Stop
             }

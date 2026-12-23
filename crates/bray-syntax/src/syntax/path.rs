@@ -5,7 +5,7 @@ use bray_source::{SourceSnapshot, TextRange, TextSize};
 use crate::builder::{GreenNodeBuilder, RequiredSyntaxSlot, require_token_kind};
 use crate::green::GreenNode;
 use crate::node::{GreenSourceSyntaxNode, GreenSyntaxNode};
-use crate::{SyntaxKind, SyntaxNode, SyntaxToken};
+use crate::{SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTokenView};
 
 /// Dotted identifier path syntax node.
 #[derive(Clone, Eq, Hash, PartialEq)]
@@ -62,6 +62,7 @@ impl PathSyntax {
         self.node
             .syntax_tokens(self.start)
             .filter(|token| token.kind() == SyntaxKind::IdentifierToken)
+            .map(SyntaxTokenView::to_token)
     }
 
     /// Returns dot tokens in source order.
@@ -69,11 +70,12 @@ impl PathSyntax {
         self.node
             .syntax_tokens(self.start)
             .filter(|token| token.kind() == SyntaxKind::DotToken)
+            .map(SyntaxTokenView::to_token)
     }
 
     /// Returns descendant syntax tokens in source order.
     pub fn tokens(&self) -> impl Iterator<Item = SyntaxToken> + '_ {
-        self.node.syntax_tokens(self.start)
+        self.node.syntax_tokens(self.start).map(SyntaxTokenView::to_token)
     }
 }
 

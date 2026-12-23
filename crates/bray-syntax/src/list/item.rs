@@ -83,14 +83,14 @@ macro_rules! define_token_item_syntax {
             /// Returns the required token slot.
             pub fn $token_method(&self) -> $crate::SyntaxToken {
                 match self.node.syntax_tokens(self.start).next() {
-                    Some(token) => token,
+                    Some(token) => token.to_token(),
                     None => panic!($missing_token_panic),
                 }
             }
 
             /// Returns descendant syntax tokens in source order.
             pub fn tokens(&self) -> impl Iterator<Item = $crate::SyntaxToken> + '_ {
-                self.node.syntax_tokens(self.start)
+                self.node.syntax_tokens(self.start).map($crate::SyntaxTokenView::to_token)
             }
         }
 

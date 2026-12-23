@@ -130,7 +130,7 @@ pub use syntax::{
     YieldExpressionSyntax, YieldExpressionSyntaxBuilder,
 };
 pub use text::SyntaxText;
-pub use token::{SyntaxToken, SyntaxTokenPresence};
+pub use token::{SyntaxToken, SyntaxTokenPresence, SyntaxTokenView};
 pub use tree::{GeneratedSyntax, SyntaxTree};
 pub use trivia::SyntaxTrivia;
 pub use walk::{
