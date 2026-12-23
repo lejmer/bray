@@ -11,6 +11,7 @@ struct Mutex<T>
 {
     instance: std.sync.mutex.Marker;
     tickets: core.atomic.Atomic<u32>;
+    interrupted: core.atomic.Atomic<u32>;
     value: core.memory.Guarded<T>;
 
     trusted construct(pos value: T) -> Self
@@ -20,12 +21,36 @@ struct Mutex<T>
         {
             instance = std.sync.mutex.Marker {},
             tickets = core.atomic.initialize<u32>(0),
+            interrupted = core.atomic.initialize<u32>(0),
             value = core.memory.guarded<T>(value),
         };
     }
 
     trusted func lock() -> MutexGuard<T>
+        ensures(trusted std.sync.mutex.acquired(&result.acquisition), MutexGuard<T>.settled(guard = &result))
+    {
+        let guard = self.acquire();
+
+        internal require_uninterrupted(&self.interrupted);
+
+        return guard;
+    }
+
+    /// Acquires the mutex even when the last change never finished. The caller has to finish a change of its own.
+    trusted func lock_for_repair() -> MutexGuard<T>
         ensures(trusted std.sync.mutex.acquired(&result.acquisition))
+    {
+        let mut guard = self.acquire();
+
+        core.atomic.store<u32, 0>(&self.interrupted, 0);
+
+        guard.changing = true;
+
+        return guard;
+    }
+
+    internal trusted func acquire() -> MutexGuard<T>
+        ensures(trusted std.sync.mutex.acquired(&result.acquisition), !result.changing)
     {
         let mut observed = core.atomic.load<u32, 1>(&self.tickets);
         let mut ticket: u32 = 0;
@@ -77,15 +102,27 @@ struct Mutex<T>
             observed = core.atomic.load<u32, 1>(&self.tickets);
         }
 
-        return
+        let guard: MutexGuard<T> =
         {
             acquisition = std.sync.mutex.Marker {},
-            mutex = &self
+            mutex = &self,
+            changing = false,
         };
+
+        let authorize = trusted lambda(pos marker: &std.sync.mutex.Marker)
+            ensures(trusted std.sync.mutex.acquired(marker))
+            executes(pure, total) {};
+
+        authorize(&guard.acquisition);
+
+        return guard;
     }
 
     trusted func try_lock() -> MutexGuard<T>?
-        ensures(result matches none || trusted std.sync.mutex.acquired(std.sync.mutex.marker<T>(&result)))
+        ensures(
+            result matches none || trusted std.sync.mutex.acquired(std.sync.mutex.marker<T>(&result)),
+            result matches none | ?{ changing = false, .. },
+        )
     {
         let observed = core.atomic.load<u32, 1>(&self.tickets);
         let serving = observed >> std.sync.tickets.SHIFT;
@@ -110,8 +147,16 @@ struct Mutex<T>
         let guard: MutexGuard<T> =
         {
             acquisition = std.sync.mutex.Marker {},
-            mutex = &self
+            mutex = &self,
+            changing = false,
         };
+
+        let authorize = trusted lambda(pos marker: &std.sync.mutex.Marker)
+            ensures(trusted std.sync.mutex.acquired(marker))
+            executes(pure, total) {};
+
+        authorize(&guard.acquisition);
+        internal require_uninterrupted(&self.interrupted);
 
         return guard;
     }

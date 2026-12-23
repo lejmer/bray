@@ -3130,6 +3130,10 @@ fn destructors_consume_parts_only_when_their_finalizers_do_not_suspend() {
     for (finalizer, valid) in [
         ("async finalize() executes(pure, total) {}", true),
         ("async finalize() { await pause(); }", false),
+        (
+            "ready: bool; async finalize() when(self.ready) { executes(pure, total) } {}",
+            false,
+        ),
     ] {
         let application = compilation(&format!(
             r#"
@@ -3147,7 +3151,7 @@ fn destructors_consume_parts_only_when_their_finalizers_do_not_suspend() {
                     let local = self.child;
                 }}
             }}
-            func root(pos owner: Owner)
+            async func root(pos owner: Owner)
             {{
             }}
         "#

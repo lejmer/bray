@@ -11,6 +11,7 @@ use bray_symbols::{PredicateDefinitionSymbolId, SemanticValueStoreError, TypeId,
 use super::accesses::BodyOwnership;
 use super::cleanup::{CleanupReceiver, PathCleanup, ValueEnd, cleanup_order, is_destructor_receiver, mutual_borrows};
 use super::dataflow::BodyLocation;
+use super::domains::Settled;
 use super::facts::BodyFacts;
 use super::initialization::{InitializationAnalysis, initialized_before};
 use super::loans::{BodyLoans, LoanAnalysis};
@@ -29,6 +30,8 @@ pub struct CleanupTypes<'body> {
     /// error that no code receives or, in a synchronous body, has to wait. An empty path stands for the value itself.
     /// With `false`, only the parts count, because the value's own finalizer step is complete.
     pub unfinished_parts: &'body dyn Fn(TypeId, bool) -> Vec<Vec<MirProjection>>,
+    /// Whether the end of such a value or part can have to wait although the body can't.
+    pub waits: &'body dyn Fn(TypeId) -> bool,
     /// The results of the operations that create an inactive future whose captured values end without waiting. Such a
     /// future can end in a synchronous body, although another one can't.
     pub waitless_futures: &'body [MirValueId],
@@ -54,6 +57,8 @@ pub struct UnfinishedEnd {
     pub place: MirPlace,
     /// The type of the first part of the value that can't end there.
     pub part: TypeId,
+    /// Whether that part is known to end without an error, so that only its wait keeps the value from ending there.
+    pub waits: bool,
 }
 
 /// Two owners that end at one scope exit while each may hold a borrow of the other.
@@ -330,18 +335,19 @@ impl ValueEnds<'_> {
     /// Whether the finalizer of a value is known to complete where it ends.
     fn completes(&self, at: BodyLocation, place: &MirPlace) -> Result<bool, SemanticValueStoreError> {
         match (self.types.finalizer)(place.ty()) {
-            Some(promise) => self.obligations.finalizer_completes(at, place, &promise),
+            // A body that can't wait can't run the finalizer, so there it takes everything that is known.
+            Some(promise) => Ok(self.obligations.finalizer_completes(at, place, &promise)?
+                || promise.waits
+                    && self.obligations.finalizer_settles(at, place, &promise)? == Some(Settled::Complete)),
             None => Ok(false),
         }
     }
 
-    /// Whether the finalizer of a value adds nothing that keeps the value from ending where it does: its step is
-    /// complete, or it returns no error there and doesn't have to wait.
-    fn settles(&self, at: BodyLocation, place: &MirPlace) -> Result<bool, SemanticValueStoreError> {
+    /// Returns what is known about the finalizer of a value that can't return an error where the value ends.
+    fn settles(&self, at: BodyLocation, place: &MirPlace) -> Result<Option<Settled>, SemanticValueStoreError> {
         match (self.types.finalizer)(place.ty()) {
-            Some(promise) => Ok(self.obligations.finalizer_completes(at, place, &promise)?
-                || (!promise.waits && self.obligations.finalizer_succeeds(at, place, &promise)?)),
-            None => Ok(false),
+            Some(promise) => self.obligations.finalizer_settles(at, place, &promise),
+            None => Ok(None),
         }
     }
 
@@ -664,7 +670,8 @@ impl ValueEnds<'_> {
     ) -> Result<(), SemanticValueStoreError> {
         // Only a lifecycle resolution runs the finalizer step. Task cancellation reaches into the value either way. A
         // value in an element loop or an owned target has no name the obligations know, so its finalizer step always runs.
-        let complete = phase == MirCleanupPhase::LifecycleResolution && self.depth == 0 && self.completes(at, place)?;
+        let mut complete =
+            phase == MirCleanupPhase::LifecycleResolution && self.depth == 0 && self.completes(at, place)?;
 
         // An unfinished value can't end where the code goes on normally. A finalizer step that is complete, or that is
         // known to return no error, leaves the parts. A part known to be `none`, or the payload of a variant that a union
@@ -672,29 +679,51 @@ impl ValueEnds<'_> {
         if phase == MirCleanupPhase::LifecycleResolution
             && !(self.types.unfinished_parts)(place.ty(), true).is_empty()
             && let Some(exit) = self.successful_exit()?
-            && !self.is_part(at, place)?
-            && !self.is_finished(at, place)?
         {
-            let settled = complete || (self.depth == 0 && self.settles(at, place)?);
+            // Such a value returns no error here, or what ends the whole value accounts for the error. It still has to
+            // wait when it can.
+            if self.is_part(at, place)? || self.is_finished(at, place)? {
+                if !complete && (self.types.waits)(place.ty()) {
+                    self.unfinished.push(UnfinishedEnd {
+                        exit,
+                        place: place.clone(),
+                        part: place.ty(),
+                        waits: true,
+                    });
+                }
+            } else {
+                let settled = match complete || self.depth > 0 {
+                    true => None,
+                    false => self.settles(at, place)?,
+                };
 
-            for path in (self.types.unfinished_parts)(place.ty(), !settled) {
-                let part = MirPlace::new(
-                    place.storage(),
-                    place.projections().iter().chain(&path).cloned(),
-                    path.last().map_or(place.ty(), MirProjection::result_type),
-                );
+                complete |= settled == Some(Settled::Complete);
 
-                // A value in an element loop or an owned target has no name the obligations know.
-                let ends = self.depth == 0
-                    && (self.holds_nothing(at, flag, &part)?
-                        || self.settles(at, &part)?
-                        || self.obligations.holds_result_of(at, &part, self.types.waitless_futures));
+                let settled = complete || settled.is_some() && !(self.types.waits)(place.ty());
 
-                if !ends {
-                    self.unfinished
-                        .push(UnfinishedEnd { exit, place: place.clone(), part: part.ty() });
+                for path in (self.types.unfinished_parts)(place.ty(), !settled) {
+                    let part = MirPlace::new(
+                        place.storage(),
+                        place.projections().iter().chain(&path).cloned(),
+                        path.last().map_or(place.ty(), MirProjection::result_type),
+                    );
 
-                    break;
+                    // A value in an element loop or an owned target has no name the obligations know.
+                    let finished = self.depth == 0
+                        && (self.settles(at, &part)?.is_some() || self.holds_nothing(at, flag, &part)?);
+
+                    // The end of the whole value runs what can wait in the end of a part, whatever that finds there.
+                    let waits = finished && (self.types.waits)(part.ty());
+
+                    let ends = finished && !waits
+                        || self.depth == 0 && self.obligations.holds_result_of(at, &part, self.types.waitless_futures);
+
+                    if !ends {
+                        self.unfinished
+                            .push(UnfinishedEnd { exit, place: place.clone(), part: part.ty(), waits });
+
+                        break;
+                    }
                 }
             }
         }
@@ -806,6 +835,7 @@ mod tests {
             parts: &|_| Vec::new(),
             needs_cleanup: &|_| true,
             unfinished_parts: &|_, _| Vec::new(),
+            waits: &|_| false,
             waitless_futures: &[],
             error_variant: &|_| None,
             flag: values

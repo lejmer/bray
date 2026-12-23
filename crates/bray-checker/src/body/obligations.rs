@@ -5,8 +5,8 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundOperator, BoundSourceAnchor, PatternOperation};
 use bray_diagnostics::DiagnosticWitnessTransferKind;
 use bray_ir::{
-    MirAggregateKind, MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjectionKind,
-    MirRequiredProof, MirTerminatorKind, MirUnit, MirValueId,
+    MirAggregateKind, MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection,
+    MirProjectionKind, MirRequiredProof, MirTerminatorKind, MirUnit, MirValueId,
 };
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableExecutionContract, CallableInstanceData, ConstantTermId,
@@ -543,28 +543,8 @@ impl<'body> Obligations<'body> {
         location: BodyLocation,
         part: &MirPlace,
     ) -> Result<bool, SemanticValueStoreError> {
-        for (position, payload) in part.projections().iter().enumerate() {
-            let around = MirPlace::new(
-                part.storage(),
-                part.projections()[..position].iter().cloned(),
-                payload.source_type(),
-            );
-
-            let empty = match payload.kind() {
-                MirProjectionKind::ActiveUnionPayloadField { variant, .. }
-                | MirProjectionKind::ActiveUnionPayloadElement { variant, .. } => {
-                    let held = self.premises.terms.operand_at(location, &MirOperand::Copy(around));
-
-                    let inactive =
-                        ExecutionCondition::operation(BoundOperator::LogicalNot, vec![held.matches_variant(*variant)]);
-
-                    self.holds(location, &inactive)?
-                }
-                MirProjectionKind::NullableValue => self.is_absent(location, around)?,
-                _ => false,
-            };
-
-            if empty {
+        for missing in self.missing(location, part) {
+            if self.holds_without_bounds(location, &missing)? {
                 return Ok(true);
             }
         }
@@ -573,23 +553,48 @@ impl<'body> Obligations<'body> {
             return Ok(false);
         }
 
-        self.is_absent(location, part.clone())
+        self.holds_without_bounds(location, &self.absence(location, part))
     }
 
-    /// Returns whether a nullable is known to be `none` at a location.
-    fn is_absent(&self, location: BodyLocation, part: MirPlace) -> Result<bool, SemanticValueStoreError> {
-        let held = self.premises.terms.observed_at(location, &MirOperand::Copy(part.clone()));
-        let absent = absent(self.premises.constants, part.ty());
+    /// Returns the conditions at a location that each say that a part of a value isn't there: a nullable around it is
+    /// `none`, or a union around it holds another variant.
+    pub(super) fn missing(&self, location: BodyLocation, part: &MirPlace) -> Vec<ExecutionCondition> {
+        let missing = |(position, payload): (usize, &MirProjection)| {
+            let around = MirPlace::new(
+                part.storage(),
+                part.projections()[..position].iter().cloned(),
+                payload.source_type(),
+            );
+
+            match payload.kind() {
+                MirProjectionKind::ActiveUnionPayloadField { variant, .. }
+                | MirProjectionKind::ActiveUnionPayloadElement { variant, .. } => {
+                    let held = self.premises.terms.operand_at(location, &MirOperand::Copy(around));
+
+                    Some(ExecutionCondition::operation(
+                        BoundOperator::LogicalNot,
+                        vec![held.matches_variant(*variant)],
+                    ))
+                }
+                MirProjectionKind::NullableValue => Some(self.absence(location, &around)),
+                _ => None,
+            }
+        };
+
+        part.projections().iter().enumerate().filter_map(missing).collect()
+    }
+
+    /// Returns the condition that a nullable is `none` at a location.
+    fn absence(&self, location: BodyLocation, nullable: &MirPlace) -> ExecutionCondition {
+        let held = self.premises.terms.observed_at(location, &MirOperand::Copy(nullable.clone()));
+        let absent = absent(self.premises.constants, nullable.ty());
 
         // A value that the body set to `none` itself is the literal.
         if held == absent {
-            return Ok(true);
+            return ExecutionCondition::boolean(true);
         }
 
-        self.holds(
-            location,
-            &ExecutionCondition::operation(BoundOperator::Equal, vec![held, absent]),
-        )
+        ExecutionCondition::operation(BoundOperator::Equal, vec![held, absent])
     }
 
     /// Returns whether a condition holds at a location, also where it holds on every path into a merge on the way.
@@ -597,6 +602,25 @@ impl<'body> Obligations<'body> {
         &self,
         location: BodyLocation,
         goal: &ExecutionCondition,
+    ) -> Result<bool, SemanticValueStoreError> {
+        self.holds_with(location, goal, true)
+    }
+
+    /// Returns whether a condition holds like [`Self::holds`], but doesn't try how the integers that change in a loop
+    /// compare to what they were before it. That can take far longer than the rest.
+    pub(super) fn holds_without_bounds(
+        &self,
+        location: BodyLocation,
+        goal: &ExecutionCondition,
+    ) -> Result<bool, SemanticValueStoreError> {
+        self.holds_with(location, goal, false)
+    }
+
+    fn holds_with(
+        &self,
+        location: BodyLocation,
+        goal: &ExecutionCondition,
+        bounds: bool,
     ) -> Result<bool, SemanticValueStoreError> {
         if self.premises.prove(&mut self.facts_at(location)?, goal) {
             return Ok(true);
@@ -609,7 +633,7 @@ impl<'body> Obligations<'body> {
         let base = self.known()?.clone();
 
         let known = self.premises.find_with_merges(base, goals, |known| {
-            if holds(known) {
+            if !bounds || holds(known) {
                 Vec::new()
             } else {
                 goals.to_vec()

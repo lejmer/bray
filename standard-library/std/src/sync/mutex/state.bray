@@ -1,6 +1,8 @@
 trusted module std.sync.mutex;
 
+using core.atomic;
 using std.sync;
+using internal std.sync.tickets;
 
 struct Marker {}
 
@@ -17,4 +19,13 @@ const func marker<T>(pos guard: &(std.sync.MutexGuard<T>?)) -> &Marker
         case ?held { return &held.acquisition; }
         case none { panic("missing mutex acquisition"); }
     }
+}
+
+trusted internal func release(pos tickets: &core.atomic.Atomic<u32>)
+    executes(total)
+    writes(tickets)
+{
+    _ = core.atomic.fetch_add<u32, 3>(tickets, std.sync.tickets.CAPACITY);
+
+    core.atomic.notify_all<u32>(tickets);
 }

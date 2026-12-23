@@ -16,6 +16,8 @@ async func main()
     await atomic_updates_are_never_lost();
     await channel_senders_keep_their_order();
     try await mutex_holders_exclude_each_other().start().join();
+    try await unfinished_changes_stop_every_later_holder().start().join();
+    try await condition_waits_see_every_change().start().join();
     try await barrier_releases_every_round().start().join();
     await free_spin_lock_admits_any_running_thread();
 }
@@ -151,7 +153,7 @@ internal async func mutex_holders_exclude_each_other()
 
     assert((await panicked.join()) matches Panicked(_));
 
-    let mut guard: std.sync.MutexGuard<u32> = counter.lock();
+    let guard: std.sync.MutexGuard<u32> = counter.lock();
 
     assert(guard.get() == 24);
 }
@@ -171,13 +173,92 @@ internal async func increment_mutex(pos counter: &std.sync.Mutex<u32>)
     {
         {
             let mut guard: std.sync.MutexGuard<u32> = counter.lock();
-            let value: &mut u32 = guard.get();
 
-            value.* += 1;
+            guard.get_mut().* += 1;
+            guard.keep();
         }
 
         remaining -= 1;
         await std.task.yield_now();
+    }
+}
+
+internal async func unfinished_changes_stop_every_later_holder()
+{
+    let counter: std.sync.Mutex<u32> = std.sync.Mutex<u32>(0);
+    let interrupting: Task<unit> = panic_during_change(&counter).start();
+    let contending: Task<u32> = read_mutex(&counter).start();
+
+    assert((await interrupting.join()) matches Panicked(_));
+
+    // The other holder came first or was stopped. It never sees the unfinished change.
+    match consume await contending.join()
+    {
+        case Completed(value) { assert(value == 0); }
+        case Panicked(_) {}
+        case Cancelled { panic("nothing cancels the other holder"); }
+    }
+
+    assert((await read_mutex(&counter).start().join()) matches Panicked(_));
+
+    {
+        let mut guard: std.sync.MutexGuard<u32> = counter.lock_for_repair();
+
+        guard.get_mut().* = 5;
+        guard.keep();
+    }
+
+    assert((try await read_mutex(&counter).start().join()) == 5);
+}
+
+internal async func panic_during_change(pos counter: &std.sync.Mutex<u32>)
+{
+    let mut guard: std.sync.MutexGuard<u32> = counter.lock();
+
+    guard.get_mut().* += 1;
+
+    panic("the change must be reported");
+}
+
+internal async func read_mutex(pos counter: &std.sync.Mutex<u32>) -> u32
+{
+    let guard: std.sync.MutexGuard<u32> = counter.lock();
+
+    return guard.get().*;
+}
+
+internal async func condition_waits_see_every_change()
+{
+    let stage: std.sync.Mutex<u32> = std.sync.Mutex<u32>(0);
+    let changed: std.sync.ConditionVariable = std.sync.ConditionVariable();
+    let first: Task<unit> = take_turns(&stage, &changed, turn = 0).start();
+    let second: Task<unit> = take_turns(&stage, &changed, turn = 1).start();
+
+    try await first.join();
+    try await second.join();
+
+    assert((try await read_mutex(&stage).start().join()) == 6);
+}
+
+internal async func take_turns(pos stage: &std.sync.Mutex<u32>, pos changed: &std.sync.ConditionVariable, turn: u32)
+{
+    let mut remaining: u32 = 3;
+
+    while remaining > 0
+    {
+        let mut guard: std.sync.MutexGuard<u32> = stage.lock();
+
+        while guard.get().* % 2 != turn
+        {
+            guard = changed.wait(guard);
+        }
+
+        guard.get_mut().* += 1;
+        guard.keep();
+        guard.unlock();
+        changed.notify_all();
+
+        remaining -= 1;
     }
 }
 

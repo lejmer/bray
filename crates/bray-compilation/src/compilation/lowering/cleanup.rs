@@ -90,6 +90,20 @@ impl Compilation {
             }
         }
 
+        let mut waiting = BTreeSet::new();
+
+        if !can_wait {
+            let ended = unfinished.iter().filter(|(_, (whole, _))| !whole.is_empty()).map(|(ty, _)| ty);
+
+            for ty in ended.chain(&unfinished_types) {
+                if self.end_may_wait(*ty, cancellation)? {
+                    waiting.insert(*ty);
+                }
+            }
+        }
+
+        let waits = |ty: TypeId| waiting.contains(&ty);
+
         let unfinished_parts = |ty: TypeId, whole: bool| {
             let (whole_parts, parts) = unfinished.get(&ty).unwrap_or_else(|| {
                 panic!("the body check asks what of a value can end unfinished only for values that end, not {ty:?}")
@@ -146,6 +160,7 @@ impl Compilation {
             parts: &parts,
             needs_cleanup: &needs_cleanup,
             unfinished_parts: &unfinished_parts,
+            waits: &waits,
             waitless_futures: &waitless_futures,
             error_variant: &error_variant,
             flag: self.scalar_type(RepresentationRole::ScalarBool)?,

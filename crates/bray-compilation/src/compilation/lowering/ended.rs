@@ -204,7 +204,8 @@ impl Compilation {
         unfinished
             .into_iter()
             .map(|end| {
-                let waits = !can_wait && self.can_end_on_success(end.part, &premises, true, cancellation)?;
+                let waits =
+                    end.waits || (!can_wait && self.can_end_on_success(end.part, &premises, true, cancellation)?);
 
                 Ok((end, waits))
             })
@@ -254,7 +255,8 @@ impl Compilation {
     /// Returns the paths to the parts of a value of `ty` that can't end on a successful exit, because their end can
     /// return an error that no code receives or has to wait although the body can't, given what the enclosing
     /// declarations state. An empty path stands for the value itself, when its own finalizer can't end there or it
-    /// doesn't end by separate parts. The parts of a union are the payload members of each variant. With `whole` false,
+    /// doesn't end by separate parts. The parts of a union are the payload members of each variant, and the part of a
+    /// nullable is its contents. With `whole` false,
     /// the value's own finalizer step is complete and only its parts count.
     pub(super) fn unfinished_parts(
         &self,
@@ -282,8 +284,8 @@ impl Compilation {
             }
         }
 
-        // The contents of a nullable are one with it. A value whose end can fail although none of its parts can, such as
-        // one whose parts grow too deep to follow, is unfinished as a whole.
+        // A value whose end can fail although none of its parts can, such as one whose parts grow too deep to follow, is
+        // unfinished as a whole.
         if (!separate && !unfinished.is_empty()) || (whole && unfinished.is_empty()) {
             return Ok(vec![Vec::new()]);
         }
@@ -291,13 +293,13 @@ impl Compilation {
         Ok(unfinished)
     }
 
-    /// Whether a value of a type is a tuple, a struct or a union whose members end as separate values. The members of a
-    /// compiler-known struct may stand for more than their declaration shows.
+    /// Whether a value of a type is a tuple, a nullable, a struct or a union whose members end as separate values. The
+    /// members of a compiler-known struct may stand for more than their declaration shows.
     fn has_separate_parts(&self, ty: TypeId) -> Result<bool, FactQueryError> {
         let values = self.semantic_value_store()?;
 
         Ok(match values.type_data(ty) {
-            TypeData::Tuple(_) => true,
+            TypeData::Tuple(_) | TypeData::Nullable(_) => true,
             TypeData::Named { definition, .. } => {
                 let representation =
                     self.declared_type_representation_with_cancellation(*definition, &self.state.cancellation)?;

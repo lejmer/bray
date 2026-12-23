@@ -13,10 +13,10 @@ internal async func record_writer_order(pos lock: &std.sync.RwLock<u32>, pos ord
 {
     let mut guard: std.sync.RwLockWriteGuard<u32> = lock.write();
     let position: u32 = order.fetch_add(1, order = std.atomic.ReadModifyWriteOrder.AcquireRelease);
-    let value: &mut u32 = guard.get();
 
     assert(position == 0);
-    value.* = 1;
+    guard.get_mut().* = 1;
+    guard.keep();
 }
 
 internal async func record_reader_order(pos lock: &std.sync.RwLock<u32>, pos order: &std.atomic.Atomic<u32>)
@@ -44,9 +44,12 @@ internal func failed_initialization() -> Result<i32, i32>
 func synchronization_owners_guard_and_publish_values()
 {
     assert(std.memory.size_of<std.sync.SpinLockGuard<u32>>() == std.memory.size_of<DataPointer<u8>>());
-    assert(std.memory.size_of<std.sync.MutexGuard<u32>>() == std.memory.size_of<DataPointer<u8>>());
     assert(std.memory.size_of<std.sync.RwLockReadGuard<u32>>() == std.memory.size_of<DataPointer<u8>>());
-    assert(std.memory.size_of<std.sync.RwLockWriteGuard<u32>>() == std.memory.size_of<DataPointer<u8>>());
+
+    // These two also hold whether a change is unfinished.
+    assert(std.memory.size_of<std.sync.MutexGuard<u32>>() == 2 * std.memory.size_of<DataPointer<u8>>());
+
+    assert(std.memory.size_of<std.sync.RwLockWriteGuard<u32>>() == 2 * std.memory.size_of<DataPointer<u8>>());
 
     let spin: std.sync.SpinLock<i32> = std.sync.SpinLock<i32>(1);
 
@@ -67,13 +70,13 @@ func synchronization_owners_guard_and_publish_values()
 
     {
         let mut guard: std.sync.MutexGuard<i32> = mutex.lock();
-        let value: &mut i32 = guard.get();
 
-        value.* = 5;
+        guard.get_mut().* = 5;
+        guard.keep();
     }
 
     {
-        let mut guard = mutex.lock();
+        let guard = mutex.lock();
 
         assert(guard.get() == 5);
     }
@@ -82,9 +85,9 @@ func synchronization_owners_guard_and_publish_values()
 
     {
         let mut guard: std.sync.RwLockWriteGuard<i32> = lock.write();
-        let value: &mut i32 = guard.get();
 
-        value.* = 11;
+        guard.get_mut().* = 11;
+        guard.keep();
     }
 
     {
@@ -222,4 +225,207 @@ func once_caught_reentry_rejects_publication_and_allows_retry()
 
     assert(core.atomic.load<bool, 0>(&REENTRY_VERIFIED));
     assert(REENTERED_ONCE.get_or_init(initialized_value) == 37);
+}
+
+internal func change_and_panic(pos mutex: &std.sync.Mutex<i32>, finish: bool)
+{
+    let mut guard = mutex.lock();
+
+    guard.get_mut().* += 1;
+
+    if finish
+    {
+        guard.keep();
+    }
+
+    panic("the owner of the lock stops here");
+}
+
+internal func change_and_fail(pos mutex: &std.sync.Mutex<i32>, pos input: Result<unit, i32>) -> Result<unit, i32>
+{
+    let mut guard = mutex.lock();
+
+    guard.get_mut().* += 1;
+
+    try input;
+
+    guard.keep();
+
+    return Ok(unit);
+}
+
+internal func read_mutex(pos mutex: &std.sync.Mutex<i32>) -> i32
+{
+    let guard = mutex.lock();
+
+    return guard.get().*;
+}
+
+internal func try_read_mutex(pos mutex: &std.sync.Mutex<i32>) -> i32?
+{
+    match consume mutex.try_lock()
+    {
+        case ?guard { return guard.get().*; }
+        case none { return none; }
+    }
+}
+
+internal func repair_mutex(pos mutex: &std.sync.Mutex<i32>, value: i32)
+{
+    let mut guard = mutex.lock_for_repair();
+
+    guard.get_mut().* = value;
+    guard.keep();
+}
+
+@test
+func finished_changes_keep_a_mutex_usable_after_a_panic()
+{
+    let mutex: std.sync.Mutex<i32> = std.sync.Mutex<i32>(1);
+
+    assert((catch change_and_panic(&mutex, finish = true)) matches Error(_));
+    assert(read_mutex(&mutex) == 2);
+}
+
+@test
+func unfinished_changes_interrupt_a_mutex_until_its_repair()
+{
+    let mutex: std.sync.Mutex<i32> = std.sync.Mutex<i32>(1);
+
+    assert((catch change_and_panic(&mutex, finish = false)) matches Error(_));
+    assert((catch read_mutex(&mutex)) matches Error(_));
+
+    // The refused acquisition released the mutex again, so this one is refused too instead of returning `none`.
+    assert((catch try_read_mutex(&mutex)) matches Error(_));
+
+    repair_mutex(&mutex, value = 5);
+    assert(read_mutex(&mutex) == 5);
+
+    assert(change_and_fail(&mutex, Error(3)) matches Error(3));
+    assert((catch read_mutex(&mutex)) matches Error(_));
+
+    repair_mutex(&mutex, value = 7);
+    assert(change_and_fail(&mutex, Ok(unit)) matches Ok(_));
+    assert(read_mutex(&mutex) == 8);
+}
+
+internal func write_and_panic(pos lock: &std.sync.RwLock<i32>)
+{
+    let mut guard = lock.write();
+
+    guard.get_mut().* += 1;
+
+    panic("the writer stops here");
+}
+
+internal func read_lock(pos lock: &std.sync.RwLock<i32>) -> i32
+{
+    let guard = lock.read();
+
+    return guard.get().*;
+}
+
+internal func write_lock(pos lock: &std.sync.RwLock<i32>, value: i32)
+{
+    let mut guard = lock.write();
+
+    guard.get_mut().* = value;
+    guard.keep();
+}
+
+internal func try_access(pos lock: &std.sync.RwLock<i32>, writing: bool) -> bool
+{
+    if writing
+    {
+        return lock.try_write() matches ?_;
+    }
+
+    return lock.try_read() matches ?_;
+}
+
+@test
+func unfinished_changes_interrupt_a_reader_writer_lock_until_its_repair()
+{
+    let lock: std.sync.RwLock<i32> = std.sync.RwLock<i32>(1);
+
+    assert((catch write_and_panic(&lock)) matches Error(_));
+    assert((catch read_lock(&lock)) matches Error(_));
+    assert((catch write_lock(&lock, value = 3)) matches Error(_));
+    assert((catch try_access(&lock, writing = false)) matches Error(_));
+    assert((catch try_access(&lock, writing = true)) matches Error(_));
+
+    {
+        let mut guard = lock.write_for_repair();
+
+        guard.get_mut().* = 5;
+        guard.keep();
+    }
+
+    assert(read_lock(&lock) == 5);
+    assert(try_access(&lock, writing = false));
+    assert(try_access(&lock, writing = true));
+
+    write_lock(&lock, value = 6);
+    assert(read_lock(&lock) == 6);
+}
+
+internal async func change_until_cancelled(pos mutex: &std.sync.Mutex<i32>, pos started: &std.atomic.Atomic<u32>)
+{
+    let mut guard = mutex.lock();
+
+    guard.get_mut().* += 1;
+    started.store(1, order = std.atomic.StoreOrder.Release);
+
+    while true
+    {
+        await std.task.yield_now();
+    }
+}
+
+@test
+async func cancelled_changes_interrupt_a_mutex()
+{
+    let mutex: std.sync.Mutex<i32> = std.sync.Mutex<i32>(1);
+    let started: std.atomic.Atomic<u32> = std.atomic.Atomic<u32>(0);
+    let task: Task<unit> = change_until_cancelled(&mutex, &started).start();
+
+    while started.load(order = std.atomic.LoadOrder.Acquire) == 0
+    {
+        await std.task.yield_now();
+    }
+
+    assert((await task.cancel()) matches Cancelled);
+    assert((catch read_mutex(&mutex)) matches Error(_));
+
+    repair_mutex(&mutex, value = 2);
+    assert(read_mutex(&mutex) == 2);
+}
+
+internal async func wait_until_ready(pos ready: &std.sync.Mutex<bool>, pos changed: &std.sync.ConditionVariable)
+{
+    let mut guard = ready.lock();
+
+    while !guard.get().*
+    {
+        guard = changed.wait(guard);
+    }
+}
+
+@test
+async func condition_waits_observe_a_finished_change()
+{
+    let ready: std.sync.Mutex<bool> = std.sync.Mutex<bool>(false);
+    let changed: std.sync.ConditionVariable = std.sync.ConditionVariable();
+    let task: Task<unit> = wait_until_ready(&ready, &changed).start();
+
+    {
+        let mut guard = ready.lock();
+
+        guard.get_mut().* = true;
+        guard.keep();
+    }
+
+    changed.notify_all();
+
+    assert((await task.join()) matches Completed(_));
 }
