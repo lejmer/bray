@@ -13,11 +13,12 @@ use crate::representation::representation_type;
 use crate::selection::callable_shapes_match;
 
 use super::ExpressionTypeExpectation;
-use super::box_view::view_box;
+use super::box_view::{expects_view, view_box};
 use super::dependencies::ExpressionTypeDependencies;
 use super::inference::{ExpectedType, InferenceTypeId, TypeInferenceContext};
 use super::literal::contextual_numeric_kind;
 use super::region::{ExpressionTypeRegions, ResultRegionKind};
+use super::values::{behind_trust, directly_given_values};
 
 pub(super) fn add_intrinsic_constraints(
     expression: &BoundExpression,
@@ -510,9 +511,25 @@ where
             }
         }
 
-        inference.add_expectation(variable, expectation.expected());
+        let is_new = inference.add_expectation(variable, expectation.expected());
 
         view_box(request, variable, inference);
+
+        // Each value of an `if`, a block or a loop becomes the expected view before the values are compared.
+        if is_new && expects_view(request, expectation.expected()) {
+            let source = behind_trust(request.view(), expectation.expression());
+            let values = directly_given_values(request.view(), source);
+
+            if !values.is_empty() {
+                inference.settle_join(variable, expectation.ty());
+            }
+
+            pending.extend(
+                values
+                    .into_iter()
+                    .map(|value| ExpressionTypeExpectation::expecting(value, expectation.expected())),
+            );
+        }
 
         // A function takes the type that its context expects. The check of the reference compares its signature with that.
         if contextual_variant {

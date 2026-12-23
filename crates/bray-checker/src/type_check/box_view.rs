@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use bray_bound_tree::BoundExpressionId;
 use bray_symbols::{TypeData, TypeId};
 
-use super::constraints::{add_operand_expectation, contained_type};
+use super::constraints::contained_type;
 use super::inference::{ExpectationOrigin, ExpectedType, InferenceTypeId, TypeInferenceContext};
-use super::values::given_values;
+use super::values::makes_value;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 /// Gives a box the type of the box of a trait view that its place expects, when both have the same storage policy.
@@ -45,39 +45,39 @@ pub(super) fn view_box<C>(
     }
 }
 
-/// Gives a value of a join the view that the place of the join expects, and then gives the join its type.
+/// Expects a type of a join, which is what an `if`, a block or another expression with several values has.
 ///
-/// Before anything expected a view, the values can have given the join their own type, or different types.
-pub(super) fn view_transferred_value<C>(
+/// Where a place expects a view, each value becomes that view on its own. The types that the values gave the join before
+/// then no longer matter.
+pub(super) fn expect_of_join<C>(
     request: CheckerUnitView<'_, C>,
-    expected: ExpectedType,
-    value: BoundExpressionId,
     join: InferenceTypeId,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    expected: ExpectedType,
     inference: &mut TypeInferenceContext,
 ) where
+    C: CheckerRequestContext + ?Sized,
+{
+    if inference.add_expectation(join, expected) && expects_view(request, expected) {
+        inference.settle_join(join, expected.ty);
+    }
+}
+
+/// Whether a place expects a box or a borrow of a trait view, or a nullable type of one.
+pub(super) fn expects_view<C>(request: CheckerUnitView<'_, C>, expected: ExpectedType) -> bool
+where
     C: CheckerRequestContext + ?Sized,
 {
     let values = request.semantic_values();
     let view = contained_type(request, expected.ty).unwrap_or(expected.ty);
 
-    let is_view = values.is_owned_view(view)
-        || matches!(values.type_data(view), TypeData::Borrow { target, .. }
-            if matches!(values.type_data(*target), TypeData::TraitView(_)));
-
-    if expected.origin != ExpectationOrigin::Place || !is_view {
-        return;
-    }
-
-    add_operand_expectation(request, Some(value), Some(expected), variables, inference);
-
-    if inference.evidence(variables[&value]) == Some(view) {
-        inference.settle_join(join, expected.ty, value);
-    }
+    expected.origin == ExpectationOrigin::Place
+        && (values.is_owned_view(view)
+            || matches!(values.type_data(view), TypeData::Borrow { target, .. }
+                if matches!(values.type_data(*target), TypeData::TraitView(_))))
 }
 
-/// Returns the expressions whose own box became a view, each with the type of the view. An `if`, a block or another
-/// expression that only passes a value on has the type of the view itself.
+/// Returns the expressions whose own box became a view, each with its own type and the type of the view. An `if`, a
+/// block or another expression with several values has the type of the view itself.
 pub(super) fn box_views<C>(
     request: CheckerUnitView<'_, C>,
     variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
@@ -92,7 +92,7 @@ where
             let viewed = inference.viewed_box(variable)?;
             let view = inference.evidence(variable).filter(|_| !inference.is_recovered(variable))?;
 
-            (given_values(request.view(), expression) == [expression]).then_some((expression, (viewed, view)))
+            makes_value(request.view(), expression).then_some((expression, (viewed, view)))
         })
         .collect()
 }

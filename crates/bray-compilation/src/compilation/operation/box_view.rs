@@ -1,7 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::BindingQueryContext;
-use bray_bound_tree::{BoundExpressionId, BoundUnit, CheckedExpressionTypes, SelectedTraitView};
+use bray_bound_tree::{
+    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit, CheckedExpressionTypes,
+    SelectedTraitView,
+};
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
@@ -28,7 +31,29 @@ impl Compilation {
     ) -> Result<BTreeMap<BoundExpressionId, SelectedTraitView>, FactQueryError> {
         let mut views = BTreeMap::new();
 
+        if types.box_views().is_empty() {
+            return Ok(views);
+        }
+
+        // The view of a trusted expression forms where its value goes, outside the trust boundary.
+        let trusted = unit
+            .tree()
+            .expressions()
+            .filter_map(|(_, expression)| match expression {
+                BoundExpression::Structured(structured)
+                    if structured.kind() == BoundStructuredExpressionKind::TrustBoundary =>
+                {
+                    structured.operands().first().copied()
+                }
+                _ => None,
+            })
+            .collect::<BTreeSet<_>>();
+
         for &(expression, result_type) in types.box_views() {
+            if trusted.contains(&expression) {
+                continue;
+            }
+
             let boxed = types
                 .expression(expression)
                 .expect("a box that becomes a view has its own type");

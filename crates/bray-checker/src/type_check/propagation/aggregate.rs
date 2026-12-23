@@ -5,7 +5,7 @@ use bray_compiler_known::RepresentationRole;
 use bray_symbols::{GenericArgument, TypeData, TypeId};
 
 use super::super::array::array_length;
-use super::super::box_view::view_box;
+use super::super::box_view::{expect_of_join, view_box};
 use super::super::constraints::add_operand_expectation;
 use super::super::dependencies::ExpressionTypeDependencies;
 use super::super::inference::{ExpectedType, InferenceTypeId, SourcedType, TypeInferenceContext};
@@ -317,7 +317,7 @@ pub(super) fn infer_general_generator<C>(
     };
 
     if let Some((_, element)) = expected_container_element(request, variable, inference, generator_element) {
-        inference.add_expectation(result_variable, element);
+        expect_of_join(request, result_variable, element, inference);
     }
 
     let Some(element) = inference.evidence(result_variable) else {
@@ -366,7 +366,7 @@ pub(super) fn infer_catch<C>(
     let expected = expected_result_success(request, variable, inference);
 
     if let Some(expected) = expected {
-        inference.add_expectation(success, expected);
+        expect_of_join(request, success, expected, inference);
     }
 
     let Some(success_type) = inference.evidence(success) else {
@@ -436,7 +436,7 @@ pub(super) fn infer_array_generator<C>(
     };
 
     if let Some((ty, element)) = contextual_container_element(request, variable, inference, array_element) {
-        inference.add_expectation(result_variable, element);
+        expect_of_join(request, result_variable, element, inference);
         inference.add_evidence(variable, ty.ty, expression_id);
 
         return;

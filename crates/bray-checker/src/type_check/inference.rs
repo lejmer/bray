@@ -87,8 +87,6 @@ struct InferenceNode {
     is_function_name: bool,
     /// Whether the expression names the storage of a borrow, so that its value doesn't go anywhere.
     is_borrowed: bool,
-    /// Whether a join already took the type of its place in place of the types that its values had before.
-    is_settled: bool,
     /// The type of the box that became a box of a trait view, which is now the type of the variable.
     viewed_box: Option<TypeId>,
 }
@@ -164,7 +162,6 @@ impl TypeInferenceContext {
             is_recovered,
             is_function_name: false,
             is_borrowed: false,
-            is_settled: false,
             viewed_box: None,
         });
 
@@ -201,32 +198,21 @@ impl TypeInferenceContext {
         self.nodes[index].is_borrowed
     }
 
-    /// Gives a join the type that its place expects, once one of its values has it. The types that its values had before
-    /// no longer matter. A value that keeps a type of its own then conflicts with the new type.
-    pub(super) fn settle_join(&mut self, id: InferenceTypeId, ty: TypeId, value: BoundExpressionId) {
+    /// Gives a join the type that its place expects, in place of the types that its values had before. A value that keeps
+    /// another type then conflicts with the new one.
+    pub(super) fn settle_join(&mut self, id: InferenceTypeId, expected: TypeId) {
         let root = self.find(id);
         let index = root.to_index().expect("an inference variable has a host index");
 
-        let current = self.nodes[index].evidence;
-
-        if self.nodes[index].is_settled || current.is_some_and(|current| current.ty == ty) {
+        let Some(current) = self.nodes[index].evidence.filter(|current| current.ty != self.never_type) else {
             return;
-        }
-
-        self.nodes[index].is_settled = true;
-
-        let conflicts = self.value_conflicts.len();
+        };
 
         self.value_conflicts.retain(|(_, variable)| *variable != Some(root));
 
-        let had_place_conflict =
-            current.is_some_and(|value| self.place_conflicts.remove(&PlaceConflict { value, expected: ty }));
+        self.nodes[index].is_recovered = false;
 
-        if had_place_conflict || self.value_conflicts.len() != conflicts {
-            self.nodes[index].is_recovered = false;
-        }
-
-        self.replace_evidence(root, ty, value);
+        self.replace_evidence(root, expected, current.site);
     }
 
     /// Gives the box that a variable stands for the type of the view that its place expects.
@@ -298,17 +284,22 @@ impl TypeInferenceContext {
         }
     }
 
-    pub(super) fn add_expectation(&mut self, id: InferenceTypeId, expected: ExpectedType) {
+    /// Adds an expected type and returns whether the variable didn't have it yet.
+    pub(super) fn add_expectation(&mut self, id: InferenceTypeId, expected: ExpectedType) -> bool {
         let root = self.find(id);
 
         let Some(index) = root.to_index() else {
-            return;
+            return false;
         };
 
-        if !self.nodes[index].expectations.contains(&expected) {
+        let is_new = !self.nodes[index].expectations.contains(&expected);
+
+        if is_new {
             self.nodes[index].expectations.push(expected);
             self.revision = self.revision.saturating_add(1);
         }
+
+        is_new
     }
 
     pub(super) fn replace_evidence(&mut self, id: InferenceTypeId, ty: TypeId, site: impl Into<TypeSite>) {
@@ -428,13 +419,11 @@ impl TypeInferenceContext {
         let right_expectations = std::mem::take(&mut self.nodes[right_index].expectations);
         let right_recovered = self.nodes[right_index].is_recovered;
         let right_borrowed = self.nodes[right_index].is_borrowed;
-        let right_settled = self.nodes[right_index].is_settled;
 
         self.nodes[left_index].expectations.extend(right_expectations);
 
         self.nodes[left_index].is_recovered |= right_recovered;
         self.nodes[left_index].is_borrowed |= right_borrowed;
-        self.nodes[left_index].is_settled |= right_settled;
 
         if let Some(evidence) = right_evidence {
             self.add_evidence(left, evidence.ty, evidence.site);
@@ -550,9 +539,13 @@ impl TypeInferenceContext {
     }
 
     /// Reports each value whose type is not the expected one. `contained_type` returns the type `T` that `T?` contains.
+    ///
+    /// The types of two values are only compared with `compares_values`, because a place can still expect a type that
+    /// both of them can become.
     pub(super) fn check_expectations(
         &mut self,
         expressions: &[(BoundExpressionId, InferenceTypeId)],
+        compares_values: bool,
         contained_type: impl Fn(TypeId) -> Option<TypeId>,
     ) {
         let mut checked = vec![false; self.nodes.len()];
@@ -582,12 +575,13 @@ impl TypeInferenceContext {
             let expectations = std::mem::take(&mut self.nodes[index].expectations);
 
             // A value that fits its place doesn't need the type of another value, which the place checks as well.
-            let fits_place = expectations.iter().any(|expectation| {
-                expectation.origin == ExpectationOrigin::Place && self.accepts(expectation.ty, actual.ty)
-            });
+            let ignores_values = !compares_values
+                || expectations.iter().any(|expectation| {
+                    expectation.origin == ExpectationOrigin::Place && self.accepts(expectation.ty, actual.ty)
+                });
 
             for expectation in &expectations {
-                if fits_place && expectation.is_of_value()
+                if ignores_values && expectation.is_of_value()
                     || self.compatibility(expectation.ty, actual.ty) != TypeCompatibility::Incompatible
                 {
                     continue;
@@ -619,7 +613,7 @@ impl TypeInferenceContext {
         TypeConflicts,
         Vec<BoundExpressionId>,
     ) {
-        self.check_expectations(expressions, contained_type);
+        self.check_expectations(expressions, true, contained_type);
 
         let conflicts = self.reported_conflicts();
 

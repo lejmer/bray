@@ -73,7 +73,25 @@ pub(super) fn given_values(view: BoundUnitView<'_>, expression: BoundExpressionI
     values
 }
 
-fn directly_given_values(view: BoundUnitView<'_>, expression: BoundExpressionId) -> Vec<BoundExpressionId> {
+/// Whether an expression makes its value, possibly behind trust boundaries, and doesn't get it from a `yield` or `break`.
+pub(super) fn makes_value(view: BoundUnitView<'_>, expression: BoundExpressionId) -> bool {
+    directly_given_values(view, behind_trust(view, expression)).is_empty()
+}
+
+/// Returns the expression that trust boundaries pass on, or the expression itself.
+pub(super) fn behind_trust(view: BoundUnitView<'_>, mut expression: BoundExpressionId) -> BoundExpressionId {
+    while let Some(BoundExpression::Structured(structured)) = view.expression(expression)
+        && structured.kind() == BoundStructuredExpressionKind::TrustBoundary
+        && let [operand] = structured.operands()
+    {
+        expression = *operand;
+    }
+
+    expression
+}
+
+/// Returns the values that `yield` and `break` expressions or a trust boundary give an expression directly.
+pub(super) fn directly_given_values(view: BoundUnitView<'_>, expression: BoundExpressionId) -> Vec<BoundExpressionId> {
     let bound = view.expression(expression).expect("a checked expression is committed");
 
     let has_given_value = match bound {

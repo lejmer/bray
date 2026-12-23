@@ -10,7 +10,7 @@ use bray_symbols::{GenericArgument, TypeData, TypeId};
 use crate::representation::{representation_union_type, type_representation};
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-use super::super::box_view::{view_box, view_transferred_value};
+use super::super::box_view::{expect_of_join, expects_view, view_box};
 use super::super::constraints::{add_operand_expectation, contained_type};
 use super::super::dependencies::ExpressionTypeDependencies;
 use super::super::inference::{
@@ -46,7 +46,7 @@ where
         .filter_map(|expression| variables.get(expression).copied().map(|variable| (*expression, variable)))
         .collect::<Vec<_>>();
 
-    inference.check_expectations(&ordered_variables, |ty| contained_type(request, ty));
+    inference.check_expectations(&ordered_variables, false, |ty| contained_type(request, ty));
 
     if !propagate_blocks(request, block_variables, regions, variables, types, inference) {
         return None;
@@ -92,7 +92,7 @@ where
                     let expected_success = expected_result_success(request, variable, inference);
 
                     if let Some(success) = expected_success {
-                        inference.add_expectation(body, success);
+                        expect_of_join(request, body, success, inference);
                     }
 
                     if let Some(success) = inference.evidence(body) {
@@ -522,8 +522,11 @@ fn add_transfer_value<C>(
 
     let actual = inference.sourced_evidence(variable);
 
-    if let Some(expected) = joined_expectation(request, target, actual, types, inference) {
-        view_transferred_value(request, expected, operand, target, variables, inference);
+    // The value becomes the view that its place expects before the join takes its type.
+    if let Some(expected) = joined_expectation(request, target, actual, types, inference)
+        && expects_view(request, expected)
+    {
+        add_operand_expectation(request, Some(operand), Some(expected), variables, inference);
     }
 
     let actual = inference.sourced_evidence(variable);

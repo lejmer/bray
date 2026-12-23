@@ -796,6 +796,43 @@ async func a_view_of_an_existing_box_runs_later_and_frees_its_storage_once()
     assert(order_of(&abandoned) == 129);
 }
 
+func run_heap_job(pos job: box view Job, pos copies: usize) -> usize
+{
+    return job.run(copies);
+}
+
+@test
+func each_branch_of_an_argument_becomes_a_view_of_its_own_type()
+{
+    let endings = new_endings();
+
+    for prints in [true, false]
+    {
+        let result = run_heap_job(
+            if prints
+            {
+                yield box(print(&endings, 3));
+            }
+            else
+            {
+                let pause = box(Pause {});
+
+                yield pause;
+            },
+            2
+        );
+
+        assert(result == if prints { yield 32; } else { yield 2; });
+    }
+
+    let small = box(print(&endings, 3));
+    let large = box(scan(&endings, 4));
+    let takes_large = order_of(&endings) == 51;
+
+    assert(takes_large);
+    assert(run_heap_job(if takes_large { yield large; } else { yield small; }, 7) == 407);
+}
+
 @test
 func a_view_of_an_existing_heap_box_can_be_consumed()
 {
