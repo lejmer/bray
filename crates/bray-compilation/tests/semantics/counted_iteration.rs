@@ -272,3 +272,59 @@ fn an_array_of_written_length_fills_another_array() {
         assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), None, &source);
     }
 }
+
+#[test]
+fn a_quotient_changes_by_one_when_its_dividend_changes_by_the_divisor() {
+    for (requirement, promise, is_proven) in [
+        ("left >= 2", "(left - 2) / 2 == left / 2 - 1", true),
+        ("left >= 0", "(left + 2) / 2 == left / 2 + 1", true),
+        ("left >= 0", "(left + 7) / 3 == (left + 1) / 3 + 2", true),
+        // The quotient rounds toward zero, so this fails for -1.
+        ("left >= -1", "(left + 2) / 2 == left / 2 + 1", false),
+        ("left >= 1", "(left - 2) / 2 == left / 2 - 1", false),
+        ("left >= 2", "(left - 2) / 2 == left / 2", false),
+    ] {
+        let source = format!(
+            "module app;
+
+            func halves(pos left: i64)
+                requires(left < 1000 && {requirement})
+                ensures({promise})
+            {{}}"
+        );
+
+        assert_eq!(!compilation(&source).check_diagnostics().has_errors(), is_proven, "{source}");
+    }
+}
+
+#[test]
+fn a_cursor_over_pairs_counts_half_of_its_elements() {
+    for (count, is_proven) in [("self.left / 2", true), ("self.left / 2 + 1", false)] {
+        let source = format!(
+            "module app;
+
+            struct Pairs {{ mut left: usize; }}
+
+            impl PairsIterator = Pairs(Iterator)
+            {{
+                type Element = i32;
+
+                mut func next() -> i32? executes(total)
+                {{
+                    if self.left < 2 {{ return none; }}
+
+                    self.left -= 2;
+
+                    return 7;
+                }}
+            }}
+
+            impl PairsFinite = Pairs(FiniteIterator)
+            {{
+                const func remaining() -> usize {{ return {count}; }}
+            }}"
+        );
+
+        assert_eq!(!compilation(&source).check_diagnostics().has_errors(), is_proven, "{source}");
+    }
+}
