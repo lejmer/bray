@@ -175,10 +175,13 @@ impl Compilation {
                 let mut function = FunctionValue::new(callable);
 
                 // The signature leaves out what the method promises only in a `when(...)` group.
-                function.is_total |= self
-                    .declared_execution_contract(instance, cancellation)?
+                let common = self.common_execution_contract(instance, cancellation)?;
+                let possible = self.possible_contracts(instance, cancellation)?;
+
+                function.is_total |= common
                     .domains
                     .iter()
+                    .chain(possible.iter().flat_map(|contract| contract.domains.iter()))
                     .flat_map(|domain| domain.properties.iter())
                     .any(|property| property.implies(ExecutionProperty::Total));
 

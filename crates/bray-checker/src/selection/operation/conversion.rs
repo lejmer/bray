@@ -1,12 +1,15 @@
+use std::borrow::Cow;
+
 use bray_bound_tree::{BoundExpression, ConversionTarget, SelectedConversion, SelectedOperation};
 use bray_compiler_known::{RepresentationRole, ScalarShape};
 use bray_symbols::{
     AccessClauses, AccessPath, AccessPathRoot, CallableConstness, CallableExecutionPromise, CallableTypeData,
-    ExecutionProperty, GenericArgument, PredicateSemanticSummary, SymbolOrdinal, TypeData, TypeId,
+    CheckedConstraintKind, ExecutionProperty, GenericArgument, PredicateSemanticSummary, ProofOutcome, SymbolOrdinal,
+    TypeData, TypeId,
 };
 
 use crate::execution_guarantees::ExecutionCondition;
-use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
+use crate::{CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 pub(in crate::selection) fn implicit_input_conversion<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
@@ -151,13 +154,78 @@ where
 {
     let values = request.semantic_values();
     let source = values.type_data(source);
-
     let target = values.type_data(target);
 
     let (TypeData::Callable(source), TypeData::Callable(target)) = (source, target) else {
         return Ok(false);
     };
 
+    // Each group of the target with static guards is a contract of its own, for the generic arguments that meet them.
+    let mut groups = vec![&[][..]];
+
+    for promise in target.phase_behaviors().body().execution_promises() {
+        let mut can_hold = !groups.contains(&promise.conditions());
+
+        for condition in promise.conditions() {
+            can_hold = can_hold && request.static_condition_outcome(*condition, &[])? != ProofOutcome::Disproven;
+        }
+
+        if can_hold {
+            groups.push(promise.conditions());
+        }
+    }
+
+    for given in groups {
+        let source = with_held_conditions(request, source, given)?;
+        let target = with_held_conditions(request, target, given)?;
+
+        if !settled_contract_is_compatible(request, &source, &target)? {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
+}
+
+/// Returns a callable type whose promises hold for every call where some `given` conditions do.
+fn with_held_conditions<'callable, C>(
+    request: &C,
+    callable: &'callable CallableTypeData,
+    given: &[CheckedConstraintKind],
+) -> CheckerQueryResult<Cow<'callable, CallableTypeData>, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let phases = callable.phase_behaviors();
+
+    if phases
+        .body()
+        .execution_promises()
+        .iter()
+        .all(|promise| promise.conditions().is_empty())
+    {
+        return Ok(Cow::Borrowed(callable));
+    }
+
+    let phases = phases.clone().with_held_conditions(|condition| {
+        Ok::<_, CheckerQueryError<C::UpstreamError>>(
+            request.static_condition_outcome(condition, given)? == ProofOutcome::Proven,
+        )
+    })?;
+
+    Ok(Cow::Owned(callable.clone().with_phase_behaviors(phases)))
+}
+
+/// Compares two callable types by the promises that depend on no static condition.
+fn settled_contract_is_compatible<C>(
+    request: &C,
+    source: &CallableTypeData,
+    target: &CallableTypeData,
+) -> CheckerQueryResult<bool, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let values = request.semantic_values();
     let phases = source.phase_behaviors();
     let target_phases = target.phase_behaviors();
 
@@ -242,10 +310,7 @@ where
         return Ok(false);
     }
 
-    let limits = body
-        .execution_promises()
-        .iter()
-        .map(|promise| (promise.entry(), promise.clauses()));
+    let limits = body.settled_promises().map(|promise| (promise.entry(), promise.clauses()));
 
     for (entry, limit) in std::iter::once((&[][..], body.clauses())).chain(limits) {
         if !limit.is_empty() && !access_clauses_stay_within(request, source, target, entry, limit)? {
@@ -412,8 +477,7 @@ fn applicable_promises<'source>(
     }
 
     source
-        .execution_promises()
-        .iter()
+        .settled_promises()
         .filter(|promise| {
             promise
                 .entry()
@@ -493,8 +557,7 @@ fn phase_guarantees_are_compatible(
         && postconditions
         && target.execution_properties().iter().all(|property| promised(&[], *property))
         && target
-            .execution_promises()
-            .iter()
+            .settled_promises()
             .all(|promise| promise.properties().iter().all(|property| promised(promise.entry(), *property)))
 }
 

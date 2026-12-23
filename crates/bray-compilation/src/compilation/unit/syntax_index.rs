@@ -128,17 +128,10 @@ impl SemanticSyntaxIndex {
 
             let anchor = SyntaxAnchor::from_node(&node);
 
-            // A static guard names a trait, not a value, so it has no unit of its own. The clauses of its group do.
-            let is_static_guard = node
-                .cast::<bray_syntax::WhenClauseSyntax>()
-                .is_some_and(|clause| clause.is_static());
-
-            if !is_static_guard
-                && matches!(
-                    node.kind(),
-                    SyntaxKind::RequiresClause | SyntaxKind::EnsuresClause | SyntaxKind::WhenClause
-                )
-            {
+            if matches!(
+                node.kind(),
+                SyntaxKind::RequiresClause | SyntaxKind::EnsuresClause | SyntaxKind::WhenClause
+            ) {
                 // A clause stands directly below what it belongs to, or in the groups there.
                 let owner = parents
                     .iter()

@@ -22,8 +22,10 @@ use bray_symbols::{CallFacts, CallableConstness, ConstantTermId, ExecutionProper
 use super::super::Compilation;
 use super::clauses::source_span;
 use super::elaboration::BodyAnalysis;
+use super::guarded::StaticGuardScope;
 use super::limited::BodyScope;
 use crate::compilation::execution_guarantees::{guarantee_diagnostic, hinted_guarantee_diagnostic};
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// The execution promises of a body's own declaration, each with where the source states it.
@@ -88,21 +90,25 @@ impl PromiseSource {
 }
 
 impl OwnPromises {
-    /// Whether the declaration promises for some inputs that the body ends normally.
-    pub(super) fn promises_total(&self) -> bool {
-        self.promises.iter().any(|promise| promise.effect == PromisedEffect::Total)
+    /// Returns how many times the declaration promises that the body ends normally, each time for some inputs.
+    fn total_promises(&self) -> usize {
+        self.promises
+            .iter()
+            .filter(|promise| promise.effect == PromisedEffect::Total)
+            .count()
     }
 
     /// Returns the error for a body that promises to end normally, when something at `source` may keep it from that.
-    pub(super) fn broken_total(
-        &self,
-        source: SourceSpan,
-        cause: DiagnosticExecutionProofFailure,
-    ) -> Option<Diagnostic> {
+    ///
+    /// # Panics
+    ///
+    /// Panics when the body doesn't promise that.
+    pub(super) fn broken_total(&self, source: SourceSpan, cause: DiagnosticExecutionProofFailure) -> Diagnostic {
         let position = self
             .promises
             .iter()
-            .position(|promise| promise.effect == PromisedEffect::Total)?;
+            .position(|promise| promise.effect == PromisedEffect::Total)
+            .expect("the body promises to end normally");
 
         let failure = ExecutionVerificationFailure { condition: None, source, cause };
 
@@ -110,7 +116,7 @@ impl OwnPromises {
             panic!("only a property promises that a body ends normally");
         };
 
-        Some(guarantee_diagnostic(obligation, stated, failure))
+        guarantee_diagnostic(obligation, stated, failure)
     }
 
     /// Adds what every condition promises: the compiler evaluates it, it ends normally, and it only observes.
@@ -200,7 +206,7 @@ impl Compilation {
             return Ok(own);
         }
 
-        let declaration = self.execution_unit_declaration(key)?;
+        let declaration = self.execution_unit_declaration(key, cancellation)?;
 
         // The check of the declaration reports these errors.
         if declaration.diagnostics().has_errors() {
@@ -273,6 +279,32 @@ impl Compilation {
         Ok(own)
     }
 
+    /// Returns where a body promises to end normally, with what it promises there: in the declaration as a whole, and in
+    /// each `when(...)` group with a static guard that promises it for more calls.
+    pub(super) fn total_scopes(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<(Option<StaticGuardScope>, OwnPromises)>, FactQueryError> {
+        let whole = self.own_promises(key, None, BodyScope::default(), cancellation)?;
+        let stated = whole.total_promises();
+        let mut scopes = Vec::new();
+
+        if stated > 0 {
+            scopes.push((None, whole));
+        }
+
+        for scope in self.static_guard_scopes(key, cancellation)? {
+            let promises = self.own_promises(key, None, BodyScope::of_group(&scope), cancellation)?;
+
+            if promises.total_promises() > stated {
+                scopes.push((Some(scope), promises));
+            }
+        }
+
+        Ok(scopes)
+    }
+
     /// Returns the errors for the execution promises that a body doesn't keep.
     pub(super) fn promise_errors(
         &self,
@@ -289,7 +321,7 @@ impl Compilation {
             return Ok(errors);
         }
 
-        let promised = self.called_promises(analysis.mir, cancellation)?;
+        let promised = self.called_promises(analysis.mir, &analysis.scope.known(key), cancellation)?;
 
         let broken = self.with_promise_scan(analysis, key, &promised, cancellation, |scan, rule| {
             let mut breaches = scan.breaches(&own.promises);
@@ -404,6 +436,7 @@ impl Compilation {
     fn called_promises(
         &self,
         mir: &MirUnit,
+        known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<CalledPromises, FactQueryError> {
         let mut promised = CalledPromises::new();
@@ -430,7 +463,7 @@ impl Compilation {
                 continue;
             };
 
-            let contract = self.declared_execution_contract(callee.instance, cancellation)?;
+            let contract = self.declared_execution_contract(callee.instance, known, cancellation)?;
 
             for domain in contract.domains.iter() {
                 let kept = ExecutionProperty::ALL
@@ -464,11 +497,13 @@ impl Compilation {
         let BodyAnalysis { mir, facts, loans, terms, defaults, .. } = *analysis;
         let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
         let checked = cleanup.result().value();
+        let known = analysis.scope.known(key);
         let mut reporting_ends = BTreeSet::new();
 
         for (id, operation) in mir.operations_with_ids() {
             if let Some(ty) = operation.kind().ended_type()
-                && self.end_effects(ty, ValueEnding::Whole, checked, cancellation)?.report != MirCleanupReport::Nothing
+                && self.end_effects(ty, ValueEnding::Whole, checked, &known, cancellation)?.report
+                    != MirCleanupReport::Nothing
             {
                 reporting_ends.insert(id);
             }
@@ -480,8 +515,9 @@ impl Compilation {
             promised,
         };
 
-        let mut rule =
-            |ty, ending, effect: &PromisedEffect| self.ending_promise(ty, ending, effect, checked, cancellation);
+        let mut rule = |ty, ending, effect: &PromisedEffect| {
+            self.ending_promise(ty, ending, effect, checked, &known, cancellation)
+        };
 
         check(&PromiseScan::new(mir, facts, loans, terms, &code), &mut rule)
     }

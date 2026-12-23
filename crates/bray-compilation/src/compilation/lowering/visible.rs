@@ -308,7 +308,7 @@ impl Compilation {
                 let types = if promises.is_empty() {
                     types
                 } else {
-                    types.with_finite_steps(self.finite_steps(mir, analysis.context, cancellation)?)
+                    types.with_finite_steps(self.finite_steps(mir, analysis, cancellation)?)
                 };
 
                 let obligations = Obligations::new(mir, facts, terms, constants, clauses, types, &callees);
@@ -488,7 +488,12 @@ impl Compilation {
         } else {
             let context = self.checker_context_for(analysis.context.key(), cancellation)?;
 
-            bray_checker::active_constraint_evidence(&context, analysis.context, &mut DiagnosticBag::new())?
+            let mut known =
+                bray_checker::active_constraint_evidence(&context, analysis.context, &mut DiagnosticBag::new())?;
+
+            known.extend(analysis.scope.guards());
+
+            known
         };
 
         let defaults = analysis.defaults.clone();

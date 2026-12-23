@@ -118,7 +118,7 @@ impl TermAnalysis<'_> {
 
     /// Returns the term of a nullable value that holds what an operand does.
     pub(super) fn present(&self, state: &TermState, operand: &MirOperand, result: MirValueId) -> ExecutionCondition {
-        self.contents(state, self.operand(state, operand))
+        self.contents(self.operand(state, operand))
             .unwrap_or_else(|| self.opaque_value(result))
             .present()
     }
@@ -198,7 +198,7 @@ impl TermAnalysis<'_> {
             panic!("a repeated array has one operand, found {}", aggregate.operands().len())
         };
 
-        let element = self.contents(state, self.operand(state, element))?;
+        let element = self.contents(self.operand(state, element))?;
 
         Some(with_elements(&self.opaque_value(result), ExecutionCondition::repeated(element)))
     }
@@ -212,21 +212,20 @@ impl TermAnalysis<'_> {
     ) -> ExecutionCondition {
         let parts = parts
             .into_iter()
-            .filter_map(|(part, operand)| Some((part, self.contents(state, self.operand(state, operand))?)))
+            .filter_map(|(part, operand)| Some((part, self.contents(self.operand(state, operand))?)))
             .collect();
 
         ExecutionCondition::constructed(value, parts)
     }
 
-    /// Returns the term that a part of a value gets when it takes what has this term. A borrow of a place behind a
-    /// reference becomes what that place holds now.
-    pub(super) fn contents(&self, state: &TermState, term: ExecutionCondition) -> Option<ExecutionCondition> {
-        let term = match term.kind() {
-            ExecutionConditionKind::BodyValue(BodyValueName::Reborrow(_), _) => self.observed(state, term),
-            ExecutionConditionKind::BodyValue(BodyValueName::ReborrowAddress(_), _) => return None,
-            _ => term,
-        };
+    /// Returns the term that a part of a value gets when it takes what has this term. A borrow keeps its name there. A raw
+    /// pointer to a place behind a reference has none.
+    pub(super) fn contents(&self, term: ExecutionCondition) -> Option<ExecutionCondition> {
+        let is_address = matches!(
+            term.kind(),
+            ExecutionConditionKind::BodyValue(BodyValueName::ReborrowAddress(_), _)
+        );
 
-        (!term.is_unknown()).then_some(term)
+        (!is_address && !term.is_unknown()).then_some(term)
     }
 }

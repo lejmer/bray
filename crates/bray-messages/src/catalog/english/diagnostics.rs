@@ -3602,9 +3602,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
                 "move this control flow into a const function and call it from the predicate",
             )])
         }
-        DiagnosticNoteKind::ConstructArrayElementsIndividually => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "use an element-list array or an array generator to construct each non-copyable element separately",
-        )]),
         DiagnosticNoteKind::CopyContractRequirements => MessageTemplate::new(NOTE_COPY_CONTRACT_REQUIREMENTS),
         DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
         | DiagnosticNoteKind::StorageEvidenceRequired
@@ -3617,7 +3614,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::FalseAssertedCondition => requirement_note_template(kind),
         DiagnosticNoteKind::SelectionMustBeDisambiguated => MessageTemplate::new(NOTE_SELECTION_MUST_BE_DISAMBIGUATED),
         DiagnosticNoteKind::PropagationBoundaryMustMatch => MessageTemplate::new(NOTE_PROPAGATION_BOUNDARY_MUST_MATCH),
-        DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement
+        DiagnosticNoteKind::ConstructArrayElementsIndividually
+        | DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement
         | DiagnosticNoteKind::ArrayGeneratorMustNotBreak
         | DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource
         | DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength => array_generator_note_template(kind),
@@ -3674,28 +3672,40 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::FollowTraitRequirement => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Remove the requirement, assert it with `requires(assert(...))`, or make it follow from the trait member's requirements.",
         )]),
-        DiagnosticNoteKind::SeparateStarFromTargetSelection
-        | DiagnosticNoteKind::TargetSelectionNeedsIndirection
-        | DiagnosticNoteKind::ParenthesizeComparison
-        | DiagnosticNoteKind::ComparePresentValue
-        | DiagnosticNoteKind::CompareWhatViewOrCallableGives
-        | DiagnosticNoteKind::GuardIntegerOperation
-        | DiagnosticNoteKind::IntegerPolicyNeedsIntegerType => operator_note_template(kind),
+        DiagnosticNoteKind::SeparateStarFromTargetSelection => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Put a space between `.*` and the operator after it, as in `x.* ** 2` to raise the target to a power.",
+        )]),
+        DiagnosticNoteKind::TargetSelectionNeedsIndirection => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "`.*` names the target of a borrow, a box or a `DataPointer<T>`. Remove it to use the value itself, or select the field that holds the pointer, as in `p.address.*`.",
+        )]),
+        DiagnosticNoteKind::ParenthesizeComparison => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A `<` starts a generic argument list when its matching `>` is followed by a token such as `(`. If it compares values, put the comparison in parentheses, as in `(a < b) || c > (d)`.",
+        )]),
+        DiagnosticNoteKind::ComparePresentValue => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A plain value on the right adapts to the nullable type only through a copy, and this type can't be copied. Compare the present value instead, as in `if let ?present = first && present == other`.",
+        )]),
+        DiagnosticNoteKind::CompareWhatViewOrCallableGives => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Trait views and callables have no equality or order. Compare a value that they give access to instead, such as the result of a method or a call.",
+        )]),
         DiagnosticNoteKind::MeetTraitRefinement => MessageTemplate::new(&[MessageTemplatePart::Text(
             "The type implements the trait that the refinement refines, but the declarations of that implementation don't promise what the refinement states. For example, `TotalOrder` asks for a `compare` that returns `Ordering` rather than `Ordering?`. Use a type whose implementation promises it.",
         )]),
-        DiagnosticNoteKind::ShrinkRecursiveArgument => MessageTemplate::new(NOTE_SHRINK_RECURSIVE_ARGUMENT),
-        DiagnosticNoteKind::BoundLoopCounter => MessageTemplate::new(NOTE_BOUND_LOOP_COUNTER),
-        DiagnosticNoteKind::CheckBeforePanickingOperation => {
-            MessageTemplate::new(NOTE_CHECK_BEFORE_PANICKING_OPERATION)
-        }
-        DiagnosticNoteKind::CallPromisingDeclaration => MessageTemplate::new(NOTE_CALL_PROMISING_DECLARATION),
-        DiagnosticNoteKind::ReturnOnPromisedPaths => MessageTemplate::new(NOTE_RETURN_ON_PROMISED_PATHS),
-        DiagnosticNoteKind::ChangeLocalCopy => MessageTemplate::new(NOTE_CHANGE_LOCAL_COPY),
-        DiagnosticNoteKind::EstablishPostcondition => MessageTemplate::new(NOTE_ESTABLISH_POSTCONDITION),
-        DiagnosticNoteKind::PromiseWhatTraitPromises => MessageTemplate::new(NOTE_PROMISE_WHAT_TRAIT_PROMISES),
-        DiagnosticNoteKind::RemoveAssertionUnderTotal => MessageTemplate::new(NOTE_REMOVE_ASSERTION_UNDER_TOTAL),
-        DiagnosticNoteKind::RemoveUncheckableAssertion => MessageTemplate::new(NOTE_REMOVE_UNCHECKABLE_ASSERTION),
+        DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Compare the operands with a bound first, for example in a requirement or an `if`, or use a checked, wrapping or saturating operation from `std.numeric`.",
+        )]),
+        DiagnosticNoteKind::IntegerPolicyNeedsIntegerType => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "The checked, wrapping and saturating operations of `std.numeric` take integer types only.",
+        )]),
+        DiagnosticNoteKind::ShrinkRecursiveArgument
+        | DiagnosticNoteKind::BoundLoopCounter
+        | DiagnosticNoteKind::CheckBeforePanickingOperation
+        | DiagnosticNoteKind::CallPromisingDeclaration
+        | DiagnosticNoteKind::ReturnOnPromisedPaths
+        | DiagnosticNoteKind::ChangeLocalCopy
+        | DiagnosticNoteKind::EstablishPostcondition
+        | DiagnosticNoteKind::PromiseWhatTraitPromises
+        | DiagnosticNoteKind::RemoveAssertionUnderTotal
+        | DiagnosticNoteKind::RemoveUncheckableAssertion => promise_note_template(kind),
         DiagnosticNoteKind::StatePortableCondition => MessageTemplate::new(NOTE_STATE_PORTABLE_CONDITION),
         DiagnosticNoteKind::NameChangedStorage => MessageTemplate::new(NOTE_NAME_CHANGED_STORAGE),
         DiagnosticNoteKind::StateConditionWithoutCycle => MessageTemplate::new(NOTE_STATE_CONDITION_WITHOUT_CYCLE),
@@ -3747,31 +3757,22 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     }
 }
 
-/// Returns the notes about the use of operators.
-const fn operator_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+/// Returns the notes about what a body promises about its execution and its result.
+const fn promise_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     match kind {
-        DiagnosticNoteKind::SeparateStarFromTargetSelection => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Put a space between `.*` and the operator after it, as in `x.* ** 2` to raise the target to a power.",
-        )]),
-        DiagnosticNoteKind::TargetSelectionNeedsIndirection => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "`.*` names the target of a borrow, a box or a `DataPointer<T>`. Remove it to use the value itself, or select the field that holds the pointer, as in `p.address.*`.",
-        )]),
-        DiagnosticNoteKind::ParenthesizeComparison => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "A `<` starts a generic argument list when its matching `>` is followed by a token such as `(`. If it compares values, put the comparison in parentheses, as in `(a < b) || c > (d)`.",
-        )]),
-        DiagnosticNoteKind::ComparePresentValue => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "A plain value on the right adapts to the nullable type only through a copy, and this type can't be copied. Compare the present value instead, as in `if let ?present = first && present == other`.",
-        )]),
-        DiagnosticNoteKind::CompareWhatViewOrCallableGives => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Trait views and callables have no equality or order. Compare a value that they give access to instead, such as the result of a method or a call.",
-        )]),
-        DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Compare the operands with a bound first, for example in a requirement or an `if`, or use a checked, wrapping or saturating operation from `std.numeric`.",
-        )]),
-        DiagnosticNoteKind::IntegerPolicyNeedsIntegerType => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "The checked, wrapping and saturating operations of `std.numeric` take integer types only.",
-        )]),
-        _ => panic!("only a note about operators has a template here"),
+        DiagnosticNoteKind::ShrinkRecursiveArgument => MessageTemplate::new(NOTE_SHRINK_RECURSIVE_ARGUMENT),
+        DiagnosticNoteKind::BoundLoopCounter => MessageTemplate::new(NOTE_BOUND_LOOP_COUNTER),
+        DiagnosticNoteKind::CheckBeforePanickingOperation => {
+            MessageTemplate::new(NOTE_CHECK_BEFORE_PANICKING_OPERATION)
+        }
+        DiagnosticNoteKind::CallPromisingDeclaration => MessageTemplate::new(NOTE_CALL_PROMISING_DECLARATION),
+        DiagnosticNoteKind::ReturnOnPromisedPaths => MessageTemplate::new(NOTE_RETURN_ON_PROMISED_PATHS),
+        DiagnosticNoteKind::ChangeLocalCopy => MessageTemplate::new(NOTE_CHANGE_LOCAL_COPY),
+        DiagnosticNoteKind::EstablishPostcondition => MessageTemplate::new(NOTE_ESTABLISH_POSTCONDITION),
+        DiagnosticNoteKind::PromiseWhatTraitPromises => MessageTemplate::new(NOTE_PROMISE_WHAT_TRAIT_PROMISES),
+        DiagnosticNoteKind::RemoveAssertionUnderTotal => MessageTemplate::new(NOTE_REMOVE_ASSERTION_UNDER_TOTAL),
+        DiagnosticNoteKind::RemoveUncheckableAssertion => MessageTemplate::new(NOTE_REMOVE_UNCHECKABLE_ASSERTION),
+        _ => panic!("only a note about a promise has a template here"),
     }
 }
 
@@ -3862,6 +3863,9 @@ const fn lexical_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
 /// Returns the notes about array generators.
 const fn array_generator_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     match kind {
+        DiagnosticNoteKind::ConstructArrayElementsIndividually => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "use an element-list array or an array generator to construct each non-copyable element separately",
+        )]),
         DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement => {
             MessageTemplate::new(NOTE_ARRAY_GENERATOR_MUST_YIELD_ONCE_PER_ELEMENT)
         }

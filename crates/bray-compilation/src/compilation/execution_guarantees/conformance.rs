@@ -5,14 +5,15 @@ use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey};
 use bray_checker::{ExecutionObligation, execution_condition_is_implied, remap_execution_condition_inputs};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AccessClauses, AccessPath, AnySymbolId, CallableConstness, CallableDefinitionId, CallableSignatureQuery,
-    CallableSymbolId, GenericSubstitutionId, ProofOutcome, SymbolQueryRequest, TraitCondition,
+    AccessClauses, AccessPath, AnySymbolId, CallableConstness, CallableDefinitionId, CallableExecutionPromise,
+    CallableSignatureQuery, CallableSymbolId, CheckedConstraintKind, GenericSubstitutionId, PredicateDomain,
+    PredicateSemanticSummary, ProofOutcome, SymbolQueryRequest,
 };
 
 use crate::compilation::Compilation;
-use crate::compilation::binder::{binding_query_error, static_guard_groups};
+use crate::compilation::binder::{ContractOwner, binding_query_error, static_guard_groups};
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::FulfilledMember;
-use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// How a declaration is compared with the trait member that it stands for.
@@ -29,7 +30,7 @@ pub(in crate::compilation) struct ContractComparison<'a> {
 
 struct ConformanceExecutionDomain {
     /// The static guards that limit the domain.
-    conditions: Vec<TraitCondition>,
+    conditions: Vec<CheckedConstraintKind>,
     /// Whether a `when(...)` guard limits the domain beyond the callable's requirements.
     guarded: bool,
     entry: Vec<bray_checker::ExecutionCondition>,
@@ -167,10 +168,10 @@ impl Compilation {
     /// when no call can meet them.
     fn given_conditions(
         &self,
-        conditions: &[TraitCondition],
+        conditions: &[CheckedConstraintKind],
         comparison: ContractComparison<'_>,
         cancellation: &CancellationToken,
-    ) -> Result<Option<Vec<TraitCondition>>, FactQueryError> {
+    ) -> Result<Option<KnownConditions>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
         let mut given = Vec::with_capacity(conditions.len());
 
@@ -180,30 +181,23 @@ impl Compilation {
                 None => *condition,
             };
 
-            let TraitCondition { subject, application } = condition;
-
-            if self.trait_condition_outcome(subject, application, cancellation)? == ProofOutcome::Disproven {
+            if self.static_condition_outcome(condition, &KnownConditions::default(), cancellation)?
+                == ProofOutcome::Disproven
+            {
                 return Ok(None);
             }
 
             given.push(condition);
-
-            // A type that meets a refinement also implements the trait application that it refines.
-            if let Some(refined) =
-                applied_refined_trait_application(&context, application).map_err(binding_query_error)?
-            {
-                given.push(TraitCondition { subject, application: refined });
-            }
         }
 
-        Ok(Some(given))
+        Ok(Some(KnownConditions::default().with_guards(given)))
     }
 
     /// Whether the static guards of a declaration's domain hold wherever the `given` ones do.
     fn conditions_follow(
         &self,
-        conditions: &[TraitCondition],
-        given: &[TraitCondition],
+        conditions: &[CheckedConstraintKind],
+        given: &KnownConditions,
         comparison: ContractComparison<'_>,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
@@ -216,11 +210,7 @@ impl Compilation {
                 None => *condition,
             };
 
-            let TraitCondition { subject, application } = condition;
-
-            if !given.contains(&condition)
-                && self.trait_condition_outcome(subject, application, cancellation)? != ProofOutcome::Proven
-            {
+            if self.static_condition_outcome(condition, given, cancellation)? != ProofOutcome::Proven {
                 return Ok(false);
             }
         }
@@ -244,7 +234,7 @@ impl Compilation {
         };
 
         if let Some(owner) = self.execution_contract_owner(symbol)? {
-            let declared = self.execution_declaration(owner.source().syntax())?;
+            let declared = self.execution_declaration(&owner, cancellation)?;
 
             diagnostics.add_range(declared.diagnostics().iter().cloned());
 
@@ -260,7 +250,7 @@ impl Compilation {
             let groups = if guarded.is_empty() {
                 Vec::new()
             } else {
-                static_guard_groups(&context, callable).map_err(binding_query_error)?
+                static_guard_groups(&context, ContractOwner::declaration(symbol)).map_err(binding_query_error)?
             };
 
             let signature = context
@@ -285,10 +275,10 @@ impl Compilation {
 
                 let conditions = groups
                     .iter()
-                    .find(|chain| chain.last().map(|(group, ..)| group) == domain.static_guards.last())
+                    .find(|chain| chain.last().map(|(group, _)| group) == domain.static_guards.last())
                     .into_iter()
                     .flatten()
-                    .map(|&(_, subject, application)| TraitCondition { subject, application })
+                    .map(|&(_, condition)| condition)
                     .collect();
 
                 domains.push(ConformanceExecutionDomain {
@@ -423,12 +413,12 @@ impl Compilation {
         symbol: AnySymbolId,
         diagnostics: &mut DiagnosticBag,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<bray_symbols::CallableExecutionPromise>, FactQueryError> {
+    ) -> Result<Vec<CallableExecutionPromise>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let mut promises = Vec::new();
 
         if let Some(owner) = self.execution_contract_owner(symbol)? {
-            let declared = self.execution_declaration(owner.source().syntax())?;
+            let declared = self.execution_declaration(&owner, cancellation)?;
 
             if declared.value().domains().iter().all(|domain| {
                 domain.guards.is_empty() || domain.properties.is_empty() && domain.access_clause.is_none()
@@ -461,16 +451,12 @@ impl Compilation {
                     .map(|(condition, domain, _)| {
                         let term = bray_checker::execution_condition_term(values, &condition, &inputs, boolean)?;
 
-                        Ok::<_, FactQueryError>(
-                            bray_symbols::PredicateSemanticSummary::new().with_condition(term, domain),
-                        )
+                        Ok::<_, FactQueryError>(PredicateSemanticSummary::new().with_condition(term, domain))
                     })
                     .collect::<Result<Vec<_>, _>>()?;
 
-                let promise = bray_symbols::CallableExecutionPromise::new(
-                    entry,
-                    domain.properties.iter().map(|property| property.property),
-                );
+                let promise =
+                    CallableExecutionPromise::new(entry, domain.properties.iter().map(|property| property.property));
 
                 promises.push(promise.with_clauses(self.domain_access_clauses(symbol, domain, cancellation)?));
             }
@@ -499,6 +485,39 @@ impl Compilation {
                     .execution_promises(),
             );
         }
+
+        Ok(promises)
+    }
+
+    /// Returns what a callable promises as a value in each `when(...)` group with a static guard.
+    pub(in crate::compilation) fn conditional_execution_promises(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<CallableExecutionPromise>, FactQueryError> {
+        let mut promises = Vec::new();
+
+        for contract in self.reliable_contracts(callable, cancellation)?.iter() {
+            let guarantees = contract.postconditions.iter().filter_map(|clause| clause.predicate());
+            let completion = CallableExecutionPromise::new([], []).with_guarantees(guarantees);
+
+            let domains = contract.domains.iter().map(|domain| {
+                let entry = domain.entry.iter().map(|condition| {
+                    PredicateSemanticSummary::new().with_condition(Some(*condition), PredicateDomain::Value)
+                });
+
+                CallableExecutionPromise::new(entry, domain.properties.iter().copied())
+                    .with_clauses(domain.clauses.clone())
+            });
+
+            promises.extend(
+                std::iter::once(completion)
+                    .chain(domains)
+                    .map(|promise| promise.with_conditions(contract.conditions.iter().copied())),
+            );
+        }
+
+        promises.retain(|promise| !promise.is_empty());
 
         Ok(promises)
     }

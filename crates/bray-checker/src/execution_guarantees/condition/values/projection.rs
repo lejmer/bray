@@ -277,7 +277,7 @@ impl ExecutionCondition {
     }
 
     /// Returns the sum of two integers.
-    fn plus(self, other: Self) -> Self {
+    pub(crate) fn plus(self, other: Self) -> Self {
         match (self.integer(), other.integer()) {
             (Some((_, zero)), _) if zero == 0.into() => other,
             (_, Some((_, zero))) if zero == 0.into() => self,

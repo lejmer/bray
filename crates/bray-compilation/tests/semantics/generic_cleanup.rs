@@ -161,6 +161,36 @@ fn generic_destructor_cleanup_distinguishes_body_owners_from_receiver_tails() {
 }
 
 #[test]
+fn a_destructor_can_not_promise_what_the_end_of_an_unknown_field_may_break() {
+    let source = |field: &str| {
+        format!(
+            r#"
+                module app;
+
+                struct Holder<T>
+                {{
+                    value: {field};
+
+                    destruct() executes(pure, total) {{}}
+                }}
+
+                func discard(pos value: Holder<i32>) {{}}
+            "#
+        )
+    };
+
+    let application = compilation(&source("&T"));
+    let diagnostics = application.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        compilation(&source("T")).check_diagnostics(),
+        DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+    );
+}
+
+#[test]
 fn generic_named_cleanup_defers_unknown_receiver_tails() {
     for (ty, value, valid) in [("i32", "1", true), ("Owner", "Owner {}", false)] {
         let application = compilation(&format!(

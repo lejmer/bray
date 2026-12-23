@@ -100,6 +100,7 @@ impl Compilation {
 
 #[cfg(test)]
 mod tests {
+    use crate::fact::CancellationToken;
     use crate::test_support::compilation;
     use bray_diagnostics::DiagnosticKind;
 
@@ -1253,7 +1254,7 @@ mod tests {
         let body = crate::test_support::source_function_body_key(&checked, "scalar_slice_data");
 
         let declaration = checked
-            .execution_unit_declaration(&body)
+            .execution_unit_declaration(&body, &CancellationToken::new())
             .expect("fixture `execution_unit_declaration` call must succeed");
 
         for anchor in declaration.value().domains().iter().flat_map(|domain| &domain.postconditions) {

@@ -28,6 +28,7 @@ use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::constant::block_constant_key;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::lowering::selected_invocations;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -214,7 +215,12 @@ impl<'compilation> FailedConstantSearch<'compilation> {
             TypeAssociatedLifecycleSlot::Finalizer,
             TypeAssociatedLifecycleSlot::Destructor,
         ] {
-            let selected = self.compilation.selected_lifecycle_signature(ty, slot, self.cancellation)?;
+            let selected = self.compilation.selected_lifecycle_signature(
+                ty,
+                slot,
+                &KnownConditions::default(),
+                self.cancellation,
+            )?;
 
             if let Some((callable, _)) = selected.value()
                 && let Err(failed) = self.search_callable(*callable, None)?

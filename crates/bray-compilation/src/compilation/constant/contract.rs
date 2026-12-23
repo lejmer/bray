@@ -335,7 +335,7 @@ impl Compilation {
                 ))
             }
             ConstantCallTarget::Anonymous(key, _) => {
-                let declaration = self.execution_declaration(key.source().syntax())?;
+                let declaration = self.execution_declaration(key, cancellation)?;
 
                 let anchor = *declaration
                     .value()

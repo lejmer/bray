@@ -30,9 +30,12 @@ impl<C: Copy> CallableExecutionObligation<C> {
     }
 }
 
-/// Promises that hold when the caller establishes additional entry predicates.
+/// Promises that hold for the generic arguments that meet some static conditions, when the caller establishes additional
+/// entry predicates.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct CallableExecutionPromise<I: SemanticIds = SymbolIds> {
+    #[semantic(set)]
+    conditions: Arc<[crate::CheckedConstraintKind<I>]>,
     #[semantic(set)]
     entry: Arc<[PredicateSemanticSummary<I>]>,
     #[semantic(set)]
@@ -40,6 +43,10 @@ pub struct CallableExecutionPromise<I: SemanticIds = SymbolIds> {
     /// What a call can keep and change then, within what the callable allows everywhere. There are no clauses when the
     /// entry predicates don't limit it.
     clauses: crate::AccessClauses<I>,
+    /// What holds when the call completes. Only static conditions limit it: a condition on the inputs of a call is part of
+    /// the guarantee.
+    #[semantic(set)]
+    guarantees: Arc<[PredicateSemanticSummary<I>]>,
 }
 
 impl<I: SemanticIds> CallableExecutionPromise<I> {
@@ -49,10 +56,28 @@ impl<I: SemanticIds> CallableExecutionPromise<I> {
         properties: impl IntoIterator<Item = ExecutionProperty>,
     ) -> Self {
         Self {
+            conditions: Arc::from([]),
             entry: sorted_unique_shared_slice(entry),
             properties: sorted_unique_shared_slice(properties),
             clauses: crate::AccessClauses::default(),
+            guarantees: Arc::from([]),
         }
+    }
+
+    /// Limits the promise to the generic arguments that meet every condition.
+    #[must_use]
+    pub fn with_conditions(mut self, conditions: impl IntoIterator<Item = crate::CheckedConstraintKind<I>>) -> Self {
+        self.conditions = sorted_unique_shared_slice(conditions);
+
+        self
+    }
+
+    /// Attaches what holds when a call completes.
+    #[must_use]
+    pub fn with_guarantees(mut self, guarantees: impl IntoIterator<Item = PredicateSemanticSummary<I>>) -> Self {
+        self.guarantees = sorted_unique_shared_slice(guarantees);
+
+        self
     }
 
     /// Attaches what a call can keep and change whenever every entry predicate holds.
@@ -61,6 +86,21 @@ impl<I: SemanticIds> CallableExecutionPromise<I> {
         self.clauses = clauses;
 
         self
+    }
+
+    /// Returns what the generic arguments must meet for the promise to hold. Nothing relies on a promise before they do.
+    pub fn conditions(&self) -> &[crate::CheckedConstraintKind<I>] {
+        &self.conditions
+    }
+
+    /// Returns what holds when a call completes.
+    pub fn guarantees(&self) -> &[PredicateSemanticSummary<I>] {
+        &self.guarantees
+    }
+
+    /// Whether the promise says nothing.
+    pub fn is_empty(&self) -> bool {
+        self.properties.is_empty() && self.clauses.is_empty() && self.guarantees.is_empty()
     }
 
     /// Returns the predicates a caller establishes to rely on the promise.
@@ -140,21 +180,12 @@ pub struct CallableExecutionContract<I: SemanticIds = SymbolIds> {
     pub constraint_calls: Option<Arc<[ConstraintCall<I>]>>,
 }
 
-/// A static condition that a type implements a trait application.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-pub struct TraitCondition<I: SemanticIds = SymbolIds> {
-    /// The type that must implement the trait application.
-    pub subject: I::Ty,
-    /// The trait application that it must implement.
-    pub application: I::TraitApplication,
-}
-
 /// What a callable's declaration promises in a `when(...)` group with a static guard, for the generic arguments that meet
 /// the guard.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 pub struct ConditionalExecutionContract<I: SemanticIds = SymbolIds> {
-    /// The types that must implement a trait, for each static guard on the way to the group.
-    pub conditions: Arc<[TraitCondition<I>]>,
+    /// What each static guard on the way to the group requires of the generic arguments.
+    pub conditions: Arc<[crate::CheckedConstraintKind<I>]>,
     /// The completion predicates that hold there besides the callable's own.
     pub postconditions: Arc<[crate::CallableContractClause<I>]>,
     /// The input domains of the group. The entry of each leaves out the requirements of the callable.

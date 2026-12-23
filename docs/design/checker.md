@@ -209,6 +209,13 @@ the type. They are added to the call once, before anything checks the body.
 A clause in a `when(...)` group with a runtime guard limits the calls that prove the guard. The body is checked once
 more for each such group, only along the paths that control can take when the guard holds.
 
+A group whose guard is a [static condition](../language/contracts-and-trust/static-constraints.md) promises more for some
+generic arguments. What the names in a guard refer to decides whether it is static, before the guard is checked, so the
+decision never depends on what the guard calls. The body is checked once more for each such group too, with the guard as
+one of its constraints. A call gets the promises of a group when its generic arguments, or what the calling code states
+about its own generic parameters, prove the guard. A callable type keeps such promises together with their conditions
+until a use of it proves them.
+
 What a callee can store follows from its declaration too. Lowering records for each borrow that a call lends whether the
 result can keep it and whether the callee can store it. The callee can store it when an input that the write set allows
 reaches, through mutable borrows, a part whose type is a borrow of the same target, shared or of the same kind. Guarded

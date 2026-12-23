@@ -133,7 +133,13 @@ impl Compilation {
             Some(header) => {
                 let syntax = self.execution_declaration_node(header.syntax())?;
 
-                super::super::callable_type::callable_clause_guards(syntax, bound.value(), key.source().syntax())
+                super::super::callable_type::callable_clause_guards(
+                    &context,
+                    syntax,
+                    bound.value(),
+                    key.source().syntax(),
+                )
+                .map_err(crate::compilation::binder::binding_query_error)?
             }
             None => std::collections::BTreeSet::new(),
         };
