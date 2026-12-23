@@ -285,6 +285,45 @@ fn imported_constant_code_runs_with_the_arguments_of_its_user() {
 }
 
 #[test]
+fn an_imported_constant_can_have_a_built_in_union_type() {
+    assert_imported_constant(
+        "const SHARED: Ordering = Ordering.Less;",
+        "match example.package.api.SHARED { case Ordering.Less { yield true; } case _ { yield false; } }",
+    );
+}
+
+#[test]
+fn an_imported_constant_can_come_from_a_call_with_a_borrowed_value() {
+    assert_imported_constant("const SHARED: bool = 1.equals(&1);", "example.package.api.SHARED");
+}
+
+#[test]
+fn an_imported_constant_can_come_from_the_methods_of_an_ordering() {
+    assert_imported_constant(
+        "const SHARED: Ordering = Ordering.Equal.then(Ordering.Less).reverse();",
+        "match example.package.api.SHARED { case Ordering.Greater { yield true; } case _ { yield false; } }",
+    );
+}
+
+/// Checks that `condition` is true in a package that imports the module with `declaration`.
+fn assert_imported_constant(declaration: &str, condition: &str) {
+    let provider = compilation(&format!("module api;\n{declaration}\n"));
+
+    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
+
+    let consumer = crate::test_support::compilation_with_dependencies(
+        &format!("module app;\nusing example.package.api;\nconst HOLDS: bool = {condition};\n"),
+        [implementation_dependency(export(&provider))],
+    );
+
+    assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
+
+    let value = source_constant_value(&consumer, "HOLDS");
+
+    assert_eq!(value.kind(), &ConstantValueKind::Boolean(true));
+}
+
+#[test]
 fn an_exported_body_can_declare_constants() {
     let provider = compilation(
         r#"
