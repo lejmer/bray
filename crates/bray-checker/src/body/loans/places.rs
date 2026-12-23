@@ -2,13 +2,12 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
     MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
     MirStorageKind, MirUnit, MirValueId,
 };
 use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
-use hashbrown::HashMap;
+use hashbrown::{HashMap, HashSet};
 
 use super::super::apart::selects_elements;
 use super::super::dense::{DenseIndex, DenseSet};
@@ -20,6 +19,7 @@ use super::parts::{CallPart, Parts};
 use super::rows::{PlaceRows, Rows, array_position};
 use super::state::{before_reference, is_behind_reference, reference_depth};
 use super::statics::{CallStatic, add_call_statics, add_outside};
+use super::uses::{ending_borrows, vouched_borrows};
 
 /// The loans of one body, one for each borrow of the program and for what the inputs lead to, and what can hold them.
 ///
@@ -43,6 +43,9 @@ pub struct Loans<'body> {
     /// pointer, and the trusted declaration that returns or stores it vouches that its target lives as long as the
     /// declaration says.
     pub(super) vouched: DenseSet<LoanId>,
+    /// The borrows that go only into the calls that end what they borrow. Nothing can keep a raw pointer from such a
+    /// borrow of an element, because the element is gone after the call.
+    ending: HashSet<LoanId>,
     /// Whether borrows of raw places leave out what their pointers depend on.
     leaves_out_pointers: bool,
     created: HashMap<MirValueId, LoanId>,
@@ -260,20 +263,15 @@ impl<'body> Loans<'body> {
             }
         }
 
-        let mut vouched = DenseSet::empty(loans.len());
+        let vouched = vouched_borrows(unit, &created, loans.len());
 
-        for operation in unit.operations() {
-            if let MirOperationKind::Memory(memory) = operation.kind()
-                && matches!(
-                    memory.kind(),
-                    CheckedMemoryOperationKind::BorrowFrom { .. } | CheckedMemoryOperationKind::BorrowRangeFrom { .. }
-                )
-                && let Some(MirOperand::Value(owner)) = memory.operands().first()
-                && let Some(loan) = created.get(owner)
-            {
-                vouched.insert(*loan);
-            }
-        }
+        let elements = created
+            .iter()
+            .filter(|(_, loan)| element_position(loans[loan.index()].place().projections()).is_some())
+            .map(|(value, loan)| (*value, *loan))
+            .collect();
+
+        let ending = ending_borrows(unit, elements);
 
         Self {
             unit,
@@ -282,6 +280,7 @@ impl<'body> Loans<'body> {
             loans: loans.into_boxed_slice(),
             came_in,
             vouched,
+            ending,
             leaves_out_pointers: false,
             created,
             parts,
@@ -536,13 +535,9 @@ impl<'body> Loans<'body> {
     }
 
     /// Returns the position of the first projection that selects elements of an array on the way to what a loan borrows,
-    /// when no reference leads there.
+    /// when no reference leads there and a raw pointer from the borrow can reach the other elements.
     pub(super) fn first_element(&self, loan: LoanId) -> Option<usize> {
-        let projections = self.loan(loan).place().projections();
-
-        (!is_behind_reference(projections))
-            .then(|| projections.iter().position(|projection| selects_elements(projection.kind())))
-            .flatten()
+        element_position(self.loan(loan).place().projections()).filter(|_| !self.ending.contains(&loan))
     }
 
     /// Returns whether borrows of raw places leave out what their pointers depend on.
@@ -761,4 +756,12 @@ pub(super) fn is_shared_reference(values: &SemanticValueStore, projection: &MirP
             values.type_data(projection.source_type()),
             TypeData::Borrow { kind: BorrowKind::Shared, .. }
         )
+}
+
+/// Returns the position of the first projection that selects elements of an array, when no reference leads there.
+fn element_position(projections: &[MirProjection]) -> Option<usize> {
+    projections
+        .iter()
+        .position(|projection| selects_elements(projection.kind()))
+        .filter(|_| !is_behind_reference(projections))
 }

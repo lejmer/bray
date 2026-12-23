@@ -327,6 +327,37 @@ fn a_promise_of_a_cleanup_call_counts_for_the_code_after_it() {
 }
 
 #[test]
+fn a_promise_of_each_guard_in_an_array_counts_for_the_code_after_them() {
+    assert_unproven_as(
+        DiagnosticKind::CheckingRequirementNotProven,
+        r#"
+            struct Reset
+            {
+                value: &mut u32;
+
+                destruct() ensures(self.value.* == 7) { self.value.* = 7; }
+            }
+
+            func need_seven(pos value: u32) requires(value == 7) {}
+
+            func guarded()
+            {
+                let mut first: u32 = 0;
+                let mut second: u32 = 0;
+                let mut third: u32 = 0;
+
+                { let guards = [Reset { value = &mut first }, Reset { value = &mut second }]; }
+
+                need_seven(first);
+                need_seven(second);
+                need_seven(third);
+            }
+        "#,
+        &["need_seven(third)"],
+    );
+}
+
+#[test]
 fn a_finalizer_keeps_its_promise_about_the_value() {
     assert_unproven_as(
         DiagnosticKind::CheckingPostconditionNotProven,
