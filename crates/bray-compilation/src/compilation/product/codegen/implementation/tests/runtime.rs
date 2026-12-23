@@ -654,6 +654,9 @@ fn native_atomic_word_production_source_bindings_export() {
         include_str!("../../../../../../../../runtime/bootstrap/src/atomic/linux.bray"),
         include_str!("../../../../../../../../runtime/bootstrap/src/atomic/darwin.bray"),
         include_str!("../../../../../../../../runtime/bootstrap/src/atomic/windows.bray"),
+        // The removed loader helpers are all that needs these modules, but the imports stay.
+        "module std.dynamic;",
+        "module std.ffi;",
     ];
 
     let roles = [
