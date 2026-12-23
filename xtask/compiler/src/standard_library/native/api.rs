@@ -218,7 +218,7 @@ fn require_cleanup_reports(
 ) -> Result<(), BuildError> {
     let written = std::str::from_utf8(&stream.bytes).unwrap_or_default();
 
-    if written.lines().count() == reports && written.lines().all(|line| line.starts_with("cleanup_error type=")) {
+    if written.lines().count() == reports && written.lines().all(|line| line.starts_with("cleanup failed: error ")) {
         return require_stream(plan, identity, "stderr", stream, &stream.bytes);
     }
 

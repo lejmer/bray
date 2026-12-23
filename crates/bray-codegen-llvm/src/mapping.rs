@@ -3,7 +3,6 @@ pub(crate) mod cleanup;
 pub(crate) mod constant;
 mod debug;
 pub(crate) mod frame;
-pub(crate) mod incident;
 pub(crate) mod provider;
 mod static_storage;
 mod symbol;

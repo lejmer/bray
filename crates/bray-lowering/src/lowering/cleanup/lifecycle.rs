@@ -197,8 +197,14 @@ impl Lowerer<'_> {
             .available_compiler_known_symbols()
             .result_payloads(self.input.semantic_values(), callable.result.completion_type());
 
-        let (block, abandoned) =
-            outcome.retain_finalizer_result(&mut self.builder, block, source, value, &place, payloads)?;
+        let (block, abandoned) = outcome.retain_finalizer_result(
+            &mut self.builder,
+            block,
+            source,
+            value,
+            &place,
+            payloads.map(|payloads| (callable.callable.definition(), payloads)),
+        )?;
 
         // Keep the owner broadcastable throughout finalizer mutation. Destruction
         // retires its guard only after every finalizer outcome has reached this point.

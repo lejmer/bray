@@ -117,12 +117,13 @@ pub use linker::{
 pub use mir_rule::{DiagnosticMirValidationRule, DiagnosticMirValidationSite, DiagnosticMirValidationSubject};
 pub use note::{DiagnosticNote, DiagnosticNoteKind};
 pub use project::{
-    DiagnosticMessageCatalogProblem, DiagnosticPathRequirement, DiagnosticProfileComparisonProblem,
-    DiagnosticProfileContext, DiagnosticProfileDescriptorKind, DiagnosticProfileValidationProblem,
-    DiagnosticProjectCommandFailure, DiagnosticProjectDependencyCycleMember, DiagnosticProjectGeneratorFailure,
-    DiagnosticProjectManifestField, DiagnosticProjectOperation, DiagnosticProjectProcessFailure,
-    DiagnosticProjectSelectionProblem, DiagnosticReusableBuildIdentityPart, DiagnosticTestBatchProblem,
-    DiagnosticTestExecutionPlanProblem, DiagnosticTestSchedulingProblem, DiagnosticToolStream,
+    DiagnosticMessageCatalogProblem, DiagnosticPathRequirement, DiagnosticProcessTermination,
+    DiagnosticProfileComparisonProblem, DiagnosticProfileContext, DiagnosticProfileDescriptorKind,
+    DiagnosticProfileValidationProblem, DiagnosticProjectCommandFailure, DiagnosticProjectDependencyCycleMember,
+    DiagnosticProjectGeneratorFailure, DiagnosticProjectManifestField, DiagnosticProjectOperation,
+    DiagnosticProjectProcessFailure, DiagnosticProjectSelectionProblem, DiagnosticReusableBuildIdentityPart,
+    DiagnosticTestBatchProblem, DiagnosticTestExecutionPlanProblem, DiagnosticTestSchedulingProblem,
+    DiagnosticToolStream,
 };
 pub use quality::{DiagnosticQualityContract, DiagnosticQualityIssue};
 pub use related::{DiagnosticRelatedLocation, DiagnosticRelatedLocationKind};

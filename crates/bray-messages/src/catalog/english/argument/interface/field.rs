@@ -122,7 +122,7 @@ pub(super) const fn format_english_interface_field(field: DiagnosticInterfaceVal
         Field::InnerIterations => "inner iteration count",
         Field::ProtectedFrame => "protected frame identity",
         Field::RuntimeAbiVersion => "runtime ABI version",
-        Field::ProvenanceRange => "provenance range",
+        Field::ProvenanceLine => "provenance line",
         Field::Value => "value",
         Field::ExecutableTemplate(field) => format_english_executable_template_field(field),
     }

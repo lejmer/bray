@@ -131,6 +131,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             }),
             12 => Ok(Operation::ReportCleanupIncident {
                 incident: self.place()?,
+                declaration: self.callable_definition()?,
                 runtime: self.runtime_reference()?,
             }),
             13 => Ok(Operation::DestroyTerminalTask { task: self.operand()? }),

@@ -17,8 +17,14 @@ use super::command::{CommandError, Package};
 use super::smoke::{command_output, standard_library};
 
 // Each fixture is built in development and release modes and must exit with its code. It must write one report line
-// for each cleanup failure that no code receives, and nothing else.
-const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 20] = [
+// for each cleanup failure that no code receives or for its cancelled entry, and nothing else.
+const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 21] = [
+    (
+        "async-cancelled-entry",
+        include_str!("../../../fixtures/native-execution/async-cancelled-entry.bray"),
+        1,
+        1,
+    ),
     (
         "ownership-transitions",
         include_str!("../../../fixtures/native-execution/ownership-transitions.bray"),
@@ -291,8 +297,14 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
 
             let stderr = String::from_utf8_lossy(&result.stderr);
 
+            let report = if name == "async-cancelled-entry" {
+                "entry was cancelled"
+            } else {
+                "cleanup failed: error "
+            };
+
             let expected_stderr =
-                stderr.lines().count() == reports && stderr.lines().all(|line| line.starts_with("cleanup_error type="));
+                stderr.lines().count() == reports && stderr.lines().all(|line| line.starts_with(report));
 
             if result.status.code() != Some(expected) || !expected_stderr {
                 return Err(CommandError::EntrySmoke(xtask::command::failure(

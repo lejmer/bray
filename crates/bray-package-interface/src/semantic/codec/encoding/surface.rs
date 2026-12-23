@@ -100,8 +100,7 @@ pub(super) fn encode_provenance(semantics: &InterfaceSemantics) -> EncodedSemant
         write_symbol_reference(&mut encoder, &provenance.symbol);
         write_string(&mut encoder, provenance.document.as_str());
 
-        encoder.write_u32(provenance.start);
-        encoder.write_u32(provenance.end);
+        encoder.write_u32(provenance.line);
     }
 
     section(InterfaceSectionTag::SourceProvenance, semantics.provenance.len(), encoder)

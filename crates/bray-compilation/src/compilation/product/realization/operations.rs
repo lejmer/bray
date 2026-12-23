@@ -40,9 +40,9 @@ impl Compilation {
                     self.operation_outgoing_requirements(realization, operation, data.kind(), target, cancellation)?;
 
                 let reported = match data.kind() {
-                    MirOperationKind::Async(MirAsyncOperation::ReportCleanupIncident { incident, .. }) => {
-                        Some(incident)
-                    }
+                    MirOperationKind::Async(MirAsyncOperation::ReportCleanupIncident {
+                        incident, declaration, ..
+                    }) => Some((incident, *declaration)),
                     _ => None,
                 };
 
@@ -79,21 +79,15 @@ impl Compilation {
                     })
                     .collect::<Result<Vec<_>, _>>()?;
 
-                let incident_type_identity = if let Some(incident) = reported {
-                    let ty = self.concrete_codegen_type(
+                let report_format = if let Some((incident, declaration)) = reported {
+                    let error = self.concrete_codegen_type(
                         incident.ty(),
                         realization.substitution(),
                         Some(realization),
                         cancellation,
                     )?;
 
-                    let binding = self.binding_context(cancellation)?;
-
-                    Some(super::super::structural_type_identity(
-                        self.semantic_value_store()?,
-                        &binding,
-                        ty,
-                    )?)
+                    Some(self.cleanup_report_format(error, declaration, target, cancellation)?)
                 } else {
                     None
                 };
@@ -101,7 +95,7 @@ impl Compilation {
                 mappings.push(
                     CodegenOperationMapping::new(instance.key().clone(), operation, helpers)
                         .with_outgoing_requirements(outgoing)
-                        .with_incident_type_identity(incident_type_identity),
+                        .with_cleanup_report_format(report_format),
                 );
             }
         }

@@ -649,12 +649,6 @@ mod tests {
     }
     #[test]
     fn cleanup_reports_bypass_the_test_host() {
-        extern "C" fn report(_: usize, _: &mut NativeRunOutcome) -> bray_runtime_abi::NativeRuntimeStatus {
-            OBSERVED.with_borrow_mut(|observed| observed.payload += 1);
-
-            bray_runtime_abi::NativeRuntimeStatus::SUCCESS
-        }
-
         let _isolation = super::super::super::state::test_runtime_isolation();
 
         OBSERVED.set(Observations::default());
@@ -672,12 +666,11 @@ mod tests {
 
         assert!(super::register_host_callbacks(callbacks).is_success());
 
-        let incident = bray_runtime_abi::NativeCleanupIncident::new(
-            73,
-            bray_runtime_abi::NativeTypeIdentity::new([29; 32]),
-            bray_runtime_abi::NativeSourceAnchor::new([7; 32], 2, 3, 9, 11),
-            report,
-        );
+        let mut format = bray_runtime_abi::NativeReportFormat::new();
+
+        format.text("cleanup report\n");
+
+        let incident = bray_runtime_abi::NativeCleanupIncident::new(0, format.into_bytes().leak());
 
         // The fixture's `record_report` panics, so a host observation fails the test. The runtime writes the report
         // to standard error itself.
@@ -685,10 +678,7 @@ mod tests {
 
         super::finish().expect("fixture operation must finish successfully");
 
-        OBSERVED.with_borrow(|observed| {
-            assert_eq!(observed.payload, 1);
-            assert_eq!(observed.outcomes, 0);
-        });
+        OBSERVED.with_borrow(|observed| assert_eq!(observed.outcomes, 0));
     }
     #[test]
     fn failed_capture_does_not_skip_later_reports() {

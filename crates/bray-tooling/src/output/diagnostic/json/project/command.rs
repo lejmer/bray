@@ -249,6 +249,13 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectCommandFailureJson
         native_operation: &'static str,
         failure: DiagnosticProjectProcessFailureJson,
     },
+    ProgramEnded {
+        program: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        signal: Option<i64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        exception: Option<u32>,
+    },
     ProcessExit {
         operation: &'static str,
         program: String,
@@ -376,6 +383,18 @@ impl DiagnosticProjectCommandFailureJson {
                 native_operation: native_operation.as_str(),
                 failure: DiagnosticProjectProcessFailureJson::from_failure(*failure),
             },
+            Failure::ProgramEnded { program, termination } => {
+                let (signal, exception) = match termination {
+                    bray_diagnostics::DiagnosticProcessTermination::Signal(signal) => (Some(*signal), None),
+                    bray_diagnostics::DiagnosticProcessTermination::Exception(code) => (None, Some(*code)),
+                };
+
+                Self::ProgramEnded {
+                    program: path_to_output_string(program),
+                    signal,
+                    exception,
+                }
+            }
             Failure::ProcessExit { operation, program, code } => Self::ProcessExit {
                 operation: operation.as_str(),
                 program: path_to_output_string(program),

@@ -1,6 +1,6 @@
 use bray_bound_tree::BoundCallResult;
 use bray_runtime_interface::ProtectedAsyncFrameId;
-use bray_symbols::TypeId;
+use bray_symbols::{CallableDefinitionId, TypeId};
 
 use crate::{MirCall, MirFrameReference, MirFrameStateId, MirOperand, MirPlace, MirRuntimeReference, MirStorageId};
 
@@ -185,6 +185,8 @@ pub enum MirAsyncOperation {
     ReportCleanupIncident {
         /// Initialized failure that the report reads.
         incident: MirPlace,
+        /// Finalizer or `exit` body that returned the failure.
+        declaration: CallableDefinitionId,
         /// Selected private reporting ABI role.
         runtime: MirRuntimeReference,
     },

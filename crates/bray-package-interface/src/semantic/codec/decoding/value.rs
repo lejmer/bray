@@ -756,8 +756,8 @@ mod tests {
         let constant_reference = symbol_reference(surface, SymbolKind::Constant);
         let function_reference = symbol_reference(surface, SymbolKind::Function);
 
-        let provenance = InterfaceSourceProvenance::try_new(function_reference.clone(), "source.bray", 4, 12)
-            .unwrap_or_else(|rule| panic!("ordered source provenance must be valid: {rule:?}"));
+        let provenance = InterfaceSourceProvenance::try_new(function_reference.clone(), "source.bray", 4)
+            .unwrap_or_else(|rule| panic!("source provenance must be valid: {rule:?}"));
 
         let predicate = PredicateSemanticSummary::new();
 

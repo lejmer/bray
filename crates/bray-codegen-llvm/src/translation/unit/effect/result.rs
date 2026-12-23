@@ -60,7 +60,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .requirements()
                 .requires_role(bray_runtime_interface::RuntimeAbiRole::SynchronousRootExecution);
 
-        let (completed, result) = self.take_host_result(entry_result, native_boundary, panic)?;
+        let (completed, result) = self.take_host_result(entry_result, native_boundary, panic, entry_failure)?;
 
         let status = match entry_result {
             ExecutableEntryResult::Unit => {
@@ -108,13 +108,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 let error = self.union_field_pointer(storage, mapping.kind(), error_variant.variant(), error_field)?;
 
-                let error_handle = llvm(self.builder.build_ptr_to_int(
-                    error,
-                    crate::native::pointer_integer_type(self.types.context(), self.request.target()),
-                    "entry.error",
-                ))?;
-
-                self.resolve_entry_failure(operation_id, succeeded, error, error_handle, error_type, entry_failure)?;
+                self.resolve_entry_failure(operation_id, succeeded, error, error_type, entry_failure)?;
 
                 llvm(self.builder.build_select(
                     succeeded,
@@ -208,6 +202,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         entry_result: ExecutableEntryResult,
         native_boundary: bool,
         panic: bray_ir::MirRuntimeReference,
+        entry_failure: bray_ir::MirRuntimeReference,
     ) -> Result<(Option<inkwell::values::IntValue<'context>>, Option<BasicValueEnum<'context>>), CodegenFailure> {
         if !native_boundary {
             return Ok((None, self.host_result.take()));
@@ -232,6 +227,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             let report = super::super::support::extract_value(&self.builder, outcome.into(), 2)?;
 
             self.invoke_native_runtime_if(panicked, panic, &[report])?;
+        }
+
+        if self.host_role_implementation(entry_failure) != RuntimeRoleImplementation::CompilerLowering {
+            let cancelled = native_run_state_is(&self.builder, state, NativeRunState::CANCELLED, "root.cancelled")?;
+            let reason = self.types.context().i32_type().const_int(1, false);
+
+            self.invoke_native_runtime_if(cancelled, entry_failure, &[reason.into()])?;
         }
 
         let payload = match entry_result {
@@ -300,7 +302,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         operation: bray_ir::MirOperationId,
         succeeded: inkwell::values::IntValue<'context>,
         error: inkwell::values::PointerValue<'context>,
-        error_handle: inkwell::values::IntValue<'context>,
         error_type: bray_symbols::TypeId,
         reporter: bray_ir::MirRuntimeReference,
     ) -> Result<(), CodegenFailure> {
@@ -334,10 +335,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.builder.position_at_end(failed);
 
         if self.host_role_implementation(reporter) != RuntimeRoleImplementation::CompilerLowering {
-            let size = crate::native::pointer_integer_type(self.types.context(), self.request.target())
-                .const_int(self.types.target_data().get_store_size(&self.types.map(error_type)?), false);
+            let reason = self.types.context().i32_type().const_zero();
 
-            self.invoke_native_runtime(reporter, &[error_handle.into(), size.into()])?;
+            self.invoke_native_runtime(reporter, &[reason.into()])?;
         }
 
         let outcome_type = crate::native::run_outcome_type(self.types.context(), self.request.target());

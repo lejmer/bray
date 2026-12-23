@@ -52,7 +52,7 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         Rule::CopyDependencyOwner => "names a copy dependency that its type does not declare as a generic parameter",
         Rule::CoherenceEmpty => "lists no implementations in a coherence record",
         Rule::CoherenceImplementationOrder => "lists coherence implementations out of strictly increasing order",
-        Rule::ProvenanceRange => "gives a provenance range that starts after it ends",
+        Rule::ProvenanceLine => "gives a provenance line of zero",
         Rule::RuntimeRequirementRuntime => "names a runtime in an exported runtime requirement",
         Rule::RuntimeRequirementRoles => "names runtime roles in an exported runtime requirement",
         Rule::FramesWithoutFrameAbi => "lists runtime frames without a frame calling convention",
