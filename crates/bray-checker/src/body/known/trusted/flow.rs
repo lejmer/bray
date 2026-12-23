@@ -283,7 +283,10 @@ impl Claim {
                 let is_known = is_known_outside(&self.memory, shared)
                     || speaks_of_values && self.memory.iter().any(|origin| matches!(origin, Origin::Given(_)));
 
-                is_handed_over(&self.memory, &change.changed) || outside && is_known
+                // A pointer that came from code outside the body can lead to all memory that such code got before.
+                let is_returned = change.changed.contains(&Origin::Outside) && is_known_outside(&self.memory, shared);
+
+                is_handed_over(&self.memory, &change.changed) || is_returned || outside && is_known
             }
             _ if self.owner.as_ref().is_some_and(|owner| owner.is_apart(&change.pointed)) => false,
             // An allocation that a value owns is no storage of the body, and nobody else borrows it.

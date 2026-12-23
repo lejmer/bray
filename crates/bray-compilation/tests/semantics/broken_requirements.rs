@@ -738,6 +738,30 @@ fn memory_holds_only_what_an_earlier_store_left_there() {
 }
 
 #[test]
+fn a_pointer_from_a_call_may_lead_to_memory_that_other_code_got() {
+    let program = |given: &str| {
+        format!(
+            "{OWNERS}
+            trusted func keep(pos pointer: DataPointer<Node>) {{}}
+            trusted func give() -> DataPointer<Node> {{ return core.memory.null<Node>(); }}
+            trusted const func change(pos pointer: DataPointer<Node>) {{}}
+            trusted func f() uses(manual_alloc, raw_memory, layout_reinterpret) {{
+                let raw = trusted core.memory.allocate(bytes = 4, align = 4);
+                let node = trusted std.memory.reinterpret<Node, u8>(raw);
+                {given}
+                let other = give();
+                look(node);
+                change(other);
+                let value = trusted core.memory.read<Node>(node);
+            }}"
+        )
+    };
+
+    assert_accepted(&[&program("")]);
+    assert_unproven_at(&program("keep(node);"), &["core.memory.read<Node>(node)"]);
+}
+
+#[test]
 fn an_input_pointer_may_lead_to_the_memory_of_another() {
     let program = |requirement: &str| {
         format!(
