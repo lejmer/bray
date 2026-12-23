@@ -81,11 +81,19 @@ impl LoanAnalysis<'_> {
             let value = self.operand_value(state, operand);
             let held = value.clone().flat();
 
-            let mut passed_on = state.reached_through(self.loans, &held);
+            let mut passed_on = self.reached_through_value(state, operand, &held);
 
             // What the references in the result lead to through this input.
             let leads_to_result = match (input.stored, borrows) {
                 (StoredBorrows::Nothing, _) => Some(self.nothing().own),
+                (StoredBorrows::Kept, InputBorrows::Owned) if input.leads_to_stored => {
+                    let mut leads_to = passed_on.clone();
+
+                    leads_to.union_with(&held.own);
+
+                    Some(leads_to)
+                }
+                _ if !self.leads_further(operand) => None,
                 // What is stored behind a raw pointer in an owned input.
                 (StoredBorrows::Behind, InputBorrows::Owned) => {
                     Some(self.behind_stored(state, &held).unwrap_or_else(|| {
@@ -101,13 +109,6 @@ impl LoanAnalysis<'_> {
                 (StoredBorrows::Behind, InputBorrows::Lent { .. }) => self.behind_stored(state, &held),
                 (StoredBorrows::Kept, InputBorrows::Lent { .. }) if !input.leads_to_stored => {
                     self.behind_stored(state, &held)
-                }
-                (StoredBorrows::Kept, InputBorrows::Owned) if input.leads_to_stored => {
-                    let mut leads_to = passed_on.clone();
-
-                    leads_to.union_with(&held.own);
-
-                    Some(leads_to)
                 }
                 (StoredBorrows::Kept, _) => None,
             };
