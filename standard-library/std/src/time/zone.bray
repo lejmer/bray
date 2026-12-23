@@ -38,15 +38,26 @@ struct UtcOffset
     }
 }
 
-internal struct TimeZoneState
+/// One counted reference to an entry of the time zone database. Two references can name the same entry.
+internal struct TimeZoneReference
+    requires(trusted TimeZoneReference.owned(value = &self))
 {
     handle: u64;
-    name: string;
+
+    /// Evidence that this value holds one reference to the entry, which nothing else releases.
+    trusted predicate owned(value: &TimeZoneReference);
+
+    trusted destruct()
+        uses(foreign_call)
+    {
+        _ = trusted platform_time_zone_close(self.handle);
+    }
 }
 
 struct TimeZone
 {
-    internal state: TimeZoneState;
+    internal reference: TimeZoneReference;
+    internal identifier: string;
 
     construct load(pos name: &string) -> Result<Self, TimeError>
     {
@@ -58,15 +69,9 @@ struct TimeZone
         return local_zone();
     }
 
-    trusted destruct()
-        uses(foreign_call)
-    {
-        _ = trusted platform_time_zone_close(self.state.handle);
-    }
-
     func name() -> string
     {
-        return self.state.name;
+        return self.identifier;
     }
 
     func database_version() -> string
@@ -82,7 +87,7 @@ struct TimeZone
     func resolve(pos local: &LocalDateTime) -> Result<LocalTimeResolution, TimeError>
     {
         let resolution: PlatformTemporalResolution = try resolve_local_platform(
-            zone = self.state.handle,
+            zone = self.reference.handle,
             fixed_offset_seconds = 0,
             local = local_to_platform(local),
         );
@@ -202,7 +207,7 @@ trusted internal func load_zone(pos name: &string) -> Result<TimeZone, TimeError
 
     try checked_temporal_call(status, outcome);
 
-    return zone_from_owned_handle(handle);
+    return named_zone(adopt_zone_reference(handle));
 }
 
 trusted internal func local_zone() -> Result<TimeZone, TimeError>
@@ -218,52 +223,39 @@ trusted internal func local_zone() -> Result<TimeZone, TimeError>
 
     try checked_temporal_call(status, outcome);
 
-    return zone_from_owned_handle(handle);
+    return named_zone(adopt_zone_reference(handle));
 }
 
-trusted internal func zone_from_owned_handle(pos handle: u64) -> Result<TimeZone, TimeError>
-    uses(foreign_call)
+// The platform has just added this reference, so no other value releases it.
+trusted internal func adopt_zone_reference(pos handle: u64) -> TimeZoneReference
+    ensures(trusted TimeZoneReference.owned(value = &result))
 {
-    match zone_name(handle)
+    return
     {
-        case Ok(name)
-        {
-            return Ok(
-                {
-                    state =
-                    {
-                        handle = handle,
-                        name = name,
-                    }
-                }
-            );
-        }
-        case Error(error)
-        {
-            _ = trusted platform_time_zone_close(handle);
+        handle = handle
+    };
+}
 
-            return Error(error);
+trusted internal func named_zone(pos reference: TimeZoneReference) -> Result<TimeZone, TimeError>
+{
+    let identifier: string = try zone_name(reference.handle);
+
+    return Ok(
+        {
+            reference = reference,
+            identifier = identifier,
         }
-    }
+    );
 }
 
 trusted internal func retained_zone(pos zone: &TimeZone) -> Result<TimeZone, TimeError>
     uses(foreign_call)
 {
-    let name: string = try zone_name(zone.state.handle);
-    let status: std.platform.PlatformStatus = trusted platform_time_zone_retain(zone.state.handle);
+    let status: std.platform.PlatformStatus = trusted platform_time_zone_retain(zone.reference.handle);
 
     try checked_platform_status(status);
 
-    return Ok(
-        {
-            state =
-            {
-                handle = zone.state.handle,
-                name = name,
-            }
-        }
-    );
+    return named_zone(adopt_zone_reference(zone.reference.handle));
 }
 
 trusted internal func zone_name(pos handle: u64) -> Result<string, TimeError>
@@ -337,7 +329,7 @@ trusted internal func zoned_from_timestamp(
 ) -> Result<ZonedDateTime, TimeError>
 {
     let observation: TemporalObservation = try observe_timestamp(
-        zone = zone.state.handle,
+        zone = zone.reference.handle,
         fixed_offset_seconds = 0,
         timestamp = &timestamp,
     );

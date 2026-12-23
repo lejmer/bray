@@ -170,3 +170,17 @@ fn a_library_handle_without_an_owner_cannot_be_released() {
         "_ = trusted internal std.dynamic.platform_dynamic_library_close(5);",
     );
 }
+
+#[test]
+fn a_time_zone_cannot_be_built_around_another_reference() {
+    for body in [
+        "let forged: std.time.TimeZoneReference = { handle = 5 };",
+        "let forged: std.time.TimeZoneReference = { handle = zone.reference.handle };",
+    ] {
+        assert_eq!(
+            errors("std.time", "pos zone: std.time.TimeZone", body),
+            [DiagnosticKind::CheckingTrustedObligationNotProven],
+            "{body}"
+        );
+    }
+}
