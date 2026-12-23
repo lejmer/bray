@@ -142,7 +142,12 @@ impl<'body> TermAnalysis<'body> {
         }
 
         // Without a name, the term of the borrow itself says what the code changed.
-        if self.body.loans.created_by(result).is_some_and(|loan| self.reach().is_unclear(loan)) {
+        if self
+            .body
+            .loans
+            .created_by(result)
+            .is_some_and(|loan| self.reach().is_unclear(loan))
+        {
             return self.place(state, place).filter(|held| !held.is_unknown());
         }
 

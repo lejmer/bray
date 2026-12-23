@@ -62,10 +62,15 @@ impl Compilation {
         let values = self.semantic_value_store()?;
 
         // The body gets some of the borrows from its caller.
-        let inputs = mir.storages().iter().filter_map(|storage| match (storage.kind(), values.type_data(storage.ty())) {
-            (MirStorageKind::Parameter(_), TypeData::Borrow { kind: BorrowKind::Mutable, target }) => Some(*target),
-            _ => None,
-        });
+        let inputs =
+            mir.storages()
+                .iter()
+                .filter_map(|storage| match (storage.kind(), values.type_data(storage.ty())) {
+                    (MirStorageKind::Parameter(_), TypeData::Borrow { kind: BorrowKind::Mutable, target }) => {
+                        Some(*target)
+                    }
+                    _ => None,
+                });
 
         let borrowed = mir.operations().iter().filter_map(|operation| match operation.kind() {
             MirOperationKind::Borrow { kind: BorrowKind::Mutable, place } => Some(place.ty()),
@@ -172,11 +177,7 @@ impl Compilation {
 
     /// Returns the immutable fields of a struct, without those that lead to something that can change, or the whole
     /// struct when they are all of its fields. Another type has no such fields.
-    fn immutable_fields(
-        &self,
-        ty: TypeId,
-        cancellation: &CancellationToken,
-    ) -> Result<KeptParts, FactQueryError> {
+    fn immutable_fields(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<KeptParts, FactQueryError> {
         let nothing = KeptParts::Fields(Arc::default());
 
         let TypeData::Named { definition, substitution } = *self.semantic_value_store()?.type_data(ty) else {

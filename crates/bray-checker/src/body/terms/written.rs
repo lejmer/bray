@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperationId, MirPlace, MirPlaceEffect, MirProjectionKind, MirStorageId, MirStorageKind, MirUnit,
+    MirBlockId, MirOperand, MirOperationId, MirPlace, MirPlaceEffect, MirProjectionKind, MirStorageId, MirStorageKind,
+    MirUnit,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -149,7 +150,11 @@ impl GivenLoans {
         let mut shared = BTreeSet::new();
 
         for (Giver { ty, call }, given) in &self.by_giver {
-            for loan in state.writable(loans, given, self.passes_shared).into_iter().chain(inputs(given)) {
+            for loan in state
+                .writable(loans, given, self.passes_shared)
+                .into_iter()
+                .chain(inputs(given))
+            {
                 if loans.loan(loan).kind() == BorrowKind::Shared {
                     shared.insert(loan);
 
@@ -196,9 +201,11 @@ impl GivenLoans {
             for loan in whole.iter().filter(|loan| loans.loan(**loan).is_behind_reference()) {
                 state.referent_loans(loans, *loan, &mut through);
 
-                unclear.extend(through.iter().filter(|other| {
-                    whole.contains(other) && changed_type(*other) != changed_type(*loan)
-                }));
+                unclear.extend(
+                    through
+                        .iter()
+                        .filter(|other| whole.contains(other) && changed_type(*other) != changed_type(*loan)),
+                );
             }
         }
 

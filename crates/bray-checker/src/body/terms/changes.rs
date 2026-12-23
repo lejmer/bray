@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirStorageId, MirTerminatorKind,
-    MirValueId,
+    MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirStorageId,
+    MirTerminatorKind, MirValueId,
 };
 use bray_symbols::BorrowKind;
 
@@ -14,7 +14,7 @@ use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, body_operation};
 use crate::body::dense::DenseIndex;
 use crate::body::liveness::LivenessState;
-use crate::body::loans::{Holder, LoanAnalysis, LoanId, is_behind_reference};
+use crate::body::loans::{Holder, LoanAnalysis, LoanId, LoanOrigin, is_behind_reference};
 use crate::execution_guarantees::parts::with_step;
 
 /// A borrow that goes through a reference, and what holds it.
@@ -131,9 +131,7 @@ impl BodyTerms<'_> {
             return None;
         }
 
-        let (storage, projections) = facts
-            .move_paths()
-            .named(loan.place().storage(), loan.place().projections());
+        let (storage, projections) = facts.move_paths().named(loan.place().storage(), loan.place().projections());
 
         Some(WrittenPlace {
             storage,
@@ -177,7 +175,10 @@ impl BodyTerms<'_> {
 
             let (named, projections) = paths.named(borrow.place().storage(), borrow.place().projections());
 
-            if borrow.is_made_by_body() && is_behind_reference(&projections) {
+            // An input keeps what is known about the place that it lends, also when the body has moved it.
+            let is_lent = matches!(borrow.origin(), LoanOrigin::Lent(_));
+
+            if is_lent || borrow.is_made_by_body() && is_behind_reference(&projections) {
                 through.entry(named).or_default().push(Through::Loan(loan));
             }
         }

@@ -179,16 +179,30 @@ impl TermAnalysis<'_> {
         mut followed: Vec<BodyValueName>,
     ) {
         let known = followed.len();
+
         let (around, given): (Vec<_>, Vec<_>) = self.reach().written(location).iter().partition(|loan| loan.is_inside);
 
         for written in given.into_iter().chain(around) {
-            let WrittenLoan { loan, kept, is_settled, is_shared, is_inside, changed, route, .. } = written;
+            let WrittenLoan {
+                loan,
+                kept,
+                is_settled,
+                is_shared,
+                is_inside,
+                changed,
+                route,
+                ..
+            } = written;
 
             if *is_shared && self.reading == Reading::Contents {
                 continue;
             }
 
-            let known = if *is_inside { followed.len() } else { known };
+            let known = if *is_inside {
+                followed.len()
+            } else {
+                known
+            };
 
             if self.is_followed(state, *loan, &followed[..known]) {
                 continue;

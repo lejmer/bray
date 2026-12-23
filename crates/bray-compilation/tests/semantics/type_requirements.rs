@@ -203,14 +203,28 @@ fn a_borrow_of_a_part_leaves_the_rest_of_the_value_as_it_was() {
     for (parameters, borrow) in [
         ("pos range: &mut Span", "let r = range;"),
         ("pos holder: &mut Holder", "let r = &mut holder.range;"),
-        ("pos holder: &mut Holder", "let whole = &mut holder.*; let r = &mut whole.range;"),
-        ("holder: Holder", "let mut own = holder; let whole = &mut own; let r = &mut whole.range;"),
+        (
+            "pos holder: &mut Holder",
+            "let whole = &mut holder.*; let r = &mut whole.range;",
+        ),
+        (
+            "holder: Holder",
+            "let mut own = holder; let whole = &mut own; let r = &mut whole.range;",
+        ),
         ("pos ranges: &mut [Span; 4]", "let r = &mut ranges[1];"),
         ("pos ranges: &mut [Span; 4], pos i: usize", "let r = &mut ranges[i];"),
         ("pos holders: &mut [Holder; 4], pos i: usize", "let r = &mut holders[i].range;"),
-        ("pos holders: &mut [Holder; 4], pos i: usize", "let whole = &mut holders[i]; let r = &mut whole.range;"),
+        (
+            "pos holders: &mut [Holder; 4], pos i: usize",
+            "let whole = &mut holders[i]; let r = &mut whole.range;",
+        ),
     ] {
-        let requires = if parameters.contains("i: usize") { "requires(i < 4)" } else { "" };
+        let requires = if parameters.contains("i: usize") {
+            "requires(i < 4)"
+        } else {
+            ""
+        };
+
         let function = |body| format!("func f({parameters}) {requires} executes(total) {{ {borrow} {body} }}");
 
         for (body, unproven) in [
@@ -269,7 +283,8 @@ fn a_part_that_others_can_change_needs_the_requirements_without_it() {
 
 #[test]
 fn a_reference_gets_another_value_only_when_a_part_that_is_still_borrowed_can_change() {
-    let declarations = "struct Counted requires(self.start <= self.end) { mut start: u32; mut end: u32; mut count: u32; }";
+    let declarations =
+        "struct Counted requires(self.start <= self.end) { mut start: u32; mut end: u32; mut count: u32; }";
 
     let function = |body| {
         format!(
