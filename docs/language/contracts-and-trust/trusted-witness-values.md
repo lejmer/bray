@@ -102,6 +102,8 @@ resource, epoch, or version named by the carried conditions is invalidated.
 Mutating a witness value, a referenced access path, or referenced storage invalidates every carried condition whose
 truth can depend on the mutated state.
 
+A trusted guarantee also ends when a later call establishes a condition that may contradict it.
+
 Destroying or finalizing an owner invalidates witness conditions that depend on the owner's storage or resource state.
 
 Leaving a `with` body invalidates witness conditions that depend on the scoped capability produced by that `with`
