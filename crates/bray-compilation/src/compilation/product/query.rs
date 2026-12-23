@@ -298,7 +298,11 @@ mod tests {
     use bray_symbols::ProductKind;
     use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostics};
 
-    use crate::test_support::{compilation_with_product, diagnostic_kinds, diagnostic_source_fragments};
+    use crate::WorkerBudget;
+    use crate::test_support::{
+        compilation_with_product, compilation_with_sources_product_and_worker_budget, diagnostic_kinds,
+        diagnostic_source_fragments,
+    };
 
     #[test]
     fn explicit_async_entrypoint_is_selected_and_cached() {
@@ -422,6 +426,23 @@ mod tests {
             assert_eq!(errors.len(), 1, "{function}");
             assert_eq!(underlined(&compilation), [part], "{function}");
         }
+    }
+
+    #[test]
+    fn a_main_function_that_is_no_entry_point_can_stand_next_to_one() {
+        let compilation = compilation_with_sources_product_and_worker_budget(
+            &[
+                "module app; func main() {}",
+                "module app.tools; func main(count: u32) {}",
+            ],
+            ProductKind::Executable,
+            WorkerBudget::serial(),
+        );
+
+        let semantics = product_semantics(&compilation);
+
+        assert_eq!(diagnostic_kinds(semantics.diagnostics()), []);
+        assert!(semantics.value().entrypoint().is_some());
     }
 
     #[test]

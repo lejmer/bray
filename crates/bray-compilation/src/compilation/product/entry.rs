@@ -141,6 +141,7 @@ pub(super) fn select_executable_entrypoint(
     }
 
     let mut valid = Vec::new();
+    let mut rejections = DiagnosticBag::new();
 
     for function in main_functions {
         let validation = validate_entry(
@@ -150,7 +151,7 @@ pub(super) fn select_executable_entrypoint(
             symbols,
             function,
             ProductEntryKind::Executable,
-            diagnostics,
+            &mut rejections,
         )?;
 
         if let Some(validation) = validation {
@@ -164,11 +165,15 @@ pub(super) fn select_executable_entrypoint(
             is_async: *is_async,
             is_recovered: false,
         }),
-        // The rejected functions say what is wrong.
-        [] => Ok(EntrypointSelection {
-            is_recovered: true,
-            ..EntrypointSelection::default()
-        }),
+        // The rejected functions say what is wrong. Next to a valid entry point they are ordinary functions.
+        [] => {
+            diagnostics.add_range(rejections);
+
+            Ok(EntrypointSelection {
+                is_recovered: true,
+                ..EntrypointSelection::default()
+            })
+        }
         [_, rest @ ..] => {
             let first = valid[0].0;
             let first_anchor = symbols.declaration_syntax_anchor(first.into());
