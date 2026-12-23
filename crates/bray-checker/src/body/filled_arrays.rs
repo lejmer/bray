@@ -8,25 +8,72 @@ use num_bigint::BigInt;
 use super::dataflow::BodyLocation;
 use super::known::{BodyPremises, compare, integer};
 use super::parts::part_of;
+use super::recursion::RemainingFunction;
 use super::terms::RANGE_BOUNDS;
 use crate::execution_guarantees::{decode_condition, literal_integer, only_type_argument};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
-/// The condition that a source fills an array, and how many elements the source has when that is a known number.
-type Filling = (ExecutionCondition, Option<u64>);
+/// How proofs count the elements of a source, by its cursor.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SourceCount {
+    /// The cursor is a range, whose bounds say it. A range can have more elements than `usize` can count.
+    Range,
+    /// The cursor's `remaining` function returns it.
+    Remaining(RemainingFunction),
+}
+
+/// What is known about how many elements a source has that doesn't fill its array.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SourceElements {
+    /// Its cursor doesn't always know how many elements are left.
+    Uncounted,
+    /// The cursor knows the number, but not enough is known about it.
+    Unproven,
+    /// Exactly this many.
+    Exact(u64),
+}
+
+/// The condition that a source fills an array, and what is known when it doesn't.
+type Filling = (ExecutionCondition, SourceElements);
 
 impl BodyPremises<'_> {
-    /// Returns the condition that `count` elements fill an array.
-    pub(super) fn elements_fill_array(
+    /// Returns the condition that the source of a cursor fills an array.
+    pub(super) fn source_fills_array(
         &self,
         location: BodyLocation,
-        count: &MirOperand,
-        array: TypeId,
+        cursor: MirStorageId,
+        (source, array): (TypeId, TypeId),
     ) -> Result<Filling, SemanticValueStoreError> {
-        let count = self.terms.operand_at(location, count);
-        let elements = exact_integer(&count).and_then(|count| count.try_into().ok());
+        let ty = self.unit.storage(cursor).expect("a storage belongs to its body").ty();
 
-        Ok((compare(BoundOperator::Equal, count, self.array_length(array)?), elements))
+        let held = self
+            .terms
+            .operand_at(location, &MirOperand::Copy(MirPlace::new(cursor, [], ty)));
+
+        let remaining = match self.source_counts.get(&ty) {
+            Some(SourceCount::Range) => return self.range_fills_array(&held, ty, array),
+            Some(SourceCount::Remaining(remaining)) => remaining,
+            None => return Ok((ExecutionCondition::boolean(false), SourceElements::Uncounted)),
+        };
+
+        let filled = match self.remaining_of(remaining, [&held]) {
+            Some([remaining]) => ExecutionCondition::operation(
+                BoundOperator::LogicalAnd,
+                vec![
+                    remaining.is_known,
+                    compare(BoundOperator::Equal, remaining.count, self.array_length(array)?),
+                ],
+            ),
+            None => ExecutionCondition::boolean(false),
+        };
+
+        // An array says how many elements it has with its type.
+        let elements = match self.constants.type_data(self.constants.unborrowed_type(source)) {
+            TypeData::Array { .. } => exact_integer(&self.array_length(self.constants.unborrowed_type(source))?),
+            _ => None,
+        };
+
+        Ok((filled, exact_elements(elements)))
     }
 
     /// Returns the condition that the storage which counts the yields of an iteration holds one.
@@ -40,31 +87,25 @@ impl BodyPremises<'_> {
         compare(BoundOperator::Equal, yields, integer(ty, BigInt::from(1)))
     }
 
-    /// Returns the condition that a stored range fills an array. It has `end - start` elements when the start isn't
-    /// after the end, and none otherwise.
-    pub(super) fn range_fills_array(
+    /// Returns the condition that a range fills an array. It has `end - start` elements when the start isn't after the
+    /// end, and none otherwise.
+    fn range_fills_array(
         &self,
-        location: BodyLocation,
-        range: MirStorageId,
+        range: &ExecutionCondition,
+        range_type: TypeId,
         array: TypeId,
     ) -> Result<Filling, SemanticValueStoreError> {
-        let range_type = self.unit.storage(range).expect("a storage belongs to its body").ty();
-
         let TypeData::Named { substitution, .. } = self.constants.type_data(range_type) else {
-            panic!("an array generator iterates over a range, not {range:?}");
+            panic!("an array generator iterates over a range, not {range_type:?}");
         };
 
         let bound = only_type_argument(self.constants, *substitution).expect("a range has one type for its bounds");
 
-        let held = self
-            .terms
-            .operand_at(location, &MirOperand::Copy(MirPlace::new(range, [], range_type)));
-
-        let [start, end] = RANGE_BOUNDS.map(|bound| part_of(&held, bound));
+        let [start, end] = RANGE_BOUNDS.map(|bound| part_of(range, bound));
 
         let exact = exact_integer(&start)
             .zip(exact_integer(&end))
-            .and_then(|(start, end)| (end - start).max(BigInt::ZERO).try_into().ok());
+            .map(|(start, end)| (end - start).max(BigInt::ZERO));
 
         let length = self.array_length(array)?;
         let elements = ExecutionCondition::operation(BoundOperator::Subtract, vec![end.clone(), start.clone()]);
@@ -85,7 +126,7 @@ impl BodyPremises<'_> {
             ],
         );
 
-        Ok((filled, exact))
+        Ok((filled, exact_elements(exact)))
     }
 
     /// Returns how many elements an array has.
@@ -96,6 +137,13 @@ impl BodyPremises<'_> {
 
         decode_condition(self.constants, *length, &[])
     }
+}
+
+/// Returns what a number of elements that may be known says about a source.
+fn exact_elements(elements: Option<BigInt>) -> SourceElements {
+    elements
+        .and_then(|elements| elements.try_into().ok())
+        .map_or(SourceElements::Unproven, SourceElements::Exact)
 }
 
 /// Returns the integer that a condition is known to be.

@@ -61,6 +61,10 @@ scope Ambient at ambient {
         surface { trait RangeElement {} }
     }
 
+    declaration CountedRangeElement {
+        surface { trait CountedRangeElement {} }
+    }
+
     declaration UnaryCallable {
         surface { callable UnaryCallable<T> = func(value: T) -> T; }
     }
@@ -128,7 +132,18 @@ scope Ambient at ambient {
 
     declaration FiniteIteratorRemaining {
         owner FiniteIterator;
+        implementation UnknownRemaining;
 
-        surface { func remaining() -> usize? executes(pure, total) { return none; } }
+        surface { const func remaining() -> usize? { return none; } }
+    }
+
+    declaration CountedIterator {
+        surface { trait CountedIterator = FiniteIterator {} }
+    }
+
+    declaration CountedIteratorRemaining {
+        owner CountedIterator;
+
+        surface { const func remaining() -> usize; }
     }
 }

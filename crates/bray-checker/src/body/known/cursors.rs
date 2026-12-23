@@ -1,14 +1,15 @@
 //! Whether a cursor gets closer to its end.
 
-use bray_bound_tree::{BoundOperator, StorageProjection};
+use bray_bound_tree::{BoundOperator, BoundSourceAnchor, StorageProjection};
 use bray_ir::{
     MirBlock, MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection,
     MirProjectionKind, MirStorageKind, MirTerminatorKind,
 };
-use bray_symbols::{BorrowKind, CallImplementation, SizeChange, TypeData, TypeId};
+use bray_symbols::{BorrowKind, SizeChange, TypeData, TypeId};
+use num_bigint::BigInt;
 
 use super::find::{BodyPremises, KnownFacts};
-use super::promises::compare;
+use super::promises::{compare, integer};
 use super::sizes::PassedInputs;
 use crate::ExecutionCondition;
 use crate::body::accesses::source;
@@ -18,13 +19,21 @@ use crate::body::parts::component;
 use crate::body::promises::stepped_cursor;
 use crate::body::recursion::{CallSizes, InputSize, RemainingFunction};
 use crate::body::terms::{absent, changes};
-use crate::execution_guarantees::{ExecutionCallResult, Facts};
+use crate::execution_guarantees::Facts;
 
 /// A cursor that ends. In the blocks that it was looked for in, only its own `next` changes it.
 pub(super) struct HeldCursor<'body> {
     place: &'body MirPlace,
     /// The calls of its `next`, each with the operation that lends the cursor to the call.
     steps: Vec<(MirOperationId, MirOperationId)>,
+}
+
+/// What `remaining` returns for a cursor.
+pub(in crate::body) struct RemainingCount {
+    /// The condition that it is a number.
+    pub(in crate::body) is_known: ExecutionCondition,
+    /// The number.
+    pub(in crate::body) count: ExecutionCondition,
 }
 
 impl BodyPremises<'_> {
@@ -263,37 +272,105 @@ impl BodyPremises<'_> {
         start: &ExecutionCondition,
         next: &ExecutionCondition,
     ) -> SizeChange {
-        let Some(&RemainingFunction { callable, implementation, result: ty }) = remaining else {
+        let Some([start, next]) = remaining.and_then(|remaining| self.remaining_of(remaining, [start, next])) else {
             return SizeChange::Unknown;
         };
 
-        let remaining = |cursor: &ExecutionCondition| {
-            ExecutionCondition::call(
-                callable,
-                Some(CallImplementation::Selected(implementation)),
-                [implementation],
-                vec![cursor.clone()],
-                Some(ExecutionCallResult::new(self.constants, ty)),
-            )
-        };
-
-        let (start, next) = (remaining(start), remaining(next));
-
-        if start.is_unknown() || next.is_unknown() {
+        if !self.prove(&mut facts, &start.is_known) {
             return SizeChange::Unknown;
         }
 
-        if !self.prove(&mut facts, &self.is_present_value(start.clone(), ty)) {
-            return SizeChange::Unknown;
-        }
-
-        self.add(&mut facts, &(self.is_absent_value(next.clone(), ty), false));
-
-        let [start, next] = [start, next].map(|remaining| remaining.project(StorageProjection::NullableValue));
+        self.add(&mut facts, &(next.is_known, true));
 
         self.ordered(&mut facts, |operator| {
-            vec![vec![compare(operator, next.clone(), start.clone())]]
+            vec![vec![compare(
+                operator,
+                next.count.clone(),
+                start.count.clone(),
+            )]]
         })
+    }
+
+    /// Returns where the body can return without following what `remaining` returned when it started. At zero it returns
+    /// `none`. Above zero it returns an element, and then `remaining` is one lower.
+    pub(in crate::body) fn inexact_remaining(
+        &self,
+        known: &KnownFacts,
+        remaining: &RemainingFunction,
+    ) -> Option<BoundSourceAnchor> {
+        let receiver = self.inputs.first().expect("`next` has a receiver");
+        let count_type = remaining.count_type(self.constants);
+
+        for (location, value, ty) in self.returned_values() {
+            let after = self.terms.at(location, |terms| receiver.completed(terms));
+
+            let Some([start, next]) = self.remaining_of(remaining, [&receiver.entry, &after]) else {
+                return source(self.unit, location);
+            };
+
+            // The number of elements is never negative.
+            let above_zero = compare(BoundOperator::Greater, start.count.clone(), integer(count_type, BigInt::ZERO));
+
+            let lowered = ExecutionCondition::operation(
+                BoundOperator::Subtract,
+                vec![start.count, integer(count_type, BigInt::from(1))],
+            );
+
+            let one_lower = compare(BoundOperator::Equal, lowered, next.count);
+            let is_absent = self.is_absent_value(self.terms.observed_at(location, value), ty);
+
+            let follows = |absent: bool, goals: &[(&ExecutionCondition, bool)]| {
+                let mut facts = self.at(known, location);
+
+                self.add(&mut facts, &(start.is_known.clone(), true));
+                self.add(&mut facts, &(is_absent.clone(), absent));
+
+                facts.contradict(&self.groups)
+                    || goals.iter().all(|(goal, holds)| self.decide(&mut facts, goal) == Some(*holds))
+            };
+
+            let gives_none = follows(true, &[(&above_zero, false)]);
+
+            if !gives_none
+                || !follows(
+                    false,
+                    &[
+                        (&above_zero, true),
+                        (&next.is_known, true),
+                        (&one_lower, true),
+                    ],
+                )
+            {
+                return source(self.unit, location);
+            }
+        }
+
+        None
+    }
+
+    /// Returns what `remaining` returns for some values of a cursor, or `None` when one of the values isn't known.
+    pub(in crate::body) fn remaining_of<const N: usize>(
+        &self,
+        remaining: &RemainingFunction,
+        cursors: [&ExecutionCondition; N],
+    ) -> Option<[RemainingCount; N]> {
+        let counts = cursors.map(|cursor| {
+            let returned = remaining.call(self.constants, cursor.clone());
+
+            if matches!(self.constants.type_data(remaining.result), TypeData::Nullable(_)) {
+                RemainingCount {
+                    is_known: self.is_present_value(returned.clone(), remaining.result),
+                    count: returned.project(StorageProjection::NullableValue),
+                }
+            } else {
+                RemainingCount {
+                    is_known: ExecutionCondition::boolean(true),
+                    count: returned,
+                }
+            }
+        });
+
+        counts.iter().all(|count| !count.count.is_unknown()).then_some(counts)
     }
 
     /// Returns the condition that a nullable value is `none`.

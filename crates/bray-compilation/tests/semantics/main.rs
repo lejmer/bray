@@ -46,6 +46,7 @@ mod contextual_self;
 mod contract_assertions;
 mod contract_conditions;
 mod copy_contracts;
+mod counted_iteration;
 mod default_borrows;
 mod element_conditions;
 mod element_contracts;

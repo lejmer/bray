@@ -23,6 +23,7 @@ use bray_symbols::{
 };
 
 use super::super::Compilation;
+use super::super::implementation::presents_optional_trait_result;
 use super::conditions::CompletionPremises;
 use super::limited::BodyScope;
 use super::promises::OwnPromises;
@@ -45,6 +46,8 @@ pub(super) struct OwnClauses {
     pub(super) types: TypeRequirements,
     pub(super) requires: Vec<ConstantTermId>,
     pub(super) ensures: Vec<Postcondition>,
+    /// Whether the body returns the `T?` of a trait member where its declaration says `T`.
+    pub(super) presents_result: bool,
     /// The trusted promises that the author of a trusted declaration vouches for.
     pub(super) vouched: Vec<ConstantTermId>,
     /// What the body follows, when it is itself a postcondition.
@@ -74,6 +77,7 @@ impl OwnClauses {
             types: &self.types,
             requires: &self.requires,
             ensures: &self.ensures,
+            presents_result: self.presents_result,
             vouched: &self.vouched,
             completion: self.completion.as_ref().map(CompletionPremises::as_clauses),
             promises: &self.promises.promises,
@@ -123,6 +127,7 @@ impl Compilation {
 
             (own.ensures, own.vouched) = self.own_and_vouched(promises.clone(), is_trusted)?;
             own.has_postconditions = promises.count() > 0;
+            own.presents_result = presents_optional_trait_result(&self.binding_context(cancellation)?, callable)?;
         } else if key.kind() == BoundUnitKind::ContractClause {
             return self.clause_premises(key, cancellation);
         }

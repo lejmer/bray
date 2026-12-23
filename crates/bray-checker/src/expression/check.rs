@@ -268,19 +268,15 @@ where
     let iteration_sources = operation_input.iteration_sources();
     let operation_selections = operation_input.operation_selections();
 
-    let type_result = match finish_expression_types_with_deferred(
-        request,
-        session,
-        prepared.deferred(),
-        iteration_sources,
-        &input.declared.byte_arrays,
-    ) {
-        CheckerOutcome::Complete(result) => result,
-        CheckerOutcome::Cancelled => return CheckerOutcome::Cancelled,
-        CheckerOutcome::UpstreamFailure(error) => {
-            return CheckerOutcome::UpstreamFailure(error);
-        }
-    };
+    let type_result =
+        match finish_expression_types_with_deferred(request, session, prepared.deferred(), &input.declared.byte_arrays)
+        {
+            CheckerOutcome::Complete(result) => result,
+            CheckerOutcome::Cancelled => return CheckerOutcome::Cancelled,
+            CheckerOutcome::UpstreamFailure(error) => {
+                return CheckerOutcome::UpstreamFailure(error);
+            }
+        };
 
     let (types, mut type_diagnostics) = type_result.into_parts();
 

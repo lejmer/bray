@@ -1,7 +1,3 @@
-use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedExpressionTypes, SelectedIterationSource,
-};
-use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArrayGeneratorCardinalityProblem, DiagnosticArrayLength, DiagnosticId,
     DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticType,
@@ -10,14 +6,8 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_symbols::{ConstantTermId, TypeData, TypeId};
 
+use crate::body::SourceElements;
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
-
-pub(super) struct UnprovenArrayGenerator {
-    pub(super) expression: BoundExpressionId,
-    pub(super) problem: DiagnosticArrayGeneratorCardinalityProblem,
-    /// What to do about it.
-    pub(super) note: DiagnosticNoteKind,
-}
 
 /// Creates the error for an array generator that isn't known to fill its array.
 pub(crate) fn array_generator_diagnostic(
@@ -58,133 +48,41 @@ where
     })
 }
 
-/// Describes an array generator over a source that isn't known to have as many elements as the array. `elements` is how
-/// many the source has, when that is known.
-pub(crate) fn source_length_problem<C>(
+/// Describes an array generator over a source that isn't known to have as many elements as the array, and what to do
+/// about it.
+pub(crate) fn source_problem<C>(
     request: CheckerUnitView<'_, C>,
+    source: TypeId,
     array: TypeId,
-    elements: Option<u64>,
-) -> Result<DiagnosticArrayGeneratorCardinalityProblem, CheckerQueryError<C::UpstreamError>>
+    elements: SourceElements,
+) -> Result<(DiagnosticArrayGeneratorCardinalityProblem, DiagnosticNoteKind), CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
 {
     let (element, required) = generated_array(request, array)?;
 
     Ok(match elements {
-        Some(elements) => DiagnosticArrayGeneratorCardinalityProblem::SourceLengthMismatch {
-            element,
-            source_length: DiagnosticArrayLength::Exact(elements),
-            required,
-        },
-        None => DiagnosticArrayGeneratorCardinalityProblem::SourceLengthNotProven { element, required },
+        SourceElements::Uncounted => (
+            DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable {
+                source: diagnostic_type(request, source)?,
+                element,
+                required,
+            },
+            DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource,
+        ),
+        SourceElements::Unproven => (
+            DiagnosticArrayGeneratorCardinalityProblem::SourceLengthNotProven { element, required },
+            DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength,
+        ),
+        SourceElements::Exact(elements) => (
+            DiagnosticArrayGeneratorCardinalityProblem::SourceLengthMismatch {
+                element,
+                source_length: DiagnosticArrayLength::Exact(elements),
+                required,
+            },
+            DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength,
+        ),
     })
-}
-
-/// Finds the array generators whose source has no known number of elements. Whether a source has as many elements as the
-/// array, and whether each iteration yields exactly one, is decided on the lowered body.
-pub(super) fn unproven_array_generators<C>(
-    request: CheckerUnitView<'_, C>,
-    types: &CheckedExpressionTypes,
-    iteration_sources: &[SelectedIterationSource],
-) -> Result<Vec<UnprovenArrayGenerator>, CheckerQueryError<C::UpstreamError>>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    if iteration_sources.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let mut unproven = Vec::new();
-
-    for entry in types.entries() {
-        let expression_id = entry.expression();
-
-        let Some(BoundExpression::Structured(expression)) = request.view().expression(expression_id) else {
-            continue;
-        };
-
-        if expression.kind() != BoundStructuredExpressionKind::ArrayGenerator || expression.is_recovered() {
-            continue;
-        }
-
-        unproven.extend(array_generator_problem(
-            request,
-            types,
-            iteration_sources,
-            expression_id,
-            expression,
-        )?);
-    }
-
-    Ok(unproven)
-}
-
-fn array_generator_problem<C>(
-    request: CheckerUnitView<'_, C>,
-    types: &CheckedExpressionTypes,
-    iteration_sources: &[SelectedIterationSource],
-    expression_id: BoundExpressionId,
-    expression: &bray_bound_tree::BoundStructuredExpression,
-) -> Result<Option<UnprovenArrayGenerator>, CheckerQueryError<C::UpstreamError>>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let Some(result) = types.expression(expression_id).filter(|result| !result.is_recovered()) else {
-        return Ok(None);
-    };
-
-    let result_data = request.semantic_values().type_data(result.ty());
-
-    let TypeData::Array { element, length: result_length } = result_data else {
-        panic!("checked array generator {expression_id:?} must have an array result, got {result_data:?}");
-    };
-
-    let Some(iteration_id) = expression.operands().first().copied() else {
-        panic!(
-            "Semantic-selection inputs do not describe the requested bound unit or operation category. in array_generator_problem"
-        );
-    };
-
-    let Some(BoundExpression::Generator(iteration)) = request.view().expression(iteration_id) else {
-        panic!(
-            "Semantic-selection inputs do not describe the requested bound unit or operation category. in array_generator_problem"
-        );
-    };
-
-    let Some(selection) = iteration_sources
-        .iter()
-        .find(|selection| selection.expression() == iteration_id)
-    else {
-        panic!(
-            "Semantic-selection inputs do not describe the requested bound unit or operation category. in array_generator_problem"
-        );
-    };
-
-    // Only the built-in implementations of ranges, arrays and slices can't be replaced by a cursor that gives another
-    // number of elements.
-    let iterate = request
-        .available_compiler_known_symbols()
-        .symbol_implementation(selection.iterate().definition().symbol());
-
-    if let Some(
-        ImplementationHook::RangeSharedIterate
-        | ImplementationHook::RangeMoveIterate
-        | ImplementationHook::SequenceIterate
-        | ImplementationHook::ArrayMoveIterate,
-    ) = iterate
-    {
-        return Ok(None);
-    }
-
-    Ok(Some(UnprovenArrayGenerator {
-        expression: iteration.source(),
-        problem: DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable {
-            source: diagnostic_type(request, selection.source_type())?,
-            element: diagnostic_type(request, *element)?,
-            required: diagnostic_array_length(request, *result_length),
-        },
-        note: DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource,
-    }))
 }
 
 /// Returns the element type and the length of the array that a generator makes.

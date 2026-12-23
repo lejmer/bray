@@ -263,11 +263,23 @@ impl Compilation {
         self.finite_iterator_symbol("FiniteIterator")
     }
 
+    /// Returns the built-in `CountedIterator` trait.
+    pub(in crate::compilation) fn counted_iterator_trait(&self) -> Result<TraitSymbolId, FactQueryError> {
+        self.finite_iterator_symbol("CountedIterator")
+    }
+
     /// Returns the `remaining` function of the built-in `FiniteIterator` trait.
     pub(in crate::compilation) fn finite_iterator_remaining(
         &self,
     ) -> Result<TraitCallableMemberSymbolId, FactQueryError> {
         self.finite_iterator_symbol("FiniteIteratorRemaining")
+    }
+
+    /// Returns the `remaining` function of the built-in `CountedIterator` trait.
+    pub(in crate::compilation) fn counted_iterator_remaining(
+        &self,
+    ) -> Result<TraitCallableMemberSymbolId, FactQueryError> {
+        self.finite_iterator_symbol("CountedIteratorRemaining")
     }
 
     fn finite_iterator_symbol<I: ExactSymbolId>(&self, key: &str) -> Result<I, FactQueryError> {

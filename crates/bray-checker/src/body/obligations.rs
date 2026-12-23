@@ -18,6 +18,7 @@ use super::accesses::source;
 use super::callees::{KnownCallees, promised_facts};
 use super::dataflow::BodyLocation;
 use super::facts::BodyFacts;
+use super::filled_arrays::SourceElements;
 use super::known::{
     BodyInput, BodyPremises, CalleeBodies, CleanupCalls, ContractCall, ImpliedFacts, KnownFacts, UnprovenIsolation,
 };
@@ -45,6 +46,9 @@ pub struct BodyClauses<'body> {
     pub requires: &'body [ConstantTermId],
     /// The conditions that the body has to establish wherever it completes normally.
     pub ensures: &'body [Postcondition],
+    /// Whether the body returns the `T?` of a trait member where its declaration says `T`. The conditions speak of the
+    /// `T`.
+    pub presents_result: bool,
     /// The trusted conditions that the author of a trusted declaration vouches for wherever it completes normally.
     pub vouched: &'body [ConstantTermId],
     /// What the body follows, when it is itself a postcondition. It speaks of the inputs where the declaration
@@ -290,8 +294,8 @@ pub struct MissingProof {
     pub source: BoundSourceAnchor,
     /// What the body has to prove.
     pub required: MirRequiredProof,
-    /// How many elements the range of an array generator has, when both of its bounds are literals.
-    pub elements: Option<u64>,
+    /// What is known about how many elements the source of an array generator has, when that is what is missing.
+    pub elements: SourceElements,
 }
 
 /// Something that a type requires of every value, when a body creates or changes a value and nothing proves it where the
@@ -382,6 +386,7 @@ impl<'body> Obligations<'body> {
                 trusted: types.trusted,
                 reference_free: types.reference_free,
                 finite_steps: types.finite_steps,
+                source_counts: types.source_counts,
                 callees: CalleeBodies::new(constants, callees, values),
                 implied: ImpliedFacts::default(),
                 cleanups: CleanupCalls::new(unit, facts, constants),
@@ -644,14 +649,13 @@ impl<'body> Obligations<'body> {
             let (goal, elements) = match required {
                 // Facts that contradict each other prove `false`, and only there control never goes.
                 MirRequiredProof::NoElseBody | MirRequiredProof::NoResult | MirRequiredProof::NoBreak { .. } => {
-                    (ExecutionCondition::boolean(false), None)
+                    (ExecutionCondition::boolean(false), SourceElements::Unproven)
                 }
-                MirRequiredProof::OneYield { yields, .. } => (self.premises.yields_once(location, *yields), None),
-                MirRequiredProof::RangeFillsArray { range, array } => {
-                    self.premises.range_fills_array(location, *range, *array)?
+                MirRequiredProof::OneYield { yields, .. } => {
+                    (self.premises.yields_once(location, *yields), SourceElements::Unproven)
                 }
-                MirRequiredProof::ElementsFillArray { count, array } => {
-                    self.premises.elements_fill_array(location, count, *array)?
+                MirRequiredProof::SourceFillsArray { cursor, source, array } => {
+                    self.premises.source_fills_array(location, *cursor, (*source, *array))?
                 }
             };
 
@@ -709,6 +713,14 @@ impl<'body> Obligations<'body> {
         let sizes = returned.first().map_or(0, CallSizes::callee_sizes);
 
         Ok(endless_call(&returned, &[sizes]).cloned())
+    }
+
+    /// Returns a return of a cursor's `next` that doesn't follow the number of elements that `remaining` returned before.
+    pub fn inexact_remaining(
+        &self,
+        remaining: &RemainingFunction,
+    ) -> Result<Option<BoundSourceAnchor>, SemanticValueStoreError> {
+        Ok(self.premises.inexact_remaining(self.known()?, remaining))
     }
 }
 

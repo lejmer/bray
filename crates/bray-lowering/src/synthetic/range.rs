@@ -1,10 +1,13 @@
-use bray_compiler_known::RepresentationRole;
-use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirOperand, MirOperationKind, MirPlace, MirProjectionKind,
-    MirTerminatorKind,
-};
-use bray_symbols::TypeId;
+use std::num::NonZeroU16;
 
+use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
+use bray_ir::{
+    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPlace,
+    MirProjectionKind, MirTerminatorKind,
+};
+use bray_symbols::{TypeData, TypeId};
+
+use super::integer::truncate;
 use super::iteration::IterationLowerer;
 use crate::lowering::LoweringError;
 
@@ -57,6 +60,119 @@ impl IterationLowerer<'_> {
 
             lowering.push_nullable_present(item, lowering.source.clone(), value, result)
         })
+    }
+
+    /// Counts the items that a range still gives, as a nullable value of type `result`. It is `none` when `usize` can't hold
+    /// the number.
+    pub(super) fn range_remaining(
+        &mut self,
+        block: MirBlockId,
+        cursor: &MirPlace,
+        result: TypeId,
+        pointer_width: u16,
+    ) -> Result<(MirBlockId, MirOperand), LoweringError> {
+        let source = self.source.clone();
+
+        let TypeData::Nullable(integer) = *self.values.type_data(result) else {
+            panic!("the count of a range is a nullable value");
+        };
+
+        let (next, available) = self.range_position(block, cursor)?;
+
+        let end = cursor.clone().project(MirProjectionKind::TupleField(1), next.ty());
+
+        let representation = self
+            .symbols
+            .type_representation(self.values, next.ty())
+            .and_then(|representation| representation.integer_representation())
+            .expect("the bounds of a range are integers");
+
+        let width = match representation {
+            IntegerRepresentation::Signed(bits) | IntegerRepresentation::Unsigned(bits) => bits,
+            IntegerRepresentation::TargetSigned | IntegerRepresentation::TargetUnsigned => pointer_width,
+        };
+
+        // Each bound, their difference and the maximum of `usize` fit one bit wider than the wider type, signed.
+        let wide = self.values.intern_type(TypeData::ExactInteger {
+            bits: NonZeroU16::new(width.max(pointer_width) + 1).expect("a wide integer has bits"),
+            signed: true,
+        })?;
+
+        let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
+
+        let [counted, empty, fits, join] =
+            [0; 4].map(|_| self.builder.push_block(source.clone(), MirBlockKind::Ordinary));
+
+        let (counted, empty, fits, join) = (counted?, empty?, fits?, join?);
+
+        let output = self.builder.push_block_parameter(join, source.clone(), result)?;
+
+        self.builder.set_terminator(
+            block,
+            source.clone(),
+            MirTerminatorKind::Branch {
+                condition: available,
+                then_edge: MirEdge::new(counted, []),
+                else_edge: MirEdge::new(empty, []),
+            },
+        );
+
+        let zero = crate::operand::integer_constant(self.values, integer, 0)?;
+        let none_left = self.push_nullable_present(empty, source.clone(), zero, result)?;
+
+        self.builder
+            .set_terminator(empty, source.clone(), MirTerminatorKind::Goto(MirEdge::new(join, [none_left])));
+
+        let start = self.push_typed_value_operation(counted, source.clone(), truncate(MirOperand::Copy(next)), wide)?;
+        let end = self.push_typed_value_operation(counted, source.clone(), truncate(MirOperand::Copy(end)), wide)?;
+
+        let count = self.push_typed_value_operation(
+            counted,
+            source.clone(),
+            MirOperationKind::Binary {
+                operator: MirBinaryOperator::Subtract,
+                left: end,
+                right: start,
+            },
+            wide,
+        )?;
+
+        let maximum = crate::operand::integer_constant(self.values, wide, u64::MAX >> (64 - pointer_width))?;
+
+        let is_counted = self.push_typed_value_operation(
+            counted,
+            source.clone(),
+            MirOperationKind::Binary {
+                operator: MirBinaryOperator::LessThanOrEqual,
+                left: count.clone(),
+                right: maximum,
+            },
+            boolean,
+        )?;
+
+        self.builder.set_terminator(
+            counted,
+            source.clone(),
+            MirTerminatorKind::Branch {
+                condition: is_counted,
+                then_edge: MirEdge::new(fits, []),
+                else_edge: MirEdge::new(
+                    join,
+                    [Self::immediate_operand(
+                        result,
+                        MirImmediateValue::NullableAbsent,
+                    )],
+                ),
+            },
+        );
+
+        let count = self.push_typed_value_operation(fits, source.clone(), truncate(count), integer)?;
+        let present = self.push_nullable_present(fits, source.clone(), count, result)?;
+
+        self.builder
+            .set_terminator(fits, source, MirTerminatorKind::Goto(MirEdge::new(join, [present])));
+
+        Ok((join, MirOperand::Value(output)))
     }
 
     /// Returns the place of the next item of a range, and whether the range still has that item.

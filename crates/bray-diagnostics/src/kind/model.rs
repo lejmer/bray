@@ -361,6 +361,8 @@ define_diagnostic_categories! {
     /// A cursor's `next` can return an element without getting closer to its end, although its type implements
     /// `FiniteIterator`.
     CheckingUnendingFiniteIterator,
+    /// A cursor's `next` can break what its own `remaining` says about how many elements are left.
+    CheckingInexactRemainingCount,
     /// A type implements `FiniteIterator` without implementing `Iterator` under the same conditions.
     CheckingFiniteIteratorWithoutIterator,
     /// The cursor type of an `Iterable` implementation doesn't implement `Iterator`.
@@ -1005,6 +1007,7 @@ impl DiagnosticKind {
             Self::CheckingMutuallyBorrowingOwners => 7159,
             Self::CheckingValueKeptAcrossAwait => 7160,
             Self::CheckingUnendingFiniteIterator => 7167,
+            Self::CheckingInexactRemainingCount => 7196,
             Self::CheckingFiniteIteratorWithoutIterator => 7168,
             Self::CheckingFoldElementNotBool => 7169,
             Self::CheckingFoldCursorNotFinite => 7170,
@@ -1419,6 +1422,7 @@ impl DiagnosticKind {
             Self::CheckingMutuallyBorrowingOwners => "checking_mutually_borrowing_owners",
             Self::CheckingValueKeptAcrossAwait => "checking_value_kept_across_await",
             Self::CheckingUnendingFiniteIterator => "checking_unending_finite_iterator",
+            Self::CheckingInexactRemainingCount => "checking_inexact_remaining_count",
             Self::CheckingFiniteIteratorWithoutIterator => "checking_finite_iterator_without_iterator",
             Self::CheckingIterableCursorNotIterator => "checking_iterable_cursor_not_iterator",
             Self::CheckingIterableElementMismatch => "checking_iterable_element_mismatch",

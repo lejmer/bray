@@ -6,6 +6,7 @@ use bray_ir::{MirOperand, MirOperationId, MirOperationKind, MirPlaceEffect, MirP
 use bray_symbols::{CallableInstanceData, PredicateInstanceData, TypeData, TypeId};
 
 use super::callees::{KnownCallees, conditions_read, over_inputs};
+use super::filled_arrays::SourceCount;
 use super::obligations::BodyClauses;
 use super::parts::{pattern_component, typed_component};
 use super::terms::{PredicateCondition, created_parts};
@@ -30,6 +31,8 @@ pub struct BodyTypes {
     pub(super) reference_free: BTreeSet<TypeId>,
     /// The calls that take an element from a cursor that ends.
     pub(super) finite_steps: BTreeSet<MirOperationId>,
+    /// How to count the elements of the sources of array generators, by the type of the cursor.
+    pub(super) source_counts: BTreeMap<TypeId, SourceCount>,
 }
 
 /// What the proofs of trusted conditions know about types.
@@ -190,6 +193,7 @@ impl BodyTypes {
             trusted: TrustedTypes::default(),
             reference_free: BTreeSet::new(),
             finite_steps: BTreeSet::new(),
+            source_counts: BTreeMap::new(),
         })
     }
 
@@ -201,6 +205,12 @@ impl BodyTypes {
     /// Adds the calls of `next` whose cursor implements `FiniteIterator`.
     pub fn with_finite_steps(self, finite_steps: BTreeSet<MirOperationId>) -> Self {
         Self { finite_steps, ..self }
+    }
+
+    /// Adds how to count the elements of the sources of array generators, by the type of the cursor. A cursor without an
+    /// entry doesn't always know how many elements are left.
+    pub fn with_source_counts(self, source_counts: BTreeMap<TypeId, SourceCount>) -> Self {
+        Self { source_counts, ..self }
     }
 
     /// Adds what the proofs of trusted conditions know: which types lead to no raw memory, which types code can't

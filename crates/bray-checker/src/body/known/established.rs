@@ -63,7 +63,7 @@ impl BodyPremises<'_> {
                 }
 
                 if let Some(result) = completion.result {
-                    let held = terms.observed(result);
+                    let held = self.declared_result(terms.observed(result));
                     let reached = reached.get(&location);
 
                     // Values with one owner contain the same, so a caller needs only that they have one.
@@ -144,7 +144,7 @@ impl BodyPremises<'_> {
 
         let reached = results
             .into_iter()
-            .map(|(location, result)| (location, owners.observed_at(location, result).as_owner()))
+            .map(|(location, result)| (location, self.declared_result(owners.observed_at(location, result)).as_owner()))
             .filter(|(_, reached)| reached.names_owner() && !reached.contains_unknown())
             .collect::<HashMap<_, _>>();
 

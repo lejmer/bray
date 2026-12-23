@@ -4,11 +4,12 @@ use bray_ir::{
     MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirMemoryOperation, MirOperand,
     MirOperationKind, MirPlace, MirProjectionKind, MirStoreKind, MirTerminatorKind,
 };
-use bray_symbols::{BorrowKind, NamedTypeSymbolId, StructFieldSymbolId, TypeData, TypeId};
+use bray_symbols::{NamedTypeSymbolId, StructFieldSymbolId, TypeData, TypeId};
 
 use crate::lowering::LoweringError;
 
-/// Lowers the built-in operations of ranges, generators, arrays and slices that make a cursor or advance one.
+/// Lowers the built-in operations of ranges, generators, arrays and slices that make a cursor, advance one or count what
+/// is left in one.
 pub(crate) struct IterationLowerer<'a> {
     pub(crate) values: &'a bray_symbols::SemanticValueStore,
     pub(crate) symbols: &'a bray_symbols::AvailableCompilerKnownSymbols,
@@ -236,7 +237,7 @@ impl IterationLowerer<'_> {
     }
 }
 
-/// Lowers the body of a built-in operation that makes a cursor or advances one.
+/// Lowers the body of a built-in operation that makes a cursor, advances one or counts what is left in one.
 #[expect(
     clippy::too_many_arguments,
     reason = "callable synthesis retains its selected operation, closed semantic signature, stores, identity, and target"
@@ -278,10 +279,10 @@ pub fn lower_iteration_callable(
             source: source.clone(),
         };
 
-        // The cursor that a step advances.
+        // The cursor that a step advances or that a count reads.
         let cursor = || {
-            let TypeData::Borrow { kind: BorrowKind::Mutable, target } = *values.type_data(*parameter) else {
-                panic!("the step of a cursor borrows the cursor mutably");
+            let TypeData::Borrow { target, .. } = *values.type_data(*parameter) else {
+                panic!("the step and the count of a cursor borrow the cursor");
             };
 
             input.project(MirProjectionKind::Dereference, target)
@@ -293,6 +294,13 @@ pub fn lower_iteration_callable(
             }
             ImplementationHook::RangeMoveIterate => (entry, MirOperand::Move(input)),
             ImplementationHook::RangeNext => lowering.range_next(entry, &cursor(), result)?,
+            ImplementationHook::RangeRemaining => {
+                lowering.range_remaining(entry, &cursor(), result, target.machine().pointer_width_bits().get())?
+            }
+            ImplementationHook::UnknownRemaining => (
+                entry,
+                IterationLowerer::immediate_operand(result, MirImmediateValue::NullableAbsent),
+            ),
             ImplementationHook::GeneratorSharedIterate | ImplementationHook::GeneratorMoveIterate => {
                 let generator = values.unborrowed_type(*parameter);
 
@@ -309,6 +317,8 @@ pub fn lower_iteration_callable(
             }
             ImplementationHook::SequenceIterate => (entry, lowering.sequence_cursor(entry, input, result)?),
             ImplementationHook::SequenceNext => lowering.sequence_next(entry, &cursor(), result)?,
+            ImplementationHook::SequenceRemaining => (entry, lowering.sequence_remaining(entry, &cursor())?),
+            ImplementationHook::ArrayMoveRemaining => (entry, lowering.array_remaining(entry, &cursor())?),
             ImplementationHook::ArrayMoveIterate => lowering.array_cursor(entry, &input, result)?,
             ImplementationHook::ArrayMoveNext => lowering.array_next(entry, &cursor(), result)?,
             _ => panic!("only the operations of built-in cursors have an iteration body, not {hook:?}"),

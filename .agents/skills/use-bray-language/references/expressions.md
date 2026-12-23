@@ -234,7 +234,7 @@ func generated_forms(pos groups: [[i32; 2]; 2], pos tested_values: [i32; 4])
 }
 ```
 
-A fixed-array generator produces one element per iteration and a statically provable total of `N` elements. Constant ranges provide their exact half-open cardinality. General generators can produce a variable count according to their control flow.
+A fixed-array generator produces one element per iteration and a statically provable total of `N` elements. Constant ranges provide their exact half-open cardinality, arrays and slices their `length()`. Another source provides its count when its cursor meets [`CountedIterator`](https://github.com/lejmer/bray/blob/develop/docs/language/types/implementations.md#finite-iteration) and `iterate` promises it, as in `ensures(result.remaining() == self.count)`. General generators can produce a variable count according to their control flow.
 
 ### Blocks, conditions, matching, and loops
 

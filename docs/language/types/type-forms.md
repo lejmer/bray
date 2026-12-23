@@ -823,7 +823,9 @@ slices:
 
 Each cursor produces the elements in ascending index order, every element once. It produces exactly as many as
 `length()` returns for the source, and implements
-[`FiniteIterator`](implementations.md#finite-iteration). The cursors that produce `&T` and `T` meet
+[`FiniteIterator`](implementations.md#finite-iteration). Each cursor meets
+[`CountedIterator`](implementations.md#finite-iteration), and `iterate` guarantees that `remaining()` of its result
+equals `length()` of the source. The cursors that produce `&T` and `T` meet
 [`IndependentIterator`](implementations.md#iteration-traits). The cursor types have no name of their own, and
 `S(Iterable).Cursor` names the one of a subject `S`.
 

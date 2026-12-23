@@ -838,16 +838,20 @@ rules.
 ```bray
 trait FiniteIterator
 {
-    func remaining() -> usize?
-        executes(pure, total)
+    const func remaining() -> usize?
     {
         return none;
     }
 }
 ```
 
-`remaining()` returns an upper bound on how many more elements `next` can return, or `none` when the cursor doesn't
-state one. The default implementation returns `none`.
+`remaining()` returns how many more elements `next` returns, or `none` when the iterator doesn't know. The default
+implementation returns `none`. A number must be exact.
+[Contract reasoning](../contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits) must establish for
+`next`:
+
+- when `remaining()` is zero, `next` returns `none`,
+- when `remaining()` is above zero, `next` returns an element, and `remaining()` is then one lower.
 
 An implementation of `FiniteIterator` is valid only when the same type implements `Iterator`, and when
 [termination verification](../contracts-and-trust/execution-guarantees.md#total-execution) finds a measure that
@@ -864,6 +868,33 @@ impl CountdownFinite = Countdown(FiniteIterator)
 
 If `Countdown.next` returns an element only after decreasing its unsigned field `left`, this implementation is valid
 with the default `remaining()`.
+
+`CountedIterator` is the built-in [refinement](traits.md#trait-refinements) for iterators that always know how many
+elements are left:
+
+```bray
+trait CountedIterator = FiniteIterator
+{
+    const func remaining() -> usize;
+}
+```
+
+An iterator that always knows the number declares that `remaining` returns `usize`, and then its type meets
+`CountedIterator`:
+
+```bray
+impl CountdownFinite = Countdown(FiniteIterator)
+{
+    const func remaining() -> usize
+    {
+        return self.left;
+    }
+}
+```
+
+The cursors over arrays and slices meet `CountedIterator`. A range meets it when its bounds have the type `i8`, `i16`,
+`i32`, `u8`, `u16`, `u32`, `isize` or `usize`. A range with bounds of another type can have more elements than `usize` can
+hold. Its `remaining()` returns `none` when the number doesn't fit, and the exact number otherwise.
 
 A `for` loop over a cursor that implements `FiniteIterator` terminates. A loop over other cursors can still execute
 normally, but it can't take part in `total` execution.

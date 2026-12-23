@@ -337,6 +337,10 @@ define_catalog_enum! {
         RangeMoveIterate => "RangeMoveIterate",
         /// Advances a range cursor by one element.
         RangeNext => "RangeNext",
+        /// Counts the elements that a range cursor still gives, when the number fits.
+        RangeRemaining => "RangeRemaining",
+        /// Returns `none` for a cursor that doesn't say how many elements it still gives.
+        UnknownRemaining => "UnknownRemaining",
         /// Borrows a generator's initialized values for shared iteration.
         GeneratorSharedIterate => "GeneratorSharedIterate",
         /// Copies the next value from a shared generator cursor.
@@ -349,10 +353,14 @@ define_catalog_enum! {
         SequenceIterate => "SequenceIterate",
         /// Borrows the next element of an array or a slice.
         SequenceNext => "SequenceNext",
+        /// Counts the elements that a cursor over borrowed elements still gives.
+        SequenceRemaining => "SequenceRemaining",
         /// Moves an array into its consuming cursor.
         ArrayMoveIterate => "ArrayMoveIterate",
         /// Transfers the next element from a consuming array cursor.
         ArrayMoveNext => "ArrayMoveNext",
+        /// Counts the elements that a consuming array cursor still gives.
+        ArrayMoveRemaining => "ArrayMoveRemaining",
         /// Fails the current test root with one owned message.
         TestingFail => "TestingFail",
     }
@@ -458,21 +466,26 @@ impl ImplementationHook {
         )
     }
 
-    /// Whether this operation makes or advances the cursor over a range, a generator, an array or a slice.
+    /// Whether this operation makes or advances the cursor over a range, a generator, an array or a slice, or counts
+    /// the elements that are left in one.
     pub const fn is_cursor_operation(self) -> bool {
         matches!(
             self,
             Self::RangeSharedIterate
                 | Self::RangeMoveIterate
                 | Self::RangeNext
+                | Self::RangeRemaining
+                | Self::UnknownRemaining
                 | Self::GeneratorSharedIterate
                 | Self::GeneratorMoveIterate
                 | Self::GeneratorSharedNext
                 | Self::GeneratorMoveNext
                 | Self::SequenceIterate
                 | Self::SequenceNext
+                | Self::SequenceRemaining
                 | Self::ArrayMoveIterate
                 | Self::ArrayMoveNext
+                | Self::ArrayMoveRemaining
         )
     }
 
@@ -668,14 +681,18 @@ mod tests {
             ImplementationHook::RangeSharedIterate,
             ImplementationHook::RangeMoveIterate,
             ImplementationHook::RangeNext,
+            ImplementationHook::RangeRemaining,
+            ImplementationHook::UnknownRemaining,
             ImplementationHook::GeneratorSharedIterate,
             ImplementationHook::GeneratorSharedNext,
             ImplementationHook::GeneratorMoveIterate,
             ImplementationHook::GeneratorMoveNext,
             ImplementationHook::SequenceIterate,
             ImplementationHook::SequenceNext,
+            ImplementationHook::SequenceRemaining,
             ImplementationHook::ArrayMoveIterate,
             ImplementationHook::ArrayMoveNext,
+            ImplementationHook::ArrayMoveRemaining,
             ImplementationHook::TestingFail,
         ];
 

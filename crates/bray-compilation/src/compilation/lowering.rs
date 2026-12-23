@@ -27,6 +27,7 @@ mod recursion;
 mod refinements;
 mod reports;
 mod requirements;
+mod source_counts;
 mod terminal;
 mod trait_requirements;
 mod trusted_types;

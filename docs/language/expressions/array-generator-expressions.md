@@ -41,11 +41,29 @@ nearest enclosing array generator region.
 A fixed-size array generator must yield exactly one element per iteration and exactly `N` total elements, where `N` is
 the resulting array length. That length may be zero when the source has zero iterations.
 
-Ranges, arrays and slices have a known count. For a range it is `max(end - start, 0)`, as
-[range cardinality](range-expressions.md#cardinality) defines. For an array or a slice it is what `length()` returns, as
-[array and slice iteration](../types/type-forms.md#array-and-slice-iteration) defines. The number of elements that any
-other source produces depends on its cursor, and the [`Iterator`](../types/implementations.md#iteration-traits) contract
-doesn't state that number.
+A range has a known count, which is `max(end - start, 0)`, as [range cardinality](range-expressions.md#cardinality)
+defines. Any other source has a known count when its `Cursor` type meets
+[`CountedIterator`](../types/implementations.md#finite-iteration). The count is what `remaining()` returns for the value
+that `iterate` returns. The implementations for arrays and slices state it in the contract of `iterate`. It is what
+`length()` returns, as [array and slice iteration](../types/type-forms.md#array-and-slice-iteration) defines.
+
+Any other type can do the same:
+
+```bray
+impl SamplesIterable = &Samples(Iterable)
+{
+    type Element = &r64;
+    type Cursor = SampleCursor;
+
+    consume func iterate() -> SampleCursor
+        ensures(result.remaining() == self.count)
+    {
+        ...
+    }
+}
+```
+
+After `assert(samples.count == 4)`, an array of length `4` can be built from `samples`.
 
 The expression is valid only when [contract
 reasoning](../contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits) establishes that the

@@ -5,7 +5,6 @@ use crate::representation::type_representation;
 use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedExpressionTypes, ExpressionTypeEntry,
-    SelectedIterationSource,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
@@ -15,7 +14,6 @@ use bray_diagnostics::{
 use bray_symbols::TypeId;
 
 use super::array::{append_inferred_bytes_diagnostics, check_repeated_array_copyability};
-use super::cardinality::{array_generator_diagnostic, unproven_array_generators};
 use super::conflict::conflict_diagnostics;
 use super::session::ExpressionTypeSession;
 use super::unresolved::add_unresolved_diagnostics;
@@ -51,14 +49,13 @@ where
         }
     }
 
-    finish_expression_types_with_deferred(request, session, &BTreeSet::new(), &[], &[])
+    finish_expression_types_with_deferred(request, session, &BTreeSet::new(), &[])
 }
 
 pub(crate) fn finish_expression_types_with_deferred<C>(
     request: CheckerUnitView<'_, C>,
     session: ExpressionTypeSession<'_, C>,
     deferred: &BTreeSet<BoundExpressionId>,
-    iteration_sources: &[SelectedIterationSource],
     byte_arrays: &[BoundExpressionId],
 ) -> CheckerOutcome<CheckedExpressionTypes, C::UpstreamError>
 where
@@ -142,20 +139,6 @@ where
     match append_inferred_bytes_diagnostics(request, &checked_types, byte_arrays, &mut diagnostics) {
         Ok(()) => {}
         Err(error) => return CheckerOutcome::from_query_error(error),
-    }
-
-    let unproven_generators = match unproven_array_generators(request, &checked_types, iteration_sources) {
-        Ok(expressions) => expressions,
-        Err(error) => return CheckerOutcome::from_query_error(error),
-    };
-
-    for unproven in unproven_generators {
-        diagnostics.push(array_generator_diagnostic(
-            diagnostic_id(diagnostics.len()),
-            expression_span(request, unproven.expression),
-            unproven.problem,
-            unproven.note,
-        ));
     }
 
     CheckerOutcome::complete(checked_types, DiagnosticBag::from(diagnostics))
