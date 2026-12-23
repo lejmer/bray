@@ -84,15 +84,42 @@ fn an_existing_box_becomes_a_view_where_one_is_expected() {
             "func caller(pos first: bool, pos single: box Single, pos other: box Other) { take(if first { yield single; } else { yield other; }); }",
             "func caller(pos first: bool, pos other: box Other) { take_present(if first { yield make(); } else { yield other; }); }",
             "func caller() { let counter: Result<box view Counter, PanicReport> = catch make(); }",
-            "func caller() { let counters: [box view Counter; 2] = [for number in [1, 2] { yield make(); }]; }",
-            "func caller(pos other: box Other) { take(trusted other); let counter: box view Counter = trusted make(); }",
-            "func caller(pos first: bool, pos other: box Other) { take(trusted if first { yield make(); } else { yield other; }); }",
-            "func other() -> box Other { return box(Other { value = 1 }); } func caller() { let counters: [box view Counter; 2] = [for number in [1, 2] { yield if number == 1 { yield make(); } else { yield other(); }; }]; }",
+            "func caller() { let counters: [box view Counter; 2] = [each number in [1, 2] { yield make(); }]; }",
+            "func other() -> box Other { return box(Other { value = 1 }); } func caller() { let counters: [box view Counter; 2] = [each number in [1, 2] { yield if number == 1 { yield make(); } else { yield other(); }; }]; }",
             "func caller(pos first: bool, pos last: bool, pos other: box Other) { take(if first { yield make(); } else { yield if last { yield make(); } else { yield other; }; }); }",
             "func caller() { let make_view = lambda() -> box view Counter { return make(); }; take(make_view()); }",
             "func caller<T>(pos value: box T) -> box view Counter with(T: Counter, self_contained<T>(), disposable<T>()) { return value; }",
         ],
         &[],
+    );
+}
+
+#[test]
+fn a_trusted_expression_becomes_a_view_outside_its_trust_boundary() {
+    let source = COUNTERS.replace("module app;", "trusted module app;")
+        + r#"
+            trusted predicate ready(value: &box Single);
+            trusted func passed(pos single: box Single) -> box Single requires(trusted ready(value = &single))
+            {
+                return single;
+            }
+            trusted func caller(pos single: box Single) requires(trusted ready(value = &single))
+            {
+                take(trusted passed(single));
+            }
+            trusted func branches(pos first: bool, pos single: box Single, pos other: box Other)
+                requires(trusted ready(value = &single))
+            {
+                take(trusted if first { yield passed(single); } else { yield other; });
+            }
+        "#;
+
+    let compilation = compilation(&source);
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics()
     );
 }
 
