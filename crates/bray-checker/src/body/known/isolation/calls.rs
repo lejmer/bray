@@ -1,6 +1,6 @@
 use bray_bound_tree::BoundSourceAnchor;
 use bray_ir::{MirOperand, MirOperationId, MirStorageId};
-use bray_symbols::{AccessPathStep, CallableInstanceData};
+use bray_symbols::{AccessPathStep, CallableInstanceData, TypeId};
 
 use super::evidence::IsolatedStorage;
 use super::storage::Isolations;
@@ -73,31 +73,31 @@ impl Isolations<'_, '_> {
         let location = BodyLocation::Operation(call);
         let loans = self.loans();
 
-        let from = match &required.from {
-            None => None,
-            Some(from) => match argument(from.position) {
-                Some(from) if !loans.carries_borrows(self.type_of(from)) => return true,
-                Some(from) => Some(from),
-                None => return false,
-            },
-        };
-
         // The storage of an input itself is new in each call, so nothing can point into it yet.
         if required.storage.is_input() {
             return true;
         }
 
-        let Some(storage) = argument(required.storage.position).filter(|_| required.storage.in_target()) else {
+        let Some(storage) = argument(required.storage.position) else {
             return false;
         };
 
-        let Some(target) = self.target_type(self.type_of(storage)) else {
+        let from = match &required.from {
+            None => None,
+            Some(from) => match argument(from.position) {
+                Some(from) if !self.can_lead(self.type_of(from), self.type_of(storage)) => return true,
+                Some(from) => Some(from),
+                None => return false,
+            },
+        };
+
+        let Some(target) = self.target_type(self.type_of(storage)).filter(|_| required.storage.in_target()) else {
             return false;
         };
 
         let name = self.target_name(location, storage);
 
-        let Some(named) = self.named_storage(&name) else {
+        let Some(named) = self.named_storage(storage, &name) else {
             return false;
         };
 
@@ -143,7 +143,8 @@ impl Isolations<'_, '_> {
 
         if let Some(from) = from
             && nested.is_none()
-            && (self.is_exclusive(isolated, self.type_of(from), &reached) || self.leads_into_body_only(location, from))
+            && (self.is_exclusive(isolated, self.type_of(from), &reached)
+                || self.leads_into_body_only(location, from, self.type_of(storage)))
         {
             return true;
         }
@@ -152,12 +153,10 @@ impl Isolations<'_, '_> {
         let is_unchanged = || {
             let contents = self.premises.terms.observed_at(location, storage);
 
-            let is_address = nested.is_none() && self.loans().is_raw_pointer(self.type_of(storage));
-
             // Both terms show what the body wrote there itself, and an earlier condition says nothing about that.
             let is_written = nested.is_some() && !overlay(&contents).1.is_empty();
 
-            !contents.contains_unknown() && !is_written && (is_address || contents == name)
+            !contents.contains_unknown() && !is_written && contents == name
         };
 
         if !self.keeps_storage(location, isolated, owns_memory, is_unchanged) {
@@ -175,11 +174,12 @@ impl Isolations<'_, '_> {
         }
     }
 
-    /// Whether an operand only leads to storage of the body, which no input can lead to.
-    fn leads_into_body_only(&self, location: BodyLocation, operand: &MirOperand) -> bool {
-        self.is_flat(self.type_of(operand))
+    /// Whether an operand only leads to storage of the body, which no input of type `input` can lead to.
+    fn leads_into_body_only(&self, location: BodyLocation, operand: &MirOperand, input: TypeId) -> bool {
+        self.target_type(self.type_of(operand))
+            .is_some_and(|target| !self.can_lead(target, input))
             && self
-                .named_storage(&self.target_name(location, operand))
+                .named_storage(operand, &self.target_name(location, operand))
                 .is_some_and(|named| !named.is_behind())
     }
 

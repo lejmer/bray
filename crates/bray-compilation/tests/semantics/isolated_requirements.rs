@@ -525,3 +525,49 @@ fn a_destructor_can_give_an_address_away() {
         "{ let publisher: Publisher = { slot = slot, pointer = core.memory.null<Bytes>() }; }",
     ));
 }
+
+#[test]
+fn where_a_raw_pointer_from_a_caller_leads_is_only_known_from_a_requirement() {
+    let pass = |inputs: &str, requirement: &str, call: &str| {
+        format!(
+            "struct Boxed {{ mut item: box Bytes; }}
+
+            func aside(pos address: DataPointer<Bytes>, pos item: &Bytes)
+                requires(isolated(storage = address.*, from = item)) {{}}
+
+            func aside_boxed(pos address: DataPointer<Bytes>, pos boxed: &Boxed)
+                requires(isolated(storage = address.*, from = boxed)) {{}}
+
+            func aside_box(pos address: DataPointer<Bytes>, pos item: box Bytes)
+                requires(isolated(storage = address.*, from = item)) {{}}
+
+            func pass(pos address: DataPointer<Bytes>, {inputs}) {requirement} {{ {call} }}"
+        )
+    };
+
+    for (inputs, from, call) in [
+        ("pos item: &Bytes", "item", "aside(address, item);"),
+        ("pos boxed: &Boxed", "boxed", "aside_boxed(address, boxed);"),
+        ("pos item: box Bytes", "item", "aside_box(address, item);"),
+    ] {
+        let requirement = format!("requires(isolated(storage = address.*, from = {from}))");
+
+        assert_not_isolated(&pass(inputs, "", call));
+        assert_accepted(&pass(inputs, &requirement, call));
+    }
+
+    for (inputs, call) in [
+        ("pos item: &mut Bytes", "aside(address, &item.*);"),
+        // The pointer can lead to memory that a value from the caller owns.
+        ("pos boxed: Boxed", "aside_boxed(address, &boxed);"),
+        ("pos item: box Bytes", "aside(address, &item.*);"),
+    ] {
+        assert_not_isolated(&pass(inputs, "", call));
+    }
+
+    assert_accepted(&pass(
+        "pos count: usize",
+        "",
+        "let item: Bytes = { count = 1 }; aside(address, &item);",
+    ));
+}

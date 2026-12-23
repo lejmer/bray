@@ -9,7 +9,7 @@ use crate::body::known::find::BodyPremises;
 use crate::body::loans::{LoanId, LoanOrigin, Loans};
 use crate::body::parts::typed_component;
 use crate::body::terms::{BodyTerms, BodyValueName};
-use crate::execution_guarantees::parts::{overlay, part_of};
+use crate::execution_guarantees::parts::overlay;
 use crate::{ExecutionCondition, ExecutionConditionKind as K};
 
 /// A place that an input of a call names, by the storage of the body that the way to it starts from.
@@ -63,24 +63,30 @@ impl<'a, 'body> Isolations<'a, 'body> {
         }
     }
 
-    /// Returns the term that names the target of a reference or a raw pointer.
+    /// Returns the term that names the target of a reference. A raw pointer keeps its own term, because no term names what
+    /// it leads to.
     pub(super) fn target_name(&self, location: BodyLocation, operand: &MirOperand) -> ExecutionCondition {
         let ty = self.type_of(operand);
         let terms = self.place_terms(ty);
         let term = terms.observed_at(location, operand);
 
         if self.loans().is_raw_pointer(ty) {
-            part_of(&term, StorageProjection::AddressTarget)
+            term
         } else {
             // The term of a reference stands for its target.
             self.premises.sliced(&term, terms).unwrap_or(term)
         }
     }
 
-    /// Returns the way to a place from the storage of the body where it starts.
-    pub(super) fn named_storage(&self, name: &ExecutionCondition) -> Option<NamedStorage> {
+    /// Returns the way to the target of an operand from the storage of the body where it starts, when `name` is the term
+    /// that names the target.
+    pub(super) fn named_storage(&self, operand: &MirOperand, name: &ExecutionCondition) -> Option<NamedStorage> {
         let mut name = overlay(name).0;
         let mut steps = Vec::new();
+
+        if self.loans().is_raw_pointer(self.type_of(operand)) {
+            steps.push(AccessPathStep::Target);
+        }
 
         loop {
             name = match name.kind() {

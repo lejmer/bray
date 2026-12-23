@@ -87,6 +87,15 @@ impl<'body> Isolations<'_, 'body> {
         self.target_type(ty).is_some_and(|target| !self.loans().carries_borrows(target))
     }
 
+    /// Whether a value of type `from` can lead to storage that a value of type `storage` leads to. A box leads only to
+    /// memory that it owns, and then only a raw pointer can lead there too.
+    pub(super) fn can_lead(&self, from: TypeId, storage: TypeId) -> bool {
+        let rules = &self.loans().rules;
+
+        self.loans().carries_borrows(from)
+            || (rules.leads_to_pointers)(storage) && (rules.end_changes)(from) != EndChanges::Nothing
+    }
+
     /// Whether the body's declaration requires that nothing an input reaches points into the storage, or nothing outside
     /// the program when there is no input.
     pub(super) fn is_declared(&self, storage: IsolatedStorage<'_>, from: Option<&InputPath>) -> bool {
@@ -281,6 +290,9 @@ impl<'body> Search<'_, 'body> {
         }
 
         match term.kind() {
+            // A raw pointer can lead to memory that an input owns through a box, and no condition about the input says that
+            // it doesn't.
+            K::Projection(StorageProjection::OwnedTarget, _) => false,
             K::Constructed(base, parts) => self.is_constructed_apart(base, parts),
             K::Present(held)
             | K::Repeated(held)
@@ -413,7 +425,9 @@ impl<'body> Search<'_, 'body> {
             return true;
         };
 
-        !self.isolations.loans().carries_borrows(self.isolations.input_type(position))
+        let from = self.isolations.input_type(position);
+
+        !self.isolations.can_lead(from, self.isolations.input_type(storage.position))
             || self.isolations.is_declared(storage, Some(&InputPath::whole(position)))
     }
 
