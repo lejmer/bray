@@ -48,6 +48,12 @@ const STANDARD_FORMAT_FIXTURES: &[&str] = &[
     STANDARD_FORMAT_SINK_SOURCE,
     STANDARD_FORMAT_INTEGER_WIDTH_SOURCE,
     STANDARD_FORMAT_RENDERING_SOURCE,
+    "standard-library/std/src/format/real_32.bray",
+    "standard-library/std/src/format/real_decimal.bray",
+    "standard-library/std/src/format/real_fixed.bray",
+    "standard-library/std/src/format/real_powers.bray",
+    "standard-library/std/src/format/real_radix.bray",
+    "standard-library/std/src/format/real_rendering.bray",
     STANDARD_FORMAT_FIXTURE,
 ];
 const STANDARD_MEMORY_RUNTIME_SOURCES: &[&str] = &[
@@ -175,12 +181,16 @@ const fn runtime_platform_sources(target: NativeTarget) -> &'static [&'static st
     if matches!(target, NativeTarget::X86_64WindowsMsvc | NativeTarget::Aarch64WindowsMsvc) {
         &[
             "standard-library/std/src/platform.bray",
+            "standard-library/std/src/platform/representation.bray",
+            "standard-library/std/src/platform/status.bray",
             "standard-library/std/src/platform/heap.bray",
             "standard-library/std/src/platform/heap/windows.bray",
         ]
     } else {
         &[
             "standard-library/std/src/platform.bray",
+            "standard-library/std/src/platform/representation.bray",
+            "standard-library/std/src/platform/status.bray",
             "standard-library/std/src/platform/heap.bray",
             "standard-library/std/src/platform/heap/unix.bray",
         ]
