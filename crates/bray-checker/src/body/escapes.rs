@@ -358,7 +358,7 @@ fn first_unseen_stores(
 ) -> Result<BTreeMap<LoanId, (BorrowExit, BodyLocation)>, SemanticValueStoreError> {
     let BodyOwnership { unit, facts, loans, .. } = ownership;
 
-    let loans = loans.loans.with_separate_inputs();
+    let loans = loans.loans.with_separate_inputs(facts);
     let analysis = LoanAnalysis::new(unit, facts, &loans);
     let held = solve_forward(unit, facts, &analysis);
     let mut stores = Vec::new();
