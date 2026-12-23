@@ -16,6 +16,7 @@ use super::super::paths::MovePaths;
 use super::super::terms::evaluates_default;
 use super::super::writes::WriteSet;
 use super::declared::{BorrowRules, InputBorrows, StoredBorrows};
+use super::ends::EmptyEnds;
 use super::handed::HandedInput;
 use super::held::{Held, HeldValue};
 use super::model::LoanId;
@@ -39,11 +40,14 @@ impl<'body> BodyLoans<'body> {
         values: &'body SemanticValueStore,
         rules: BorrowRules<'body>,
     ) -> Self {
-        let loans = Loans::new(unit, facts, values, rules);
+        let initialized = solve_forward(unit, facts, &InitializationAnalysis::new(unit, facts));
+        let mut loans = Loans::new(unit, facts, values, rules);
+
+        loans.empty_ends = EmptyEnds::new(unit, facts, &initialized);
 
         Self {
             held: solve_forward(unit, facts, &LoanAnalysis::new(unit, facts, &loans)),
-            initialized: solve_forward(unit, facts, &InitializationAnalysis::new(unit, facts)),
+            initialized,
             loans,
         }
     }
@@ -55,6 +59,11 @@ impl<'body> BodyLoans<'body> {
             .filter_map(|index| self.loans.shared_changes(LoanId::from_index(index)).1)
             .flat_map(|paths| paths.iter().flat_map(|path| path.iter().copied()).collect::<Vec<_>>())
             .collect()
+    }
+
+    /// Returns whether the body's declaration has an `isolated(...)` postcondition.
+    pub fn states_isolation(&self) -> bool {
+        self.loans.rules.body.is_some_and(|declared| !declared.isolated.is_empty())
     }
 
     /// Returns what the body may change, when a clause of its declaration says it.
@@ -218,13 +227,17 @@ impl<'body> LoanAnalysis<'body> {
 
     /// Returns whether the references in an operand can lead to a borrow. A constant holds none of the body.
     pub(super) fn leads_further(&self, operand: &MirOperand) -> bool {
-        let ty = match operand {
-            MirOperand::Value(value) => (self.unit.value(*value)).expect("an operand belongs to its body").ty(),
-            MirOperand::Copy(place) | MirOperand::Move(place) => place.ty(),
-            MirOperand::Constant { .. } | MirOperand::ConstantTerm { .. } | MirOperand::Immediate { .. } => {
-                return false;
-            }
-        };
+        if matches!(
+            operand,
+            MirOperand::Constant { .. } | MirOperand::ConstantTerm { .. } | MirOperand::Immediate { .. }
+        ) {
+            return false;
+        }
+
+        let ty = self
+            .loans
+            .given_type(self.unit, operand)
+            .expect("an operand belongs to its body");
 
         !matches!(self.loans.values.type_data(ty), TypeData::Borrow { target, .. } if !self.loans.carries_borrows(*target))
     }
@@ -499,6 +512,10 @@ impl<'body> LoanAnalysis<'body> {
 
         self.add_statics(state, operation, &mut given);
 
+        if let Some(declared) = declared.as_ref().filter(|_| !is_pure) {
+            self.end_hidden_inputs(state, call, declared);
+        }
+
         if is_async {
             // The frame keeps every argument until the child completes.
             let mut own = given.arguments;
@@ -668,6 +685,10 @@ impl ForwardAnalysis for LoanAnalysis<'_> {
         };
 
         state.split.union_with(&incoming.repeated(self.loans));
+
+        if let Some(place) = operation.kind().ended_place() {
+            self.end_value(state, id, place);
+        }
 
         self.apply_effects(state, &incoming, |visit| operation.kind().for_each_place_effect(visit));
 

@@ -545,7 +545,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
 
             let slice = self
                 .premises
-                .slice_of(place, terms)
+                .slice_of(place, terms, terms)
                 .map(|slice| ExecutionCondition::value_alias(name, slice));
 
             let known = length.into_iter().chain(slice).collect::<Vec<_>>();

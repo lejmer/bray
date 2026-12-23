@@ -530,9 +530,11 @@ pub(super) fn escaping_borrow(
             }
             LoanOrigin::Borrow(_) if declared => BorrowLimit::Declaration,
             LoanOrigin::Borrow(_) | LoanOrigin::Default(_) => BorrowLimit::Storage,
-            LoanOrigin::Lent(_) | LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Static => {
-                BorrowLimit::Declaration
-            }
+            LoanOrigin::Lent(_)
+            | LoanOrigin::Contents(_)
+            | LoanOrigin::Pointer(_)
+            | LoanOrigin::Static
+            | LoanOrigin::Outside => BorrowLimit::Declaration,
         },
         storage: made.unwrap_or(definition.source_anchor()),
         input: match storage.kind() {

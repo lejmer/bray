@@ -202,7 +202,10 @@ fn a_call_through_a_value_stores_nothing_outside_its_writes_clause() {
 #[test]
 fn an_isolated_postcondition_of_a_lambda_keeps_its_source_out_of_the_result() {
     for (postcondition, valid) in [
-        ("ensures(isolated(storage = source.*, from = target))", true),
+        (
+            "requires(isolated(storage = source.*, from = target)) ensures(isolated(storage = source.*, from = target))",
+            true,
+        ),
         ("", false),
     ] {
         let source = format!(

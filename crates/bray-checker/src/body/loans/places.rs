@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 use bray_bound_tree::CheckedMemoryOperationKind;
@@ -13,11 +14,12 @@ use super::super::apart::selects_elements;
 use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
 use super::declared::{BorrowRules, InputBorrows, SharedChanges, StoredBorrows};
+use super::ends::EmptyEnds;
 use super::model::{Loan, LoanId, LoanOrigin};
 use super::parts::{CallPart, Parts};
 use super::rows::{PlaceRows, Rows, array_position};
 use super::state::{before_reference, is_behind_reference, reference_depth};
-use super::statics::{CallStatic, add_call_statics};
+use super::statics::{CallStatic, add_call_statics, add_outside};
 
 /// The loans of one body, one for each borrow of the program and for what the inputs lead to, and what can hold them.
 ///
@@ -52,11 +54,15 @@ pub struct Loans<'body> {
     pub(super) inputs: Box<[(MirStorageId, LoanId, Option<LoanId>)]>,
     /// The rows of the parts of statics that can hold borrows, with the loan of each.
     pub(super) statics: Box<[(PlaceRows, LoanId)]>,
+    /// The operations whose result can lead to storage outside the body that no declaration names, with the loan of each.
+    pub(super) outside: BTreeMap<MirOperationId, LoanId>,
     /// The rows of the parts of owned inputs that have loans of their own. Those loans are the last ones.
     pub(super) separate: Box<[PlaceRows]>,
     /// The loans of the references behind a borrow in an input that have loans of their own.
     pub(super) behind: Range<usize>,
     borrowed: HashMap<MirStorageId, Box<[LoanId]>>,
+    /// The ends of places that hold no value there.
+    pub(in crate::body) empty_ends: EmptyEnds,
     /// The storages and values that can hold borrows, and their parts.
     pub(super) rows: Rows,
 }
@@ -240,6 +246,7 @@ impl<'body> Loans<'body> {
             });
         }
 
+        let outside = add_outside(unit, values, &rules, &mut loans);
         let rows = Rows::new(unit, values, &rules);
         let statics = rows.static_loans(unit, values, &rules, &mut loans);
         let mut came_in = DenseSet::empty(loans.len());
@@ -247,7 +254,7 @@ impl<'body> Loans<'body> {
         for (index, loan) in loans.iter().enumerate() {
             if matches!(
                 loan.origin,
-                LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Static
+                LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Static | LoanOrigin::Outside
             ) {
                 came_in.insert(LoanId::from_index(index));
             }
@@ -281,12 +288,14 @@ impl<'body> Loans<'body> {
             call_statics,
             inputs: inputs.into_boxed_slice(),
             statics,
+            outside,
             separate: Box::default(),
             behind: 0..0,
             borrowed: borrowed
                 .into_iter()
                 .map(|(storage, loans)| (storage, loans.into_boxed_slice()))
                 .collect(),
+            empty_ends: EmptyEnds::default(),
             rows,
         }
     }
@@ -324,10 +333,15 @@ impl<'body> Loans<'body> {
         &self.loans[loan.index()]
     }
 
-    /// Returns whether a loan came in with an input or belongs to a static, and the types say that code can store a borrow in what the loan leads
-    /// to. A type that the body doesn't know says nothing, because the body can't take its values apart.
+    /// Returns whether a loan came in with an input or belongs to a static, and the types say that code can store a borrow
+    /// in what the loan leads to. A type that the body doesn't know says nothing, because the body can't take its values
+    /// apart. Callers of the body know nothing about other borrows from outside, so those don't count.
     pub(super) fn takes_in_borrows(&self, loan: LoanId) -> bool {
-        !self.loan(loan).is_made_by_body() && (self.rules.stores_known)(self.brought_type(loan))
+        let data = self.loan(loan);
+
+        !data.is_made_by_body()
+            && data.origin() != LoanOrigin::Outside
+            && (self.rules.stores_known)(self.brought_type(loan))
     }
 
     /// Returns the type of the value that holds the borrows of a loan that came in with an input or belongs to a static.
@@ -462,6 +476,11 @@ impl<'body> Loans<'body> {
         self.borrowed.get(&storage).map_or(&[], |loans| loans)
     }
 
+    /// Returns the type of what a call gets through an operand.
+    pub(in crate::body) fn given_type(&self, unit: &MirUnit, operand: &MirOperand) -> Option<TypeId> {
+        (self.rules.viewed_receiver)(operand).or_else(|| unit.operand_type(operand))
+    }
+
     /// Returns which of these loans a place can take in, when `takes_named` says whether it can hold those that the body
     /// can name.
     pub(super) fn taken_in<'set>(
@@ -562,7 +581,7 @@ impl<'body> Loans<'body> {
                 .body
                 .is_none_or(|declared| declared.stored(position) == StoredBorrows::Kept),
             // The caller knows whether the default made the borrow, and it checks what it does with the result.
-            LoanOrigin::Default(_) | LoanOrigin::Static => true,
+            LoanOrigin::Default(_) | LoanOrigin::Static | LoanOrigin::Outside => true,
         }
     }
 
@@ -588,60 +607,6 @@ impl<'body> Loans<'body> {
             && self.parts.keeps_shared(loan.place().storage(), loan.place().projections())
     }
 
-    /// Returns the `isolated(...)` postconditions of the body's declaration for inputs that the body has storage for, as
-    /// the input that nothing may point into, its storage, and the storage of the other input that it is isolated from or
-    /// none for what lies outside the program.
-    pub(in crate::body) fn isolations(&self) -> Vec<(u32, MirStorageId, Option<MirStorageId>)> {
-        let Some(declared) = self.rules.body else {
-            return Vec::new();
-        };
-
-        let input = |position| {
-            self.unit.storages_with_ids().find_map(|(id, storage)| {
-                matches!(
-                    *storage.kind(),
-                    MirStorageKind::Parameter(at) | MirStorageKind::BorrowedParameter(at) if at == position
-                )
-                .then_some(id)
-            })
-        };
-
-        declared
-            .isolated
-            .iter()
-            .filter_map(|&(storage, from)| {
-                let from = match from {
-                    Some(from) if from == storage => return None,
-                    Some(from) => Some(input(from)?),
-                    None => None,
-                };
-
-                Some((storage, input(storage)?, from))
-            })
-            .collect()
-    }
-
-    /// Returns whether a loan points into the storage of the input at a position, whose storage in the body is
-    /// `storage`: the borrow that the call lends through it, the borrows that a raw pointer in an owned input brings, or
-    /// a borrow that the body makes of it.
-    pub(in crate::body) fn points_into_input(&self, loan: LoanId, position: u32, storage: MirStorageId) -> bool {
-        let loan = self.loan(loan);
-
-        let lent = self
-            .rules
-            .body
-            .is_some_and(|body| matches!(body.input(position), InputBorrows::Lent { .. }));
-
-        match loan.origin() {
-            LoanOrigin::Lent(at) => at == position,
-            // What is stored where a raw pointer points doesn't point there itself.
-            LoanOrigin::Contents(at) => at == position && !lent && !self.is_raw_pointer(loan.place().ty()),
-            LoanOrigin::Pointer(at) => at == position,
-            LoanOrigin::Borrow(_) | LoanOrigin::Default(_) => loan.place().storage() == storage,
-            LoanOrigin::Static => false,
-        }
-    }
-
     /// Returns whether a loan may be stored where it outlives the body.
     pub(in crate::body) fn may_store_outside(&self, loan: LoanId) -> bool {
         match self.loan(loan).origin() {
@@ -654,7 +619,11 @@ impl<'body> Loans<'body> {
 
                 matches!(declared.input(position), InputBorrows::Lent { stored: true, .. })
             }
-            LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Static | LoanOrigin::Default(_) => true,
+            LoanOrigin::Contents(_)
+            | LoanOrigin::Pointer(_)
+            | LoanOrigin::Static
+            | LoanOrigin::Outside
+            | LoanOrigin::Default(_) => true,
         }
     }
 

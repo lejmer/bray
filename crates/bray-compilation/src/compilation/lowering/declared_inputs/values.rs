@@ -10,7 +10,8 @@ use bray_ir::{
 };
 use bray_symbols::{AccessClauses, BorrowKind, CallableTypeData, TypeData, TypeId};
 
-use super::super::borrows::{TypeContents, called};
+use super::super::borrows::TypeContents;
+use super::super::callees::called;
 use super::callable::{CallTerms, CalleeSource};
 use crate::compilation::Compilation;
 use crate::compilation::binder::ClauseInputs;
@@ -120,7 +121,7 @@ pub(in crate::compilation::lowering) fn called_value(
 }
 
 /// Returns the callable value that an operation calls, when it calls one.
-fn indirect_callee(operation: &MirOperationKind) -> Option<&MirOperand> {
+pub(in crate::compilation::lowering) fn indirect_callee(operation: &MirOperationKind) -> Option<&MirOperand> {
     match called(operation)?.target() {
         MirCallTarget::Indirect { callee, .. } => Some(callee),
         _ => None,

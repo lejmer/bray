@@ -49,8 +49,22 @@ fn resolve_clause_path(
     owner: AnySymbolId,
     inputs: &ClauseInputs,
     entry: &ClausePath,
+    role: PathRole,
 ) -> BindingQueryResult<Result<AccessPath, Diagnostic>> {
-    Ok(walk(context, owner, inputs, entry)?.map(|(path, _)| path))
+    Ok(walk(context, owner, inputs, entry, role)?.map(|(path, _)| path))
+}
+
+/// What a clause says about the path that an entry names.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum PathRole {
+    /// The path is the entry of a `borrows(...)` or `writes(...)` clause. It has the steps that the source writes.
+    Access,
+    /// Nothing may point into the storage that the path names. The path has a step for each target that it goes through,
+    /// also where the source selects on a borrow, a box or a lent receiver without writing `.*`.
+    Storage,
+    /// Nothing that the path reaches may point into some storage. The path has the same steps as for storage, but a lent
+    /// receiver alone is the borrow of it.
+    Source,
 }
 
 /// The inputs that the entries of a callable's clauses can name.
@@ -129,7 +143,7 @@ pub(super) fn resolve_access_clauses(
             let mut resolved = Vec::with_capacity(entries.len());
 
             for entry in entries {
-                match resolve_clause_path(context, owner, inputs, entry)? {
+                match resolve_clause_path(context, owner, inputs, entry, PathRole::Access)? {
                     Ok(path) if is_write && is_outside(&path) => diagnostics.add(entry.constant_outside_write()),
                     Ok(path) => resolved.push(path),
                     Err(diagnostic) => diagnostics.add(diagnostic),
@@ -148,8 +162,8 @@ pub(super) fn resolve_access_clauses(
     let mut resolve = |outer: &[Isolation], conditions: &[(ClausePath, ClausePath)]| -> BindingQueryResult<_> {
         let mut resolved = outer.to_vec();
 
-        let resolve = |entry| {
-            Ok(match resolve_clause_path(context, owner, inputs, entry)? {
+        let resolve = |entry, role| {
+            Ok(match resolve_clause_path(context, owner, inputs, entry, role)? {
                 // Only what the inputs lead to can be isolated.
                 Ok(path) if matches!(path.root(), AccessPathRoot::Static(..)) => Err(entry.unsupported()),
                 resolved => resolved,
@@ -157,7 +171,7 @@ pub(super) fn resolve_access_clauses(
         };
 
         for (storage, from) in conditions {
-            match (resolve(storage)?, resolve(from)?) {
+            match (resolve(storage, PathRole::Storage)?, resolve(from, PathRole::Source)?) {
                 (Ok(storage), Ok(from)) => resolved.push(Isolation::new(storage, from)),
                 (storage, from) => diagnostics.add_range(storage.err().into_iter().chain(from.err())),
             }
@@ -231,12 +245,25 @@ struct Way {
     lent: Option<BorrowKind>,
     /// Whether a shared borrow lies on the way, so nothing behind it can be borrowed mutably.
     shared: bool,
+    /// How many targets the way goes through that the source names no step for, since the last step that it names.
+    unwritten: usize,
 }
 
 impl Way {
     fn pass(&mut self, kind: BorrowKind) {
         self.lent = self.lent.or(Some(kind));
         self.shared = self.shared || kind == BorrowKind::Shared;
+    }
+
+    /// Passes a borrow that the source names no step for.
+    fn pass_unwritten(&mut self, kind: BorrowKind) {
+        self.pass(kind);
+        self.unwritten += 1;
+    }
+
+    /// Returns the steps to the targets that the source names no step for.
+    fn unwritten_steps(&mut self) -> impl Iterator<Item = AccessPathStep> {
+        std::iter::repeat_n(AccessPathStep::Target, std::mem::take(&mut self.unwritten))
     }
 }
 
@@ -250,6 +277,7 @@ fn walk(
     owner: AnySymbolId,
     inputs: &ClauseInputs,
     entry: &ClausePath,
+    role: PathRole,
 ) -> BindingQueryResult<Result<(AccessPath, Option<TypeExpressionTemplate>), Diagnostic>> {
     let mut way = Way::default();
 
@@ -285,8 +313,8 @@ fn walk(
     let mut ty = match root {
         AccessPathRoot::Receiver => inputs.receiver.as_ref().map(|receiver| {
             match receiver.mode() {
-                ReceiverMode::Shared => way.pass(BorrowKind::Shared),
-                ReceiverMode::Mutable => way.pass(BorrowKind::Mutable),
+                ReceiverMode::Shared => way.pass_unwritten(BorrowKind::Shared),
+                ReceiverMode::Mutable => way.pass_unwritten(BorrowKind::Mutable),
                 ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => {}
             }
 
@@ -411,8 +439,16 @@ fn walk(
             }
         };
 
+        if role != PathRole::Access {
+            resolved_steps.extend(way.unwritten_steps());
+        }
+
         resolved_steps.push(resolved);
         ty = next;
+    }
+
+    if role == PathRole::Storage {
+        resolved_steps.extend(way.unwritten_steps());
     }
 
     let path = AccessPath::new(root, resolved_steps);
@@ -550,7 +586,7 @@ fn check_bound(
         return Ok(Ok(()));
     };
 
-    Ok(match walk(context, owner, inputs, path)? {
+    Ok(match walk(context, owner, inputs, path, PathRole::Access)? {
         Ok((_, Some(ty))) if matches!(shape(context, &ty)?, Shape::Index) => Ok(()),
         Ok(_) => Err(path.unsupported()),
         Err(diagnostic) => Err(diagnostic),
@@ -567,7 +603,11 @@ fn indexed(
 ) -> BindingQueryResult<Option<Option<TypeExpressionTemplate>>> {
     Ok(match projected(context, ty, way)? {
         Shape::Elements(element) => Some(Some(element)),
-        Shape::RawPointer(element) => Some(element),
+        Shape::RawPointer(element) => {
+            way.unwritten += 1;
+
+            Some(element)
+        }
         _ => None,
     })
 }
@@ -582,10 +622,13 @@ fn projected(
     loop {
         match shape(context, &ty)? {
             Shape::Borrow(kind, target) => {
-                way.pass(kind);
+                way.pass_unwritten(kind);
                 ty = target;
             }
-            Shape::Box(target) => ty = target,
+            Shape::Box(target) => {
+                way.unwritten += 1;
+                ty = target;
+            }
             shape => return Ok(shape),
         }
     }

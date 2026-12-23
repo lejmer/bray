@@ -155,7 +155,7 @@ impl<'body> BodyTerms<'body> {
 
     /// Whether an operation cleans up a place that never holds a value there.
     pub(in crate::body) fn is_idle(&self, operation: MirOperationId) -> bool {
-        self.analysis.reach().is_idle(operation)
+        self.loans().empty_ends.values.contains(&operation)
     }
 
     /// Whether an operation releases memory that the value which it ends owns.

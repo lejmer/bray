@@ -87,6 +87,7 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
         syntax,
         false,
         callable.constness() == bray_symbols::CallableConstness::Constant,
+        callable.trust() == bray_symbols::CallableTrust::Trusted,
         &parameters,
     )
     .into_parts();
@@ -290,7 +291,10 @@ pub(in crate::compilation) fn type_group_clauses(
 ) -> BindingQueryResult<AccessClauses> {
     let parameters = parameter_list(syntax);
     let is_constant = callable.constness() == bray_symbols::CallableConstness::Constant;
-    let groups = super::super::surface::group_access_path_clauses(syntax, group, false, is_constant, &parameters);
+    let is_trusted = callable.trust() == bray_symbols::CallableTrust::Trusted;
+
+    let groups =
+        super::super::surface::group_access_path_clauses(syntax, group, false, is_constant, is_trusted, &parameters);
 
     resolve_group_clauses(context, owner, &ClauseInputs::of_type(callable), outer, groups, diagnostics)
         .map(AccessClauses::without_isolated)
@@ -565,6 +569,26 @@ pub(in crate::compilation) fn callable_postcondition_sources(syntax: SyntaxNodeV
         .filter(|clause| clause.is_postcondition)
         .map(|clause| clause.anchor)
         .collect()
+}
+
+/// Returns the `isolated(...)` conditions of the unconditional `ensures` clauses of a declaration or a lambda, in order,
+/// and whether its author vouches for each.
+pub(in crate::compilation) fn isolation_postcondition_sources(syntax: SyntaxNodeView<'_>) -> Vec<(SyntaxAnchor, bool)> {
+    let mut sources = Vec::new();
+
+    bray_syntax::walk_direct_child_nodes(&syntax, |child| {
+        if let Some(clause) = child.cast::<bray_syntax::EnsuresClauseSyntax>() {
+            sources.extend(clause.expressions().filter(bray_binder::is_isolation).map(|expression| {
+                let is_vouched = bray_binder::is_vouched_isolation(&expression);
+
+                (SyntaxAnchor::from_node(&expression), is_vouched)
+            }));
+        }
+
+        bray_syntax::SyntaxWalkControl::SkipChildren
+    });
+
+    sources
 }
 
 /// Returns the clauses of a contract that apply together with one of them, in source order: those outside the `when`

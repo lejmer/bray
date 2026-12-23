@@ -271,6 +271,7 @@ states that it made no such connection with an `isolated` postcondition:
 
 ```bray
 func lock(pos mutex: &Mutex) -> Guard
+    requires(isolated(storage = mutex.*, from = external))
     borrows(mutex)
     ensures(isolated(storage = mutex.*, from = external))
 {
@@ -280,6 +281,23 @@ func lock(pos mutex: &Mutex) -> Guard
 
 After a call to `lock`, the caller knows that nothing outside the program holds an indirection into the `Mutex` that
 `mutex` borrows.
+
+A trusted declaration can vouch for an `isolated` postcondition that its body can't show. It writes `trusted` in front of
+the condition:
+
+```bray
+trusted func wait(pos queue: &Queue, pos mutex: &Mutex)
+    ensures(trusted isolated(storage = mutex.*, from = queue))
+    uses(raw_memory)
+{
+    ...
+}
+```
+
+The declaration's author is then responsible for the condition. Callers rely on it like on any other postcondition and
+need no trust boundary. `trusted isolated(...)` is rejected in every other clause and in a declaration without the
+`trusted` modifier. A body that itself connects the two places is rejected even when the declaration vouches for the
+condition.
 
 ## Navigation
 

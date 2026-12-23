@@ -371,11 +371,7 @@ trusted internal func reserve_directory(
     pos prepared: &mut(std.memory.RawBuffer<DirectoryEntry>?)
 ) -> Result<bool, usize>
     requires(trusted retained(owner = owner))
-    ensures(
-        trusted retained(owner = owner),
-        isolated(storage = prepared.*, from = buffer),
-        isolated(storage = buffer.*, from = prepared),
-    )
+    ensures(trusted retained(owner = owner))
 {
     return bray.runtime.bootstrap.heap.reserve<DirectoryEntry>(buffer, prepared);
 }

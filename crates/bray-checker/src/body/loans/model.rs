@@ -33,6 +33,9 @@ pub enum LoanOrigin {
     /// Any borrow that a part of a static holds. Nothing changes a static in place, so it always leads to what its
     /// initializer borrowed.
     Static,
+    /// Any borrow in the result of an operation that leads to storage outside the body and that nothing in the body leads
+    /// to. The place is the storage that stands for the result's contents.
+    Outside,
     /// The borrow of an earlier input that the default of the parameter with this storage may have made.
     Default(MirStorageId),
 }
@@ -54,7 +57,7 @@ impl Loan {
     }
 
     /// Returns whether the borrow is one of the body's own storage or one that the body makes itself, rather than one that
-    /// came from the caller or from a static.
+    /// came from outside the body.
     pub(in crate::body) const fn is_made_by_body(&self) -> bool {
         matches!(self.origin, LoanOrigin::Borrow(_) | LoanOrigin::Default(_))
     }
@@ -65,7 +68,8 @@ impl Loan {
         !self.is_made_by_body() || is_behind_reference(self.place.projections())
     }
 
-    /// Returns the borrowed place. For a loan of an input, that is the storage of the input.
+    /// Returns the borrowed place. For a loan of an input, that is the storage of the input, and for one from outside the
+    /// storage that stands for the result it came in with.
     pub const fn place(&self) -> &MirPlace {
         &self.place
     }

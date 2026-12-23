@@ -18,7 +18,7 @@ use bray_symbols::{
 };
 
 use super::super::Compilation;
-use super::borrows::{called, declared_callee};
+use super::callees::{called, declared_callee};
 use super::clauses::source_span;
 use super::declared_inputs::{CalleeSource, called_value};
 use super::elaboration::BodyAnalysis;
