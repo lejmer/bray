@@ -45,6 +45,11 @@ pub(in super::super) fn assert_native_callback_entry(
 
     assert!(host.requirements().requires_role(RuntimeAbiRole::ForeignCallbackExecution));
 
+    // A callback attaches its thread to the host, so the entry forms the host and shuts it down.
+    assert!(host.requirements().requires_role(RuntimeAbiRole::SynchronousRootExecution));
+    assert!(host.requirements().requires_role(RuntimeAbiRole::StructuredShutdown));
+    assert!(!host.requirements().requires_role(RuntimeAbiRole::UnattachedRootExecution));
+
     callback.name().as_str().to_owned()
 }
 

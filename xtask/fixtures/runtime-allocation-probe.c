@@ -116,6 +116,22 @@ void bray_allocation_probe_expect_shutdown(void)
     atomic_store(&reject_allocations, 1);
 }
 
+// The Windows C runtime deprecates getenv in favor of _dupenv_s, which the other targets' C
+// libraries lack.
+static int environment_defines(const char* name)
+{
+#ifdef _WIN32
+    char* value = NULL;
+    size_t length = 0;
+    int defined = _dupenv_s(&value, &length, name) == 0 && value != NULL;
+
+    free(value);
+    return defined;
+#else
+    return getenv(name) != NULL;
+#endif
+}
+
 static void* allocate_report_memory(size_t bytes, size_t alignment)
 {
     atomic_fetch_add(&allocation_attempts, 1);
@@ -123,7 +139,8 @@ static void* allocate_report_memory(size_t bytes, size_t alignment)
     if (allocation_callback != NULL)
         allocation_callback();
 
-    if (atomic_load(&reject_allocations))
+    // The variable refuses memory before a product can call the probe.
+    if (atomic_load(&reject_allocations) || environment_defines("BRAY_ALLOCATION_PROBE_REJECT"))
         return NULL;
 
     if (alignment == 0 || (alignment & (alignment - 1)) != 0)

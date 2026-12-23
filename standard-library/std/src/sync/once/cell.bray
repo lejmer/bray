@@ -22,7 +22,7 @@ struct Once<T>
             state =
             {
                 phase = core.atomic.initialize<u32>(std.sync.once.EMPTY),
-                owner = core.atomic.initialize<usize>(0),
+                owner = core.atomic.initialize<u64>(0),
                 value = core.memory.guarded<Uninit<T>>(std.memory.uninit<T>()),
             },
         };

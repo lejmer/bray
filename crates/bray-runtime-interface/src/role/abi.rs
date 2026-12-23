@@ -162,7 +162,9 @@ bray_runtime_abi::runtime_role_catalog!(define_runtime_roles);
 /// Runtime service class required by one operation.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum RuntimeServiceClass {
-    /// Runtime-local behavior that does not require a scheduler.
+    /// Reports, cancellation observation and outgoing records, which work on a thread without a host.
+    Report,
+    /// Runtime-local behavior that needs a host but no scheduler.
     Host,
     /// Independent execution behavior backed by a scheduler.
     Execution,
@@ -189,6 +191,7 @@ macro_rules! define_service_demand {
             }
         }
     };
+    (@service Report) => { Some(RuntimeServiceClass::Report) };
     (@service Host) => { Some(RuntimeServiceClass::Host) };
     (@service Execution) => { Some(RuntimeServiceClass::Execution) };
     (@service) => { None };
@@ -460,11 +463,13 @@ mod tests {
 
     #[test]
     fn runtime_service_inventory_is_exhaustive_and_natively_typed() {
+        let mut report = 0;
         let mut host = 0;
         let mut execution = 0;
 
         for role in RuntimeAbiRole::ALL {
             match role.service_class() {
+                Some(RuntimeServiceClass::Report) => report += 1,
                 Some(RuntimeServiceClass::Host) => host += 1,
                 Some(RuntimeServiceClass::Execution) => execution += 1,
                 None => continue,
@@ -473,7 +478,8 @@ mod tests {
             assert!(role.native_signature().is_some(), "{role:?}");
         }
 
-        assert_eq!(host, 36);
+        assert_eq!(report, 15);
+        assert_eq!(host, 23);
         assert_eq!(execution, 85);
     }
 

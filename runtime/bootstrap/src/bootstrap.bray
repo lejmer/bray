@@ -85,6 +85,19 @@ trusted internal func runtime_initialization() -> u32
     return bray.runtime.bootstrap.host.initialize_host();
 }
 
+// Ends a program without a host. Its entry left only the report pool behind.
+@abi(c)
+trusted internal func report_shutdown() -> u32
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    if !(trusted bray.runtime.bootstrap.pool.reports_released()) || !(trusted bray.runtime.bootstrap.pool.release())
+    {
+        return STATUS_RUNTIME_FAILURE;
+    }
+
+    return STATUS_SUCCESS;
+}
+
 @abi(c)
 trusted internal func structured_shutdown() -> u32
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())

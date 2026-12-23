@@ -1,8 +1,8 @@
 use crate::performance::model::WorkloadCategory;
 
 use super::model::{
-    BatchingPolicy, ExpectedOutput, ExpectedSideEffects, NO_CALLBACK_RETENTION_CONTRACT, NO_RETENTION_CONTRACT,
-    RetentionContract, StorageExpectation, Workload,
+    BatchingPolicy, ExpectedOutput, ExpectedSideEffects, NO_CALLBACK_RETENTION_CONTRACT, NO_HOST_RETENTION_CONTRACT,
+    NO_RETENTION_CONTRACT, RetentionContract, StorageExpectation, Workload,
 };
 
 pub(in crate::performance) const WORKLOADS: [Workload; 28] = [
@@ -113,7 +113,6 @@ using std.format.StringFormat;
 using std.hash;
 using std.hash.StableHasherSink;
 using std.hash.StringHashable;
-using std.memory;
 using std.numeric;
 using std.string;
 
@@ -431,6 +430,9 @@ func main()
             // Link-time optimization can inline the output providers. The expected output proves that they run.
             required_symbols: &[],
             forbidden_symbols: &[
+                // Writing text needs no host, so the program must not attach its thread to one.
+                "bray_runtime_synchronous_root_execution",
+                "bray_runtime_structured_shutdown",
                 "bray_runtime_foreign_callback_execution",
                 "bray_platform_standard_input_read",
                 "bray_platform_file_read",
@@ -558,7 +560,7 @@ func main() -> Result<unit, std.io.IoError>
             "platform.context.working_directory",
             "platform.path.metadata",
         ],
-        retention: NO_RETENTION_CONTRACT,
+        retention: NO_HOST_RETENTION_CONTRACT,
         storage: None,
     },
     Workload {
@@ -713,6 +715,8 @@ func main()
         retention: RetentionContract {
             required_symbols: &[],
             forbidden_symbols: &[
+                "bray_runtime_synchronous_root_execution",
+                "bray_runtime_structured_shutdown",
                 "bray_platform_context_argument",
                 "bray_platform_context_argument_count",
                 "bray_platform_context_environment_entry",

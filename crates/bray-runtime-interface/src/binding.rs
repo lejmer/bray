@@ -93,6 +93,7 @@ impl NativeEntryKind {
                 Some(Self::ThreadStorageExit)
             }
             RuntimeAbiRole::SynchronousRootExecution
+            | RuntimeAbiRole::UnattachedRootExecution
             | RuntimeAbiRole::ForeignCallbackExecution
             | RuntimeAbiRole::EntryContinuation => Some(Self::EntryStatus),
             RuntimeAbiRole::EntryContextRegistration
@@ -124,12 +125,14 @@ impl NativeEntryKind {
             | RuntimeAbiRole::ThreadAttachmentCleanup
             | RuntimeAbiRole::ThreadStaticCleanupRegistration
             | RuntimeAbiRole::ProductHostControl
+            | RuntimeAbiRole::UnattachedStaticControl
             | RuntimeAbiRole::ProviderDomainAccess
             | RuntimeAbiRole::ProductProviderFormation
             | RuntimeAbiRole::ProductProviderControl
             | RuntimeAbiRole::ProductProviderRetirement
             | RuntimeAbiRole::ProductProviderNotification
             | RuntimeAbiRole::ProductCleanupContinuation
+            | RuntimeAbiRole::ReportShutdown
             | RuntimeAbiRole::StructuredShutdown => Some(Self::RuntimeStatus),
             _ => None,
         }

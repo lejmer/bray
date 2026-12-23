@@ -516,7 +516,11 @@ fn linker_map_argument(target: NativeTarget, map: &Path) -> Result<String, Comma
 
 fn audit_synchronous_link_map(map: &Path) -> Result<(), CommandError> {
     let contents = fs::read_to_string(map).map_err(|error| CommandError::read(map, error))?;
-    let required = [bray_runtime_abi::symbols::SYNCHRONOUS_ROOT_EXECUTION_SYMBOL];
+
+    let required = [
+        bray_runtime_abi::symbols::SYNCHRONOUS_ROOT_EXECUTION_SYMBOL,
+        bray_runtime_abi::symbols::UNATTACHED_ROOT_EXECUTION_SYMBOL,
+    ];
 
     let forbidden = [
         bray_runtime_abi::symbols::DEADLINE_CREATION_SYMBOL,

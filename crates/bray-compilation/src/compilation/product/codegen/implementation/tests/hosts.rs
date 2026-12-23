@@ -269,15 +269,25 @@ fn synchronous_panics_emit_a_runtime_owned_host_boundary() {
         assert_eq!(host.entries()[0].root(), RootExecution::Synchronous);
 
         for role in [
-            RuntimeAbiRole::SynchronousRootExecution,
+            RuntimeAbiRole::UnattachedRootExecution,
             RuntimeAbiRole::PanicReporting,
             RuntimeAbiRole::PanicPropagation,
+            RuntimeAbiRole::ReportShutdown,
         ] {
             assert_eq!(
                 host.role_binding(role).map(RuntimeRoleBinding::implementation),
                 Some(RuntimeRoleImplementation::BrayRuntime)
             );
         }
+
+        // Reporting a panic needs no host, so the program neither attaches its thread nor shuts a host down.
+        assert!(!host.requirements().requires_role(RuntimeAbiRole::SynchronousRootExecution));
+
+        assert_eq!(
+            host.role_binding(RuntimeAbiRole::StructuredShutdown)
+                .map(RuntimeRoleBinding::implementation),
+            Some(RuntimeRoleImplementation::CompilerLowering)
+        );
 
         assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
     }
@@ -460,7 +470,7 @@ fn timed_synchronous_entries_repeat_inside_one_runtime_root() {
 
     assert!(result_stores.iter().all(|offset| *offset > interval_end), "{callback}");
 
-    let root_execution_symbol = RuntimeAbiRole::SynchronousRootExecution
+    let root_execution_symbol = RuntimeAbiRole::UnattachedRootExecution
         .native_symbol()
         .unwrap_or_else(|| panic!("synchronous root execution must have a native symbol"));
 
