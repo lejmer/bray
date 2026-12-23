@@ -50,8 +50,7 @@ impl InterfaceRuntimeRequirement {
 pub struct InterfaceSourceProvenance {
     pub(crate) symbol: InterfaceSymbolReference,
     pub(crate) document: NonEmptySharedStr,
-    pub(crate) start: u32,
-    pub(crate) end: u32,
+    pub(crate) line: u32,
 }
 
 /// Symbol-owned semantic record category addressable through the record directory.
@@ -144,22 +143,36 @@ impl InterfaceSemanticRecord {
 }
 
 impl InterfaceSourceProvenance {
-    /// Creates source correlation for a named document and an ordered range, or names the rule it breaks.
+    /// Creates source correlation for a named document and a one-based line, or names the rule it breaks.
     pub fn try_new(
         symbol: InterfaceSymbolReference,
         document: impl Into<Arc<str>>,
-        start: u32,
-        end: u32,
+        line: u32,
     ) -> Result<Self, bray_diagnostics::DiagnosticInterfaceDeclarationRule> {
         use bray_diagnostics::DiagnosticInterfaceDeclarationRule as Rule;
 
         let document = NonEmptySharedStr::try_new(document).ok_or(Rule::ProvenanceDocumentEmpty)?;
 
-        if start > end {
-            return Err(Rule::ProvenanceRange);
+        if line == 0 {
+            return Err(Rule::ProvenanceLine);
         }
 
-        Ok(Self { symbol, document, start, end })
+        Ok(Self { symbol, document, line })
+    }
+
+    /// Returns the described symbol.
+    pub const fn symbol(&self) -> &InterfaceSymbolReference {
+        &self.symbol
+    }
+
+    /// Returns the path of the source document in its package.
+    pub fn document(&self) -> &str {
+        self.document.as_str()
+    }
+
+    /// Returns the one-based line of the declaration.
+    pub const fn line(&self) -> u32 {
+        self.line
     }
 }
 
@@ -173,18 +186,17 @@ mod tests {
 
     #[test]
     fn provenance_names_the_rule_it_breaks() {
-        let provenance = |document: &str, start, end| {
+        let provenance = |document: &str, line| {
             InterfaceSourceProvenance::try_new(
                 InterfaceSymbolReference::Local(InterfaceSymbolId::new(1)),
                 document,
-                start,
-                end,
+                line,
             )
             .map(|_| ())
         };
 
-        assert_eq!(provenance("src/example.bray", 3, 3), Ok(()));
-        assert_eq!(provenance("", 0, 1), Err(Rule::ProvenanceDocumentEmpty));
-        assert_eq!(provenance("src/example.bray", 2, 1), Err(Rule::ProvenanceRange));
+        assert_eq!(provenance("src/example.bray", 3), Ok(()));
+        assert_eq!(provenance("", 1), Err(Rule::ProvenanceDocumentEmpty));
+        assert_eq!(provenance("src/example.bray", 0), Err(Rule::ProvenanceLine));
     }
 }

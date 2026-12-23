@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_ir::{MirBlockId, MirCallableReference, MirHelperReference, MirOperationId};
+use bray_runtime_abi::NativeReportFormat;
 use bray_symbols::{CallableExecution, ConstantValueId, TypeId};
 
 use crate::{CodegenInstanceKey, CodegenSymbolKey};
@@ -164,7 +165,7 @@ pub struct CodegenOperationMapping {
     operation: MirOperationId,
     helpers: Arc<[CodegenHelperMapping]>,
     outgoing_requirements: Option<Arc<[CodegenCleanupRequirement]>>,
-    incident_type_identity: Option<Box<[u8; 32]>>,
+    cleanup_report_format: Option<Arc<[u8]>>,
 }
 
 /// Extra realization inputs required by one MIR terminator.
@@ -213,7 +214,7 @@ impl CodegenOperationMapping {
             operation,
             helpers: shared_slice(helpers),
             outgoing_requirements: None,
-            incident_type_identity: None,
+            cleanup_report_format: None,
         }
     }
 
@@ -224,16 +225,16 @@ impl CodegenOperationMapping {
         self
     }
 
-    /// Retains the concrete payload identity for an incident transfer operation.
-    pub fn with_incident_type_identity(mut self, identity: Option<[u8; 32]>) -> Self {
-        self.incident_type_identity = identity.map(Box::new);
+    /// Retains the encoded format of the report that a cleanup report operation writes.
+    pub fn with_cleanup_report_format(mut self, format: Option<NativeReportFormat>) -> Self {
+        self.cleanup_report_format = format.map(|format| Arc::from(format.into_bytes()));
 
         self
     }
 
-    /// Returns the transferred incident's stable structural type identity.
-    pub fn incident_type_identity(&self) -> Option<[u8; 32]> {
-        self.incident_type_identity.as_deref().copied()
+    /// Returns the encoded format of the report that this cleanup report operation writes.
+    pub fn cleanup_report_format(&self) -> Option<&[u8]> {
+        self.cleanup_report_format.as_deref()
     }
 
     /// Returns the selected local requirements in execution order, preserving multiplicity.

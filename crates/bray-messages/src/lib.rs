@@ -10,12 +10,14 @@ mod locale;
 mod profile;
 mod rendered_diagnostic;
 mod renderer;
+mod run_report;
 mod storage_report;
 mod test_report;
 #[cfg(test)]
 mod test_support;
 mod units;
 
+pub use run_report::RunReportMessageRenderer;
 pub use storage_report::{StorageReportMessage, StorageReportMessageRenderer};
 
 pub use build_progress::{

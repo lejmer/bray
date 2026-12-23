@@ -434,7 +434,13 @@ impl Lowerer<'_> {
 
                         let outcome = outcome.with_retention(retention);
 
-                        outcome.report_incident(&mut lowerer.builder, error, source, failure)?
+                        outcome.report_incident(
+                            &mut lowerer.builder,
+                            error,
+                            source,
+                            failure,
+                            callable.instance().definition(),
+                        )?
                     };
 
                     lowerer.builder.set_terminator(

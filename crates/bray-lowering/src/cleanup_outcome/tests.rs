@@ -2,7 +2,9 @@ use bray_ir::{
     MirBlockKind, MirCleanupPhase, MirCleanupState, MirEdge, MirOperand, MirOperationKind, MirPlace, MirPlaceEffect,
     MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnitBuilder, MirUnitKind,
 };
-use bray_symbols::{BorrowKind, ConstantValueData, ConstantValueKind, SemanticValueStore, TypeData, TypeId};
+use bray_symbols::{
+    BorrowKind, CallableDefinitionId, ConstantValueData, ConstantValueKind, SemanticValueStore, TypeData, TypeId,
+};
 
 use super::CleanupOutcome;
 
@@ -114,7 +116,16 @@ fn a_reported_error_is_borrowed_then_ends_as_on_a_failing_exit() {
         .expect("storage fits");
 
     let end = outcome
-        .report_incident(&mut builder, entry, &source, MirOperand::Move(MirPlace::new(error, [], ty)))
+        .report_incident(
+            &mut builder,
+            entry,
+            &source,
+            MirOperand::Move(MirPlace::new(error, [], ty)),
+            CallableDefinitionId::try_new(
+                bray_symbols::FinalizerSymbolId::from_symbol_id(bray_symbols::SymbolId::new(1)).into(),
+            )
+            .expect("a finalizer is a callable declaration"),
+        )
         .expect("report fits");
 
     builder.set_terminator(end, source, MirTerminatorKind::Unreachable);

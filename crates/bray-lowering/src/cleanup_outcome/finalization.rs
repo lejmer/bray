@@ -4,10 +4,11 @@ use bray_ir::{
     MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnitBuilder,
 };
 use bray_runtime_interface::RuntimeAbiRole;
-use bray_symbols::TypeId;
+use bray_symbols::{CallableDefinitionId, CompilerKnownResultRepresentation, TypeId};
 
 impl CleanupOutcome {
     /// Reports a completed finalizer's error at once and retains every failed-call outcome.
+    /// `fallible` names the finalizer that can return an error, with the types and the representation of its result.
     pub(crate) fn retain_finalizer_result(
         &self,
         builder: &mut MirUnitBuilder,
@@ -15,7 +16,7 @@ impl CleanupOutcome {
         source: &MirSourceAnchor,
         value: MirOperand,
         owner: &MirPlace,
-        payloads: Option<([TypeId; 2], bray_symbols::CompilerKnownResultRepresentation)>,
+        fallible: Option<(CallableDefinitionId, ([TypeId; 2], CompilerKnownResultRepresentation))>,
     ) -> Result<(MirBlockId, MirOperand), MirCapacityError> {
         let (completed, value, failed) = self.check_completion(builder, block, source, Some(value))?;
 
@@ -30,13 +31,13 @@ impl CleanupOutcome {
             MirTerminatorKind::Goto(MirEdge::new(continuation, [Self::boolean(true, self.boolean)])),
         );
 
-        if let Some((types, representation)) = payloads {
+        if let Some((finalizer, (types, representation))) = fallible {
             let (branch, [(success, _), (error, incident)]) =
                 crate::operand::branch_result(builder, completed, source, value, types, representation)?;
 
             builder.set_terminator(completed, source.clone(), branch);
 
-            let error = self.report_incident(builder, error, source, incident)?;
+            let error = self.report_incident(builder, error, source, incident, finalizer)?;
 
             for branch in [success, error] {
                 builder.set_terminator(
@@ -95,6 +96,7 @@ impl CleanupOutcome {
         block: MirBlockId,
         source: &MirSourceAnchor,
         incident: MirOperand,
+        declaration: CallableDefinitionId,
     ) -> Result<MirBlockId, MirCapacityError> {
         let ty = builder.operand_type(&incident);
         let storage = builder.push_storage(source.clone(), MirStorageKind::Temporary, ty)?;
@@ -116,6 +118,7 @@ impl CleanupOutcome {
             source.clone(),
             MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident {
                 incident: place.clone(),
+                declaration,
                 runtime: MirRuntimeReference::new(RuntimeAbiRole::CleanupIncidentConsumer, self.runtime_abi),
             }),
             None,

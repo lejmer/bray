@@ -1,0 +1,112 @@
+module sync_cleanup_reports;
+
+union Fault
+{
+    Busy;
+    Missing(path: string);
+    Refused(code: i32, retry: bool);
+}
+
+struct Details
+{
+    code: i64;
+    limit: u64;
+    ready: bool;
+    mark: char;
+    newline: char;
+    text: string;
+    note: i32?;
+    missing: string?;
+    pair: (u8, i16);
+    values: [u16; 3];
+    ratio: r64;
+}
+
+struct Number
+{
+    finalize() -> Result<unit, i32>
+    {
+        return Error(-1);
+    }
+}
+
+struct Text
+{
+    finalize() -> Result<unit, string>
+    {
+        return Error("line one\nsays \"no\" \\ ümlaut");
+    }
+}
+
+struct Choice
+{
+    selected: i32;
+
+    finalize() -> Result<unit, Fault>
+    {
+        if self.selected == 0
+        {
+            return Error(Busy);
+        }
+
+        if self.selected == 1
+        {
+            return Error(Missing(path = "a/b"));
+        }
+
+        return Error(Refused(code = 7, retry = true));
+    }
+}
+
+struct Everything
+{
+    finalize() -> Result<unit, Details>
+    {
+        let details: Details =
+        {
+            code = -9223372036854775807,
+            limit = 18446744073709551615,
+            ready = true,
+            mark = 'é',
+            newline = '\n',
+            text = "",
+            note = 5,
+            missing = none,
+            pair = (255, -32768),
+            values = [1, 2, 3],
+            ratio = 0.5
+        };
+
+        return Error(details);
+    }
+}
+
+func fail() -> Result<unit, i32>
+{
+    let everything: Everything = {};
+
+    let refused: Choice =
+    {
+        selected = 2
+    };
+
+    let missing: Choice =
+    {
+        selected = 1
+    };
+
+    let busy: Choice =
+    {
+        selected = 0
+    };
+
+    let text: Text = {};
+    let number: Number = {};
+
+    return Error(2);
+}
+
+func main()
+{
+    _ = fail();
+}

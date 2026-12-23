@@ -210,11 +210,11 @@ The cart didn't arrive
 Still seven sacks
 ```
 
-You'll also see a line that starts with `cleanup_error`. It's a report on standard error, and we'll get to it in a moment.
+You'll also see a line that starts with `cleanup failed`. It's a report on standard error, and we'll get to it in a moment.
 
 We matched on the outcome instead of using `try`, so the panic stays in the thread and `main` continues. That part resembles the `Err` that Rust's `join` returns.
 
-The thread panicked between `get_mut()` and `keep()`. The guard was still released during cleanup, but it marked the mutex as interrupted. That's what the `cleanup_error` line reports. This is close to Rust, where a panic poisons a `Mutex`. There are two differences:
+The thread panicked between `get_mut()` and `keep()`. The guard was still released during cleanup, but it marked the mutex as interrupted. That's what the `cleanup failed` line reports. This is close to Rust, where a panic poisons a `Mutex`. There are two differences:
 
 - Rust poisons the mutex whenever a thread panics while it holds the guard. Bray marks it only when a change was under way. A thread that panics after `keep()`, or that only read the value, leaves the mutex as it was.
 - In Rust, `lock()` returns an error for a poisoned mutex. Most programs answer with `unwrap()`. In Bray, `lock()` panics by itself, so nobody works with a half-finished value by accident.
@@ -450,7 +450,7 @@ Run the completed application:
 bray run
 ```
 
-Apart from build progress and the `cleanup_error` line, the full output is:
+Apart from build progress and the `cleanup failed` line, the full output is:
 
 ```text
 The cart carries three sacks
