@@ -176,6 +176,8 @@ where
         | ImplementationHook::SequenceIsEmpty
         | ImplementationHook::NullableIsPresent
         | ImplementationHook::NullableIsAbsent
+        | ImplementationHook::OrderingReverse
+        | ImplementationHook::OrderingThen
         | ImplementationHook::StringScalarCount
         | ImplementationHook::StringIsEmpty
         | ImplementationHook::StringEquals

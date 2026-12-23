@@ -78,6 +78,7 @@ impl Compilation {
                     && (hook.hook().is_numeric_policy()
                         || hook.hook().is_scalar_operator()
                         || hook.hook().is_string_comparison()
+                        || hook.hook().is_ordering_method()
                         || hook.hook().is_type_form_comparison()
                         || hook.hook().is_cursor_operation())
             })

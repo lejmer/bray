@@ -85,6 +85,11 @@ The built-in structural sequence member entries are:
 The fixed-array members use the compile-time extent `N`. The slice members observe the runtime extent carried by the
 slice indirection.
 
+The built-in `Ordering` member entries are:
+
+- `Ordering.reverse()`,
+- `Ordering.then(next)`.
+
 The built-in nullable member entries are:
 
 - `T?.is_present()`,

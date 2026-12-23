@@ -655,6 +655,8 @@ mod tests {
             "NullableIsAbsent",
             "NullableIsPresent",
             "NullableSurface",
+            "OrderingReverse",
+            "OrderingThen",
             "RawPointerByteAddress",
             "RawPointerByteOffset",
             "RawPointerIsNull",
