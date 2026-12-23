@@ -25,9 +25,12 @@ If a module has split declarations, all declarations that contribute to that mod
 
 Split declarations of the same module must agree on whether the module is trusted.
 
-A trusted module declaration is rejected when the resulting logical module contains no trusted declarations.
+A trusted module declaration is rejected when no part of the module contains a trusted declaration. Parts that the build
+doesn't enable count too.
 
 A non-trusted module cannot contain trusted declarations.
+
+A trusted lambda counts as a trusted declaration for these rules.
 
 A module declaration can combine `trusted` with module visibility.
 

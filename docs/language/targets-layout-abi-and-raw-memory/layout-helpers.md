@@ -6,7 +6,7 @@ low-level storage code.
 The standard-library layout helper family is under `std.memory`.
 
 ```bray
-module std.memory;
+trusted module std.memory;
 
 struct MemoryLayout
 {

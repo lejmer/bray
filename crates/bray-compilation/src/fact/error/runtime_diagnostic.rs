@@ -159,7 +159,7 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::SourceUnitSyntax(_) => "source_unit_syntax",
         Value::SurfaceSyntax(_) => "surface_syntax",
         Value::BodySyntax(..) => "body_syntax",
-        Value::BodyUnits(_) => "body_units",
+        Value::SourceBodies(_) => "source_bodies",
         Value::SourceReferenceIndex(_) => "source_reference_index",
         Value::SymbolGraph => "symbol_graph",
         Value::Symbol(_) => "symbol",

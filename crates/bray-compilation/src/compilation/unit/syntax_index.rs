@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
 
 use bray_declarations::{DeclarationChunk, DeclarationKind, DiscoveredDeclaration, DiscoveredModulePart, SyntaxAnchor};
-use bray_syntax::{SourceUnitSyntax, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit};
+use bray_syntax::{
+    LambdaExpressionSyntax, SourceUnitSyntax, SyntaxCast, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent,
+    walk_source_unit,
+};
 
 /// Where the surface or the whole syntax of one source unit holds the expressions, bodies and clauses that become
 /// semantic units.
@@ -11,6 +14,8 @@ pub(super) struct SemanticSyntaxIndex {
     entries: BTreeMap<SyntaxAnchor, SemanticSyntaxEntry>,
     /// The clauses with conditions inside each declaration and each default value, in source order.
     clauses: BTreeMap<SyntaxAnchor, Vec<ClauseSource>>,
+    /// The trusted lambdas in source order.
+    trusted_lambdas: Vec<SyntaxAnchor>,
 }
 
 /// A `requires(...)` or `ensures(...)` clause, or a `when(...)` group for its guard.
@@ -73,6 +78,7 @@ impl SemanticSyntaxIndex {
             }
         }
 
+        let mut trusted_lambdas = Vec::new();
         let mut active = Vec::new();
         let mut parents = Vec::<SyntaxAnchor>::new();
         let mut depth = 0_usize;
@@ -125,6 +131,12 @@ impl SemanticSyntaxIndex {
                 }
             }
 
+            if let Some(lambda) = LambdaExpressionSyntax::cast_from(node)
+                && lambda.callable_modifiers().trusted_token().is_some()
+            {
+                trusted_lambdas.push(anchor);
+            }
+
             if node.kind() == SyntaxKind::CallableBodyBlockExpression
                 && let Some(entry) = parents.last().and_then(|parent| entries.get_mut(parent))
             {
@@ -157,7 +169,11 @@ impl SemanticSyntaxIndex {
             SyntaxWalkControl::Continue
         });
 
-        Self { entries, clauses }
+        Self { entries, clauses, trusted_lambdas }
+    }
+
+    pub(super) fn into_trusted_lambdas(self) -> Box<[SyntaxAnchor]> {
+        self.trusted_lambdas.into_boxed_slice()
     }
 
     pub(super) fn clauses(&self, declaration: SyntaxAnchor) -> &[ClauseSource] {
