@@ -186,8 +186,8 @@ fn production_formatting_checks_repeated_indexed_writes() {
     let compilation =
         crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
-    let key = source_function_body_key(&compilation, "real_big_decimal");
-    let lowered = compilation.lowered_unit(key).expect("the decimal conversion lowers");
+    let key = source_function_body_key(&compilation, "append_real_limbs");
+    let lowered = compilation.lowered_unit(key).expect("the limb conversion lowers");
 
     assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
 

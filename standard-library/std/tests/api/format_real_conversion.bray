@@ -9,6 +9,7 @@ using std.string;
 using std.testing;
 using internal std.format;
 using internal std.format.RealCoefficient;
+using internal std.format.RealLimbs;
 
 func assert_real_conversion(
     pos bits: u128,
@@ -84,12 +85,17 @@ trusted func assert_binary_real_format(
     options: std.format.Options = std.format.Options(),
 )
 {
-    let value = internal std.format.make_real_rendering(bits, fraction_bits, exponent_bits, &options);
     let mut storage: bytes<1024> = [0; 1024];
     let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
 
     std.testing.assert_ok<unit, std.format.FixedSinkError>(
-        internal std.format.write_real_rendering<std.format.FixedSink>(&mut sink, &value, &options)
+        internal std.format.write_real_bits<std.format.FixedSink>(
+            &mut sink,
+            bits,
+            fraction_bits,
+            exponent_bits,
+            &options
+        )
     );
 
     let length: usize = sink.finish();
@@ -223,40 +229,37 @@ func binary128_edges_and_sampled_values_match_exact_midpoint_intervals()
     assert_real_conversion(128051268720076946058920715401134236282, 112, 15, 14998956798651592998207842221415368, 2458);
 }
 
-internal func real_coefficient_checksum(pos coefficient: &std.format.RealCoefficient) -> u64
+func assert_fixed_decimal(
+    pos significand: u128,
+    pos exponent: i32,
+    pos precision: usize,
+    pos expected_digits: usize,
+    pos expected_checksum: u64,
+)
 {
-    match coefficient
+    let mut storage: [u32; 1288] = [0; 1288];
+
+    let mut limbs: std.format.RealLimbs =
     {
-        case Small(value)
-        {
-            let mut remaining: u128 = value;
-            let mut checksum: u64 = 0;
+        limbs = &mut storage[..],
+        length = 0,
+    };
 
-            loop
-            {
-                checksum = checksum << 7 | checksum >> 57;
-                checksum ^= std.numeric.truncate_to<u64>(remaining % 1000000000);
-                remaining /= 1000000000;
+    let value = internal std.format.fixed_real_decimal(significand, exponent, precision, &mut limbs);
 
-                if remaining == 0
-                {
-                    return checksum;
-                }
-            }
-        }
-        case Large(value)
-        {
-            let mut checksum: u64 = 0;
+    assert(value.scale == precision);
+    assert(value.digits == expected_digits);
+    assert(value.coefficient matches Large);
 
-            for index in 0..value.length
-            {
-                checksum = checksum << 7 | checksum >> 57;
-                checksum ^= value.limbs[index] as u64;
-            }
+    let mut checksum: u64 = 0;
 
-            return checksum;
-        }
+    for index in 0..limbs.length
+    {
+        checksum = checksum << 7 | checksum >> 57;
+        checksum ^= limbs.limbs[index] as u64;
     }
+
+    assert(checksum == expected_checksum);
 }
 
 @test
@@ -264,35 +267,12 @@ func fixed_decimal_conversion_covers_the_full_ieee_storage_bound()
 {
     // Goldens round the exact rational value times 10^scale to nearest even,
     // then fold its base-10^9 limbs with rotate-left seven and xor.
-    let value_0 = internal std.format.fixed_real_decimal(1, -16494, 16494);
+    assert_fixed_decimal(1, -16494, 16494, 11529, 3234639345196462509);
 
-    assert(value_0.scale == 16494);
-    assert(internal std.format.real_coefficient_digits(&value_0.coefficient) == 11529);
-    assert(real_coefficient_checksum(&value_0.coefficient) == 3234639345196462509);
-
-    let value_1 = internal std.format.fixed_real_decimal(5192296858534827628530496329220095, -16494, 16494);
-
-    assert(value_1.scale == 16494);
-    assert(internal std.format.real_coefficient_digits(&value_1.coefficient) == 11563);
-    assert(real_coefficient_checksum(&value_1.coefficient) == 9859851418744684235);
-
-    let value_2 = internal std.format.fixed_real_decimal(10384593717069655257060992658440191, 16271, 0);
-
-    assert(value_2.scale == 0);
-    assert(internal std.format.real_coefficient_digits(&value_2.coefficient) == 4933);
-    assert(real_coefficient_checksum(&value_2.coefficient) == 2304088591483079409);
-
-    let value_3 = internal std.format.fixed_real_decimal(1, -16494, 5000);
-
-    assert(value_3.scale == 5000);
-    assert(internal std.format.real_coefficient_digits(&value_3.coefficient) == 35);
-    assert(real_coefficient_checksum(&value_3.coefficient) == 1221831715824903);
-
-    let value_4 = internal std.format.fixed_real_decimal(9007199254740991, -1074, 1074);
-
-    assert(value_4.scale == 1074);
-    assert(internal std.format.real_coefficient_digits(&value_4.coefficient) == 767);
-    assert(real_coefficient_checksum(&value_4.coefficient) == 5790737589827659129);
+    assert_fixed_decimal(5192296858534827628530496329220095, -16494, 16494, 11563, 9859851418744684235);
+    assert_fixed_decimal(10384593717069655257060992658440191, 16271, 0, 4933, 2304088591483079409);
+    assert_fixed_decimal(1, -16494, 5000, 35, 1221831715824903);
+    assert_fixed_decimal(9007199254740991, -1074, 1074, 767, 5790737589827659129);
 }
 
 @test
@@ -356,11 +336,10 @@ trusted func every_ieee_width_formats_finite_decimal_and_radix_values()
     );
 
     let options: std.format.Options = std.format.Options(radix = std.format.Radix.Binary);
-    let rendering = internal std.format.make_real_rendering(maximum, 112, 15, &options);
     let mut sink: std.format.CountingSink = std.format.CountingSink();
 
     std.testing.assert_ok<unit, std.format.CountingSinkError>(
-        internal std.format.write_real_rendering<std.format.CountingSink>(&mut sink, &rendering, &options)
+        internal std.format.write_real_bits<std.format.CountingSink>(&mut sink, maximum, 112, 15, &options)
     );
 
     assert(sink.length() == 122);
