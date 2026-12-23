@@ -846,3 +846,45 @@ fn a_loop_over_a_range_can_change_values_with_requirements() {
         &[2],
     );
 }
+
+#[test]
+fn a_call_leaves_a_value_valid_that_it_gets_whole() {
+    let declarations = "struct Outer { mut span: Span; mut count: u32; }
+        extern func lower(pos end: &mut u32) writes(end);
+        extern func shrink(pos span: &mut Span) writes(span.end);
+        extern async func shrink_later(pos span: &mut Span) writes(span.end);
+        extern func shrink_inner(pos outer: &mut Outer) writes(outer.span.end);
+        impl Span { mut func close() writes(self.end) { self.end = self.start; } }";
+
+    let valid = [
+        "func f(pos span: &mut Span) { shrink(span); needs(span.start, span.end); }",
+        "func f(pos span: &mut Span) { shrink(span); shrink(span); }",
+        "func f(pos span: &mut Span) { span.close(); needs(span.start, span.end); }",
+        "async func f(pos span: &mut Span) { await shrink_later(span); needs(span.start, span.end); }",
+        "func f(pos outer: &mut Outer) { shrink(&mut outer.span); needs(outer.span.start, outer.span.end); }",
+        "func f(pos start: u32) { let mut span: Span = { start = start, end = start }; shrink(&mut span); needs(span.start, span.end); }",
+        "func f(pos span: &mut Span) { for _ in 0..3 { shrink(span); } needs(span.start, span.end); }",
+    ];
+
+    for function in valid {
+        assert_eq!(errors(&format!("{SPAN}\n{declarations}\n{function}")), [], "{function}");
+    }
+
+    // The callee doesn't know the rest of the value, or the caller changes it afterwards.
+    let invalid = [
+        "func f(pos span: &mut Span) { lower(&mut span.end); }",
+        "func f(pos span: &mut Span) { shrink(span); span.start = 7; }",
+        "func f(pos span: &mut Span) { span.start = 7; shrink(span); }",
+        "func f(pos span: &mut Span) { shrink(span); needs(span.start + 1, span.end); }",
+    ];
+
+    for function in invalid {
+        let errors = errors(&format!("{SPAN}\n{declarations}\n{function}"));
+
+        assert_eq!(
+            errors.iter().map(|(kind, _)| *kind).collect::<Vec<_>>(),
+            [DiagnosticKind::CheckingRequirementNotProven],
+            "{function}"
+        );
+    }
+}

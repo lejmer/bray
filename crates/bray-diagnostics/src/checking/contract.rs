@@ -33,6 +33,8 @@ pub enum DiagnosticContractObligationKind {
     TypeRequirement,
     /// A compiler-only execution-context requirement.
     ExecutionRequirement,
+    /// That an index selects an element.
+    ElementAccess,
 }
 
 /// A failed condition with its declaration meaning and actual supplied values.
@@ -157,6 +159,8 @@ pub enum DiagnosticExecutionProofFailure {
     UnboundedRecursion,
     /// A reachable operation can leave through panic.
     Panic,
+    /// An index or a range can select elements that a sequence doesn't have.
+    MissingElement,
     /// A reachable operation can cancel the current run.
     Cancellation,
     /// A reachable path does not return normally.
