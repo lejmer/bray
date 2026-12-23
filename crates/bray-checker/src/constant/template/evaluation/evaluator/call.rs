@@ -1,13 +1,13 @@
 use super::super::support::{TemplateEvaluationFailure, constant_definition, recovery_value, template_index};
 use crate::CheckerRequestContext;
-use crate::constant::ConstantReferenceResolution;
 use crate::constant::call::{ConstantCallRequest, ConstantCallResolution};
 use crate::constant::diagnostic::{ConstantDiagnostic, ConstantLimitKind};
 use crate::constant::memory::{self, ConstantMemory};
 use bray_bound_tree::CheckedTemplateNodeId;
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableInstanceData, ConstantCallable, ConstantInstanceKey, ConstantValueId,
-    ConstantValueKind, GenericSubstitutionId, ImplementationInstanceData, ImplementationSymbolId, TypeId,
+    AnyConstantDefinitionId, AnySymbolId, CallableDefinitionId, CallableInstanceData, ConstantCallable,
+    ConstantInstanceKey, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, GenericSubstitutionId,
+    ImplementationInstanceData, ImplementationSymbolId, TypeId,
 };
 
 use super::control::TemplateEvaluator;
@@ -16,6 +16,38 @@ impl<C> TemplateEvaluator<'_, C>
 where
     C: CheckerRequestContext + ?Sized,
 {
+    /// Evaluates a constant that code names. The declared type of a trait constant is `ty`.
+    pub(super) fn evaluate_named_constant(
+        &mut self,
+        term: ConstantTermId,
+        ty: TypeId,
+    ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
+        let value = self.evaluate_term(term, ty)?;
+
+        match self.context.semantic_values().constant_term_data(term) {
+            ConstantTermData::TraitConstant { .. }
+            | ConstantTermData::DefinitionApplication {
+                definition: AnyConstantDefinitionId::TraitMember(_) | AnyConstantDefinitionId::TraitFulfillment(_),
+                ..
+            } => self.fulfilled_value(value, ty),
+            _ => Ok(value),
+        }
+    }
+
+    /// Leaves out the value of a trait constant when an implementation gives it another type than the trait declares. The
+    /// check of the implementation reports that.
+    pub(super) fn fulfilled_value(
+        &self,
+        value: ConstantValueId,
+        declared: TypeId,
+    ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
+        if self.context.semantic_values().constant_value_data(value).ty() == declared {
+            Ok(value)
+        } else {
+            Err(TemplateEvaluationFailure::Diagnosed)
+        }
+    }
+
     pub(super) fn evaluate_declaration(
         &mut self,
         symbol: AnySymbolId,
@@ -85,33 +117,15 @@ where
             .resolve_constant(instance)
             .map_err(|error| self.record_query_failure(error))?;
 
-        self.diagnostics = self.diagnostics.merged(result.diagnostics());
+        let value = super::super::term::evaluate_reference_result(self, None, result, ty)?;
 
-        let value = match result.value() {
-            ConstantReferenceResolution::Value(value) => *value,
-            ConstantReferenceResolution::Evaluated(result) => {
-                self.budget
-                    .try_charge_usage(result.usage())
-                    .map_err(TemplateEvaluationFailure::Diagnostic)?;
-
-                result.value()
-            }
-            ConstantReferenceResolution::Term(term) => self.evaluate_term(*term, ty)?,
-            ConstantReferenceResolution::Cycle { definition } => {
-                return Err(TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::Cycle {
-                    definition: *definition,
-                }));
-            }
-            ConstantReferenceResolution::Invalid => {
-                panic!("constant {symbol:?} must have a valid reference resolution");
-            }
-        };
+        if matches!(definition, AnyConstantDefinitionId::TraitMember(_)) {
+            return self.fulfilled_value(value, ty);
+        }
 
         let data = self.context.semantic_values().constant_value_data(value);
 
-        if data.ty() != ty {
-            panic!("constant {symbol:?} must produce type {ty:?}, actual: {data:?}");
-        }
+        assert_eq!(data.ty(), ty, "constant {symbol:?} must produce its type, actual: {data:?}");
 
         Ok(value)
     }

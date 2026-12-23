@@ -219,16 +219,33 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         })
     }
 
+    /// Reports a definition that depends on itself through this reference, and returns `None` for it.
+    pub(super) fn reported_cycle<T>(
+        &mut self,
+        result: BindingQueryResult<T, Upstream>,
+        source: &SourceSnapshot,
+        reference: TextRange,
+    ) -> BindingQueryResult<Option<T>, Upstream> {
+        match result {
+            Err(BindingQueryError::Upstream(error)) if self.imports.is_cycle(&error) => {
+                self.diagnostics
+                    .add(super::diagnostic::cyclic_type_definition_diagnostic(source, reference));
+
+                Ok(None)
+            }
+            result => result.map(Some),
+        }
+    }
+
     fn bind_type_definition(
         &mut self,
         definition: bray_symbols::AnySymbolId,
         source: &SourceSnapshot,
         reference: TextRange,
     ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
-        let Some(value) = self.imports.type_definition_value(definition)? else {
-            self.diagnostics
-                .add(super::diagnostic::cyclic_type_definition_diagnostic(source, reference));
+        let value = self.imports.type_definition_value(definition);
 
+        let Some(value) = self.reported_cycle(value, source, reference)? else {
             return self.error_type_template();
         };
 

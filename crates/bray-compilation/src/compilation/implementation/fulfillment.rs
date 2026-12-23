@@ -289,8 +289,10 @@ pub(in crate::compilation) fn fulfilled_callable(
             .callable_members(),
     };
 
-    let name =
-        fulfillment_name(binding_context, fulfillment.into())?.expect("a checked trait fulfillment keeps its name");
+    // A member without a name is a syntax error already.
+    let Some(name) = fulfillment_name(binding_context, fulfillment.into())? else {
+        return Ok(None);
+    };
 
     matching_fulfillment(binding_context, members, name)
 }

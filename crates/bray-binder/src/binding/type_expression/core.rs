@@ -53,25 +53,24 @@ pub trait TypeExpressionImports<Upstream = std::convert::Infallible> {
         Err(BindingQueryError::DependencyUnavailable)
     }
 
+    /// Whether a query failed because it needs a definition that is still being bound by the request that reached it.
+    fn is_cycle(&self, error: &Upstream) -> bool;
+
     /// Returns the type template named by a callable contract or an implementation type member.
-    ///
-    /// Returns `None` when the definition's value is still being bound by a request that reached
-    /// this reference, so the definition depends on itself.
     fn type_definition_value(
         &self,
         definition: AnySymbolId,
-    ) -> BindingQueryResult<Option<Arc<DiagnosticResult<TypeExpressionTemplate>>>, Upstream>;
+    ) -> BindingQueryResult<Arc<DiagnosticResult<TypeExpressionTemplate>>, Upstream>;
 
     /// Finds the type member `name` that an inherent implementation declares for a written type.
     ///
-    /// `reference` is what the diagnostics of a member that doesn't apply to the type point to. Returns `None` when
-    /// the member's type is still being bound by a request that reached this reference, so it depends on itself.
+    /// `reference` is what the diagnostics of a member that doesn't apply to the type point to.
     fn inherent_type_member(
         &self,
         subject: &TypeExpressionTemplate,
         name: &str,
         reference: SourceSpan,
-    ) -> BindingQueryResult<Option<InherentTypeMemberLookup>, Upstream>;
+    ) -> BindingQueryResult<InherentTypeMemberLookup, Upstream>;
 }
 
 impl<T> TypeExpressionImports<T::UpstreamError> for T
@@ -112,10 +111,14 @@ where
         BindingQueryContext::callable_type_contracts(self, owner, syntax, callable)
     }
 
+    fn is_cycle(&self, error: &T::UpstreamError) -> bool {
+        T::is_cycle(error)
+    }
+
     fn type_definition_value(
         &self,
         definition: AnySymbolId,
-    ) -> BindingQueryResult<Option<Arc<DiagnosticResult<TypeExpressionTemplate>>>, T::UpstreamError> {
+    ) -> BindingQueryResult<Arc<DiagnosticResult<TypeExpressionTemplate>>, T::UpstreamError> {
         BindingQueryContext::type_definition_value(self, definition)
     }
 
@@ -124,7 +127,7 @@ where
         subject: &TypeExpressionTemplate,
         name: &str,
         reference: SourceSpan,
-    ) -> BindingQueryResult<Option<InherentTypeMemberLookup>, T::UpstreamError> {
+    ) -> BindingQueryResult<InherentTypeMemberLookup, T::UpstreamError> {
         BindingQueryContext::inherent_type_member(self, subject, name, reference)
     }
 }

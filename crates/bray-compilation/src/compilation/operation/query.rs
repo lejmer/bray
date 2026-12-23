@@ -11,7 +11,7 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     SeverityKind,
 };
-use bray_symbols::{AnySymbolId, SymbolName, TypeId};
+use bray_symbols::{AnySymbolId, TypeId};
 
 use super::super::Compilation;
 use super::super::binder::CompilationBindingContext;
@@ -415,7 +415,7 @@ pub(in crate::compilation) fn selection_type_input<'resolution>(
 pub(super) fn member_selection_diagnostic(
     unit: &BoundUnit,
     expression: BoundExpressionId,
-    name: &SymbolName,
+    name: &impl bray_diagnostics::DiagnosticNameSource,
     kind: DiagnosticKind,
 ) -> Diagnostic {
     let origin = match unit

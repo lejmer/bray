@@ -134,6 +134,11 @@ impl Compilation {
         let mut requirements = trait_requirements(trait_symbol);
         let mut fulfillments = implementation_fulfillments(symbols, implementation)?;
 
+        // A member that leaves out its name is a syntax error already.
+        fulfillments.retain(|fulfillment| {
+            !fulfillment_kind(*fulfillment).has_name() || symbols.member_name(fulfillment.symbol()).is_some()
+        });
+
         sort_by_symbol_key(symbols, imported, &mut requirements, |requirement| requirement.symbol())?;
 
         sort_by_symbol_key(symbols, imported, &mut fulfillments, |fulfillment| fulfillment.symbol())?;

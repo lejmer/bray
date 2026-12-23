@@ -232,11 +232,10 @@ fn bind_callable_static_constraints(
         .collect::<Vec<_>>();
 
     // The constraints that trait refinements establish follow the declared ones and are no clauses of their own.
-    let declared = checked
-        .value()
-        .constraints()
-        .get(..expressions.len())
-        .expect("static clauses retain each generic constraint identity");
+    // A clause without a constraint is a syntax error already.
+    let Some(declared) = checked.value().constraints().get(..expressions.len()) else {
+        return Ok(());
+    };
 
     for (constraint, expression) in declared.iter().zip(expressions) {
         let ordinal = expression.ordinal();

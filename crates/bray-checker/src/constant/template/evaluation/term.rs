@@ -475,23 +475,15 @@ where
 {
     let data = evaluator.context.semantic_values().type_data(ty);
 
-    let TypeData::Array { element, .. } = data else {
-        panic!("checked repeated-array term retains its array type");
+    let element = match data {
+        TypeData::Array { element, .. } => element,
+        // The declaration that gives the array its type reports the error.
+        TypeData::Error => return Err(TemplateEvaluationFailure::Diagnosed),
+        _ => panic!("checked repeated-array term retains its array type"),
     };
 
     let value = evaluator.evaluate_term(value, *element)?;
-
-    let usize_type = crate::representation::representation_type_for_context(
-        evaluator.context,
-        bray_compiler_known::RepresentationRole::ScalarUsize,
-    );
-
-    let count = evaluator.evaluate_term(count, usize_type)?;
-
-    let count = evaluator.context.semantic_values().constant_value_data(count);
-
-    let count =
-        super::support::integer_index(count.kind()).expect("checked repeated-array count retains its usize value");
+    let count = evaluator.evaluate_element_count(count)?;
 
     evaluator.repeat_array_value(value, count, ty)
 }
@@ -642,12 +634,13 @@ fn evaluate_constant_reference<C: CheckerRequestContext + ?Sized>(
     }
     .map_err(|error| evaluator.record_query_failure(error))?;
 
-    evaluate_reference_result(evaluator, reference, result, ty)
+    evaluate_reference_result(evaluator, Some(reference), result, ty)
 }
 
-fn evaluate_reference_result<C: CheckerRequestContext + ?Sized>(
+/// Evaluates what a constant resolves to. `reference` is the term that names it, when a term does.
+pub(super) fn evaluate_reference_result<C: CheckerRequestContext + ?Sized>(
     evaluator: &mut TemplateEvaluator<'_, C>,
-    reference: ConstantTermId,
+    reference: Option<ConstantTermId>,
     result: bray_diagnostics::DiagnosticResult<ConstantReferenceResolution>,
     ty: TypeId,
 ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
@@ -669,10 +662,10 @@ fn evaluate_reference_result<C: CheckerRequestContext + ?Sized>(
         }
         ConstantReferenceResolution::Term(term) => {
             assert_ne!(
-                *term,
+                Some(*term),
                 reference,
                 "closed constant reference must make evaluation progress: {:?}",
-                evaluator.context.semantic_values().constant_term_data(reference)
+                evaluator.context.semantic_values().constant_term_data(*term)
             );
 
             evaluator.evaluate_term(*term, ty)
@@ -682,10 +675,8 @@ fn evaluate_reference_result<C: CheckerRequestContext + ?Sized>(
                 definition: *definition,
             }))
         }
-        ConstantReferenceResolution::Invalid => panic!(
-            "checked constant reference must resolve: {:?}",
-            evaluator.context.semantic_values().constant_term_data(reference),
-        ),
+        // The check of an implementation reports a constant that it leaves out.
+        ConstantReferenceResolution::Invalid => Err(TemplateEvaluationFailure::Diagnosed),
     }
 }
 
