@@ -240,8 +240,7 @@ impl Lowerer<'_> {
 
     /// Consume the checked source before conversions can invoke another callable.
     /// Staged inputs have a separate transfer occurrence from their preparatory read.
-    /// A republished destructor receiver admits a fresh allowance unless its consumer
-    /// releases it without a lifecycle.
+    /// A republished destructor receiver admits a fresh allowance.
     pub(super) fn consume_staged_input(
         &mut self,
         input: bray_bound_tree::BoundExecutionSite,

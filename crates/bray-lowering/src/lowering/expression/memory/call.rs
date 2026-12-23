@@ -142,19 +142,11 @@ impl Lowerer<'_> {
                 | CheckedMemoryOperationKind::InlineAssembly { output: None, .. }
         );
 
-        let admitted_owner = matches!(
-            kind,
-            CheckedMemoryOperationKind::RawBufferAllocate | CheckedMemoryOperationKind::Allocate
-        )
-        .then_some(result_type);
+        let admitted_owner = matches!(kind, CheckedMemoryOperationKind::RawBufferAllocate).then_some(result_type);
 
-        // Deallocation consumes its owner without running the owner's lifecycle. A replacement buffer passes its memory
-        // on to the buffer that it replaces.
-        let released_owner = match kind {
-            CheckedMemoryOperationKind::Deallocate => Some(operand_types[0]),
-            CheckedMemoryOperationKind::RawBufferReplace { .. } => Some(operand_types[1]),
-            _ => None,
-        };
+        // A replacement buffer passes its memory on to the buffer that it replaces.
+        let released_owner =
+            matches!(kind, CheckedMemoryOperationKind::RawBufferReplace { .. }).then(|| operand_types[1]);
 
         let check_outcome = kind.requires_checked_outcome();
 
