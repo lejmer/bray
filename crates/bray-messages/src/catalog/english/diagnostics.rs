@@ -1677,6 +1677,18 @@ const DECLARATION_CONFLICTING_MODULE_TRUST: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ActualModuleTrust),
 ];
 
+const DECLARATION_TRUSTED_OUTSIDE_TRUSTED_MODULE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("module "),
+    MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+    MessageTemplatePart::Text(" contains a trusted declaration, but isn't a trusted module"),
+];
+
+const DECLARATION_TRUSTED_MODULE_WITHOUT_TRUSTED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("trusted module "),
+    MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+    MessageTemplatePart::Text(" contains no trusted declaration"),
+];
+
 const DECLARATION_DUPLICATE_MODIFIER: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("duplicate "),
     MessageTemplatePart::Arg(DiagnosticArgName::ModifierKind),
@@ -2313,7 +2325,7 @@ const NOTE_LET_ONE_VALUE_BORROW_THE_OTHER: &[MessageTemplatePart] = &[MessageTem
 )];
 
 const NOTE_MAKE_STORAGE_MUTABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Declare the binding with `let mut` or as a `mut` parameter, or take a `&mut` borrow instead of a shared one.",
+    "Declare the binding or parameter with `mut`, as in `let mut name` or `case ?mut name`, or take a `&mut` borrow instead of a shared one.",
 )];
 
 const NOTE_WRITE_THROUGH_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2668,6 +2680,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
         | DiagnosticNoteKind::ConstantEvaluationMustFitLimits
         | DiagnosticNoteKind::MoveConditionToType
+        | DiagnosticNoteKind::AddTrustedToModule
+        | DiagnosticNoteKind::RemoveTrustedFromModule
         | DiagnosticNoteKind::ContainSameOrSmallerTypes
         | DiagnosticNoteKind::DropTotalOrTakeAnotherType
         | DiagnosticNoteKind::KeepSharedOwnerOutside
@@ -2867,6 +2881,12 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplate::new(DECLARATION_CONFLICTING_MODULE_VISIBILITY)
         }
         DiagnosticKind::DeclarationConflictingModuleTrust => MessageTemplate::new(DECLARATION_CONFLICTING_MODULE_TRUST),
+        DiagnosticKind::DeclarationTrustedOutsideTrustedModule => {
+            MessageTemplate::new(DECLARATION_TRUSTED_OUTSIDE_TRUSTED_MODULE)
+        }
+        DiagnosticKind::DeclarationTrustedModuleWithoutTrusted => {
+            MessageTemplate::new(DECLARATION_TRUSTED_MODULE_WITHOUT_TRUSTED)
+        }
         DiagnosticKind::DeclarationDuplicateModifier => MessageTemplate::new(DECLARATION_DUPLICATE_MODIFIER),
         DiagnosticKind::DeclarationIncompatibleModifiers => MessageTemplate::new(DECLARATION_INCOMPATIBLE_MODIFIERS),
         DiagnosticKind::DeclarationInvalidModifier => MessageTemplate::new(DECLARATION_INVALID_MODIFIER),
@@ -3642,7 +3662,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ModuleDependencyRequiresUsing
         | DiagnosticNoteKind::RemoveUnusedUsing
         | DiagnosticNoteKind::ImportImplementation
-        | DiagnosticNoteKind::StandardLibraryDependencyRequired => module_note_template(kind),
+        | DiagnosticNoteKind::StandardLibraryDependencyRequired
+        | DiagnosticNoteKind::AddTrustedToModule
+        | DiagnosticNoteKind::RemoveTrustedFromModule => module_note_template(kind),
         DiagnosticNoteKind::PanicRequiresOneMessage => MessageTemplate::new(NOTE_PANIC_REQUIRES_ONE_MESSAGE),
         DiagnosticNoteKind::PanicMessageRequiresPositionalArgument => {
             MessageTemplate::new(NOTE_PANIC_MESSAGE_REQUIRES_POSITIONAL_ARGUMENT)
@@ -3857,6 +3879,12 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::StandardLibraryDependencyRequired => {
             MessageTemplate::new(NOTE_STANDARD_LIBRARY_DEPENDENCY_REQUIRED)
         }
+        DiagnosticNoteKind::AddTrustedToModule => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "add `trusted` to every header of this module",
+        )]),
+        DiagnosticNoteKind::RemoveTrustedFromModule => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "remove `trusted` from every header of this module",
+        )]),
         _ => panic!("only a note about modules has a template here"),
     }
 }

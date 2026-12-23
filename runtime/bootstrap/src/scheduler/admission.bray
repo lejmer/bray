@@ -13,7 +13,7 @@ using internal bray.runtime.bootstrap.host.product;
 trusted internal func entry(pos state: &mut State, pos index: usize) -> &mut Entry
     uses(intrinsic, raw_memory)
 {
-    if let ?entries = state.entries
+    if let ?mut entries = state.entries
     {
         let rows = trusted std.memory.initialized_slice_mut<Entry>(&mut entries);
 
@@ -123,7 +123,7 @@ trusted internal func try_admit(
                 }
             }
 
-            if let ?queues = state.queues
+            if let ?mut queues = state.queues
             {
                 while queues.initialized < entry_capacity
                 {
@@ -134,7 +134,7 @@ trusted internal func try_admit(
                 }
             }
 
-            if let ?entries = state.entries
+            if let ?mut entries = state.entries
             {
                 while entries.initialized < entries.capacity && entries.initialized < 0xffffffff
                 {

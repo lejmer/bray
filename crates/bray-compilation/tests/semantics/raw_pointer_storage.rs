@@ -7,7 +7,7 @@ use bray_symbols::PackageIdentity;
 #[test]
 fn in_place_write_returns_initialized_borrowed_storage() {
     let compilation = standard_memory_compilation(
-        r#"trusted module std.test;
+        r#"module std.test;
 
         using core.memory;
         using std.memory;
@@ -167,7 +167,10 @@ fn standard_memory_compilation(source: &str) -> Compilation {
 
 #[test]
 fn standard_spin_lock_guard_has_verified_non_reporting_cleanup() {
-    let compilation = standard_memory_compilation(repository_text!("standard-library/std/src/sync/spin_lock.bray"));
+    let compilation = standard_memory_compilation(&format!(
+        "{}\ntrusted predicate witnessed();\n",
+        repository_text!("standard-library/std/src/sync/spin_lock.bray"),
+    ));
 
     assert!(
         !compilation.check_diagnostics().has_errors(),

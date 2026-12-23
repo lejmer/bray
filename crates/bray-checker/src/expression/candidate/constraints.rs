@@ -543,7 +543,7 @@ where
     Ok(active.into_iter().collect())
 }
 
-fn active_generic_constraints<C>(
+pub(super) fn active_generic_constraints<C>(
     context: &C,
     semantic_context: &crate::SemanticUnitContext,
     diagnostics: &mut DiagnosticBag,

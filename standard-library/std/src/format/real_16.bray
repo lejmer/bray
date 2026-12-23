@@ -1,5 +1,5 @@
 @target(target.scalar.R16)
-module std.format;
+trusted module std.format;
 
 using core.memory;
 using std.memory;

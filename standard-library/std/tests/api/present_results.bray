@@ -1,4 +1,4 @@
-trusted module bray.standard_library_tests.present_results;
+module bray.standard_library_tests.present_results;
 
 using core.atomic;
 using std.task;

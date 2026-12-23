@@ -7,6 +7,8 @@ use crate::test_support::compilation;
 const BYTES: &str = r#"
     trusted module app;
 
+    trusted predicate witnessed();
+
     using core.memory;
 
     struct Bytes { mut address: DataPointer<u8>; mut count: usize; }

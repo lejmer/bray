@@ -533,6 +533,18 @@ impl DiagnosticKind {
             Self::DeclarationConflictingModuleVisibility | Self::DeclarationConflictingModuleTrust => {
                 Self::quality_source(&[], related_components!(&[], DiagnosticRelatedLocationKind::FirstDeclaration))
             }
+            Self::DeclarationTrustedOutsideTrustedModule => Self::quality_source(
+                &[DeclarationName],
+                related_note_components!(
+                    &[DeclarationName],
+                    DiagnosticRelatedLocationKind::OrdinaryModule,
+                    [DiagnosticNoteKind::AddTrustedToModule]
+                ),
+            ),
+            Self::DeclarationTrustedModuleWithoutTrusted => Self::quality_source(
+                &[DeclarationName],
+                note_components!(&[DeclarationName], [DiagnosticNoteKind::RemoveTrustedFromModule]),
+            ),
             Self::DeclarationDuplicateLifecycleSlot => {
                 Self::quality_source(&[], related_components!(&[], DiagnosticRelatedLocationKind::FirstDeclaration))
             }

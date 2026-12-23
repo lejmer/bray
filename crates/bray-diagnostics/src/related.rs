@@ -45,6 +45,8 @@ define_diagnostic_categories! {
     DiagnosticRelatedLocationKind;
     /// The location that established a declaration or contract first.
     FirstDeclaration,
+    /// Header of a module that contains a trusted declaration without being trusted.
+    OrdinaryModule,
     /// The directive that selected a value before a duplicate directive.
     FirstDirective,
     /// Another declaration that conflicts with the primary source.
@@ -98,6 +100,7 @@ impl DiagnosticRelatedLocationKind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::FirstDeclaration => "first_declaration",
+            Self::OrdinaryModule => "ordinary_module",
             Self::FirstDirective => "first_directive",
             Self::ConflictingDeclaration => "conflicting_declaration",
             Self::RequirementOrigin => "requirement_origin",

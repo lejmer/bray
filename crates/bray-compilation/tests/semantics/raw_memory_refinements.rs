@@ -16,7 +16,7 @@ fn raw_move_from_distinct_input_preserves_nullable_heap_refinement() {
         trusted func append(pos state: &mut State, pos callback: &mut Callback) -> usize
             uses(raw_memory, unchecked_init)
         {
-            if let ?entries = state.entries
+            if let ?mut entries = state.entries
             {
                 let pointer = std.memory.address_of_mut<Callback>(callback);
                 let moved = trusted std.memory.read<Callback>(pointer);
@@ -219,11 +219,11 @@ fn a_changed_element_of_a_buffer_keeps_what_its_type_requires_of_no_part() {
         {
             let host = host_value(anchor);
 
-            if let ?rows = host.rows
+            if let ?mut rows = host.rows
             {
                 if let ?row = find(&mut rows, key)
                 {
-                    if let ?provider = row.provider
+                    if let ?mut provider = row.provider
                     {
                         if !provider.observing && (key == 0 || (residency(&provider)).epoch == 1)
                         {
@@ -553,7 +553,7 @@ fn a_buffer_that_a_loop_fills_keeps_its_requirement_when_a_call_writes_its_eleme
 fn a_condition_in_a_requirement_relies_on_the_trusted_conditions_before_it() {
     let source = |conditions: &str| {
         format!(
-            r#"trusted module std.test;
+            r#"module std.test;
             using core.memory;
             using std.memory;
             struct Span
@@ -622,7 +622,7 @@ fn a_buffer_inside_a_nullable_keeps_its_requirement_after_a_call_finds_one_of_it
                 return 0;
             }
 
-            if let ?events = host.events
+            if let ?mut events = host.events
             {
                 if let ?entry = find(&mut events, key)
                 {
@@ -669,7 +669,7 @@ fn a_buffer_keeps_its_requirement_through_calls_that_may_write_its_elements() {
         extern trusted func touch(pos tag: &(u32?));
         trusted func select(pos host: &mut Host, pos key: u32) -> u32
         {
-            if let ?events = host.events
+            if let ?mut events = host.events
             {
                 if let ?entry = find(&mut events, key)
                 {

@@ -66,7 +66,7 @@ trusted internal func select_progress_locked(
 {
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, anchor);
 
-    if let ?products = host.products
+    if let ?mut products = host.products
     {
         if let ?product = find_product(&mut products, key)
         {
@@ -142,7 +142,7 @@ trusted internal func finish_progress_locked(
 {
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, anchor);
 
-    if let ?products = host.products
+    if let ?mut products = host.products
     {
         if let ?product = find_product(&mut products, key)
         {
@@ -221,14 +221,14 @@ trusted internal func clean_statics(pos cleanup: &mut PendingCleanup)
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(raw_memory)
 {
-    if let ?statics = cleanup.statics
+    if let ?mut statics = cleanup.statics
     {
         let entries = trusted std.memory.initialized_slice_mut<StaticOwner>(&mut statics);
         let count: usize = entries.length();
 
         for index in 0..count
         {
-            if let Product(owner) = entries[index]
+            if let Product(mut owner) = entries[index]
             {
                 if owner.source
                 {

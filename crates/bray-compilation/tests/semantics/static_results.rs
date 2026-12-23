@@ -6,7 +6,7 @@ use bray_testing::assert_goal_state_diagnostic_kind;
 use crate::test_support::compilation;
 
 const DECLARATIONS: &str = r#"
-    trusted module app;
+    module app;
 
     using core.atomic;
 

@@ -544,7 +544,7 @@ trusted internal func shutdown_host() -> u32
 
         let destroyed: Result<std.platform.PlatformStatus, PanicReport> = catch
         {
-            if let ?storage = retired
+            if let ?mut storage = retired
             {
                 if let ?execution_key = storage.execution_key
                 {

@@ -33,7 +33,7 @@ internal struct ReportPool
 trusted internal func slab_index(pos pool: &mut ReportPool) -> &mut std.memory.RawBuffer<ReportSlab>
     uses(intrinsic)
 {
-    if let ?slabs = pool.slabs
+    if let ?mut slabs = pool.slabs
     {
         return &mut slabs;
     }

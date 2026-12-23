@@ -101,7 +101,7 @@ impl<'body> Isolations<'_, 'body> {
         let leads_to_pointers = loans.rules.leads_to_pointers;
 
         leads_to_pointers(self.type_of(operand))
-            || self.names.may_reach(location, Some(operand)).into_iter().any(|loan| {
+            || self.names.may_reach(location, Some(operand), None).into_iter().any(|loan| {
                 let loan = loans.loan(loan);
 
                 loan.is_behind_reference() && leads_to_pointers(self.storage_type(loan.place().storage()))
@@ -548,6 +548,7 @@ impl<'body> Search<'_, 'body> {
 
         let mut held = edges
             .iter()
+            .filter(|(from, _)| self.isolations.is_reached(*from))
             .flat_map(|(_, met)| met)
             .filter(|(met, _)| value_name(met) == Some(name))
             .map(|(_, held)| held)

@@ -45,6 +45,8 @@ struct Outer
 union Choice
 {{
     One(mut counter: Counter);
+    Other(mut counter: Counter);
+    Fixed(counter: Counter);
     Neither;
 }}
 
@@ -189,7 +191,7 @@ fn a_mutable_method_changes_what_a_pattern_found_in_changeable_storage() {
             let expected = (!valid).then_some(DiagnosticKind::CheckingMissingMutationAuthority);
 
             let source = format!(
-                "func run({parameter}) -> usize\n{{\n    if let .One(counter = counter) = choice\n    {{\n        {change}\n    }}\n\n    return 0;\n}}"
+                "func run({parameter}) -> usize\n{{\n    if let .One(counter = mut counter) = choice\n    {{\n        {change}\n    }}\n\n    return 0;\n}}"
             );
 
             assert_eq!(errors(&source), expected.into_iter().collect::<Vec<_>>(), "{source}");
@@ -205,6 +207,169 @@ fn a_mutable_method_can_change_a_temporary_value() {
         ("LOCKED.add()", Some(DiagnosticKind::CheckingIncompatibleCandidate)),
     ] {
         let source = format!("func run() -> usize\n{{\n    return {call};\n}}");
+
+        assert_eq!(errors(&source), expected.into_iter().collect::<Vec<_>>(), "{source}");
+    }
+}
+
+#[test]
+fn a_pattern_name_without_mut_does_not_change() {
+    for (pattern, subject) in [
+        (".One(counter = {name})", "&mut choice"),
+        (".One(counter = {name})", "choice"),
+        ("?{name}", "optional"),
+        ("({name}, _)", "pair"),
+    ] {
+        for (change, expected) in [
+            ("counter = make();", DiagnosticKind::CheckingMissingMutationAuthority),
+            ("counter.value = 3;", DiagnosticKind::CheckingMissingMutationAuthority),
+            ("change(&mut counter);", DiagnosticKind::CheckingMissingMutationAuthority),
+            ("counter.add();", DiagnosticKind::CheckingIncompatibleCandidate),
+        ] {
+            for (name, expected) in [("counter", vec![expected]), ("mut counter", Vec::new())] {
+                let pattern = pattern.replace("{name}", name);
+
+                let source = format!(
+                    r#"
+                    func run(pos mut choice: Choice, pos mut optional: Counter?, pos mut pair: (Counter, usize))
+                    {{
+                        match {subject}
+                        {{
+                            case {pattern} {{ {change} }}
+                            case _ {{}}
+                        }}
+                    }}
+                    "#
+                );
+
+                assert_eq!(errors(&source), expected, "{source}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_change_goes_through_every_pattern_name_on_its_way() {
+    for (outer, inner, valid) in [
+        ("mut outer", "mut counter", true),
+        ("outer", "mut counter", false),
+        ("mut outer", "counter", false),
+    ] {
+        let source = format!(
+            r#"
+            func run(pos mut pair: (Outer, usize))
+            {{
+                if let ({outer}, _) = pair
+                {{
+                    if let {{ inner = {inner} }} = outer
+                    {{
+                        counter.value = 3;
+                    }}
+                }}
+            }}
+            "#
+        );
+
+        let expected = (!valid).then_some(DiagnosticKind::CheckingMissingMutationAuthority);
+
+        assert_eq!(errors(&source), expected.into_iter().collect::<Vec<_>>(), "{source}");
+    }
+}
+
+#[test]
+fn a_pattern_name_without_mut_still_changes_what_its_borrow_reaches() {
+    for change in ["counter.value = 3;", "counter.add();", "change(counter);"] {
+        let source = format!(
+            "func run(pos optional: (&mut Counter)?)\n{{\n    if let ?counter = optional\n    {{\n        {change}\n    }}\n}}"
+        );
+
+        assert_eq!(errors(&source), [], "{source}");
+    }
+}
+
+#[test]
+fn a_name_of_several_alternatives_changes_only_what_each_of_them_may_change() {
+    for (parameter, pattern, valid) in [
+        (
+            "mut pos choice: Choice",
+            ".One(counter = mut counter) | .Other(counter = mut counter)",
+            true,
+        ),
+        (
+            "pos choice: &mut Choice",
+            ".One(counter = mut counter) | .Other(counter = mut counter)",
+            true,
+        ),
+        (
+            "pos choice: Choice",
+            ".One(counter = mut counter) | .Other(counter = mut counter)",
+            false,
+        ),
+        (
+            "pos choice: &Choice",
+            ".One(counter = mut counter) | .Other(counter = mut counter)",
+            false,
+        ),
+        (
+            "pos choice: &mut Choice",
+            ".One(counter = mut counter) | .Other(counter = counter)",
+            false,
+        ),
+        (
+            "pos choice: &mut Choice",
+            ".One(counter = mut counter) | .Fixed(counter = mut counter)",
+            false,
+        ),
+    ] {
+        let expected = (!valid).then_some(DiagnosticKind::CheckingMissingMutationAuthority);
+
+        let source = format!(
+            "func run({parameter})\n{{\n    if let {pattern} = choice\n    {{\n        counter.value = 3;\n    }}\n}}"
+        );
+
+        assert_eq!(errors(&source), expected.into_iter().collect::<Vec<_>>(), "{source}");
+    }
+}
+
+#[test]
+fn a_name_of_several_alternatives_does_not_give_its_value_away() {
+    let source = r#"
+        func run(pos choice: Choice) -> Counter
+        {
+            if let .One(counter = counter) | .Other(counter = counter) = choice
+            {
+                return counter;
+            }
+
+            return make();
+        }
+    "#;
+
+    assert_eq!(errors(source), [DiagnosticKind::CheckingMissingStorageOwnership]);
+}
+
+#[test]
+fn an_assignment_needs_a_place_that_keeps_the_value() {
+    for (assignment, valid) in [
+        ("(first, second) = (1, 2);", false),
+        ("make().value = 1;", false),
+        ("reached(&mut counter).value = 1;", true),
+    ] {
+        let source = format!(
+            r#"
+            func reached(pos counter: &mut Counter) -> &mut Counter
+            {{
+                return counter;
+            }}
+
+            func run(pos mut counter: Counter, pos mut first: i32, pos mut second: i32)
+            {{
+                {assignment}
+            }}
+            "#
+        );
+
+        let expected = (!valid).then_some(DiagnosticKind::CheckingMissingMutationAuthority);
 
         assert_eq!(errors(&source), expected.into_iter().collect::<Vec<_>>(), "{source}");
     }

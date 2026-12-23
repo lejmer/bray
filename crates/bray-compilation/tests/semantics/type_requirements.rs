@@ -587,7 +587,7 @@ fn a_changed_value_keeps_what_it_owns_and_what_it_says_about_memory() {
         }",
     ];
 
-    assert_eq!(trusted_errors(&format!("{BLOCK}\n{}", functions.join("\n"))), []);
+    assert_eq!(errors(&format!("{BLOCK}\n{}", functions.join("\n"))), []);
 }
 
 #[test]
@@ -603,10 +603,10 @@ fn a_value_built_from_copied_fields_owns_nothing() {
         }",
     ];
 
-    let errors = trusted_errors(&format!("{BLOCK}\n{}", functions.join("\n")));
+    let found = errors(&format!("{BLOCK}\n{}", functions.join("\n")));
 
     assert_eq!(
-        errors,
+        found,
         [
             (DiagnosticKind::CheckingTrustedObligationNotProven, 18),
             (DiagnosticKind::CheckingTrustedObligationNotProven, 21),
@@ -625,7 +625,7 @@ fn a_call_that_can_replace_an_input_ends_what_its_type_said() {
     }";
 
     assert_eq!(
-        trusted_errors(&format!("{BLOCK}\n{function}")),
+        errors(&format!("{BLOCK}\n{function}")),
         [(DiagnosticKind::CheckingTrustedObligationNotProven, 21)]
     );
 }
@@ -658,7 +658,7 @@ fn a_value_inside_a_nullable_keeps_what_its_type_requires_after_a_call_changes_i
             return 0;
         }
 
-        if let ?buffer = host.events
+        if let ?mut buffer = host.events
         {
             let rows = slice_mut<Entry>(&mut buffer);
 
@@ -688,7 +688,7 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
     {
         if let ?product = find(products)
         {
-            if let ?provider = product.provider
+            if let ?mut provider = product.provider
             {
                 provider.observing = true;
 
@@ -704,7 +704,7 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
     {
         if let ?product = find_row(rows)
         {
-            if let ?provider = product.provider
+            if let ?mut provider = product.provider
             {
                 provider.observing = true;
 
@@ -719,11 +719,11 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
     struct Host { mut rows: Rows?; }
     func probed(pos host: &mut Host, pos epoch: u64) -> u32 requires(trusted hosted())
     {
-        if let ?rows = host.rows
+        if let ?mut rows = host.rows
         {
             if let ?product = find_row(&mut rows)
             {
-                if let ?provider = product.provider
+                if let ?mut provider = product.provider
                 {
                     if !provider.observing && (epoch == 0 || (residency(&provider)).epoch == epoch)
                     {
@@ -746,7 +746,7 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
     }
     func inside(pos product: &mut Product) -> u32
     {
-        if let ?provider = product.provider
+        if let ?mut provider = product.provider
         {
             provider.observing = true;
 
@@ -759,7 +759,7 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
     {
         let rewrite = lambda(pos provider: &mut Provider) { provider.observing = false; };
 
-        if let ?provider = product.provider
+        if let ?mut provider = product.provider
         {
             rewrite(&mut provider);
 

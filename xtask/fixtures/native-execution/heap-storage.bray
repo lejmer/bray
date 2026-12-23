@@ -80,7 +80,7 @@ func increment(pos counter: &mut box Counter)
 {
     match counter
     {
-        case box(value) { value.value += 1; }
+        case box(mut value) { value.value += 1; }
     }
 }
 

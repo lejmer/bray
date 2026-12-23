@@ -15,9 +15,10 @@ use super::model::{FoundEvidence, Standing, TrustedConditions};
 use crate::body::accesses::source;
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
-use crate::body::obligations::{TransferredWitness, handed_on, moved_part, moves_a_part};
+use crate::body::obligations::{handed_on, moved_part, moves_a_part};
 use crate::body::parts::pattern_component;
 use crate::body::terms::{BodyTerms, BodyValueName};
+use crate::body::unproven::TransferredWitness;
 use crate::execution_guarantees::parts::{part_of, part_within};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 

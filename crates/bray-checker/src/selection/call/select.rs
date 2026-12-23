@@ -67,6 +67,7 @@ where
         receiver: input.receiver,
         generic_arguments: &input.generic_arguments,
         arguments: &input.arguments,
+        formed_views: &input.formed_views,
         is_final: input.is_final,
     };
 
@@ -176,6 +177,7 @@ where
         receiver: input.receiver,
         generic_arguments: &input.generic_arguments,
         arguments: &input.arguments,
+        formed_views: &input.formed_views,
         is_final: input.is_final,
     };
 

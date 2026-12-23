@@ -28,6 +28,9 @@ pub(super) struct StaticGuardScope {
     /// The groups with static guards on the way to the group, outermost first. The last is the group itself. There are
     /// none for a group of the trait member that the declaration fulfills.
     pub(super) chain: Vec<SyntaxAnchor>,
+    /// The innermost group of the declaration that the clauses are from, when they are from one. A group inside one with a
+    /// runtime guard has no clauses of its own here.
+    pub(super) stated_in: Option<SyntaxAnchor>,
     /// What the body knows about its generic parameters in the group.
     pub(super) known: KnownConditions,
     /// What a call of the declaration can keep and change in the group.
@@ -141,18 +144,21 @@ impl Compilation {
 
             let chain = chain.iter().map(|(group, _)| *group).collect::<Vec<_>>();
 
-            let clauses = match own {
+            let (stated_in, clauses) = match own {
                 Some(own) => self.static_group_clauses(&context, own, &chain, cancellation)?,
-                None => self
-                    .scoped_lambda_behaviors(key, &conditions, cancellation)?
-                    .body()
-                    .clauses()
-                    .clone(),
+                None => (
+                    chain.last().copied(),
+                    self.scoped_lambda_behaviors(key, &conditions, cancellation)?
+                        .body()
+                        .clauses()
+                        .clone(),
+                ),
             };
 
             scopes.push(StaticGuardScope {
                 clauses,
                 chain,
+                stated_in,
                 known: KnownConditions::of_unit(key).with_guards(conditions),
                 inherited: Vec::new(),
             });
@@ -195,12 +201,14 @@ impl Compilation {
                 .map(|domain| EntryLimit {
                     entry: Arc::clone(&domain.entry),
                     clauses: declared.narrowed_by(&domain.clauses),
+                    group: None,
                     source: source_span(key.source()),
                 })
                 .collect();
 
             scopes.push(StaticGuardScope {
                 chain: Vec::new(),
+                stated_in: None,
                 known: KnownConditions::of_unit(key).with_guards(contract.conditions.iter().copied()),
                 clauses: declared.clone(),
                 inherited,
@@ -210,15 +218,15 @@ impl Compilation {
         Ok(scopes)
     }
 
-    /// Returns what a call can keep and change wherever the static guards of a group hold. A group inside one with a
-    /// runtime guard limits only the calls that meet both.
+    /// Returns what a call can keep and change wherever the static guards of a group hold, and the innermost group that
+    /// states it. A group inside one with a runtime guard limits only the calls that meet both.
     fn static_group_clauses(
         &self,
         context: &CompilationBindingContext<'_>,
         own: CallableSymbolId,
         chain: &[SyntaxAnchor],
         cancellation: &CancellationToken,
-    ) -> Result<AccessClauses, FactQueryError> {
+    ) -> Result<(Option<SyntaxAnchor>, AccessClauses), FactQueryError> {
         let owner = self
             .execution_contract_owner(own.into_any())?
             .expect("a declaration with groups has its own contract");
@@ -231,16 +239,18 @@ impl Compilation {
             .iter()
             .filter(|domain| domain.guards.is_empty() && chain.starts_with(&domain.static_guards))
             .max_by_key(|domain| domain.static_guards.len())
-            .and_then(|domain| domain.static_guards.last());
+            .and_then(|domain| domain.static_guards.last().copied());
 
-        match group {
-            Some(group) => guarded_access_clauses(context, own, *group).map_err(binding_query_error),
-            None => Ok(context
+        let clauses = match group {
+            Some(group) => guarded_access_clauses(context, own, group).map_err(binding_query_error)?,
+            None => context
                 .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(own))
                 .map_err(binding_query_error)?
                 .value()
                 .clauses()
-                .clone()),
-        }
+                .clone(),
+        };
+
+        Ok((group, clauses))
     }
 }

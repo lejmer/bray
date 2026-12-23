@@ -1,4 +1,4 @@
-module std.format;
+trusted module std.format;
 
 internal func write_complex_bits<Destination, const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const LIMBS: usize>(
     pos destination: &mut Destination,

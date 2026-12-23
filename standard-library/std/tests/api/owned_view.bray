@@ -1,4 +1,4 @@
-trusted module bray.standard_library_tests.owned_view;
+module bray.standard_library_tests.owned_view;
 
 using core.atomic;
 using std.hash;

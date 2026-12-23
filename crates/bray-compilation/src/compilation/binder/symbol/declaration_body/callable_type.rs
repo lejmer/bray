@@ -297,7 +297,6 @@ pub(in crate::compilation) fn type_group_clauses(
         super::super::surface::group_access_path_clauses(syntax, group, false, is_constant, is_trusted, &parameters);
 
     resolve_group_clauses(context, owner, &ClauseInputs::of_type(callable), outer, groups, diagnostics)
-        .map(AccessClauses::without_isolated)
 }
 
 /// A `requires(...)` or an `ensures(...)` clause of a callable type or a lambda.
@@ -374,9 +373,7 @@ fn callable_type_clauses(syntax: SyntaxNodeView<'_>, static_groups: &StaticGroup
 
 /// Returns the conditions of a clause. The storage predicate `isolated` takes access paths, so it isn't one.
 fn conditions(expressions: impl Iterator<Item = bray_syntax::ExpressionSyntax>) -> Vec<bray_syntax::ExpressionSyntax> {
-    expressions
-        .filter(|expression| !bray_binder::is_isolation(expression))
-        .collect()
+    expressions.filter(|expression| !expression.is_isolation()).collect()
 }
 
 /// Returns the expressions of the `when` guards that the unit `bound` of the clause `clause` of
@@ -571,22 +568,36 @@ pub(in crate::compilation) fn callable_postcondition_sources(syntax: SyntaxNodeV
         .collect()
 }
 
-/// Returns the `isolated(...)` conditions of the unconditional `ensures` clauses of a declaration or a lambda, in order,
-/// and whether its author vouches for each.
-pub(in crate::compilation) fn isolation_postcondition_sources(syntax: SyntaxNodeView<'_>) -> Vec<(SyntaxAnchor, bool)> {
+/// Returns the `isolated(...)` conditions of the `ensures` clauses of a declaration or a lambda that hold for every call,
+/// followed by those of each `when(...)` group on the way to `group`, outermost first, and whether its author vouches for
+/// each.
+pub(in crate::compilation) fn isolation_postcondition_sources(
+    syntax: SyntaxNodeView<'_>,
+    group: Option<SyntaxAnchor>,
+) -> Vec<(SyntaxAnchor, bool)> {
     let mut sources = Vec::new();
+    let mut inner = Vec::new();
 
     bray_syntax::walk_direct_child_nodes(&syntax, |child| {
-        if let Some(clause) = child.cast::<bray_syntax::EnsuresClauseSyntax>() {
-            sources.extend(clause.expressions().filter(bray_binder::is_isolation).map(|expression| {
-                let is_vouched = bray_binder::is_vouched_isolation(&expression);
+        if child.kind() == SyntaxKind::WhenClause
+            && group.is_some_and(|group| child.range().contains_range(group.text_range(child.source())))
+        {
+            inner = isolation_postcondition_sources(child, group);
+        }
 
-                (SyntaxAnchor::from_node(&expression), is_vouched)
-            }));
+        if let Some(clause) = child.cast::<bray_syntax::EnsuresClauseSyntax>() {
+            sources.extend(
+                clause
+                    .expressions()
+                    .filter(bray_syntax::ExpressionSyntax::is_isolation)
+                    .map(|expression| (SyntaxAnchor::from_node(&expression), expression.is_vouched_isolation())),
+            );
         }
 
         bray_syntax::SyntaxWalkControl::SkipChildren
     });
+
+    sources.extend(inner);
 
     sources
 }

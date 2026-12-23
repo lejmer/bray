@@ -9,6 +9,8 @@ use crate::test_support::compilation;
 const LIMIT: &str = r#"
     trusted module app;
 
+    trusted predicate witnessed();
+
     trait Limit
     {
         predicate fits(value: u32);

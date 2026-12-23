@@ -2,7 +2,7 @@ use crate::test_support::compilation;
 use bray_diagnostics::{DiagnosticKind, SeverityKind};
 use bray_messages::DiagnosticRenderer;
 
-const HEADER: &str = "trusted module app;\nusing core.memory;\n";
+const HEADER: &str = "trusted module app;\nusing core.memory;\ntrusted predicate witnessed();\n";
 
 /// What a shared borrow of `pointer.*` needs.
 const SHARED: &str = "

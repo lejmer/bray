@@ -1,1 +1,1 @@
-module std.format;
+trusted module std.format;

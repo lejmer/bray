@@ -2,19 +2,27 @@ use bray_ir::MirOperand;
 
 use super::solved::BodyTerms;
 use crate::body::dataflow::BodyLocation;
+use crate::body::escapes::EntryPaths;
 use crate::body::loans::{LoanAnalysis, LoanId};
 
 impl BodyTerms<'_> {
     /// Returns every loan that code may find at a location, starting from an operand or from what lies outside the body.
     ///
-    /// What the body stored outside counts for an operand too, because a value without a loan may lead there.
-    pub(in crate::body) fn may_reach(&self, location: BodyLocation, from: Option<&MirOperand>) -> Vec<LoanId> {
+    /// What the body stored outside counts for an operand too, because a value without a loan may lead there. When there
+    /// are `paths`, only what is held on them counts.
+    pub(in crate::body) fn may_reach(
+        &self,
+        location: BodyLocation,
+        from: Option<&MirOperand>,
+        paths: Option<&EntryPaths>,
+    ) -> Vec<LoanId> {
         let (unit, facts, body) = (self.analysis.unit, self.analysis.facts, self.analysis.body);
 
         let analysis = LoanAnalysis::new(unit, facts, &body.loans);
+        let held = paths.map_or(&body.held, |paths| &paths.held);
         let mut found = Vec::new();
 
-        body.held.replay(&analysis, unit, facts.block(location), |at, state| {
+        held.replay(&analysis, unit, facts.block(location), |at, state| {
             if at != location {
                 return;
             }

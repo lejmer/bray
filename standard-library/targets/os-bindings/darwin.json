@@ -8,6 +8,12 @@
       ],
       "constants": [
         {
+          "name": "CTL_KERN",
+          "native": "CTL_KERN",
+          "type": "i32",
+          "value": 1
+        },
+        {
           "name": "EACCES",
           "native": "EACCES",
           "type": "i32",
@@ -92,6 +98,36 @@
           "value": 51
         },
         {
+          "name": "KERN_PROC",
+          "native": "KERN_PROC",
+          "type": "i32",
+          "value": 14
+        },
+        {
+          "name": "KERN_PROC_PID",
+          "native": "KERN_PROC_PID",
+          "type": "i32",
+          "value": 1
+        },
+        {
+          "name": "KINFO_PROC_SIZE",
+          "native": "sizeof(struct kinfo_proc)",
+          "type": "usize",
+          "value": 648
+        },
+        {
+          "name": "KINFO_PROC_START_MICROSECONDS_OFFSET",
+          "native": "offsetof(struct kinfo_proc, kp_proc.p_starttime.tv_usec)",
+          "type": "usize",
+          "value": 8
+        },
+        {
+          "name": "KINFO_PROC_START_SECONDS_OFFSET",
+          "native": "offsetof(struct kinfo_proc, kp_proc.p_starttime.tv_sec)",
+          "type": "usize",
+          "value": 0
+        },
+        {
           "name": "O_APPEND",
           "native": "O_APPEND",
           "type": "i32",
@@ -123,6 +159,53 @@
         }
       ],
       "functions": [
+        {
+          "name": "sysctl",
+          "native": "sysctl",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "name",
+              "type": "DataPointer<i32>",
+              "native_type": "int *"
+            },
+            {
+              "name": "name_length",
+              "type": "u32",
+              "native_type": "u_int"
+            },
+            {
+              "name": "value",
+              "type": "DataPointer<u8>",
+              "native_type": "void *"
+            },
+            {
+              "name": "length",
+              "type": "DataPointer<usize>",
+              "native_type": "size_t *"
+            },
+            {
+              "name": "new_value",
+              "type": "DataPointer<u8>",
+              "native_type": "void *"
+            },
+            {
+              "name": "new_length",
+              "type": "usize",
+              "native_type": "size_t"
+            }
+          ],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "the caller retains all supplied storage",
+          "initialization": "success initializes the returned prefix of the value and its length",
+          "dependencies": [
+            "foreign_call",
+            "raw_memory"
+          ]
+        },
         {
           "name": "pthread_key_create",
           "native": "pthread_key_create",

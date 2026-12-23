@@ -3,7 +3,9 @@ use bray_diagnostics::{DiagnosticKind, DiagnosticLabelKind, SeverityKind};
 use super::test_support::compilation;
 
 const DECLARATIONS: &str = r#"
-    module app;
+    trusted module app;
+
+    trusted predicate witnessed();
 
     struct Cell { mut value: i64; }
     struct Quiet { id: i64; destruct() executes(pure, total) {} }

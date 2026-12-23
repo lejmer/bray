@@ -602,7 +602,15 @@ impl Compilation {
 /// Whether the clauses of a trait member cover those of a declaration. Each of the `applicable` clauses limits the same
 /// calls. The first holds for every call, and where it says nothing, what is `stated` for the declaration holds.
 fn clauses_are_covered(required: &AccessClauses, applicable: &[&AccessClauses], stated: &AccessClauses) -> bool {
-    [AccessClauses::borrows, AccessClauses::writes].into_iter().all(|named| {
+    let is_promised = |isolation| {
+        applicable
+            .iter()
+            .copied()
+            .chain([stated])
+            .any(|clauses| clauses.isolated().contains(isolation))
+    };
+
+    let limits_are_covered = [AccessClauses::borrows, AccessClauses::writes].into_iter().all(|named| {
         let Some(required) = named(required) else {
             return true;
         };
@@ -619,7 +627,9 @@ fn clauses_are_covered(required: &AccessClauses, applicable: &[&AccessClauses], 
             .filter_map(named)
             .chain(named(stated).filter(|_| applicable.first().is_none_or(|first| named(first).is_none())))
             .any(covers)
-    })
+    });
+
+    limits_are_covered && required.isolated().iter().all(is_promised)
 }
 
 #[cfg(test)]
@@ -672,7 +682,7 @@ mod tests {
 
                         return match &mut storage.value
                         {
-                            case box(inner) { yield &mut inner; }
+                            case box(mut inner) { yield &mut inner; }
                         };
                     }
 

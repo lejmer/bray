@@ -54,7 +54,7 @@ fn scoped_selected_calls_emit_native_artifacts() {
 #[ignore = "tier:native"]
 fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
     let source = r#"
-        module std.test;
+        trusted module std.test;
         using internal std.memory;
 
         struct Resource

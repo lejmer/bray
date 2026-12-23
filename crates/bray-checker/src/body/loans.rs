@@ -12,6 +12,7 @@ mod separate;
 mod split;
 mod state;
 mod statics;
+mod uses;
 
 pub use analysis::{BodyLoans, LoanAnalysis};
 pub use declared::{

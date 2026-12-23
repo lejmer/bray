@@ -4,25 +4,22 @@ use std::sync::Arc;
 
 use bray_bound_tree::{BoundOperator, PatternOperation};
 use bray_declarations::SyntaxAnchor;
-use bray_diagnostics::DiagnosticWitnessTransferKind;
 use bray_ir::{
-    MirAggregateKind, MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPatternPredicate, MirPlace,
-    MirProjection, MirProjectionKind, MirRequiredProof, MirTerminatorKind, MirUnit, MirValueId,
+    MirAggregateKind, MirBlockId, MirOperand, MirOperationKind, MirPatternPredicate, MirPlace, MirProjection,
+    MirProjectionKind, MirRequiredProof, MirTerminatorKind, MirUnit, MirValueId,
 };
 use bray_symbols::{
-    AnySymbolId, CallFacts, CallableExecutionContract, CallableInstanceData, ConstantTermId,
-    PredicateDefinitionSymbolId, PredicateDomain, PredicateSemanticSummary, SemanticValueStore,
-    SemanticValueStoreError, TypeData, TypeId, UnionVariantSymbolId,
+    CallFacts, CallableExecutionContract, ConstantTermId, PredicateDefinitionSymbolId, PredicateDomain,
+    PredicateSemanticSummary, SemanticValueStore, SemanticValueStoreError, TypeData, TypeId, UnionVariantSymbolId,
 };
 
 use super::accesses::source;
 use super::callees::{KnownCallees, promised_facts};
 use super::dataflow::BodyLocation;
+use super::escapes::EntryPaths;
 use super::facts::BodyFacts;
 use super::filled_arrays::SourceElements;
-use super::known::{
-    BodyInput, BodyPremises, CalleeBodies, CleanupCalls, ContractCall, ImpliedFacts, KnownFacts, UnprovenIsolation,
-};
+use super::known::{BodyInput, BodyPremises, CalleeBodies, CleanupCalls, ContractCall, ImpliedFacts, KnownFacts};
 use super::loans::DeclaredIsolation;
 use super::promises::{Breach, BrokenPromise, ExecutionPromise};
 use super::recursion::{
@@ -31,6 +28,7 @@ use super::recursion::{
 use super::repeated::without_repeated_cleanups;
 use super::terms::{BodyTerms, absent};
 use super::types::BodyTypes;
+use super::unproven::{MissingProof, UnprovenClauses};
 use super::values::TypeRequirements;
 use crate::ExecutionCondition;
 use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts};
@@ -252,140 +250,6 @@ pub(super) fn needs_proof(requirement: &PredicateSemanticSummary, compile_time: 
     }
 }
 
-/// A requirement of a call that nothing known where the call starts proves.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct UnprovenRequirement {
-    /// The call.
-    pub operation: MirOperationId,
-    /// The source of the call, in a body that has source.
-    pub source: Option<SyntaxAnchor>,
-    /// The declaration that states the requirement. A callable value has none.
-    pub callable: Option<CallableInstanceData>,
-    /// Whether the call cleans up, so no expression makes it.
-    pub cleanup: bool,
-    /// Whether a memory operation keeps the declaration's contract, as an access to a raw place does, which the source
-    /// can write as a place instead of a call.
-    pub memory: bool,
-    /// What the requirement speaks of: values, storage, trusted conditions that only trusted evidence establishes, or the
-    /// thread that runs the code.
-    pub domain: PredicateDomain,
-    /// The condition of the callee's clause, over the callee's inputs. `None` when it has no form that another body can
-    /// read, so nothing proves it.
-    pub condition: Option<ConstantTermId>,
-    /// The part of the condition that nothing proves, when the condition joins several with `&&`.
-    pub missing: Option<ConstantTermId>,
-    /// The source of the operations that ended trusted evidence for the requirement before the call.
-    pub evidence_ends: Vec<SyntaxAnchor>,
-}
-
-/// A promise of a body's own declaration that nothing known where the body completes proves.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct UnprovenPostcondition {
-    /// The position of the promise in [`BodyClauses::ensures`].
-    pub clause: usize,
-    /// The source of the completion, in a body that has source.
-    pub source: Option<SyntaxAnchor>,
-    /// Where the evidence for a trusted condition ended on the way to the completion.
-    pub evidence_ends: Vec<SyntaxAnchor>,
-}
-
-/// Something that a body must prove at the end of a block and doesn't.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct MissingProof {
-    /// The source that requires the proof.
-    pub source: SyntaxAnchor,
-    /// What the body has to prove.
-    pub required: MirRequiredProof,
-    /// What is known about how many elements the source of an array generator has, when that is what is missing.
-    pub elements: SourceElements,
-}
-
-/// Where a value that a body changed has to satisfy what its type requires again.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum TypeRequirementPoint {
-    /// The body uses the whole value or completes.
-    Use(SyntaxAnchor),
-    /// The body can panic or be cancelled while something can still use the value afterwards.
-    Failure(SyntaxAnchor),
-}
-
-impl TypeRequirementPoint {
-    pub(super) const fn source(self) -> SyntaxAnchor {
-        match self {
-            Self::Use(source) | Self::Failure(source) => source,
-        }
-    }
-}
-
-/// Something that a type requires of every value, when a body creates or changes a value and nothing proves it again
-/// before the value is used next.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct UnprovenValue {
-    /// The last change of the value that it depends on, in a body that has source.
-    pub change: Option<SyntaxAnchor>,
-    pub required_at: Option<TypeRequirementPoint>,
-    /// The declaration of the type.
-    pub declaration: AnySymbolId,
-    /// The condition over the value. `None` when it has no form that a body can read, so nothing proves it.
-    pub condition: Option<ConstantTermId>,
-    /// Whether only trusted evidence can prove it.
-    pub trusted: bool,
-    /// Whether the body left the value itself alone and changed memory that the value may lead to.
-    pub is_only_reached: bool,
-}
-
-impl UnprovenValue {
-    /// Whether one of several others already says that the same change breaks the same requirement. That one then names the
-    /// use of the value or the failure that tells more.
-    pub(super) fn adds_to(&self, others: &mut [Self]) -> bool {
-        let is_same = |other: &&mut Self| {
-            (self.change, self.declaration, self.condition) == (other.change, other.declaration, other.condition)
-        };
-
-        let Some(other) = others.iter_mut().find(is_same) else {
-            return false;
-        };
-
-        // Of two uses or two failures, the first stays.
-        let is_use = matches!(self.required_at, Some(TypeRequirementPoint::Use(_)));
-
-        if other.required_at.is_none() || is_use && matches!(other.required_at, Some(TypeRequirementPoint::Failure(_)))
-        {
-            other.required_at = self.required_at;
-        }
-
-        true
-    }
-}
-
-/// What a body doesn't prove of the contracts that it has to keep.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct UnprovenClauses {
-    /// The requirements of the body's calls.
-    pub requirements: Vec<UnprovenRequirement>,
-    /// What the body's own declaration promises, once for each completion that lacks it.
-    pub postconditions: Vec<UnprovenPostcondition>,
-    /// What the types of the values that the body creates or changes require.
-    pub values: Vec<UnprovenValue>,
-    /// The `isolated(...)` conditions that the body's calls require.
-    pub isolations: Vec<UnprovenIsolation>,
-    /// The `isolated(...)` postconditions of the body's own declaration that nothing proves.
-    pub isolation_promises: Vec<DeclaredIsolation>,
-    /// The copies and partial moves of values whose trusted guarantees still stand.
-    pub transferred_witnesses: Vec<TransferredWitness>,
-}
-
-/// A copy of a value that carries a trusted guarantee, which the copy would duplicate, or a move of a part of such a
-/// value, which would separate the part from the guarantee.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct TransferredWitness {
-    pub kind: DiagnosticWitnessTransferKind,
-    /// The source of the copy or move, in a body that has source.
-    pub source: Option<SyntaxAnchor>,
-    /// The guarantee that the value carries.
-    pub guarantee: ExecutionCondition,
-}
-
 /// Decides obligations of one body from the conditions on the paths that reach them.
 ///
 /// Each branch edge that every path to an obligation takes says that the branch condition held or failed. Each call that
@@ -462,6 +326,11 @@ impl<'body> Obligations<'body> {
         Ok(self.premises.at(self.known()?, location))
     }
 
+    /// Returns the `isolated(...)` postconditions of the body's declaration that nothing proves on some paths.
+    pub fn unproven_isolation_promises(&self, paths: &EntryPaths) -> Vec<DeclaredIsolation> {
+        self.premises.unproven_isolation_promises(Some(paths))
+    }
+
     /// Returns the requirements of the body's calls and the promises of its own declaration that nothing proves. Those that
     /// a contract asserts are checked at run time and need no proof.
     pub fn unproven_clauses(&self) -> Result<UnprovenClauses, SemanticValueStoreError> {
@@ -487,7 +356,7 @@ impl<'body> Obligations<'body> {
         unproven.requirements.extend(storage.requirements);
         unproven.postconditions.extend(storage.postconditions);
         unproven.isolations = self.premises.unproven_isolations();
-        unproven.isolation_promises = self.premises.unproven_isolation_promises();
+        unproven.isolation_promises = self.premises.unproven_isolation_promises(None);
 
         if calls_with_evident_requirements(unit)
             || clauses.promise_evident_conditions()

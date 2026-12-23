@@ -90,7 +90,7 @@ trusted internal func acknowledge_domain_locked(
         trusted core.target.abort();
     }
 
-    if let ?products = host.products
+    if let ?mut products = host.products
     {
         if let ?product = find_product(&mut products, key)
         {
@@ -203,11 +203,11 @@ trusted internal func cleanup_domains(pos identity: u64)
             let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
             let mut selected: usize = 0;
 
-            if let ?storage = host.storage
+            if let ?mut storage = host.storage
             {
                 if let ?attachment = bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0)
                 {
-                    if let ?domains = attachment.domains
+                    if let ?mut domains = attachment.domains
                     {
                         let rows = trusted std.memory.initialized_slice_mut<ThreadDomain>(&mut domains);
 
@@ -274,7 +274,7 @@ trusted internal func drain_detaching_domains(pos attachment: &bray.runtime.boot
             let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
             let mut selected: usize = 0;
 
-            if let ?storage = host.storage
+            if let ?mut storage = host.storage
             {
                 if let ?current = bray.runtime.bootstrap.host.find_attachment(&mut storage, attachment.identity, 0)
                 {

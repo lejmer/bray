@@ -176,6 +176,8 @@ struct ChildProcess
     internal mut standard_input: ChildInput;
     internal mut standard_output: ChildOutput;
     internal mut standard_error: ChildOutput;
+    /// The identity of the child, which stays the same after the child was reaped.
+    internal mut identity: std.platform.ProcessIdentity;
 
     /// Whether the process and every retained pipe have completed cleanup.
     predicate complete(value: &ChildProcess) = SpawnedChild.reaped(value = &value.child) && ChildInput.complete(
@@ -218,6 +220,15 @@ struct ChildProcess
         }
 
         return closed;
+    }
+
+    /// Returns the id of the child, also after the child has ended and has been reaped.
+    func id() -> Id
+    {
+        return
+        {
+            identity = self.identity,
+        };
     }
 
     mut func take_standard_input() -> ChildInput?
@@ -441,6 +452,11 @@ trusted internal func empty_child_process() -> ChildProcess
         standard_input = internal std.process.empty_input(),
         standard_output = internal std.process.empty_output(),
         standard_error = internal std.process.empty_output(),
+        identity =
+        {
+            number = 0,
+            started = 0,
+        },
     };
 }
 
@@ -456,6 +472,9 @@ trusted internal func adopt_child_process(
     requires(ChildProcess.complete(value = &process.*))
 {
     adopt_child(&mut process.child, handle = handle);
+
+    // Nobody has reaped the child yet, so the handle still names it.
+    process.identity = internal std.platform.child_identity(handle);
 
     if input != 0
     {

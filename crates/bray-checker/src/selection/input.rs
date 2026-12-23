@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use bray_bound_tree::{
     BoundExpressionId, CheckedExpressionTypes, ConversionTarget, ExpressionTypeResult, SelectedConversion,
 };
@@ -21,6 +23,8 @@ pub(super) enum InputMatch {
 
 /// Checks each value that an input can have against the type of its place.
 ///
+/// The values in `formed_views` can each become the trait view next to them, which then counts as their type.
+///
 /// With `is_overload`, a literal without a type of its own already rules out a type that can't hold it. With `is_final`, a
 /// value without a type never gets one, so the type of the input is enough.
 pub(super) fn match_input<C>(
@@ -28,6 +32,7 @@ pub(super) fn match_input<C>(
     types: &CheckedExpressionTypes,
     expression: BoundExpressionId,
     expected: TypeId,
+    formed_views: &BTreeSet<(BoundExpressionId, TypeId)>,
     is_overload: bool,
     is_final: bool,
 ) -> InputMatch
@@ -38,14 +43,15 @@ where
         .given_value(expression)
         .unwrap_or_else(|| panic!("selection requires a checked type for {expression:?}"));
 
-    let mut target = accepting_conversion(request, expression, actual, expected);
+    let mut target = accepting_conversion(request, expression, actual, expected, formed_views);
     let mut is_known = !actual.is_recovered();
 
     let values = possible_values(request, types, expression);
 
     // A typed value gives its type to the input at once, so the input then has values that contradict each other. That is
-    // reported by itself.
+    // reported by itself, unless the values can become views, which gives them one type.
     if actual.is_recovered()
+        && formed_views.is_empty()
         && values
             .iter()
             .any(|(value, ty)| !ty.is_recovered() && !takes_callable_type(request, *value))
@@ -54,7 +60,7 @@ where
     }
 
     for (value, ty) in values {
-        if let Some(accepted) = accepting_conversion(request, value, ty, expected) {
+        if let Some(accepted) = accepting_conversion(request, value, ty, expected, formed_views) {
             target.get_or_insert(accepted);
             is_known &= is_final || !ty.is_recovered();
 
@@ -79,6 +85,7 @@ fn accepting_conversion<C>(
     value: BoundExpressionId,
     actual: ExpressionTypeResult,
     expected: TypeId,
+    formed_views: &BTreeSet<(BoundExpressionId, TypeId)>,
 ) -> Option<ConversionTarget>
 where
     C: CheckerRequestContext + ?Sized,
@@ -88,7 +95,11 @@ where
 
     // A function name or a lambda takes the type of its place. Its own contract is compared with that type once all types
     // are known.
-    let has_type = |ty| actual.ty() == ty || takes_callable_type && callable_shapes_match(values, actual.ty(), ty);
+    let has_type = |ty| {
+        actual.ty() == ty
+            || takes_callable_type && callable_shapes_match(values, actual.ty(), ty)
+            || formed_views.contains(&(value, ty))
+    };
 
     if has_type(expected) || empty_braces_accept_type(request, value, expected) {
         Some(ConversionTarget::Identity)

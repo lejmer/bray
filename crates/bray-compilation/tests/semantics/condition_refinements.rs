@@ -78,11 +78,11 @@ fn pattern_bindings_end_when_the_matched_storage_no_longer_holds_the_value() {
             Some(DiagnosticKind::CheckingAbsentNullableValue),
         ),
         (
-            "while let ?item = holder.boxed { holder.boxed = none; item.id = 1; } return 0;",
+            "while let ?mut item = holder.boxed { holder.boxed = none; item.id = 1; } return 0;",
             Some(DiagnosticKind::CheckingAbsentNullableValue),
         ),
         (
-            "if let ?item = holder.boxed { item.id = { holder.boxed = none; yield 1; }; } return 0;",
+            "if let ?mut item = holder.boxed { item.id = { holder.boxed = none; yield 1; }; } return 0;",
             Some(DiagnosticKind::CheckingAbsentNullableValue),
         ),
         (
@@ -281,18 +281,18 @@ fn shared_nullable_discriminants_survive_independent_mutation() {
 #[test]
 fn mutable_payload_loans_preserve_only_their_parent_discriminants() {
     for (declaration, input, subject, pattern) in [
-        ("", "&mut(Service?)", "service", "?selected"),
+        ("", "&mut(Service?)", "service", "?mut selected"),
         (
             "struct Holder { mut service: Service?; }",
             "&mut Holder",
             "service.service",
-            "?selected",
+            "?mut selected",
         ),
         (
             "union Choice { Use(pos mut service: Service); Other; }",
             "&mut Choice",
             "service",
-            "Use(selected)",
+            "Use(mut selected)",
         ),
     ] {
         let source = format!(
@@ -480,7 +480,7 @@ fn inexact_tag_free_stores_preserve_unrelated_nullable_discriminants() {
             {{
                 if index < 2
                 {{
-                    if let ?selected = service
+                    if let ?mut selected = service
                     {{
                         {assignment}
                         _ = selected.value;

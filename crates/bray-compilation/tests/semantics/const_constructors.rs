@@ -5,7 +5,7 @@ use bray_diagnostics::DiagnosticKind;
 use super::support::fixtures::source_errors;
 
 const DECLARATIONS: &str = r#"
-    module app;
+    trusted module app;
 
     struct Pool
     {

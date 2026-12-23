@@ -7,7 +7,7 @@ use bray_diagnostics::{
 use bray_syntax::SyntaxKind;
 
 use super::diagnostic::completion_span;
-use super::obligations::{TypeRequirementPoint, UnprovenValue};
+use super::unproven::{TypeRequirementPoint, UnprovenValue};
 use crate::portable_condition::portable_condition;
 use crate::{CheckerQueryResult, CheckerRequestContext};
 

@@ -15,7 +15,7 @@ use crate::{DeclarationChunkResult, DeclarationSurface, SyntaxAnchor};
 
 /// Discovers module parts and declarations from one source unit.
 pub fn discover_source_unit_declarations(source_unit: &SourceUnitSyntax) -> DeclarationChunkResult {
-    let mut discoverer = SourceUnitDiscoverer::new(source_unit.source().source_id());
+    let mut discoverer = SourceUnitDiscoverer::new(source_unit);
 
     walk_source_unit(source_unit, |event| discoverer.visit(event));
 
@@ -24,6 +24,7 @@ pub fn discover_source_unit_declarations(source_unit: &SourceUnitSyntax) -> Decl
 
 struct SourceUnitDiscoverer {
     source_id: SourceId,
+    is_recovered: bool,
     module_parts: Vec<ModulePartBuilder>,
     source_unit_module_part: Option<usize>,
     module_part_stack: Vec<usize>,
@@ -31,9 +32,10 @@ struct SourceUnitDiscoverer {
 }
 
 impl SourceUnitDiscoverer {
-    fn new(source_id: SourceId) -> Self {
+    fn new(source_unit: &SourceUnitSyntax) -> Self {
         Self {
-            source_id,
+            source_id: source_unit.source().source_id(),
+            is_recovered: source_unit.is_recovered(),
             module_parts: Vec::new(),
             source_unit_module_part: None,
             module_part_stack: Vec::new(),
@@ -193,6 +195,7 @@ impl SourceUnitDiscoverer {
     fn finish(self) -> DeclarationChunk {
         DeclarationChunk::new(
             self.source_id,
+            self.is_recovered,
             self.module_parts
                 .into_iter()
                 .map(ModulePartBuilder::finish)

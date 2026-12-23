@@ -6,6 +6,8 @@ use crate::test_support::compilation;
 const DECLARATIONS: &str = r#"
     trusted module app;
 
+    trusted predicate witnessed();
+
     using core.memory;
 
     struct Item { mut id: i32; }

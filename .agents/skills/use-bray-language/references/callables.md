@@ -87,7 +87,7 @@ Explicit arguments evaluate in source order. Omitted defaults then evaluate in p
 ### Execution modes, contracts, trust, visibility, and ABI
 
 ```bray
-module callable_example;
+trusted module callable_example;
 
 using core.memory;
 using std.ffi.c;
@@ -264,7 +264,7 @@ A named `callable` declaration names one reusable callable type and creates no f
 ### Static functions and receiver modes
 
 ```bray
-module callable_example;
+trusted module callable_example;
 
 using core.memory;
 

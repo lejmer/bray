@@ -1,4 +1,4 @@
-module guarantee_syntax;
+trusted module guarantee_syntax;
 
 callable Action = func()
     executes(pure, total)
