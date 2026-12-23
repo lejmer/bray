@@ -638,13 +638,6 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(checker_query_error)
     }
 
-    fn standard_deallocation_completes(&self) -> CheckerQueryResult<bool> {
-        self.binding_context
-            .compilation()
-            .standard_deallocation_is_total(&self.binding_context)
-            .map_err(checker_query_error)
-    }
-
     fn plain_storage_atomic_representation(
         &self,
         ty: TypeId,

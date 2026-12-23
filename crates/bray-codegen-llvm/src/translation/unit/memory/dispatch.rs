@@ -605,12 +605,23 @@ mod tests {
             "raw-buffer relocation did not multiply the initialized count by the over-aligned element size"
         );
 
-        let deallocations = ir
-            .lines()
-            .filter(|line| line.contains("call void") && line.contains(MEMORY_DEALLOCATION_HELPER_SYMBOL))
-            .count();
+        let lines = ir.lines().collect::<Vec<_>>();
 
-        assert_eq!(deallocations, 4);
+        let after_deallocations = lines
+            .iter()
+            .zip(lines.iter().skip(1))
+            .filter(|(line, _)| line.contains("call void") && line.contains(MEMORY_DEALLOCATION_HELPER_SYMBOL))
+            .map(|(_, next)| *next)
+            .collect::<Vec<_>>();
+
+        assert_eq!(after_deallocations.len(), 4);
+
+        for next in after_deallocations {
+            assert!(
+                !next.contains("outcome"),
+                "freeing memory never fails, but its outcome is read: {next}"
+            );
+        }
 
         assert!(
             !ir.contains("memory.buffer.previous_index"),
@@ -1588,8 +1599,6 @@ mod tests {
             None,
         );
 
-        let block = checked_memory_continuation(builder, block, source, types);
-
         push_memory(
             builder,
             block,
@@ -1609,8 +1618,6 @@ mod tests {
             [types.raw_buffer_borrow],
             None,
         );
-
-        let block = checked_memory_continuation(builder, block, source, types);
 
         let replacement = builder
             .push_storage(source.clone(), MirStorageKind::Local, types.raw_buffer)

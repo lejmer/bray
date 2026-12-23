@@ -153,22 +153,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let pointer = self.memory_pointer(pointer)?;
         let bytes = self.pointer_sized_memory_operand(bytes)?;
         let alignment = self.pointer_sized_memory_operand(alignment)?;
-        let helpers = self.operation_helpers(operation_id)?;
-        let mut helpers = helpers.iter();
 
-        let helper = next_helper(
-            &mut helpers,
-            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate),
-        );
-
-        if self
-            .invoke_operation_helper(operation_id, helper, &[pointer.into(), bytes.into(), alignment.into()])?
-            .is_some()
-        {
-            panic!("checked MIR memory translation violated an established compiler contract");
-        }
-
-        Ok(())
+        self.free_memory(operation_id, pointer, bytes, alignment)
     }
 
     pub(super) fn translate_owned_memory_allocation(
@@ -235,20 +221,34 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let pointer = self.memory_owner_address(allocation, &fields)?;
         let bytes = self.memory_aggregate_integer(allocation, &fields, 1)?;
         let alignment = self.memory_aggregate_integer(allocation, &fields, 2)?;
+
+        self.free_memory(operation_id, pointer, bytes, alignment)
+    }
+
+    /// Frees memory with the standard library. The function promises `total`, so nothing reads its outcome.
+    pub(in crate::translation::unit) fn free_memory(
+        &mut self,
+        operation_id: MirOperationId,
+        pointer: PointerValue<'context>,
+        bytes: IntValue<'context>,
+        alignment: IntValue<'context>,
+    ) -> Result<(), CodegenFailure> {
         let helpers = self.operation_helpers(operation_id)?;
-        let mut helpers = helpers.iter();
 
         let helper = next_helper(
-            &mut helpers,
+            &mut helpers.iter(),
             &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate),
         );
 
-        if self
-            .invoke_operation_helper(operation_id, helper, &[pointer.into(), bytes.into(), alignment.into()])?
-            .is_some()
-        {
-            panic!("checked MIR memory translation violated an established compiler contract");
-        }
+        let outcome = self.checked_call_panic_report_context()?;
+
+        let result = self.invoke_helper_with_panic_report_context(
+            helper,
+            &[pointer.into(), bytes.into(), alignment.into()],
+            outcome,
+        )?;
+
+        assert!(result.is_none(), "the function that frees memory returns nothing");
 
         Ok(())
     }

@@ -194,13 +194,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             | bray_bound_tree::LifecycleAction::Generator(element) => {
                 let block = self.push_buffer_prefix_lifecycle(builder, block, source, role, place, element)?;
 
-                // A total deallocation cannot fail, so its release needs no outcome.
-                let outcome = if self.context.standard_deallocation_completes()? {
-                    None
-                } else {
-                    Some(self.cleanup_outcome(builder, block, source)?)
-                };
-
                 let values = self.context.semantic_values();
 
                 let borrowed = values
@@ -227,24 +220,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
                 self.push_lifecycle_operation(builder, block, source, MirOperationKind::Memory(Box::new(release)))?;
 
-                let Some(outcome) = outcome else {
-                    return Ok(block);
-                };
-
-                let block = outcome
-                    .check(builder, block, source)
-                    .map_err(|cause| self.capacity_error(cause))?;
-
-                return self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None);
+                // Releasing memory never fails.
+                return Ok(block);
             }
             bray_bound_tree::LifecycleAction::ReleaseString => {
-                // A string release only deallocates, so a total deallocation needs no outcome.
-                let outcome = if self.context.standard_deallocation_completes()? {
-                    None
-                } else {
-                    Some(self.cleanup_outcome(builder, block, source)?)
-                };
-
                 if let Some(retirement) = retirement {
                     self.push_lifecycle_operation(builder, block, source, retirement)?;
                 }
@@ -261,15 +240,8 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     )),
                 )?;
 
-                let Some(outcome) = outcome else {
-                    return Ok(block);
-                };
-
-                let block = outcome
-                    .check(builder, block, source)
-                    .map_err(|cause| self.capacity_error(cause))?;
-
-                return self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None);
+                // Releasing memory never fails.
+                return Ok(block);
             }
             bray_bound_tree::LifecycleAction::DestroyReport => {
                 if let Some(retirement) = retirement {

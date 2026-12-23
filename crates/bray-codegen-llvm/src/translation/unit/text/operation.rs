@@ -1,12 +1,12 @@
 use bray_codegen::{CodegenFailure, CodegenTypeBehavior, CodegenTypeKind};
-use bray_ir::{MirHelperReference, MirOperationId, MirStandardLibraryHelper, MirTextOperation, MirTextOperationKind};
+use bray_ir::{MirOperationId, MirStandardLibraryHelper, MirTextOperation, MirTextOperationKind};
 use inkwell::AtomicOrdering;
 use inkwell::IntPredicate;
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValueEnum, IntValue, PointerValue};
 
 use super::super::core::UnitTranslator;
-use super::super::support::{extract_value, integer_constant, llvm, next_helper};
+use super::super::support::{extract_value, integer_constant, llvm};
 use crate::translation::clear_storage;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
@@ -133,16 +133,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         operation_id: MirOperationId,
         operation: &MirTextOperation,
     ) -> Result<(), CodegenFailure> {
-        let outcome = if self.checked_call_operations.contains(&operation_id) {
-            let context = self.checked_call_panic_report_context()?;
-
-            self.set_pending_call_context(context)?;
-
-            Some(context)
-        } else {
-            None
-        };
-
         let operands = self.text_operands(operation)?;
 
         let [(value, ty)] = operands.as_slice() else {
@@ -189,24 +179,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ))?;
 
         let alignment = integer.const_int(u64::from(integer.get_bit_width() / 8), false);
-        let helpers = self.operation_helpers(operation_id)?;
-        let mut helpers = helpers.iter();
 
-        let helper = next_helper(
-            &mut helpers,
-            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate),
-        );
-
-        let arguments = [owner.into(), bytes.into(), alignment.into()];
-
-        let result = match outcome {
-            Some(context) => self.invoke_helper_with_panic_report_context(helper, &arguments, context)?,
-            None => self.invoke_helper(helper, &arguments)?,
-        };
-
-        if result.is_some() {
-            panic!("checked MIR text translation violated an established compiler contract");
-        }
+        self.free_memory(operation_id, owner, bytes, alignment)?;
 
         llvm(self.builder.build_unconditional_branch(done))?;
 

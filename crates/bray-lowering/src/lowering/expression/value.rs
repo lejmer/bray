@@ -199,7 +199,7 @@ impl Lowerer<'_> {
                             };
 
                             let (continuation, value) =
-                                self.consume_staged_input(occurrence, continuation, &source, value, true)?;
+                                self.consume_staged_input(occurrence, continuation, &source, value)?;
 
                             let value = self.view_box(expression, continuation, &source, value)?;
 

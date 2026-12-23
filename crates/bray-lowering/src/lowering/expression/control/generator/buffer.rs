@@ -372,12 +372,6 @@ impl Lowerer<'_> {
             None,
         )?;
 
-        let unit = self.representation_type(RepresentationRole::Unit)?;
-        let completed = self.unit_operand(unit);
-
-        let (block, _) =
-            self.finish_typed_call_panic_check(block, source, &completed, unit, None, CallOutcome::Runtime)?;
-
         self.builder.push_operation(
             block,
             Self::retained_source(source),

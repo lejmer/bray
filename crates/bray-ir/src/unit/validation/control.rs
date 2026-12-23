@@ -254,7 +254,6 @@ fn validate_call_outcome_check(
             matches!(construction.target(), crate::ConstructionTarget::TypeForm { .. })
         }
         crate::MirOperationKind::Memory(memory) => memory.kind().requires_checked_outcome(),
-        crate::MirOperationKind::Text(text) => text.kind() == crate::MirTextOperationKind::Release,
         crate::MirOperationKind::Async(
             crate::MirAsyncOperation::CommitAwaitedCompletion { .. }
             | crate::MirAsyncOperation::BroadcastInactiveFrame { .. }

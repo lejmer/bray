@@ -1,11 +1,11 @@
 use bray_codegen::CodegenFailure;
-use bray_ir::{MirHelperReference, MirMemoryOperation, MirOperation, MirOperationId, MirStandardLibraryHelper};
+use bray_ir::{MirMemoryOperation, MirOperation, MirOperationId};
 use inkwell::IntPredicate;
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValueEnum, PointerValue};
 
 use super::super::core::UnitTranslator;
-use super::super::support::{extract_value, llvm, next_helper};
+use super::super::support::{extract_value, llvm};
 use super::support::LoadedMemoryAggregate;
 use crate::translation::clear_storage;
 
@@ -214,30 +214,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let done = self.types.context().append_basic_block(self.function, "memory.buffer.released");
 
-        // Even the empty branch publishes the initialized checked-call context. A release
-        // without an outcome check has a total deallocation that never writes it.
-        let outcome = self.checked_call_panic_report_context()?;
-
-        if self.checked_call_operations.contains(&operation) {
-            self.set_pending_call_context(outcome)?;
-        }
-
         llvm(self.builder.build_conditional_branch(present, release, done))?;
 
         self.builder.position_at_end(release);
 
-        let helpers = self.operation_helpers(operation)?;
-
-        let helper = next_helper(
-            &mut helpers.iter(),
-            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate),
-        );
-
-        self.invoke_helper_with_panic_report_context(
-            helper,
-            &[pointer.into(), bytes.into(), alignment.into()],
-            outcome,
-        )?;
+        self.free_memory(operation, pointer, bytes, alignment)?;
 
         llvm(self.builder.build_unconditional_branch(done))?;
         self.builder.position_at_end(done);

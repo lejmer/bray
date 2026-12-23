@@ -687,7 +687,8 @@ fn checked_general_generators_lower_to_accumulation_operations() {
         assert_eq!(mir.operand_type(&operation.operands()[1]), Some(*result_element));
     }
 
-    assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
+    // The end of the owner only frees its memory, so it needs no room for a report.
+    assert!(!mir.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::AdmitOutgoing { owner: bray_ir::MirOutgoingOwner::Value(ty), .. }
             if ty == owner)));
 

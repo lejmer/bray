@@ -37,6 +37,13 @@ impl EndEffects {
         changes_outside: false,
         releases_memory: false,
     };
+    /// Releasing memory with the standard library. Nothing else can reach the memory that the value owned.
+    const DEALLOCATION: Self = Self {
+        report: MirCleanupReport::Nothing,
+        is_confined: false,
+        changes_outside: false,
+        releases_memory: true,
+    };
     const UNKNOWN: Self = Self {
         report: MirCleanupReport::Failure,
         is_confined: false,
@@ -420,7 +427,7 @@ impl Compilation {
             TypeData::Generator(element) => {
                 reached.contents.push(*element);
 
-                self.deallocation_effects(cancellation)
+                Ok(EndEffects::DEALLOCATION)
             }
             TypeData::OwnedIndirection { storage, target } => {
                 reached.contents.push(*target);
@@ -439,7 +446,7 @@ impl Compilation {
                     Some(RepresentationRole::Future | RepresentationRole::Task) => {
                         return Ok(EndEffects::UNKNOWN);
                     }
-                    Some(RepresentationRole::String) => return self.deallocation_effects(cancellation),
+                    Some(RepresentationRole::String) => return Ok(EndEffects::DEALLOCATION),
                     // Their variants own what their type arguments own.
                     Some(
                         RepresentationRole::Result
@@ -454,7 +461,7 @@ impl Compilation {
                 if let Some(element) = self.raw_buffer_element(*definition, *substitution, cancellation)? {
                     reached.contents.push(element);
 
-                    return self.deallocation_effects(cancellation);
+                    return Ok(EndEffects::DEALLOCATION);
                 }
 
                 reached
@@ -538,23 +545,6 @@ impl Compilation {
                     || self.may_contain(ty, &mut TypeContents::raw_pointers())?
             }
             _ => true,
-        })
-    }
-
-    /// Returns what releasing memory with the standard library may do.
-    fn deallocation_effects(&self, cancellation: &CancellationToken) -> Result<EndEffects, FactQueryError> {
-        let total = self.standard_deallocation_is_total(&self.binding_context(cancellation)?)?;
-
-        Ok(EndEffects {
-            report: if total {
-                MirCleanupReport::Nothing
-            } else {
-                MirCleanupReport::Failure
-            },
-            is_confined: false,
-            // Nothing else can reach the memory that the value owned.
-            changes_outside: false,
-            releases_memory: true,
         })
     }
 

@@ -18,6 +18,7 @@ trusted func deallocate(pos pointer: DataPointer<u8>, bytes: usize, align: usize
         trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align),
         trusted core.memory.cleanup_resolved(pointer = pointer, count = bytes),
     )
+    executes(total)
     uses(manual_alloc);
 ```
 

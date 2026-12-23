@@ -550,6 +550,7 @@ scope CoreMemory at core.memory {
                     ),
                     trusted core.memory.cleanup_resolved(pointer = pointer, count = bytes),
                 )
+                executes(total)
                 uses(manual_alloc);
         }
     }

@@ -456,7 +456,7 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
 }
 
 #[test]
-fn allocation_owner_ends_balance_their_admissions() {
+fn allocation_owners_need_no_admission() {
     let source = r#"
         trusted module app;
         using std.memory;
@@ -474,53 +474,26 @@ fn allocation_owner_ends_balance_their_admissions() {
 
     assert!(!diagnostics.has_errors(), "{diagnostics:?}");
 
-    // Deallocation ends its consumed owner's allowance because no lifecycle follows.
-    let deallocation_discharges = |mir: &bray_ir::MirUnit| {
-        mir.blocks()
-            .iter()
-            .filter(|block| {
-                let kinds = block
-                    .operations()
-                    .iter()
-                    .map(|id| mir.operation(*id).expect("fixture operation must exist").kind())
-                    .collect::<Vec<_>>();
-
-                kinds.iter().enumerate().any(|(index, kind)| {
-                    matches!(kind, MirOperationKind::Memory(memory)
-                        if memory.kind() == &bray_bound_tree::CheckedMemoryOperationKind::Deallocate
-                            && kinds[..index].iter().any(|earlier| matches!(earlier,
-                                MirOperationKind::DischargeOutgoing {
-                                    owner: MirOutgoingOwner::Value(ty),
-                                    ..
-                                } if *ty == memory.operand_types()[0])))
-                })
-            })
-            .count()
+    // The end of an allocation only frees memory, so nothing has to keep room for its report.
+    let admits_or_discharges = |mir: &bray_ir::MirUnit| {
+        mir.operations().iter().any(|operation| {
+            matches!(
+                operation.kind(),
+                MirOperationKind::AdmitOutgoing { .. } | MirOperationKind::DischargeOutgoing { .. }
+            )
+        })
     };
 
     let cycle = crate::test_support::source_function_lowering(&compilation, "cycle");
 
     let cycle = crate::test_support::lowered_mir(&cycle);
 
-    let allocation = cycle
-        .operations()
-        .iter()
-        .find_map(|operation| match operation.kind() {
-            MirOperationKind::Memory(memory)
-                if memory.kind() == &bray_bound_tree::CheckedMemoryOperationKind::Allocate =>
-            {
-                memory.result_type()
-            }
-            _ => None,
-        })
-        .expect("fixture must allocate");
-
     assert!(cycle.operations().iter().any(|operation| matches!(operation.kind(),
-        MirOperationKind::AdmitOutgoing { owner: MirOutgoingOwner::Value(ty), .. } if *ty == allocation)));
+        MirOperationKind::Memory(memory)
+            if memory.kind() == &bray_bound_tree::CheckedMemoryOperationKind::Deallocate)));
 
-    assert_eq!(deallocation_discharges(cycle), 1);
+    assert!(!admits_or_discharges(cycle));
 
-    // The allocation destructor republishes its receiver into deallocation.
     let destructors = compilation
         .declared_unit_keys()
         .expect("fixture declarations must resolve their units")
@@ -548,7 +521,7 @@ fn allocation_owner_ends_balance_their_admissions() {
         .collect::<Vec<_>>();
 
     assert_eq!(destructors.len(), 1);
-    assert_eq!(deallocation_discharges(&destructors[0]), 1);
+    assert!(!admits_or_discharges(&destructors[0]));
 }
 
 #[test]

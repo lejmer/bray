@@ -413,7 +413,7 @@ impl Lowerer<'_> {
             let source = self.expression_source(expression);
             let operand = lowered.value.expect("a consumed iteration source produces its value");
 
-            let (current, operand) = self.consume_staged_input(invocation, current, &source, operand, true)?;
+            let (current, operand) = self.consume_staged_input(invocation, current, &source, operand)?;
 
             return Ok(LoweredExpression::continuing(current, Some(operand), source));
         };

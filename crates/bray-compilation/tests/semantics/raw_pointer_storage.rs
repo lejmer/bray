@@ -401,3 +401,45 @@ trusted func element() uses(raw_memory, unchecked_init)
         ["high(pair.first)", "high(input.first)", "high(values[1])"]
     );
 }
+
+#[test]
+fn an_owner_that_only_frees_memory_needs_no_room_for_a_panic_report() {
+    let compilation = standard_memory_compilation(
+        r#"trusted module std.test;
+
+        using std.memory;
+
+        struct Failing
+        {
+            destruct()
+            {
+                panic("the end fails");
+            }
+        }
+
+        trusted func freed() uses(manual_alloc)
+        {
+            let owner: std.memory.RawAllocation = trusted std.memory.allocate({ bytes = 8, align = 8 });
+        }
+
+        func failing()
+        {
+            let owner: Failing = {};
+        }
+        "#,
+    );
+
+    let reserves = |name: &str| {
+        let lowered = crate::test_support::source_function_lowering(&compilation, name);
+
+        assert!(!lowered.diagnostics().has_errors(), "{name}: {lowered:#?}");
+
+        crate::test_support::lowered_mir(&lowered)
+            .operations()
+            .iter()
+            .any(|operation| matches!(operation.kind(), bray_ir::MirOperationKind::AdmitOutgoing { .. }))
+    };
+
+    assert!(!reserves("freed"));
+    assert!(reserves("failing"));
+}

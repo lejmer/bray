@@ -480,6 +480,7 @@ scope StandardMemory at std.memory {
 
         surface {
             trusted func deallocate(pos allocation: RawAllocation) -> unit
+                executes(total)
                 uses(manual_alloc);
         }
     }
@@ -795,7 +796,8 @@ scope StandardRuntimeMemory at std.runtime.memory {
                 pos pointer: DataPointer<u8>,
                 pos bytes: usize,
                 pos align: usize,
-            ) -> unit;
+            ) -> unit
+                executes(total);
         }
     }
 }
