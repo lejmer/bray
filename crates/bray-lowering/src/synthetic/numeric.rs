@@ -7,8 +7,8 @@ use bray_symbols::{AvailableCompilerKnownSymbols, CallableInstanceData, Semantic
 
 use crate::{EntryCheck, SyntheticLoweringError};
 
-/// Realizes a demanded numeric policy, scalar operator or string comparison as a normal callable without adding a
-/// runtime wrapper. Callers have already established its checked type constraint and ordinary input requirements.
+/// Realizes a demanded numeric policy, scalar operator, string comparison or `Ordering` method as a normal callable
+/// without adding a runtime wrapper. Callers have already established its checked type constraint and ordinary input requirements.
 /// `checks` are the asserted requirements of an integer operator, which its body checks, and are empty for every other
 /// hook.
 #[expect(
@@ -67,6 +67,12 @@ pub fn lower_numeric_callable(
 
     if hook.is_string_comparison() {
         crate::synthetic::operator::lower_text(&mut builder, values, &source, entry, hook, &places, result)?;
+
+        return Ok(builder.finish(entry));
+    }
+
+    if hook.is_ordering_method() {
+        crate::synthetic::ordering::lower(&mut builder, values, symbols, &source, entry, hook, &places, result)?;
 
         return Ok(builder.finish(entry));
     }
