@@ -455,7 +455,9 @@ impl Compilation {
 
         let missing = self.missing_proof_errors(key, mir, obligations, cleanup.as_ref(), storage, cancellation)?;
 
-        let changed = proofs.has_postconditions.then(|| changed_inputs(mir, facts, constants));
+        let changed = proofs
+            .has_postconditions
+            .then(|| changed_inputs(mir, facts, constants, &BTreeSet::new()));
 
         let errors = match exposed {
             Some((exposed, calls)) => {

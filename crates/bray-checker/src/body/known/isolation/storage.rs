@@ -1,5 +1,5 @@
 use std::cell::OnceCell;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use bray_bound_tree::StorageProjection;
 use bray_ir::{MirBlockId, MirOperand, MirPlaceEffect, MirProjection, MirStorageId, MirStorageKind};
@@ -59,7 +59,14 @@ impl<'a, 'body> Isolations<'a, 'body> {
 
     /// Whether control can get to a block on the paths that count.
     pub(super) fn is_reached(&self, block: MirBlockId) -> bool {
-        self.paths.is_none_or(|paths| !paths.unreached.contains(&block))
+        !self.unreached().contains(&block)
+    }
+
+    /// Returns the blocks that the paths that matter don't get to.
+    pub(super) fn unreached(&self) -> &BTreeSet<MirBlockId> {
+        static NONE: BTreeSet<MirBlockId> = BTreeSet::new();
+
+        self.paths.map_or(&NONE, |paths| &paths.unreached)
     }
 
     pub(super) const fn loans(&self) -> &'body Loans<'body> {

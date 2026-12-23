@@ -117,6 +117,20 @@ fn a_body_keeps_the_isolation_of_a_group_where_its_guard_holds() {
         DiagnosticKind::CheckingBrokenIsolation,
     );
 
+    // A change of an input counts only where the guard can hold.
+    let change = |body: &str| {
+        stores(REQUIREMENT, body)
+            .replace("pos holder: &mut Holder,", "pos mut holder: &mut Holder,")
+            .replace("stores: bool)", "stores: bool, given: &mut Holder)")
+    };
+
+    assert_valid(&change("if stores { holder = &mut given.*; }"));
+
+    assert_rejected(
+        &change("if !stores { holder = &mut given.*; }"),
+        DiagnosticKind::CheckingIsolationPromiseNotProven,
+    );
+
     // Nothing says what was stored before the call.
     assert_rejected(
         &stores("", "if stores { holder.item = number; }"),
@@ -396,4 +410,85 @@ fn a_trusted_declaration_vouches_for_isolation_in_a_group() {
     ] {
         assert_rejected(&source, kind);
     }
+}
+
+#[test]
+fn an_implementation_vouches_for_isolation_in_the_group_of_its_trait_member() {
+    let implementation = |condition: &str| {
+        let member = |condition: &str| {
+            format!(
+                "trusted func store(pos holder: &mut Holder, pos number: &Number, stores: bool)
+                    when(!stores) {{ ensures({condition}(storage = number.*, from = holder)) }}"
+            )
+        };
+
+        format!(
+            "trait Store {{ {}; }}
+            impl Unit(Store) {{ {} {{ if stores {{ holder.item = number; }} }} }}",
+            member("isolated"),
+            member(condition)
+        )
+    };
+
+    assert_valid(&implementation("trusted isolated"));
+
+    assert_rejected(&implementation("isolated"), DiagnosticKind::CheckingIsolationPromiseNotProven);
+}
+
+#[test]
+fn a_type_meets_a_trait_refinement_only_with_the_isolation_that_it_promises() {
+    let source = |promise: &str, own: &str, body: &str| {
+        format!(
+            r#"
+                trait Open
+                {{
+                    func keep(pos holder: &mut Holder, pos number: &Number, stores: bool) {REQUIREMENT};
+                }}
+
+                trait Kept = Open
+                {{
+                    func keep(pos holder: &mut Holder, pos number: &Number, stores: bool) {REQUIREMENT} {promise};
+                }}
+
+                impl Unit(Open)
+                {{
+                    func keep(pos holder: &mut Holder, pos number: &Number, stores: bool) {REQUIREMENT} {own} {{ {body} }}
+                }}
+
+                func run<K>(keeper: &K) with(K: Kept) {{}}
+
+                func call(value: &Unit) {{ run(keeper = value); }}
+            "#
+        )
+    };
+
+    let always = "ensures(isolated(storage = number.*, from = holder))";
+    let guarded = format!("when(!stores) {{ {always} }}");
+
+    for (promise, own) in [(always, always), (&guarded, &guarded), (&guarded, always)] {
+        assert_valid(&source(promise, own, ""));
+    }
+
+    for (promise, own) in [(always, ""), (&guarded, ""), (always, &guarded)] {
+        assert_rejected(
+            &source(promise, own, "if stores { holder.item = number; }"),
+            DiagnosticKind::CheckingNoApplicableCandidate,
+        );
+    }
+}
+
+#[test]
+fn a_group_for_some_types_inside_one_for_some_calls_keeps_apart_what_is_vouched_for() {
+    assert_valid(
+        r#"
+            trusted func store<T>(pos holder: &mut Holder, pos number: &Number, pos other: &Number, stores: bool, value: &T)
+                requires(isolated(storage = other.*, from = holder))
+                ensures(trusted isolated(storage = number.*, from = holder))
+                when(!stores)
+                {
+                    when(T: Copyable) { ensures(isolated(storage = other.*, from = holder)) }
+                }
+            {}
+        "#,
+    );
 }

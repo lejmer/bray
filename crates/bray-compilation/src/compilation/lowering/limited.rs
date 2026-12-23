@@ -67,7 +67,7 @@ impl<'a> BodyScope<'a> {
     pub(super) fn group(self) -> Option<SyntaxAnchor> {
         match self.limit {
             Some(limit) => limit.group,
-            None => self.guard.and_then(|guard| guard.chain.last().copied()),
+            None => self.guard.and_then(|guard| guard.stated_in),
         }
     }
 }
@@ -403,9 +403,19 @@ impl Compilation {
             .map_err(binding_query_error)?;
 
         for domain in inherited {
+            let clauses = signature.value().clauses().narrowed_by(&domain.clauses);
+
+            // The check of the declaration's own group covers one of the trait that says the same.
+            if limits
+                .iter()
+                .any(|limit| limit.entry == domain.entry && limit.clauses == clauses)
+            {
+                continue;
+            }
+
             limits.push(EntryLimit {
                 entry: domain.entry,
-                clauses: signature.value().clauses().narrowed_by(&domain.clauses),
+                clauses,
                 group: None,
                 source: source_span(key.source()),
             });

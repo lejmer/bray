@@ -22,7 +22,7 @@ impl BodyPremises<'_> {
         }
 
         let isolations = Isolations::new(self, paths);
-        let changed = changed_inputs(self.unit, self.facts, self.constants);
+        let changed = changed_inputs(self.unit, self.facts, self.constants, isolations.unreached());
 
         let completions = self
             .facts
