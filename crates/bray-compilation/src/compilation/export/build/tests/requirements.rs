@@ -1128,6 +1128,7 @@ fn byte_address_preserves_only_the_supplied_allocation_authority() {
                             bytes = 4,
                             align = 2,
                         ),
+                        trusted core.memory.cleanup_resolved(pointer = core.memory.byte_address<u16>(pointer), count = 4),
                     )
                     uses(manual_alloc)
                 {{

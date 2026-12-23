@@ -225,6 +225,9 @@ fn forwarding_a_union_owner_preserves_the_checked_payload_projection() {
                 return native_allocate();
             }}
             extern func replace(pos owner: &mut Backing);
+            extern trusted func resolve(pos memory: DataPointer<u8>)
+                ensures(trusted core.memory.cleanup_resolved(pointer = memory, count = 1))
+                executes(pure, total);
             func consume_owner(pos owner: Backing)
                 requires(trusted retained(&owner))
             {{
@@ -236,6 +239,7 @@ fn forwarding_a_union_owner_preserves_the_checked_payload_projection() {
                 let allocation = trusted allocate(&owner);
                 {operation}
                 trusted consume_owner(owner);
+                resolve(allocation);
                 trusted core.memory.deallocate(allocation, bytes = 1, align = 1);
             }}
             "#,

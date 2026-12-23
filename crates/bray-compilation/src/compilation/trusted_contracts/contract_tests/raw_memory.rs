@@ -434,6 +434,7 @@ fn raw_retirement_keeps_owned_and_shared_borrowed_storage() {
                 requires(
                     trusted live(&owner.marker),
                     trusted core.memory.owned_allocation(pointer = allocation, bytes = 1, align = 1),
+                    trusted core.memory.cleanup_resolved(pointer = allocation, count = 1),
                     trusted core.memory.valid_read<u8>(pointer = owner.pointer, count = 1),
                     trusted core.memory.aligned_for<u8>(pointer = owner.pointer),
                     trusted core.memory.initialized_as<u8>(pointer = owner.pointer)

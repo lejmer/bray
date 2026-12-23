@@ -147,6 +147,7 @@ trusted internal func retired_allocation(pos owner: Reference) -> std.memory.Raw
                 bytes = std.memory.stride_of<Domain>(),
                 align = std.memory.align_of<Domain>()
             ),
+            trusted core.memory.cleanup_resolved<u8>(pointer = pointer, count = std.memory.stride_of<Domain>()),
             trusted core.memory.sole_ownership<u8>(pointer = pointer)
         )
         executes(pure, total) {};

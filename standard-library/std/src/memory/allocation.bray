@@ -81,6 +81,7 @@ internal func growth_capacity(
 struct RawAllocation
     requires(
         trusted core.memory.owned_allocation(pointer = self.pointer.address, bytes = self.bytes, align = self.align),
+        trusted core.memory.cleanup_resolved(pointer = self.pointer.address, count = self.bytes),
     )
 {
     pointer: core.memory.OwnedPointer<u8>;
@@ -157,6 +158,10 @@ trusted internal func deallocate_value<T>(pos pointer: DataPointer<T>)
             pointer = byte_address<T>(pointer),
             bytes = internal value_allocation_bytes<T>(),
             align = align_of<T>(),
+        ),
+        trusted core.memory.cleanup_resolved(
+            pointer = byte_address<T>(pointer),
+            count = internal value_allocation_bytes<T>(),
         ),
     )
     uses(layout_reinterpret, manual_alloc)

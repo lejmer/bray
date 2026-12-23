@@ -526,6 +526,7 @@ scope CoreMemory at core.memory {
                         align = align,
                     ),
                     trusted core.memory.valid_write(pointer = result, count = bytes),
+                    trusted core.memory.cleanup_resolved(pointer = result, count = bytes),
                 )
                 uses(manual_alloc);
         }
@@ -547,6 +548,7 @@ scope CoreMemory at core.memory {
                         bytes = bytes,
                         align = align,
                     ),
+                    trusted core.memory.cleanup_resolved(pointer = pointer, count = bytes),
                 )
                 uses(manual_alloc);
         }
@@ -590,6 +592,17 @@ scope CoreMemory at core.memory {
         availability RawMemory;
 
         surface { trusted predicate shared_ownership<T>(pointer: DataPointer<T>); }
+    }
+
+    declaration CleanupResolved {
+        availability RawMemory;
+
+        surface {
+            trusted predicate cleanup_resolved<T>(
+                pointer: DataPointer<T>,
+                count: usize,
+            );
+        }
     }
 
     declaration CleanupTakenOver {

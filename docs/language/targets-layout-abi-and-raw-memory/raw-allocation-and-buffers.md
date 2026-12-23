@@ -10,6 +10,7 @@ using core.memory;
 struct RawAllocation
     requires(
         trusted core.memory.owned_allocation(pointer = self.pointer.address, bytes = self.bytes, align = self.align),
+        trusted core.memory.cleanup_resolved(pointer = self.pointer.address, count = self.bytes),
     )
 {
     pointer: core.memory.OwnedPointer<u8>;
@@ -53,11 +54,12 @@ allocation owners, or target-specific status codes.
 
 `std.memory.deallocate` releases the allocation ownership condition carried by the consumed value.
 
-Before deallocation, every initialized typed value, borrow, scoped capability, finalization obligation, and trusted
-guarantee tied to the allocation must already be resolved or invalidated according to its contract.
+Before deallocation, no value in the allocation may still need cleanup, and every borrow, scoped capability, and trusted
+guarantee tied to the allocation must already be resolved or invalidated according to its contract. A `RawAllocation`
+requires `cleanup_resolved` for its memory, so code that stores a value that needs cleanup there takes over that cleanup.
 
-Destroying a live `RawAllocation` deallocates the allocation when its contract proves that no initialized typed value,
-borrow, scoped capability, finalization obligation, or unresolved trusted guarantee remains tied to the allocation.
+Destroying a live `RawAllocation` deallocates the allocation when its contract proves that no value that needs cleanup,
+borrow, scoped capability, or unresolved trusted guarantee remains tied to the allocation.
 
 If those obligations cannot be proven resolved at the destruction point, destruction of the `RawAllocation` is rejected.
 

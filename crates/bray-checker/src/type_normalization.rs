@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     AccessClauses, CallableParameterData, CallableSignature, CallableTypeData, ConstantTermData, ConstantTermId,
-    ConstantValueKind, GenericArgument, GenericSubstitutionData, GenericSubstitutionId, TraitApplicationData,
-    TraitApplicationId, TypeData, TypeId,
+    ConstantValueKind, GenericArgument, GenericSubstitutionData, GenericSubstitutionId, SemanticValueStore,
+    TraitApplicationData, TraitApplicationId, TypeData, TypeId,
 };
 
 use crate::{CheckerQueryError, CheckerRequestContext};
@@ -532,12 +532,38 @@ where
     }
 }
 
-fn equality_representatives(
-    values: &bray_symbols::SemanticValueStore,
-    equalities: &[(TypeId, TypeId)],
-) -> BTreeMap<TypeId, TypeId> {
+/// Returns the type that stands for each type that `equalities` name. What a type is equal to decides this, never the
+/// order of the identities of types.
+fn equality_representatives(values: &SemanticValueStore, equalities: &[(TypeId, TypeId)]) -> BTreeMap<TypeId, TypeId> {
     let mut representatives = BTreeMap::new();
 
+    join_equal_types(values, equalities, &mut representatives);
+
+    loop {
+        // The members of equal types are equal, so a member of a type that another one stands for is a member of that one.
+        let members = representatives
+            .keys()
+            .filter_map(|ty| Some((*ty, member_of_representative(values, *ty, &representatives)?)))
+            .filter(|(_, member)| !representatives.contains_key(member))
+            .collect::<Vec<_>>();
+
+        if members.is_empty() {
+            break;
+        }
+
+        join_equal_types(values, &members, &mut representatives);
+    }
+
+    representatives.retain(|ty, representative| ty != representative);
+
+    representatives
+}
+
+fn join_equal_types(
+    values: &SemanticValueStore,
+    equalities: &[(TypeId, TypeId)],
+    representatives: &mut BTreeMap<TypeId, TypeId>,
+) {
     for &(left, right) in equalities {
         let left = *representatives.entry(left).or_insert(left);
         let right = *representatives.entry(right).or_insert(right);
@@ -546,17 +572,7 @@ fn equality_representatives(
             continue;
         }
 
-        let rank = |ty| {
-            let category = match values.type_data(ty) {
-                TypeData::TypeValuedMemberProjection { .. } => 2,
-                TypeData::TypeParameter(_) | TypeData::ContextualSelf(_) => 1,
-                _ => 0,
-            };
-
-            (category, ty)
-        };
-
-        let (parent, child) = if rank(left) < rank(right) {
+        let (parent, child) = if representative_rank(values, left) < representative_rank(values, right) {
             (left, right)
         } else {
             (right, left)
@@ -568,8 +584,101 @@ fn equality_representatives(
             }
         }
     }
+}
 
-    representatives.retain(|ty, representative| ty != representative);
+/// Orders types by how much they say about the types that they equal. A type parameter means something in more places
+/// than `Self`, and a member of a concrete type leads to a concrete type.
+fn representative_rank(values: &SemanticValueStore, ty: TypeId) -> (usize, usize, TypeId) {
+    let mut subject = ty;
+    let mut depth = 0;
 
-    representatives
+    while let TypeData::TypeValuedMemberProjection { subject: inner, .. } = values.type_data(subject) {
+        subject = *inner;
+        depth += 1;
+    }
+
+    let is_open = matches!(
+        values.type_data(subject),
+        TypeData::TypeParameter(_) | TypeData::ContextualSelf(_)
+    );
+
+    let category = match values.type_data(ty) {
+        TypeData::TypeValuedMemberProjection { .. } if is_open => 4,
+        TypeData::TypeValuedMemberProjection { .. } => 3,
+        TypeData::ContextualSelf(_) => 2,
+        TypeData::TypeParameter(_) => 1,
+        _ => 0,
+    };
+
+    (category, depth, ty)
+}
+
+/// Returns the member that `ty` names, of the type that stands for the type it belongs to, or nothing when no other type
+/// stands for that one.
+fn member_of_representative(
+    values: &SemanticValueStore,
+    ty: TypeId,
+    representatives: &BTreeMap<TypeId, TypeId>,
+) -> Option<TypeId> {
+    let mut members = Vec::new();
+    let mut current = ty;
+
+    let representative = loop {
+        let TypeData::TypeValuedMemberProjection { subject, application, member } = values.type_data(current) else {
+            return None;
+        };
+
+        members.push((*application, *member));
+
+        match representatives.get(subject) {
+            Some(representative) if representative != subject => break *representative,
+            Some(_) => return None,
+            None => current = *subject,
+        }
+    };
+
+    Some(
+        members
+            .into_iter()
+            .rev()
+            .fold(representative, |subject, (application, member)| {
+                values
+                    .intern_type(TypeData::TypeValuedMemberProjection { subject, application, member })
+                    .expect("the member of a type of this store belongs to it")
+            }),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_symbols::{
+        GenericTypeParameterSymbolId, SelfTypeContext, SemanticValueStore, SymbolId, TraitSymbolId, TypeData,
+    };
+
+    use super::equality_representatives;
+
+    #[test]
+    fn a_type_parameter_stands_for_self_whatever_their_identities() {
+        let values = SemanticValueStore::try_new().expect("test values initialize");
+
+        for number in 1..33 {
+            let parameter = values
+                .intern_type(TypeData::TypeParameter(GenericTypeParameterSymbolId::from_symbol_id(
+                    SymbolId::new(number),
+                )))
+                .expect("a type parameter interns");
+
+            let contextual = values
+                .intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(TraitSymbolId::from_symbol_id(
+                    SymbolId::new(number + 100),
+                ))))
+                .expect("a contextual type interns");
+
+            for equality in [(parameter, contextual), (contextual, parameter)] {
+                let found = equality_representatives(&values, &[equality]);
+
+                assert_eq!(found.into_iter().collect::<Vec<_>>(), [(contextual, parameter)]);
+            }
+        }
+    }
 }

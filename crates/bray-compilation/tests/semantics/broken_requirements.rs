@@ -102,14 +102,17 @@ trusted func bytes(pos pointer: DataPointer<Node>) -> DataPointer<u32>
 
 /// Returns the kind and the source of each error in some functions after the header.
 fn errors(functions: &str) -> Vec<(DiagnosticKind, String)> {
-    let source = format!("{HEADER}{functions}");
+    located_errors(&format!("{HEADER}{functions}"))
+}
 
-    std_memory_diagnostics(&source)
+/// Returns the kind and the source of each error in a module that uses the library's memory modules.
+pub(crate) fn located_errors(source: &str) -> Vec<(DiagnosticKind, String)> {
+    std_memory_diagnostics(source)
         .iter()
         .filter(|diagnostic| diagnostic.severity() == bray_diagnostics::SeverityKind::Error)
         .map(|diagnostic| {
             let span = diagnostic.primary_span().expect("the error has a source");
-            let text = span.range().slice_str(&source).expect("the error lies in the test source");
+            let text = span.range().slice_str(source).expect("the error lies in the test source");
 
             (diagnostic.kind(), text.to_owned())
         })

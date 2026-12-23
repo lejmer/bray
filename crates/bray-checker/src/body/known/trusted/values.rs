@@ -301,10 +301,12 @@ impl TrustedConditions<'_, '_> {
             return false;
         }
 
+        let plain = &self.premises.trusted.plain;
+
         self.requirement_claims(value, condition)
             .iter()
             .filter(|claim| !(is_unnamed && claim.is_owned))
-            .any(|claim| changes.iter().any(|change| claim.ends_at(change, shared, &[])))
+            .any(|claim| changes.iter().any(|change| claim.ends_at(change, shared, &[], plain)))
     }
 
     /// Whether the type of a value also requires that the value owns the memory at a pointer, wherever a claim about

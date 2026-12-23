@@ -2346,6 +2346,7 @@ fn raw_allocation_copied_fields_do_not_transfer_the_live_owner() {
             func pack(pointer: DataPointer<u8>, bytes: usize, align: usize) -> std.memory.RawAllocation
                 requires(
                     trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align),
+                    trusted core.memory.cleanup_resolved(pointer = pointer, count = bytes),
                     trusted core.memory.sole_ownership<u8>(pointer = pointer),
                 )
             {{
@@ -2360,6 +2361,7 @@ fn raw_allocation_copied_fields_do_not_transfer_the_live_owner() {
             func pack_with_owner(owner: std.memory.RawAllocation, pointer: DataPointer<u8>, bytes: usize, align: usize) -> std.memory.RawAllocation
                 requires(
                     trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align),
+                    trusted core.memory.cleanup_resolved(pointer = pointer, count = bytes),
                     trusted core.memory.sole_ownership<u8>(pointer = pointer),
                 )
             {{
@@ -2525,6 +2527,7 @@ fn raw_allocation_field_construction_accepts_actual_ownership() {
             func pack(pointer: DataPointer<u8>, bytes: usize, align: usize) -> std.memory.RawAllocation
                 requires(
                     trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align),
+                    trusted core.memory.cleanup_resolved(pointer = pointer, count = bytes),
                     trusted core.memory.sole_ownership<u8>(pointer = pointer),
                 )
             {
@@ -2550,6 +2553,7 @@ fn raw_allocation_field_construction_transfers_ownership_once() {
             func duplicate(pointer: DataPointer<u8>, bytes: usize, align: usize)
                 requires(
                     trusted core.memory.owned_allocation(pointer = pointer, bytes = bytes, align = align),
+                    trusted core.memory.cleanup_resolved(pointer = pointer, count = bytes),
                     trusted core.memory.sole_ownership<u8>(pointer = pointer),
                 )
             {
@@ -3360,6 +3364,7 @@ fn empty_raw_copies_preserve_deallocation_authority() {
                     trusted core.memory.initialized_range_as<u8>(pointer = source, count = {extent}),
                     trusted core.memory.valid_write<u8>(pointer = destination, count = {extent}),
                     trusted core.memory.owned_allocation(pointer = destination, bytes = 1, align = 1),
+                    trusted core.memory.cleanup_resolved(pointer = destination, count = 1),
                     trusted core.memory.non_overlapping<u8>(left = source, left_count = {extent}, right = destination, right_count = {extent}),
                 )
                 uses(manual_alloc, raw_memory, unchecked_init) {{

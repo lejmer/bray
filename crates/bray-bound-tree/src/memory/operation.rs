@@ -508,6 +508,16 @@ impl CheckedMemoryOperationKind {
         }
     }
 
+    /// Returns the type of the values that the operation stores in raw storage.
+    pub const fn stored_type(&self) -> Option<TypeId> {
+        match self {
+            Self::Copy { pointee, .. } | Self::Write { pointee } | Self::VolatileWrite { pointee, .. } => {
+                Some(*pointee)
+            }
+            _ => None,
+        }
+    }
+
     /// Returns whether the operation stores one value in raw storage.
     pub const fn is_raw_write(&self) -> bool {
         matches!(self, Self::Write { .. } | Self::VolatileWrite { .. })

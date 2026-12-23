@@ -143,6 +143,28 @@ fn a_loop_follows_the_refinement_that_a_source_meets() {
     }
 }
 
+/// The number of declarations in a program decides the identities of all later ones.
+#[test]
+fn a_constrained_source_gives_known_elements_whatever_the_identities_of_its_declarations() {
+    for count in 0..12 {
+        let others = (0..count).map(|index| format!("struct Other{index} {{}} ")).collect::<String>();
+
+        assert_outcome(
+            &format!(
+                "{others} func sum<I>(pos items: I) -> u32 with(I: Iterable, I(Iterable).Cursor == Range<u32>)
+                {{
+                    let mut last: u32 = 0;
+
+                    for item in move items {{ last = item; }}
+
+                    return last;
+                }}"
+            ),
+            None,
+        );
+    }
+}
+
 #[test]
 fn the_cursor_of_a_constrained_source_is_an_iterator() {
     assert_outcome(

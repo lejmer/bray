@@ -67,6 +67,8 @@ pub(crate) enum Dependence {
     Memory,
     /// The end of the memory, and a change of which values the memory holds.
     Contents,
+    /// The end of the memory, and a value in it that needs cleanup.
+    Cleanup,
 }
 
 fn declaration_key(name: &str) -> bray_compiler_known::CompilerKnownDeclarationKey {
@@ -270,7 +272,7 @@ impl ValueTypes {
 
     /// Adds the language's own predicates about raw memory and device memory.
     pub(crate) fn add_memory_predicates<C: CheckerRequestContext + ?Sized>(&mut self, context: &C) {
-        use Dependence::{Contents, Memory, Nothing};
+        use Dependence::{Cleanup, Contents, Memory, Nothing};
 
         let known = context.available_compiler_known_symbols();
 
@@ -301,6 +303,7 @@ impl ValueTypes {
             ("InitializedRangeAs", Contents),
             ("NulTerminatedRead", Contents),
             ("WideNulTerminatedRead", Contents),
+            ("CleanupResolved", Cleanup),
         ];
 
         self.same_storage = known
@@ -339,7 +342,8 @@ impl ValueTypes {
                 | "EpochCurrent"
                 | "SynchronizedAccess"
                 | "MovementStable"
-                | "FinalizationPending" => Reach::Counted,
+                | "FinalizationPending"
+                | "CleanupResolved" => Reach::Counted,
                 "NonOverlapping" => Reach::Apart,
                 _ => Reach::Other,
             };
