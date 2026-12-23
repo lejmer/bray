@@ -12,7 +12,7 @@ use crate::validation::is_strictly_sorted;
 use crate::{
     InterfaceLimit, InterfaceSymbolReference, InterfaceValidationError, InterfaceValidationLimits,
     PackageInterfaceSurface,
-    semantic::validation::surface::{reference_key, validate_index, validate_symbol, validate_symbol_kind},
+    semantic::validation::surface::{reference_has_owner, validate_index, validate_symbol, validate_symbol_kind},
 };
 
 use super::super::checked_index;
@@ -431,7 +431,7 @@ fn validate_operation_references(
             let (owner, kind) = if let Some(variant) = variant {
                 validate_variant_owner(context, variant, ty)?;
 
-                (reference_key(variant, context.surface)?, SymbolKind::UnionPayloadField)
+                (variant, SymbolKind::UnionPayloadField)
             } else {
                 let Some(InterfaceType::Named { definition, .. }) = type_at(context.semantics, ty) else {
                     return Err(broken(Rule::ConstructTypeNotNamed, Some(Subject::Type(ty.raw()))));
@@ -441,7 +441,7 @@ fn validate_operation_references(
                     return Err(broken(Rule::ConstructTypeNotStruct, declaration_subject(definition)));
                 }
 
-                (reference_key(definition, context.surface)?, SymbolKind::StructField)
+                (definition, SymbolKind::StructField)
             };
 
             let mut seen = std::collections::BTreeSet::new();
@@ -449,7 +449,7 @@ fn validate_operation_references(
             for field in fields.iter() {
                 let rule = if validate_reference(context, &field.0)? != kind {
                     Some(Rule::ConstructFieldKind)
-                } else if reference_key(&field.0, context.surface)?.owner() != Some(owner) {
+                } else if !reference_has_owner(&field.0, owner, context.surface)? {
                     Some(Rule::ConstructFieldOwner)
                 } else if !seen.insert(&field.0) {
                     Some(Rule::ConstructFieldDuplicate)
@@ -514,7 +514,7 @@ fn validate_variant_owner(
         return Err(broken(Rule::VariantTypeNotNamed, Some(Subject::Type(subject_type.raw()))));
     };
 
-    if !super::super::surface::reference_has_owner(variant, owner, context.surface)? {
+    if !reference_has_owner(variant, owner, context.surface)? {
         return Err(broken(Rule::VariantOwner, declaration_subject(variant)));
     }
 
