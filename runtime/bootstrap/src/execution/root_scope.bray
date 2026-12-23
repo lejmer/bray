@@ -105,11 +105,7 @@ trusted internal func nested_context(
         trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &attachment),
         attachment.status == 0
     )
-    ensures(
-        trusted view_owned(owner = &parent.acquisition),
-        trusted context_owned(owner = &result),
-        result.allocation matches none
-    )
+    ensures(trusted view_owned(owner = &parent.acquisition), trusted context_owned(owner = &result))
     uses(intrinsic)
 {
     let active = trusted context(parent);

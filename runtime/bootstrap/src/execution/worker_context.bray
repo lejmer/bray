@@ -19,8 +19,7 @@ trusted internal func worker_context(pos scope: &bray.runtime.bootstrap.worker.S
     )
     ensures(
         trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker),
-        trusted context_owned(owner = &result),
-        result.allocation matches none
+        trusted context_owned(owner = &result)
     )
 {
     let value = scope;
@@ -31,7 +30,6 @@ trusted internal func worker_context(pos scope: &bray.runtime.bootstrap.worker.S
 
     return
     {
-        allocation = none,
         binding = internal std.memory.store_without_cleanup<(Binding?)>(installed),
         attachment = internal std.memory.store_without_cleanup<(bray.runtime.bootstrap.host.attachment.Owner?)>(none),
         previous = internal std.memory.store_without_cleanup<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),

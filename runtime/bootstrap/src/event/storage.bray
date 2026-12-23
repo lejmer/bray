@@ -16,52 +16,33 @@ using internal bray.runtime.bootstrap.host.product;
 trusted internal func allocate_domain() -> Reference?
     ensures(trusted optional_reference(owner = &result))
 {
-    let allocation = bray.runtime.bootstrap.heap.allocate(
+    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
         std.memory.stride_of<Domain>(),
         align = std.memory.align_of<Domain>()
-    );
-
-    if std.memory.is_null<u8>(allocation)
+    )
     {
-        return none;
-    }
+        case ?owner { yield owner; }
+        case none { return none; }
+    };
 
     return trusted initialize_domain(allocation);
 }
 
 trusted internal predicate optional_reference(owner: &(Reference?));
 
-trusted internal func initialize_domain(pos allocation: DataPointer<u8>) -> Reference
+trusted internal func initialize_domain(pos allocation: std.memory.RawAllocation) -> Reference
     requires(
-        trusted core.memory.owned_allocation(
-            pointer = allocation,
-            bytes = std.memory.stride_of<Domain>(),
-            align = std.memory.align_of<Domain>()
-        ),
-        trusted core.memory.valid_write<u8>(pointer = allocation, count = std.memory.stride_of<Domain>())
+        allocation.bytes == std.memory.stride_of<Domain>(),
+        allocation.align == std.memory.align_of<Domain>(),
+        trusted core.memory.valid_write<u8>(
+            pointer = allocation.pointer.address,
+            count = std.memory.stride_of<Domain>()
+        )
     )
     ensures(trusted retained(owner = &result), trusted owned_reference(owner = &result))
     uses(raw_memory, unchecked_init)
 {
-    let typed = trusted lambda(pos allocation: DataPointer<u8>) -> DataPointer<Domain>
-        requires(
-            trusted core.memory.owned_allocation(
-                pointer = allocation,
-                bytes = std.memory.stride_of<Domain>(),
-                align = std.memory.align_of<Domain>()
-            ),
-            trusted core.memory.valid_write<u8>(pointer = allocation, count = std.memory.stride_of<Domain>())
-        )
-        ensures(
-            trusted core.memory.valid_write<Domain>(pointer = result, count = 1),
-            trusted core.memory.aligned_for<Domain>(pointer = result)
-        )
-        uses(layout_reinterpret)
-    {
-        return trusted std.memory.reinterpret<Domain, u8>(allocation);
-    };
-
-    let pointer = trusted typed(allocation);
+    let pointer = trusted bray.runtime.bootstrap.heap.value_memory<Domain>(allocation);
 
     trusted std.memory.write<Domain>(
         pointer,
@@ -132,39 +113,8 @@ trusted internal func release_event(pos owner: Reference)
 {
     if trusted release_count(&owner)
     {
-        _ = trusted retired_allocation(owner);
+        _ = trusted bray.runtime.bootstrap.heap.value_allocation<Domain>(owner.pointer.address);
     }
-}
-
-trusted internal func retired_allocation(pos owner: Reference) -> std.memory.RawAllocation
-    requires(trusted final_reference(owner = &owner))
-{
-    let claim = trusted lambda(pos owner: &Reference, pos pointer: DataPointer<u8>)
-        requires(trusted final_reference(owner = owner))
-        ensures(
-            trusted core.memory.owned_allocation(
-                pointer = pointer,
-                bytes = std.memory.stride_of<Domain>(),
-                align = std.memory.align_of<Domain>()
-            ),
-            trusted core.memory.cleanup_resolved<u8>(pointer = pointer, count = std.memory.stride_of<Domain>()),
-            trusted core.memory.sole_ownership<u8>(pointer = pointer)
-        )
-        executes(pure, total) {};
-
-    let pointer = std.memory.byte_address<Domain>(owner.pointer.address);
-
-    trusted claim(&owner, pointer);
-
-    return
-    {
-        pointer =
-        {
-            address = pointer
-        },
-        bytes = std.memory.stride_of<Domain>(),
-        align = std.memory.align_of<Domain>()
-    };
 }
 
 trusted internal func take_optional_reference(pos owner: Reference?) -> Reference
@@ -204,7 +154,6 @@ trusted internal func read_owned_reference(pos input: &DataPointer<Reference>) -
 // A final decrement keeps the initialized allocation owned until disposal ends.
 trusted internal func release_count(pos owner: &Reference) -> bool
     requires(trusted retained(owner = owner), trusted owned_reference(owner = owner))
-    ensures(!result || trusted final_reference(owner = owner))
     uses(intrinsic)
 {
     let value = trusted domain(owner);

@@ -22,7 +22,6 @@ internal struct ArenaReference
 
 internal struct Arena
 {
-    allocation: std.memory.RawAllocation;
     references: core.atomic.Atomic<usize>;
     identity: u64;
     entries: Uninit<Entries>;
@@ -102,31 +101,16 @@ trusted internal func initialize_arena(pos allocation: std.memory.RawAllocation,
         identity != 0,
         allocation.bytes == std.memory.stride_of<Arena>(),
         allocation.align == std.memory.align_of<Arena>(),
-        trusted core.memory.valid_write<u8>(pointer = allocation.pointer.address, count = allocation.bytes)
+        trusted core.memory.valid_write<u8>(pointer = allocation.pointer.address, count = std.memory.stride_of<Arena>())
     )
     ensures(trusted arena_retained(owner = &result))
-    uses(raw_memory, unchecked_init, layout_reinterpret)
+    uses(raw_memory, unchecked_init)
 {
-    let pointer = trusted std.memory.reinterpret<Arena, u8>(allocation.pointer.address);
-
-    let permit = trusted lambda(pos allocation: &std.memory.RawAllocation, pos pointer: DataPointer<Arena>)
-        requires(
-            allocation.bytes == std.memory.stride_of<Arena>(),
-            allocation.align == std.memory.align_of<Arena>(),
-            trusted core.memory.valid_write<u8>(pointer = allocation.pointer.address, count = allocation.bytes)
-        )
-        ensures(
-            trusted core.memory.valid_write<Arena>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<Arena>(pointer = pointer)
-        )
-        executes(pure, total) {};
-
-    trusted permit(&allocation, pointer);
+    let pointer = trusted bray.runtime.bootstrap.heap.value_memory<Arena>(allocation);
 
     trusted std.memory.write<Arena>(
         pointer,
         {
-            allocation = allocation,
             references = core.atomic.initialize<usize>(1),
             identity = identity,
             entries = internal std.memory.store_without_cleanup<Entries>(
@@ -319,6 +303,8 @@ trusted internal func release_arena(pos owner: ArenaReference)
         {
             // No slot or other owner can remain when the last arena reference ends.
             // The resident lease also waits for every scoped intrusive-link access.
+            let pointer = owner.pointer.address;
+
             let retired =
             {
                 let lease = bray.runtime.bootstrap.host.host_access();
@@ -330,6 +316,8 @@ trusted internal func release_arena(pos owner: ArenaReference)
 
                 yield trusted take_retired_arena(owner, &lease);
             };
+
+            let allocation = trusted bray.runtime.bootstrap.heap.value_allocation<Arena>(pointer);
 
             let entries = trusted std.memory.assume_initialized<Entries>(retired.entries);
 

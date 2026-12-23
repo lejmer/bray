@@ -169,30 +169,11 @@ trusted internal func initialize(
     ensures(trusted retained(owner = &result))
     uses(raw_memory, unchecked_init)
 {
-    let typed = trusted lambda(pos allocation: &std.memory.RawAllocation) -> DataPointer<Domain>
-        requires(
-            allocation.align == std.memory.align_of<Domain>(),
-            trusted core.memory.valid_write<u8>(
-                pointer = allocation.pointer.address,
-                count = std.memory.stride_of<Domain>()
-            )
-        )
-        ensures(
-            trusted core.memory.valid_write<Domain>(pointer = result, count = 1),
-            trusted core.memory.aligned_for<Domain>(pointer = result)
-        )
-        borrows(allocation.pointer.address)
-        uses(layout_reinterpret)
-    {
-        return trusted std.memory.reinterpret<Domain, u8>(allocation.pointer.address);
-    };
-
-    let pointer = trusted typed(&allocation);
+    let pointer = trusted bray.runtime.bootstrap.heap.value_memory<Domain>(allocation);
 
     trusted std.memory.write<Domain>(
         pointer,
         {
-            allocation = allocation,
             scheduler = scheduler,
             execution = execution,
             limit = limit,
@@ -382,9 +363,7 @@ trusted internal func destroy_storage(pos owner: Reference)
             trusted std.memory.read<std.sync.SpinLock<State>>(
                 std.memory.address_of<std.sync.SpinLock<State>>(&value.state)
             ),
-            trusted std.memory.read<std.memory.RawAllocation>(
-                std.memory.address_of<std.memory.RawAllocation>(&value.allocation)
-            )
+            trusted bray.runtime.bootstrap.heap.value_allocation<Domain>(owner.pointer.address)
         );
     };
 
