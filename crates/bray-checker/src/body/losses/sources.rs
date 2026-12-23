@@ -1,8 +1,8 @@
 use hashbrown::{HashMap, HashSet};
 
 use bray_ir::{
-    MirBinaryOperator, MirOperand, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind,
-    MirStorageId, MirStorageKind, MirUnit, MirValueId,
+    MirBinaryOperator, MirBlockId, MirOperand, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection,
+    MirProjectionKind, MirStorageId, MirStorageKind, MirUnit, MirValueId,
 };
 use bray_symbols::BorrowKind;
 
@@ -46,7 +46,7 @@ impl IndexSource {
 }
 
 /// Returns how each index into the given storages was calculated. An index stands for itself when the body calculated it
-/// in more than one place, over several blocks or from a static, which other code can change. An index that something can
+/// in more than one place, over paths that meet or from a static, which other code can change. An index that something can
 /// change through a borrow has no source.
 pub(super) fn index_sources(
     unit: &MirUnit,
@@ -82,23 +82,25 @@ pub(super) fn index_sources(
         return sources;
     }
 
+    let before = only_predecessors(unit);
+    let mut ends = HashMap::<MirBlockId, Calculated>::new();
+
     for block in unit.blocks() {
-        let mut calculated = Calculated::default();
+        let mut calculated = before
+            .get(&block.id())
+            .copied()
+            .flatten()
+            .and_then(|before| ends.get(&before))
+            .cloned()
+            .unwrap_or_default();
 
         for operation in block.operations() {
-            let operation = unit
-                .operation(*operation)
-                .expect("a block lists operations of its body");
+            let operation = unit.operation(*operation).expect("a block lists operations of its body");
 
             let source = calculated.source(unit, operation.kind());
 
             operation.kind().for_each_place_effect(|storage, projections, effect| {
-                if matches!(
-                    effect,
-                    MirPlaceEffect::Initialize | MirPlaceEffect::Assign | MirPlaceEffect::Update
-                ) {
-                    calculated.change(paths.named(storage, projections).0);
-                }
+                calculated.apply(paths.named(storage, projections).0, effect);
             });
 
             let Some(source) = source else {
@@ -110,6 +112,7 @@ pub(super) fn index_sources(
             } else if let MirOperationKind::Store { destination, .. } = operation.kind()
                 && destination.projections().is_empty()
                 && writes.get(&destination.storage()) == Some(&1)
+                && !borrowed.contains(&destination.storage())
             {
                 if used.contains(&destination.storage()) {
                     sources.insert(destination.storage(), source.clone());
@@ -118,6 +121,17 @@ pub(super) fn index_sources(
                 calculated.storages.insert(destination.storage(), source);
             }
         }
+
+        let terminator = block.terminator().kind();
+
+        let mut apply = |storage, projections: &[MirProjection], effect| {
+            calculated.apply(paths.named(storage, projections).0, effect);
+        };
+
+        terminator.for_each_place_effect(&mut apply);
+        terminator.for_each_successor_edge(|successor| successor.for_each_place_effect(&mut apply));
+
+        ends.insert(block.id(), calculated);
     }
 
     sources.retain(|index, source| {
@@ -127,15 +141,39 @@ pub(super) fn index_sources(
     sources
 }
 
-/// What one block calculated so far from storages that kept their values.
-#[derive(Default)]
+/// Returns the block before each block that only one edge leads to.
+fn only_predecessors(unit: &MirUnit) -> HashMap<MirBlockId, Option<MirBlockId>> {
+    let mut before = HashMap::new();
+
+    for block in unit.blocks() {
+        block.terminator().kind().for_each_successor(|successor| {
+            before
+                .entry(successor)
+                .and_modify(|before| *before = None)
+                .or_insert(Some(block.id()));
+        });
+    }
+
+    before
+}
+
+/// What the way to a point of the body calculated from storages that kept their values.
+#[derive(Clone, Default)]
 struct Calculated {
     values: HashMap<MirValueId, IndexSource>,
     storages: HashMap<MirStorageId, IndexSource>,
 }
 
 impl Calculated {
-    fn change(&mut self, storage: MirStorageId) {
+    fn apply(&mut self, storage: MirStorageId, effect: MirPlaceEffect) {
+        if !matches!(
+            effect,
+            MirPlaceEffect::Initialize | MirPlaceEffect::Assign | MirPlaceEffect::Update
+        ) {
+            return;
+        }
+
+        self.storages.remove(&storage);
         self.values.retain(|_, source| !source.reads(storage));
         self.storages.retain(|_, source| !source.reads(storage));
     }
@@ -164,18 +202,24 @@ impl Calculated {
                 term: Term::Constant(operand.clone()),
                 reads: Vec::new(),
             }),
-            MirOperand::Copy(place) => self.place(unit, place),
+            MirOperand::Copy(place) | MirOperand::Move(place) => self.place(unit, place),
             _ => None,
         }
     }
 
     fn place(&self, unit: &MirUnit, place: &MirPlace) -> Option<IndexSource> {
-        let storage = unit
-            .storage(place.storage())
-            .expect("a place starts in a storage of its body");
+        let storage = unit.storage(place.storage()).expect("a place starts in a storage of its body");
 
         if is_static(storage.kind()) {
             return None;
+        }
+
+        // Lowering copies operands to temporaries, so two equal calculations read different ones.
+        if place.projections().is_empty()
+            && matches!(storage.kind(), MirStorageKind::Temporary)
+            && let Some(source) = self.storages.get(&place.storage())
+        {
+            return Some(source.clone());
         }
 
         let mut reads = vec![place.storage()];
@@ -195,10 +239,7 @@ impl Calculated {
             });
         }
 
-        Some(IndexSource {
-            term: Term::Place(place.storage(), path),
-            reads,
-        })
+        Some(IndexSource { term: Term::Place(place.storage(), path), reads })
     }
 }
 
