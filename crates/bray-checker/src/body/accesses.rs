@@ -348,7 +348,11 @@ fn access_through(unit: &MirUnit, pointer: MirStorageId) -> Option<StorageAccess
 
 /// Visits the places that the program itself can name at a location: the operands, what an operation borrows and where
 /// it stores its result.
-fn for_each_planned_place(unit: &MirUnit, location: BodyLocation, mut visit: impl FnMut(&MirPlace, MirPlaceEffect)) {
+pub(super) fn for_each_planned_place(
+    unit: &MirUnit,
+    location: BodyLocation,
+    mut visit: impl FnMut(&MirPlace, MirPlaceEffect),
+) {
     let mut operand = |operand: &MirOperand| match operand {
         MirOperand::Copy(place) => visit(place, MirPlaceEffect::Read),
         MirOperand::Move(place) => visit(place, MirPlaceEffect::Move),

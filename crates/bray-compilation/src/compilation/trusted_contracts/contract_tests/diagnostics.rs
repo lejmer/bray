@@ -456,7 +456,8 @@ fn trusted_obligation_diagnostics_retain_the_condition_and_its_role() {
                 assert!(start <= made && made < end, "{failure:#?}");
             }
             DiagnosticContractObligationKind::ExecutionRequirement
-            | DiagnosticContractObligationKind::CleanupRequirement => {
+            | DiagnosticContractObligationKind::CleanupRequirement
+            | DiagnosticContractObligationKind::ElementAccess => {
                 unreachable!("this fixture checks the contracts of calls and what types require")
             }
         }
