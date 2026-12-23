@@ -34,8 +34,8 @@ trusted internal func start_with_completion<State, T>(
 
     let identity: u64 = internal await_thread_identity<T>(storage);
 
-    let handed_over = trusted lambda(pos storage: DataPointer<TransferredThreadValue<ThreadStorage<T>>>)
-        ensures(trusted core.memory.shared_ownership<TransferredThreadValue<ThreadStorage<T>>>(pointer = storage))
+    let handed_over = trusted lambda(pos storage: DataPointer<ThreadStorage<T>>)
+        ensures(trusted core.memory.shared_ownership<ThreadStorage<T>>(pointer = storage))
         executes(pure, total) {};
 
     handed_over(storage);
@@ -60,19 +60,17 @@ trusted internal func create_native_thread<State, T>(
     pos entry: Entry<State, T>,
     pos state: State,
     pos completion_event: usize,
-) -> Result<(u64, DataPointer<TransferredThreadValue<ThreadStorage<T>>>), ThreadError>
+) -> Result<(u64, DataPointer<ThreadStorage<T>>), ThreadError>
     with(transferable<State>(), transferable<T>())
     uses(layout_reinterpret)
 {
     let mut construction: ThreadConstruction<State, T> =
     {
-        storage = std.memory.null<TransferredThreadValue<ThreadStorage<T>>>(),
-        native = std.memory.null<TransferredThreadValue<NativeThreadStart<State, T>>>(),
+        storage = std.memory.null<ThreadStorage<T>>(),
+        native = std.memory.null<NativeThreadStart<State, T>>(),
     };
 
-    let storage: DataPointer<TransferredThreadValue<ThreadStorage<T>>> = internal allocate_thread_value<
-        ThreadStorage<T>
-    >(
+    let storage: DataPointer<ThreadStorage<T>> = internal std.memory.allocate_value<ThreadStorage<T>>(
         {
             control =
             {
@@ -95,11 +93,11 @@ trusted internal func create_native_thread<State, T>(
         {
             operation = run_owned_native_thread_start<State, T>
         },
-        work = std.memory.null<TransferredThreadValue<ThreadStart<State, T>>>(),
+        work = std.memory.null<ThreadStart<State, T>>(),
         storage = storage,
     };
 
-    native_start.work = internal allocate_thread_value<ThreadStart<State, T>>(
+    native_start.work = internal std.memory.allocate_value<ThreadStart<State, T>>(
         {
             entry = entry,
             state = state,
@@ -107,17 +105,17 @@ trusted internal func create_native_thread<State, T>(
         },
     );
 
-    let native_context: DataPointer<TransferredThreadValue<NativeThreadStart<State, T>>> =
-        internal allocate_thread_value<NativeThreadStart<State, T>>(native_start);
+    let native_context: DataPointer<NativeThreadStart<State, T>> = internal std.memory.allocate_value<
+        NativeThreadStart<State, T>
+    >(native_start);
 
     construction.native = native_context;
 
     let callback = internal native_thread_entry();
 
-    let context_bytes: DataPointer<u8> = trusted std.memory.reinterpret<
-        u8,
-        TransferredThreadValue<NativeThreadStart<State, T>>
-    >(native_context);
+    let context_bytes: DataPointer<u8> = trusted std.memory.reinterpret<u8, NativeThreadStart<State, T>>(
+        native_context
+    );
 
     let mut owner: u64 = 0;
     let mut native_error: i64 = 0;
@@ -146,8 +144,8 @@ trusted internal func create_native_thread<State, T>(
         );
     }
 
-    construction.native = std.memory.null<TransferredThreadValue<NativeThreadStart<State, T>>>();
-    construction.storage = std.memory.null<TransferredThreadValue<ThreadStorage<T>>>();
+    construction.native = std.memory.null<NativeThreadStart<State, T>>();
+    construction.storage = std.memory.null<ThreadStorage<T>>();
 
     return Ok((owner, storage));
 }
@@ -243,13 +241,13 @@ trusted internal func execute_thread_entry<State, T>(pos context: usize)
         NativeThreadStart<State, T>
     >(pointer);
 
-    let work_pointer: DataPointer<TransferredThreadValue<ThreadStart<State, T>>> = native_start.work;
+    let work_pointer: DataPointer<ThreadStart<State, T>> = native_start.work;
 
-    native_start.work = std.memory.null<TransferredThreadValue<ThreadStart<State, T>>>();
+    native_start.work = std.memory.null<ThreadStart<State, T>>();
 
     let work: ThreadStart<State, T> = internal take_transferred_value<ThreadStart<State, T>>(work_pointer);
 
-    let storage_pointer: DataPointer<TransferredThreadValue<ThreadStorage<T>>> = work.storage;
+    let storage_pointer: DataPointer<ThreadStorage<T>> = work.storage;
 
     {
         let control: &ThreadControl = internal thread_control<T>(storage_pointer);
@@ -268,11 +266,9 @@ trusted internal func execute_thread_entry<State, T>(pos context: usize)
     let state: State = work.state;
     let value: T = entry(state);
 
-    let storage: &TransferredThreadValue<ThreadStorage<T>> = trusted internal transferred_shared_value<
-        TransferredThreadValue<ThreadStorage<T>>
-    >(storage_pointer);
+    let storage: &ThreadStorage<T> = trusted internal transferred_shared_value<ThreadStorage<T>>(storage_pointer);
 
-    let result_pointer: DataPointer<Uninit<T>> = core.memory.guarded_address<Uninit<T>>(&storage.value.result);
+    let result_pointer: DataPointer<Uninit<T>> = core.memory.guarded_address<Uninit<T>>(&storage.result);
     let result: &mut Uninit<T> = trusted internal transferred_value<Uninit<T>>(result_pointer);
 
     result.* = internal std.memory.store_without_cleanup<T>(value);
@@ -329,19 +325,18 @@ trusted internal func run_native_thread_start(pos context: DataPointer<u8>)
 trusted internal func run_owned_native_thread_start<State, T>(pos context: usize)
     uses(intrinsic, raw_memory, unchecked_init)
 {
-    let pointer: DataPointer<TransferredThreadValue<NativeThreadStart<State, T>>> =
-        trusted core.target.from_exposed_address<TransferredThreadValue<NativeThreadStart<State, T>>>(
-            address = context
-        );
+    let pointer: DataPointer<NativeThreadStart<State, T>> = trusted core.target.from_exposed_address<
+        NativeThreadStart<State, T>
+    >(address = context);
 
     // The borrow of the start value ends before the thread takes the value out of its memory.
-    let storage: DataPointer<TransferredThreadValue<ThreadStorage<T>>> =
+    let storage: DataPointer<ThreadStorage<T>> =
     {
-        let owner: &TransferredThreadValue<NativeThreadStart<State, T>> = trusted internal transferred_shared_value<
-            TransferredThreadValue<NativeThreadStart<State, T>>
+        let owner: &NativeThreadStart<State, T> = trusted internal transferred_shared_value<
+            NativeThreadStart<State, T>
         >(pointer);
 
-        yield owner.value.storage;
+        yield owner.storage;
     };
 
     let outcome: Result<u32, PanicReport> = catch internal execute_owned_native_thread<State, T>(
@@ -510,7 +505,7 @@ trusted internal func joined_thread_storage<T>(pos thread: &mut Thread<T>) -> (u
 
     assert(internal std.platform.successful_status(status), "a created native thread could not be joined");
 
-    let storage_pointer: DataPointer<TransferredThreadValue<ThreadStorage<T>>> = thread.storage.address;
+    let storage_pointer: DataPointer<ThreadStorage<T>> = thread.storage.address;
 
     thread.active = false;
 
@@ -549,9 +544,7 @@ trusted internal func wait_for_thread_state(pos control: &ThreadControl) -> u32
     return control.state.load(order = std.atomic.LoadOrder.Acquire);
 }
 
-trusted internal func wait_for_thread_storage_state<T>(
-    pos storage: DataPointer<TransferredThreadValue<ThreadStorage<T>>>
-) -> u32
+trusted internal func wait_for_thread_storage_state<T>(pos storage: DataPointer<ThreadStorage<T>>) -> u32
 {
     let control: &ThreadControl = internal thread_control<T>(storage);
 

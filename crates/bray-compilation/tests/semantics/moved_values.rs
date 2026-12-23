@@ -101,6 +101,35 @@ fn an_element_put_back_at_the_index_it_was_moved_from_makes_the_array_whole() {
 }
 
 #[test]
+fn an_element_put_back_at_an_index_calculated_in_the_same_way_makes_the_array_whole() {
+    assert_moves(&[
+        ("eat(items[index + 1]); items[index + 1] = make(); observe(&items);", true),
+        (
+            "eat(items[index + other]); if flag { items[index + other] = make(); } else { items[index + other] = make(); } observe(&items);",
+            true,
+        ),
+        (
+            "let order: [usize; 2] = [0, 1]; if order[index] < 2 { eat(items[order[index]]); items[order[index]] = make(); } observe(&items);",
+            true,
+        ),
+        (
+            "let order: [usize; 2] = [0, 1]; if order[index] < 2 { eat(items[order[index] + 1]); items[order[index] + 1] = make(); } observe(&items);",
+            true,
+        ),
+        ("eat(items[index + 1]); items[other + 1] = make(); observe(&items);", false),
+        ("eat(items[index + 1]); items[index] = make(); observe(&items);", false),
+        (
+            "let mut at = index; eat(items[at + 1]); at = other; items[at + 1] = make(); observe(&items);",
+            false,
+        ),
+        (
+            "let mut order: [usize; 2] = [0, 1]; if order[index] < 2 { eat(items[order[index]]); order[0] = 1; if order[index] < 2 { items[order[index]] = make(); } } observe(&items);",
+            false,
+        ),
+    ]);
+}
+
+#[test]
 fn an_element_put_back_at_an_index_that_may_be_another_one_leaves_the_array_incomplete() {
     assert_moves(&[
         ("eat(items[index]); items[other] = make(); observe(&items);", false),
