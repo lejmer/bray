@@ -731,6 +731,21 @@ fn a_constant_that_needs_ever_larger_types_is_reported() {
     assert_eq!(kinds, [DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded]);
 }
 
+#[test]
+fn a_trait_can_leave_out_the_value_of_an_array_constant() {
+    let source = "module app;
+        struct Item {}
+        trait Named { const LENGTH: usize; const NAME: [u8; LENGTH]; const PAIR: ([u8; 1 + 1], i32); }
+        impl ItemNamed = Item(Named)
+        {
+            const LENGTH: usize = 3;
+            const NAME: [u8; 3] = [1; 3];
+            const PAIR: ([u8; 2], i32) = ([1; 2], 1);
+        }";
+
+    assert_eq!(source_errors(source), []);
+}
+
 fn assert_integer_constants(compilation: &Compilation, expected: &[(&str, u64)]) {
     assert!(
         compilation.check_diagnostics().is_empty(),
