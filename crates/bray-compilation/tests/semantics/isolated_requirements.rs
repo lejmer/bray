@@ -243,10 +243,167 @@ fn the_storage_of_a_parameter_is_new_in_each_call() {
 }
 
 #[test]
-fn storage_owned_through_a_box_is_not_known_to_be_isolated() {
+fn memory_owned_through_a_box_is_isolated_like_the_storage_of_the_box() {
+    let owned = |body: &str| {
+        format!("func pass(pos slot: &mut Slot) {{ let item: box Bytes = box(Bytes {{ count = 1 }}); {body} }}")
+    };
+
+    assert_accepted(&owned("apart(&item.*, &slot.*);"));
+    assert_not_isolated(&owned("let other: Slot = { item = &item.* }; apart(&item.*, &other);"));
+
+    // A raw pointer or a reference can lead to the memory that a caller hands over in a box.
+    assert_not_isolated("func pass(pos raw: &Raw, item: box Bytes) { apart_raw(&item.*, raw); }");
+
     assert_not_isolated(
-        "func pass(pos slot: &Slot) { let item: box[Heap] Bytes = box[Heap](Bytes { count = 1 }); apart(&item.*, slot); }",
+        "func pass(pos address: DataPointer<Bytes>, item: box Bytes)
+        {
+            aside(address, &item.*);
+        }
+
+        func aside(pos address: DataPointer<Bytes>, pos item: &Bytes)
+            requires(isolated(storage = address.*, from = item)) {}",
     );
+}
+
+#[test]
+fn a_box_with_a_copy_of_the_content_does_not_keep_a_required_isolation() {
+    let pass = |change: &str| {
+        format!(
+            "struct Holder {{ mut item: box usize; }}
+
+            func apart_size_of(pos item: &usize, pos raw: &Raw)
+                requires(isolated(storage = item.*, from = raw)) {{}}
+
+            func pass(pos holder: &mut Holder, pos raw: &Raw, mut other: box usize)
+                requires(isolated(storage = holder.*, from = raw))
+            {{
+                {change}
+
+                apart_size_of(&holder.item.*, raw);
+            }}"
+        )
+    };
+
+    assert_accepted(&pass(""));
+    assert_not_isolated(&pass("other.* = holder.item.*; holder.item = other;"));
+}
+
+#[test]
+fn a_replaced_box_behind_another_reference_does_not_keep_an_isolation() {
+    let holders = "struct Holder { mut item: box usize; }
+        struct Outer { mut holder: &mut Holder; }
+
+        func apart_inside(pos outer: &mut Outer, pos raw: &Raw)
+            requires(isolated(storage = outer.holder.item.*, from = raw)) {}";
+
+    let replace = "other.* = outer.holder.item.*; outer.holder.item = other;";
+
+    let call = |change: &str| {
+        format!(
+            "{holders}
+
+            func pass(pos outer: &mut Outer, pos raw: &Raw, mut other: box usize)
+                requires(isolated(storage = outer.holder.item.*, from = raw))
+            {{
+                {change}
+
+                apart_inside(outer, raw);
+            }}"
+        )
+    };
+
+    let promise = |change: &str| {
+        format!(
+            "{holders}
+
+            func pass(pos outer: &mut Outer, pos raw: &Raw, mut other: box usize)
+                requires(isolated(storage = outer.holder.item.*, from = raw))
+                ensures(isolated(storage = outer.holder.item.*, from = raw))
+            {{
+                {change}
+            }}"
+        )
+    };
+
+    assert_accepted(&call(""));
+    assert_not_isolated(&call(replace));
+
+    assert_accepted(&promise(""));
+
+    assert_goal_state_diagnostic_kind(
+        checked(&promise(replace)).check_diagnostics(),
+        DiagnosticKind::CheckingIsolationPromiseNotProven,
+    );
+}
+
+#[test]
+fn a_change_of_other_storage_keeps_a_required_isolation() {
+    assert_accepted(
+        "struct Lent { mut target: &mut Bytes; }
+
+        func pass(pos lent: Lent, pos raw: &Raw, pos number: &mut usize)
+            requires(isolated(storage = lent.target.*, from = raw))
+        {
+            number.* = 2;
+
+            apart_raw(&lent.target.*, raw);
+        }",
+    );
+}
+
+#[test]
+fn a_borrow_of_a_moved_box_reaches_what_the_box_contained_before() {
+    let pass = |borrowed: &str| {
+        format!(
+            "struct Positive requires(self.count > 0) {{ count: usize; }}
+
+            func use_it(pos positive: &Positive) {{}}
+
+            func pass(pos given: box Bytes)
+            {{
+                let positive: Positive = {{ count = 1 }};
+                let spare: box Bytes = box(Bytes {{ count = 1 }});
+                let local = given;
+                let other: Slot = {{ item = {borrowed} }};
+
+                use_it(&positive);
+                apart(&local.*, &other);
+            }}"
+        )
+    };
+
+    assert_accepted(&pass("&spare.*"));
+    assert_not_isolated(&pass("&local.*"));
+}
+
+#[test]
+fn memory_that_an_input_owns_through_a_box_keeps_a_required_isolation() {
+    let pass = |requirement: &str, change: &str| {
+        format!(
+            "struct Holder {{ mut item: box Bytes; }}
+
+            func pass(pos holder: &mut Holder, pos raw: &Raw, mut other: box Bytes) {requirement}
+            {{
+                {change}
+
+                apart_raw(&holder.item.*, raw);
+            }}"
+        )
+    };
+
+    let whole = "requires(isolated(storage = holder.*, from = raw))";
+    let memory = "requires(isolated(storage = holder.item.*, from = raw))";
+
+    for requirement in [whole, memory] {
+        assert_accepted(&pass(requirement, ""));
+
+        // The requirement says nothing about memory that the holder owns only later, also when its content is the same.
+        assert_not_isolated(&pass(requirement, "holder.item = other;"));
+
+        assert_not_isolated(&pass(requirement, "other.*.count = holder.item.*.count; holder.item = other;"));
+    }
+
+    assert_not_isolated(&pass("", ""));
 }
 
 #[test]

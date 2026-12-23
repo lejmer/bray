@@ -263,7 +263,7 @@ impl BodyPremises<'_> {
     }
 
     /// Whether a value is a borrow, or a nullable one, and has no part that it owns itself.
-    fn is_borrow(&self, value: Option<MirValueId>) -> bool {
+    pub(super) fn is_borrow(&self, value: Option<MirValueId>) -> bool {
         let Some(value) = value else {
             return false;
         };
