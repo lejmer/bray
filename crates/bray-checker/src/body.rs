@@ -14,6 +14,7 @@ mod derived;
 mod diagnostic;
 mod domains;
 mod elaboration;
+mod element_diagnostic;
 mod emptied;
 mod escapes;
 mod facts;
@@ -58,11 +59,12 @@ pub use dataflow::{
 };
 pub use dense::{DenseIndex, DenseSet};
 pub use diagnostic::{
-    call_obligation, changed_input_diagnostic, element_obligation, missing_proof_diagnostics,
+    call_obligation, changed_input_diagnostic, missing_proof_diagnostics,
     unfollowed_requirement_diagnostics, unproven_postcondition_diagnostics, unproven_requirement_diagnostics,
     witness_transfer_diagnostics,
 };
 pub use elaboration::{CleanupTypes, MutualBorrow, UnfinishedEnd, cleanup_plan, mutually_borrowing_owners};
+pub use element_diagnostic::element_obligation;
 pub use emptied::{MovedTypes, UnrestoredMove, unrestored_moves};
 pub use escapes::{
     BorrowExit, BorrowLimit, DefaultResult, EntryPaths, EscapingBorrow, default_result, escaping_borrows,

@@ -1,10 +1,14 @@
 use bray_ir::{MirCallArgument, MirOperand, MirOperation, MirOperationKind};
-use bray_symbols::{ConstantTermData, ConstantTermId, SymbolOrdinal};
+use bray_symbols::{
+    BorrowKind, ConstantTermData, ConstantTermId, SemanticValueStoreError, SymbolOrdinal, TypeData,
+};
 
-use super::find::BodyPremises;
-use super::operations::{ContractCall, is_trusted};
+use super::find::{BodyPremises, Fact};
+use super::operations::{ContractCall, StartedCall, call_operands, is_trusted};
 use crate::body::loans::{DeclaredInputs, InputBorrows};
-use crate::body::terms::BodyTerms;
+use crate::body::terms::{BodyTerms, TermsAt};
+use crate::body::values::TypeRequirement;
+use crate::execution_guarantees::decode_condition;
 
 /// Returns the arguments of a call that are borrows which end when the call returns, and that `is_selected` accepts, given
 /// the declaration and whether the result can keep the borrow.
@@ -37,6 +41,52 @@ pub(super) fn lent_operands<'call>(
 }
 
 impl BodyPremises<'_> {
+    /// Returns what the types of the values that a call gets whole through a mutable borrow require, with the position of
+    /// each argument. The call has to leave such a value valid, also when it says that it changes only a part of it.
+    pub(super) fn lent_requirements(&self, operation: &MirOperation) -> impl Iterator<Item = (usize, &TypeRequirement)> {
+        let is_call = ContractCall::of(operation).is_some_and(|call| !call.is_cleanup());
+
+        let operands = if is_call && !self.clauses.types.is_empty() {
+            call_operands(operation)
+        } else {
+            Vec::new()
+        };
+
+        operands.into_iter().enumerate().filter_map(|(position, operand)| {
+            let ty = self.unit.operand_type(operand?)?;
+
+            let TypeData::Borrow { kind: BorrowKind::Mutable, target } = self.constants.type_data(ty) else {
+                return None;
+            };
+
+            Some((position, self.clauses.types.get(target)?))
+        })
+    }
+
+    /// Returns that the values which a call got whole through a mutable borrow satisfy what their types require. The callee
+    /// leaves them that way also where it panics.
+    pub(super) fn lent_values(&self, started: &StartedCall, terms: &TermsAt<'_>) -> Result<Vec<Fact>, SemanticValueStoreError> {
+        let mut held = Vec::new();
+        let mut after = None;
+
+        for (position, requirement) in self.lent_requirements(self.operation(started.operation)) {
+            let value = &after.get_or_insert_with(|| started.after(self, terms))[position];
+
+            // Nothing more is known of a value that a proof relies on anyway.
+            if self.relies_on(value) {
+                continue;
+            }
+
+            for condition in requirement.known() {
+                let required = decode_condition(self.constants, condition, std::slice::from_ref(value))?;
+
+                held.extend(self.held(&required));
+            }
+        }
+
+        Ok(held)
+    }
+
     /// Whether a call promises something about raw memory that a pointer in what it was lent leads to.
     pub(super) fn promises_stored_pointer(&self, operation: &MirOperation) -> bool {
         let (MirOperationKind::Call(_), Some(contract)) = (operation.kind(), ContractCall::of(operation)) else {
