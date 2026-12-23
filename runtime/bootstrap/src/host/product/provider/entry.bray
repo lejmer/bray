@@ -39,7 +39,7 @@ trusted internal func provider_observation(pos key: usize, pos observation: Obse
         let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
         let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-        if let ?products = host.products
+        if let ?mut products = host.products
         {
             if let ?product = find_product(&mut products, key)
             {
@@ -137,7 +137,7 @@ trusted internal func pin_handle(pos key: usize, pos epoch: u64) -> RootCallback
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-    if let ?products = host.products
+    if let ?mut products = host.products
     {
         if let ?product = find_product(&mut products, key)
         {
@@ -204,7 +204,7 @@ trusted internal func acquire_provider_root(
         let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
         let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-        if let ?products = host.products
+        if let ?mut products = host.products
         {
             if let ?product = find_product(&mut products, key)
             {
@@ -262,7 +262,7 @@ trusted internal func notify_provider(
             let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
             let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-            if let ?products = host.products
+            if let ?mut products = host.products
             {
                 if let ?product = find_product(&mut products, key)
                 {

@@ -9,7 +9,7 @@ using internal bray.runtime.bootstrap;
 trusted internal func slot(pos shape: &mut Shape, pos ordinal: usize) -> &mut Slot
     uses(intrinsic, raw_memory)
 {
-    if let ?storage = shape.slabs
+    if let ?mut storage = shape.slabs
     {
         let slabs = trusted std.memory.initialized_slice_mut<Slab>(&mut storage);
         let mut low: usize = 0;

@@ -336,7 +336,7 @@ trusted internal func publish_worker(
 {
     let pointer = node.pointer.address;
 
-    if let ?entries = state.entries
+    if let ?mut entries = state.entries
     {
         internal std.memory.initialize_spare<std.memory.RawBuffer<Worker>>(&mut entries, node);
     }
@@ -362,7 +362,7 @@ trusted internal func prepare_worker(pos reference: &Reference) -> std.memory.Ra
 {
     let mut prepared = bray.runtime.bootstrap.heap.try_buffer<Worker>(1);
 
-    if let ?storage = prepared
+    if let ?mut storage = prepared
     {
         internal std.memory.initialize_spare<Worker>(
             &mut storage,

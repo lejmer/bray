@@ -483,10 +483,10 @@ const PAYLOADS: &str = r#"
     func drop_two(pos two: Two) {}
     func drop_either_array(pos values: [Either; 2]) {}
     union Spot { Some(pos mut value: Future<unit>); Empty; }
-    func fill_spot(pos mut spot: Spot, pos other: Future<unit>) { if let Spot.Some(payload) = &mut spot { payload = other; } }
+    func fill_spot(pos mut spot: Spot, pos other: Future<unit>) { if let Spot.Some(mut payload) = &mut spot { payload = other; } }
     struct Cell { mut value: Future<unit>; }
     union Pen { Some(pos mut cell: Cell); Empty; }
-    func fill_pen(pos mut pen: Pen, pos other: Future<unit>) { if let Pen.Some(cell) = &mut pen { cell.value = other; } }
+    func fill_pen(pos mut pen: Pen, pos other: Future<unit>) { if let Pen.Some(mut cell) = &mut pen { cell.value = other; } }
 "#;
 
 /// Synchronous functions that replace a part of an owned input before ending it.
@@ -703,7 +703,7 @@ fn synchronous_code_rejects_ending_a_received_future() {
         "union Holder { Some(pos value: Future<unit>); Empty; } func drop_holder(pos holder: Holder) {}",
         "func drop_array(pos values: [Future<unit>; 2]) {}",
         "union Spot { Some(pos mut value: Future<unit>); Empty; }
-        func fill_spot(pos mut spot: Spot, pos other: Future<unit>) { if let Spot.Some(payload) = &mut spot { payload = other; } }",
+        func fill_spot(pos mut spot: Spot, pos other: Future<unit>) { if let Spot.Some(mut payload) = &mut spot { payload = other; } }",
     ] {
         let application = compilation(&format!("module app;\n{declaration}"));
 

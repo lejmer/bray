@@ -10,3 +10,4 @@ pub use constraints::{
 };
 pub(super) use converge::{converge, final_selections};
 pub(super) use prepare::{PreparedExpressions, SelectedExpressions, prepare_calls};
+pub(crate) use receiver::is_sequence;
