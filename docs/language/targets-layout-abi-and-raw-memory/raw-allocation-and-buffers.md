@@ -25,6 +25,7 @@ trusted func allocate(pos layout: MemoryLayout) -> RawAllocation
     uses(manual_alloc);
 
 trusted func deallocate(pos allocation: RawAllocation) -> unit
+    executes(total)
     uses(manual_alloc);
 ```
 

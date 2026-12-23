@@ -480,6 +480,7 @@ scope StandardMemory at std.memory {
 
         surface {
             trusted func deallocate(pos allocation: RawAllocation) -> unit
+                executes(total)
                 uses(manual_alloc);
         }
     }

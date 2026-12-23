@@ -89,6 +89,7 @@ struct RawAllocation
     align: usize;
 
     trusted destruct()
+        executes(total)
         uses(manual_alloc)
     {
         trusted deallocate(self);
@@ -104,6 +105,7 @@ extern trusted func allocate(pos layout: MemoryLayout) -> RawAllocation
     uses(manual_alloc);
 
 extern trusted func deallocate(pos allocation: RawAllocation) -> unit
+    executes(total)
     uses(manual_alloc);
 
 trusted internal func allocate_value<T>(pos value: T) -> DataPointer<T>
@@ -164,6 +166,7 @@ trusted internal func deallocate_value<T>(pos pointer: DataPointer<T>)
             count = internal value_allocation_bytes<T>(),
         ),
     )
+    executes(total)
     uses(layout_reinterpret, manual_alloc)
 {
     let allocation: DataPointer<u8> = trusted reinterpret<u8, T>(pointer);
