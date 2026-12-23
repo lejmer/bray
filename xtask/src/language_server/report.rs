@@ -24,7 +24,7 @@ pub(super) struct DocumentReport {
     pub(super) semantic_tokens: Latency,
     /// Another request for the same version.
     pub(super) repeated_semantic_tokens: Latency,
-    /// How long a message that follows a keystroke waits before the server handles it.
+    /// The longest time that a message waits between a keystroke and its diagnostics before the server handles it.
     pub(super) event_loop_wait: Latency,
 }
 

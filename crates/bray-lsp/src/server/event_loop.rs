@@ -1,37 +1,36 @@
-use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Instant;
 
 use bray_compilation::{CancellationToken, WorkerBudget};
-use bray_messages::{DiagnosticRenderer, LanguageServerDocumentNotification, LanguageServerMessage};
+use bray_messages::DiagnosticRenderer;
 use bray_project::ProjectGraph;
 use bray_standard_library::StandardLibraryRoot;
 use bray_target::TargetIdentity;
 use bray_tooling::MessageCatalogSelection;
-use crossbeam_channel::Sender;
-use serde_json::{Value, json};
+use crossbeam_channel::{RecvTimeoutError, Sender};
+use serde_json::Value;
 
-use super::client::{
-    ClientConfiguration, initialize_result, log_failure, log_invalid_notification, publish_workspace_error,
-    register_watched_files, show_error, warn_translations_unavailable,
-};
-use super::requests::{PendingTask, RequestPreparationError, diagnostic_task, prepare_request, request_key};
-use crate::model::{
-    CancellationParams, DidChangeParams, DidChangeWatchedFilesParams, DidCloseParams, DidOpenParams, InitializeParams,
-};
+use super::client::ClientConfiguration;
+use super::requests::PendingTask;
+use super::session::Session;
+use super::updates::{CompletedUpdate, Updates, WorkspaceUpdater, run_updates};
 use crate::panic::contain;
-use crate::protocol::{
-    CONTENT_MODIFIED, INTERNAL_ERROR, INVALID_PARAMS, IncomingMessage, METHOD_NOT_FOUND, REQUEST_CANCELLED,
-    read_messages, write_error, write_error_with_data, write_notification, write_result,
-};
+use crate::protocol::{IncomingMessage, read_messages};
 use crate::query::{Query, QueryError, execute};
-use crate::workspace::{CompilationRevision, DocumentSnapshot, Workspace, WorkspaceError, WorkspaceUpdate};
-
-const PUBLISH_DIAGNOSTICS: &str = "textDocument/publishDiagnostics";
+use crate::workspace::{DocumentSnapshot, Workspace};
 
 /// Answers one query against one document snapshot. Tests replace it to inject failures.
-type QueryExecutor = fn(&DocumentSnapshot, Query, DiagnosticRenderer, &CancellationToken) -> Result<Value, QueryError>;
+pub(super) type QueryExecutor = Arc<
+    dyn Fn(&DocumentSnapshot, Query, DiagnosticRenderer, &CancellationToken) -> Result<Value, QueryError> + Send + Sync,
+>;
+
+/// The work that the event loop hands to other threads.
+pub(super) struct Work {
+    pub(super) execute: QueryExecutor,
+    pub(super) update: WorkspaceUpdater,
+}
 
 /// Bray language server for one validated project graph.
 pub struct LanguageServer {
@@ -77,7 +76,7 @@ impl LanguageServer {
 
     /// Serves Language Server Protocol messages until the peer exits or closes input.
     pub fn run(self, input: Box<dyn Read + Send>, output: &mut dyn Write) -> io::Result<()> {
-        let mut workspace = Workspace::new(
+        let workspace = Workspace::new(
             self.workspace_root,
             Arc::clone(&self.graph),
             self.target,
@@ -85,113 +84,100 @@ impl LanguageServer {
             self.worker_budget,
         );
 
-        run_event_loop(input, output, &mut workspace, self.worker_budget.get(), self.messages, execute)
+        run_event_loop(
+            input,
+            output,
+            workspace,
+            self.worker_budget.get(),
+            self.messages,
+            Work {
+                execute: Arc::new(execute),
+                update: Box::new(Workspace::apply),
+            },
+        )
     }
 }
 
-enum Event {
+pub(super) enum Event {
     Incoming(IncomingMessage),
+    Updated(CompletedUpdate),
     Completed(CompletedTask),
     ReaderClosed,
     ReaderFailed(io::Error),
 }
 
-struct CompletedTask {
-    id: Option<Value>,
-    diagnostic_id: Option<u64>,
-    uri: String,
-    revision: u64,
-    compilation_revision: CompilationRevision,
-    cancellation: CancellationToken,
-    result: Result<Value, QueryError>,
+/// The result of one query, without the snapshot that it was computed from.
+pub(super) struct CompletedTask {
+    pub(super) task: u64,
+    pub(super) id: Option<Value>,
+    pub(super) uri: String,
+    pub(super) revision: u64,
+    pub(super) result: Result<Value, QueryError>,
 }
 
-struct InFlightRequest {
-    uri: String,
-    compilation_revision: CompilationRevision,
-    cancellation: CancellationToken,
-}
-
-struct InFlightDiagnostics {
-    id: u64,
-    compilation_revision: CompilationRevision,
-    cancellation: CancellationToken,
-}
-
-fn run_event_loop(
+/// Handles the messages of the client in their order.
+///
+/// Only bookkeeping happens on this thread. Queries and workspace updates run on others, so a message such as a
+/// cancellation is handled while a compilation is being built.
+pub(super) fn run_event_loop(
     input: Box<dyn Read + Send>,
     output: &mut dyn Write,
-    workspace: &mut Workspace,
+    workspace: Workspace,
     worker_count: usize,
     messages: MessageCatalogSelection,
-    executor: QueryExecutor,
+    work: Work,
 ) -> io::Result<()> {
     let (sender, receiver) = crossbeam_channel::unbounded();
 
+    let (jobs, queued_jobs) = crossbeam_channel::unbounded();
+
+    let updated = sender.clone();
+
+    std::thread::spawn(move || run_updates(&queued_jobs, &updated, &work.update));
     spawn_reader(input, sender.clone());
 
-    let mut pending = VecDeque::new();
-    let mut requests = BTreeMap::new();
-    let mut diagnostics = BTreeMap::new();
-    let mut active = 0_usize;
-    let mut reader_closed = false;
-    let mut next_diagnostic_id = 0_u64;
-    let mut client = ClientConfiguration::new(messages);
+    let (retired, freed) = crossbeam_channel::unbounded::<Box<dyn Send>>();
+
+    std::thread::spawn(move || freed.into_iter().for_each(drop));
+
+    let mut session = Session::new(
+        output,
+        workspace,
+        Updates::new(jobs),
+        ClientConfiguration::new(messages),
+        retired,
+    );
 
     loop {
-        while active < worker_count {
-            let Some(task) = pending.pop_front() else {
-                break;
-            };
+        session.start_update(Instant::now());
 
-            active += 1;
-
-            spawn_task(task, sender.clone(), client.renderer, executor);
+        while let Some(task) = session.next_task(worker_count) {
+            spawn_task(task, session.renderer(), sender.clone(), Arc::clone(&work.execute));
         }
 
-        if reader_closed && active == 0 && pending.is_empty() {
-            break;
+        if session.is_finished() {
+            return Ok(());
         }
 
-        let event = receiver
-            .recv()
-            .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "language_server_event_channel_closed"))?;
+        let event = match session.next_update() {
+            Some(start) => receiver.recv_deadline(start),
+            None => receiver.recv().map_err(RecvTimeoutError::from),
+        };
+
+        let event = match event {
+            Ok(event) => event,
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => unreachable!("the event loop itself holds a sender"),
+        };
 
         match event {
-            Event::Incoming(message) => {
-                handle_message(
-                    message,
-                    workspace,
-                    output,
-                    &mut pending,
-                    &mut requests,
-                    &mut diagnostics,
-                    &mut reader_closed,
-                    &mut next_diagnostic_id,
-                    &mut client,
-                )?;
-            }
-            Event::Completed(task) => {
-                active = active.saturating_sub(1);
-
-                if let Some(id) = task.id.as_ref() {
-                    requests.remove(&request_key(id));
-                }
-
-                if let Some(id) = task.diagnostic_id
-                    && diagnostics.get(&task.uri).is_some_and(|diagnostic| diagnostic.id == id)
-                {
-                    diagnostics.remove(&task.uri);
-                }
-
-                publish_completed(task, workspace, output)?;
-            }
-            Event::ReaderClosed => reader_closed = true,
+            Event::Incoming(message) => session.handle_message(message)?,
+            Event::Updated(update) => session.finish_update(update)?,
+            Event::Completed(task) => session.finish_task(task)?,
+            Event::ReaderClosed => session.close(),
             Event::ReaderFailed(error) => return Err(error),
         }
     }
-
-    Ok(())
 }
 
 fn spawn_reader(mut input: Box<dyn Read + Send>, sender: Sender<Event>) {
@@ -214,18 +200,16 @@ fn spawn_reader(mut input: Box<dyn Read + Send>, sender: Sender<Event>) {
     });
 }
 
-fn spawn_task(task: PendingTask, sender: Sender<Event>, renderer: DiagnosticRenderer, executor: QueryExecutor) {
+fn spawn_task(task: PendingTask, renderer: DiagnosticRenderer, sender: Sender<Event>, executor: QueryExecutor) {
     std::thread::spawn(move || {
         let result = contain(|| executor(&task.document, task.query, renderer, &task.cancellation))
             .unwrap_or_else(|panic| Err(QueryError::Panicked(panic)));
 
         let completed = CompletedTask {
+            task: task.task,
             id: task.id,
-            diagnostic_id: task.diagnostic_id,
             uri: task.document.uri,
             revision: task.document.revision,
-            compilation_revision: task.document.compilation_revision,
-            cancellation: task.cancellation,
             result,
         };
 
@@ -233,413 +217,39 @@ fn spawn_task(task: PendingTask, sender: Sender<Event>, renderer: DiagnosticRend
     });
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "protocol dispatch joins workspace, output, pending tasks, request and diagnostic lifetimes, and client state"
-)]
-fn handle_message(
-    message: IncomingMessage,
-    workspace: &mut Workspace,
-    output: &mut dyn Write,
-    pending: &mut VecDeque<PendingTask>,
-    requests: &mut BTreeMap<String, InFlightRequest>,
-    diagnostics: &mut BTreeMap<String, InFlightDiagnostics>,
-    reader_closed: &mut bool,
-    next_diagnostic_id: &mut u64,
-    client: &mut ClientConfiguration,
-) -> io::Result<()> {
-    match message {
-        IncomingMessage::Request { id, method, params } => {
-            if method == "initialize" {
-                let params = match serde_json::from_value::<InitializeParams>(params) {
-                    Ok(params) => params,
-                    Err(cause) => {
-                        return write_error_with_data(
-                            output,
-                            id,
-                            INVALID_PARAMS,
-                            LanguageServerMessage::InvalidParams,
-                            json!({
-                                "reason": "invalid_params",
-                                "cause": cause.to_string(),
-                            }),
-                        );
-                    }
-                };
-
-                let initialized = client.initialize(&params);
-
-                write_result(output, id, initialize_result())?;
-
-                return match initialized {
-                    Ok(()) => Ok(()),
-                    Err(failure) => warn_translations_unavailable(output, &failure),
-                };
-            }
-
-            if method == "shutdown" {
-                return write_result(output, id, Value::Null);
-            }
-
-            let task = match prepare_request(workspace, id.clone(), &method, params, client.multiline_semantic_tokens) {
-                Ok(task) => task,
-                Err(RequestPreparationError::InvalidParams(cause)) => {
-                    return write_error_with_data(
-                        output,
-                        id,
-                        INVALID_PARAMS,
-                        LanguageServerMessage::InvalidParams,
-                        json!({
-                            "reason": "invalid_params",
-                            "cause": cause.to_string(),
-                        }),
-                    );
-                }
-                Err(RequestPreparationError::MethodNotFound) => {
-                    return write_error(output, id, METHOD_NOT_FOUND, LanguageServerMessage::MethodNotFound);
-                }
-                Err(RequestPreparationError::Workspace(error)) => {
-                    return write_error_with_data(output, id, INTERNAL_ERROR, error.message(), error.data());
-                }
-            };
-
-            requests.insert(
-                request_key(&id),
-                InFlightRequest {
-                    uri: task.document.uri.clone(),
-                    compilation_revision: task.document.compilation_revision.clone(),
-                    cancellation: task.cancellation.clone(),
-                },
-            );
-
-            pending.push_back(task);
-        }
-        IncomingMessage::Notification { method, params } => match method.as_str() {
-            "initialized" => {
-                if client.registers_watched_files {
-                    register_watched_files(output)?;
-                }
-            }
-            "exit" => {
-                *reader_closed = true;
-
-                for request in requests.values() {
-                    request.cancellation.cancel();
-                }
-
-                for diagnostic in diagnostics.values() {
-                    diagnostic.cancellation.cancel();
-                }
-            }
-            "$/cancelRequest" => {
-                if let Ok(params) = serde_json::from_value::<CancellationParams>(params)
-                    && let Some(request) = requests.get(&request_key(&params.id))
-                {
-                    request.cancellation.cancel();
-                }
-            }
-            "textDocument/didOpen" => {
-                let params = match serde_json::from_value::<DidOpenParams>(params) {
-                    Ok(params) => params,
-                    Err(error) => {
-                        return log_invalid_notification(output, LanguageServerDocumentNotification::DidOpen, &error);
-                    }
-                };
-
-                match contained_update(|| {
-                    workspace.open_document(
-                        params.text_document.uri,
-                        params.text_document.version,
-                        params.text_document.text,
-                    )
-                }) {
-                    Ok(update) => {
-                        queue_workspace_update(update, workspace, pending, requests, diagnostics, next_diagnostic_id);
-                    }
-                    Err(error) => publish_workspace_error(output, &error)?,
-                }
-            }
-            "textDocument/didChange" => {
-                let params = match serde_json::from_value::<DidChangeParams>(params) {
-                    Ok(params) => params,
-                    Err(error) => {
-                        return log_invalid_notification(output, LanguageServerDocumentNotification::DidChange, &error);
-                    }
-                };
-
-                match contained_update(|| {
-                    workspace.change_document(
-                        &params.text_document.uri,
-                        params.text_document.version,
-                        &params.content_changes,
-                    )
-                }) {
-                    Ok(update) => {
-                        queue_workspace_update(update, workspace, pending, requests, diagnostics, next_diagnostic_id);
-                    }
-                    Err(error) => publish_workspace_error(output, &error)?,
-                }
-            }
-            "textDocument/didClose" => {
-                let params = match serde_json::from_value::<DidCloseParams>(params) {
-                    Ok(params) => params,
-                    Err(error) => {
-                        return log_invalid_notification(output, LanguageServerDocumentNotification::DidClose, &error);
-                    }
-                };
-
-                let uri = params.text_document.uri;
-
-                cancel_document_requests(requests, &uri);
-                cancel_document_diagnostics(diagnostics, &uri);
-
-                match contained_update(|| workspace.close_document(&uri)) {
-                    Ok(affected) => {
-                        cancel_stale_work(workspace, requests, diagnostics);
-
-                        for document in affected {
-                            queue_diagnostics(document, pending, diagnostics, next_diagnostic_id);
-                        }
-                    }
-                    Err(error) => publish_workspace_error(output, &error)?,
-                }
-
-                write_notification(
-                    output,
-                    PUBLISH_DIAGNOSTICS,
-                    json!({
-                        "uri": uri,
-                        "diagnostics": [],
-                    }),
-                )?;
-            }
-            "workspace/didChangeWatchedFiles" => {
-                let params = match serde_json::from_value::<DidChangeWatchedFilesParams>(params) {
-                    Ok(params) => params,
-                    Err(error) => {
-                        return log_invalid_notification(
-                            output,
-                            LanguageServerDocumentNotification::DidChangeWatchedFiles,
-                            &error,
-                        );
-                    }
-                };
-
-                match contained_update(|| workspace.follow_file_changes(&params.changes)) {
-                    Ok(documents) => {
-                        cancel_stale_work(workspace, requests, diagnostics);
-
-                        for document in documents {
-                            queue_diagnostics(document, pending, diagnostics, next_diagnostic_id);
-                        }
-                    }
-                    Err(error) => publish_workspace_error(output, &error)?,
-                }
-            }
-            _ => {}
-        },
-        IncomingMessage::Response => {}
-    }
-
-    Ok(())
-}
-
-fn publish_completed(task: CompletedTask, workspace: &Workspace, output: &mut dyn Write) -> io::Result<()> {
-    // A panic is a compiler bug, so it is reported even when its result is cancelled or stale.
-    if let Err(QueryError::Panicked(panic)) = &task.result {
-        log_failure(output, LanguageServerMessage::CompilerPanicked, &panic.data())?;
-
-        return match task.id {
-            Some(id) => write_error_with_data(
-                output,
-                id,
-                INTERNAL_ERROR,
-                LanguageServerMessage::CompilerPanicked,
-                panic.data(),
-            ),
-            None => show_error(output, LanguageServerMessage::CompilerPanicked),
-        };
-    }
-
-    if task.cancellation.is_cancelled() || matches!(task.result, Err(QueryError::Cancelled)) {
-        if let Some(id) = task.id {
-            return write_error(output, id, REQUEST_CANCELLED, LanguageServerMessage::RequestCancelled);
-        }
-
-        return Ok(());
-    }
-
-    if !workspace.is_current(&task.compilation_revision) {
-        if let Some(id) = task.id {
-            return write_error(output, id, CONTENT_MODIFIED, LanguageServerMessage::ContentModified);
-        }
-
-        return Ok(());
-    }
-
-    match (task.id, task.result) {
-        (Some(id), Ok(result)) => write_result(output, id, result),
-        (Some(id), Err(error)) => {
-            write_error_with_data(output, id, INTERNAL_ERROR, LanguageServerMessage::QueryFailed, error.data())
-        }
-        (None, Ok(report)) => {
-            let diagnostics = report.get("items").cloned().unwrap_or_else(|| json!([]));
-
-            write_notification(
-                output,
-                PUBLISH_DIAGNOSTICS,
-                json!({
-                    "uri": task.uri,
-                    "version": task.revision,
-                    "diagnostics": diagnostics,
-                }),
-            )
-        }
-        (None, Err(error)) => log_failure(output, LanguageServerMessage::QueryFailed, &error.data()),
-    }
-}
-
-fn cancel_stale_work(
-    workspace: &Workspace,
-    requests: &BTreeMap<String, InFlightRequest>,
-    diagnostics: &BTreeMap<String, InFlightDiagnostics>,
-) {
-    for request in requests
-        .values()
-        .filter(|request| !workspace.is_current(&request.compilation_revision))
-    {
-        request.cancellation.cancel();
-    }
-
-    for diagnostic in diagnostics
-        .values()
-        .filter(|diagnostic| !workspace.is_current(&diagnostic.compilation_revision))
-    {
-        diagnostic.cancellation.cancel();
-    }
-}
-
-fn cancel_document_requests(requests: &BTreeMap<String, InFlightRequest>, uri: &str) {
-    for request in requests.values().filter(|request| request.uri == uri) {
-        request.cancellation.cancel();
-    }
-}
-
-fn cancel_document_diagnostics(diagnostics: &mut BTreeMap<String, InFlightDiagnostics>, uri: &str) {
-    if let Some(diagnostic) = diagnostics.remove(uri) {
-        diagnostic.cancellation.cancel();
-    }
-}
-
-fn queue_workspace_update(
-    update: WorkspaceUpdate,
-    workspace: &Workspace,
-    pending: &mut VecDeque<PendingTask>,
-    requests: &BTreeMap<String, InFlightRequest>,
-    diagnostics: &mut BTreeMap<String, InFlightDiagnostics>,
-    next_diagnostic_id: &mut u64,
-) {
-    debug_assert!(update.affected.iter().any(|document| document.uri == update.current.uri));
-
-    cancel_stale_work(workspace, requests, diagnostics);
-
-    for document in update.affected {
-        queue_diagnostics(document, pending, diagnostics, next_diagnostic_id);
-    }
-}
-
-fn queue_diagnostics(
-    document: DocumentSnapshot,
-    pending: &mut VecDeque<PendingTask>,
-    diagnostics: &mut BTreeMap<String, InFlightDiagnostics>,
-    next_diagnostic_id: &mut u64,
-) {
-    if let Some(previous) = diagnostics.remove(&document.uri) {
-        previous.cancellation.cancel();
-    }
-
-    *next_diagnostic_id = next_diagnostic_id.saturating_add(1);
-
-    let id = *next_diagnostic_id;
-    let cancellation = CancellationToken::new();
-
-    diagnostics.insert(
-        document.uri.clone(),
-        InFlightDiagnostics {
-            id,
-            compilation_revision: document.compilation_revision.clone(),
-            cancellation: cancellation.clone(),
-        },
-    );
-
-    let mut task = diagnostic_task(document, id);
-
-    task.cancellation = cancellation;
-
-    pending.push_back(task);
-}
-
-/// Runs a document update or a project reload on the event loop and contains a compiler panic in it.
-///
-/// After a contained panic in a document update, the workspace keeps the new document text with its previous
-/// compilation, as after an update that fails with an error. The next update rebuilds the compilation from the current
-/// text. A reload that panics leaves the previous project in place.
-fn contained_update<T>(update: impl FnOnce() -> Result<T, WorkspaceError>) -> Result<T, WorkspaceError> {
-    contain(update).unwrap_or_else(|panic| Err(WorkspaceError::Panicked(panic)))
-}
-
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, VecDeque};
-    use std::io::{self, Cursor, Read, Write};
+    use std::collections::BTreeMap;
+    use std::io::{self, BufReader, Cursor, Read, Write};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Condvar, Mutex};
     use std::time::Duration;
 
     use bray_compilation::{CancellationToken, WorkerBudget};
     use bray_messages::DiagnosticRenderer;
-    use bray_project::load_project_graph;
     use bray_tooling::MessageCatalogSelection;
+    use crossbeam_channel::{Receiver, Sender};
     use serde_json::{Value, json};
 
-    use super::{
-        InFlightDiagnostics, LanguageServer, PendingTask, contained_update, queue_diagnostics, run_event_loop,
-    };
-    use crate::protocol::read_message;
+    use super::{LanguageServer, Work, run_event_loop};
+    use crate::protocol::{CONTENT_MODIFIED, INTERNAL_ERROR, REQUEST_CANCELLED, read_message};
     use crate::query::{Query, QueryError, execute};
     use crate::test_support::ProjectFixture;
-    use crate::workspace::{DocumentSnapshot, Workspace, WorkspaceError};
+    use crate::workspace::{DocumentSnapshot, Workspace};
+
+    const HOLD_LIMIT: Duration = Duration::from_secs(10);
 
     #[test]
     fn protocol_advertises_and_answers_every_editor_feature() {
         let fixture = ProjectFixture::new();
 
-        let graph =
-            load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
+        let (graph, target) = fixture.graph();
 
-        let target = graph
-            .targets()
-            .first()
-            .unwrap_or_else(|| panic!("test target should exist"))
-            .identity()
-            .clone();
-
-        let uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
-            .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));
+        let uri = fixture.uri();
 
         let requests = [
             notification("initialized", json!({})),
-            notification(
-                "textDocument/didOpen",
-                json!({
-                    "textDocument": {
-                        "uri": uri,
-                        "languageId": "bray",
-                        "version": 1,
-                        "text": fixture.source_text,
-                    }
-                }),
-            ),
+            open(&uri, fixture.source_text),
             request(2, "textDocument/hover", position_params(&uri, 9, 23)),
             request(3, "textDocument/definition", position_params(&uri, 9, 23)),
             request(
@@ -660,7 +270,7 @@ mod tests {
 
         let server = LanguageServer::new(
             fixture.path(),
-            Arc::new(graph),
+            graph,
             target,
             None,
             WorkerBudget::new(2).unwrap_or_else(|error| panic!("test worker budget should form: {error:?}")),
@@ -674,7 +284,7 @@ mod tests {
 
             let running = scope.spawn(move || server.run(Box::new(input), &mut server_output));
 
-            let mut output = std::io::BufReader::new(output);
+            let mut output = BufReader::new(output);
             let mut responses = BTreeMap::new();
 
             let mut receive = |count| {
@@ -765,15 +375,7 @@ mod tests {
     fn exit_stops_before_reading_from_a_blocked_transport_again() {
         let fixture = ProjectFixture::new();
 
-        let graph =
-            load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
-
-        let target = graph
-            .targets()
-            .first()
-            .unwrap_or_else(|| panic!("test target should exist"))
-            .identity()
-            .clone();
+        let (graph, target) = fixture.graph();
 
         let input = framed([
             request(1, "initialize", json!({"capabilities": {}})),
@@ -799,7 +401,7 @@ mod tests {
 
             let result = LanguageServer::new(
                 root,
-                Arc::new(graph),
+                graph,
                 target,
                 None,
                 WorkerBudget::serial(),
@@ -840,47 +442,25 @@ mod tests {
         }
 
         let fixture = ProjectFixture::new();
-
-        let graph =
-            load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
-
-        let target = graph
-            .targets()
-            .first()
-            .unwrap_or_else(|| panic!("test target should exist"))
-            .identity()
-            .clone();
-
-        let uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
-            .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));
+        let uri = fixture.uri();
 
         let input = framed([
             request(1, "initialize", json!({"capabilities": {}})),
-            notification(
-                "textDocument/didOpen",
-                json!({
-                    "textDocument": {
-                        "uri": uri,
-                        "languageId": "bray",
-                        "version": 1,
-                        "text": fixture.source_text,
-                    }
-                }),
-            ),
+            open(&uri, fixture.source_text),
             request(2, "textDocument/hover", position_params(&uri, 9, 23)),
             request(3, "textDocument/documentSymbol", json!({ "textDocument": { "uri": uri } })),
         ]);
 
-        let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, None, WorkerBudget::serial());
+        let workspace = fixture.workspace();
         let mut output = Vec::new();
 
         run_event_loop(
             Box::new(Cursor::new(input)),
             &mut output,
-            &mut workspace,
+            workspace,
             1,
             MessageCatalogSelection::default(),
-            panic_on_hover,
+            work(panic_on_hover),
         )
         .expect("the server serves until its input closes");
 
@@ -906,7 +486,7 @@ mod tests {
 
         let failed = &responses[&2]["error"];
 
-        assert_eq!(failed["code"], super::INTERNAL_ERROR);
+        assert_eq!(failed["code"], INTERNAL_ERROR);
 
         assert_eq!(
             failed["message"],
@@ -933,21 +513,9 @@ mod tests {
     #[test]
     fn watched_project_changes_are_registered_and_republish_diagnostics() {
         let fixture = ProjectFixture::new();
+        let uri = fixture.uri();
 
-        let graph =
-            load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
-
-        let target = graph
-            .targets()
-            .first()
-            .unwrap_or_else(|| panic!("test target should exist"))
-            .identity()
-            .clone();
-
-        let uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
-            .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));
-
-        let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, None, WorkerBudget::serial());
+        let workspace = fixture.workspace();
         let helper = fixture.path().join("app").join("src").join("helper.bray");
 
         std::fs::write(&helper, "module app;\n\nfunc helper() -> i32\n{\n    return 1;\n}\n")
@@ -963,17 +531,7 @@ mod tests {
                 json!({"capabilities": {"workspace": {"didChangeWatchedFiles": {"dynamicRegistration": true}}}}),
             ),
             notification("initialized", json!({})),
-            notification(
-                "textDocument/didOpen",
-                json!({
-                    "textDocument": {
-                        "uri": uri,
-                        "languageId": "bray",
-                        "version": 1,
-                        "text": "module app;\n\nfunc main()\n{\n    let value: i32 = helper();\n}\n",
-                    }
-                }),
-            ),
+            open(&uri, "module app;\n\nfunc main()\n{\n    let value: i32 = helper();\n}\n"),
             notification(
                 "workspace/didChangeWatchedFiles",
                 json!({ "changes": [{ "uri": helper_uri, "type": 1 }] }),
@@ -985,10 +543,10 @@ mod tests {
         run_event_loop(
             Box::new(Cursor::new(input)),
             &mut output,
-            &mut workspace,
+            workspace,
             1,
             MessageCatalogSelection::default(),
-            execute,
+            work(execute),
         )
         .expect("the server serves until its input closes");
 
@@ -1009,55 +567,62 @@ mod tests {
     }
 
     #[test]
-    fn a_panicking_document_update_fails_with_the_panic() {
-        let failed = contained_update(|| -> Result<(), WorkspaceError> { panic!("injected update panic") })
-            .expect_err("the update panics");
+    fn fast_edits_publish_diagnostics_once() {
+        let fixture = ProjectFixture::new();
+        let uri = fixture.uri();
 
-        assert_eq!(failed.message(), bray_messages::LanguageServerMessage::CompilerPanicked);
-        assert_eq!(failed.data()["message"], "injected update panic");
+        let edits = (2..12).map(|version| edit(&uri, version, &format!("module app;\n// {version}\n")));
+        let input = framed([open(&uri, fixture.source_text)].into_iter().chain(edits));
+        let mut output = Vec::new();
+
+        run_event_loop(
+            Box::new(Cursor::new(input)),
+            &mut output,
+            fixture.workspace(),
+            1,
+            MessageCatalogSelection::default(),
+            work(execute),
+        )
+        .expect("the server serves until its input closes");
+
+        let mut output = output.as_slice();
+        let mut versions = Vec::new();
+
+        while let Some(message) = read_message(&mut output).expect("server messages are framed") {
+            assert_eq!(message["method"], "textDocument/publishDiagnostics", "{message}");
+
+            versions.push(message["params"]["version"].clone());
+        }
+
+        assert_eq!(versions, [json!(11)]);
     }
 
     #[test]
-    fn queuing_new_diagnostics_cancels_the_superseded_task() {
-        let fixture = ProjectFixture::new();
+    fn a_request_is_cancelled_while_an_update_runs() {
+        let response = answer_during_an_update(|_| notification("$/cancelRequest", json!({ "id": 1 })));
 
-        let graph =
-            load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
+        assert_eq!(response["error"]["code"], REQUEST_CANCELLED, "{response}");
+    }
 
-        let target = graph
-            .targets()
-            .first()
-            .unwrap_or_else(|| panic!("test target should exist"))
-            .identity()
-            .clone();
+    #[test]
+    fn a_cancelled_request_is_answered_before_its_query_stops() {
+        let response = answer_during_a_query(|_| notification("$/cancelRequest", json!({ "id": 1 })));
 
-        let uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
-            .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));
+        assert_eq!(response["error"]["code"], REQUEST_CANCELLED, "{response}");
+    }
 
-        let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, None, WorkerBudget::serial());
+    #[test]
+    fn an_edit_rejects_a_request_before_its_query_stops() {
+        let response = answer_during_a_query(|uri| edit(uri, 2, "module app;\n"));
 
-        let document = workspace
-            .open_document(uri, 1, fixture.source_text.to_owned())
-            .unwrap_or_else(|error| panic!("test document should open: {error:?}"))
-            .current;
+        assert_eq!(response["error"]["code"], CONTENT_MODIFIED, "{response}");
+    }
 
-        let mut pending = VecDeque::<PendingTask>::new();
-        let mut diagnostics = BTreeMap::<String, InFlightDiagnostics>::new();
-        let mut next = 0_u64;
+    #[test]
+    fn an_edit_rejects_the_earlier_requests_for_the_document_while_an_update_runs() {
+        let response = answer_during_an_update(|uri| edit(uri, 2, "module app;\n"));
 
-        queue_diagnostics(document.clone(), &mut pending, &mut diagnostics, &mut next);
-
-        let first = diagnostics
-            .get(&document.uri)
-            .unwrap_or_else(|| panic!("first diagnostic task should be tracked"))
-            .cancellation
-            .clone();
-
-        queue_diagnostics(document, &mut pending, &mut diagnostics, &mut next);
-
-        assert!(first.is_cancelled());
-        assert_eq!(diagnostics.len(), 1);
-        assert_eq!(pending.len(), 2);
+        assert_eq!(response["error"]["code"], CONTENT_MODIFIED, "{response}");
     }
 
     struct BlockingAfterInput {
@@ -1086,6 +651,139 @@ mod tests {
 
             Ok(0)
         }
+    }
+
+    /// Returns the answer to a hover request after `message`, while the update that opens the document runs.
+    fn answer_during_an_update(message: impl FnOnce(&str) -> Value) -> Value {
+        let (release, released) = crossbeam_channel::bounded::<()>(0);
+
+        let work = Work {
+            execute: Arc::new(execute),
+            update: Box::new(move |workspace, changes| {
+                wait_for_release(&released);
+
+                workspace.apply(changes)
+            }),
+        };
+
+        first_answer(work, release, message)
+    }
+
+    /// Returns the answer to a hover request after `message`, while its query runs and does not stop.
+    fn answer_during_a_query(message: impl FnOnce(&str) -> Value) -> Value {
+        let (release, released) = crossbeam_channel::bounded::<()>(0);
+
+        let (start, started) = crossbeam_channel::unbounded();
+
+        let work = work(move |document, query, renderer, cancellation| {
+            if matches!(query, Query::Hover(_)) {
+                start.send(()).expect("the test waits for the query");
+
+                wait_for_release(&released);
+            }
+
+            execute(document, query, renderer, cancellation)
+        });
+
+        first_answer(work, release, |uri| {
+            started.recv_timeout(HOLD_LIMIT).expect("the server starts the query");
+
+            message(uri)
+        })
+    }
+
+    /// Opens a document, sends a hover request for it and then `message`, and returns the answer to the request.
+    ///
+    /// The client drops `release` when it has that message.
+    fn first_answer(work: Work, release: Sender<()>, message: impl FnOnce(&str) -> Value) -> Value {
+        let fixture = ProjectFixture::new();
+        let uri = fixture.uri();
+        let workspace = fixture.workspace();
+
+        std::thread::scope(|scope| {
+            let (input, mut client) = std::io::pipe().expect("fixture opens its request pipe");
+
+            let (output, mut server_output) = std::io::pipe().expect("fixture opens its response pipe");
+
+            let running = scope.spawn(move || {
+                run_event_loop(
+                    Box::new(input),
+                    &mut server_output,
+                    workspace,
+                    1,
+                    MessageCatalogSelection::default(),
+                    work,
+                )
+            });
+
+            let mut send = |messages: Vec<Value>| {
+                client.write_all(&framed(messages)).expect("client sends its messages");
+            };
+
+            send(vec![
+                open(&uri, fixture.source_text),
+                request(1, "textDocument/hover", position_params(&uri, 9, 23)),
+            ]);
+
+            send(vec![message(&uri)]);
+
+            // The server can publish the diagnostics of the document first. The pipe stays open until it has stopped.
+            let mut output = BufReader::new(output);
+
+            let response = loop {
+                let message = read_message(&mut output)
+                    .expect("server message must parse")
+                    .expect("server must reply before the transport closes");
+
+                if message["id"] == 1 {
+                    break message;
+                }
+            };
+
+            drop(release);
+
+            send(vec![notification("exit", Value::Null)]);
+
+            running
+                .join()
+                .expect("server thread returns")
+                .expect("server completes the protocol");
+
+            response
+        })
+    }
+
+    /// Holds a worker until the client drops its sender.
+    ///
+    /// A server that answers only after the held work still ends, and the test sees its late answer.
+    fn wait_for_release(released: &Receiver<()>) {
+        let _ = released.recv_timeout(HOLD_LIMIT);
+    }
+
+    fn work(
+        execute: impl Fn(&DocumentSnapshot, Query, DiagnosticRenderer, &CancellationToken) -> Result<Value, QueryError>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Work {
+        Work {
+            execute: Arc::new(execute),
+            update: Box::new(Workspace::apply),
+        }
+    }
+
+    fn open(uri: &str, text: &str) -> Value {
+        notification(
+            "textDocument/didOpen",
+            json!({ "textDocument": { "uri": uri, "languageId": "bray", "version": 1, "text": text } }),
+        )
+    }
+
+    fn edit(uri: &str, version: i64, text: &str) -> Value {
+        notification(
+            "textDocument/didChange",
+            json!({ "textDocument": { "uri": uri, "version": version }, "contentChanges": [{ "text": text }] }),
+        )
     }
 
     fn request(id: u32, method: &str, params: Value) -> Value {

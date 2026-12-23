@@ -78,12 +78,12 @@ pub(super) fn append_open_source(sources: &mut Vec<WorkspaceSource>, uri: &str) 
         .ok_or(WorkspaceError::SourceIdentityExhausted { current: next_identity })
 }
 
-pub(super) fn apply_changes(
+pub(super) fn apply_edits(
     source: &mut WorkspaceSource,
     version: SourceVersion,
-    changes: &[ContentChange],
+    edits: &[ContentChange],
 ) -> Result<(), WorkspaceError> {
-    for change in changes {
+    for change in edits {
         let Some(range) = change.range else {
             source.text.clone_from(&change.text);
 
