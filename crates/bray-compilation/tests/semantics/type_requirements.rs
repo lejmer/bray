@@ -268,6 +268,26 @@ fn a_part_that_others_can_change_needs_the_requirements_without_it() {
 }
 
 #[test]
+fn a_reference_gets_another_value_only_when_a_part_that_is_still_borrowed_can_change() {
+    let declarations = "struct Counted requires(self.start <= self.end) { mut start: u32; mut end: u32; mut count: u32; }";
+
+    let function = |body| {
+        format!(
+            "func f(pos first: &mut Counted, pos second: &mut Counted) executes(total) {{ let mut r = first; {body} }}"
+        )
+    };
+
+    for (body, unproven) in [
+        ("let end = &mut r.end; r = second; end.* = 0;", &[2][..]),
+        ("let end = &mut r.end; end.* = 0; r.start = 0; r = second;", &[]),
+        ("let count = &mut r.count; r = second; count.* = 0;", &[]),
+        ("let whole = &mut r.*; r = second; whole.count = 0;", &[]),
+    ] {
+        assert_unproven(&[declarations, &function(body)], unproven);
+    }
+}
+
+#[test]
 fn a_destructor_or_finalizer_relies_on_the_requirements() {
     let declarations = "struct Job requires(self.done <= self.total) {
             mut done: u32;
