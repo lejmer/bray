@@ -5,8 +5,8 @@ use bray_ir::{
     MirValueId,
 };
 use bray_symbols::{
-    CallableInstanceData, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary,
-    SemanticValueStoreError, SymbolOrdinal,
+    BorrowKind, CallableInstanceData, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary,
+    SemanticValueStoreError, SymbolOrdinal, TypeData,
 };
 use num_bigint::BigInt;
 
@@ -21,6 +21,7 @@ use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
 use crate::body::obligations::needs_proof;
 use crate::body::suspension::ObservedTask;
+use crate::body::values::TypeRequirement;
 use crate::body::terms::{ArgumentTerm, TermsAt, calculates_exactly};
 use crate::body::unproven::{UnprovenPostcondition, UnprovenRequirement};
 use crate::execution_guarantees::parts::{follow, part_of, part_within};
@@ -212,13 +213,15 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
 
     fn visit(&mut self, location: BodyLocation, terms: &TermsAt<'_>) -> Result<(), SemanticValueStoreError> {
         if let Some(call) = self.started.take() {
-            let completed = self.completed_call(&call, terms)?;
+            let mut started = self.lent_values(&call, terms)?;
+            let mut completed = self.completed_call(&call, terms)?;
 
-            self.add(OperationFacts {
-                operation: call.completion,
-                started: Vec::new(),
-                completed,
-            });
+            // A frame that ends before it completes can leave what it was changing as it is.
+            if call.completion != call.operation {
+                completed.append(&mut started);
+            }
+
+            self.add(OperationFacts { operation: call.completion, started, completed });
         }
 
         self.check_values(location, terms)?;
@@ -348,7 +351,9 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
     ) -> Result<(), SemanticValueStoreError> {
         let requirements = call.behaviors.invocation().predicate_requirements();
 
-        let promises = call.constant().is_some() || !call.behaviors.body().predicate_guarantees().is_empty();
+        let promises = call.constant().is_some()
+            || !call.behaviors.body().predicate_guarantees().is_empty()
+            || self.premises.lent_requirements(self.premises.operation(operation)).next().is_some();
 
         if requirements.is_empty() && !promises {
             return Ok(());
@@ -448,6 +453,30 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             .into_iter()
             .map(|fact| self.premises.cleanups.promised(started.operation, fact))
             .collect())
+    }
+
+    /// Returns that the values which a call got whole through a mutable borrow satisfy what their types require. The callee
+    /// leaves them that way also where it panics.
+    fn lent_values(&self, started: &StartedCall, terms: &TermsAt<'_>) -> Result<Vec<Fact>, SemanticValueStoreError> {
+        let mut held = Vec::new();
+        let mut after = None;
+
+        for (position, requirement) in self.premises.lent_requirements(self.premises.operation(started.operation)) {
+            let value = &after.get_or_insert_with(|| started.after(self.premises, terms))[position];
+
+            // Nothing more is known of a value that a proof relies on anyway.
+            if self.premises.relies_on(value) {
+                continue;
+            }
+
+            for condition in requirement.known() {
+                let required = decode_condition(self.premises.constants, condition, std::slice::from_ref(value))?;
+
+                held.extend(self.premises.held(&required));
+            }
+        }
+
+        Ok(held)
     }
 
     /// Adds that the parts of a receiver that a condition names still are what they were before a call that leaves the
@@ -760,6 +789,30 @@ pub(super) fn call_operands(operation: &MirOperation) -> Vec<Option<&MirOperand>
         (Some(call), _) => call.arguments(),
         (None, MirOperationKind::Call(call)) => operands(call).into_iter().map(Some).collect(),
         _ => panic!("the operation calls nothing"),
+    }
+}
+
+impl BodyPremises<'_> {
+    /// Returns what the types of the values that a call gets whole through a mutable borrow require, with the position of
+    /// each argument. The call has to leave such a value valid, also when it says that it changes only a part of it.
+    fn lent_requirements(&self, operation: &MirOperation) -> impl Iterator<Item = (usize, &TypeRequirement)> {
+        let is_call = ContractCall::of(operation).is_some_and(|call| !call.is_cleanup());
+
+        let operands = if is_call && !self.clauses.types.is_empty() {
+            call_operands(operation)
+        } else {
+            Vec::new()
+        };
+
+        operands.into_iter().enumerate().filter_map(|(position, operand)| {
+            let ty = self.unit.operand_type(operand?)?;
+
+            let TypeData::Borrow { kind: BorrowKind::Mutable, target } = self.constants.type_data(ty) else {
+                return None;
+            };
+
+            Some((position, self.clauses.types.get(target)?))
+        })
     }
 }
 

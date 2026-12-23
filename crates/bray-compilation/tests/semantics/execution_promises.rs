@@ -1,4 +1,7 @@
-use bray_diagnostics::{DiagnosticKind, DiagnosticLabelKind, SeverityKind};
+use bray_diagnostics::{
+    DiagnosticArgValue, DiagnosticCondition, DiagnosticConstantOperation, DiagnosticKind, DiagnosticLabelKind,
+    DiagnosticNoteKind, SeverityKind,
+};
 
 use super::test_support::compilation;
 
@@ -135,7 +138,7 @@ fn an_operation_that_can_fail_needs_a_proof_in_a_total_body() {
             func divide(pos value: i64, pos by: i64) -> i64 executes(total) { return value / by; }
             func index(pos items: &[i64], pos at: usize) -> &i64 executes(total) { return &items[at]; }
         "#,
-        &[("total", "value / by"), ("total", "&items[at]")],
+        &[("total", "value / by"), ("total", "items[at]")],
     );
 }
 
@@ -818,7 +821,7 @@ fn a_constant_needs_a_const_body_that_keeps_its_promise() {
 
     let reasons = broken.iter().map(|(_, reason)| reason.as_str()).collect::<Vec<_>>();
 
-    assert_eq!(reasons, ["each item in 0..3 { yield item > 0; }", "return digits[at]"]);
+    assert_eq!(reasons, ["each item in 0..3 { yield item > 0; }", "digits[at]"]);
 }
 
 #[test]
@@ -848,4 +851,111 @@ fn an_async_body_keeps_promises_while_it_waits_for_nothing() {
         "#,
         &[("pure", "plain(value)"), ("total", r#"panic("failed")"#)],
     );
+}
+
+/// Returns the unproven condition and the help of each error about an access to an element, with its source.
+fn missing_elements(source: &str) -> Vec<(String, Option<String>)> {
+    let source = format!("module app; {source}");
+    let compilation = compilation(&source);
+
+    compilation
+        .check_diagnostics()
+        .iter()
+        .map(|diagnostic| {
+            assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingExecutionGuaranteeNotProven, "{diagnostic:?}");
+
+            assert_eq!(
+                diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>(),
+                [DiagnosticNoteKind::CompareIndexWithLength],
+                "{diagnostic:?}"
+            );
+
+            let label = diagnostic
+                .labels()
+                .iter()
+                .find(|label| {
+                    matches!(
+                        label.kind(),
+                        DiagnosticLabelKind::ExecutionProofFailure | DiagnosticLabelKind::UnprovenContractCondition
+                    )
+                })
+                .expect("a missing element has a source");
+
+            let access = label.span().range().slice_str(&source).expect("a label lies in the source");
+
+            let condition = label.args().iter().find_map(|argument| match argument.value() {
+                DiagnosticArgValue::ContractObligation(obligation) => Some(format_operands(&obligation.actual)),
+                _ => None,
+            });
+
+            (access.to_owned(), condition)
+        })
+        .collect()
+}
+
+/// Returns the index and the sequence of the condition that an index is less than a length.
+fn format_operands(condition: &DiagnosticCondition) -> String {
+    let DiagnosticCondition::Operation {
+        operation: DiagnosticConstantOperation::Less,
+        operands,
+    } = condition
+    else {
+        panic!("an index is less than a length: {condition:?}");
+    };
+
+    let [
+        DiagnosticCondition::Source(index),
+        DiagnosticCondition::Application { arguments, .. },
+    ] = operands.as_slice()
+    else {
+        panic!("a condition compares an index with a length: {operands:?}");
+    };
+
+    let [DiagnosticCondition::Source(sequence)] = arguments.as_slice() else {
+        panic!("a length belongs to one sequence: {arguments:?}");
+    };
+
+    format!("{index} < {sequence}")
+}
+
+#[test]
+fn an_access_that_may_have_no_element_names_its_index_and_sequence() {
+    for (source, access, condition) in [
+        (
+            "func take(pos values: &[u32], pos at: usize) requires(values[at] > 0) {}",
+            "values[at]",
+            Some("at < values"),
+        ),
+        (
+            "func take(pos values: &[u32], pos at: usize) requires(at < values.length() && values[at] <= values[at + 1]) {}",
+            "values[at + 1]",
+            Some("at + 1 < values"),
+        ),
+        (
+            "func take(pos rows: &[[u32; 3]], pos row: usize, pos at: usize) requires(at < 3 && rows[row][at] > 0) {}",
+            "rows[row][at]",
+            Some("row < rows"),
+        ),
+        (
+            "func take(pos rows: &[[u32; 3]], pos row: usize, pos at: usize) requires(row < rows.length() && rows[row][at] > 0) {}",
+            "rows[row][at]",
+            Some("at < rows[row]"),
+        ),
+        (
+            "func take(pos values: &[u32], pos at: usize) -> u32 executes(total) { return values[at]; }",
+            "values[at]",
+            Some("at < values"),
+        ),
+        (
+            "func take(pos values: &[u32], pos end: usize) -> &[u32] executes(total) { return &values[..end]; }",
+            "values[..end]",
+            None,
+        ),
+    ] {
+        assert_eq!(
+            missing_elements(source),
+            [(access.to_owned(), condition.map(str::to_owned))],
+            "{source}"
+        );
+    }
 }

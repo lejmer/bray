@@ -2,6 +2,7 @@ use std::cell::OnceCell;
 use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator;
+use bray_diagnostics::DiagnosticExecutionProofFailure as Cause;
 use bray_ir::{
     MirBinaryOperator, MirBlockId, MirCallTarget, MirOperand, MirOperationKind, MirPlace, MirPredicateReference,
     MirProjection, MirProjectionKind, MirStorageId, MirTerminatorKind, MirValueOrigin,
@@ -14,9 +15,11 @@ use super::find::{BodyPremises, Fact, KnownFacts};
 use super::memory::MemoryOrigins;
 use super::operations::StartedCall;
 use super::paths::not;
-use crate::body::accesses::source;
+use crate::body::accesses::{for_each_planned_place, locations, source};
 use crate::body::dataflow::BodyLocation;
-use crate::body::promises::{Breach, BrokenPromise, EndingGuard, Excuse, PromisedEffect, selects_element};
+use crate::body::promises::{
+    Breach, BrokenPromise, EndingGuard, Excuse, MissingElement, PromisedEffect, selects, selects_element,
+};
 use crate::body::terms::{TermsAt, calculates_exactly};
 use crate::execution_guarantees::{
     ExecutionDescriptorKind, Facts, Range, array_length, decode_condition, is_arithmetic,
@@ -34,6 +37,7 @@ struct Open<'breach> {
     location: BodyLocation,
     entry: Vec<ExecutionCondition>,
     alternatives: Alternatives,
+    element: Option<MissingElement>,
 }
 
 impl<'body> BodyPremises<'body> {
@@ -63,6 +67,7 @@ impl<'body> BodyPremises<'body> {
                     location: breach.location,
                     entry,
                     alternatives: alternatives.clone(),
+                    element: None,
                 };
 
                 if !self.keeps(known, &origins, &mut unproven) {
@@ -93,8 +98,9 @@ impl<'body> BodyPremises<'body> {
             .map(|open| BrokenPromise {
                 promise: open.promise,
                 source: source(self.unit, open.location),
-                cause: open.breach.cause,
+                cause: open.element.map_or(open.breach.cause, |_| Cause::MissingElement),
                 requirement: self.asserted_requirement(open.location),
+                element: open.element,
             })
             .collect())
     }
@@ -102,26 +108,8 @@ impl<'body> BodyPremises<'body> {
     /// Returns the asserted requirement of a call whose check panics in a block, when the block is where the check of
     /// one fails.
     fn asserted_requirement(&self, location: BodyLocation) -> Option<ConstantTermId> {
-        let BodyLocation::Terminator(block) = location else {
-            return None;
-        };
-
-        if !matches!(self.unit.block(block)?.terminator().kind(), MirTerminatorKind::Panic { .. }) {
-            return None;
-        }
-
-        self.facts.predecessors(block).iter().find_map(|predecessor| {
-            let MirTerminatorKind::Branch { condition: MirOperand::Value(value), .. } =
-                self.unit.block(*predecessor)?.terminator().kind()
-            else {
-                return None;
-            };
-
-            let MirValueOrigin::Operation(operation) = self.unit.value(*value)?.origin() else {
-                return None;
-            };
-
-            let MirOperationKind::Call(call) = self.operation(operation).kind() else {
+        self.failed_checks(location).find_map(|(check, _)| {
+            let MirOperationKind::Call(call) = check else {
                 return None;
             };
 
@@ -132,6 +120,78 @@ impl<'body> BodyPremises<'body> {
                 ) => self.terms.condition_of(reference).map(|predicate| predicate.condition),
                 _ => None,
             }
+        })
+    }
+
+    /// Returns the operations whose result decides whether control gets to a panic, each with the block where control goes
+    /// otherwise.
+    fn failed_checks(&self, location: BodyLocation) -> impl Iterator<Item = (&'body MirOperationKind, MirBlockId)> {
+        let unit = self.unit;
+
+        let panicking = match location {
+            BodyLocation::Terminator(block) => Some(block),
+            BodyLocation::Operation(_) => None,
+        }
+        .filter(|block| {
+            unit.block(*block)
+                .is_some_and(|data| matches!(data.terminator().kind(), MirTerminatorKind::Panic { .. }))
+        });
+
+        panicking
+            .into_iter()
+            .flat_map(|block| self.facts.predecessors(block))
+            .filter_map(move |predecessor| {
+                let MirTerminatorKind::Branch { condition: MirOperand::Value(value), then_edge, .. } =
+                    unit.block(*predecessor)?.terminator().kind()
+                else {
+                    return None;
+                };
+
+                let MirValueOrigin::Operation(operation) = unit.value(*value)?.origin() else {
+                    return None;
+                };
+
+                Some((unit.operation(operation)?.kind(), then_edge.target()))
+            })
+    }
+
+    /// Returns the access whose check leads to a panic when the element that it selects doesn't exist.
+    fn checked_element(&self, location: BodyLocation) -> Option<MissingElement> {
+        self.failed_checks(location).find_map(|(check, passed)| {
+            let MirOperationKind::Binary {
+                operator: MirBinaryOperator::LessThan | MirBinaryOperator::LessThanOrEqual,
+                left,
+                ..
+            } = check
+            else {
+                return None;
+            };
+
+            let is_checked = |projection: &MirProjection| match projection.kind() {
+                MirProjectionKind::Index(index) => index == left,
+                MirProjectionKind::Slice { start, end } => [start, end].into_iter().flatten().any(|limit| limit == left),
+                _ => false,
+            };
+
+            let mut element = None;
+
+            // The access follows its checks.
+            for block in self.facts.order().iter().filter(|block| self.facts.dominates(passed, **block)) {
+                for location in locations(self.unit, *block) {
+                    for_each_planned_place(self.unit, location, |place, _| {
+                        let mut selected = place.projections().iter().filter(|projection| selects(projection));
+
+                        if element.is_none()
+                            && let Some(access) = place.access()
+                            && selected.any(is_checked)
+                        {
+                            element = Some(MissingElement { access, selected_inside: selected.count() });
+                        }
+                    });
+                }
+            }
+
+            element
         })
     }
 
@@ -182,9 +242,51 @@ impl<'body> BodyPremises<'body> {
             return false;
         }
 
-        open.alternatives
+        let is_kept = open
+            .alternatives
             .iter()
-            .any(|conditions| conditions.iter().all(|condition| self.prove(&mut facts, condition)))
+            .any(|conditions| conditions.iter().all(|condition| self.prove(&mut facts, condition)));
+
+        if !is_kept {
+            open.element = match open.breach.excuse {
+                Excuse::InRange => self.missing_element(open.breach.location, &mut facts),
+                Excuse::Unreached => self.checked_element(open.breach.location),
+                _ => None,
+            };
+        }
+
+        is_kept
+    }
+
+    /// Returns the access of the source at a location that may select an element that doesn't exist.
+    fn missing_element(&self, location: BodyLocation, facts: &mut Facts) -> Option<MissingElement> {
+        self.terms.at(location, |terms| {
+            let mut missing = None;
+
+            for_each_planned_place(self.unit, location, |place, effect| {
+                let projections = place.projections();
+
+                if missing.is_some() || !selects_element(projections, effect) {
+                    return;
+                }
+
+                missing = place.access().and_then(|access| {
+                    let selected = (0..projections.len()).filter(|position| selects(&projections[*position]));
+
+                    let failed = selected.clone().position(|position| {
+                        let mut conditions = Vec::new();
+
+                        self.add_selected_range(place.storage(), projections, position, terms, &mut conditions);
+
+                        !conditions.iter().all(|condition| self.prove(facts, condition))
+                    })?;
+
+                    Some(MissingElement { access, selected_inside: selected.count() - failed - 1 })
+                });
+            });
+
+            missing
+        })
     }
 
     /// Returns the conditions whose proof at a merge would help to keep a promise.
@@ -327,7 +429,9 @@ impl<'body> BodyPremises<'body> {
 
         let mut selected = |storage, projections: &[MirProjection], effect| {
             if selects_element(projections, effect) {
-                self.add_selected_range(storage, projections, terms, &mut conditions);
+                for position in 0..projections.len() {
+                    self.add_selected_range(storage, projections, position, terms, &mut conditions);
+                }
             }
         };
 
@@ -390,52 +494,53 @@ impl<'body> BodyPremises<'body> {
         }
     }
 
-    /// Adds the conditions under which the elements and ranges that a place selects exist.
+    /// Adds the conditions under which the element or the range exists that a place selects with one of its projections.
     fn add_selected_range(
         &self,
         storage: MirStorageId,
         projections: &[MirProjection],
+        position: usize,
         terms: &TermsAt<'_>,
         conditions: &mut Vec<ExecutionCondition>,
     ) {
-        for (position, projection) in projections.iter().enumerate() {
-            let length = || {
-                let whole = MirPlace::new(storage, projections[..position].iter().cloned(), projection.source_type());
+        let projection = &projections[position];
 
-                self.slice_extent(&whole, terms)
-                    .or_else(|| self.length(&terms.place(&whole), projection.source_type()))
-                    .unwrap_or_else(ExecutionCondition::unknown)
-            };
+        let length = || {
+            let whole = MirPlace::new(storage, projections[..position].iter().cloned(), projection.source_type());
 
-            let at_most = |operator, value: &MirOperand, limit| compare(operator, terms.operand(value), limit);
+            self.slice_extent(&whole, terms)
+                .or_else(|| self.length(&terms.place(&whole), projection.source_type()))
+                .unwrap_or_else(ExecutionCondition::unknown)
+        };
 
-            match projection.kind() {
-                MirProjectionKind::Index(index) => {
-                    self.add_not_negative(index, terms, conditions);
-                    conditions.push(at_most(BoundOperator::Less, index, length()));
-                }
-                MirProjectionKind::ElementFromStart(index) | MirProjectionKind::ElementFromEnd(index) => {
-                    conditions.push(self.length.map_or_else(ExecutionCondition::unknown, |(_, returned)| {
-                        compare(BoundOperator::Less, integer(returned.ty, BigInt::from(*index)), length())
-                    }));
-                }
-                MirProjectionKind::Slice { start, end } => {
-                    if let Some(start) = start.as_ref().or(end.as_ref()) {
-                        self.add_not_negative(start, terms, conditions);
-                    }
+        let at_most = |operator, value: &MirOperand, limit| compare(operator, terms.operand(value), limit);
 
-                    if let Some(start) = start {
-                        let end = end.as_ref().map_or_else(length, |end| terms.operand(end));
-
-                        conditions.push(at_most(BoundOperator::LessEqual, start, end));
-                    }
-
-                    if let Some(end) = end {
-                        conditions.push(at_most(BoundOperator::LessEqual, end, length()));
-                    }
-                }
-                _ => {}
+        match projection.kind() {
+            MirProjectionKind::Index(index) => {
+                self.add_not_negative(index, terms, conditions);
+                conditions.push(at_most(BoundOperator::Less, index, length()));
             }
+            MirProjectionKind::ElementFromStart(index) | MirProjectionKind::ElementFromEnd(index) => {
+                conditions.push(self.length.map_or_else(ExecutionCondition::unknown, |(_, returned)| {
+                    compare(BoundOperator::Less, integer(returned.ty, BigInt::from(*index)), length())
+                }));
+            }
+            MirProjectionKind::Slice { start, end } => {
+                if let Some(start) = start.as_ref().or(end.as_ref()) {
+                    self.add_not_negative(start, terms, conditions);
+                }
+
+                if let Some(start) = start {
+                    let end = end.as_ref().map_or_else(length, |end| terms.operand(end));
+
+                    conditions.push(at_most(BoundOperator::LessEqual, start, end));
+                }
+
+                if let Some(end) = end {
+                    conditions.push(at_most(BoundOperator::LessEqual, end, length()));
+                }
+            }
+            _ => {}
         }
     }
 

@@ -2219,6 +2219,10 @@ const NOTE_CHECK_BEFORE_PANICKING_OPERATION: &[MessageTemplatePart] = &[MessageT
     "Check first that this operation can't panic. For example, compare an index with the length before indexing, or establish the asserted requirement of a call with an `if`. A promise can also cover only the inputs on which no panic is reachable, with `when(...)`.",
 )];
 
+const NOTE_COMPARE_INDEX_WITH_LENGTH: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Compare the index with the length first: in a condition with `index < values.length() &&` in front of the access, and in a function body with an `if` or a `requires(...)` clause.",
+)];
+
 const NOTE_CALL_PROMISING_DECLARATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("Call only functions that promise "),
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
@@ -2569,6 +2573,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ShrinkRecursiveArgument
         | DiagnosticNoteKind::BoundLoopCounter
         | DiagnosticNoteKind::CheckBeforePanickingOperation
+        | DiagnosticNoteKind::CompareIndexWithLength
         | DiagnosticNoteKind::CallPromisingDeclaration
         | DiagnosticNoteKind::ReturnOnPromisedPaths
         | DiagnosticNoteKind::ChangeLocalCopy
@@ -3808,6 +3813,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ShrinkRecursiveArgument
         | DiagnosticNoteKind::BoundLoopCounter
         | DiagnosticNoteKind::CheckBeforePanickingOperation
+        | DiagnosticNoteKind::CompareIndexWithLength
         | DiagnosticNoteKind::CallPromisingDeclaration
         | DiagnosticNoteKind::ReturnOnPromisedPaths
         | DiagnosticNoteKind::ChangeLocalCopy
@@ -3897,6 +3903,7 @@ const fn promise_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::CheckBeforePanickingOperation => {
             MessageTemplate::new(NOTE_CHECK_BEFORE_PANICKING_OPERATION)
         }
+        DiagnosticNoteKind::CompareIndexWithLength => MessageTemplate::new(NOTE_COMPARE_INDEX_WITH_LENGTH),
         DiagnosticNoteKind::CallPromisingDeclaration => MessageTemplate::new(NOTE_CALL_PROMISING_DECLARATION),
         DiagnosticNoteKind::ReturnOnPromisedPaths => MessageTemplate::new(NOTE_RETURN_ON_PROMISED_PATHS),
         DiagnosticNoteKind::ChangeLocalCopy => MessageTemplate::new(NOTE_CHANGE_LOCAL_COPY),

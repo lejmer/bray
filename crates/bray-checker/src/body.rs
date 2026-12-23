@@ -58,7 +58,7 @@ pub use dataflow::{
 };
 pub use dense::{DenseIndex, DenseSet};
 pub use diagnostic::{
-    call_obligation, changed_input_diagnostic, missing_proof_diagnostics, unfollowed_requirement_diagnostics,
+    call_obligation, changed_input_diagnostic, element_obligation, missing_proof_diagnostics, unfollowed_requirement_diagnostics,
     unproven_postcondition_diagnostics, unproven_requirement_diagnostics, witness_transfer_diagnostics,
 };
 pub use elaboration::{CleanupTypes, MutualBorrow, UnfinishedEnd, cleanup_plan, mutually_borrowing_owners};
@@ -86,7 +86,7 @@ pub use obligations::{
 pub use part_ends::{PartEnds, borrowed_ended_parts};
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use promises::{
-    Breach, BrokenPromise, CalledCode, EndingGuard, EndingPromise, EndingRule, ExecutionPromise, PromiseScan,
+    Breach, BrokenPromise, CalledCode, EndingGuard, EndingPromise, EndingRule, ExecutionPromise, MissingElement, PromiseScan,
     PromisedEffect, PromisedEntries, ValueEnding, limits_writes,
 };
 pub use raw::{has_raw_accesses, raw_accesses};

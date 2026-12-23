@@ -649,13 +649,16 @@ const fn is_restricted(operator: MirBinaryOperator) -> bool {
 /// nothing, and it counts the elements itself.
 pub(in crate::body) fn selects_element(projections: &[MirProjection], effect: MirPlaceEffect) -> bool {
     !matches!(effect, MirPlaceEffect::Initialize | MirPlaceEffect::Measure)
-        && projections.iter().any(|projection| {
-            matches!(
-                projection.kind(),
-                MirProjectionKind::Index(_)
-                    | MirProjectionKind::Slice { .. }
-                    | MirProjectionKind::ElementFromStart(_)
-                    | MirProjectionKind::ElementFromEnd(_)
-            )
-        })
+        && projections.iter().any(selects)
+}
+
+/// Whether a projection selects an element or a range.
+pub(in crate::body) const fn selects(projection: &MirProjection) -> bool {
+    matches!(
+        projection.kind(),
+        MirProjectionKind::Index(_)
+            | MirProjectionKind::Slice { .. }
+            | MirProjectionKind::ElementFromStart(_)
+            | MirProjectionKind::ElementFromEnd(_)
+    )
 }

@@ -7,14 +7,14 @@ use bray_bound_tree::{
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticCondition,
-    DiagnosticContractObligation, DiagnosticContractObligationKind, DiagnosticExecutionProofFailure,
-    DiagnosticExpressionCategory, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName, DiagnosticNote,
-    DiagnosticNoteKind, DiagnosticOwnedInputChange, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
-    DiagnosticType, DiagnosticWitnessTransfer, SeverityKind,
+    DiagnosticConstantOperation, DiagnosticContractObligation, DiagnosticContractObligationKind,
+    DiagnosticExecutionProofFailure, DiagnosticExpressionCategory, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticOwnedInputChange, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind, DiagnosticType, DiagnosticWitnessTransfer, SeverityKind,
 };
 use bray_ir::MirRequiredProof;
-use bray_source::SourceSpan;
-use bray_symbols::{AnySymbolId, CallableInstanceData, ConstantTermId, PredicateDomain, TypeId};
+use bray_source::{SourceSpan, TextRange, TextSize};
+use bray_symbols::{AnySymbolId, CallableInstanceData, ConstantTermId, PredicateDomain, SymbolName, TypeId};
 use bray_syntax::SyntaxKind;
 
 use super::obligations::Postcondition;
@@ -52,6 +52,79 @@ pub fn call_obligation<C: CheckerRequestContext + ?Sized>(
         required: described(condition, &required)?,
         actual: described(missing.or(condition), &actual)?,
     })
+}
+
+/// Returns what an index has to meet to select an element, for the access at `source`. `selected_inside` counts the
+/// elements and ranges that the access selects inside the one with the index. There is no such requirement for a range,
+/// and for an element that the source doesn't select with an index.
+pub fn element_obligation<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    source: SyntaxAnchor,
+    mut selected_inside: usize,
+) -> Option<DiagnosticContractObligation> {
+    let mut current = request.unit().tree().expressions().find_map(|(id, expression)| {
+        let is_access = matches!(expression, BoundExpression::Structured(_) | BoundExpression::MemberAccess(_));
+
+        (is_access && expression.origin().source_anchor() == source).then_some(id)
+    })?;
+
+    loop {
+        match request.view().expression(current)? {
+            BoundExpression::MemberAccess(member) => current = member.receiver(),
+            BoundExpression::Structured(index)
+                if matches!(
+                    index.kind(),
+                    BoundStructuredExpressionKind::ElementIndex | BoundStructuredExpressionKind::SliceIndex
+                ) =>
+            {
+                let sequence = *index.operands().first()?;
+
+                if selected_inside > 0 {
+                    selected_inside -= 1;
+                    current = sequence;
+
+                    continue;
+                }
+
+                if index.kind() == BoundStructuredExpressionKind::SliceIndex {
+                    return None;
+                }
+
+                let access = request.source(index.origin().source_anchor());
+                let index = *index.operands().get(1)?;
+
+                // The access starts with the sequence. A name alone doesn't know its own range, because its source is
+                // the whole access.
+                let before_index = expression_span(request, index).range().start().bytes()
+                    - access.span().range().start().bytes();
+
+                let before_index = usize::try_from(before_index).expect("source offsets fit in memory");
+                let sequence_end = access.text()[..before_index].rfind('[')?;
+                let sequence = access.part(0, access.text()[..sequence_end].trim_end().len());
+
+                let name = SymbolName::try_new("length").expect("`length` is a name");
+
+                let length = DiagnosticCondition::Application {
+                    subject: None,
+                    path: vec![DiagnosticName::of(&name)],
+                    types: Vec::new(),
+                    arguments: vec![DiagnosticCondition::Source(sequence.snippet())],
+                };
+
+                let condition = DiagnosticCondition::Operation {
+                    operation: DiagnosticConstantOperation::Less,
+                    operands: vec![DiagnosticCondition::Source(expression_snippet(request, index)), length],
+                };
+
+                return Some(DiagnosticContractObligation {
+                    kind: DiagnosticContractObligationKind::ElementAccess,
+                    required: condition.clone(),
+                    actual: condition,
+                });
+            }
+            _ => return None,
+        }
+    }
 }
 
 /// Creates the errors for the requirements of calls that a body doesn't establish. `compile_time` says whether the body

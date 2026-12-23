@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator::{
-    self as Operator, Add, Divide, LessEqual, LogicalAnd, LogicalOr, Multiply, NotEqual, Remainder, Subtract,
+    self as Operator, Add, Divide, Equal, LessEqual, LogicalAnd, LogicalOr, Multiply, NotEqual, Remainder, Subtract,
 };
 use bray_bound_tree::StorageProjection;
 use bray_symbols::{ConstantValueData, ConstantValueKind, StructFieldSymbolId, SymbolId};
@@ -145,6 +145,30 @@ fn the_order_of_facts_does_not_matter() {
 
         assert_eq!(forward, backward, "{facts:?} {goal:?}");
     }
+}
+
+#[test]
+fn equal_values_have_quotients_that_differ_by_the_steps_between_them() {
+    let [before, after] = [value(LARGE), value(LARGE + 1)];
+    let [whole, rest] = [value(LARGE + 2), value(LARGE + 3)];
+    let two = integer(2);
+
+    let facts = [
+        is(LessEqual, &two, &before),
+        is(Equal, &after, &is(Subtract, &before, &two)),
+        is(Equal, &whole, &is(Divide, &before, &two)),
+        is(Equal, &rest, &is(Divide, &after, &two)),
+    ]
+    .map(|fact| (fact, true));
+
+    let mut graph = super::graph::Graph::new(types(), Arc::default());
+
+    graph.go_to(&facts);
+
+    let one_less = is(Subtract, &whole, &integer(1));
+
+    assert_eq!(graph.decide(&is(Equal, &one_less, &rest)), Some(true));
+    assert_eq!(graph.decide(&is(Equal, &whole, &rest)), Some(false));
 }
 
 #[test]
