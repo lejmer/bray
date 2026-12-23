@@ -10,7 +10,7 @@ use bray_symbols::{
 };
 use num_bigint::BigInt;
 
-use super::super::{ExecutionCallee, ExecutionCondition, ExecutionConditionKind as K, ValueName};
+use super::super::{ConditionPosition, ExecutionCallee, ExecutionCondition, ExecutionConditionKind as K, ValueName};
 use super::range::{Range, operation_range};
 use crate::{CheckerQueryError, CheckerRequestContext};
 
@@ -566,7 +566,7 @@ impl ValueTypes {
             K::Call(_, _, _, _, returned) => returned.map(|returned| returned.ty),
             K::Expression(expression) => self.expressions.as_ref()?.expression(*expression).map(|result| result.ty()),
             K::Literal(value) => Some(value.ty()),
-            K::BodyValue(_, ty) | K::BodyOwner(_, ty) => Some(*ty),
+            K::BodyValue(_, ty) | K::BodyOwner(_, ty) | K::Position(ConditionPosition { ty, .. }) => Some(*ty),
             _ => None,
         }
     }
@@ -673,16 +673,22 @@ impl ValueTypes {
 
     /// The integers of the type in which an operation calculates.
     pub(super) fn operation_range(&self, value: &ExecutionCondition) -> Option<&Range> {
-        match value.computed_value().kind() {
+        self.range_of(self.integer_type(value)?)
+    }
+
+    /// The type of an integer, or the one in which an operation calculates it.
+    pub(super) fn integer_type(&self, value: &ExecutionCondition) -> Option<TypeId> {
+        let value = value.computed_value();
+
+        match value.kind() {
             K::Operation(
                 BoundOperator::Exponentiate | BoundOperator::ShiftLeft | BoundOperator::ShiftRight,
                 operands,
-            ) => self.operation_range(&operands[0]),
-            K::Operation(_, operands) => operands.iter().rev().find_map(|operand| self.operation_range(operand)),
-            _ => match self.scalar(value)? {
-                ScalarType::Integer(range) => Some(range),
-                ScalarType::Boolean | ScalarType::Floating => None,
-            },
+            ) => self.integer_type(&operands[0]),
+            K::Operation(operator, operands) if is_arithmetic(*operator) => {
+                operands.iter().rev().find_map(|operand| self.integer_type(operand))
+            }
+            _ => self.type_of(value).filter(|ty| self.range_of(*ty).is_some()),
         }
     }
 
@@ -729,6 +735,7 @@ impl ValueTypes {
             | K::VariantTest(..)
             | K::Trusted(_)
             | K::Entry { .. }
+            | K::Every { .. }
             | K::JoinPath(_) => true,
             K::Operation(operator, _) => !is_arithmetic(*operator),
             _ => matches!(self.scalar(value), Some(ScalarType::Boolean)),

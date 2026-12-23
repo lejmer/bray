@@ -286,14 +286,17 @@ impl ExecutionCondition {
         }
     }
 
-    fn integer_literal(ty: bray_symbols::TypeId, value: num_bigint::BigInt) -> Self {
+    pub(in crate::execution_guarantees) fn integer_literal(
+        ty: bray_symbols::TypeId,
+        value: num_bigint::BigInt,
+    ) -> Self {
         let value = bray_symbols::ConstantValueKind::Integer(crate::constant::from_big_integer(value));
 
         Self::new(K::Literal(bray_symbols::ConstantValueData::new(ty, value).into()))
     }
 
     /// Returns an integer literal and its type.
-    fn integer(&self) -> Option<(bray_symbols::TypeId, num_bigint::BigInt)> {
+    pub(super) fn integer(&self) -> Option<(bray_symbols::TypeId, num_bigint::BigInt)> {
         let K::Literal(value) = self.computed_value().kind() else {
             return None;
         };

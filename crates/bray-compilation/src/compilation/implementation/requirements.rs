@@ -2,12 +2,13 @@ use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     CheckedConstraintKind, GenericConstraintsQuery, GenericOwnerId, GenericSubstitutionId,
-    ImplementationRequirementKey, SymbolQueryRequest,
+    ImplementationRequirementKey, ImplementationSymbolId, SymbolQueryRequest,
 };
 
 use super::super::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::checker::CompilationCheckerContext;
+use crate::compilation::generic_constraint::implementation_header_constraints;
 use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -22,7 +23,8 @@ pub(in crate::compilation) struct ConstraintRequirement {
 
 impl Compilation {
     /// Returns the implementations that the constraints of a declaration need for some generic arguments, each with what
-    /// the constraint itself asks for.
+    /// the constraint itself asks for. An implementation also needs those of the types in its header, because its
+    /// members can rely on them.
     pub(in crate::compilation) fn constraint_requirements(
         &self,
         owner: GenericOwnerId,
@@ -36,12 +38,27 @@ impl Compilation {
             .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
             .map_err(binding_query_error)?;
 
+        let header = match ImplementationSymbolId::try_from_any(owner.symbol()) {
+            Some(implementation) => implementation_header_constraints(&binding_context, implementation)?,
+            None => Vec::new(),
+        };
+
         let mut asked = Vec::new();
 
-        for constraint in constraints.value().constraints() {
-            let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
+        for constraint in constraints
+            .value()
+            .constraints()
+            .iter()
+            .map(|constraint| constraint.kind())
+            .chain(header)
+        {
+            let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint else {
                 continue;
             };
+
+            if asked.contains(&(subject, application)) {
+                continue;
+            }
 
             // Nothing implements a trait refinement. The declaration also has a constraint on the application that it
             // refines, which asks for the implementation.

@@ -15,7 +15,7 @@ use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
 use crate::body::liveness::LivenessState;
 use crate::body::loans::{Holder, LoanAnalysis, LoanId, is_behind_reference};
-use crate::body::parts::with_step;
+use crate::execution_guarantees::parts::with_step;
 
 /// A borrow that goes through a reference, and what holds it.
 enum Through {

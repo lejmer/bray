@@ -2,11 +2,13 @@
 
 use bray_binder::SymbolQueryProvider;
 use bray_symbols::{
-    AnySymbolId, CheckedConstraint, GenericConstraintsQuery, GenericOwnerId, SymbolQueryRequest, TypeCondition, TypeId,
+    AnySymbolId, CheckedConstraint, CheckedConstraintKind, GenericConstraintsQuery, GenericOwnerId, SymbolQueryRequest,
+    TypeCondition, TypeId,
 };
 
 use super::Compilation;
 use super::binder::{binding_query_error, symbol_ancestry};
+use super::generic_constraint::enclosing_header_type_constraints;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -62,6 +64,19 @@ impl Compilation {
                     .iter()
                     .filter_map(|constraint| constraint.type_equality_requirement()),
             );
+        }
+
+        for constraint in enclosing_header_type_constraints(&context, own)? {
+            match constraint {
+                CheckedConstraintKind::Condition { condition, subject } => conditions.push((condition, subject)),
+                CheckedConstraintKind::TypeEquality { left, right } => equalities.push((left, right)),
+                CheckedConstraintKind::TraitSatisfaction { subject, application } => {
+                    if self.is_copyable_trait(values.trait_application_data(application).definition())? {
+                        conditions.push((TypeCondition::Disposable, subject));
+                    }
+                }
+                CheckedConstraintKind::Predicate(_) => {}
+            }
         }
 
         // Equal types satisfy the same conditions, through any chain of stated equalities.

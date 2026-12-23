@@ -142,7 +142,7 @@ async func exercise() -> i32
 
         assert(entry.metadata.bytes == 99);
 
-        let entry_text: string = std.testing.assert_ok<string, std.path.PathError>(entry.path.to_native().to_string());
+        let entry_text: string = std.testing.assert_ok<string, std.path.PathError>(entry.path.as_native().to_string());
 
         assert(entry_text.length() == 1100);
 

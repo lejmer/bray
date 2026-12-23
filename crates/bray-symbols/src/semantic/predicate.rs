@@ -263,6 +263,11 @@ impl<I: SemanticIds> CheckedConstraint<I> {
         }
     }
 
+    /// Creates a checked constraint that says what `kind` says.
+    pub const fn from_kind(ordinal: SymbolOrdinal, kind: CheckedConstraintKind<I>) -> Self {
+        Self { ordinal, kind }
+    }
+
     /// Creates a checked trait-satisfaction constraint.
     pub const fn trait_satisfaction(ordinal: SymbolOrdinal, subject: I::Ty, application: I::TraitApplication) -> Self {
         Self {

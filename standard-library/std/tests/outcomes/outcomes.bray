@@ -104,6 +104,44 @@ func reset_zero(pos value: &mut i32) -> i32
     return 1;
 }
 
+// Each check reads every pair of neighbors, and the rows of a grid one after the other.
+func take_sorted(pos values: &[i32])
+    requires(
+        assert(
+            all(
+                {
+                    each index in 1..values.length()
+                    {
+                        yield values[index - 1] <= values[index];
+                    }
+                }
+            ),
+            "expected asserted order failure"
+        )
+    ) {}
+
+func take_filled(pos rows: &[[i32; 2]])
+    requires(
+        assert(
+            all(
+                {
+                    each row in rows.*
+                    {
+                        yield !any(
+                            {
+                                each cell in row.*
+                                {
+                                    yield cell.* == 0;
+                                }
+                            }
+                        );
+                    }
+                }
+            ),
+            "expected asserted cell failure"
+        )
+    ) {}
+
 func discard_text(pos text: string) {}
 
 // The check reads `value` and the result, after the body moved `text`.
@@ -201,6 +239,27 @@ func asserted_postcondition_failure()
     let mut value: i32 = opaque_zero();
 
     _ = reset_zero(&mut value);
+}
+
+@test
+func asserted_order_failure()
+{
+    let zero: i32 = opaque_zero();
+    let values: [i32; 4] = [zero, zero + 1, zero + 3, zero + 2];
+
+    take_sorted(&values[..0]);
+    take_sorted(&values[..3]);
+    take_sorted(&values[..]);
+}
+
+@test
+func asserted_cell_failure()
+{
+    let zero: i32 = opaque_zero();
+    let rows: [[i32; 2]; 3] = [[zero + 1, zero + 2], [zero + 3, zero + 4], [zero + 5, zero]];
+
+    take_filled(&rows[..2]);
+    take_filled(&rows[..]);
 }
 
 @test

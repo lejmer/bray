@@ -541,6 +541,15 @@ impl Compilation {
             },
         ))?;
 
+        // A predicate that fails for every argument has its error where it is written, so its calls add none.
+        if evaluated.diagnostics().has_errors()
+            && let bray_checker::ConstantCallTarget::Predicate(predicate) = target
+            && let Some(definition) = self.predicate_definition_key(predicate.definition())?
+            && let Some(errors) = self.condition_unit_errors(&definition, cancellation)?
+        {
+            return Ok(DiagnosticResult::new(None, errors));
+        }
+
         let evaluated_value = if presented {
             evaluated
                 .value()

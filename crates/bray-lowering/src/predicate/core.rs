@@ -8,7 +8,7 @@ use bray_ir::{
     MirPredicateReference, MirSourceAnchor, MirStorageKind, MirTargetContract, MirTerminatorKind, MirUnit,
     MirUnitBuilder, MirUnitId, MirUnitKey, MirValueId,
 };
-use bray_symbols::{AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, TypeId};
+use bray_symbols::{AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, SymbolOrdinal, TypeId};
 
 use crate::{SyntheticLoweringContext, SyntheticLoweringError};
 
@@ -92,6 +92,8 @@ pub(super) struct PredicateLowerer<'context, C: PredicateLoweringContext + ?Size
     pub(super) predecessors: BTreeMap<MirBlockId, Vec<MirBlockId>>,
     pub(super) forwarded: BTreeMap<MirBlockId, BTreeMap<MirValueId, MirValueId>>,
     pub(super) imports: BTreeMap<MirBlockId, Vec<MirValueId>>,
+    /// The integers of the enclosing conditions about each integer of a range.
+    pub(super) positions: BTreeMap<SymbolOrdinal, MirValueId>,
 }
 
 /// Lowers a complete checked predicate into ordinary synchronous MIR over readonly inputs.
@@ -205,6 +207,7 @@ pub fn lower_predicate<C: PredicateLoweringContext + ?Sized>(
         predecessors: BTreeMap::new(),
         forwarded: BTreeMap::new(),
         imports: BTreeMap::new(),
+        positions: BTreeMap::new(),
     };
 
     let (block, value) = lowerer.node(entry, result)?;

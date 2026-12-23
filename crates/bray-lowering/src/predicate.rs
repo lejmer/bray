@@ -3,6 +3,7 @@ mod array;
 mod builtins;
 mod control;
 mod core;
+mod every;
 mod flow;
 mod index;
 mod iteration;

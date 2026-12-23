@@ -1,6 +1,7 @@
 use super::fixtures::{assert_lowers_without_errors, production_host_compilation};
 use crate::test_support::source_function_body_key;
 use bray_diagnostics::DiagnosticKind;
+use bray_symbols::AnySymbolId;
 
 #[test]
 fn production_byte_copy_lowers_its_checked_overlapping_copy() {
@@ -162,7 +163,22 @@ fn production_formatted_bytes_retain_the_buffer_owner() {
     let compilation =
         crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
-    assert_lowers_without_errors(&compilation, "bytes");
+    let symbols = compilation.symbol_graph().expect("production symbols are available");
+    let name = |symbol| symbols.member_name(symbol).map(|name| name.as_str());
+
+    let member = symbols
+        .type_callable_members()
+        .iter()
+        .map(|member| AnySymbolId::from(member.id()))
+        .find(|member| {
+            name(*member) == Some("as_bytes") && symbols.containing_symbol(*member).and_then(name) == Some("ByteSink")
+        })
+        .expect("the byte sink lends its bytes");
+
+    let key = crate::test_support::source_symbol_body_key(&compilation, symbols, member);
+    let lowered = compilation.lowered_unit(key).expect("the byte sink view lowers");
+
+    assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
 }
 
 #[test]

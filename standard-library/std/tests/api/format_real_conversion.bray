@@ -96,7 +96,7 @@ trusted func assert_binary_real_format(
         )
     );
 
-    let length: usize = std.format.finish_fixed(sink);
+    let length: usize = sink.finish();
 
     assert(std.bytes.equals(&storage[0..length], expected.as_bytes()));
 }
@@ -371,5 +371,5 @@ trusted func every_ieee_width_formats_finite_decimal_and_radix_values()
         )
     );
 
-    assert(std.format.formatted_length(&sink) == 122);
+    assert(sink.length() == 122);
 }

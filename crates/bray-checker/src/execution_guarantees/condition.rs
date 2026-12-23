@@ -17,10 +17,11 @@ mod values;
 mod tests;
 
 pub use model::{
-    ExecutionCallResult, ExecutionCallee, ExecutionCondition, ExecutionConditionKind, ExecutionDescriptorKind,
-    ExecutionObservationKind,
+    ConditionPosition, ExecutionCallResult, ExecutionCallee, ExecutionCondition, ExecutionConditionKind,
+    ExecutionDescriptorKind, ExecutionObservationKind,
 };
 
 pub(crate) use context::ExecutionProof;
+pub(in crate::execution_guarantees) use values::IndexSum;
 
 pub use operands::ExecutionOperands;

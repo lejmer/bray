@@ -8,7 +8,7 @@ use super::model::TrustedConditions;
 use crate::body::callees::visit_parts;
 use crate::body::known::established::argument;
 use crate::body::known::find::{BodyPremises, KnownFacts};
-use crate::body::parts::{follow, part_within};
+use crate::execution_guarantees::parts::{follow, part_within};
 use crate::execution_guarantees::{ConditionEncoder, ValueOrigin};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 

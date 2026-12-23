@@ -82,7 +82,7 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
         let mut dropped = ChangedValues::new(self.may_break);
         let mut released = Vec::new();
 
-        for (id, storage) in premises.unit.storages_with_ids() {
+        for ((id, storage), holds_references) in premises.unit.storages_with_ids().zip(premises.hold_references()) {
             // A pointer that lowering makes to reach a place stands for the place, and holds nothing of its own.
             if storage.addresses().is_some() {
                 continue;
@@ -105,7 +105,7 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
                 premises.add_changed(&held, storage.ty(), Where::Anywhere, &mut dropped);
             }
 
-            if !premises.terms.carries_references(storage.ty()) {
+            if !holds_references {
                 continue;
             }
 
@@ -228,6 +228,17 @@ const fn is_own(kind: &MirStorageKind) -> bool {
 }
 
 impl BodyPremises<'_> {
+    /// Returns whether each storage of the body can hold references, in the order of the storages. Every location of the
+    /// body asks about all of them.
+    fn hold_references(&self) -> &[bool] {
+        self.implied.hold_references.get_or_init(|| {
+            self.unit
+                .storages_with_ids()
+                .map(|(_, storage)| self.terms.carries_references(storage.ty()))
+                .collect()
+        })
+    }
+
     /// Returns the storages of inputs that hold a reference and that the body never replaces, so that each still holds
     /// the same reference when the body ends.
     pub(in crate::body::known) fn kept_inputs(&self) -> &HashSet<MirStorageId> {

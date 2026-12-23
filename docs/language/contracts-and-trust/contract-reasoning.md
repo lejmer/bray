@@ -193,7 +193,7 @@ A condition satisfies a requirement exactly when the rules below establish it.
 
     With `picked` set to `0` before `if flag { picked = limit; }`, the conditions `!p1 || picked == limit`,
     `!p2 || picked == 0` and `p1 || p2` are available after the merge. They describe the value `picked` holds there. A
-    later `limit < 10` establishes `picked < 10` by rule 13. If `picked >= 10` held, the chains of rule 4 would show
+    later `limit < 10` establishes `picked < 10` by rule 14. If `picked >= 10` held, the chains of rule 4 would show
     that neither `picked == limit` nor `picked == 0` holds. By rule 2, the first two conditions would then give `!p1`
     and `!p2`, which contradicts `p1 || p2`.
 11. **Calls.** After a call, the postconditions of the selected declaration are available, together with those of
@@ -211,9 +211,24 @@ A condition satisfies a requirement exactly when the rules below establish it.
     is created after `y`'s value was formed and not yet stored where `y` can reach it. Both stop being available when an
     operation in the [write set](../callables/effects-and-capabilities.md#write-sets) of a call, or in the body itself,
     can change the storage that the paths in them name or reach.
-13. **Contradiction.** A requirement holds when it can't be false under rules 1 to 12 and the available conditions. For
+13. **Every element.** This rule is for conditions `all({ each x in s { yield c; } })`, where `s` is an array, a slice, a
+    borrow of one of them, or a range of integers. Such a condition says that `c` holds for each element of `s`. It
+    speaks of the same elements as `c` for the positions from `0` up to, but not including, `s.length()`.
+    - **Use.** When the condition is available, `c` holds for the element `s[i]` when `0 <= i` and `i < s.length()` hold.
+      This is for elements that are written in an available condition or in the requirement. For a range `a..b`, it is
+      for the integers written there as `i` with `a <= i` and `i < b`. An element that only this rule introduced doesn't
+      count.
+    - **Parts.** When the condition holds for `s`, it holds for each slice of `s`. When it holds for `s[a..b]` and for
+      `s[b..c]`, it holds for `s[a..c]`. It holds for a sequence without elements. When `c` holds for `s[i]`, the
+      condition holds for `s[i..i + 1]`.
+    - **Loops.** A `for` loop over `s` or over the positions of `s` keeps, at the start of each round, a condition about
+      the elements that earlier rounds visited, when the end of every round establishes it for the element of that round.
+    - **Changes.** A write to `s[i]` ends the condition for `s`, and leaves it for `s[..i]` and `s[i + 1..]`.
+
+    `any(values)` means `!all(...)` of the opposite conditions.
+14. **Contradiction.** A requirement holds when it can't be false under rules 1 to 13 and the available conditions. For
     real numbers, `a < b` being false says no more than that, as in rule 4.
-14. **Trusted conditions.** Only trusted evidence establishes a trusted condition. The opposite assumed in rule 13 is
+15. **Trusted conditions.** Only trusted evidence establishes a trusted condition. The opposite assumed in rule 14 is
     not evidence. Two owners with equal contents are still different owners, so evidence about one says nothing about
     the other.
 

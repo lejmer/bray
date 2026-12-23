@@ -8,8 +8,8 @@ use super::model::{Carrier, HeldValue, HeldValues, TrustedConditions};
 use crate::body::dataflow::{BodyLocation, solve_backward};
 use crate::body::dense::DenseIndex;
 use crate::body::liveness::LivenessAnalysis;
-use crate::body::parts::{follow, overlay, part_within};
 use crate::body::terms::{BodyTerms, Holder};
+use crate::execution_guarantees::parts::{follow, overlay, part_within};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl Carrier {

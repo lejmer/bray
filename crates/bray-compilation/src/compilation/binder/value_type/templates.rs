@@ -34,12 +34,8 @@ pub(in crate::compilation) fn bind_declared_value_type_templates(
 
         binding.diagnostics.add_range(header.diagnostics().iter().cloned());
 
-        for local in unit.local_symbols().bindings() {
-            if let Some(ordinal) = local.key().ordinal() {
-                let ty = header.value().inputs[usize::try_from(ordinal.raw()).expect("clause ordinal fits host")];
-
-                binding.add_evidence(local_value(local.id().into()), TypeExpressionTemplate::Resolved(ty));
-            }
+        for (local, ty) in unit.local_symbols().contract_inputs().into_iter().zip(&header.value().inputs) {
+            binding.add_evidence(local_value(local.id().into()), TypeExpressionTemplate::Resolved(*ty));
         }
 
         if let Some(ty) = header.value().result {

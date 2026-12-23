@@ -2,10 +2,11 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    GenericConstraintTemplate, GenericDeclarationTemplate, GenericDeclarationTemplateQuery, GenericOwnerId,
-    GenericTypeConstraintsQuery, SymbolQueryRequest, TraitSymbolId, TypeExpressionTemplate, TypeId,
+    CheckedConstraintKind, GenericConstraintTemplate, GenericDeclarationTemplate, GenericDeclarationTemplateQuery,
+    GenericOwnerId, GenericTypeConstraintsQuery, SymbolQueryRequest, TraitSymbolId, TypeExpressionTemplate, TypeId,
 };
 
+use super::header::enclosing_header_type_constraints;
 use crate::compilation::SemanticQueryContext;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::trait_refinement::refined_trait_application;
@@ -56,6 +57,15 @@ pub(in crate::compilation) fn lexical_type_equalities(
         .symbols()
         .symbol_for_key(key.declared_owner())
         .expect("bound checking context retains its declaration");
+
+    equalities.extend(
+        enclosing_header_type_constraints(context, owner)?
+            .into_iter()
+            .filter_map(|constraint| match constraint {
+                CheckedConstraintKind::TypeEquality { left, right } => Some((left, right)),
+                _ => None,
+            }),
+    );
 
     loop {
         if let Some(generic_owner) = GenericOwnerId::try_new(owner) {

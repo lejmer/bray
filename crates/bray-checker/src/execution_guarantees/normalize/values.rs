@@ -447,6 +447,11 @@ where
         .and_then(|entry| known.type_representation(values, entry.ty()))
         .is_some_and(crate::representation::is_scalar_value);
 
+    // What one iteration of a generator borrows is an element, which has no place of its own.
+    if !normalization.elements.is_empty() {
+        return value.borrowed();
+    }
+
     if !scalar && (value.ownership_identity().is_some() || value.is_reference()) {
         return value.borrowed();
     }
@@ -497,6 +502,23 @@ where
     value.borrowed()
 }
 
+/// Returns the expression whose value a block yields, when the block does nothing else.
+pub(super) fn yielded_expression(unit: &BoundUnit, block: bray_bound_tree::BoundBlockId) -> Option<BoundExpressionId> {
+    let block = unit.view().block(block).expect("a checked expression retains its blocks");
+
+    let [bray_bound_tree::BoundBlockItem::Expression(transfer)] = block.items() else {
+        return None;
+    };
+
+    let Some(BoundExpression::ControlTransfer(transfer)) = unit.view().expression(*transfer) else {
+        return None;
+    };
+
+    transfer
+        .operand()
+        .filter(|_| transfer.kind() == bray_bound_tree::BoundControlTransferKind::Yield)
+}
+
 pub(super) fn structured_condition<V, E>(
     normalization: &Normalization<'_, V, E>,
     expression: BoundExpressionId,
@@ -505,6 +527,7 @@ pub(super) fn structured_condition<V, E>(
 ) -> ExecutionCondition
 where
     V: crate::execution_guarantees::ExecutionValues + ?Sized,
+    E: Fn(BoundExpressionId) -> Option<ExecutionCondition>,
 {
     let Normalization { unit, semantics, values, .. } = *normalization;
 
@@ -567,25 +590,11 @@ where
             let mut branches = Vec::new();
 
             for block in operation.blocks() {
-                let block = unit.view().block(*block).expect("conditional retains its branch block");
-
-                let [bray_bound_tree::BoundBlockItem::Expression(yielded)] = block.items() else {
+                let Some(yielded) = yielded_expression(unit, *block) else {
                     return ExecutionCondition::unknown();
                 };
 
-                let Some(BoundExpression::ControlTransfer(transfer)) = unit.view().expression(*yielded) else {
-                    return ExecutionCondition::unknown();
-                };
-
-                if transfer.kind() != bray_bound_tree::BoundControlTransferKind::Yield {
-                    return ExecutionCondition::unknown();
-                }
-
-                let Some(operand) = transfer.operand() else {
-                    return ExecutionCondition::unknown();
-                };
-
-                branches.push(evaluate(operand));
+                branches.push(evaluate(yielded));
             }
 
             let mut value = branches.pop().expect("Boolean conditional retains its else branch");
@@ -633,6 +642,12 @@ where
                 }
                 _ => value,
             }
+        }
+        operation
+            if let bray_bound_tree::BoundStructuredExpressionKind::BooleanAllFold
+            | bray_bound_tree::BoundStructuredExpressionKind::BooleanAnyFold = operation.kind() =>
+        {
+            super::every::fold_condition(normalization, operation).unwrap_or_else(ExecutionCondition::unknown)
         }
         _ => ExecutionCondition::unknown(),
     }

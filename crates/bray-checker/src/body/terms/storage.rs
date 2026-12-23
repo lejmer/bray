@@ -5,8 +5,8 @@ use bray_symbols::{TypeData, TypeId};
 
 use super::analysis::TermAnalysis;
 use crate::ExecutionCondition;
-use crate::body::parts::{ELEMENTS, overlay, part_of};
 use crate::execution_guarantees::ValueTypes;
+use crate::execution_guarantees::parts::{ELEMENTS, overlay, part_of};
 
 impl TermAnalysis<'_> {
     /// Returns the term of a place that gets a value, where terms name storage: the place keeps its name, and only the

@@ -1,3 +1,4 @@
+mod every;
 mod model;
 mod propagation;
 mod terms;

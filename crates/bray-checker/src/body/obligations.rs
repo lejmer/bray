@@ -899,6 +899,85 @@ mod tests {
     }
 
     #[test]
+    fn a_merge_learns_what_its_paths_say_once_for_all_goals() {
+        /// Returns how many facts the solver learns to prove this many goals about a variable that two paths change.
+        fn learned_facts(goals: u32) -> usize {
+            let mut body = Body::new();
+            let parameter = body.storage(MirStorageKind::Parameter(0));
+            let variable = body.storage(MirStorageKind::Local);
+
+            let [entry, positive, large, small, join] = [
+                body.block(),
+                body.block(),
+                body.block(),
+                body.block(),
+                body.block(),
+            ];
+
+            let read = MirOperand::Copy(parameter);
+
+            let [zero, five] = [body.constant(0), body.constant(5)];
+
+            let is_positive = body.binary(entry, MirBinaryOperator::GreaterThan, read.clone(), zero);
+            let is_large = body.binary(positive, MirBinaryOperator::GreaterThan, read.clone(), five.clone());
+            let result = body.binary(small, MirBinaryOperator::Add, read.clone(), five);
+
+            body.store(large, &variable, read);
+            body.store(small, &variable, MirOperand::Value(result));
+
+            let elsewhere = body.block();
+
+            body.end(entry, branch_on(is_positive, positive, elsewhere));
+            body.end(positive, branch_on(is_large, large, small));
+            body.end(large, goto(join));
+            body.end(small, goto(join));
+            body.end(join, RETURN);
+            body.end(elsewhere, RETURN);
+
+            let ty = body.ty;
+            let bounds = (0..goals).map(|goal| body.constant(-i64::from(goal))).collect::<Vec<_>>();
+
+            let (unit, constants) = body.finish_with_constants(entry);
+
+            let facts = BodyFacts::new(&unit);
+            let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
+            let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
+            let types = integers_up_to(ty, 1023);
+
+            let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, types, &NO_CALLEES);
+
+            let at = BodyLocation::Terminator(join);
+            let value = terms.operand_at(at, &MirOperand::Copy(variable));
+
+            let goals = bounds
+                .iter()
+                .map(|bound| {
+                    ExecutionCondition::operation(
+                        BoundOperator::Greater,
+                        vec![value.clone(), terms.operand_at(at, bound)],
+                    )
+                })
+                .collect::<Vec<_>>();
+
+            let known = obligations.known().expect("test conditions decode").clone();
+
+            let known = obligations
+                .premises
+                .find_with_merges(known, &goals, |_| Vec::new())
+                .expect("test conditions decode");
+
+            let learned = obligations.premises.groups.learned_facts();
+            let mut held = obligations.premises.at(&known, at);
+
+            assert!(goals.iter().all(|goal| obligations.premises.prove(&mut held, goal)));
+
+            learned
+        }
+
+        assert_eq!(learned_facts(16), learned_facts(2));
+    }
+
+    #[test]
     fn a_switch_case_equals_its_value_and_the_otherwise_edge_equals_none() {
         let mut body = Body::new();
         let parameter = body.storage(MirStorageKind::Parameter(0));

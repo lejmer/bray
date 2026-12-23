@@ -17,9 +17,9 @@ use crate::body::known::inputs::BodyInput;
 use crate::body::known::origins::{Extent, Origin, Origins};
 use crate::body::known::promises::{compare, integer};
 use crate::body::known::requirements::{MayBreak, UnprovenGoal, ValuePoint, ValuePoints, ValueTerms};
-use crate::body::parts::{original, part_of};
 use crate::body::terms::{BodyTerms, BodyValueName, NamePoint, value_name};
 use crate::execution_guarantees::Facts;
+use crate::execution_guarantees::parts::{original, part_of};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl TrustedConditions<'_, '_> {

@@ -95,7 +95,9 @@ impl Compared {
 /// The conditions that hold at one point, and everything that follows from them. The newest facts can be removed again, so
 /// that the graph can go on to another point that shares the older ones.
 pub(in crate::execution_guarantees::solver) struct Graph {
-    facts: Vec<Fact>,
+    pub(super) facts: Vec<Fact>,
+    /// Whether a fact is about each integer of a range.
+    names_positions: bool,
     /// What the graph consisted of before each fact.
     marks: Vec<Mark>,
     /// How many facts were added, also those that were removed again.
@@ -142,6 +144,7 @@ impl Graph {
     pub(in crate::execution_guarantees::solver) fn new(types: Arc<ValueTypes>, names: Arc<NameLevels>) -> Self {
         let mut graph = Self {
             facts: Vec::new(),
+            names_positions: false,
             marks: Vec::new(),
             #[cfg(test)]
             learned: 0,
@@ -221,6 +224,8 @@ impl Graph {
             self.add_fact(fact);
         }
 
+        self.names_positions = facts.iter().any(|(condition, _)| condition.names_position());
+
         // Comparing takes all facts into account, so once after the last one is enough.
         self.conclude();
     }
@@ -243,8 +248,21 @@ impl Graph {
         }
     }
 
-    pub(in crate::execution_guarantees::solver) fn contradicts(&self) -> bool {
-        self.contradiction
+    pub(in crate::execution_guarantees::solver) fn contradicts(&mut self) -> bool {
+        if self.contradiction || !self.names_positions {
+            return self.contradiction;
+        }
+
+        let start = self.mark();
+
+        self.relate_elements(None);
+        self.conclude();
+
+        let contradicts = self.contradiction;
+
+        self.undo(start);
+
+        contradicts
     }
 
     pub(in crate::execution_guarantees::solver) fn decide(&mut self, goal: &ExecutionCondition) -> Option<bool> {
@@ -263,6 +281,11 @@ impl Graph {
 
         if !self.contradiction && self.value(literal).is_none() {
             self.relate_parts(goal);
+
+            if self.names_positions || goal.names_position() {
+                self.relate_elements(Some(goal));
+            }
+
             self.conclude();
         }
 

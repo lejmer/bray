@@ -12,9 +12,9 @@ use crate::body::facts::block_index;
 use crate::body::known::changes::{MemoryChange, MemoryChangeKind};
 use crate::body::known::find::CheckedOutcome;
 use crate::body::known::origins::{Extent, Origin, Origins, is_handed_over, is_known_outside, may_overlap};
-use crate::body::parts::{follow, overlay};
 use crate::body::terms::{BodyValueName, NamePoint};
 use crate::execution_guarantees::Dependence;
+use crate::execution_guarantees::parts::{follow, overlay};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Finds which evidence still stands at each point of a body.

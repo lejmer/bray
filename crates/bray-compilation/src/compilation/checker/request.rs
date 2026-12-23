@@ -32,6 +32,14 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(checker_query_error)
     }
 
+    fn declaration_placement_constraints(
+        &self,
+        declaration: AnySymbolId,
+    ) -> CheckerQueryResult<Vec<bray_symbols::CheckedConstraint>> {
+        crate::compilation::operation::declaration_placement_constraints(&self.binding_context, declaration)
+            .map_err(checker_query_error)
+    }
+
     fn generic_constraint_scope(
         &self,
         context: &bray_checker::SemanticUnitContext,
@@ -405,6 +413,23 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         });
 
         Ok(DiagnosticResult::new(normalized, diagnostics))
+    }
+
+    fn generic_constraint(
+        &self,
+        obligation: bray_symbols::GenericConstraintObligationKey,
+        ordinal: bray_symbols::SymbolOrdinal,
+    ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ProofOutcome>> {
+        match self.binding_context.compilation().one_generic_constraint_satisfaction(
+            obligation,
+            ordinal,
+            self.binding_context.cancellation(),
+        ) {
+            Err(FactQueryError::Cycle(_)) => {
+                Ok(DiagnosticResult::without_diagnostics(bray_symbols::ProofOutcome::Unknown))
+            }
+            result => result.map_err(checker_query_error),
+        }
     }
 
     fn generic_constraints(

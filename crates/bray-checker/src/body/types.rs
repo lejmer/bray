@@ -65,7 +65,7 @@ impl BodyTypes {
         contained: &ContainedParts,
     ) -> CheckerQueryResult<Self, C::UpstreamError> {
         let values = context.semantic_values();
-        let length = sequence_length(context);
+        let length = sequence_length(context.semantic_values(), context.available_compiler_known_symbols());
 
         let mut types = unit
             .storages()

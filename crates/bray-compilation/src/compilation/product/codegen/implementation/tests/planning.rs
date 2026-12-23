@@ -1,6 +1,7 @@
 use super::support::artifacts::generated_artifacts;
 use super::support::compilation::{
-    codegen_compilation, development_native_plan, source_request_with_runtime, test_product_identity,
+    codegen_compilation, codegen_configuration, development_native_plan, source_request_with_runtime,
+    test_product_identity,
 };
 use super::support::dependencies::{GenericDependencyFixture, generic_dependency_from_fixture};
 use super::support::linker::{test_linked_product, test_linker};
@@ -590,4 +591,33 @@ fn native_profile(compilation: &crate::Compilation) -> bray_profile::Compilation
     report
         .native_codegen
         .unwrap_or_else(|| panic!("native compilation profile must retain its inventory"))
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn an_executable_without_an_entry_is_an_error_instead_of_a_plan() {
+    let (_, codegen) = codegen_configuration();
+
+    let compilation = crate::Compilation::load_with_codegen(
+        source_request_with_runtime(
+            &["module app; func helper() {}"],
+            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
+        ),
+        codegen,
+    )
+    .expect("the compilation loads");
+
+    let Err(error) = development_native_plan(&compilation) else {
+        panic!("a program without an entry must not have a plan");
+    };
+
+    let crate::NativeProductPlanningError::Codegen(crate::CodegenPreparationError::Diagnostics(diagnostics)) = &*error
+    else {
+        panic!("the plan must report the missing entry: {error:?}");
+    };
+
+    assert_eq!(
+        diagnostics.iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
+        [bray_diagnostics::DiagnosticKind::CheckingMissingEntrypoint]
+    );
 }

@@ -427,6 +427,25 @@ impl<'a> ConditionEncoder<'a> {
                     ConstantProjectionKind::ArraySlice { lower, upper },
                 ))
             }
+            K::Every { position, start, end, condition } => {
+                let (start, end, condition) = position.without_subtraction(start, end, condition);
+
+                let Some(parts) = self.encode_all(&[start, end, condition])? else {
+                    return Ok(None);
+                };
+
+                ConstantTermData::Every {
+                    position: SymbolOrdinal::new(position.level),
+                    ty: position.ty,
+                    start: parts[0],
+                    end: parts[1],
+                    condition: parts[2],
+                }
+            }
+            K::Position(position) => ConstantTermData::Position {
+                position: SymbolOrdinal::new(position.level),
+                ty: position.ty,
+            },
             K::Unknown
             | K::ValueAlias(_, _)
             | K::Updated { .. }

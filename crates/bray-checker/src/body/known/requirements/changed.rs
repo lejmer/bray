@@ -3,9 +3,10 @@ use bray_ir::{MirOperand, MirPlace, MirProjection, MirProjectionKind, MirStorage
 use bray_symbols::{TypeData, TypeId};
 
 use super::super::find::BodyPremises;
-use crate::body::parts::{ElementChoice, component, overlay, part_of};
+use crate::body::parts::component;
 use crate::body::terms::{BodyTerms, TermsAt};
 use crate::constant::known_array_length;
+use crate::execution_guarantees::parts::{ElementChoice, overlay, part_of};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// A value that the body made or changed itself, whose type requires something of it.

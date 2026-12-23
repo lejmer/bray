@@ -13,9 +13,9 @@ use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::BodyFacts;
 use crate::body::obligations::UnprovenValue;
-use crate::body::parts::overlay;
 use crate::body::terms::{NamePoint, TermsAt};
 use crate::execution_guarantees::Facts;
+use crate::execution_guarantees::parts::overlay;
 
 /// Which changed values a body has decided.
 #[derive(Clone, Debug, Default)]

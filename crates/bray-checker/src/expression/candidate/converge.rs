@@ -20,7 +20,7 @@ use super::constraints::CandidateRejection;
 use super::expectation::add_candidate_expectations;
 use super::materialize::{dependency_progress, materialize_call_candidates};
 use super::prepare::{PreparedCall, SelectedExpressions};
-use super::receiver::receiver_capability;
+use super::receiver::{is_qualifier, receiver_capability};
 
 pub(in crate::expression) fn converge<C>(
     request: CheckerUnitView<'_, C>,
@@ -442,12 +442,7 @@ where
     });
 
     let receiver = receiver
-        .filter(|receiver| {
-            !request.view().is_compile_time_qualifier(*receiver, None)
-                && !member_targets
-                    .get(receiver)
-                    .is_some_and(bray_bound_tree::MemberTarget::is_type_qualifier)
-        })
+        .filter(|receiver| !is_qualifier(request, member_targets, *receiver))
         .map(|receiver| {
             receiver_capability(request, types, member_targets, receiver)
                 .map(|capability| crate::ReceiverSelection::new(receiver, capability))

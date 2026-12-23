@@ -37,13 +37,12 @@ trusted func assert_real_format_parts<Value>(
     let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
 
     std.testing.assert_ok<unit, std.format.FixedSinkError>(
-        std.format.write_to<Value, std.format.FixedSink, std.format.FixedSinkError>(
-            &mut sink,
-            std.format.Argument<Value>(value, options = options)
+        std.format.Argument<Value>(value, options = options).write_to<std.format.FixedSink, std.format.FixedSinkError>(
+            &mut sink
         )
     );
 
-    let length: usize = std.format.finish_fixed(sink);
+    let length: usize = sink.finish();
 
     let mut offset: usize = 0;
 
@@ -253,26 +252,26 @@ trusted func huge_real_precision_and_width_use_bulk_sink_operations()
     let mut sink: std.format.CountingSink = std.format.CountingSink();
 
     std.testing.assert_ok<unit, std.format.CountingSinkError>(
-        std.format.write_to<r64, std.format.CountingSink, std.format.CountingSinkError>(
-            &mut sink,
-            std.format.Argument<r64>(&value, options = std.format.Options(precision = 1000000))
-        )
+        std.format.Argument<r64>(&value, options = std.format.Options(precision = 1000000)).write_to<
+            std.format.CountingSink,
+            std.format.CountingSinkError
+        >(&mut sink)
     );
 
-    assert(std.format.formatted_length(&sink) == 1000002);
+    assert(sink.length() == 1000002);
 
     let mut wide: std.format.CountingSink = std.format.CountingSink();
     let complex: c128 = 1.25 - 2.5i;
     let maximum: usize = ~0;
 
     std.testing.assert_ok<unit, std.format.CountingSinkError>(
-        std.format.write_to<c128, std.format.CountingSink, std.format.CountingSinkError>(
-            &mut wide,
-            std.format.Argument<c128>(&complex, options = std.format.Options(width = maximum))
-        )
+        std.format.Argument<c128>(&complex, options = std.format.Options(width = maximum)).write_to<
+            std.format.CountingSink,
+            std.format.CountingSinkError
+        >(&mut wide)
     );
 
-    assert(std.format.formatted_length(&wide) == maximum);
+    assert(wide.length() == maximum);
 }
 
 @test
@@ -281,18 +280,17 @@ trusted func unrepresentable_real_output_preserves_typed_counting_failure()
     let value: r64 = 1.5;
     let mut sink: std.format.CountingSink = std.format.CountingSink();
 
-    let result: Result<unit, std.format.CountingSinkError> = std.format.write_to<
-        r64,
-        std.format.CountingSink,
-        std.format.CountingSinkError
-    >(&mut sink, std.format.Argument<r64>(&value, options = std.format.Options(precision = ~0)));
+    let result: Result<unit, std.format.CountingSinkError> = std.format.Argument<r64>(
+        &value,
+        options = std.format.Options(precision = ~0)
+    ).write_to<std.format.CountingSink, std.format.CountingSinkError>(&mut sink);
 
     assert(
         std.testing.assert_error<unit, std.format.CountingSinkError>(result) matches
             std.format.CountingSinkError.SizeOverflow
     );
 
-    assert(std.format.formatted_length(&sink) == 3);
+    assert(sink.length() == 3);
 }
 
 @test
@@ -302,18 +300,17 @@ trusted func fixed_real_capacity_failure_preserves_existing_output()
     let mut storage: bytes<3> = [170; 3];
     let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
 
-    let result: Result<unit, std.format.FixedSinkError> = std.format.write_to<
-        r64,
+    let result: Result<unit, std.format.FixedSinkError> = std.format.Argument<r64>(&value).write_to<
         std.format.FixedSink,
         std.format.FixedSinkError
-    >(&mut sink, std.format.Argument<r64>(&value));
+    >(&mut sink);
 
     assert(
         std.testing.assert_error<unit, std.format.FixedSinkError>(result) matches
             std.format.FixedSinkError.CapacityExceeded
     );
 
-    assert(std.format.finish_fixed(sink) == 0);
+    assert(sink.finish() == 0);
     assert(storage[0] == 170 && storage[1] == 170 && storage[2] == 170);
 }
 
@@ -360,10 +357,10 @@ trusted func real_and_complex_partial_output_keeps_the_original_failure()
         limit = 6
     };
 
-    let result: Result<unit, RealFormatFailure> = std.format.write_to<c128, PartialRealSink, RealFormatFailure>(
-        &mut sink,
-        std.format.Argument<c128>(&complex)
-    );
+    let result: Result<unit, RealFormatFailure> = std.format.Argument<c128>(&complex).write_to<
+        PartialRealSink,
+        RealFormatFailure
+    >(&mut sink);
 
     match consume std.testing.assert_error<unit, RealFormatFailure>(result)
     {
@@ -381,10 +378,10 @@ trusted func real_and_complex_partial_output_keeps_the_original_failure()
         limit = 6
     };
 
-    let second: Result<unit, RealFormatFailure> = std.format.write_to<r64, PartialRealSink, RealFormatFailure>(
-        &mut repeated,
-        std.format.Argument<r64>(&real, options = std.format.Options(precision = 1000))
-    );
+    let second: Result<unit, RealFormatFailure> = std.format.Argument<r64>(
+        &real,
+        options = std.format.Options(precision = 1000)
+    ).write_to<PartialRealSink, RealFormatFailure>(&mut repeated);
 
     match consume std.testing.assert_error<unit, RealFormatFailure>(second)
     {
