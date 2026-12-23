@@ -553,6 +553,8 @@ define_diagnostic_categories! {
     CheckingMissingStorageOwnership,
     /// An operation takes a slice or a trait view, which has no fixed size, as a value.
     CheckingUnsizedValue,
+    /// A `none` goes to a place whose type has no `?`.
+    CheckingAbsentValueWithoutNullableType,
     /// An operation reaches a union payload whose variant is not proven to be active.
     CheckingInactiveUnionPayload,
     /// An operation reaches the value in a nullable that is not proven to be present.
@@ -1112,6 +1114,7 @@ impl DiagnosticKind {
             Self::CheckingMissingMutationAuthority => 7037,
             Self::CheckingMissingStorageOwnership => 7039,
             Self::CheckingUnsizedValue => 7190,
+            Self::CheckingAbsentValueWithoutNullableType => 7240,
             Self::CheckingInactiveUnionPayload => 7141,
             Self::CheckingAbsentNullableValue => 7198,
             Self::CheckingEscapingStorageDependency => 7113,
@@ -1530,6 +1533,7 @@ impl DiagnosticKind {
             Self::CheckingMissingMutationAuthority => "checking_missing_mutation_authority",
             Self::CheckingMissingStorageOwnership => "checking_missing_storage_ownership",
             Self::CheckingUnsizedValue => "checking_unsized_value",
+            Self::CheckingAbsentValueWithoutNullableType => "checking_absent_value_without_nullable_type",
             Self::CheckingInactiveUnionPayload => "checking_inactive_union_payload",
             Self::CheckingAbsentNullableValue => "checking_absent_nullable_value",
             Self::CheckingEscapingStorageDependency => "checking_escaping_storage_dependency",

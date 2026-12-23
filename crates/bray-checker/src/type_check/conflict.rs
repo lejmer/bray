@@ -3,9 +3,10 @@ use std::collections::BTreeSet;
 use bray_bound_tree::BoundExpressionId;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
-    DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
+    DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType, SeverityKind,
 };
 use bray_source::SourceSpan;
+use bray_symbols::TypeId;
 
 use crate::diagnostic::{block_span, expression_span};
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView, callable_contract_conversion_is_valid};
@@ -104,6 +105,40 @@ where
     }
 
     Ok(diagnostics)
+}
+
+/// Reports each `none` where the type of its place has no `?`.
+pub(super) fn add_absence_diagnostics<C>(
+    request: CheckerUnitView<'_, C>,
+    absences: &[(BoundExpressionId, TypeId)],
+    deferred: &BTreeSet<BoundExpressionId>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<(), CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    for &(expression, expected) in absences {
+        if deferred.contains(&expression) {
+            continue;
+        }
+
+        let span = expression_span(request, expression);
+        let expected = diagnostic_type(request, expected)?;
+        let nullable = DiagnosticType::Nullable(Box::new(expected.clone()));
+
+        diagnostics.push(
+            Diagnostic::new(DiagnosticKind::CheckingAbsentValueWithoutNullableType, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::AbsentValue, span))
+                .with_arg(DiagnosticArg::expected_type(expected))
+                .with_note(
+                    DiagnosticNote::new(DiagnosticNoteKind::NullableTypeRequired)
+                        .with_arg(DiagnosticArg::expected_type(nullable)),
+                ),
+        );
+    }
+
+    Ok(())
 }
 
 /// Says why the value is `unit` when no expression gives it.

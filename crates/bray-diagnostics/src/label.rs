@@ -252,6 +252,10 @@ define_diagnostic_categories! {
     ConditionCanFail,
     /// Label for a callable that cannot serve as a product entry.
     InvalidProductEntry,
+    /// Label for a program without an entry function.
+    MissingEntrypoint,
+    /// Label for a second entry function.
+    DuplicateEntrypoint,
     /// Label for a callable or type that cannot cross a foreign boundary.
     InvalidForeignBoundary,
     /// Label for an implementation that overlaps another implementation.
@@ -283,6 +287,8 @@ define_diagnostic_categories! {
     /// Label for an operation that requires storage ownership.
     MissingStorageOwnership,
     UnsizedValue,
+    /// A `none` whose place has a type without `?`.
+    AbsentValue,
     /// Label for an operation on a union payload whose variant may be inactive.
     InactiveUnionPayload,
     /// Label for an operation on the value in a nullable that may be absent.
@@ -411,6 +417,8 @@ impl DiagnosticLabelKind {
             Self::CallableResultRequired => "callable_result_required",
             Self::ConditionCanFail => "condition_can_fail",
             Self::InvalidProductEntry => "invalid_product_entry",
+            Self::MissingEntrypoint => "missing_entrypoint",
+            Self::DuplicateEntrypoint => "duplicate_entrypoint",
             Self::InvalidForeignBoundary => "invalid_foreign_boundary",
             Self::OverlappingImplementation => "overlapping_implementation",
             Self::UngroupedImplementationOverload => "ungrouped_implementation_overload",
@@ -427,6 +435,7 @@ impl DiagnosticLabelKind {
             Self::MissingMutationAuthority => "missing_mutation_authority",
             Self::MissingStorageOwnership => "missing_storage_ownership",
             Self::UnsizedValue => "unsized_value",
+            Self::AbsentValue => "absent_value",
             Self::InactiveUnionPayload => "inactive_union_payload",
             Self::AbsentNullableValue => "absent_nullable_value",
             Self::EscapingStorageDependency => "escaping_storage_dependency",

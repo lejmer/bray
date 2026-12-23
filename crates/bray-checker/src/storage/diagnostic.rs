@@ -46,12 +46,21 @@ pub(super) fn storage_access_diagnostic<C: CheckerRequestContext + ?Sized>(
         _ => hint,
     };
 
-    let argument = diagnostic_storage_access(request, storage, access, purpose)?;
-
     let diagnostic = Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(source.span())
-        .with_label(DiagnosticLabel::primary(label, source.span()))
-        .with_arg(DiagnosticArg::storage_access(argument));
+        .with_label(DiagnosticLabel::primary(label, source.span()));
+
+    let diagnostic = match kind {
+        DiagnosticKind::CheckingUnsizedValue => diagnostic
+            .with_arg(DiagnosticArg::token_text(source.snippet()))
+            .with_arg(DiagnosticArg::actual_type(diagnostic_type(
+                request.context(),
+                record.reached_type(),
+            )?)),
+        _ => diagnostic.with_arg(DiagnosticArg::storage_access(diagnostic_storage_access(
+            request, storage, access, purpose,
+        )?)),
+    };
 
     Ok(match hint {
         Some(hint) => diagnostic.with_note(DiagnosticNote::new(hint)),
