@@ -39,60 +39,35 @@ internal func create(pos capabilities: u32, pos main: u64, pos limit: usize) -> 
         )
     )
 {
-    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
-        std.memory.stride_of<Domain>(),
-        align = std.memory.align_of<Domain>()
-    )
-    {
-        case ?owner { yield owner; }
-        case none { return none; }
-    };
+    let memory = bray.runtime.bootstrap.heap.value_memory<Domain>();
 
-    return trusted initialize(allocation, capabilities, main, limit);
+    if std.memory.is_null<Domain>(memory.address)
+    {
+        return none;
+    }
+
+    return trusted initialize(memory, capabilities, main, limit);
 }
 
-// Consume the actual allocation into one initialized scheduler owner.
+// Turn the memory into one initialized scheduler owner.
 trusted internal func initialize(
-    pos allocation: std.memory.RawAllocation,
+    pos memory: core.memory.OwnedPointer<Domain>,
     pos capabilities: u32,
     pos main: u64,
     pos limit: usize
 ) -> Reference
     requires(
-        allocation.bytes == std.memory.stride_of<Domain>(),
-        allocation.align == std.memory.align_of<Domain>(),
-        trusted core.memory.valid_write<u8>(
-            pointer = allocation.pointer.address,
-            count = std.memory.stride_of<Domain>()
-        )
+        trusted core.memory.valid_write<Domain>(pointer = memory.address, count = 1),
+        trusted core.memory.aligned_for<Domain>(pointer = memory.address)
     )
     ensures(trusted retained(owner = &result), trusted owned_reference(owner = &result))
     uses(raw_memory, unchecked_init)
 {
-    let typed = trusted lambda(pos allocation: &std.memory.RawAllocation) -> DataPointer<Domain>
-        requires(
-            allocation.align == std.memory.align_of<Domain>(),
-            trusted core.memory.valid_write<u8>(
-                pointer = allocation.pointer.address,
-                count = std.memory.stride_of<Domain>()
-            )
-        )
-        ensures(
-            trusted core.memory.valid_write<Domain>(pointer = result, count = 1),
-            trusted core.memory.aligned_for<Domain>(pointer = result)
-        )
-        borrows(allocation.pointer.address)
-        uses(layout_reinterpret)
-    {
-        return trusted std.memory.reinterpret<Domain, u8>(allocation.pointer.address);
-    };
-
-    let pointer = trusted typed(&allocation);
+    let pointer = memory.address;
 
     trusted std.memory.write<Domain>(
         pointer,
         {
-            allocation = allocation,
             references = core.atomic.initialize<usize>(1),
             capabilities = capabilities,
             main = main,
@@ -225,7 +200,7 @@ trusted internal func destroy_reference(pos reference: Reference)
         case none { return; }
     };
 
-    // Only the actual retiring reference can transfer allocation ownership.
+    // Only the actual retiring reference can move the value out.
     let take = trusted lambda(pos owner: &Reference) -> Domain
         requires(trusted retained(owner = owner), trusted retiring(owner = owner))
         ensures(trusted std.sync.spin_lock.valid(&result.state.instance))
@@ -246,6 +221,8 @@ trusted internal func destroy_reference(pos reference: Reference)
     };
 
     _ = trusted take(&owner);
+
+    bray.runtime.bootstrap.heap.free_value_memory<Domain>(owner.pointer.address);
 }
 
 @abi(c)

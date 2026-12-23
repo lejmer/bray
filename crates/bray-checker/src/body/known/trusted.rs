@@ -16,6 +16,7 @@ mod parts;
 mod pointed;
 mod proof;
 mod result;
+mod stored;
 mod tested;
 mod values;
 

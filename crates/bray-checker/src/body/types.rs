@@ -40,6 +40,9 @@ pub struct BodyTypes {
 pub(super) struct TrustedTypes {
     /// The types whose values lead to no raw memory. Any other type may.
     pub(super) pointer_free: BTreeSet<TypeId>,
+    /// The types whose values lead to raw memory only through shared borrows, or not at all. A `const` function that gets
+    /// one changes no raw memory.
+    pub(super) kept_by_const: BTreeSet<TypeId>,
     /// The types whose values code can't change through a shared borrow, because they hold no atomic or guarded
     /// storage. Any other type may be changed that way.
     pub(super) unchanged_through_shared: BTreeSet<TypeId>,
@@ -210,13 +213,13 @@ impl BodyTypes {
         Self { source_counts, ..self }
     }
 
-    /// Adds what the proofs of trusted conditions know: which types lead to no raw memory, which types code can't
-    /// change through a shared borrow, which types never need cleanup, and the types of the parameters of each trusted
+    /// Adds what the proofs of trusted conditions know: which types lead to no raw memory, which types lead there only
+    /// through shared borrows, which types code can't change through a shared borrow, which types never need cleanup, and the types of the parameters of each trusted
     /// predicate.
     pub fn with_trusted<C: CheckerRequestContext + ?Sized>(
         self,
         (context, semantic_context): (&C, &SemanticUnitContext),
-        [pointer_free, unchanged_through_shared, plain]: [BTreeSet<TypeId>; 3],
+        [pointer_free, kept_by_const, unchanged_through_shared, plain]: [BTreeSet<TypeId>; 4],
         parameters: BTreeMap<PredicateInstanceData, Vec<TypeId>>,
     ) -> CheckerQueryResult<Self, C::UpstreamError> {
         let values = context.semantic_values();
@@ -251,6 +254,7 @@ impl BodyTypes {
         Ok(Self {
             trusted: TrustedTypes {
                 pointer_free,
+                kept_by_const,
                 unchanged_through_shared,
                 copyable,
                 storage,

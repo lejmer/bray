@@ -104,20 +104,6 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
         case Error(status) { return status; }
     };
 
-    let allocation = match consume bray.runtime.bootstrap.heap.try_allocation(
-        std.memory.stride_of<Domain>(),
-        align = std.memory.align_of<Domain>()
-    )
-    {
-        case ?owner { yield owner; }
-        case none
-        {
-            trusted finish_native_provider_option(provider);
-
-            return 4;
-        }
-    };
-
     let active = trusted context(selected);
 
     let scheduler = match consume trusted bray.runtime.bootstrap.scheduler.create(
@@ -136,10 +122,6 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
         case ?value { yield value; }
         case none
         {
-            {
-                _ = allocation;
-            }
-
             trusted finish_native_provider_option(provider);
 
             return 4;
@@ -152,10 +134,6 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
     {
         trusted bray.runtime.bootstrap.scheduler.destroy_reference(scheduler);
 
-        {
-            _ = allocation;
-        }
-
         trusted finish_native_provider_option(provider);
 
         return 4;
@@ -163,7 +141,18 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
 
     let arena = trusted bray.runtime.bootstrap.task.take_arena(storage);
 
-    let execution = trusted initialize_domain(allocation, scheduler, arena, configuration);
+    let memory = bray.runtime.bootstrap.heap.value_memory<Domain>();
+
+    if std.memory.is_null<Domain>(memory.address)
+    {
+        trusted bray.runtime.bootstrap.task.release_arena(arena);
+        trusted bray.runtime.bootstrap.scheduler.destroy_reference(scheduler);
+        trusted finish_native_provider_option(provider);
+
+        return 4;
+    }
+
+    let execution = trusted initialize_domain(memory, scheduler, arena, configuration);
 
     trusted install_binding(selected, trusted own_binding(selected, execution));
     trusted install_native_provider(selected, provider);

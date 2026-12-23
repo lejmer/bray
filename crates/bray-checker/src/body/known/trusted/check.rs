@@ -66,6 +66,7 @@ impl BodyPremises<'_> {
 
         let mut clauses = UnprovenClauses {
             transferred_witnesses: conditions.transferred_witnesses(&found, &flow, &owners),
+            values: conditions.stored_in_own_memory()?,
             ..UnprovenClauses::default()
         };
 

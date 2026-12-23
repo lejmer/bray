@@ -350,6 +350,72 @@ fn a_write_through_a_raw_pointer_counts_for_where_the_pointer_came_from() {
             trusted const func change(pos pointer: DataPointer<u32>) {}
             func passes_named(pos input: DataPointer<u32>) writes(input) { change(input); }
             func passes_unnamed(pos input: DataPointer<u32>) writes() { change(input); }
+
+            struct Wrapped { address: DataPointer<u32>; }
+            trusted const func change_inside(pos wrapped: Wrapped) {}
+            func wraps_named(pos input: DataPointer<u32>) writes(input) { change_inside({ address = input }); }
+            func wraps_unnamed(pos input: DataPointer<u32>) writes() { change_inside({ address = input }); }
+
+            trusted const func change_behind(pos slot: &mut Slot) {}
+
+            func lends_unnamed(pos input: DataPointer<u32>) writes()
+            {
+                let mut slot: Slot = { address = input, value = 0 };
+
+                change_behind(&mut slot);
+            }
+
+            func lends_named(pos input: DataPointer<u32>, pos other: &Slot) writes(input)
+            {
+                let mut slot: Slot = { address = input, value = other.value };
+
+                change_behind(&mut slot);
+            }
+
+            // Behind a shared borrow, a `const` function changes nothing.
+            const func inspects(pos slot: &Slot) {}
+            func shares(pos input: DataPointer<u32>) writes()
+            {
+                let slot: Slot = { address = input, value = 0 };
+
+                inspects(&slot);
+            }
+
+            func iterates(pos inputs: &[DataPointer<u32>]) writes()
+            {
+                for input in inputs.*
+                {
+                    let kept = input.*;
+                }
+            }
+
+            trusted const func change_stored(pos pointer: DataPointer<DataPointer<u32>>) {}
+
+            func stores(pos input: DataPointer<u32>) writes()
+            {
+                let mut stored = input;
+                let pointer = core.memory.address_of_mut(&mut stored);
+
+                change_stored(pointer);
+            }
+
+            trusted func block(pos memory: DataPointer<u8>) -> DataPointer<DataPointer<u32>>
+                writes() executes(pure, total) uses(layout_reinterpret)
+                ensures(
+                    trusted core.memory.valid_write<DataPointer<u32>>(pointer = result, count = 1),
+                    trusted core.memory.aligned_for<DataPointer<u32>>(pointer = result),
+                )
+            {
+                return trusted core.memory.reinterpret<DataPointer<u32>, u8>(memory);
+            }
+
+            trusted func allocates(pos input: DataPointer<u32>) writes() uses(manual_alloc, raw_memory, unchecked_init)
+            {
+                let memory = block(trusted core.memory.allocate(bytes = 8, align = 8));
+
+                trusted core.memory.write<DataPointer<u32>>(memory, input);
+                change_stored(memory);
+            }
         "#,
     );
 
@@ -360,6 +426,10 @@ fn a_write_through_a_raw_pointer_counts_for_where_the_pointer_came_from() {
             "core.memory.write<u32>(pointer, 3)",
             "core.memory.write<u32>(pointer, 5)",
             "change(input)",
+            "change_inside({ address = input })",
+            "change_behind(&mut slot)",
+            "change_stored(pointer)",
+            "change_stored(memory)",
         ],
     );
 }

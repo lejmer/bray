@@ -19,7 +19,6 @@ internal struct Reference
 
 internal struct Domain
 {
-    allocation: std.memory.RawAllocation;
     scheduler: bray.runtime.bootstrap.scheduler.Reference;
     execution: bray.runtime.bootstrap.execution.Reference?;
     limit: usize;

@@ -61,7 +61,10 @@ enum Content {
     BorrowingCallable,
     /// A raw pointer, in the value or behind it. Other code can do anything with the memory that it leads to. A search
     /// with `targets` finds only pointers to memory that can hold what they look for.
-    RawPointer,
+    RawPointer {
+        /// Whether a pointer counts that only a shared borrow leads to.
+        behind_shared: bool,
+    },
     /// A place for a borrow of this kind and target, in the value or behind a mutable borrow in it. A shared borrow is
     /// also a place for a mutable one, and a raw pointer to the target is one for both.
     Place {
@@ -177,7 +180,12 @@ impl TypeContents {
 
     /// Answers whether a value leads to raw memory.
     pub(super) fn raw_pointers() -> Self {
-        Self::of(Content::RawPointer)
+        Self::of(Content::RawPointer { behind_shared: true })
+    }
+
+    /// Answers whether a value leads to raw memory through more than shared borrows.
+    pub(super) fn unshared_raw_pointers() -> Self {
+        Self::of(Content::RawPointer { behind_shared: false })
     }
 
     /// Answers whether a value leads to raw memory that can hold a borrow.
@@ -383,7 +391,7 @@ impl Compilation {
                 // What a callable captured isn't part of its type. One with a foreign ABI is only the address of code.
                 matches!(known.content, Content::Callable)
                     || callable.abi() == CallableAbi::Bray
-                        && matches!(known.content, Content::RawPointer | Content::Whole { .. })
+                        && matches!(known.content, Content::RawPointer { .. } | Content::Whole { .. })
                     || matches!(known.content, Content::BorrowingCallable)
                         && self.may_contain(callable.result(), &mut TypeContents::borrows())?
                     || matches!(known.content, Content::OutsideCode)
@@ -462,14 +470,14 @@ impl Compilation {
                         || self.may_contain_within(target, visiting, known)?
                 }
                 Some(role @ RepresentationRole::RawPointer) => match known.content {
-                    Content::Behind | Content::RawPointer if known.targets.is_some() => {
+                    Content::Behind | Content::RawPointer { .. } if known.targets.is_some() => {
                         let target = available
                             .unary_representation_argument(values, role, ty)
                             .expect("a raw pointer keeps the type that it points to");
 
                         self.leads_to_contents(target, visiting, known)?
                     }
-                    Content::RawPointer
+                    Content::RawPointer { .. }
                     | Content::UnknownPartOrPointer
                     | Content::ChangingBorrow { pointers: true }
                     | Content::Borrow
@@ -483,7 +491,7 @@ impl Compilation {
                 Some(RepresentationRole::FunctionPointer | RepresentationRole::DevicePointer) => {
                     matches!(
                         known.content,
-                        Content::RawPointer
+                        Content::RawPointer { .. }
                             | Content::UnknownPartOrPointer
                             | Content::ChangingBorrow { pointers: true }
                     )
@@ -555,7 +563,7 @@ impl Compilation {
                 | Content::MutableBorrow
                 | Content::StoredBorrow
                 | Content::Shared
-                | Content::RawPointer => !self.type_condition_holds(
+                | Content::RawPointer { .. } => !self.type_condition_holds(
                     TypeCondition::SelfContained,
                     ty,
                     &known.premises,
@@ -626,7 +634,8 @@ impl Compilation {
             // What lies behind a borrow is no part of the value.
             Content::Completion | Content::UnknownPart | Content::UnknownPartOrPointer | Content::OpenStorage => false,
             Content::Whole { .. } => kind == BorrowKind::Mutable && self.may_contain_within(target, visiting, known)?,
-            Content::OutsideCode | Content::BorrowingCallable | Content::Callable | Content::RawPointer => {
+            Content::RawPointer { behind_shared: false } if kind == BorrowKind::Shared => false,
+            Content::OutsideCode | Content::BorrowingCallable | Content::Callable | Content::RawPointer { .. } => {
                 self.may_contain_within(target, visiting, known)?
             }
             Content::StoredBorrow | Content::StoredLentBorrow | Content::ShownStore | Content::ChangeablePlace => {
