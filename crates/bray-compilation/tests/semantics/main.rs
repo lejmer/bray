@@ -105,6 +105,7 @@ mod scalar_target;
 mod scope_ends;
 mod sequence_and_nullable;
 mod sequence_iteration;
+mod several_refinements;
 mod slice_conditions;
 mod stated_types;
 mod static_types;

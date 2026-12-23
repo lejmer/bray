@@ -320,6 +320,129 @@ trusted func generic_code_iterates_over_the_source_of_its_caller() -> Result<uni
     return Ok(unit);
 }
 
+/// Gives the numbers below `left`, from the highest down to zero.
+struct Countdown
+{
+    mut left: i32;
+}
+
+impl Countdown(Iterator)
+{
+    type Element = i32;
+
+    mut func next() -> i32?
+        borrows()
+        executes(total)
+    {
+        if self.left <= 0
+        {
+            return none;
+        }
+
+        self.left -= 1;
+
+        return self.left;
+    }
+}
+
+impl Countdown(Iterable)
+{
+    type Element = i32;
+    type Cursor = Countdown;
+
+    consume func iterate() -> Countdown
+    {
+        return self;
+    }
+}
+
+trait TotalIterator = Iterator
+{
+    mut func next() -> Element?
+        executes(total);
+}
+
+func first_and_sum<I>(pos values: I) -> Result<(i32, i32), std.memory.MemoryLayoutError>
+    with(
+        I: Iterable,
+        I(Iterable).Element == i32,
+        I(Iterable).Cursor: IndependentIterator,
+        I(Iterable).Cursor: TotalIterator,
+        disposable<I(Iterable).Cursor>()
+    )
+{
+    let mut seen: std.collection.List<i32> = try std.collection.List<i32>();
+    let mut cursor = values.iterate();
+    let mut first: i32 = -1;
+
+    if let ?value = cursor.next()
+    {
+        first = value;
+
+        try std.collection.push<i32>(&mut seen, value);
+    }
+
+    while let ?value = cursor.next()
+    {
+        try std.collection.push<i32>(&mut seen, value);
+    }
+
+    return Ok((first, sum(seen)));
+}
+
+func last_value<I>(pos values: I) -> i32?
+    with(
+        I: Iterable,
+        I(Iterable).Element == i32,
+        I(Iterable).Cursor: TotalIterator,
+        I(Iterable).Cursor: IndependentIterator,
+        disposable<I(Iterable).Cursor>()
+    )
+{
+    let mut last: i32? = none;
+
+    for value in move values
+    {
+        last = value;
+    }
+
+    return last;
+}
+
+@test
+trusted func generic_code_follows_all_refinements_of_a_cursor() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let (first, total) = try first_and_sum(
+        Countdown
+        {
+            left = 4
+        }
+    );
+
+    assert(first == 3);
+    assert(total == 6);
+
+    assert(
+        last_value(
+            Countdown
+            {
+                left = 4
+            }
+        ) == 0
+    );
+
+    assert(
+        last_value(
+            Countdown
+            {
+                left = 0
+            }
+        ) == none
+    );
+
+    return Ok(unit);
+}
+
 @test
 trusted func list_mutation_edges() -> Result<unit, std.memory.MemoryLayoutError>
 {

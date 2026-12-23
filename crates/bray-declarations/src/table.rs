@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 
+use bray_source::SourceId;
+
 use crate::id::{ContainerId, DeclarationId, ModulePartId};
 use crate::name::ModulePath;
 use crate::record::{ContainerKind, ContainerRecord, DeclarationKind, DeclarationRecord, ModulePartRecord};
@@ -69,6 +71,19 @@ impl DeclarationTable {
         &self.declarations
     }
 
+    /// Returns the declaration records of one source unit in stable ID order.
+    pub fn source_declarations(&self, source: SourceId) -> &[DeclarationRecord] {
+        // The merge adds one source unit after the other in source ID order.
+        let start = self
+            .declarations
+            .partition_point(|declaration| declaration.syntax_anchor().source_id() < source);
+
+        let following = &self.declarations[start..];
+        let count = following.partition_point(|declaration| declaration.syntax_anchor().source_id() == source);
+
+        &following[..count]
+    }
+
     /// Returns all container records in stable ID order.
     pub fn containers(&self) -> &[ContainerRecord] {
         &self.containers
@@ -124,6 +139,8 @@ mod tests {
     use std::collections::hash_map::DefaultHasher;
     use std::hash::{Hash, Hasher};
 
+    use bray_source::SourceId;
+
     use super::DeclarationTable;
     use crate::record::{DeclarationKind, ModulePartRecord, ModulePartRecordInput};
     use crate::{DeclarationId, ModulePartId};
@@ -145,6 +162,26 @@ mod tests {
             .collect::<Vec<_>>();
 
         crate::merge_declaration_chunks(chunks.iter()).into_parts().0
+    }
+
+    #[test]
+    fn source_declarations_are_those_of_one_source_unit() {
+        let table = discovered_table(&[
+            "module app; func first() {}",
+            "module app;",
+            "module app; func second() {} func third() {}",
+            "module app; func fourth() {}",
+        ]);
+
+        for source in (0..5).map(SourceId::new) {
+            let expected = table
+                .declarations()
+                .iter()
+                .filter(|declaration| declaration.syntax_anchor().source_id() == source)
+                .collect::<Vec<_>>();
+
+            assert_eq!(table.source_declarations(source).iter().collect::<Vec<_>>(), expected);
+        }
     }
 
     #[test]

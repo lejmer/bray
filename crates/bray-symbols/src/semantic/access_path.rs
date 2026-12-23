@@ -257,6 +257,18 @@ impl<I: SemanticIds> AccessClauses<I> {
         })
     }
 
+    /// Returns the clauses of a call that follows both these and `other`, with the `isolated(...)` postconditions of both.
+    /// The call requires only the conditions of these.
+    #[must_use]
+    pub fn joined_with(&self, other: &Self) -> Self {
+        let added = other.isolated.iter().filter(|isolation| !self.isolated.contains(isolation));
+
+        Self {
+            isolated: self.isolated.iter().chain(added).cloned().collect(),
+            ..self.narrowed_by(other)
+        }
+    }
+
     /// Returns whether there is no clause and no such condition.
     pub fn is_empty(&self) -> bool {
         self.borrows.is_none() && self.writes.is_none() && self.required.is_empty() && self.isolated.is_empty()

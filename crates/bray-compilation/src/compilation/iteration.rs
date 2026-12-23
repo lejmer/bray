@@ -17,10 +17,9 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CheckedConstraintKind, ExactSymbolId, ImplementationInstanceData,
-    ImplementationRequirementKey, ImplementationSelection, MemberLookupResult, NamedTypeSymbolId, StructSymbolId,
-    SymbolKey, TraitApplicationId, TraitCallableMemberSymbolId, TraitSymbolId, TraitTypeMemberSymbolId, TypeData,
-    TypeId,
+    BorrowKind, CheckedConstraintKind, ExactSymbolId, ImplementationInstanceData, ImplementationSelection,
+    NamedTypeSymbolId, StructSymbolId, SymbolKey, TraitApplicationId, TraitCallableMemberSymbolId, TraitSymbolId,
+    TraitTypeMemberSymbolId, TypeData, TypeId,
 };
 
 use super::Compilation;
@@ -31,7 +30,7 @@ use super::implementation::{
     implementation_requirement, selected_type_valued_member,
 };
 
-use super::trait_refinement::{applied_refined_trait_application, trait_member_name};
+use super::trait_refinement::applied_refined_trait_application;
 use super::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::compilation::generic_constraint::ConstraintEvidence;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, IterationSourceQueryKey};
@@ -464,57 +463,13 @@ impl Compilation {
                 .expect("a built-in trait has a key")
                 .clone();
 
-            let operation = match restated_operation(binding_context, requirement, member, evidence)? {
-                Some(restated) => restated,
-                None => SelectedIterationProtocolOperation::constrained(requirement, declared),
-            };
+            let operation = SelectedIterationProtocolOperation::constrained(requirement, declared);
 
             return Ok((vec![(key, operation)], false));
         }
 
         Ok((operations, is_deferred))
     }
-}
-
-/// Returns the operation of a refinement that restates `member`, when the constraints say that the type meets one. The
-/// call follows the restated contract.
-fn restated_operation(
-    context: &CompilationBindingContext<'_>,
-    requirement: ImplementationRequirementKey,
-    member: TraitCallableMemberSymbolId,
-    evidence: &[CheckedConstraintKind],
-) -> Result<Option<SelectedIterationProtocolOperation>, FactQueryError> {
-    let values = context.semantic_values();
-    let name = trait_member_name(context, member)?;
-
-    for constraint in evidence {
-        let CheckedConstraintKind::TraitSatisfaction { subject, application } = *constraint else {
-            continue;
-        };
-
-        if subject != requirement.subject()
-            || applied_refined_trait_application(context, application).map_err(binding_query_error)?
-                != Some(requirement.trait_application())
-        {
-            continue;
-        }
-
-        let refinement = values.trait_application_data(application);
-
-        let MemberLookupResult::Found(AnySymbolId::TraitCallableMember(restated)) = context
-            .lookup_member(refinement.definition().into(), name.as_str())
-            .map_err(binding_query_error)?
-        else {
-            continue;
-        };
-
-        return Ok(Some(SelectedIterationProtocolOperation::constrained(
-            ImplementationRequirementKey::new(subject, application),
-            callable_instance(values, restated.into(), [refinement.substitution()])?,
-        )));
-    }
-
-    Ok(None)
 }
 
 /// Returns the type that the implementation behind an operation gives to a type-valued member of its trait.
