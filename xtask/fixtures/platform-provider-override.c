@@ -35,10 +35,8 @@ _Static_assert(sizeof(Metadata) == 32, "metadata ABI layout");
 _Static_assert(sizeof(Status) == 16, "status ABI layout");
 
 static unsigned file_close_calls;
-static unsigned directory_close_attempts;
+static unsigned directory_close_calls;
 static unsigned directory_phase;
-static unsigned directory_abandon_attempts;
-static unsigned directory_terminal_calls;
 
 static Status success(void)
 {
@@ -115,12 +113,9 @@ Status bray_platform_path_metadata(Path path, Metadata* output)
         return success();
     }
 
-    if (path.address[0] == 'g')
+    if (path.address[0] == 'd')
     {
-        if (!directory_abandon_attempts || directory_terminal_calls != 1)
-            return invalid();
-
-        *output = (Metadata){0, 0, directory_abandon_attempts, 0, 0, 0};
+        *output = (Metadata){0, 0, directory_close_calls, 0, 0, 0};
 
         return success();
     }
@@ -185,7 +180,7 @@ Status bray_platform_directory_open(Path path, uint64_t* opened)
         : path.address[0] == 'e'     ? 0x6666
                                      : 0x3333;
     directory_phase = 0;
-    directory_close_attempts = 0;
+    directory_close_calls = 0;
 
     return success();
 }
@@ -256,68 +251,16 @@ Status bray_platform_directory_next(
     return success();
 }
 
-Status bray_platform_directory_close(uint64_t handle, uint32_t disposition, uint32_t* released)
+Status bray_platform_directory_close(uint64_t handle)
 {
-    if (!released)
+    if (handle != 0x3333 && handle != 0x4444 && handle != 0x5555 && handle != 0x6666)
         return invalid();
 
-    if (disposition > 1)
-    {
-        *released = 0;
+    directory_close_calls++;
 
-        return invalid();
-    }
-
-    *released = 0;
-
-    if (handle == 0x6666)
-    {
-        if (disposition == 0)
-        {
-            directory_abandon_attempts++;
-            *released = 0;
-
-            return (Status){6, 0, 0};
-        }
-
-        directory_terminal_calls++;
-        *released = 1;
-
+    // The directory is gone after an error too, so a second close of the same handle is a defect.
+    if (handle == 0x4444 || handle == 0x6666)
         return (Status){6, 0, 0};
-    }
-
-    if (handle == 0x4444)
-    {
-        *released = 1;
-
-        return (Status){6, 0, 0};
-    }
-
-    if (handle == 0x5555)
-    {
-        *released = 1;
-
-        return success();
-    }
-
-    if (handle != 0x3333)
-        return invalid();
-
-    if (disposition == 1)
-    {
-        *released = 1;
-
-        return success();
-    }
-
-    if (directory_close_attempts++ == 0)
-    {
-        *released = 0;
-
-        return (Status){6, 0, 0};
-    }
-
-    *released = 1;
 
     return success();
 }

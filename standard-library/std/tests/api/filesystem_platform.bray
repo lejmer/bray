@@ -127,25 +127,7 @@ trusted func native_directory_retains_an_entry_until_the_buffer_fits() -> Result
 
     std.testing.assert_ok<unit, std.io.IoError>(file.close());
 
-    let mut handle: u64 = 0;
-    let path: std.fs.PlatformPath = internal std.fs.platform_path(&parent);
-
-    let opened: std.platform.PlatformStatus = trusted internal std.fs.platform_directory_open(
-        path,
-        std.memory.address_of_mut<u64>(&mut handle),
-    );
-
-    assert(opened.category == 0 && opened.reserved == 0);
-
-    let mut invalid_released: u32 = 9;
-
-    let invalid_close: std.platform.PlatformStatus = trusted internal std.fs.platform_directory_close(
-        handle,
-        2,
-        std.memory.address_of_mut<u32>(&mut invalid_released),
-    );
-
-    assert(invalid_close.category == 5 && invalid_released == 0);
+    let mut directory: std.fs.Directory = try std.fs.Directory.open(&parent);
 
     let mut tiny: [u8; 1] = [0];
     let mut length: u64 = 0;
@@ -153,7 +135,7 @@ trusted func native_directory_retains_an_entry_until_the_buffer_fits() -> Result
     let mut value: std.fs.PlatformFileMetadata = internal std.fs.empty_platform_metadata();
 
     let short: std.platform.PlatformStatus = trusted internal std.fs.platform_directory_next(
-        handle,
+        try internal std.fs.open_directory_handle(&directory),
         std.memory.address_of_mut<u8>(&mut tiny[0]),
         1,
         std.memory.address_of_mut<u64>(&mut length),
@@ -166,7 +148,7 @@ trusted func native_directory_retains_an_entry_until_the_buffer_fits() -> Result
     let mut name: [u8; 1024] = [0; 1024];
 
     let next: std.platform.PlatformStatus = trusted internal std.fs.platform_directory_next(
-        handle,
+        try internal std.fs.open_directory_handle(&directory),
         internal std.memory.slice_pointer_mut<u8>(&mut name[..], count = 1024),
         1024,
         std.memory.address_of_mut<u64>(&mut length),
@@ -195,15 +177,7 @@ trusted func native_directory_retains_an_entry_until_the_buffer_fits() -> Result
 
     assert(decoded.kind matches std.fs.FileKind.File);
 
-    let mut released: u32 = 0;
-
-    let closed: std.platform.PlatformStatus = trusted internal std.fs.platform_directory_close(
-        handle,
-        0,
-        std.memory.address_of_mut<u32>(&mut released),
-    );
-
-    assert(closed.category == 0 && released == 1);
+    std.testing.assert_ok<unit, std.io.IoError>(directory.close());
 
     try std.fs.remove_file(&child);
     try std.fs.remove_directory(&parent);

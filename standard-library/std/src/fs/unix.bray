@@ -394,7 +394,10 @@ trusted internal func native_directory_next_handle(
     pos destination: DataPointer<u8>,
     pos capacity: usize
 ) -> Result<NativeDirectoryEntry?, std.io.IoError>
-    requires(trusted core.memory.valid_write<u8>(pointer = destination, count = capacity))
+    requires(
+        trusted directory_handle_live(handle = handle),
+        trusted core.memory.valid_write<u8>(pointer = destination, count = capacity),
+    )
     ensures(trusted core.memory.valid_write<u8>(pointer = destination, count = capacity))
 {
     let mut state: [u64; 0] = [0; 0];
@@ -528,19 +531,15 @@ trusted internal func native_directory_next(
     }
 }
 
-trusted internal func native_directory_close_handle(
-    pos handle: u64,
-    pos terminal: bool
-) -> (std.platform.PlatformStatus, bool)
+trusted internal func native_directory_close_handle(pos handle: u64) -> std.platform.PlatformStatus
+    requires(trusted directory_handle_live(handle = handle))
 {
-    let closed: i32 = std.os.unix.close_directory(internal std.platform.handle_pointer(handle));
-
-    if closed != 0
+    if std.os.unix.close_directory(internal std.platform.handle_pointer(handle)) != 0
     {
-        return (internal std.platform.unix_error_status(), true);
+        return internal std.platform.unix_error_status();
     }
 
-    return (internal std.platform.success_status(), true);
+    return internal std.platform.success_status();
 }
 
 trusted internal func unix_status_storage(pos storage: &mut [u64; 18]) -> DataPointer<u8>

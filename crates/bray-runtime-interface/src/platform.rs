@@ -249,31 +249,19 @@ mod tests {
     }
 
     #[test]
-    fn file_close_role_takes_only_the_handle_that_it_consumes() {
-        let role = PlatformServiceRole::FileClose;
-
-        assert_eq!(role.native_symbol(), "bray_platform_file_close");
-        assert_eq!(role.signature().parameters(), [PlatformAbiType::U64]);
-        assert_eq!(role.signature().result(), PlatformAbiType::Status);
+    fn filesystem_close_roles_take_only_the_handle_that_they_consume() {
+        for (role, symbol) in [
+            (PlatformServiceRole::FileClose, "bray_platform_file_close"),
+            (PlatformServiceRole::DirectoryClose, "bray_platform_directory_close"),
+        ] {
+            assert_eq!(role.native_symbol(), symbol);
+            assert_eq!(role.signature().parameters(), [PlatformAbiType::U64]);
+            assert_eq!(role.signature().result(), PlatformAbiType::Status);
+        }
     }
 
     #[test]
-    fn directory_close_role_reports_release_with_expected_symbol() {
-        let role = PlatformServiceRole::DirectoryClose;
-
-        assert_eq!(role.native_symbol(), "bray_platform_directory_close");
-
-        assert_eq!(
-            role.signature().parameters(),
-            [
-                PlatformAbiType::U64,
-                PlatformAbiType::U32,
-                PlatformAbiType::PointerU32
-            ]
-        );
-
-        assert_eq!(role.signature().result(), PlatformAbiType::Status);
-
+    fn directory_next_role_has_its_expected_symbol() {
         assert_eq!(
             PlatformServiceRole::DirectoryNext.native_symbol(),
             "bray_platform_directory_next"

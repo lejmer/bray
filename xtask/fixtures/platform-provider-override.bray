@@ -21,7 +21,18 @@ func options() -> std.fs.OpenOptions
 /// The number of times that the provider closed the file that it opened last.
 func file_close_calls() -> u64
 {
-    let probe: std.path.Path = path("file-close-calls");
+    return counted_calls("file-close-calls");
+}
+
+/// The number of times that the provider closed the directory that it opened last.
+func directory_close_calls() -> u64
+{
+    return counted_calls("directory-close-calls");
+}
+
+func counted_calls(pos probe_name: string) -> u64
+{
+    let probe: std.path.Path = path(probe_name);
 
     let calls: std.fs.FileMetadata = std.testing.assert_ok<std.fs.FileMetadata, std.io.IoError>(
         std.fs.metadata(&probe)
@@ -137,8 +148,10 @@ async func exercise() -> i32
 
         std.testing.assert_absent<std.fs.DirectoryEntry>(end);
 
-        _ = std.testing.assert_error<unit, std.io.IoError>(directory.close());
+        std.testing.assert_ok<unit, std.io.IoError>(directory.close());
     }
+
+    assert(directory_close_calls() == 1);
 
     let done_path: std.path.Path = path("done");
 
@@ -149,6 +162,9 @@ async func exercise() -> i32
 
         _ = std.testing.assert_error<unit, std.io.IoError>(done.close());
     }
+
+    // A failed close released the directory, so nothing closes the handle a second time.
+    assert(directory_close_calls() == 1);
 
     let malformed_path: std.path.Path = path("malformed");
 
@@ -168,28 +184,20 @@ async func exercise() -> i32
     {
         let abandon_path: std.path.Path = path("e-abandon");
 
-        let mut abandoned: std.fs.Directory = std.testing.assert_ok<std.fs.Directory, std.io.IoError>(
+        let abandoned: std.fs.Directory = std.testing.assert_ok<std.fs.Directory, std.io.IoError>(
             std.fs.Directory.open(&abandon_path)
         );
 
-        _ = std.testing.assert_error<unit, std.io.IoError>(abandoned.close());
-
         reached_directory_abandon = true;
-        panic("abandon directory after close failure");
+        panic("abandon an open directory");
     };
 
     _ = std.testing.assert_error<unit, PanicReport>(abandoned_directory);
 
     assert(reached_directory_abandon);
 
-    let directory_probe: std.path.Path = path("gone-directory");
-
-    let directory_cleanup: std.fs.FileMetadata = std.testing.assert_ok<std.fs.FileMetadata, std.io.IoError>(
-        std.fs.metadata(&directory_probe)
-    );
-
-    // The explicit close and the finalizer attempt during panic cleanup each retry once.
-    assert(directory_cleanup.bytes == 2);
+    // The finalizer's only attempt fails during the panic, and the destructor has nothing left to close.
+    assert(directory_close_calls() == 1);
 
     await check_standard_output();
 

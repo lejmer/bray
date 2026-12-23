@@ -9,10 +9,6 @@ using std.memory;
 using std.numeric;
 using std.time;
 
-internal const CLOSE_RETRYABLE: u32 = 0;
-
-internal const CLOSE_TERMINAL: u32 = 1;
-
 @layout(c)
 internal struct PlatformPath
 {

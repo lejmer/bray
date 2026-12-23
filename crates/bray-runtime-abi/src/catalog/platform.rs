@@ -151,9 +151,9 @@ macro_rules! platform_role_catalog {
                 Filesystem, [U64, PointerU8, U64, PointerU64, PointerU32, FileMetadataPointer] -> Status, bootstrap: ()
             }
             DirectoryClose {
-                "Closes an owned directory. Disposition 0 permits retry; 1 is terminal and must consume provider ownership even on error. Other dispositions are invalid. The output is 1 when consumed and 0 when retained.", 0x0223, "platform.directory.close",
+                "Consumes an owned directory, also when it returns an error.", 0x0223, "platform.directory.close",
                 PLATFORM_DIRECTORY_CLOSE_SYMBOL = "bray_platform_directory_close",
-                Filesystem, [U64, U32, PointerU32] -> Status, bootstrap: ()
+                Filesystem, [U64] -> Status, bootstrap: ()
             }
             PathCreateDirectory {
                 "Creates one directory.", 0x0230, "platform.path.create_directory",
