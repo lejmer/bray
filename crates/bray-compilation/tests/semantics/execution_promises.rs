@@ -885,7 +885,11 @@ fn missing_elements(source: &str) -> Vec<(String, Option<String>)> {
                 })
                 .expect("a missing element has a source");
 
-            let access = label.span().range().slice_str(&source).expect("a label lies in the source");
+            let access = compilation
+                .text_span(label.span())
+                .range()
+                .slice_str(&source)
+                .expect("a label lies in the source");
 
             let condition = label.args().iter().find_map(|argument| match argument.value() {
                 DiagnosticArgValue::ContractObligation(obligation) => Some(format_operands(&obligation.actual)),
