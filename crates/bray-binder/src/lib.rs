@@ -18,8 +18,8 @@ pub use binding::{
     ClauseStep, TypeExpressionBinder, TypeExpressionImports, TypeExpressionScope, TypeParameterBinding,
     bind_access_path_clauses, bind_callable_abi, bind_callable_type_directives, bind_directive_template,
     bind_expression_candidates, bind_expression_candidates_with_syntax, bind_member_callable_template,
-    bind_trait_predicate_template, callable_execution_properties, generic_argument_count_diagnostic, is_isolation,
-    malformed_directive_argument_diagnostic, qualified_union_variant,
+    bind_trait_predicate_template, callable_execution_properties, cyclic_type_definition_diagnostic,
+    generic_argument_count_diagnostic, is_isolation, malformed_directive_argument_diagnostic, qualified_union_variant,
 };
 pub use entry::{
     BoundUnitBindingError, bind_anonymous_callable, bind_callable_body, bind_callable_type_clause,

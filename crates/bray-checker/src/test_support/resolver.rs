@@ -41,6 +41,7 @@ impl ConstantTemplateResolver for UnusedTemplateResolver {
     fn resolve_constant(
         &self,
         _instance: bray_symbols::ConstantInstanceKey,
+        _call_depth: u32,
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<ConstantReferenceResolution>> {
         unreachable!("closed test template must not resolve constants")
     }
@@ -50,6 +51,7 @@ impl ConstantTemplateResolver for UnusedTemplateResolver {
         _requirement: bray_symbols::ImplementationRequirementKey,
         _member: bray_symbols::TraitConstantMemberSymbolId,
         _implementation: Option<bray_symbols::ImplementationInstanceId>,
+        _call_depth: u32,
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<ConstantReferenceResolution>> {
         panic!("this fixture does not evaluate trait constant references");
     }

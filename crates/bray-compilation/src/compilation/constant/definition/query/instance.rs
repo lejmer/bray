@@ -32,15 +32,43 @@ impl Compilation {
         instance: ConstantInstanceKey,
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<EvaluatedConstantCall>>, FactQueryError> {
+        self.constant_instance_with_call_depth(instance, ConstantEvaluationLimits::default().call_depth(), cancellation)
+    }
+
+    /// Returns the value of a constant that another evaluation needs, which leaves it `call_depth` nested calls and
+    /// constants.
+    pub(in crate::compilation) fn constant_instance_with_call_depth(
+        &self,
+        instance: ConstantInstanceKey,
+        call_depth: u32,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<DiagnosticResult<EvaluatedConstantCall>>, FactQueryError> {
         let target = self.requested_target().profile().clone();
-        let key = ConstantInstanceQueryKey::new(instance, target);
+        let unlimited = ConstantInstanceQueryKey::new(instance, target);
+
+        // Without generic arguments there are only so many constants, and one that needs itself again is a cycle. Such a
+        // constant has the full depth, so that every use shares its value.
+        let is_generic = !self
+            .semantic_value_store()?
+            .generic_substitution_data(instance.substitution())
+            .bindings()
+            .is_empty();
+
+        let key = if is_generic || instance.selected_implementation().is_some() {
+            unlimited.clone().with_call_depth(call_depth)
+        } else {
+            unlimited.clone()
+        };
+
+        let limits = key.limits();
         let cell = self.state.constant_instances.cell(key.clone());
 
-        let published = cell.get_or_compute(
+        let published = cell.get_or_compute_with_cycle_key(
             &self.state.fact_runtime,
             CompilationFactKey::ConstantInstance(Arc::new(key)),
+            CompilationFactKey::ConstantInstance(Arc::new(unlimited)),
             cancellation,
-            || self.compute_constant_instance(instance, cancellation).map(Arc::new),
+            || self.compute_constant_instance(instance, limits, cancellation).map(Arc::new),
         )?;
 
         Ok(Arc::clone(published))
@@ -49,6 +77,7 @@ impl Compilation {
     fn compute_constant_instance(
         &self,
         instance: ConstantInstanceKey,
+        limits: ConstantEvaluationLimits,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<EvaluatedConstantCall>, FactQueryError> {
         if let AnyConstantDefinitionId::TraitMember(member) = instance.definition()
@@ -65,7 +94,7 @@ impl Compilation {
                 self.selected_trait_constant_instance(&context, requirement, member, Some(witness), &mut diagnostics)?
                 && selected != instance
             {
-                let result = self.constant_instance_with_cancellation(selected, cancellation)?;
+                let result = self.constant_instance_with_call_depth(selected, limits.call_depth(), cancellation)?;
 
                 return Ok(DiagnosticResult::new(
                     result.value().clone(),
@@ -124,7 +153,7 @@ impl Compilation {
                         definition.ty(),
                         &resolver,
                         TemplateSource::new(span, &built.sources),
-                        ConstantEvaluationLimits::default(),
+                        limits,
                     ))?),
                     None => None,
                 };
@@ -163,7 +192,7 @@ impl Compilation {
                     definition.ty(),
                     &resolver,
                     span.into(),
-                    ConstantEvaluationLimits::default(),
+                    limits,
                 ))?;
 
                 (template.diagnostics().clone(), Some(evaluated))

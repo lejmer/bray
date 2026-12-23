@@ -114,25 +114,25 @@ pub trait BindingQueryContext: Send + Sync {
     /// Returns the selected dependencies' immutable imported symbol surface.
     fn imported_symbols(&self) -> BindingQueryResult<Option<&ImportedSymbolSkeleton>, Self::UpstreamError>;
 
+    /// Whether a query failed because it needs a definition that is still being bound by the request that reached it, so
+    /// the definition depends on itself.
+    fn is_cycle(error: &Self::UpstreamError) -> bool;
+
     /// Returns the type template named by a callable contract or an implementation type member.
-    ///
-    /// Returns `None` when the definition's value is still being bound by a request that reached
-    /// this reference, so the definition depends on itself.
     fn type_definition_value(
         &self,
         definition: AnySymbolId,
-    ) -> BindingQueryResult<Option<Arc<DiagnosticResult<TypeExpressionTemplate>>>, Self::UpstreamError>;
+    ) -> BindingQueryResult<Arc<DiagnosticResult<TypeExpressionTemplate>>, Self::UpstreamError>;
 
     /// Finds the type member `name` that an inherent implementation declares for a written type.
     ///
-    /// `reference` is what the diagnostics of a member that doesn't apply to the type point to. Returns `None` when
-    /// the member's type is still being bound by a request that reached this reference, so it depends on itself.
+    /// `reference` is what the diagnostics of a member that doesn't apply to the type point to.
     fn inherent_type_member(
         &self,
         subject: &TypeExpressionTemplate,
         name: &str,
         reference: SourceSpan,
-    ) -> BindingQueryResult<Option<InherentTypeMemberLookup>, Self::UpstreamError>;
+    ) -> BindingQueryResult<InherentTypeMemberLookup, Self::UpstreamError>;
 
     /// Returns the checked lexical imports and re-exports of one source module.
     fn module_surface(

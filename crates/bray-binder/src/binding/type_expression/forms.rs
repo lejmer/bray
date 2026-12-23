@@ -80,12 +80,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 
         let reference = NameReference::new(name, syntax.source(), token.range());
 
-        let Some(member) = self.imports.inherent_type_member(&subject, name, reference.span())? else {
-            self.diagnostics.add(super::diagnostic::cyclic_type_definition_diagnostic(
-                syntax.source(),
-                token.range(),
-            ));
+        let member = self.imports.inherent_type_member(&subject, name, reference.span());
 
+        let Some(member) = self.reported_cycle(member, syntax.source(), token.range())? else {
             return self.error_type_template();
         };
 

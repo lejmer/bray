@@ -4,8 +4,8 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticRelatedLocationKind, DiagnosticResult};
 use bray_symbols::{
-    CallableSymbolId, ImplementationCoherenceQuery, ImplementationSymbolId, SymbolQueryRequest,
-    TraitImplementationConformance, TraitImplementationConformanceQuery, TraitMemberFulfillmentId,
+    CallableSymbolId, ImplementationCoherenceQuery, ImplementationRequirementKey, ImplementationSymbolId,
+    SymbolQueryRequest, TraitImplementationConformance, TraitImplementationConformanceQuery, TraitMemberFulfillmentId,
     TraitMemberRequirementId, TraitRequirementConformance, TraitRequirementResolution,
 };
 
@@ -13,8 +13,9 @@ use super::compatibility::{CompatibilityContext, fulfillment_is_compatible, subj
 use super::diagnostic::conformance_diagnostic;
 use super::inherited::FulfilledMember;
 use super::member::{
-    MemberSlot, fulfillment_kind, implementation_fulfillments, member_slot, requirement_has_default, requirement_kind,
-    sort_by_symbol_key, subject_lifecycle_fulfillments, trait_requirements, type_fulfillment_bindings,
+    MemberSlot, constant_names, fulfillment_kind, implementation_fulfillments, member_slot, requirement_has_default,
+    requirement_kind, sort_by_symbol_key, subject_lifecycle_fulfillments, trait_requirements,
+    type_fulfillment_bindings,
 };
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
@@ -134,6 +135,11 @@ impl Compilation {
         let mut requirements = trait_requirements(trait_symbol);
         let mut fulfillments = implementation_fulfillments(symbols, implementation)?;
 
+        // A member that leaves out its name is a syntax error already.
+        fulfillments.retain(|fulfillment| {
+            !fulfillment_kind(*fulfillment).has_name() || symbols.member_name(fulfillment.symbol()).is_some()
+        });
+
         sort_by_symbol_key(symbols, imported, &mut requirements, |requirement| requirement.symbol())?;
 
         sort_by_symbol_key(symbols, imported, &mut fulfillments, |fulfillment| fulfillment.symbol())?;
@@ -145,6 +151,14 @@ impl Compilation {
 
             fulfillments_by_slot.entry(slot).or_default().push(*fulfillment);
         }
+
+        let constant_names = constant_names(
+            &binding_context,
+            implementation,
+            ImplementationRequirementKey::new(coherence.value().subject(), trait_application),
+            &requirements,
+            &mut diagnostics,
+        )?;
 
         let type_bindings = type_fulfillment_bindings(
             symbols,
@@ -161,11 +175,11 @@ impl Compilation {
         let compatibility = CompatibilityContext::new(
             symbols,
             imported,
-            values,
             &binding_context,
             coherence.value().subject(),
             trait_application,
             &type_bindings,
+            &constant_names,
         );
 
         let mut checked = Vec::with_capacity(requirements.len());

@@ -1,6 +1,8 @@
 use bray_compilation::Compilation;
+use bray_diagnostics::DiagnosticKind;
 use bray_symbols::ConstantValueKind;
 
+use super::support::fixtures::source_errors;
 use crate::test_support::{compilation, source_constant_value};
 
 #[test]
@@ -714,6 +716,56 @@ fn constant_invocations_preserve_generic_proofs_and_default_dispatch() {
 
 /// Asserts that the program checks cleanly and that each named constant has its integer value.
 #[track_caller]
+#[test]
+fn a_constant_that_needs_ever_larger_types_is_reported() {
+    let source = "module app;
+        struct Wrap<T> { value: T; }
+        struct Grow<T> { value: T; }
+        trait Sized { const SIZE: usize; }
+        impl WrapSized = Wrap<T>(Sized) with(T: Sized) { const SIZE: usize = T(Sized).SIZE; }
+        impl GrowSized = Grow<T>(Sized) { const SIZE: usize = Wrap<Grow<Wrap<T>>>(Sized).SIZE; }
+        func f() -> [u8; Grow<u32>(Sized).SIZE] { panic(\"no value\"); }";
+
+    let kinds = source_errors(source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
+
+    assert_eq!(kinds, [DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded]);
+}
+
+#[test]
+fn a_trait_can_leave_out_the_value_of_an_array_constant() {
+    let source = "module app;
+        struct Item {}
+        trait Named { const LENGTH: usize; const NAME: [u8; LENGTH]; const PAIR: ([u8; 1 + 1], i32); }
+        impl ItemNamed = Item(Named)
+        {
+            const LENGTH: usize = 3;
+            const NAME: [u8; 3] = [1; 3];
+            const PAIR: ([u8; 2], i32) = ([1; 2], 1);
+        }";
+
+    assert_eq!(source_errors(source), []);
+}
+
+#[test]
+fn a_constant_in_a_clause_is_not_a_member() {
+    let block = "{ const BYTES: [u8; 3] = [1; 3]; yield true; }";
+
+    for declaration in [
+        format!("impl Item with({block}) {{ const LIMIT: usize = 1; }}"),
+        format!("impl ItemNamed = Item(Named) with({block}) {{ const LIMIT: usize = 1; }}"),
+        format!("struct Kept<T> with({block}) {{ value: T; }}"),
+        format!("trait Kept requires({block}) {{}}"),
+    ] {
+        let source = format!("module app; struct Item {{}} trait Named {{ const LIMIT: usize; }} {declaration}");
+
+        assert_eq!(
+            source_errors(&source),
+            [(DiagnosticKind::CheckingPredicateBlockNotAllowed, block.to_owned())],
+            "{declaration}"
+        );
+    }
+}
+
 fn assert_integer_constants(compilation: &Compilation, expected: &[(&str, u64)]) {
     assert!(
         compilation.check_diagnostics().is_empty(),

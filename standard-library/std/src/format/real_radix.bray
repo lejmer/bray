@@ -99,12 +99,12 @@ internal func radix_real(pos significand: u128, pos exponent: i32, pos group: u3
     };
 }
 
-internal func write_real_radix<Destination, Failure>(
+internal func write_real_radix<Destination>(
     pos destination: &mut Destination,
     pos value: &RealRadix,
     pos options: &Options,
-) -> Result<unit, Failure>
-    with(Destination: Sink<Failure>)
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
 {
     let radix: u128 = radix_value(options) as u128;
     let uppercase: bool = uppercase_digits(options);
@@ -153,7 +153,7 @@ internal func write_real_radix<Destination, Failure>(
     digits[start] = b"0"[0];
 
     try destination.write(&digits[start..116]);
-    try write_leading_zeroes<Destination, Failure>(&mut destination.*, value.precision - value.scale);
+    try write_leading_zeroes<Destination>(&mut destination.*, value.precision - value.scale);
 
     let marker: u8 = if uppercase
     {
@@ -164,5 +164,5 @@ internal func write_real_radix<Destination, Failure>(
         yield b"p"[0];
     };
 
-    return write_real_exponent<Destination, Failure>(destination, value.exponent, marker);
+    return write_real_exponent<Destination>(destination, value.exponent, marker);
 }

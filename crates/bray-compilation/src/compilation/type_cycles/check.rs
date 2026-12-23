@@ -100,8 +100,9 @@ impl Compilation {
     ) -> Result<DiagnosticBag, FactQueryError> {
         let mut diagnostics = DiagnosticBag::new();
 
-        let template = self
-            .binding_context(cancellation)?
+        let context = self.binding_context(cancellation)?;
+
+        let template = context
             .resolve_symbol_query(SymbolQueryRequest::<TraitTypeFulfillmentValueQuery>::new(member))
             .map_err(binding_query_error)?;
 
@@ -113,6 +114,12 @@ impl Compilation {
         let Some(ty) = self.resolve_declared_type(template.value(), cancellation)? else {
             return Ok(diagnostics);
         };
+
+        if let Some(diagnostic) = self.self_named_member_diagnostic(&context, member, ty)? {
+            diagnostics.add(diagnostic);
+
+            return Ok(diagnostics);
+        }
 
         let ty = self.with_selected_type_members(ty, cancellation)?;
         let end = CycleEnd::Type(ty);

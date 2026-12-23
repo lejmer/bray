@@ -102,6 +102,42 @@ fn a_function_name_takes_the_type_that_its_context_expects() {
 }
 
 #[test]
+fn a_value_becomes_present_in_only_one_nullable_type() {
+    assert_errors(
+        r#"
+            struct Empty {}
+
+            func one_level(pos inner: i32?)
+            {
+                let number: i32? = 3;
+                let empty: Empty? = {};
+                let mut outer: (i32?)? = inner;
+
+                outer = inner;
+                outer = none;
+            }
+
+            func initialized()
+            {
+                let value: (i32?)? = 3;
+            }
+
+            func assigned(mut pos value: (i32?)?)
+            {
+                value = 4;
+            }
+
+            func returned() -> (bool?)? { return true; }
+        "#,
+        &[
+            (DiagnosticKind::CheckingIncompatibleExpressionType, "3"),
+            (DiagnosticKind::CheckingIncompatibleExpressionType, "4"),
+            (DiagnosticKind::CheckingIncompatibleExpressionType, "true"),
+        ],
+    );
+}
+
+#[test]
 fn an_error_is_not_repeated_as_an_unknown_type() {
     assert_errors(
         r#"

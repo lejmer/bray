@@ -151,3 +151,101 @@ fn a_type_member_that_closes_a_cycle_is_reported() {
         assert_eq!(reported(declarations), [], "{declarations}");
     }
 }
+
+#[test]
+fn a_type_member_that_names_itself_is_reported() {
+    for input in [
+        "Plan(Source).Input",
+        "Self(Source).Input",
+        "[Self(Source).Input; 2]",
+        "&Self(Source).Input",
+        "func(pos input: Plan(Source).Input) -> u32",
+    ] {
+        let declarations = format!("impl PlanSource = Plan(Source) {{ type Input = {input}; }}");
+
+        assert_reported(DiagnosticKind::BindingCyclicTypeDefinition, &[(&declarations, &[input])]);
+    }
+
+    assert_reported(
+        DiagnosticKind::BindingCyclicTypeDefinition,
+        &[
+            // Every use of the member names a larger type.
+            (
+                "struct Wrap<T> { value: T; }
+                 impl WrapSource = Wrap<T>(Source) { type Input = Wrap<Wrap<T>>(Source).Input; }
+                 func f(pos input: Wrap<u32>(Source).Input) {}",
+                &["Wrap<Wrap<T>>(Source).Input"],
+            ),
+            // The second member leads back to the first only for this type.
+            (
+                "struct Wrap<T> { value: T; }
+                 impl PlanSource = Plan(Source) { type Input = Wrap<Plan>(Source).Input; }
+                 impl WrapSource = Wrap<T>(Source) with(T: Source) { type Input = T(Source).Input; }
+                 func f(pos input: Plan(Source).Input) {}",
+                &["Wrap<Plan>(Source).Input"],
+            ),
+            // The constraint decides which implementation the member names.
+            (
+                "struct Wrap<T> { value: T; }
+                 struct Pair<T> { value: T; }
+                 impl WrapSource = Wrap<T>(Source) with(T: Source) { type Input = Pair<T>(Source).Input; }
+                 impl PairSource = Pair<T>(Source) with(T: Source) { type Input = Wrap<T>(Source).Input; }",
+                &["Pair<T>(Source).Input", "Wrap<T>(Source).Input"],
+            ),
+            (
+                "struct Wrap<T> { value: T; }
+                 impl PlanSource = Plan(Source) { type Input = Wrap<u32>(Source).Input; }
+                 impl WrapSource = Wrap<T>(Source) { type Input = [Plan(Source).Input; 2]; }",
+                &["Wrap<u32>(Source).Input", "[Plan(Source).Input; 2]"],
+            ),
+        ],
+    );
+
+    // The methods that use the member get no error of their own.
+    let counting = "struct Counting {}
+        impl CountingIterator = Counting(Iterator)
+        {
+            type Element = Counting(Iterator).Element;
+
+            mut func next() -> u32? { return none; }
+        }";
+
+    assert_reported(
+        DiagnosticKind::BindingCyclicTypeDefinition,
+        &[(counting, &["Counting(Iterator).Element"])],
+    );
+}
+
+#[test]
+fn a_type_member_of_an_unknown_type_gets_no_other_error() {
+    // The type of the implementation has an error too, so that the member seems to be its own.
+    let declarations = "struct Wrap<T> { value: T; }
+        impl WrapIterator = Wrap<.>(Iterator)
+        {
+            type Element = Missing(Iterator).Element;
+
+            mut func next() -> u32? { return none; }
+        }";
+
+    let kinds = reported(declarations).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
+
+    assert_eq!(
+        kinds,
+        [
+            DiagnosticKind::SyntaxUnexpectedToken,
+            DiagnosticKind::BindingUnresolvedName
+        ],
+        "{declarations}"
+    );
+}
+
+#[test]
+fn a_type_member_can_name_the_same_member_of_a_smaller_type() {
+    let declarations = "struct Wrap<T> { value: T; }
+        impl PlanSource = Plan(Source) { type Input = Wrap<Wrap<u32>>(Source).Input; }
+        impl WrapSource = Wrap<T>(Source) with(T: Source) { type Input = &T(Source).Input; }
+        impl NumberSource = u32(Source) { type Input = u8; }
+        func f(pos input: Plan(Source).Input) -> u8 { return input.*.*; }";
+
+    assert_eq!(reported(declarations), [], "{declarations}");
+}

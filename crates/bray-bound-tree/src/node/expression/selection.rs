@@ -1,6 +1,8 @@
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use bray_base::shared_slice;
+use bray_diagnostics::DiagnosticNameSource;
 use bray_symbols::{
     AnyLocalSymbolId, AnySymbolId, CallableParameterSymbolId, LocalBindingSymbolId, NamedTypeSymbolId,
     ReceiverParameterSymbolId, SymbolName, TypeId,
@@ -253,6 +255,16 @@ pub enum BoundMemberSelector {
     TupleElement(u32),
     /// The `.*` selector, which names the target of a borrow, a box or a raw data pointer.
     Target,
+}
+
+impl DiagnosticNameSource for BoundMemberSelector {
+    fn diagnostic_name(&self) -> Cow<'_, str> {
+        match self {
+            Self::Name(name) => name.diagnostic_name(),
+            Self::TupleElement(position) => Cow::Owned(position.to_string()),
+            Self::Target => Cow::Borrowed("*"),
+        }
+    }
 }
 
 /// A variant reference whose containing type is supplied contextually.

@@ -474,7 +474,13 @@ impl Compilation {
             crate::compilation::constant::collect_constant_references(unit, selections, |_, target, instance| {
                 if let Some(instance) = instance {
                     return self
-                        .resolve_constant_term_reference(instance, None, cancellation, &mut diagnostics)
+                        .resolve_constant_term_reference(
+                            instance,
+                            None,
+                            bray_checker::ConstantEvaluationLimits::default().call_depth(),
+                            cancellation,
+                            &mut diagnostics,
+                        )
                         .map(Some);
                 }
 
@@ -504,8 +510,14 @@ impl Compilation {
 
                 let term = self.constant_reference_term(symbol)?;
 
-                self.resolve_constant_term_reference(term, None, cancellation, &mut diagnostics)
-                    .map(Some)
+                self.resolve_constant_term_reference(
+                    term,
+                    None,
+                    bray_checker::ConstantEvaluationLimits::default().call_depth(),
+                    cancellation,
+                    &mut diagnostics,
+                )
+                .map(Some)
             })?;
 
         for (expression, resolution) in references {
