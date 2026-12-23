@@ -5,7 +5,7 @@ use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind, BoundUnitKey, BoundUnitKind,
     OperatorTarget, SelectedOperation, SemanticSelection, StorageProjection,
 };
-use bray_checker::body::CompletionClauses;
+use bray_checker::flow::CompletionClauses;
 use bray_checker::predicate_block_diagnostics;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
@@ -56,8 +56,8 @@ pub(super) fn constant_condition(constraint: &CheckedConstraintKind) -> Option<C
 }
 
 impl Compilation {
-    /// Returns the errors of the body check for a predicate, a constraint, a clause of a contract, or the initializer of a
-    /// constant.
+    /// Returns the errors of the flow checker for a predicate, a constraint, a clause of a contract, or the initializer
+    /// of a constant.
     ///
     /// Such a unit never runs, so its MIR serves only the check.
     pub(super) fn condition_errors(
@@ -120,7 +120,7 @@ impl Compilation {
         Ok(!term.result().diagnostics().has_errors() && (runs_code || self.uses_owner(key, cancellation)?))
     }
 
-    /// Whether a condition does more than read its inputs and compare numbers, so the body check could reject it.
+    /// Whether a condition does more than read its inputs and compare numbers, so the flow checker could reject it.
     fn condition_needs_check(
         &self,
         key: &BoundUnitKey,

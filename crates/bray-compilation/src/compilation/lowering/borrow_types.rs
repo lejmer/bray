@@ -13,7 +13,7 @@ use super::declared_inputs::raw_pointer_target;
 use super::limited::BodyScope;
 use crate::fact::{CancellationToken, FactQueryError};
 
-/// What the body check needs to know about the types in a body.
+/// What the flow checker needs to know about the types in a body.
 pub(super) struct BodyBorrowTypes {
     /// Which types can contain a borrow.
     pub(super) any: TypeContents,

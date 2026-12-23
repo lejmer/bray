@@ -183,10 +183,10 @@ pub enum ExecutionConditionKind {
         captured: bool,
     },
     /// An opaque value of the MIR body being checked, with its type.
-    BodyValue(crate::body::BodyValueName, bray_symbols::TypeId),
+    BodyValue(crate::flow::BodyValueName, bray_symbols::TypeId),
     /// The same value, where a trusted condition speaks of its owner. Another value that contains the same is not equal
     /// to it.
-    BodyOwner(crate::body::BodyValueName, bray_symbols::TypeId),
+    BodyOwner(crate::flow::BodyValueName, bray_symbols::TypeId),
     /// Meaning that cannot currently be established.
     Unknown,
 }

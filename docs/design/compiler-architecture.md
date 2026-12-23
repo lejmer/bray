@@ -29,6 +29,8 @@ copying its nodes into successive checked-tree families.
 | [Symbols](symbols.md)                             | Semantic declaration identity, containment and lazy declaration semantics |
 | [Binder](binder.md)                               | Resolved references, lexical scopes and source-shaped bound units         |
 | [Checker](checker.md)                             | Semantic selection, proof, and the ownership and contract check of MIR    |
+| [Type checker](type-checker.md)                   | Types, selections and patterns of a bound unit                            |
+| [Flow checker](flow-checker.md)                   | Ownership, borrows, contracts and execution properties of MIR             |
 | [Lowering and MIR](lowering.md)                   | Explicit execution from bound units and their selections                  |
 | [Code generation](codegen.md)                     | Concrete instance collection and backend translation                      |
 | [Emitter](emitter.md)                             | Artifact planning, serialization coordination and atomic publication      |

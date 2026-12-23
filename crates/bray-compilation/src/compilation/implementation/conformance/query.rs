@@ -595,7 +595,7 @@ mod tests {
 
                 let kinds = crate::test_support::diagnostic_kinds(result.diagnostics());
 
-                // The body check reports a listed capability that the body doesn't use.
+                // The flow checker reports a listed capability that the body doesn't use.
                 assert_eq!(
                     kinds,
                     if valid {

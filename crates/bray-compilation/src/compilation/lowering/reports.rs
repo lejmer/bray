@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{AsyncStorageCleanupRequirement, CheckedStorageCleanup};
-use bray_checker::body::{EndingGuard, EndingPromise, PromisedEffect, ValueEnding, WriteSet};
+use bray_checker::flow::{EndingGuard, EndingPromise, PromisedEffect, ValueEnding, WriteSet};
 use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
 use bray_ir::{MirCleanupReport, MirOperationId, MirOperationKind, MirOutgoingOwner, MirProjectionKind, MirUnit};
 use bray_lowering::EndCalls;
@@ -612,7 +612,7 @@ impl Compilation {
 
 #[cfg(test)]
 mod tests {
-    use bray_checker::body::ValueEnding;
+    use bray_checker::flow::ValueEnding;
     use bray_ir::MirCleanupReport;
 
     use crate::CancellationToken;

@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitRoot, LifecycleCallable};
-use bray_checker::body::{BodyFacts, FinalizerPromise, UnfinishedEnd};
+use bray_checker::flow::{BodyFacts, FinalizerPromise, UnfinishedEnd};
 use bray_ir::{
     MirAsyncOperation, MirCallTarget, MirFieldReference, MirFrameInitializer, MirOperationKind, MirProjection,
     MirProjectionKind, MirUnit, MirValueId,

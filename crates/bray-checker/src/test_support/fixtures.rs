@@ -232,7 +232,7 @@ pub(crate) fn completed_expression_check(
     let entry = callable_entry(unit.key());
     let context = TestCheckerContext::new(false);
     let request = CheckerUnitView::new(unit, &entry, &context);
-    let outcome = crate::type_check::check_expression_types(request, input);
+    let outcome = crate::typing::inference::check_expression_types(request, input);
 
     let CheckerOutcome::Complete(result) = outcome else {
         panic!("expression type checking must complete");

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundExpression, BoundNodeOrigin, BoundUnitKey, BoundUnitKind};
-use bray_checker::body::{
+use bray_checker::flow::{
     BodyClauses, Postcondition, PredicateCondition, TypeRequirement, TypeRequirements, UnprovenPostcondition, WriteSet,
     changed_input_diagnostic, unfollowed_requirement_diagnostics, unproven_postcondition_diagnostics,
 };
@@ -381,7 +381,7 @@ impl Compilation {
             .implementation_symbols::<PredicateSymbolId>(ImplementationHook::SameStorageCondition)
             .next();
 
-        Ok(same.is_some_and(|same| bray_checker::body::names_storage(values, same.into(), condition)))
+        Ok(same.is_some_and(|same| bray_checker::flow::names_storage(values, same.into(), condition)))
     }
 
     /// Returns where the source states each promise in `ensures`.

@@ -1,5 +1,5 @@
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::body::{MovedTypes, unrestored_moves};
+use bray_checker::flow::{MovedTypes, unrestored_moves};
 use bray_checker::{type_is_copyable_in_context, unrestored_move_diagnostics};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{SelfTypeContext, TypeData, TypeId, TypeWalk};

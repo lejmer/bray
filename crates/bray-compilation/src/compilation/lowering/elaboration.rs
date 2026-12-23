@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use bray_bound_tree::AsyncStorageCleanupRequirement;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind, StoragePlan};
-use bray_checker::body::{
+use bray_checker::flow::{
     BodyFacts, BodyLoans, BodyTerms, BorrowRules, Obligations, PartEnds, PredicateCondition, UnprovenClauses,
     borrowed_ended_parts, changed_inputs, escaping_borrows, has_raw_accesses, incomplete_ends,
     missing_proof_diagnostics, mutually_borrowing_owners, raw_accesses, rejected_accesses,
@@ -41,7 +41,7 @@ use super::proofs::BodyProofs;
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::fact::{CancellationToken, FactQueryError};
 
-/// What the body check derives from a body before it decides anything.
+/// What the flow checker derives from a body before it decides anything.
 pub(super) struct BodyAnalysis<'a> {
     /// The declaration around the body, as proofs see it.
     pub(super) context: &'a SemanticUnitContext,
@@ -59,7 +59,7 @@ pub(super) struct BodyAnalysis<'a> {
     pub(super) scope: BodyScope<'a>,
 }
 
-/// What the body check decides about a body without errors.
+/// What the flow checker decides about a body without errors.
 #[derive(Default)]
 pub(super) struct Elaboration {
     /// The asserted checks that the body proves or refutes.
@@ -72,9 +72,9 @@ pub(super) struct Elaboration {
 }
 
 impl Compilation {
-    /// Runs the body check on a lowered body and returns the errors that it finds. Without errors, the asserted checks
-    /// that it proves go, the cleanup that it decides replaces the cleanup candidates, and it returns the properties of
-    /// the target that its decisions rely on.
+    /// Runs the flow checker on a lowered body and returns the errors that it finds. Without errors, the asserted
+    /// checks that it proves go, the cleanup that it decides replaces the cleanup candidates, and it returns the
+    /// properties of the target that its decisions rely on.
     pub(super) fn elaborate_lowered_body(
         &self,
         mir: MirUnit,
@@ -87,7 +87,7 @@ impl Compilation {
 
         let (mir, checked) =
             self.analyze_body(mir, &EndCalls::new(), key, BodyScope::default(), cancellation, |analysis| {
-                self.check_body(analysis, key, storage, cancellation)
+                self.check_flow(analysis, key, storage, cancellation)
             })?;
 
         let checked = match checked {
@@ -140,8 +140,8 @@ impl Compilation {
         Ok(Ok((mir, targets)))
     }
 
-    /// Derives what the body check needs from a lowered body, and returns the body with its raw accesses recorded. The body
-    /// makes `calls` itself where values end.
+    /// Derives what the flow checker needs from a lowered body, and returns the body with its raw accesses recorded.
+    /// The body makes `calls` itself where values end.
     pub(super) fn analyze_body<T>(
         &self,
         mir: MirUnit,
@@ -314,7 +314,7 @@ impl Compilation {
     }
 
     /// Decides everything about a body, and returns the errors when it breaks a rule.
-    pub(super) fn check_body(
+    pub(super) fn check_flow(
         &self,
         analysis: &BodyAnalysis<'_>,
         key: &BoundUnitKey,

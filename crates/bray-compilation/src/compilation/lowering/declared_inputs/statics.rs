@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use bray_binder::SymbolQueryProvider;
-use bray_checker::body::{DeclaredInputs, InputPart, OutsideResult, StaticPart};
+use bray_checker::flow::{DeclaredInputs, InputPart, OutsideResult, StaticPart};
 use bray_ir::{
     MirAsyncOperation, MirFrameInitializer, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirProjection,
     MirProjectionKind, MirSourceAnchor, MirStorageId, MirStorageKind, MirUnit,
@@ -33,7 +33,7 @@ pub(in crate::compilation::lowering) struct ReachedStorage {
 impl Compilation {
     /// Returns what the results of a body's calls can lead to outside the body, as the declarations of the callables and the
     /// bodies of the default values that they run say. The body comes with storage for what it doesn't name itself, for
-    /// the body check only.
+    /// the flow checker only.
     pub(in crate::compilation::lowering) fn with_reached_storage(
         &self,
         mir: &MirUnit,
@@ -141,7 +141,7 @@ impl Compilation {
 
     /// Returns the type of what an operation results in when the result can lead to storage that code can store a borrow
     /// in, and only raw pointers in the inputs that the declaration names can lead there. Such a pointer may itself come
-    /// from outside, so only the body check knows.
+    /// from outside, so only the flow checker knows.
     fn result_behind_pointers(
         &self,
         mir: &MirUnit,

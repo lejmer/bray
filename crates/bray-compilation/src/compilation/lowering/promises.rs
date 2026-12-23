@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundAssignmentOperator, BoundExpression, BoundUnit, BoundUnitKey, BoundUnitKind};
-use bray_checker::body::{
+use bray_checker::flow::{
     CalledCode, EndingRule, ExecutionPromise, Obligations, PromiseScan, PromisedEffect, PromisedEntries, ValueEnding,
     WriteSet,
 };
@@ -397,14 +397,14 @@ impl Compilation {
             let condition = match (broken.requirement, broken.source, access) {
                 (_, _, Some((source, selected_inside))) => self
                     .check_unit(key, cancellation, |request| {
-                        Ok(bray_checker::body::element_obligation(request, source, selected_inside))
+                        Ok(bray_checker::flow::element_obligation(request, source, selected_inside))
                     })?
                     .map(Arc::new),
                 (Some(requirement), Some(call), None) if !at_operator => {
                     let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
                     let obligation = self.check_unit(key, cancellation, |request| {
-                        bray_checker::body::call_obligation(
+                        bray_checker::flow::call_obligation(
                             request,
                             expressions.result().value().selections(),
                             call,

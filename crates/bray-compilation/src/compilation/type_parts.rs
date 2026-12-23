@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::StorageProjection;
-use bray_checker::body::ContainedParts;
+use bray_checker::flow::ContainedParts;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{

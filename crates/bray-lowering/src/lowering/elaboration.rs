@@ -35,12 +35,13 @@ pub fn record_call_behaviors(
     unit.with_call_behaviors(MirConstructionCapability::obtain(), behaviors)
 }
 
-/// Records the places of a lowered body that its raw reads and writes reach, as the body check found them.
+/// Records the places of a lowered body that its raw reads and writes reach, as the flow checker found them.
 pub fn record_raw_accesses(unit: MirUnit, accesses: impl IntoIterator<Item = (MirOperationId, MirPlace)>) -> MirUnit {
     unit.with_accessed_places(MirConstructionCapability::obtain(), accesses)
 }
 
-/// Adds storage that a body reaches without naming it, and returns its identity. Only the body check uses such a body.
+/// Adds storage that a body reaches without naming it, and returns its identity. Only the flow checker uses such a
+/// body.
 pub fn add_reached_storage(
     unit: MirUnit,
     source: MirSourceAnchor,
@@ -50,12 +51,12 @@ pub fn add_reached_storage(
     unit.with_reached_storage(MirConstructionCapability::obtain(), source, kind, ty)
 }
 
-/// Records the properties of the target that the body check relied on when it decided about a lowered body.
+/// Records the properties of the target that the flow checker relied on when it decided about a lowered body.
 pub fn record_assumed_targets(unit: MirUnit, targets: bray_symbols::TargetInputs) -> MirUnit {
     unit.with_assumed_targets(MirConstructionCapability::obtain(), targets)
 }
 
-/// Leaves in a lowered body only the asserted checks whose result the body check did not prove.
+/// Leaves in a lowered body only the asserted checks whose result the flow checker did not prove.
 pub fn record_decided_checks(unit: MirUnit, results: &BTreeMap<MirBlockId, bool>) -> MirUnit {
     unit.with_decided_checks(MirConstructionCapability::obtain(), results)
 }

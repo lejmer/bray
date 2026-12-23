@@ -171,7 +171,7 @@ impl Lowerer<'_> {
             CleanupDestination::PropagateCancellation
         };
 
-        // The ends that the body check leaves decide later which of the routes can run.
+        // The ends that the flow checker leaves decide later which of the routes can run.
         for (block, failure, destination, depth) in [
             (panicked, CleanupFailure::Panic(outcome.report()), panic, panic_depth),
             (cancelled, CleanupFailure::Cancellation(Some(outcome.report())), cancellation, 0),

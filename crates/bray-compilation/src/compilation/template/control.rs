@@ -272,7 +272,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok(continuation)
     }
 
-    /// Builds the result of a `catch`. The body check proved that its operand doesn't panic.
+    /// Builds the result of a `catch`. The flow checker proved that its operand doesn't panic.
     pub(super) fn catch(
         &mut self,
         expression: &BoundStructuredExpression,
@@ -449,7 +449,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 Some(block) => self.block_value(*block, ty),
                 None if self.is_unit(ty) => Ok(self.unit_node(ty)),
                 None => {
-                    // The body check proved that one of the conditions holds.
+                    // The flow checker proved that one of the conditions holds.
                     self.path = TemplatePath::Unreachable;
 
                     Ok(self.unreachable_node(ty))

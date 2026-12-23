@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::body::{DeclaredIsolation, InputPath, unproven_isolation_promise_diagnostics};
+use bray_checker::flow::{DeclaredIsolation, InputPath, unproven_isolation_promise_diagnostics};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirOperationKind, MirPlaceEffect, MirProjection, MirUnit};

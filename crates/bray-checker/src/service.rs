@@ -1,9 +1,9 @@
 use crate::behavior::collect_selected_behavior;
 use crate::constant::check_constant_term;
-use crate::expression::check_expression_semantics;
+use crate::typing::expression::check_expression_semantics;
 use crate::memory::check_memory_operations;
-use crate::pattern::check_patterns;
-use crate::selection::{select_callable, select_iteration_source, select_operation};
+use crate::typing::pattern::check_patterns;
+use crate::typing::selection::{select_callable, select_iteration_source, select_operation};
 use crate::storage::plan_storage;
 use crate::target::check_target_validity;
 use crate::{

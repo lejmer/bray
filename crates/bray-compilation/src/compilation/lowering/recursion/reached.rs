@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_checker::body::{ConstantCallee, ValueEnding, condition_callees};
+use bray_checker::flow::{ConstantCallee, ValueEnding, condition_callees};
 use bray_checker::semantic_unit_context;
 use bray_codegen::{child_constants, demanded_constants};
 use bray_ir::{

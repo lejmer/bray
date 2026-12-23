@@ -231,7 +231,7 @@ impl Lowerer<'_> {
     }
 
     /// Checks the asserted requirements of a built-in operator before it applies, and returns the operands that it then
-    /// reads. A requirement that the body check proves leaves no check behind.
+    /// reads. A requirement that the flow checker proves leaves no check behind.
     pub(in crate::lowering) fn lower_operator_checks(
         &mut self,
         expression: BoundExpressionId,

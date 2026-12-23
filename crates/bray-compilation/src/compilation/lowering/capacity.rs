@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::body::ValueEnding;
+use bray_checker::flow::ValueEnding;
 use bray_checker::resolve_type_expression_template;
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::MirCleanupReport;

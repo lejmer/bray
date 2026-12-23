@@ -150,7 +150,7 @@ impl Compilation {
         ))
     }
 
-    /// Returns the body that the body check gets, unless it has errors already, and the diagnostics it has so far.
+    /// Returns the body that the flow checker gets, unless it has errors already, and the diagnostics it has so far.
     pub(super) fn body_before_check(
         &self,
         key: &BoundUnitKey,
@@ -164,13 +164,14 @@ impl Compilation {
         let diagnostics = body.result().diagnostics().clone();
 
         Ok(match body.result().value() {
-            // Callers of the function keep reading its body, so the body check gets one of its own.
+            // Callers of the function keep reading its body, so the flow checker gets one of its own.
             Some(body) => Ok((body.mir.clone(), diagnostics)),
             None => Err(diagnostics),
         })
     }
 
-    /// Lowers a unit before the body check, unless it has errors already. Also returns the diagnostics it has so far.
+    /// Lowers a unit before the flow checker runs, unless it has errors already. Also returns the diagnostics it has so
+    /// far.
     pub(super) fn unchecked_mir(
         &self,
         key: &BoundUnitKey,

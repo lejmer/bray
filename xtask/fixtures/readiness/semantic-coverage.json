@@ -2,7 +2,7 @@
   "rule_families": [
     {
       "name": "execution-guarantees",
-      "production": [{ "path": "crates/bray-checker/src/body/promises/scan.rs", "item": "PromiseScan" }, { "path": "crates/bray-checker/src/body/obligations.rs", "item": "Obligations::broken_promises" }],
+      "production": [{ "path": "crates/bray-checker/src/flow/promises/scan.rs", "item": "PromiseScan" }, { "path": "crates/bray-checker/src/flow/obligations.rs", "item": "Obligations::broken_promises" }],
       "diagnostic_source_tests": ["declarations_do_not_certify_effects_or_recursive_termination"],
       "valid_source_tests": ["owned_and_local_destructors_participate_in_certification", "nested_and_overlapping_groups_hold_independently_of_order", "field_mutation_preserves_only_disjoint_entry_facts", "completion_evidence_follows_the_returned_value_and_rejects_false_callee_promises", "recursion_ends_when_an_unsigned_integer_shrinks"],
       "boundary_tests": ["foreign_guards_require_entry_evidence_and_preserve_assertion_provenance"],
@@ -94,7 +94,7 @@
     },
     {
       "name": "conversions",
-      "production": [{ "path": "crates/bray-checker/src/selection/operation/conversion.rs", "item": "built_in_conversion_plan" }],
+      "production": [{ "path": "crates/bray-checker/src/typing/selection/operation/conversion.rs", "item": "built_in_conversion_plan" }],
       "diagnostic_source_tests": ["operation_selection_reports_invalid_conversions"],
       "valid_source_tests": ["built_in_index_and_conversion_selections_retain_exact_rules"],
       "boundary_tests": [
@@ -121,7 +121,7 @@
     },
     {
       "name": "literal-and-expression-typing",
-      "production": [{ "path": "crates/bray-checker/src/expression/check.rs", "item": "check_expression_semantics" }],
+      "production": [{ "path": "crates/bray-checker/src/typing/expression/check.rs", "item": "check_expression_semantics" }],
       "diagnostic_source_tests": ["unrepresentable_literals_publish_recovery_values_and_diagnostics"],
       "valid_source_tests": ["literal_values_are_adapted_once_to_final_types_and_selected_target"],
       "boundary_tests": ["foreign_candidate_expressions_fail_without_partial_results"],
@@ -129,7 +129,7 @@
     },
     {
       "name": "patterns-and-match-coverage",
-      "production": [{ "path": "crates/bray-checker/src/pattern/check/state.rs", "item": "check_patterns" }],
+      "production": [{ "path": "crates/bray-checker/src/typing/pattern/check/state.rs", "item": "check_patterns" }],
       "diagnostic_source_tests": [
         "patterns_report_non_exhaustive_matches",
         "patterns_report_unreachable_match_arms"
@@ -140,11 +140,11 @@
     },
     {
       "name": "control-flow-and-refinement",
-      "production": [{ "path": "crates/bray-checker/src/body/obligations.rs", "item": "Obligations::decided_checks" }, { "path": "crates/bray-checker/src/body/obligations.rs", "item": "Obligations::missing_proofs" }],
+      "production": [{ "path": "crates/bray-checker/src/flow/obligations.rs", "item": "Obligations::decided_checks" }, { "path": "crates/bray-checker/src/flow/obligations.rs", "item": "Obligations::missing_proofs" }],
       "diagnostic_source_tests": ["storage_plans_retain_recovery_without_panicking"],
       "valid_source_tests": ["loops_and_merges_keep_what_every_way_establishes"],
       "boundary_tests": ["malformed_calls_and_conversions_preserve_category_specific_recovery"],
-      "published": [{ "path": "crates/bray-checker/src/body/obligations.rs", "item": "Obligations" }]
+      "published": [{ "path": "crates/bray-checker/src/flow/obligations.rs", "item": "Obligations" }]
     },
     {
       "name": "storage-planning",
@@ -156,7 +156,7 @@
     },
     {
       "name": "ownership-borrowing-and-moves",
-      "production": [{ "path": "crates/bray-checker/src/body/accesses.rs", "item": "rejected_accesses" }],
+      "production": [{ "path": "crates/bray-checker/src/flow/accesses.rs", "item": "rejected_accesses" }],
       "diagnostic_source_tests": [
         "storage_flow_reports_every_conflicting_borrow_origin",
         "storage_flow_rejects_use_after_move",
@@ -164,31 +164,31 @@
       ],
       "valid_source_tests": ["storage_flow_accepts_mutation_through_mutable_borrow_parameter"],
       "boundary_tests": ["a_mutable_borrow_behind_a_reference_is_never_in_use_twice"],
-      "published": [{ "path": "crates/bray-checker/src/body/accesses.rs", "item": "RejectedAccess" }]
+      "published": [{ "path": "crates/bray-checker/src/flow/accesses.rs", "item": "RejectedAccess" }]
     },
     {
       "name": "liveness-and-lifecycle",
-      "production": [{ "path": "crates/bray-checker/src/body/liveness.rs", "item": "LivenessAnalysis" }],
+      "production": [{ "path": "crates/bray-checker/src/flow/liveness.rs", "item": "LivenessAnalysis" }],
       "diagnostic_source_tests": ["storage_plans_retain_recovery_without_panicking"],
       "valid_source_tests": ["every_way_out_of_a_loop_ends_the_storage_of_its_body"],
       "boundary_tests": ["source_surfaces_retain_members_lifecycle_conflicts_and_implementation_metadata"],
-      "published": [{ "path": "crates/bray-checker/src/body/liveness.rs", "item": "LivenessState" }]
+      "published": [{ "path": "crates/bray-checker/src/flow/liveness.rs", "item": "LivenessState" }]
     },
     {
       "name": "asynchronous-semantics",
-      "production": [{ "path": "crates/bray-checker/src/body/suspension.rs", "item": "kept_values" }],
+      "production": [{ "path": "crates/bray-checker/src/flow/suspension.rs", "item": "kept_values" }],
       "diagnostic_source_tests": ["synchronous_callables_reject_operations_that_suspend"],
       "valid_source_tests": ["async_analysis_respects_anonymous_callable_execution_modes"],
       "boundary_tests": ["async_body_behavior_is_deferred_until_direct_await"],
-      "published": [{ "path": "crates/bray-checker/src/body/suspension.rs", "item": "KeptValue" }]
+      "published": [{ "path": "crates/bray-checker/src/flow/suspension.rs", "item": "KeptValue" }]
     },
     {
       "name": "dependencies-effects-and-trust",
-      "production": [{ "path": "crates/bray-compilation/src/compilation/binder/symbol/contract/capability.rs", "item": "trusted_capability_use_errors" }, { "path": "crates/bray-checker/src/body/escapes.rs", "item": "escaping_borrows" }],
+      "production": [{ "path": "crates/bray-compilation/src/compilation/binder/symbol/contract/capability.rs", "item": "trusted_capability_use_errors" }, { "path": "crates/bray-checker/src/flow/escapes.rs", "item": "escaping_borrows" }],
       "diagnostic_source_tests": ["an_unused_capability_points_at_its_declaration"],
       "valid_source_tests": ["a_result_keeps_the_borrows_that_lie_inside_its_inputs", "returned_values_preserve_caller_storage_and_owned_results"],
       "boundary_tests": ["a_mutable_element_ends_when_its_cursor_is_used_again", "returned_values_preserve_default_wrapper_dependencies_in_interfaces"],
-      "published": [{ "path": "crates/bray-checker/src/body/escapes.rs", "item": "EscapingBorrow" }]
+      "published": [{ "path": "crates/bray-checker/src/flow/escapes.rs", "item": "EscapingBorrow" }]
     },
     {
       "name": "callable-contracts",
@@ -314,7 +314,7 @@
     {
       "name": "bounded-growth",
       "production": [
-        { "path": "crates/bray-checker/src/type_representation/growth.rs", "item": "growing_members" },
+        { "path": "crates/bray-checker/src/typing/representation/growth.rs", "item": "growing_members" },
         { "path": "crates/bray-symbols/src/value/walk.rs", "item": "TypeWalk" }
       ],
       "tests": [

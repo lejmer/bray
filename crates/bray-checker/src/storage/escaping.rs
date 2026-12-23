@@ -6,7 +6,7 @@ use bray_source::SourceSpan;
 use bray_symbols::StaticSymbolId;
 
 use super::diagnostic::diagnostic_symbol_name;
-use crate::body::{BorrowExit, BorrowLimit, EscapingBorrow};
+use crate::flow::{BorrowExit, BorrowLimit, EscapingBorrow};
 use crate::diagnostic::escaping_storage_dependency_diagnostic;
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 

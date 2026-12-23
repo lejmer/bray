@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::body::{TypeRequirement, TypeRequirements};
+use bray_checker::flow::{TypeRequirement, TypeRequirements};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{

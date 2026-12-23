@@ -2,7 +2,7 @@ use bray_symbols::TypeId;
 
 use crate::{MirOperand, MirOperationId, MirPatternPredicate, MirPlace, MirProjectionKind, MirStorageId};
 
-/// The cleanup that the body check decides for each scope exit of one body.
+/// The cleanup that the flow checker decides for each scope exit of one body.
 ///
 /// Lowering places a cleanup candidate for every owner whose scope ends at an exit. Cleanup elaboration replaces the
 /// candidates of each exit with the value ends the plan lists, and keeps a drop flag for each flagged place.

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::body::{BodyOwnership, TerminalTypes, terminal_breaches, written_value};
+use bray_checker::flow::{BodyOwnership, TerminalTypes, terminal_breaches, written_value};
 use bray_checker::terminal_breach_diagnostics;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticBag;

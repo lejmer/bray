@@ -6,7 +6,7 @@ consumes that capacity rather than depending on fresh allocation.
 
 ## One cleanup description
 
-Lowering places cleanup candidates at every scope exit. The body check decides on the MIR which of them can hold an
+Lowering places cleanup candidates at every scope exit. The flow checker decides on the MIR which of them can hold an
 initialized value, and guarantee certification uses the same results. Cleanup elaboration then turns the candidates into
 selected actions with initialization guards and continuations, and specialization supplies substitutions and repairs
 descriptors. Neither repeats the other's decisions. Concrete layout is demanded after checking, avoiding a cycle in which

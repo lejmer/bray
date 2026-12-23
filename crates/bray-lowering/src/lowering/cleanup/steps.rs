@@ -16,7 +16,7 @@ pub(in crate::lowering) enum CleanupStep<Temporary = InputTemporary> {
         place: MirPlace,
         source: MirSourceAnchor,
     },
-    /// Owners whose cleanup the body check decides.
+    /// Owners whose cleanup the flow checker decides.
     Candidates(Arc<[MirPlace]>),
     /// The end of a scope, after everything in it ended.
     EndScope(StorageScope),
@@ -24,7 +24,7 @@ pub(in crate::lowering) enum CleanupStep<Temporary = InputTemporary> {
 }
 
 impl<Temporary> CleanupStep<Temporary> {
-    /// Takes a run of owners whose cleanup the body check decides, or returns `None` when the run is empty.
+    /// Takes a run of owners whose cleanup the flow checker decides, or returns `None` when the run is empty.
     pub(super) fn candidates(run: &mut Vec<MirPlace>) -> Option<Self> {
         (!run.is_empty()).then(|| Self::Candidates(std::mem::take(run).into()))
     }

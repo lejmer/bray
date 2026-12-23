@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_checker::body::{DefaultBorrow, is_behind_reference};
+use bray_checker::flow::{DefaultBorrow, is_behind_reference};
 use bray_checker::{ArgumentChange, argument_change_diagnostics, type_is_copyable};
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{

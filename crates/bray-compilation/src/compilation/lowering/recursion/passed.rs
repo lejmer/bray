@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_checker::body::{BodyLocation, CalledWith, InputChanges};
+use bray_checker::flow::{BodyLocation, CalledWith, InputChanges};
 use bray_lowering::EndCalls;
 use bray_symbols::{
     CallableContractsQuery, CallableSymbolId, CheckedConstraintKind, ConstraintCall, GenericConstraintsQuery,

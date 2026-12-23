@@ -1995,7 +1995,7 @@ mod tests {
 
         let request = CheckerUnitView::new(unit, &entry, context);
 
-        let outcome = crate::type_check::check_expression_types(request, &input);
+        let outcome = crate::typing::inference::check_expression_types(request, &input);
 
         let Some(result) = outcome.into_result() else {
             panic!("constant expression typing must complete");

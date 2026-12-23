@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_base::strongly_connected_components;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_checker::body::{BodyLocation, CallSizes, CalledWith, InputSize, RecursiveCall, endless_call, input_sizes};
+use bray_checker::flow::{BodyLocation, CallSizes, CalledWith, InputSize, RecursiveCall, endless_call, input_sizes};
 use bray_checker::{ExecutionObligation, ExecutionVerificationFailure};
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
 use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticExecutionProofFailure, DiagnosticKind};

@@ -43,7 +43,7 @@ pub(super) enum YieldTarget {
 pub(super) struct ArrayCounts {
     /// How many elements the array has, which is where the next one goes.
     pub(super) elements: MirPlace,
-    /// How many elements the current iteration yielded. The body check proves from it that each iteration yields one.
+    /// How many elements the current iteration yielded. The flow checker proves from it that each iteration yields one.
     /// The number of all elements can't prove that, because the check doesn't know that it never wraps around.
     pub(super) yields: MirPlace,
 }
@@ -303,7 +303,7 @@ impl<'unit> Lowerer<'unit> {
         };
 
         if let Some(block) = completion.block {
-            // A body that has to return a result must not reach its end, which the body check proves.
+            // A body that has to return a result must not reach its end, which the flow checker proves.
             let required_result = matches!(
                 root,
                 BoundUnitRoot::CallableBody { .. } | BoundUnitRoot::AnonymousCallable { .. }

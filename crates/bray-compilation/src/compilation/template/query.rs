@@ -74,7 +74,7 @@ impl Compilation {
 
         let behavior = body.result().value();
 
-        // The body check holds these to constant evaluation.
+        // The flow checker holds these to constant evaluation.
         let constant_eligible = match key.kind() {
             bray_bound_tree::BoundUnitKind::RuntimeDefault => {
                 self.unit_requires_constant_evaluation(&key, cancellation)?

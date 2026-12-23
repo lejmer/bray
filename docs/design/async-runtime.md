@@ -33,7 +33,7 @@ A concrete callable instantiation has a hidden frame identity derived from seman
 and representation-relevant target and ABI inputs. Generic MIR can retain a template until specialization supplies those
 inputs. The source type remains `Future<T>` without a hidden source generic parameter for layout.
 
-The body check's liveness and initialization results on MIR identify retained values, initialized storage,
+The flow checker's liveness and initialization results on MIR identify retained values, initialized storage,
 dependencies, and lifecycle obligations at each suspension point. State-sensitive affinity can allow migration when the live state permits it. A conservative union
 remains valid when the runtime cannot preserve state-specific evidence. The compiler does not erase dependencies by
 inserting clones or detached lifetimes.

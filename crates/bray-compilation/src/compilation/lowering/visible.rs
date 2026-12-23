@@ -1,11 +1,11 @@
-//! What the body check knows about the bodies of `const` functions, about default values and about statics.
+//! What the flow checker knows about the bodies of `const` functions, about default values and about statics.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_checker::body::{
+use bray_checker::flow::{
     BodyClauses, BodyTypes, CalledBody, ConstantCallee, ContainedParts, KnownCallees, Obligations, Postcondition,
     SelectedResult, TypeRequirements, ViewedTypes, called_constants, declared_facts, default_result,
     gets_trusted_evidence, selection_facts, value_facts,
@@ -40,7 +40,7 @@ use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, Publish
 /// result know about it.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(in crate::compilation) struct VisibleBody {
-    /// The body before the body check.
+    /// The body before the flow checker runs.
     pub(super) mir: MirUnit,
     facts: CallFacts,
     /// What the facts assume about the target.
@@ -55,7 +55,7 @@ impl VisibleBody {
 }
 
 impl Compilation {
-    /// Returns a body that its callers know before the body check, unless it has errors already.
+    /// Returns a body that its callers know before the flow checker runs, unless it has errors already.
     pub(super) fn visible_body_with_cancellation(
         &self,
         key: &BoundUnitKey,
@@ -115,7 +115,7 @@ impl Compilation {
     }
 
     /// Returns the properties of the target that the checked result of a declaration in this package relies on: what
-    /// its users know about it, and what the body check relied on in each body that it can reach in this package.
+    /// its users know about it, and what the flow checker relied on in each body that it can reach in this package.
     pub(in crate::compilation) fn exported_targets(
         &self,
         owner: AnySymbolId,

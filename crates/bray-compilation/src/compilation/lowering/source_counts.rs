@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_checker::SemanticUnitContext;
-use bray_checker::body::{RemainingFunction, SourceCount};
+use bray_checker::flow::{RemainingFunction, SourceCount};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirRequiredProof, MirUnit};

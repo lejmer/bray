@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use bray_checker::body::InputPart;
+use bray_checker::flow::InputPart;
 use bray_ir::{
     MirAnonymousCallableReference, MirCallTarget, MirCallableSelection, MirOperand, MirOperationKind, MirUnit,
 };

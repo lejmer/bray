@@ -114,7 +114,7 @@ fn a_constant_that_a_term_expresses_is_not_lowered() {
 
     assert_eq!(unit.key(), &key);
 
-    // The body check would need the storage plan.
+    // The flow checker would need the storage plan.
     assert_eq!(compilation.state.storage_plans.is_published(&key), Ok(false));
 }
 

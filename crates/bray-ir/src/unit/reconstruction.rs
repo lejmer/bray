@@ -172,7 +172,7 @@ fn reconstruct(
     Ok((reconstructed, mappings))
 }
 
-/// Marks what the body check reads about a body in its reconstruction.
+/// Marks what the flow checker reads about a body in its reconstruction.
 fn keep_marks(
     reconstructed: &mut MirUnit,
     unit: &MirUnit,

@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_checker::body::CleanupReceiver;
+use bray_checker::flow::CleanupReceiver;
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_ir::{MirOperand, MirOperationKind, MirProjection, MirStorageKind, MirUnit};
 use bray_symbols::{PredicateDefinitionSymbolId, PredicateSymbolId, SymbolKind, TypeData, TypeId};

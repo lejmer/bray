@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_checker::body::EscapingBorrow;
+use bray_checker::flow::EscapingBorrow;
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableSymbolId, GenericArgument, ImplementationCoherenceQuery, ImplementationSymbolId,
     SemanticValueStore, SymbolQueryRequest, TypeData, TypeId,

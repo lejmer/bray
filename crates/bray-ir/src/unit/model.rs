@@ -243,7 +243,7 @@ pub struct MirUnit {
     pub(super) operations: Arc<[MirOperation]>,
     pub(super) storages: Arc<[MirStorage]>,
     pub(super) values: Arc<[MirValue]>,
-    /// The properties of the target that the body check relied on when it decided about the body.
+    /// The properties of the target that the flow checker relied on when it decided about the body.
     pub(super) assumed_targets: bray_symbols::TargetInputs,
 }
 
@@ -312,19 +312,19 @@ impl MirUnit {
         self.cleanup_exits[index]
     }
 
-    /// Returns the blocks that end in an asserted check the body check has not decided yet, in block order.
+    /// Returns the blocks that end in an asserted check the flow checker has not decided yet, in block order.
     pub fn asserted_checks(&self) -> &[MirBlockId] {
         &self.asserted_checks
     }
 
-    /// Returns what the body check has to prove at the end of some blocks, in block order. Only a body that the body
+    /// Returns what the flow checker has to prove at the end of some blocks, in block order. Only a body that the body
     /// check has not accepted yet has any.
     pub fn required_proofs(&self) -> &[(MirBlockId, crate::MirRequiredProof)] {
         &self.required_proofs
     }
 
     /// Returns the points of a block where control leaves a lexical scope, in the order in which they are reached.
-    /// Only a body that the body check has not accepted yet has any.
+    /// Only a body that the flow checker has not accepted yet has any.
     pub fn scope_ends(&self, block: MirBlockId) -> &[MirScopeEnd] {
         let start = self.scope_ends.partition_point(|end| end.block() < block);
         let length = self.scope_ends[start..].partition_point(|end| end.block() == block);
@@ -332,12 +332,12 @@ impl MirUnit {
         &self.scope_ends[start..start + length]
     }
 
-    /// Returns the properties of the target that the body check relied on when it decided about the body.
+    /// Returns the properties of the target that the flow checker relied on when it decided about the body.
     pub const fn assumed_targets(&self) -> &bray_symbols::TargetInputs {
         &self.assumed_targets
     }
 
-    /// Records the properties of the target that the body check relied on.
+    /// Records the properties of the target that the flow checker relied on.
     #[must_use]
     pub fn with_assumed_targets(
         mut self,
@@ -349,8 +349,9 @@ impl MirUnit {
         self
     }
 
-    /// Ends the body check: each block in `results` continues where the proven result of its check leads,
-    /// and the other checks stay for run time. Nothing changes its identity, so a plan for the body still applies.
+    /// Applies what the flow checker decided: each block in `results` continues where the proven result of its check
+    /// leads, and the other checks stay for run time. Nothing changes its identity, so a plan for the body still
+    /// applies.
     pub fn with_decided_checks(
         mut self,
         _capability: bray_mir_construction::MirConstructionCapability,

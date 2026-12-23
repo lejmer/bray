@@ -632,7 +632,7 @@ fn a_call_that_can_replace_an_input_ends_what_its_type_said() {
 
 #[test]
 fn a_value_inside_a_nullable_keeps_what_its_type_requires_after_a_call_changes_it() {
-    // The call promises nothing trusted itself, and a call with an ordinary requirement makes the body check its
+    // The call promises nothing trusted itself, and a call with an ordinary requirement makes the flow checker its
     // proofs. The buffer that the call gets by `&mut` still satisfies its type afterwards.
     let source = "trusted module app;
     using core.memory;

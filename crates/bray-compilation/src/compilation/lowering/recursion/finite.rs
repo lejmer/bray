@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_checker::body::{RemainingFunction, input_sizes};
+use bray_checker::flow::{RemainingFunction, input_sizes};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,

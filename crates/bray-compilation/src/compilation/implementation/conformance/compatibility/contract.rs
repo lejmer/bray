@@ -226,7 +226,7 @@ fn with_predicate_meanings(
 
     known.push(condition.clone());
 
-    let meanings = bray_checker::body::predicate_facts(context.values, &known, |predicate| {
+    let meanings = bray_checker::flow::predicate_facts(context.values, &known, |predicate| {
         compilation.named_predicate(predicate, &[], cancellation)
     })?;
 

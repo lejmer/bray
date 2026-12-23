@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::SemanticUnitContext;
-use bray_checker::body::{ConstantCallee, TypeRequirement, TypeRequirements, condition_callees};
+use bray_checker::flow::{ConstantCallee, TypeRequirement, TypeRequirements, condition_callees};
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirCallTarget, MirOperationKind, MirUnit};
 use bray_symbols::{
