@@ -267,7 +267,7 @@ fn production_storage_lease_requires_admission_evidence() {
 fn production_host_lease_retains_authority_across_fallible_preparation() {
     let compilation = production_host_compilation(
         r#"
-        internal module bray.runtime.bootstrap.host;
+        trusted internal module bray.runtime.bootstrap.host;
         func production_probe() -> u32
         {
             let lease = trusted host_access();

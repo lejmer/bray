@@ -1534,7 +1534,7 @@ fn execution_guarantees_retain_foreign_trust_and_caller_obligations() {
     for (trust, valid) in [("trusted ", true), ("", false)] {
         let source = format!(
             r#"
-                trusted module app;
+                {trust}module app;
 
                 using example.package.api.asserted;
 

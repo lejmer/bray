@@ -402,7 +402,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
     fn production_exit_moves_admit_no_cleanup_allowance() {
         let compilation = crate::compilation::trusted_contracts::production_host_compilation(
             r#"
-            internal module bray.runtime.bootstrap.host;
+            trusted internal module bray.runtime.bootstrap.host;
             struct StoredExit { mut value: AttachmentExit; }
             func extract_nominal_witness(pos stored: StoredExit) -> AttachmentExit
                 requires(trusted attachment_exit_inactive(owner = &stored.value))

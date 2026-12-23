@@ -546,7 +546,7 @@ fn imported_raw_storage_cannot_adopt_an_allocation_twice() {
     ] {
         let source = format!(
             r"
-            trusted module app;
+            module app;
 
             using core.memory;
             using internal std.memory;

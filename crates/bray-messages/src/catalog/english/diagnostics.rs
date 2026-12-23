@@ -3779,10 +3779,10 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_STANDARD_LIBRARY_DEPENDENCY_REQUIRED)
         }
         DiagnosticNoteKind::AddTrustedToModule => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "add `trusted` to the module header",
+            "add `trusted` to every header of this module",
         )]),
         DiagnosticNoteKind::RemoveTrustedFromModule => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "remove `trusted` from the module header",
+            "remove `trusted` from every header of this module",
         )]),
         _ => panic!("only a note about modules has a template here"),
     }

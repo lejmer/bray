@@ -193,9 +193,10 @@ impl SourceUnitDiscoverer {
     fn finish(self) -> DeclarationChunk {
         DeclarationChunk::new(
             self.source_id,
+            self.is_recovered,
             self.module_parts
                 .into_iter()
-                .map(|part| part.finish(self.is_recovered))
+                .map(ModulePartBuilder::finish)
                 .collect::<Vec<_>>()
                 .into_boxed_slice(),
         )
@@ -247,14 +248,8 @@ impl ModulePartBuilder {
         Self { path, syntax, surface, declarations: Vec::new() }
     }
 
-    fn finish(self, is_in_recovered_source: bool) -> DiscoveredModulePart {
-        DiscoveredModulePart::new(
-            self.path,
-            self.syntax,
-            self.surface,
-            self.declarations.into_boxed_slice(),
-            is_in_recovered_source,
-        )
+    fn finish(self) -> DiscoveredModulePart {
+        DiscoveredModulePart::new(self.path, self.syntax, self.surface, self.declarations.into_boxed_slice())
     }
 }
 

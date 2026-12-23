@@ -707,6 +707,7 @@ mod tests {
                 include_str!("../../../../standard-library/std/src/ffi/c/int.bray"),
                 include_str!("../../../../standard-library/std/src/ffi/c/unsigned_int.bray"),
                 include_str!("../../../../standard-library/std/src/ffi/c/double.bray"),
+                "trusted module std.ffi.c; trusted predicate witnessed();",
             ],
             profile,
         );

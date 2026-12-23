@@ -8,11 +8,9 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_syntax::SyntaxKind;
 
-use crate::chunk::DiscoveredModulePart;
 use crate::name::{DeclarationName, ModulePath};
 use crate::record::{ContainerKind, DeclarationKind, DeclarationRecord, ModulePartRecord};
 use crate::table::DeclarationTable;
-use crate::trusted::trusted_module_diagnostics;
 use crate::validation::{declaration_form_diagnostics, lifecycle_slot};
 
 #[derive(Clone, Copy)]
@@ -27,16 +25,17 @@ impl DirectiveDiagnostics {
     }
 }
 
+/// Checks the merged declarations and returns the errors together with `trusted_modules` in source order.
 pub(crate) fn declaration_diagnostics(
     table: &DeclarationTable,
-    parts: &[&DiscoveredModulePart],
+    trusted_modules: Vec<PendingDiagnostic>,
     directives: DirectiveDiagnostics,
 ) -> DiagnosticBag {
     let mut diagnostics = duplicate_name_diagnostics(table, directives);
 
     diagnostics.extend(module_surface_diagnostics(table, directives));
     diagnostics.extend(declaration_form_diagnostics(table, directives));
-    diagnostics.extend(trusted_module_diagnostics(parts, directives));
+    diagnostics.extend(trusted_modules);
 
     diagnostics.sort_by_key(|pending| {
         (

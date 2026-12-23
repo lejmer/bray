@@ -14,8 +14,8 @@ use crate::surface::{DeclarationSurface, SyntaxAnchor};
 
 /// Reports each module whose header and declarations disagree about `trusted`.
 ///
-/// `parts` are the enabled contributions to all modules in source order. The check reads their declarations as
-/// written, including tests that this product leaves out, so a header is right in every kind of build.
+/// `parts` are the enabled contributions to all modules in source order, from sources without a syntax error. A test in
+/// one of them counts even where this product leaves it out.
 pub(crate) fn trusted_module_diagnostics(
     parts: &[&DiscoveredModulePart],
     directives: DirectiveDiagnostics,
@@ -40,10 +40,9 @@ fn trusted_module_diagnostic(
     let first = parts.first()?;
     let trusted_module = is_trusted(first.surface());
 
-    // A syntax error can hide a declaration, and parts that disagree have an error of their own.
+    // Parts that disagree have an error of their own.
     let is_undecided = parts.iter().any(|part| {
-        part.is_in_recovered_source
-            || (!directives.validates() && !part.surface().directives().is_empty())
+        (!directives.validates() && !part.surface().directives().is_empty())
             || is_trusted(part.surface()) != trusted_module
     });
 
@@ -51,7 +50,9 @@ fn trusted_module_diagnostic(
         return None;
     }
 
-    let trusted = parts.iter().find_map(|part| Some((part, first_trusted(part.declarations())?)));
+    let trusted = parts
+        .iter()
+        .find_map(|part| Some((part, first_with(part.declarations(), SyntaxKind::TrustedKeyword)?)));
 
     if let Some((part, declaration)) = trusted {
         if trusted_module {
@@ -72,7 +73,12 @@ fn trusted_module_diagnostic(
         )));
     }
 
-    trusted_module.then(|| {
+    // An external declaration has to be trusted, so one without `trusted` has an error of its own.
+    let lacks_trusted = parts
+        .iter()
+        .any(|part| first_with(part.declarations(), SyntaxKind::ExternKeyword).is_some());
+
+    (trusted_module && !lacks_trusted).then(|| {
         pending_diagnostic(
             path,
             first.syntax_anchor(),
@@ -83,12 +89,12 @@ fn trusted_module_diagnostic(
     })
 }
 
-fn first_trusted(declarations: &[DiscoveredDeclaration]) -> Option<&DiscoveredDeclaration> {
+fn first_with(declarations: &[DiscoveredDeclaration], modifier: SyntaxKind) -> Option<&DiscoveredDeclaration> {
     declarations.iter().find_map(|declaration| {
-        if is_trusted(declaration.surface()) {
+        if declaration.surface().modifiers().contains(&modifier) {
             Some(declaration)
         } else {
-            first_trusted(declaration.children())
+            first_with(declaration.children(), modifier)
         }
     })
 }
@@ -232,6 +238,20 @@ mod tests {
         ] {
             assert_eq!(kinds_of([text]), [], "{text}");
         }
+
+        // The broken header gives the second source another module name.
+        assert_eq!(
+            kinds_of([
+                "trusted module app; func main() {}",
+                "trusted modul app; trusted func hello() {}"
+            ]),
+            []
+        );
+    }
+
+    #[test]
+    fn an_external_declaration_without_trusted_gives_no_second_error() {
+        assert_eq!(kinds_of(["trusted module app; extern func read() -> Int;"]), []);
     }
 
     #[test]

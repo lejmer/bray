@@ -1324,7 +1324,7 @@ fn nul_terminated_storage_conditions_do_not_turn_addresses_into_owned_witnesses(
 
         for source in [
             r#"
-        module app;
+        trusted module app;
 
         func missing_termination(pos pointer: DataPointer<u8>) -> DataPointer<u8>
         {
@@ -3721,6 +3721,7 @@ fn production_path_view_preserves_its_borrowed_storage() {
         include_str!("../../../../../../../standard-library/std/src/platform.bray"),
         include_str!("../../../../../../../standard-library/std/src/platform/status.bray"),
         "module std.collection;",
+        "trusted module std.io; trusted predicate witnessed();",
     ]);
 
     let key = source_function_body_key(&compilation, "platform_path");
