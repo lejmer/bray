@@ -36,6 +36,8 @@ const OVERRIDES: &[PlatformServiceRole] = &[
     PlatformServiceRole::DirectoryOpen,
     PlatformServiceRole::DirectoryNext,
     PlatformServiceRole::DirectoryClose,
+    PlatformServiceRole::DynamicLibraryOpenSystem,
+    PlatformServiceRole::DynamicLibraryClose,
 ];
 
 pub(super) fn audit(

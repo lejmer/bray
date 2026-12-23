@@ -346,7 +346,7 @@ macro_rules! platform_role_catalog {
                 DynamicLibrary, [U64, PointerU8, U64, RawAddressPointer] -> Status, bootstrap: ()
             }
             DynamicLibraryClose {
-                "Closes one owned dynamic library.", 0x0804, "platform.dynamic_library.close",
+                "Consumes one owned dynamic library, also when it returns an error.", 0x0804, "platform.dynamic_library.close",
                 PLATFORM_DYNAMIC_LIBRARY_CLOSE_SYMBOL = "bray_platform_dynamic_library_close",
                 DynamicLibrary, [U64] -> Status, bootstrap: ()
             }
