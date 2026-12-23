@@ -19,6 +19,7 @@ use crate::session::LlvmBackendSession;
 pub(crate) struct LlvmTargetMachine {
     machine: TargetMachine,
     triple: TargetTriple,
+    object_format: ObjectFormat,
 }
 
 impl LlvmTargetMachine {
@@ -51,7 +52,15 @@ impl LlvmTargetMachine {
             return Err(CodegenFailure::TargetMachineUnavailable);
         };
 
-        Ok(Self { machine, triple })
+        Ok(Self {
+            machine,
+            triple,
+            object_format: target.machine().object_format(),
+        })
+    }
+
+    pub(crate) const fn object_format(&self) -> ObjectFormat {
+        self.object_format
     }
 
     pub(crate) fn validate_contract(&self, target: &CodegenTarget, context: &Context) {
