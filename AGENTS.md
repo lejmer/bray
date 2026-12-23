@@ -10,6 +10,10 @@ Keep discovered gaps in the active PR when they are necessary to satisfy the iss
 
 Follow-up issues are exceptional. Create one only for a verified problem with material impact that requires genuinely independent work and cannot reasonably be resolved in the active scope. Search for an active owner first and consolidate by outcome. Do not create issues for optional cleanup, speculative risks, extra test coverage, or every review observation. Mention minor residual limitations in the handoff when useful. A fail-fast failure leaves later checks unverified: never claim they passed, and block handoff only when the missing evidence is required for the changed behavior.
 
+## Keep the rules in context
+
+Read this file, the [axioms](docs/axioms/) and the [contributor guides](CONTRIBUTING.md#understand-the-area-you-are-changing) again after each context compaction, and from time to time during a long task. A summary of the context loses rules without saying so.
+
 ## Bugs
 
 Finding a bug is not about blame. Until the first release, fix every bug you find, regardless of who introduced it. Fix a bug found during a pull request in that pull request, as a separate commit. Only a very major fix, on the order of thousands of lines, gets its own pull request. For that, reuse the bug's active owner issue or create one, and fix it right after the active pull request merges. That work takes priority over other issues. After the first release, track bugs separately unless the active work introduced them.

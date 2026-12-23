@@ -112,16 +112,18 @@ label, the `develop` base branch and the [prose rules](docs/contributing/testing
 targets the head branch of the PR below it instead of `develop`. Structure the PR description with these sections:
 
 - `Problem`: Briefly explain why the PR exists. Make the problem easy to read and understand.
-- `Change Summary`: List the changes as imperative bullets, such as "Add feature" or "Fix bug". Include any checks you
-  could not complete.
+- `Change Summary`: List the changes as imperative bullets, such as "Add feature" or "Fix bug".
 - `Related Issues`: List the GitHub or Linear issues the PR mentions as links, with only the issue ID, such as `#123` or
   `BRA-678`, as link text. Omit this section when there are no related issues.
 - `LLM Contributions`: List the AI models used, as required by the [AI contribution policy](.github/AI_POLICY.md). Exact
   model versions are optional. If no AI models were used, write "None".
 
 Link any applicable BEP and its design discussion in the change summary. For implementation work, explain how the
-change satisfies the approved proposal. Include reproduction steps, diagnostic examples, or performance measurements
-when they help reviewers assess the change.
+change satisfies the approved proposal. Include reproduction steps or diagnostic examples when they help explain the
+problem.
+
+The description explains the change to someone who reads it years later. Put information that only matters during the
+review in a comment, such as approvals, performance measurements and checks that you could not complete.
 
 A simple example PR (the issue links and model names are examples):
 

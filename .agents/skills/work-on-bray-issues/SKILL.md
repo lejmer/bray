@@ -70,7 +70,7 @@ The pull request format check enforces the title form, section order, issue link
 - `## Related Issues`: Include this section when GitHub or Linear issues are mentioned. Do not treat the PR itself or formatting examples as related issues.
 - `## LLM Contributions`: List the actual contributing model names. Use verified session information and never copy example names or guess a model identity.
 
-Do not include verification or test steps unless the user explicitly asks for them. Keep descriptions and comments understandable on their own and useful long term, following the writing rules in `AGENTS.md`. Keep temporary checkpoints and environment details in the task record rather than publishing them in issues, PRs, or documentation.
+Do not include verification or test steps unless the user explicitly asks for them. Put approvals, measurements and checks that you could not complete in a comment. Keep descriptions and comments understandable on their own and useful long term, following the writing rules in `AGENTS.md`. Keep temporary checkpoints and environment details in the task record rather than publishing them in issues, PRs, or documentation.
 
 ## Attribute PR comments
 
@@ -82,7 +82,10 @@ Before the first expensive Rust build, resolve and size Cargo's target directory
 
 Keep checks lightweight and focused on the Cargo target, usually `target/debug`. Do not inventory artifacts or investigate normal growth. Reuse outputs. If disk space cannot safely support another broad build, report the target path and size instead of running it.
 
-At handoff, stop task-owned processes and report task-owned target or toolchain paths and sizes. Reclaim space only with a bounded build-tool command such as `cargo clean`, verified against task-owned output and an explicit target when supported. Never use `rm`, `Remove-Item`, `rmdir`, `del`, filesystem scripts, or equivalent raw deletion commands.
+At handoff, stop task-owned processes and report task-owned target or toolchain paths and sizes. How to reclaim space depends on the machine:
+
+- On a machine that a person uses, use only a bounded build-tool command such as `cargo clean`, verified against task-owned output and an explicit target when supported. Never use `rm`, `Remove-Item`, `rmdir`, `del`, filesystem scripts, or equivalent raw deletion commands there, because a typo can destroy data that nobody can restore.
+- On a temporary cloud machine, raw deletion commands are fine for task-owned files. Push work that you need first, because it exists nowhere else.
 
 ## Continue the stack
 
