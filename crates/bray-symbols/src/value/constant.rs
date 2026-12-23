@@ -95,6 +95,9 @@ pub enum ConstantValueKind<I: SemanticIds = SymbolIds> {
     /// A function that code can call through a value.
     #[semantic(tag = 18)]
     Callable(ConstantCallable<I>),
+    /// A raw pointer that addresses nothing.
+    #[semantic(tag = 19)]
+    NullPointer,
 }
 
 /// One step from a place to a part of it.

@@ -368,7 +368,6 @@ mod tests {
                 DiagnosticKind::CheckingExecutionGuaranteeNotProven,
             ),
             (
-                // The construction reserves room for the cleanup, which isn't pure.
                 r#"
                     const func make() -> Guard
                     {
@@ -377,7 +376,7 @@ mod tests {
 
                     const BAD: Guard = make();
                 "#,
-                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+                DiagnosticKind::CheckingNonMaterializableConstant,
             ),
             (
                 r#"
@@ -405,7 +404,7 @@ mod tests {
 
                     const BAD: i32 = make().count;
                 "#,
-                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+                DiagnosticKind::CheckingInvalidConstantExpression,
             ),
         ] {
             let source = format!("{COMMON}{definition}");

@@ -14,7 +14,7 @@ struct SpinLockGuard<T>
     trusted destruct()
         executes(total)
     {
-        core.atomic.store<u32, 2>(&self.lock.prepared.locked, 0);
+        core.atomic.store<u32, 2>(&self.lock.locked, 0);
     }
 
     internal trusted func pointer() -> DataPointer<T>
@@ -30,7 +30,7 @@ struct SpinLockGuard<T>
         )
         executes(pure, total)
     {
-        return core.memory.guarded_address<T>(&self.lock.prepared.value);
+        return core.memory.guarded_address<T>(&self.lock.value);
     }
 
     trusted mut func get() -> &mut T

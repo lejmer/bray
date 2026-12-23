@@ -312,9 +312,9 @@ trusted internal func destroy_domain(pos owner: &Reference)
         )
         requires(trusted retained(owner = owner), trusted retiring(owner = owner))
         ensures(
-            trusted std.sync.once.valid(&result.1.prepared.instance),
-            trusted std.sync.once.valid(&result.2.prepared.instance),
-            trusted std.sync.spin_lock.valid(&result.3.prepared.instance),
+            trusted std.sync.once.valid(&result.1.instance),
+            trusted std.sync.once.valid(&result.2.instance),
+            trusted std.sync.spin_lock.valid(&result.3.instance),
             trusted bray.runtime.bootstrap.scheduler.retained(owner = &result.0),
             trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &result.0),
             trusted bray.runtime.bootstrap.task.arena_retained(owner = &result.5)

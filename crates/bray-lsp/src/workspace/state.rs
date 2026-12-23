@@ -2,6 +2,7 @@ use super::WorkspaceError;
 use super::sources::WorkspaceSource;
 use super::tokens::DocumentTokens;
 use bray_compilation::{Compilation, WorkerBudget};
+use bray_package_interface::PackageImplementationArtifact;
 use bray_project::ProjectGraph;
 use bray_source::{SourceId, SourceIdentity, SourceSnapshot};
 use bray_standard_library::StandardLibraryRoot;
@@ -48,8 +49,16 @@ pub(super) struct ProductState {
     pub(super) compilation: Arc<Compilation>,
     pub(super) sources: Vec<WorkspaceSource>,
     pub(super) generation: u64,
-    /// The encoded interface of `compilation`, once another product has needed it.
-    pub(super) interface: OnceLock<Arc<[u8]>>,
+    /// What `compilation` gives to other products, once one of them has needed it.
+    pub(super) encoded: OnceLock<EncodedProduct>,
+}
+
+/// The encoded form of a product that the products depending on it read.
+#[derive(Clone)]
+pub(super) struct EncodedProduct {
+    pub(super) interface: Arc<[u8]>,
+    /// The bodies of the product's declarations. A constant or a static needs those of the `const` functions it calls.
+    pub(super) implementation: Arc<PackageImplementationArtifact>,
 }
 
 #[derive(Clone, Debug)]

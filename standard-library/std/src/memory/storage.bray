@@ -53,7 +53,7 @@ struct Output<T>
 {
     mut storage: Uninit<T>;
 
-    construct() -> Self
+    const construct() -> Self
     {
         return
         {

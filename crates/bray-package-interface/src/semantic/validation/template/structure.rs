@@ -541,7 +541,7 @@ fn validate_variant_owner(
         return Err(broken(Rule::VariantTypeNotNamed, Some(Subject::Type(subject_type.raw()))));
     };
 
-    if !super::super::surface::reference_has_owner(variant, owner, context.surface)? {
+    if !reference_has_owner(variant, owner, context.surface)? {
         return Err(broken(Rule::VariantOwner, declaration_subject(variant)));
     }
 

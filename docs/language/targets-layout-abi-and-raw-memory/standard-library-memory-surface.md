@@ -93,7 +93,7 @@ func address_of_mut<T>(pos value: &mut T) -> DataPointer<T>
         trusted core.memory.finalization_pending<T>(pointer = result, count = 1),
     );
 
-func null<T>() -> DataPointer<T>;
+const func null<T>() -> DataPointer<T>;
 
 const func is_null<T>(pos pointer: DataPointer<T>) -> bool;
 

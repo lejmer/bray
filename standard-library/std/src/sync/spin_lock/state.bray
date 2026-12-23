@@ -6,14 +6,6 @@ using std.sync;
 
 struct Marker {}
 
-// Immutable fields keep the returned witness carrier paired with its prepared storage.
-struct Prepared<T>
-{
-    instance: Marker;
-    locked: core.atomic.Atomic<u32>;
-    value: core.memory.Guarded<T>;
-}
-
 trusted predicate acquired(marker: &Marker);
 
 trusted predicate valid(marker: &Marker);

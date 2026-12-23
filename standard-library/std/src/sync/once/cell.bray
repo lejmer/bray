@@ -6,23 +6,15 @@ using std.memory;
 using internal std.sync.once;
 
 struct Once<T>
-    requires(trusted std.sync.once.valid(&self.prepared.instance))
+    requires(trusted std.sync.once.valid(&self.instance))
 {
-    prepared: std.sync.once.Prepared<T>;
+    instance: std.sync.once.Marker;
+    state: std.sync.once.State<T>;
 
-    static trusted func empty() -> Self
-        ensures(trusted std.sync.once.valid(&result.prepared.instance))
+    /// Creates an empty value.
+    trusted const construct() -> Self
+        ensures(trusted std.sync.once.valid(&result.instance))
         writes()
-    {
-        return
-        {
-            prepared = Once<T>.prepare()
-        };
-    }
-
-    /// Prepares an immutable witness and storage carrier for ownership formation.
-    static trusted const func prepare() -> std.sync.once.Prepared<T>
-        ensures(trusted std.sync.once.valid(marker = &result.instance))
     {
         return
         {
@@ -39,7 +31,7 @@ struct Once<T>
     trusted destruct()
         uses(raw_memory)
     {
-        let state = self.state();
+        let state = &self.state;
 
         if core.atomic.load<u32, 1>(&state.phase) == std.sync.once.INITIALIZED
         {
@@ -101,11 +93,11 @@ struct Once<T>
     }
 
     internal trusted func value() -> &T
-        requires(trusted std.sync.once.ready(&self.prepared.instance))
+        requires(trusted std.sync.once.ready(&self.instance))
         executes(pure, total)
         uses(raw_memory, unchecked_alias)
     {
-        let state = self.state();
+        let state = &self.state;
 
         let pointer = std.sync.once.value_address<T>(state);
 

@@ -56,8 +56,10 @@ impl EndEffects {
 
     fn keeps(self, effect: &PromisedEffect) -> bool {
         match effect {
-            // Nothing that ends while the compiler evaluates a body has a destructor to run.
-            PromisedEffect::Constant => true,
+            // The compiler runs no finalizer or destructor. One that can report something would be missed.
+            PromisedEffect::Constant => self.report == MirCleanupReport::Nothing,
+            // The capacity for an end is there since the value was made.
+            PromisedEffect::Capacity => true,
             PromisedEffect::Confined => self.is_confined,
             PromisedEffect::Writes(_) => !self.changes_outside,
             // An unhandled result of a finalizer leaves a report, which isn't a normal end.

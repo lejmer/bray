@@ -261,7 +261,7 @@ trusted internal func lock_cell(pos owner: &Reference) -> std.sync.SpinLockGuard
 
         let initialized = trusted lambda(pos owner: &Reference, pos lock: &std.sync.SpinLock<Control>)
             requires(trusted retained(owner = owner))
-            ensures(trusted std.sync.spin_lock.valid(&lock.prepared.instance))
+            ensures(trusted std.sync.spin_lock.valid(&lock.instance))
             executes(pure, total) {};
 
         trusted initialized(owner, lock);

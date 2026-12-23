@@ -22,7 +22,7 @@ struct Attempt<T>
     trusted destruct()
         executes(total)
     {
-        let state = self.cell().state();
+        let state = &self.cell().state;
 
         if core.atomic.load<u32, 0>(&state.phase) != INITIALIZED
         {
@@ -35,7 +35,7 @@ struct Attempt<T>
     trusted consume func publish(pos value: T) -> &T
         uses(raw_memory, unchecked_alias, unchecked_init)
     {
-        let state = self.cell().state();
+        let state = &self.cell().state;
 
         if core.atomic.load<u32, 0>(&state.phase) == REENTERED
         {

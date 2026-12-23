@@ -16,10 +16,20 @@ const func max(pos a: i32, pos b: i32) -> i32
 
 `const func` means the callable body and the defaults of its parameters are valid in constant-evaluation context.
 
+A [constructor](../lifecycle/construction.md) can be `const` with the same meaning. The rules for const functions in
+this chapter apply to it.
+
 A const function is valid in constant expressions, predicate expressions, contract expressions, and static constraint
 contexts when its arguments are valid in that context and its ordinary callable contract is satisfied.
 
 A const function must be confined, deterministic, total for valid inputs, observational, and allocation-free.
+
+A const function can create an owner that requires
+[cleanup capacity](../async-and-concurrency/async-representation-and-storage.md#cleanup-capacity) only when every path
+that creates the owner returns it as the result or as part of the result. In a static initializer, the static owner
+supplies the capacity, and the initializer must make the created owner part of the static's value. In ordinary
+execution, the call secures the capacity where it creates the owner. In every other constant-evaluation context, a call
+that creates such an owner is rejected.
 
 A const function can compute with its supplied values and mutate storage confined to its own computation, subject to
 the [purity rules](../contracts-and-trust/execution-guarantees.md#pure-execution). A local reference does not establish
@@ -67,7 +77,7 @@ Async evaluation implies suspension or runtime execution machinery, which is not
 
 `const` is part of a callable's caller-visible contract.
 
-Changing whether a public function exposes `const` is a public API change.
+Changing whether a public function or constructor exposes `const` is a public API change.
 
 A const function's body is part of its declaration. Callers can reason with what the body establishes, as the
 [call rule](../contracts-and-trust/contract-reasoning.md#required-evidence-and-proof-limits) describes, so changing the

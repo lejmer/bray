@@ -1,0 +1,152 @@
+module bray.standard_library_tests.sync_static;
+
+using std.atomic;
+using std.sync;
+using std.testing;
+using std.thread;
+
+struct Shared
+{
+    mut total: i32;
+    mut finished: u32;
+}
+
+static SHARED: std.sync.Mutex<Shared> = std.sync.Mutex<Shared>(
+    {
+        total = 0,
+        finished = 0
+    }
+);
+
+static COUNT: std.atomic.Atomic<i32> = std.atomic.Atomic<i32>(1);
+
+static CHANGED: std.sync.ConditionVariable = std.sync.ConditionVariable();
+
+static SPIN: std.sync.SpinLock<i32> = std.sync.SpinLock<i32>(3);
+
+static LOCK: std.sync.RwLock<i32> = std.sync.RwLock<i32>(5);
+
+static ONCE: std.sync.Once<i32> = std.sync.Once<i32>();
+
+static LAZY: std.sync.Lazy<i32> = std.sync.Lazy<i32>(seven);
+
+static CLOSED: std.sync.ManualResetEvent = std.sync.ManualResetEvent();
+
+static OPEN: std.sync.ManualResetEvent = std.sync.ManualResetEvent(set = true);
+
+static TURN: std.sync.AutoResetEvent = std.sync.AutoResetEvent(set = true);
+
+static PERMITS: Result<std.sync.Semaphore, std.sync.SemaphoreError> = std.sync.Semaphore(initial = 1, maximum = 2);
+
+static MEETING: Result<std.sync.Barrier, std.sync.BarrierError> = std.sync.Barrier(participants = 1);
+
+internal func add_to_shared(pos state: i32)
+{
+    {
+        let mut guard: std.sync.MutexGuard<Shared> = SHARED.lock();
+        let shared: &mut Shared = guard.get_mut();
+
+        shared.total += state;
+        shared.finished += 1;
+        guard.keep();
+    }
+
+    CHANGED.notify_all();
+}
+
+@test
+func threads_share_a_static_mutex_and_a_static_condition_variable()
+{
+    let mut first: std.thread.Thread<unit> = std.testing.assert_ok<std.thread.Thread<unit>, std.thread.ThreadError>(
+        std.thread.start<i32, unit>(add_to_shared, 3)
+    );
+
+    let mut second: std.thread.Thread<unit> = std.testing.assert_ok<std.thread.Thread<unit>, std.thread.ThreadError>(
+        std.thread.start<i32, unit>(add_to_shared, 4)
+    );
+
+    {
+        let mut guard: std.sync.MutexGuard<Shared> = SHARED.lock();
+
+        while guard.get().finished < 2
+        {
+            guard = CHANGED.wait(guard);
+        }
+
+        assert(guard.get().total == 7);
+    }
+
+    try first.join();
+    try second.join();
+}
+
+@test
+func a_static_atomic_starts_with_its_value_and_keeps_changes()
+{
+    assert(COUNT.fetch_add(2, order = std.atomic.ReadModifyWriteOrder.AcquireRelease) == 1);
+    assert(COUNT.load(order = std.atomic.LoadOrder.Acquire) == 3);
+}
+
+@test
+func static_locks_start_with_their_value_and_keep_changes()
+{
+    {
+        let mut guard: std.sync.SpinLockGuard<i32> = SPIN.lock();
+        let value: &mut i32 = guard.get();
+
+        value.* += 1;
+    }
+
+    {
+        let mut guard: std.sync.SpinLockGuard<i32> = SPIN.lock();
+
+        assert(guard.get() == 4);
+    }
+
+    {
+        let mut guard: std.sync.RwLockWriteGuard<i32> = LOCK.write();
+
+        guard.get_mut().* += 1;
+        guard.keep();
+    }
+
+    {
+        let guard: std.sync.RwLockReadGuard<i32> = LOCK.read();
+
+        assert(guard.get() == 6);
+    }
+}
+
+internal func seven() -> i32
+{
+    return 7;
+}
+
+@test
+func static_signals_start_in_their_chosen_state()
+{
+    assert(ONCE.get_or_init(seven) == 7);
+    assert(LAZY.get() == 7);
+    assert(!CLOSED.is_set());
+    assert(OPEN.is_set());
+    TURN.wait();
+
+    if let Ok(permits) = &PERMITS
+    {
+        assert(permits.try_acquire());
+        assert(!permits.try_acquire());
+    }
+    else
+    {
+        panic("the semaphore was not created");
+    }
+
+    if let Ok(meeting) = &MEETING
+    {
+        assert(meeting.wait() matches Leader);
+    }
+    else
+    {
+        panic("the barrier was not created");
+    }
+}

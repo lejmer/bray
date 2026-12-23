@@ -2429,7 +2429,7 @@ const NOTE_IMPLEMENT_REFINED_TRAIT: &[MessageTemplatePart] = &[MessageTemplatePa
     "Implement the trait that the refinement refines. A type meets the refinement when the declarations of that implementation promise what the refinement states.",
 )];
 const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Use only literals, other constants, values built from them, built-in operators and calls of `const` functions here.",
+    "Use only literals, other constants, values built from them, built-in operators and calls of `const` functions and constructors here.",
 )];
 
 const NOTE_CONSTANT_READS_ONLY_CONSTANTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2438,8 +2438,8 @@ const NOTE_CONSTANT_READS_ONLY_CONSTANTS: &[MessageTemplatePart] = &[MessageTemp
 
 const NOTE_CONSTANT_DEFAULT_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "A default of a `const` function's parameter must be a constant expression. Use only literals, other constants, \
-     values built from them, built-in operators and calls of `const` functions, or remove the default and pass the \
-     value at each call.",
+     values built from them, built-in operators and calls of `const` functions and constructors, or remove the \
+     default and pass the value at each call.",
 )];
 
 const NOTE_CONSTANT_EVALUATION_MUST_FIT_LIMITS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(

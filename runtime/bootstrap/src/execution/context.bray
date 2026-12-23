@@ -237,10 +237,7 @@ trusted internal func current() -> Current
 
 trusted internal func context(pos owner: &Current) -> &Context
     requires(trusted view_owned(owner = &owner.acquisition), owner.status == 0)
-    ensures(
-        trusted view_owned(owner = &owner.acquisition),
-        trusted std.sync.spin_lock.valid(&result.pending.prepared.instance)
-    )
+    ensures(trusted view_owned(owner = &owner.acquisition), trusted std.sync.spin_lock.valid(&result.pending.instance))
     executes(pure, total)
 {
     return trusted view_context(owner);

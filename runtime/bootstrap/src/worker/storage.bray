@@ -258,7 +258,7 @@ trusted internal func domain(pos owner: &Reference) -> &Domain
     requires(trusted retained(owner = &owner.marker))
     ensures(
         trusted retained(owner = &owner.marker),
-        trusted std.sync.spin_lock.valid(&result.state.prepared.instance),
+        trusted std.sync.spin_lock.valid(&result.state.instance),
         trusted bray.runtime.bootstrap.scheduler.retained(owner = &result.scheduler),
         trusted bray.runtime.bootstrap.execution.optional_pin(owner = &result.execution)
     )
@@ -318,7 +318,7 @@ trusted internal func lock(pos owner: &Reference) -> std.sync.SpinLockGuard<Stat
 
     let initialized = trusted lambda(pos owner: &Reference, pos protected: &std.sync.SpinLock<State>)
         requires(trusted retained(owner = &owner.marker))
-        ensures(trusted std.sync.spin_lock.valid(&protected.prepared.instance))
+        ensures(trusted std.sync.spin_lock.valid(&protected.instance))
         executes(pure, total) {};
 
     trusted initialized(owner, protected);
@@ -406,7 +406,7 @@ trusted internal func destroy_storage(pos owner: Reference)
     ) -> (bray.runtime.bootstrap.scheduler.Reference, std.sync.SpinLock<State>, std.memory.RawAllocation)
         requires(trusted retained(owner = &owner.marker), trusted retiring(owner = &owner))
         ensures(
-            trusted std.sync.spin_lock.valid(&result.1.prepared.instance),
+            trusted std.sync.spin_lock.valid(&result.1.instance),
             trusted bray.runtime.bootstrap.scheduler.retained(owner = &result.0),
             trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &result.0)
         )

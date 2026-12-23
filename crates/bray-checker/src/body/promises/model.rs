@@ -36,6 +36,8 @@ pub enum PromisedEffect {
     Constant,
     /// It ends normally.
     Total,
+    /// It creates no owner that needs cleanup capacity, which can be missing while the program runs.
+    Capacity,
     /// It uses nothing but its inputs and its own storage. What it changes is a limit of its own.
     Confined,
     /// It changes at most this storage, and what it creates itself.
@@ -45,6 +47,16 @@ pub enum PromisedEffect {
 impl PromisedEffect {
     /// Returns the limits that a declared property stands for.
     pub fn of(property: ExecutionProperty) -> Vec<Self> {
+        let mut effects = Self::apart_from_capacity(property);
+
+        effects.push(Self::Capacity);
+
+        effects
+    }
+
+    /// Returns the limits that a property stands for where something else supplies the capacity for the owners that the
+    /// execution creates, as a static does for its value.
+    pub fn apart_from_capacity(property: ExecutionProperty) -> Vec<Self> {
         match property {
             ExecutionProperty::Pure => vec![Self::Confined, Self::Writes(WriteSet::nothing())],
             ExecutionProperty::Total => vec![Self::Total],
@@ -57,7 +69,7 @@ impl PromisedEffect {
     pub const fn kept_by(&self) -> Option<ExecutionProperty> {
         match self {
             Self::Constant => None,
-            Self::Total => Some(ExecutionProperty::Total),
+            Self::Total | Self::Capacity => Some(ExecutionProperty::Total),
             Self::Confined => Some(ExecutionProperty::Confined),
             Self::Writes(_) => Some(ExecutionProperty::Pure),
         }
