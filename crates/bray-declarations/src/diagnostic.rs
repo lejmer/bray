@@ -8,9 +8,11 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_syntax::SyntaxKind;
 
+use crate::chunk::DiscoveredModulePart;
 use crate::name::{DeclarationName, ModulePath};
 use crate::record::{ContainerKind, DeclarationKind, DeclarationRecord, ModulePartRecord};
 use crate::table::DeclarationTable;
+use crate::trusted::trusted_module_diagnostics;
 use crate::validation::{declaration_form_diagnostics, lifecycle_slot};
 
 #[derive(Clone, Copy)]
@@ -25,11 +27,16 @@ impl DirectiveDiagnostics {
     }
 }
 
-pub(crate) fn declaration_diagnostics(table: &DeclarationTable, directives: DirectiveDiagnostics) -> DiagnosticBag {
+pub(crate) fn declaration_diagnostics(
+    table: &DeclarationTable,
+    parts: &[&DiscoveredModulePart],
+    directives: DirectiveDiagnostics,
+) -> DiagnosticBag {
     let mut diagnostics = duplicate_name_diagnostics(table, directives);
 
     diagnostics.extend(module_surface_diagnostics(table, directives));
     diagnostics.extend(declaration_form_diagnostics(table, directives));
+    diagnostics.extend(trusted_module_diagnostics(parts, directives));
 
     diagnostics.sort_by_key(|pending| {
         (
@@ -411,6 +418,12 @@ impl PendingDiagnostic {
     pub(crate) const fn new(span: SourceSpan, diagnostic: Diagnostic) -> Self {
         Self { span, diagnostic }
     }
+
+    pub(crate) fn with_related_location(mut self, location: DiagnosticRelatedLocation) -> Self {
+        self.diagnostic = self.diagnostic.with_related_location(location);
+
+        self
+    }
 }
 
 #[cfg(test)]
@@ -579,7 +592,7 @@ mod tests {
     #[test]
     fn table_validation_reports_modifier_directive_and_body_form_errors() {
         let sources = source_store([concat!(
-            "module app;\n",
+            "trusted module app;\n",
             "public public func repeated()\n",
             "{\n",
             "}\n",

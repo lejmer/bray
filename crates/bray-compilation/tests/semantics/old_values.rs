@@ -5,6 +5,8 @@ use crate::test_support::compilation;
 const DECLARATIONS: &str = r#"
     trusted module app;
 
+    trusted predicate witnessed();
+
     struct Pair { mut first: usize; mut second: usize; }
 
     predicate ordered(value: &Pair) = value.first <= value.second;

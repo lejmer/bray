@@ -1745,6 +1745,8 @@ fn contract_assertions_check_their_entry() {
             r#"
                 trusted module app;
 
+                trusted predicate witnessed();
+
                 {prefix}
 
                 func select(pos value: i32, pos label: string)

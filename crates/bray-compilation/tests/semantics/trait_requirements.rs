@@ -10,7 +10,7 @@ const SIZED: &str = "trait Sized requires(self.size() > 0) { const func size() -
 /// Returns the kind of each error in a module with `declarations` after [`SIZED`], with the line of its first label. The
 /// first line of `declarations` is line 1.
 fn errors(declarations: &str) -> Vec<(DiagnosticKind, usize)> {
-    let prefix = format!("trusted module app;\n{SIZED}\n");
+    let prefix = format!("trusted module app;\ntrusted predicate witnessed();\n{SIZED}\n");
     let source = format!("{prefix}{declarations}");
 
     compilation(&source)

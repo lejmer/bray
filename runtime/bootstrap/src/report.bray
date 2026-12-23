@@ -1,2 +1,2 @@
 @target(target.platform.native_threads)
-trusted internal module bray.runtime.bootstrap.report;
+internal module bray.runtime.bootstrap.report;

@@ -51,6 +51,9 @@ const SELECTION_CANDIDATE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
 pub(crate) const fn template(kind: DiagnosticRelatedLocationKind) -> MessageTemplate {
     let parts = match kind {
         DiagnosticRelatedLocationKind::FirstDeclaration => FIRST_DECLARATION,
+        DiagnosticRelatedLocationKind::OrdinaryModule => &[MessageTemplatePart::Text(
+            "this module isn't declared `trusted`",
+        )],
         DiagnosticRelatedLocationKind::FirstDirective => FIRST_DIRECTIVE,
         DiagnosticRelatedLocationKind::ConflictingDeclaration => CONFLICTING_DECLARATION,
         DiagnosticRelatedLocationKind::RequirementOrigin => REQUIREMENT_ORIGIN,

@@ -15,7 +15,7 @@ use crate::{DeclarationChunkResult, DeclarationSurface, SyntaxAnchor};
 
 /// Discovers module parts and declarations from one source unit.
 pub fn discover_source_unit_declarations(source_unit: &SourceUnitSyntax) -> DeclarationChunkResult {
-    let mut discoverer = SourceUnitDiscoverer::new(source_unit.source().source_id());
+    let mut discoverer = SourceUnitDiscoverer::new(source_unit);
 
     walk_source_unit(source_unit, |event| discoverer.visit(event));
 
@@ -24,6 +24,7 @@ pub fn discover_source_unit_declarations(source_unit: &SourceUnitSyntax) -> Decl
 
 struct SourceUnitDiscoverer {
     source_id: SourceId,
+    is_recovered: bool,
     module_parts: Vec<ModulePartBuilder>,
     source_unit_module_part: Option<usize>,
     module_part_stack: Vec<usize>,
@@ -31,9 +32,10 @@ struct SourceUnitDiscoverer {
 }
 
 impl SourceUnitDiscoverer {
-    fn new(source_id: SourceId) -> Self {
+    fn new(source_unit: &SourceUnitSyntax) -> Self {
         Self {
-            source_id,
+            source_id: source_unit.source().source_id(),
+            is_recovered: source_unit.is_recovered(),
             module_parts: Vec::new(),
             source_unit_module_part: None,
             module_part_stack: Vec::new(),
@@ -193,7 +195,7 @@ impl SourceUnitDiscoverer {
             self.source_id,
             self.module_parts
                 .into_iter()
-                .map(ModulePartBuilder::finish)
+                .map(|part| part.finish(self.is_recovered))
                 .collect::<Vec<_>>()
                 .into_boxed_slice(),
         )
@@ -245,8 +247,14 @@ impl ModulePartBuilder {
         Self { path, syntax, surface, declarations: Vec::new() }
     }
 
-    fn finish(self) -> DiscoveredModulePart {
-        DiscoveredModulePart::new(self.path, self.syntax, self.surface, self.declarations.into_boxed_slice())
+    fn finish(self, is_in_recovered_source: bool) -> DiscoveredModulePart {
+        DiscoveredModulePart::new(
+            self.path,
+            self.syntax,
+            self.surface,
+            self.declarations.into_boxed_slice(),
+            is_in_recovered_source,
+        )
     }
 }
 

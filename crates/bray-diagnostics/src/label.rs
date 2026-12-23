@@ -305,6 +305,10 @@ define_diagnostic_categories! {
     RedundantTrustBoundary,
     /// Label for a split module declaration with a conflicting surface.
     ConflictingModuleDeclaration,
+    /// Label for a trusted declaration of a module that is not declared trusted.
+    TrustedDeclaration,
+    /// Label for a trusted module that contains no trusted declaration.
+    ModuleWithoutTrustedDeclaration,
 }
 
 impl DiagnosticLabelKind {
@@ -433,6 +437,8 @@ impl DiagnosticLabelKind {
             Self::UncoveredTrustedOperation => "uncovered_trusted_operation",
             Self::RedundantTrustBoundary => "redundant_trust_boundary",
             Self::ConflictingModuleDeclaration => "conflicting_module_declaration",
+            Self::TrustedDeclaration => "trusted_declaration",
+            Self::ModuleWithoutTrustedDeclaration => "module_without_trusted_declaration",
         }
     }
 }

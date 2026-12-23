@@ -200,6 +200,10 @@ define_diagnostic_categories! {
     DeclarationConflictingModuleVisibility,
     /// Split declarations of one module disagree on trusted-module state.
     DeclarationConflictingModuleTrust,
+    /// A module that is not declared trusted contains a trusted declaration.
+    DeclarationTrustedOutsideTrustedModule,
+    /// A trusted module contains no trusted declaration.
+    DeclarationTrustedModuleWithoutTrusted,
     /// A declaration repeats one modifier.
     DeclarationDuplicateModifier,
     /// A declaration combines modifiers that cannot apply together.
@@ -927,6 +931,8 @@ impl DiagnosticKind {
             Self::DeclarationDuplicateName => 4001,
             Self::DeclarationConflictingModuleVisibility => 4002,
             Self::DeclarationConflictingModuleTrust => 4003,
+            Self::DeclarationTrustedOutsideTrustedModule => 7201,
+            Self::DeclarationTrustedModuleWithoutTrusted => 7202,
             Self::DeclarationDuplicateModifier => 4004,
             Self::DeclarationIncompatibleModifiers => 4005,
             Self::DeclarationBodyRequired => 4006,
@@ -1342,6 +1348,8 @@ impl DiagnosticKind {
             Self::DeclarationDuplicateName => "declaration_duplicate_name",
             Self::DeclarationConflictingModuleVisibility => DECLARATION_VISIBILITY_KEY,
             Self::DeclarationConflictingModuleTrust => "declaration_conflicting_module_trust",
+            Self::DeclarationTrustedOutsideTrustedModule => "declaration_trusted_outside_trusted_module",
+            Self::DeclarationTrustedModuleWithoutTrusted => "declaration_trusted_module_without_trusted",
             Self::DeclarationDuplicateModifier => "declaration_duplicate_modifier",
             Self::DeclarationIncompatibleModifiers => "declaration_incompatible_modifiers",
             Self::DeclarationBodyRequired => "declaration_body_required",

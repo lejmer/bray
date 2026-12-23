@@ -591,7 +591,7 @@ fn declarations_without_semantic_units_do_not_force_binding() {
 
 #[test]
 fn malformed_predicate_parameters_stop_before_signature_binding() {
-    let compilation = compilation("trusted module app;\ntrusted predicate readable(pos pointer: DataPointer<u8>);\n");
+    let compilation = compilation("module app;\ntrusted predicate readable(pos pointer: DataPointer<u8>);\n");
 
     assert!(compilation.syntax_tree_result().diagnostics().has_errors());
     assert!(compilation.check_diagnostics().has_errors());

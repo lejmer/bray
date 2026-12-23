@@ -135,7 +135,7 @@ fn reassigning_an_owner_from_values_derived_through_its_borrows_is_accepted() {
     // owner back into `current` must not make `current` and `total` depend on each other.
     for call in ["derive", "trusted derive"] {
         let source = format!(
-            r#"module app;
+            r#"trusted module app;
 struct Guard
 {{
     value: bool;

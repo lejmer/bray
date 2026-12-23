@@ -387,7 +387,7 @@ fn production_spin_lock_rejects_detached_authority() {
 fn production_guard_reacquisition_retains_original_lock_dependency() {
     let application = production_sync_compilation(
         r#"
-        trusted module app;
+        module app;
         using internal std.sync;
         func production_probe<T>(pos guard: std.sync.MutexGuard<T>) -> std.sync.MutexGuard<T>
             requires(

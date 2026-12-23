@@ -1,4 +1,4 @@
-module std.memory.function;
+trusted module std.memory.function;
 
 extern trusted func reinterpret<Target, Source>(pos pointer: FunctionPointer<Source>) -> FunctionPointer<Target>
     uses(layout_reinterpret);

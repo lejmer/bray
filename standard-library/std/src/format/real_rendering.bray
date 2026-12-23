@@ -1,4 +1,4 @@
-module std.format;
+trusted module std.format;
 
 using std.numeric;
 

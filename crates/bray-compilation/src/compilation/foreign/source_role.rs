@@ -129,10 +129,7 @@ mod tests {
 
         let request = CompilationRequest::new(
             crate::test_support::package_identity(),
-            vec![crate::test_support::source_input(
-                "trusted internal module app;",
-                0,
-            )],
+            vec![crate::test_support::source_input("internal module app;", 0)],
         )
         .with_runtime_roles([binding]);
 

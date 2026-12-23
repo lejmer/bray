@@ -34,6 +34,8 @@ pub struct DiscoveredModulePart {
     pub(crate) syntax: SyntaxAnchor,
     pub(crate) surface: DeclarationSurface,
     pub(crate) declarations: Box<[DiscoveredDeclaration]>,
+    /// Whether a syntax error anywhere in the source can hide a declaration of this part.
+    pub(crate) is_in_recovered_source: bool,
 }
 
 impl DiscoveredModulePart {
@@ -42,8 +44,15 @@ impl DiscoveredModulePart {
         syntax: SyntaxAnchor,
         surface: DeclarationSurface,
         declarations: Box<[DiscoveredDeclaration]>,
+        is_in_recovered_source: bool,
     ) -> Self {
-        Self { path, syntax, surface, declarations }
+        Self {
+            path,
+            syntax,
+            surface,
+            declarations,
+            is_in_recovered_source,
+        }
     }
 
     /// Returns the syntactic module path for this part.

@@ -232,7 +232,7 @@ fn borrowed_union_patterns_emit_valid_native_units() {
 #[ignore = "tier:native"]
 fn indexed_static_accesses_emit_valid_native_units() {
     assert_source_emits_valid_native_units(
-        r#"module app;
+        r#"trusted module app;
 
 using core.atomic;
 internal static VALUES: [core.atomic.Atomic<usize>; 1] = [

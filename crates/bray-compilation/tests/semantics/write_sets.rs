@@ -8,6 +8,8 @@ use super::test_support::compilation;
 const DECLARATIONS: &str = r#"
     trusted module app;
 
+    trusted predicate witnessed();
+
     using core.atomic;
 
     struct Cell { mut value: i64; }

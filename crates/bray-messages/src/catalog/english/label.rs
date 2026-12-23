@@ -455,5 +455,11 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::UncoveredTrustedOperation => MessageTemplate::new(UNCOVERED_TRUSTED_OPERATION),
         DiagnosticLabelKind::RedundantTrustBoundary => MessageTemplate::new(REDUNDANT_TRUST_BOUNDARY),
         DiagnosticLabelKind::ConflictingModuleDeclaration => MessageTemplate::new(CONFLICTING_MODULE_DECLARATION),
+        DiagnosticLabelKind::TrustedDeclaration => {
+            MessageTemplate::new(&[MessageTemplatePart::Text("this declaration is trusted")])
+        }
+        DiagnosticLabelKind::ModuleWithoutTrustedDeclaration => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this module is declared `trusted`",
+        )]),
     }
 }

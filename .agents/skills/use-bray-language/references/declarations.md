@@ -72,7 +72,7 @@ module declaration_example.application
 This fragment covers every module-level declaration form:
 
 ```bray
-module declaration_example;
+trusted module declaration_example;
 
 using std.ffi.c;
 

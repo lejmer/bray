@@ -133,6 +133,10 @@ define_diagnostic_categories! {
     ConstantEvaluationMustFitLimits,
     /// Move the condition for a type's end from the implementation to the type.
     MoveConditionToType,
+    /// Declare a module trusted that contains trusted declarations.
+    AddTrustedToModule,
+    /// Remove the promise of a module that contains no trusted declaration.
+    RemoveTrustedFromModule,
     /// Recovery guidance for a type that contains ever larger versions of a type.
     ContainSameOrSmallerTypes,
     /// Recovery guidance for a type that contains a `total` function value that takes the same type.
@@ -424,6 +428,8 @@ impl DiagnosticNoteKind {
             Self::ConstantDefaultMustBeEvaluable => "constant_default_must_be_evaluable",
             Self::ConstantEvaluationMustFitLimits => "constant_evaluation_must_fit_limits",
             Self::MoveConditionToType => "move_condition_to_type",
+            Self::AddTrustedToModule => "add_trusted_to_module",
+            Self::RemoveTrustedFromModule => "remove_trusted_from_module",
             Self::ContainSameOrSmallerTypes => "contain_same_or_smaller_types",
             Self::DropTotalOrTakeAnotherType => "drop_total_or_take_another_type",
             Self::KeepSharedOwnerOutside => "keep_shared_owner_outside",

@@ -14,6 +14,7 @@ mod surface;
 mod table;
 #[cfg(test)]
 mod test_support;
+mod trusted;
 mod validation;
 
 pub use chunk::{DeclarationChunk, DiscoveredDeclaration, DiscoveredModulePart};
