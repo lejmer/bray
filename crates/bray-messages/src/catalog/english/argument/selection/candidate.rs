@@ -74,7 +74,10 @@ pub(crate) fn format_english_selection_rejections(
 }
 
 fn format_english_selection_rejection_reason(reason: &bray_diagnostics::DiagnosticSelectionRejectionReason) -> String {
-    use bray_diagnostics::DiagnosticSelectionRejectionReason as Reason;
+    use bray_diagnostics::{
+        DiagnosticReceiverCapability as Capability, DiagnosticReceiverMode as Mode,
+        DiagnosticSelectionRejectionReason as Reason,
+    };
 
     match reason {
         Reason::GenericArgumentCount { provided, maximum } => {
@@ -90,6 +93,10 @@ fn format_english_selection_rejection_reason(reason: &bray_diagnostics::Diagnost
             format_english_type(provided),
             format_english_type(required)
         ),
+        Reason::ReceiverCapability {
+            provided: Capability::Shared | Capability::Mutable,
+            required: Mode::Consuming | Mode::ConsumingMutable,
+        } => "the receiver is borrowed but this candidate needs to own the value".to_owned(),
         Reason::ReceiverCapability { provided, required } => format!(
             "the receiver is {} but this candidate requires a {} receiver",
             format_english_receiver_capability(*provided),

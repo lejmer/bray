@@ -33,7 +33,7 @@ impl Lowerer<'_> {
             .filter(|_| selection.arguments().is_empty())
             .unwrap_or_else(|| panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id));
 
-        let (lowered, operand_type) = self.lower_selected_receiver_input(id, receiver, current, &source)?;
+        let (lowered, operand_type) = self.lower_selected_receiver_input(id, selection, receiver, current, &source)?;
 
         let Some(current) = lowered.block else {
             return Ok(lowered);

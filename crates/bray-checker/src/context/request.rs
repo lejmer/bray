@@ -529,6 +529,13 @@ pub trait CheckerRequestContext: Sync {
         Self::UpstreamError,
     >;
 
+    /// Whether a selected finalizer with this completion type has nothing to do for any value of its type.
+    fn finalizer_always_completes(
+        &self,
+        finalizer: bray_symbols::CallableInstanceData,
+        result: TypeId,
+    ) -> CheckerQueryResult<bool, Self::UpstreamError>;
+
     /// Returns the declared whole-value cleanup category before represented-part expansion.
     fn declared_type_lifecycle(
         &self,

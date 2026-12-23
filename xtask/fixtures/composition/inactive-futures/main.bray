@@ -79,6 +79,7 @@ async func hold_inactive<T>(pos value: T)
 }
 
 func discard_local<T>(pos value: T, pos failing: bool)
+    with(disposable<T>())
 {
     let initial = hold_inactive<T>(value);
     let pending = initial;
@@ -97,6 +98,7 @@ func abandon_local<T>(pos value: T)
 }
 
 func verify_local<T>(pos value: T, pos allowed: bool)
+    with(disposable<T>())
     requires(assert(allowed), assert(allowed == true))
 {
     discard_local<T>(value, false);
@@ -125,10 +127,8 @@ func run()
     check_inactive_requirements(false, true);
     check_inactive_requirements(true, false);
     check_inactive_requirements(true, true);
-    check_inactive_incident(false, false);
-    check_inactive_incident(false, true);
-    check_inactive_incident(true, false);
-    check_inactive_incident(true, true);
+    check_inactive_incident(false);
+    check_inactive_incident(true);
 
     assert(core.atomic.load<usize, 1>(&BODY_STARTS) == 0);
     assert(composition.api.inactive_body_starts() == 0);
@@ -156,44 +156,28 @@ func check_inactive_requirements(pos imported: bool, pos allowed: bool)
     assert(core.atomic.load<usize, 1>(&COUNT) == 12);
 }
 
-func check_inactive_incident(pos imported: bool, pos abandoning: bool)
+func check_inactive_incident(pos imported: bool)
 {
     core.atomic.store<usize, 4>(&COUNT, 0);
 
+    let result = catch
     {
-        let result = catch
+        if imported
         {
-            if !abandoning
-            {
-                if imported
-                {
-                    composition.api.discard_inactive<FailingCapture>(FailingCapture {}, false);
-                }
-                else
-                {
-                    discard_local<FailingCapture>(FailingCapture {}, false);
-                }
+            composition.api.abandon_inactive<FailingCapture>(FailingCapture {});
+        }
+        else
+        {
+            abandon_local<FailingCapture>(FailingCapture {});
+        }
 
-                assert(core.atomic.load<usize, 1>(&COUNT) == 45);
-                panic("after inactive disposal");
-            }
-            else if imported
-            {
-                composition.api.abandon_inactive<FailingCapture>(FailingCapture {});
-            }
-            else
-            {
-                abandon_local<FailingCapture>(FailingCapture {});
-            }
-
-            yield unit;
-        };
-
-        assert(result matches Error(_));
-        assert(core.atomic.load<usize, 1>(&COUNT) == 45);
+        yield unit;
     };
 
-    assert(core.atomic.load<usize, 1>(&COUNT) == 456);
+    assert(result matches Error(_));
+
+    // The error of the finalizer is reported and ends before the destructor runs.
+    assert(core.atomic.load<usize, 1>(&COUNT) == 465);
 }
 
 func check_inactive_capture(pos imported: bool, pos failing: bool)

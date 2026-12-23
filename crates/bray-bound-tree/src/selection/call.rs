@@ -38,7 +38,8 @@ impl SelectedReceiver {
         }
     }
 
-    /// Returns the receiver expression occurrence.
+    /// Returns the receiver expression occurrence. For `job.*.run()` that consumes a trait view, this is `job`, because
+    /// the call takes the whole box.
     pub const fn expression(&self) -> BoundExpressionId {
         self.expression
     }

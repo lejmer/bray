@@ -88,7 +88,8 @@ impl Lowerer<'_> {
         let mut operand_types = Vec::with_capacity(capacity);
 
         if let Some(receiver) = selection.receiver() {
-            let (lowered, operand_type) = self.lower_selected_receiver_input(id, receiver, current, &source)?;
+            let (lowered, operand_type) =
+                self.lower_selected_receiver_input(id, selection, receiver, current, &source)?;
 
             let Some(continuation) = lowered.block else {
                 return Ok(lowered);

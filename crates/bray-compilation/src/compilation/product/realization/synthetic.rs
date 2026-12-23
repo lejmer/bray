@@ -69,10 +69,11 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
 
         if phase == bray_bound_tree::LifecyclePhase::Finalize
             && let bray_bound_tree::LifecycleAction::Call(ref callable) = action
-            && callable.always_completes(
-                self.compilation.semantic_value_store()?,
-                self.compilation.available_compiler_known_symbols(),
-            )
+            && self.compilation.finalizer_always_completes(
+                callable.callable,
+                callable.result.completion_type(),
+                self.cancellation,
+            )?
         {
             return Ok(bray_bound_tree::LifecycleAction::None);
         }

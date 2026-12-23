@@ -721,6 +721,17 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(checker_query_error)
     }
 
+    fn finalizer_always_completes(
+        &self,
+        finalizer: bray_symbols::CallableInstanceData,
+        result: TypeId,
+    ) -> CheckerQueryResult<bool> {
+        self.binding_context
+            .compilation()
+            .finalizer_always_completes(finalizer, result, self.binding_context.cancellation())
+            .map_err(checker_query_error)
+    }
+
     fn declared_type_lifecycle(
         &self,
         subject: NamedTypeSymbolId,

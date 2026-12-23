@@ -1,0 +1,89 @@
+module api;
+
+using core.atomic;
+
+struct Endings
+{
+    order: core.atomic.Atomic<usize>;
+}
+
+func new_endings() -> Endings
+{
+    return
+    {
+        order = core.atomic.initialize<usize>(0),
+    };
+}
+
+func record(pos endings: &Endings, pos digit: usize)
+{
+    let previous = core.atomic.load<usize, 1>(&endings.order);
+
+    core.atomic.store<usize, 4>(&endings.order, previous * 10 + digit);
+}
+
+func order_of(pos endings: &Endings) -> usize
+{
+    return core.atomic.load<usize, 1>(&endings.order);
+}
+
+trait Job
+    with(transferable<Self>())
+{
+    func pages() -> usize;
+
+    consume func run(pos copies: usize = 5) -> usize;
+
+    consume func break_down() -> usize;
+
+    consume async func run_later() -> usize;
+}
+
+// Ends with the digit 3.
+struct Letter
+{
+    endings: &Endings;
+
+    destruct()
+    {
+        record(self.endings, 3);
+    }
+}
+
+impl LetterJob = Letter(Job)
+{
+    func pages() -> usize
+    {
+        return 1;
+    }
+
+    consume func run(pos copies: usize = 0) -> usize
+    {
+        return copies * 10;
+    }
+
+    consume func break_down() -> usize
+    {
+        panic("letter broke down");
+    }
+
+    consume async func run_later() -> usize
+    {
+        return 6;
+    }
+}
+
+func letter(pos endings: &Endings) -> box view Job
+{
+    return box(
+        Letter
+        {
+            endings = endings
+        }
+    );
+}
+
+func run_job(pos job: box view Job) -> usize
+{
+    return job.run();
+}

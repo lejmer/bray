@@ -18,14 +18,21 @@ pub struct StorageCleanupType {
     release: Option<StorageProtocolCall>,
     requires_whole_value: bool,
     finalizer: Option<crate::LifecycleCallable>,
+    completes_without_finalizer: bool,
 }
 
 impl StorageCleanupType {
-    /// Attaches the exact finalizer selected by the owning body analysis.
-    pub fn with_finalizer(mut self, finalizer: Option<crate::LifecycleCallable>) -> Self {
+    /// Attaches the exact finalizer selected by the owning body analysis, and whether it has nothing to do for any value.
+    pub fn with_finalizer(mut self, finalizer: Option<crate::LifecycleCallable>, always_completes: bool) -> Self {
         self.finalizer = finalizer;
+        self.completes_without_finalizer = always_completes;
 
         self
+    }
+
+    /// Whether the type has a finalizer that has nothing to do, so its values end without a call of it.
+    pub const fn completes_without_finalizer(&self) -> bool {
+        self.completes_without_finalizer
     }
 
     /// Returns the whole-value finalizer, including its substituted receiver and completion types.
@@ -43,6 +50,7 @@ impl StorageCleanupType {
             release: None,
             requires_whole_value: false,
             finalizer: None,
+            completes_without_finalizer: false,
         }
     }
 

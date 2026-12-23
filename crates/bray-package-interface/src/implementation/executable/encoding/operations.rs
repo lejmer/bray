@@ -89,7 +89,11 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                     write_bool(&mut self.wire, entry.is_some());
 
                     if let Some(entry) = entry {
-                        self.wire.write_u32(u32::from(entry.default_provider().is_some()));
+                        self.wire.write_u32(match entry {
+                            bray_ir::MirTraitViewEntry::Callable(_) => 0,
+                            bray_ir::MirTraitViewEntry::DefaultValue { .. } => 1,
+                            bray_ir::MirTraitViewEntry::Consuming(_) => 2,
+                        });
 
                         self.callable_selection(entry.callable())?;
 
