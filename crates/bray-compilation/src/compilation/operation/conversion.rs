@@ -51,6 +51,11 @@ impl Compilation {
             )?
             .map(|plan| plan.into_candidate(source_type));
 
+        // The written type has its own error when no conversion can give a value of it.
+        if candidate.is_none() && bray_checker::stored_type_problem(request.semantic_values(), target_type).is_some() {
+            return Ok(None);
+        }
+
         self.select_operation(
             key,
             binding_context,
