@@ -5,23 +5,70 @@ using std.numeric;
 // One sign and the 64 binary digits of the widest native integer.
 internal const NATIVE_DIGIT_CAPACITY: usize = 65;
 
+// The two decimal digits of every number below one hundred.
+internal const DIGIT_PAIRS: bytes<200> = decimal_digit_pairs();
+
+internal const func decimal_digit_pairs() -> bytes<200>
+{
+    let mut digits: bytes<200> = [0; 200];
+    let count: usize = 100;
+
+    for number in 0..count
+    {
+        digits[number * 2] = b"0"[0] + std.numeric.truncate_to<u8>(number / 10);
+        digits[number * 2 + 1] = b"0"[0] + std.numeric.truncate_to<u8>(number % 10);
+    }
+
+    return digits;
+}
+
+internal func write_digit_pair(pos digits: &mut [u8], pos start: usize, pos value: u64)
+{
+    let pair: usize = std.numeric.truncate_to<usize>(value) * 2;
+
+    // The later index goes first, so that its bounds check also covers the other one.
+    digits[start + 1] = DIGIT_PAIRS[pair + 1];
+
+    digits[start] = DIGIT_PAIRS[pair];
+}
+
 // Writes the decimal digits before `end` and returns the position of the first one.
 internal func render_decimal_digits(pos digits: &mut [u8], pos end: usize, pos value: u64) -> usize
 {
     let mut start: usize = end;
     let mut remaining: u64 = value;
 
-    while remaining >= 10
+    while remaining >= 100
     {
-        start -= 1;
-        digits[start] = b"0"[0] + std.numeric.truncate_to<u8>(remaining % 10);
-        remaining /= 10;
+        start -= 2;
+        write_digit_pair(digits, start, remaining % 100);
+        remaining /= 100;
+    }
+
+    if remaining >= 10
+    {
+        start -= 2;
+        write_digit_pair(digits, start, remaining);
+
+        return start;
     }
 
     start -= 1;
     digits[start] = b"0"[0] + std.numeric.truncate_to<u8>(remaining);
 
     return start;
+}
+
+// Writes the decimal digits of `value` with leading zeroes, so that they reach from `start` to `end`.
+internal func fill_decimal_digits(pos digits: &mut [u8], pos start: usize, pos end: usize, pos value: u64)
+{
+    let mut first: usize = render_decimal_digits(digits, end, value);
+
+    while first > start
+    {
+        first -= 1;
+        digits[first] = b"0"[0];
+    }
 }
 
 internal func render_native_digits(

@@ -1,11 +1,9 @@
 module std.format;
 
-internal func write_complex_bits<Destination, const LIMBS: usize>(
+internal func write_complex_bits<Destination, const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const LIMBS: usize>(
     pos destination: &mut Destination,
     pos real: u128,
     pos imaginary: u128,
-    pos fraction_bits: u32,
-    pos exponent_bits: u32,
     pos options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
@@ -25,18 +23,14 @@ internal func write_complex_bits<Destination, const LIMBS: usize>(
         length = 0,
     };
 
-    let real_part: RealRendering = make_real_rendering<LIMBS>(
+    let real_part: RealRendering = make_real_rendering<FRACTION_BITS, EXPONENT_BITS, LIMBS>(
         real,
-        fraction_bits,
-        exponent_bits,
         options,
         &mut real_limbs
     );
 
-    let imaginary_part: RealRendering = make_real_rendering<LIMBS>(
+    let imaginary_part: RealRendering = make_real_rendering<FRACTION_BITS, EXPONENT_BITS, LIMBS>(
         imaginary,
-        fraction_bits,
-        exponent_bits,
         options,
         &mut imaginary_limbs
     );

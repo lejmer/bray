@@ -29,18 +29,26 @@ internal func write_aligned<Destination>(
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
-    let length: usize = content.length();
-
-    try destination.prepare(additional = maximum(length, options.width));
-
-    if options.width <= length
+    if options.width <= content.length()
     {
         return destination.write(content);
     }
 
-    let padding: usize = options.width - length;
+    return write_padded<Destination>(destination, content, options);
+}
+
+// Writes content that is shorter than the requested width.
+internal func write_padded<Destination>(
+    pos destination: &mut Destination,
+    pos content: &[u8],
+    pos options: &Options,
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
+{
+    let padding: usize = options.width - content.length();
     let left: usize = left_padding(padding, options);
 
+    try destination.prepare(additional = options.width);
     try write_padding<Destination>(&mut destination.*, count = left);
     try destination.write(content);
     try write_padding<Destination>(&mut destination.*, count = padding - left);
@@ -159,6 +167,12 @@ internal func decimal_digit_count(pos value: u128) -> usize
 
     let mut remaining: u64 = std.numeric.truncate_to<u64>(wide);
 
+    while remaining >= 10000
+    {
+        remaining /= 10000;
+        count += 4;
+    }
+
     while remaining >= 10
     {
         remaining /= 10;
@@ -220,22 +234,32 @@ internal func write_integer_digits<Destination>(
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
-    let natural_digits: usize = digits.length() - start;
-    let minimum: usize = minimum_digits(options);
-
-    if natural_digits >= minimum
+    if digits.length() - start < minimum_digits(options)
     {
-        let mut content: usize = start;
-
-        if let ?sign = requested_sign(negative, options)
-        {
-            content -= 1;
-            digits[content] = sign;
-        }
-
-        return write_aligned<Destination>(destination, &digits[content..], options);
+        return write_extended_digits<Destination>(destination, &digits[start..], negative, options);
     }
 
+    let mut content: usize = start;
+
+    if let ?sign = requested_sign(negative, options)
+    {
+        content -= 1;
+        digits[content] = sign;
+    }
+
+    return write_aligned<Destination>(destination, &digits[content..], options);
+}
+
+// Writes digits that need leading zeroes to reach the requested precision.
+internal func write_extended_digits<Destination>(
+    pos destination: &mut Destination,
+    pos digits: &[u8],
+    pos negative: bool,
+    pos options: &Options,
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
+{
+    let minimum: usize = minimum_digits(options);
     let content_length: usize = integer_content_length(sign_length(negative, options), minimum);
     let padding: usize = padding_count(options.width, content_length);
     let left: usize = left_padding(padding, options);
@@ -243,8 +267,8 @@ internal func write_integer_digits<Destination>(
     try destination.prepare(additional = content_length + padding);
     try write_padding<Destination>(&mut destination.*, left);
     try write_requested_sign<Destination>(&mut destination.*, negative, options);
-    try write_leading_zeroes<Destination>(&mut destination.*, minimum - natural_digits);
-    try destination.write(&digits[start..]);
+    try write_leading_zeroes<Destination>(&mut destination.*, minimum - digits.length());
+    try destination.write(digits);
 
     return write_padding<Destination>(destination, padding - left);
 }
@@ -264,16 +288,12 @@ internal func render_wide_decimal_digits(pos digits: &mut [u8], pos end: usize, 
 
     while remaining > std.numeric.U64_MAX as u128
     {
-        let mut chunk: u64 = std.numeric.truncate_to<u64>(remaining % DECIMAL_CHUNK);
+        let chunk: u64 = std.numeric.truncate_to<u64>(remaining % DECIMAL_CHUNK);
         let chunk_start: usize = start - DECIMAL_CHUNK_DIGITS;
 
-        while start > chunk_start
-        {
-            start -= 1;
-            digits[start] = b"0"[0] + std.numeric.truncate_to<u8>(chunk % 10);
-            chunk /= 10;
-        }
+        fill_decimal_digits(digits, chunk_start, start, chunk);
 
+        start = chunk_start;
         remaining /= DECIMAL_CHUNK;
     }
 

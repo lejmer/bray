@@ -260,25 +260,23 @@ internal func real_multiple_of_five(pos mut value: u128, pos mut power: u32) -> 
     return true;
 }
 
-internal func shortest_real_decimal<const LIMBS: usize>(
+internal func shortest_real_decimal<const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const LIMBS: usize>(
     pos fraction: u128,
     pos exponent: u32,
-    pos fraction_bits: u32,
-    pos exponent_bits: u32,
 ) -> RealDecimal
 {
     let one: u128 = 1;
     let leading: u32 = 1;
-    let bias: i32 = std.numeric.truncate_to<i32>((leading << exponent_bits - 1) - 1);
-    let mut binary_exponent: i32 = 1 - bias - std.numeric.truncate_to<i32>(fraction_bits) - 2;
+    let bias: i32 = std.numeric.truncate_to<i32>((leading << EXPONENT_BITS - 1) - 1);
+    let mut binary_exponent: i32 = 1 - bias - std.numeric.truncate_to<i32>(FRACTION_BITS) - 2;
     let mut significand: u128 = fraction;
 
     if exponent != 0
     {
-        binary_exponent = std.numeric.truncate_to<i32>(exponent) - bias - std.numeric.truncate_to<i32>(fraction_bits) -
+        binary_exponent = std.numeric.truncate_to<i32>(exponent) - bias - std.numeric.truncate_to<i32>(FRACTION_BITS) -
             2;
 
-        significand |= one << fraction_bits as u128;
+        significand |= one << FRACTION_BITS as u128;
     }
 
     let accept_bounds: bool = significand % 2 == 0;
