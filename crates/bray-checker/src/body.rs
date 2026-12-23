@@ -41,6 +41,7 @@ mod terms;
 #[cfg(test)]
 mod test_support;
 mod types;
+mod unproven;
 mod value_diagnostic;
 mod values;
 mod writes;
@@ -79,8 +80,7 @@ pub use loans::{
 };
 pub use moves::{IncompleteEnd, incomplete_ends};
 pub use obligations::{
-    BodyClauses, CompletionClauses, FinalizerPromise, MissingProof, Obligations, Postcondition, TypeRequirementPoint,
-    UnprovenClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue, calls_with_evident_requirements,
+    BodyClauses, CompletionClauses, FinalizerPromise, Obligations, Postcondition, calls_with_evident_requirements,
     calls_with_requirements, calls_with_trusted_guarantees, gets_trusted_evidence, transfers_values, uses_raw_memory,
 };
 pub use part_ends::{PartEnds, borrowed_ended_parts};
@@ -97,6 +97,9 @@ pub use suspension::{KeptValue, kept_values};
 pub use terminal::{TerminalBreach, TerminalTypes, terminal_breaches, written_value};
 pub use terms::{BodyTerms, BodyValueName, PredicateCondition, TermAnalysis, TermState};
 pub use types::{BodyTypes, ContainedParts};
+pub use unproven::{
+    MissingProof, TypeRequirementPoint, UnprovenClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue,
+};
 pub use value_diagnostic::{unproven_subject_diagnostics, unproven_value_diagnostics};
 pub use values::{TypeRequirement, TypeRequirements, changed_types};
 pub use writes::WriteSet;

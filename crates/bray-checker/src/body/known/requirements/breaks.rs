@@ -11,8 +11,8 @@ use super::changed::{ChangedValue, ChangedValues, Seen, ValueTerms, Where};
 use crate::body::accesses::{locations, source};
 use crate::body::completion::completion_at;
 use crate::body::dataflow::{BodyLocation, body_block};
-use crate::body::obligations::{TypeRequirementPoint, UnprovenValue};
 use crate::body::terms::TermsAt;
+use crate::body::unproven::{TypeRequirementPoint, UnprovenValue};
 use crate::execution_guarantees::decode_condition;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
