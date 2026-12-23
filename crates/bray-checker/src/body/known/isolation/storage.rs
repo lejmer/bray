@@ -177,9 +177,8 @@ impl<'a, 'body> Isolations<'a, 'body> {
     }
 
     pub(super) fn type_of(&self, operand: &MirOperand) -> TypeId {
-        self.premises
-            .unit
-            .operand_type(operand)
+        self.loans()
+            .given_type(self.premises.unit, operand)
             .expect("an argument of a call belongs to its body")
     }
 

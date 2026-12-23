@@ -462,6 +462,11 @@ impl<'body> Loans<'body> {
         self.borrowed.get(&storage).map_or(&[], |loans| loans)
     }
 
+    /// Returns the type of what a call gets through an operand.
+    pub(in crate::body) fn given_type(&self, unit: &MirUnit, operand: &MirOperand) -> Option<TypeId> {
+        (self.rules.viewed_receiver)(operand).or_else(|| unit.operand_type(operand))
+    }
+
     /// Returns which of these loans a place can take in, when `takes_named` says whether it can hold those that the body
     /// can name.
     pub(super) fn taken_in<'set>(

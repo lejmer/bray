@@ -3,10 +3,9 @@ use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirAsyncOperation, MirCall, MirCallTarget, MirFrameInitializer, MirOperationKind, MirUnit};
 use bray_symbols::{
-    BorrowKind, CallableAbi, CallableSymbolId, DeclaredStorageShape, GenericArgument, GenericSubstitutionId,
-    NamedTypeSymbolId, SelfTypeContext, SemanticValueStore, SymbolOrdinal, TypeCondition, TypeData, TypeId,
+    BorrowKind, CallableAbi, DeclaredStorageShape, GenericArgument, GenericSubstitutionId, NamedTypeSymbolId,
+    SelfTypeContext, SemanticValueStore, SymbolOrdinal, TypeCondition, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -746,45 +745,5 @@ fn may_be_struct(values: &SemanticValueStore, ty: TypeId, whole: TypeId) -> bool
         TypeData::TypeParameter(parameter) => type_parameter_may_be(values, *parameter, whole),
         TypeData::ContextualSelf(SelfTypeContext::Trait(_)) | TypeData::TypeValuedMemberProjection { .. } => true,
         _ => false,
-    }
-}
-
-/// Returns the calls of a body whose target has a declaration, with that declaration.
-pub(super) fn declared_calls(mir: &MirUnit) -> impl Iterator<Item = (&MirCall, CallableSymbolId)> {
-    mir.operations().iter().filter_map(|operation| {
-        let call = called(operation.kind())?;
-
-        Some((call, declared_callee(call)?))
-    })
-}
-
-/// Returns the call that an operation makes, now or once the future that it creates runs.
-pub(super) fn called(operation: &MirOperationKind) -> Option<&MirCall> {
-    match operation {
-        MirOperationKind::Call(call)
-        | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-            initializer: MirFrameInitializer::Callable(call),
-            ..
-        }) => Some(call),
-        _ => None,
-    }
-}
-
-/// Returns the declaration that an operation relies on, when it runs a callable that has one: a call, or an operation
-/// that replaces a call.
-pub(super) fn declared_operation(operation: &MirOperationKind) -> Option<CallableSymbolId> {
-    match operation {
-        MirOperationKind::Memory(memory) => memory
-            .contract()
-            .map(|contract| contract.callable().definition().callable_symbol()),
-        operation => declared_callee(called(operation)?),
-    }
-}
-
-/// Returns the declaration that a call relies on, when its target has one.
-pub(super) fn declared_callee(call: &MirCall) -> Option<CallableSymbolId> {
-    match call.target() {
-        MirCallTarget::Direct(reference) => Some(reference.instance().definition().callable_symbol()),
-        _ => None,
     }
 }

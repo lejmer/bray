@@ -211,12 +211,12 @@ impl Reach {
                                 analysis.add_operation_loans(state, operation, given.with(None));
                             } else {
                                 writes.for_each_operand(operation, |operand, position| {
+                                    let ty = loans.given_type(unit, operand);
+
                                     // Terms follow what a raw pointer addresses as an exposed place.
-                                    if unit.operand_type(operand).is_some_and(|ty| !loans.carries_references(ty)) {
+                                    if ty.is_some_and(|ty| !loans.carries_references(ty)) {
                                         return;
                                     }
-
-                                    let ty = unit.operand_type(operand);
 
                                     // A call whose declaration names parts of an input changes only those.
                                     if !position.is_some_and(|position| {
@@ -622,7 +622,10 @@ fn leads_to_pointers(unit: &MirUnit, loans: &Loans<'_>, operation: MirOperationI
         let operation = unit.operation(operation).expect("a changing operation belongs to its body");
 
         writes.for_each_operand(operation.kind(), |operand, _| {
-            leads = leads || unit.operand_type(operand).is_none_or(|ty| (loans.rules.leads_to_pointers)(ty));
+            leads = leads
+                || loans
+                    .given_type(unit, operand)
+                    .is_none_or(|ty| (loans.rules.leads_to_pointers)(ty));
         });
     }
 

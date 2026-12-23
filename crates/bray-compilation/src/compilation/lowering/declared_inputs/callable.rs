@@ -12,7 +12,8 @@ use bray_symbols::{
     CallableSignatureTemplate, CallableSymbolId, SymbolKind, SymbolOrdinal, SymbolQueryRequest, TypeId,
 };
 
-use super::super::borrows::{TypeContents, called};
+use super::super::borrows::TypeContents;
+use super::super::callees::called;
 use super::isolated::declared_isolations;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{ClauseInputs, binding_query_error};
@@ -451,12 +452,12 @@ impl Compilation {
         mir: &MirUnit,
         callee: &dyn Fn(&MirOperationKind) -> Option<Callee>,
         declared: &CalleeInputs,
-        isolated: &[TypeId],
+        others: impl Iterator<Item = TypeId>,
     ) -> Result<TypeContents, FactQueryError> {
         let mut pointers = TypeContents::raw_pointers();
 
-        for ty in isolated {
-            self.may_contain(*ty, &mut pointers)?;
+        for ty in others {
+            self.may_contain(ty, &mut pointers)?;
         }
 
         for operation in mir.operations() {

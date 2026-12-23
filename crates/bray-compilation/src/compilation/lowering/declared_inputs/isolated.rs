@@ -8,7 +8,7 @@ use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirOperationKind, MirUnit};
 use bray_symbols::{AccessPath, CallableSignatureQuery, Isolation, SymbolQueryRequest, TypeData, TypeId};
 
-use super::super::borrows::called;
+use super::super::callees::called;
 use super::callable::{Callee, CalleeInputs, input_position};
 use super::stored::raw_pointer_target;
 use crate::compilation::Compilation;

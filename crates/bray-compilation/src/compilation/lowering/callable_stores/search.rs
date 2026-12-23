@@ -8,7 +8,8 @@ use bray_ir::{
 };
 use bray_symbols::{CallableTypeData, ExecutionProperty, TypeData, TypeId};
 
-use super::super::borrows::{TypeContents, called};
+use super::super::borrows::TypeContents;
+use super::super::callees::called;
 use super::super::declared_inputs::{input_position, paired_parts, produced_by};
 use crate::compilation::Compilation;
 use crate::compilation::binder::ClauseInputs;

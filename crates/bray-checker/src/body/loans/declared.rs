@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
-use bray_ir::{MirOperationId, MirOperationKind, MirPlace, MirProjection};
+use bray_ir::{MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection};
 use bray_symbols::{AccessPath, AccessPathStep, CallFacts, StaticSymbolId, TypeId};
 
 use crate::body::writes::WriteSet;
@@ -290,6 +290,9 @@ pub struct BorrowRules<'body> {
     pub shared_changes: &'body dyn Fn(TypeId) -> Option<SharedChanges>,
     /// What is known about the default value that an operation evaluates. One without facts may do anything.
     pub defaults: &'body BTreeMap<MirOperationId, CallFacts>,
+    /// The borrow of a trait view that a receiver comes from, when the call reads its method from the view. The receiver
+    /// itself is only an address, so its own type doesn't say what the method can reach.
+    pub viewed_receiver: &'body dyn Fn(&MirOperand) -> Option<TypeId>,
     /// The inputs that can borrow from an earlier input, because the default of their parameter does.
     pub default_borrows: &'body [DefaultBorrow],
     /// What the end of a value of a type may change. Calls that the body makes for the end don't count.
@@ -360,6 +363,7 @@ impl BorrowRules<'static> {
         call_parts: &[],
         body_parts: &[],
         call_statics: &[],
+        viewed_receiver: &|_| None,
     };
 }
 

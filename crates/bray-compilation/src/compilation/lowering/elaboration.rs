@@ -30,7 +30,8 @@ use bray_symbols::{
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
-use super::borrows::{TypeContents, declared_operation};
+use super::borrows::TypeContents;
+use super::callees::declared_operation;
 use super::clauses::OwnClauses;
 use super::declared_inputs::{Callee, CalleeSource, called_value, raw_pointer_target};
 use super::ended::may_need_cleanup;
@@ -192,6 +193,8 @@ impl Compilation {
             _ => Vec::new(),
         };
 
+        let viewed = self.viewed_receivers(&mir)?;
+
         let part_types = call_parts
             .iter()
             .flat_map(|(_, parts)| parts.iter())
@@ -204,12 +207,15 @@ impl Compilation {
                     .flat_map(|part| part.place.projections()),
             )
             .map(MirProjection::result_type)
-            .chain(isolated.iter().copied());
+            .chain(isolated.iter().copied())
+            .chain(viewed.values().copied());
 
         let types = self.body_borrow_types(&body, part_types, key, scope, cancellation)?;
         let kept = self.kept_fields(&body, &types, cancellation)?;
 
-        let mut pointers = self.written_pointers(&mir, &callee, &declared, &isolated)?;
+        let mut pointers =
+            self.written_pointers(&mir, &callee, &declared, isolated.iter().chain(viewed.values()).copied())?;
+
         let returned_targets = self.returned_targets(&mir)?;
 
         let default_borrows = match own {
@@ -266,6 +272,7 @@ impl Compilation {
             default_borrows: &default_borrows,
             end_changes: &|ty| ends[&ty],
             stays_on_thread: &|declaration| thread_bound.contains(&declaration),
+            viewed_receiver: &|operand| viewed.get(operand).copied(),
             body: own_inputs.as_deref(),
             call_parts: &call_parts,
             body_parts: &body_parts,

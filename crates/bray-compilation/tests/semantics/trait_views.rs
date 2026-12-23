@@ -1,4 +1,5 @@
 use bray_diagnostics::DiagnosticKind;
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::test_support::compilation;
 
@@ -1387,4 +1388,56 @@ fn an_owned_view_keeps_the_borrows_of_its_value() {
         .collect::<Vec<_>>();
 
     assert_eq!(failing, ["leaked", "changed", "returned"], "{:?}", errors_by_function(&source));
+}
+
+#[test]
+fn a_method_of_a_trait_view_can_keep_a_borrow_behind_the_view() {
+    for (receiver, call, is_kept) in [
+        ("&mut view Accept", "acceptor.accept({ item = &first });", true),
+        ("&view Accept", "acceptor.look({ item = &first });", false),
+    ] {
+        let source = format!(
+            "module app;
+
+            struct Number {{ mut value: usize; }}
+            struct Holder {{ mut item: &Number; }}
+
+            trait Accept {{ mut func accept(pos given: Holder); func look(pos given: Holder); }}
+
+            impl Holder(Accept)
+            {{
+                mut func accept(pos given: Holder) {{ self.item = given.item; }}
+                func look(pos given: Holder) {{}}
+            }}
+
+            func main()
+            {{
+                let second: Number = {{ value = 2 }};
+                let mut holder: Holder = {{ item = &second }};
+
+                {{
+                    let first: Number = {{ value = 1 }};
+                    let acceptor: {receiver} = &{borrow}holder;
+
+                    {call}
+                }}
+
+                let value = holder.item.value;
+            }}",
+            borrow = if is_kept {
+                "mut "
+            } else {
+                ""
+            },
+        );
+
+        let compilation = compilation(&source);
+        let diagnostics = compilation.check_diagnostics();
+
+        if is_kept {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
+        } else {
+            assert!(!diagnostics.has_errors(), "{source}: {diagnostics:#?}");
+        }
+    }
 }

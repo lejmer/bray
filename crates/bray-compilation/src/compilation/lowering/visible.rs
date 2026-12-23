@@ -24,7 +24,8 @@ use bray_target::TargetPropertyKind;
 
 use super::super::Compilation;
 use super::super::implementation::presents_optional_trait_result;
-use super::borrows::{TypeContents, declared_callee};
+use super::borrows::TypeContents;
+use super::callees::declared_callee;
 use super::clauses::{postcondition, predicates};
 use super::elaboration::BodyAnalysis;
 use super::limited::BodyScope;

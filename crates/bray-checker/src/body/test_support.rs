@@ -455,6 +455,7 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         borrowing_parts: &NO_PARTS,
         declared: &|_| None,
         kept_parts: &|_, _| None,
+        viewed_receiver: &|_| None,
         shared_changes: &|_| None,
         defaults: &NO_DEFAULTS,
         default_borrows: &[],

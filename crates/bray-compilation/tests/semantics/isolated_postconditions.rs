@@ -242,23 +242,21 @@ fn an_isolation_postcondition_holds_from_a_value_without_borrows() {
 }
 
 #[test]
-fn a_call_that_promises_no_isolation_keeps_what_was_unproven_before_it() {
-    let keep = |requirement: &str| {
-        format!(
-            "trait Bump {{ mut func bump(); }}
-            impl Holder(Bump) {{ mut func bump() {{}} }}
+fn a_method_of_a_trait_view_can_store_what_it_gets_behind_the_view() {
+    assert_unproven(
+        "trait Accept { mut func accept(pos given: Holder); }
 
-            func keep(pos holder: &mut Holder, pos item: &Number) {requirement}
-                ensures(isolated(storage = item.*, from = holder))
-            {{
-                let bumped: &mut view Bump = &mut holder.*;
-                bumped.bump();
-            }}"
-        )
-    };
+        impl Holder(Accept) { mut func accept(pos given: Holder) { self.item = given.item; } }
 
-    assert_unproven(&keep(""));
-    assert_accepted(&keep(FROM_HOLDER));
+        func keep(pos holder: &mut Holder, pos item: &Number, pos given: Holder)
+            requires(isolated(storage = item.*, from = holder))
+            ensures(isolated(storage = item.*, from = holder))
+        {
+            let acceptor: &mut view Accept = &mut holder.*;
+
+            acceptor.accept(given);
+        }",
+    );
 }
 
 #[test]

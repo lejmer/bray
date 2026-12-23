@@ -10,7 +10,8 @@ use bray_ir::{
 };
 use bray_symbols::{AccessClauses, BorrowKind, CallableTypeData, TypeData, TypeId};
 
-use super::super::borrows::{TypeContents, called};
+use super::super::borrows::TypeContents;
+use super::super::callees::called;
 use super::callable::{CallTerms, CalleeSource};
 use crate::compilation::Compilation;
 use crate::compilation::binder::ClauseInputs;

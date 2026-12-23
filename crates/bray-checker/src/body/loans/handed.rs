@@ -170,7 +170,11 @@ impl LoanAnalysis<'_> {
                 }
             }
 
-            let ty = self.unit.operand_type(operand).expect("an input of a call belongs to its body");
+            let ty = self
+                .loans
+                .given_type(self.unit, operand)
+                .expect("an input of a call belongs to its body");
+
             let several = state.several(self.loans, ty, value);
             let own = held.own.clone();
             let mut leads_to = held.own;
