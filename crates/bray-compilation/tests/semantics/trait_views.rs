@@ -1027,6 +1027,37 @@ fn borrowed_trait_view_default_keeps_what_its_expression_keeps() {
 }
 
 #[test]
+fn a_default_that_hands_on_a_generic_value_keeps_what_its_expression_keeps() {
+    // The callable takes over the value, so the default ends nothing, whatever `T` is.
+    let application = compilation(
+        r#"
+        module app;
+
+        trait Value<T>
+        {
+            func seed() -> T
+                executes(pure, total);
+
+            func read(pos fallback: T = self.seed()) -> i32
+                executes(pure, total);
+        }
+
+        func read(pos value: &view Value<i32>) -> i32
+            executes(pure, total)
+        {
+            return value.read();
+        }
+        "#,
+    );
+
+    assert!(
+        application.check_diagnostics().is_empty(),
+        "{:?}",
+        application.check_diagnostics()
+    );
+}
+
+#[test]
 fn a_contract_about_a_view_holds_until_a_method_can_change_the_value() {
     let compilation = compilation(
         "module app;

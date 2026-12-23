@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirCleanupPhase, MirOperand, MirOperation, MirOperationId,
+    MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirOperand, MirOperation, MirOperationId,
     MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorage, MirStorageId,
     MirStorageKind, MirTerminatorKind, MirUnit,
 };
@@ -388,9 +388,7 @@ fn idle_cleanups(unit: &MirUnit, facts: &BodyFacts, body: &BodyLoans<'_>) -> Has
     let paths = facts.move_paths();
 
     let cleaned = |id: MirOperationId| match unit.operation(id).map(MirOperation::kind) {
-        Some(MirOperationKind::Cleanup {
-            phase: MirCleanupPhase::LifecycleResolution, place, ..
-        }) => paths.exact(place.storage(), place.projections()),
+        Some(MirOperationKind::Cleanup { place, .. }) => paths.exact(place.storage(), place.projections()),
         _ => None,
     };
 
