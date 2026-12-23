@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_declarations::{ContainerId, DeclarationId, DeclarationKind, DeclarationTable, SyntaxAnchor};
+use bray_source::SourceId;
 use bray_syntax::{
     AccessExpressionSyntax, ExpressionSyntax, GenericArgumentListSyntax, GenericArgumentSyntax,
     InherentImplementationDeclarationSyntax, NamedTraitImplementationDeclarationSyntax, PathSyntax, SourceSyntaxNode,
@@ -29,10 +30,10 @@ struct InferredParameter {
     sources: Vec<SyntaxAnchor>,
 }
 
-pub(crate) fn push_inferred_implementation_parameters(
+pub(crate) fn push_inferred_implementation_parameters<'syntax>(
     graph: &mut SymbolGraphBuilder,
     declarations: &DeclarationTable,
-    syntax: &SyntaxTree,
+    syntax: &impl Fn(SourceId) -> &'syntax SyntaxTree,
     module_owners: &BTreeMap<ContainerId, OwnerIdentity>,
     source_identities: &BTreeMap<DeclarationId, OwnerIdentity>,
     allocator: &mut SymbolIdAllocator,
@@ -55,7 +56,7 @@ pub(crate) fn push_inferred_implementation_parameters(
                 })?;
 
         let lookup = HeaderLookup::new(graph, module.id);
-        let parameters = infer_parameters(declaration, syntax, &lookup);
+        let parameters = infer_parameters(declaration, syntax(declaration.syntax_anchor().source_id()), &lookup);
 
         for (ordinal, parameter) in parameters.into_iter().enumerate() {
             let ordinal = SymbolOrdinal::new(

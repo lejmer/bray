@@ -15,6 +15,7 @@ pub(super) struct ProfileSubjectRecord {
 pub(super) fn profile_subject(query: ProfileQueryKind, key: &CompilationFactKey) -> ProfileSubjectRecord {
     let kind = match key {
         CompilationFactKey::SourceUnitSyntax(_)
+        | CompilationFactKey::SurfaceSyntax(_)
         | CompilationFactKey::SourceReferenceIndex(_)
         | CompilationFactKey::SemanticSyntaxIndex(_)
         | CompilationFactKey::DeclarationChunk(_) => CompilationProfileSubjectKind::SourceUnit,
@@ -35,6 +36,7 @@ pub(super) fn profile_subject(query: ProfileQueryKind, key: &CompilationFactKey)
 
     match key {
         CompilationFactKey::SourceUnitSyntax(source)
+        | CompilationFactKey::SurfaceSyntax(source)
         | CompilationFactKey::SourceReferenceIndex(source)
         | CompilationFactKey::SemanticSyntaxIndex(source)
         | CompilationFactKey::DeclarationChunk(source) => encoder.write_u32(source.raw()),

@@ -24,8 +24,11 @@ expressions, default values and contract clauses.
 Bodies do not nest. A lambda, or a declaration inside a block, belongs to the body around it. The number of bodies in a
 source therefore changes only when its surface changes.
 
-The surface and each body are the inputs of semantic work. Their content is their tokens in order, without trivia. A
-comment or a different indentation changes no input. An edit in one body changes the content of that body alone.
+The surface and each body are the inputs of semantic work. An edit in one body changes the content of that body alone.
+Comments and spaces between declarations belong to no input. Inside a signature or a body they count, because a message
+can quote the text there.
+
+An input with a syntax error never moves to the next snapshot, because the error names a place in the text.
 
 Consumers of the surface receive a tree in which every body is hollow. A hollow body keeps its kind and its extent but
 has no children. A consumer cannot read a body by accident, so the recorded dependencies are complete by construction

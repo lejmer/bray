@@ -4,9 +4,12 @@ use std::sync::Arc;
 use bray_source::SourceInput;
 use bray_source::SourceStore;
 use bray_symbols::ImportedInterfaceId;
+use bray_parser::SourceUnitSyntaxResult;
+use bray_syntax::SyntaxTree;
 
 use super::Compilation;
-use crate::fact::{CompilationFactKey, FactCell};
+use crate::fact::{CompilationFactKey, FactCell, SourceEdit};
+use crate::profile::ProfileSession;
 use crate::request::CompilationRequest;
 
 impl Compilation {
@@ -81,7 +84,17 @@ fn reuse_resolved_queries(previous: &super::state::CompilationState, updated: &m
     let profile = updated.fact_runtime.profile_session();
     let inputs = updated.fact_runtime.input_snapshot();
 
-    let (runtime, reusable) = previous.fact_runtime.updated(worker_budget, inputs, profile);
+    let edited = edited_sources(previous, updated, profile.as_deref());
+
+    let edits = edited
+        .iter()
+        .map(|edited| SourceEdit {
+            source: edited.syntax.source_id(),
+            keeps_surface: edited.kept_surface.is_some(),
+        })
+        .collect::<Vec<_>>();
+
+    let (runtime, reusable) = previous.fact_runtime.updated(worker_budget, inputs, profile, &edits);
 
     updated.fact_runtime = runtime;
 
@@ -91,6 +104,15 @@ fn reuse_resolved_queries(previous: &super::state::CompilationState, updated: &m
         &reusable,
         |index| CompilationFactKey::SourceUnitSyntax(bray_source::SourceId::new(index)),
     );
+
+    reuse_indexed_cells(
+        &previous.surface_syntax,
+        &mut updated.surface_syntax,
+        &reusable,
+        |index| CompilationFactKey::SurfaceSyntax(bray_source::SourceId::new(index)),
+    );
+
+    replace_edited_syntax(updated, edited);
 
     reuse_indexed_cells(
         &previous.declaration_chunks,
@@ -145,6 +167,64 @@ fn reuse_resolved_queries(previous: &super::state::CompilationState, updated: &m
 
     reuse_fixed_cells(previous, updated, &reusable);
     reuse_mapped_cells(previous, updated, &reusable);
+}
+
+/// The syntax of a source whose text an update replaces.
+struct EditedSource {
+    syntax: SourceUnitSyntaxResult,
+    /// The new surface, if its content is the same as before.
+    kept_surface: Option<SyntaxTree>,
+}
+
+/// Parses the changed sources whose previous version was parsed too, so that their surfaces can be compared.
+fn edited_sources(
+    previous: &super::state::CompilationState,
+    updated: &super::state::CompilationState,
+    profile: Option<&ProfileSession>,
+) -> Vec<EditedSource> {
+    updated
+        .sources
+        .iter()
+        .filter_map(|source| {
+            let index = source.source_id().to_index()?;
+
+            if previous.sources.get(source.source_id())? == source {
+                return None;
+            }
+
+            previous.source_unit_syntax.get(index)?.get()?;
+
+            let syntax = super::state::parse_profiled_source(source, profile);
+
+            let kept_surface = previous.surface_syntax[index].get().and_then(|previous| {
+                let surface = super::state::surface_tree(syntax.source_unit());
+
+                previous.source_units()[0]
+                    .has_same_content(&surface.source_units()[0])
+                    .then_some(surface)
+            });
+
+            Some(EditedSource { syntax, kept_surface })
+        })
+        .collect()
+}
+
+/// Replaces the syntax of edited sources. A kept surface moves to the new text, so no result holds on to the old one.
+fn replace_edited_syntax(updated: &mut super::state::CompilationState, edited: Vec<EditedSource>) {
+    for EditedSource { syntax, kept_surface } in edited {
+        let source = syntax.source_id();
+        let index = source.to_index().expect("an edited source has a cache");
+
+        updated.source_unit_syntax[index] = updated
+            .fact_runtime
+            .recorded_cell(CompilationFactKey::SourceUnitSyntax(source), syntax);
+
+        if let Some(surface) = kept_surface {
+            updated.surface_syntax[index] = updated
+                .fact_runtime
+                .recorded_cell(CompilationFactKey::SurfaceSyntax(source), surface);
+        }
+    }
 }
 
 fn fork_semantic_values(previous: &super::state::CompilationState, updated: &mut super::state::CompilationState) {
@@ -425,7 +505,7 @@ mod tests {
     use bray_runtime_interface::RuntimeAbiVersion;
     use bray_source::{SourceId, SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{ProductKind, TypeData};
-    use bray_syntax::SyntaxText;
+    use bray_syntax::{SourceSyntaxNode, SyntaxText};
 
     use super::Compilation;
     use crate::request::{CompilationOptions, CompilationRequest};
@@ -478,7 +558,7 @@ mod tests {
 
         assert!(Arc::ptr_eq(&previous_source, &updated_source));
 
-        assert!(!previous.state.declaration_chunks[0].shares_storage_with(&updated.state.declaration_chunks[0]));
+        assert!(previous.state.declaration_chunks[0].shares_storage_with(&updated.state.declaration_chunks[0]));
 
         assert!(previous.state.declaration_chunks[1].shares_storage_with(&updated.state.declaration_chunks[1]));
 
@@ -520,6 +600,51 @@ mod tests {
         compilation
             .declared_unit_keys_for_test()
             .unwrap_or_else(|error| panic!("declared units must be available: {error:?}"));
+    }
+
+    #[test]
+    fn body_edits_reuse_the_symbol_graph() {
+        assert_symbol_graph_reuse("module app.changed;\n\n// note\nconst value: i32 = 2_000_000;\n", true);
+    }
+
+    #[test]
+    fn declaration_edits_rebuild_the_symbol_graph() {
+        assert_symbol_graph_reuse("module app.changed;\n\nconst renamed: i32 = 1;\n", false);
+    }
+
+    fn assert_symbol_graph_reuse(edited: &str, expected: bool) {
+        let previous = compilation([
+            source(10, 0, CHANGED_CONSTANT),
+            source(11, 0, STABLE_FUNCTION),
+        ]);
+
+        previous
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("previous symbol graph must build: {error:?}"));
+
+        let updated = previous.updated_sources(vec![source(10, 1, edited), source(11, 0, STABLE_FUNCTION)]);
+
+        assert_eq!(
+            previous
+                .state
+                .symbol_graph
+                .shares_storage_with(&updated.state.symbol_graph),
+            expected
+        );
+    }
+
+    #[test]
+    fn a_kept_surface_moves_to_the_edited_text() {
+        let previous = compilation([source(10, 0, CHANGED_CONSTANT)]);
+
+        previous.declaration_table();
+
+        let edited = "module app.changed;\n\nconst value: i32 = 2_000_000;\n";
+        let updated = previous.updated_sources(vec![source(10, 1, edited)]);
+
+        let surface = updated.state.surface_syntax[0].get().expect("the update keeps the surface");
+
+        assert_eq!(surface.source_units()[0].source().text(), edited);
     }
 
     #[test]

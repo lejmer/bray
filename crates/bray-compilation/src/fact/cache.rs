@@ -91,11 +91,23 @@ impl<T> FactCellStorage<T> {
 
 impl<T> FactCell<T> {
     pub(crate) fn new() -> Self {
+        Self::with_publication(OnceLock::new(), FactCellState::Vacant)
+    }
+
+    /// Creates a cell with the published value of a recorded fact.
+    pub(super) fn filled(key: Arc<CompilationFactKey>, fact: FactNumber, value: T) -> Self {
+        Self::with_publication(
+            OnceLock::from(FactCellPublication { key, fact, value }),
+            FactCellState::Ready,
+        )
+    }
+
+    fn with_publication(publication: OnceLock<FactCellPublication<T>>, state: FactCellState) -> Self {
         Self {
             storage: Arc::new(FactCellStorage {
-                publication: OnceLock::new(),
-                published: AtomicBool::new(false),
-                state: Mutex::new(FactCellState::Vacant),
+                published: AtomicBool::new(publication.get().is_some()),
+                publication,
+                state: Mutex::new(state),
                 changed: Condvar::new(),
                 #[cfg(test)]
                 observer: Mutex::new(None),
@@ -103,7 +115,6 @@ impl<T> FactCell<T> {
         }
     }
 
-    #[cfg(any(test, debug_assertions))]
     pub(crate) fn get(&self) -> Option<&T> {
         self.storage.publication.get().map(|publication| &publication.value)
     }

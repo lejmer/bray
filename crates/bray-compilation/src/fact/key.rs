@@ -651,6 +651,8 @@ pub(crate) enum CompilationFactKey {
     ExecutionGuaranteeDiagnostics,
     /// Parsed syntax for one source unit.
     SourceUnitSyntax(SourceId),
+    /// Syntax of one source unit with every body hidden.
+    SurfaceSyntax(SourceId),
     /// Semantic source references grouped by target for one source unit.
     SourceReferenceIndex(SourceId),
     /// Expressions, bodies and clauses that become semantic units, for the declarations of one source unit.
@@ -771,6 +773,7 @@ impl CompilationFactKey {
             | Self::SemanticDiagnostics
             | Self::ExecutionGuaranteeDiagnostics
             | Self::SourceUnitSyntax(_)
+            | Self::SurfaceSyntax(_)
             | Self::SourceReferenceIndex(_)
             | Self::SemanticSyntaxIndex(_)
             | Self::SymbolGraph
