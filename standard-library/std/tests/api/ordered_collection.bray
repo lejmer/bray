@@ -17,6 +17,7 @@ using std.collection.OrderedSetReadIterable;
 using std.iteration;
 using std.memory;
 using std.testing;
+using internal std.collection.OrderedTreeNode;
 
 struct OwnedOrderedValue
 {
@@ -369,6 +370,31 @@ trusted func ordered_collections_preserve_membership_under_monotonic_updates(
     return Ok(unit);
 }
 
+// Follows the links, because a stored height is wrong in a tree that lost its balance.
+func ordered_subtree_depth(pos nodes: &[std.collection.OrderedTreeNode], pos root: usize?) -> usize
+{
+    match root
+    {
+        case ?index
+        {
+            let left: usize = ordered_subtree_depth(nodes, nodes[index].left);
+            let right: usize = ordered_subtree_depth(nodes, nodes[index].right);
+
+            return 1 + if left > right { yield left; } else { yield right; };
+        }
+        case none { return 0; }
+    }
+}
+
+trusted func ordered_set_depth(pos set: &std.collection.OrderedSet<u64>) -> usize
+    uses(raw_memory)
+{
+    let tree = &internal set.tree;
+    let nodes: &[std.collection.OrderedTreeNode] = trusted std.memory.initialized_slice<std.collection.OrderedTreeNode>(&internal tree.nodes);
+
+    return ordered_subtree_depth(nodes, internal tree.root);
+}
+
 @test
 trusted func ordered_set_stays_ordered_and_balanced_under_scattered_updates(
 ) -> Result<unit, std.memory.MemoryLayoutError>
@@ -383,7 +409,7 @@ trusted func ordered_set_stays_ordered_and_balanced_under_scattered_updates(
     }
 
     // A balanced tree of 1024 values has at most 14 levels, and one of 256 values at most 11.
-    assert(internal std.collection.ordered_tree_height(&internal set.tree) <= 14);
+    assert(ordered_set_depth(&set) <= 14);
 
     for step in 0..value_count
     {
@@ -395,7 +421,7 @@ trusted func ordered_set_stays_ordered_and_balanced_under_scattered_updates(
         }
     }
 
-    assert(internal std.collection.ordered_tree_height(&internal set.tree) <= 11);
+    assert(ordered_set_depth(&set) <= 11);
 
     let source: &std.collection.OrderedSet<u64> = &set;
     let mut cursor: std.collection.OrderedSetReadCursor<u64> = source(Iterable).iterate();

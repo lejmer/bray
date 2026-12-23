@@ -12,14 +12,6 @@ internal func ordered_tree_node_height(pos nodes: &[OrderedTreeNode], pos index:
     };
 }
 
-trusted internal func ordered_tree_height<Item>(pos tree: &OrderedTree<Item>) -> usize
-    uses(raw_memory)
-{
-    let nodes: &[OrderedTreeNode] = trusted std.memory.initialized_slice<OrderedTreeNode>(&tree.nodes);
-
-    return ordered_tree_node_height(nodes, tree.root);
-}
-
 internal func ordered_tree_update_node_height(pos nodes: &mut [OrderedTreeNode], index: usize)
 {
     let left_index: usize? = nodes[index].left;
