@@ -228,11 +228,14 @@ pub(super) fn remaining<C: CheckerRequestContext + ?Sized>(
         panic!("the position of a cursor is an integer");
     };
 
-    let Some(elements) = elements(values, held) else {
+    let length = if let ConstantValueKind::Place { .. } = values.constant_value_data(held).kind() {
+        memory::place_length(values, held)
+    } else if let Some(elements) = elements(values, held) {
+        u64::try_from(elements.len()).expect("bounded constant sequence length fits u64")
+    } else {
         return Ok(None);
     };
 
-    let length = u64::try_from(elements.len()).expect("bounded constant sequence length fits u64");
     let index = index.to_u64().expect("the position of a cursor fits its type");
 
     let left = ConstantValueKind::Integer(IntegerConstant::from_u64(length - index));

@@ -199,23 +199,32 @@ fn array_generators_accept_wide_ranges() {
 
 #[test]
 fn constants_can_count_what_is_left_of_a_cursor() {
-    let source = "
-        module app;
+    for cursor in [
+        "(&values).iterate()",
+        "(&mut values).iterate()",
+        "values.iterate()",
+        "(-2..2).iterate()",
+    ] {
+        let source = format!(
+            "module app;
 
-        const func left() -> usize
-        {
-            let values = [1, 2, 3, 4];
-            let mut cursor = (&values).iterate();
+            const func left() -> usize
+            {{
+                let mut values = [1, 2, 3, 4];
+                let mut cursor = {cursor};
 
-            let first = cursor.next();
+                let first = cursor.next();
 
-            return cursor.remaining();
-        }
+                if cursor.remaining() == 3 {{ return 3; }}
 
-        const LEFT: usize = left();
+                return 0;
+            }}
 
-        func filled() -> [u8; LEFT] { return [0, 0, 0]; }
-    ";
+            const LEFT: usize = left();
 
-    assert_goal_state_diagnostic_outcome(compilation(source).check_diagnostics(), None, source);
+            func filled() -> [u8; LEFT] {{ return [0, 0, 0]; }}"
+        );
+
+        assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), None, &source);
+    }
 }

@@ -1,11 +1,13 @@
-use bray_compiler_known::ImplementationHook;
+use bray_compiler_known::{ImplementationHook, IntegerRepresentation};
 use bray_diagnostics::{DiagnosticBag, DiagnosticId};
 use bray_symbols::{
     CallableInstanceData, ConstantValueData, ConstantValueId, ConstantValueKind, SemanticValueStore,
     SemanticValueStoreError, TypeData, TypeId,
 };
+use num_bigint::BigInt;
 
 use super::call::EvaluatedConstantCall;
+use super::integer::{fits_integer_representation, from_big_integer, to_big_integer};
 use super::limits::{ConstantEvaluationLimits, ConstantEvaluationUsage, EvaluationBudget};
 use super::sequence;
 use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext};
@@ -89,6 +91,52 @@ fn string_work(values: &SemanticValueStore, hook: ImplementationHook, arguments:
         (ImplementationHook::StringCompare, [left, right]) => length(*left).min(length(*right)),
         _ => 0,
     }
+}
+
+/// Returns how many elements a range still gives, or `none` when `usize` can't hold the number.
+fn range_remaining<C: CheckerRequestContext + ?Sized>(
+    context: &C,
+    budget: &EvaluationBudget,
+    range: ConstantValueId,
+    result: TypeId,
+) -> Result<Option<ConstantValueId>, SemanticValueStoreError> {
+    let values = context.semantic_values();
+
+    let ConstantValueKind::Tuple(bounds) = values.constant_value_data(values.observed_constant_value(range)).kind()
+    else {
+        return Ok(None);
+    };
+
+    let [start, end] = bounds[..] else {
+        panic!("a constant range has two bounds, not {bounds:?}");
+    };
+
+    let bound = |bound| match values.constant_value_data(bound).kind() {
+        ConstantValueKind::Integer(bound) => Some(to_big_integer(bound)),
+        _ => None,
+    };
+
+    let (Some(start), Some(end)) = (bound(start), bound(end)) else {
+        return Ok(None);
+    };
+
+    let TypeData::Nullable(integer) = *values.type_data(result) else {
+        panic!("the count of a range is a nullable value, not {result:?}");
+    };
+
+    let count = from_big_integer((end - start).max(BigInt::ZERO));
+
+    let kind = if fits_integer_representation(&count, IntegerRepresentation::TargetUnsigned, || {
+        budget.pointer_width_bits(context)
+    }) {
+        ConstantValueKind::NullablePresent(
+            values.intern_constant_value(ConstantValueData::new(integer, ConstantValueKind::Integer(count)))?,
+        )
+    } else {
+        ConstantValueKind::NullableAbsent
+    };
+
+    values.intern_constant_value(ConstantValueData::new(result, kind)).map(Some)
 }
 
 fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
@@ -176,6 +224,9 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
         }
         (ImplementationHook::SequenceRemaining | ImplementationHook::ArrayMoveRemaining, [cursor]) => {
             return sequence::remaining(context, *cursor, result_type);
+        }
+        (ImplementationHook::RangeRemaining, [range]) => {
+            return range_remaining(context, budget, *range, result_type);
         }
         (ImplementationHook::UnknownRemaining, [_]) => {
             values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::NullableAbsent))?
