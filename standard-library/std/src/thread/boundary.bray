@@ -82,7 +82,7 @@ internal func thread_name_contains_nul(pos name: &string) -> bool
 
 /// Moves a value out of memory that `std.memory.allocate_value` made, and releases that memory.
 trusted internal func take_transferred_value<T>(pos pointer: DataPointer<T>) -> T
-    uses(manual_alloc, raw_memory)
+    uses(raw_memory)
 {
     let storage: &mut T = trusted internal transferred_value<T>(pointer);
     let value: T = trusted std.memory.read<T>(std.memory.address_of_mut<T>(storage));
