@@ -51,8 +51,11 @@ runs it.
 
 An async body that keeps a value or an active borrow that isn't transferable across an `await` must declare
 `requires(same_thread_execution())`, unless the value came in through a parameter. A value that the body moves into the
-call it awaits counts as kept across that `await`. The declaration therefore always shows that a computation stays on
-one thread.
+call it awaits counts as kept across that `await`.
+
+The body doesn't need the requirement when the type of a parameter or of the receiver isn't transferable for any type
+argument, such as `[Future<T>; N]`, because its task then never changes thread. The type of the result doesn't replace
+the requirement. The declaration therefore always shows that a computation stays on one thread.
 
 ## Blocking
 

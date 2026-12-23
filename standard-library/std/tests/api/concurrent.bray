@@ -1,0 +1,298 @@
+module bray.standard_library_tests.concurrent;
+
+using std.atomic;
+using std.concurrent;
+using std.task;
+using std.testing;
+
+/// Counts what the computations of one test do.
+struct Counts
+{
+    started: std.atomic.Atomic<usize>;
+    finalized: std.atomic.Atomic<usize>;
+    destroyed: std.atomic.Atomic<usize>;
+}
+
+func no_counts() -> Counts
+{
+    return
+    {
+        started = std.atomic.Atomic<usize>(0),
+        finalized = std.atomic.Atomic<usize>(0),
+        destroyed = std.atomic.Atomic<usize>(0),
+    };
+}
+
+func count(pos counter: &std.atomic.Atomic<usize>)
+{
+    _ = counter.fetch_add(1, order = std.atomic.ReadModifyWriteOrder.AcquireRelease);
+}
+
+func counted(pos counter: &std.atomic.Atomic<usize>) -> usize
+{
+    return counter.load(order = std.atomic.LoadOrder.Acquire);
+}
+
+/// A value whose finalizer suspends, so its owner has ended only after another turn.
+struct Owned
+{
+    counts: &Counts;
+    fail: bool = false;
+
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        count(&self.counts.finalized);
+
+        if self.fail
+        {
+            panic("owned finalizer");
+        }
+    }
+
+    destruct()
+    {
+        count(&self.counts.destroyed);
+    }
+}
+
+async func value(pos result: i32) -> i32
+{
+    return result;
+}
+
+/// Returns a value after other tasks had many turns.
+async func late_value(pos result: i32, turns: usize) -> i32
+{
+    for _ in 0..turns
+    {
+        await std.task.yield_now();
+    }
+
+    return result;
+}
+
+async func failure(pos code: i32) -> Result<i32, i32>
+{
+    return Error(code);
+}
+
+async func panicking() -> i32
+{
+    panic("computation");
+}
+
+async func cancelled() -> i32
+{
+    let result: RunResult<i32> = .Cancelled;
+
+    return try result;
+}
+
+/// Runs until it is cancelled.
+async func endless() -> i32
+{
+    while true
+    {
+        await std.task.yield_now();
+    }
+}
+
+async func endless_result() -> Result<i32, i32>
+{
+    return Ok(await endless());
+}
+
+/// Owns a value with a finalizer until it is cancelled.
+async func endless_owner(pos owned: Owned) -> i32
+{
+    count(&owned.counts.started);
+
+    return await endless();
+}
+
+@test
+async func first_returns_the_result_that_ends_the_race()
+    requires(same_thread_execution())
+{
+    let last = await std.concurrent.first<i32, 3>([endless(), endless(), value(13)]);
+
+    assert(std.testing.assert_completed<i32>(last) == 13);
+
+    let leading = await std.concurrent.first<i32, 2>([value(17), endless()]);
+
+    assert(std.testing.assert_completed<i32>(leading) == 17);
+}
+
+@test
+async func first_returns_an_error_as_a_result()
+    requires(same_thread_execution())
+{
+    let result = await std.concurrent.first<Result<i32, i32>, 2>([endless_result(), failure(5)]);
+
+    assert(std.testing.assert_error<i32, i32>(std.testing.assert_completed<Result<i32, i32>>(result)) == 5);
+}
+
+@test
+async func first_returns_a_panic_or_cancellation_that_ends_the_race()
+    requires(same_thread_execution())
+{
+    _ = std.testing.assert_panicked<i32>(await std.concurrent.first<i32, 2>([endless(), panicking()]));
+
+    std.testing.assert_cancelled<i32>(await std.concurrent.first<i32, 2>([cancelled(), endless()]));
+}
+
+@test
+async func first_returns_one_result_when_all_computations_end()
+    requires(same_thread_execution())
+{
+    let result = std.testing.assert_completed<i32>(await std.concurrent.first<i32, 3>([value(1), value(2), value(3)]));
+
+    assert(result >= 1 && result <= 3);
+}
+
+@test
+async func first_accepts_one_computation()
+    requires(same_thread_execution())
+{
+    assert(std.testing.assert_completed<i32>(await std.concurrent.first<i32, 1>([value(19)])) == 19);
+
+    _ = std.testing.assert_panicked<i32>(await std.concurrent.first<i32, 1>([panicking()]));
+}
+
+@test
+async func first_ends_the_values_of_the_losers_before_it_returns()
+    requires(same_thread_execution())
+{
+    let counts = no_counts();
+
+    let result = await std.concurrent.first<i32, 3>(
+        [
+            endless_owner(
+                {
+                    counts = &counts
+                }
+            ),
+            value(23),
+            endless_owner(
+                {
+                    counts = &counts,
+                    fail = true
+                }
+            )
+        ],
+    );
+
+    // A failure while a loser ends is reported and doesn't replace the result.
+    assert(std.testing.assert_completed<i32>(result) == 23);
+
+    assert(counted(&counts.finalized) == 2);
+    assert(counted(&counts.destroyed) == 2);
+}
+
+@test
+async func cancelling_first_ends_every_computation()
+{
+    let counts = no_counts();
+
+    let race: Task<RunResult<i32>> = std.concurrent.first<i32, 2>(
+        [
+            endless_owner(
+                {
+                    counts = &counts
+                }
+            ),
+            endless_owner(
+                {
+                    counts = &counts
+                }
+            )
+        ],
+    ).start();
+
+    while counted(&counts.started) < 2
+    {
+        await std.task.yield_now();
+    }
+
+    std.testing.assert_cancelled<RunResult<i32>>(await race.cancel());
+    assert(counted(&counts.finalized) == 2);
+    assert(counted(&counts.destroyed) == 2);
+}
+
+@test
+async func all_returns_the_results_in_the_order_of_the_computations()
+    requires(same_thread_execution())
+{
+    let [slow, broken, stopped, quick] = await std.concurrent.all<i32, 4>(
+        [late_value(1, turns = 50), panicking(), cancelled(), value(4)],
+    );
+
+    assert(std.testing.assert_completed<i32>(slow) == 1);
+
+    _ = std.testing.assert_panicked<i32>(broken);
+
+    std.testing.assert_cancelled<i32>(stopped);
+    assert(std.testing.assert_completed<i32>(quick) == 4);
+}
+
+@test
+async func all_returns_an_error_as_a_result()
+    requires(same_thread_execution())
+{
+    let [result] = await std.concurrent.all<Result<i32, i32>, 1>([failure(7)]);
+
+    assert(std.testing.assert_error<i32, i32>(std.testing.assert_completed<Result<i32, i32>>(result)) == 7);
+}
+
+@test
+async func all_accepts_no_computations_and_one_computation()
+    requires(same_thread_execution())
+{
+    let none_run: [RunResult<i32>; 0] = await std.concurrent.all<i32, 0>(
+        [
+            each index in 0..0
+            {
+                yield value(index);
+            }
+        ]
+    );
+
+    assert(none_run.length() == 0);
+
+    let [single] = await std.concurrent.all<i32, 1>([value(29)]);
+
+    assert(std.testing.assert_completed<i32>(single) == 29);
+}
+
+@test
+async func cancelling_all_ends_every_computation()
+{
+    let counts = no_counts();
+
+    let run: Task<[RunResult<i32>; 3]> = std.concurrent.all<i32, 3>(
+        [
+            value(1),
+            endless_owner(
+                {
+                    counts = &counts
+                }
+            ),
+            endless_owner(
+                {
+                    counts = &counts
+                }
+            )
+        ],
+    ).start();
+
+    while counted(&counts.started) < 2
+    {
+        await std.task.yield_now();
+    }
+
+    std.testing.assert_cancelled<[RunResult<i32>; 3]>(await run.cancel());
+    assert(counted(&counts.finalized) == 2);
+    assert(counted(&counts.destroyed) == 2);
+}

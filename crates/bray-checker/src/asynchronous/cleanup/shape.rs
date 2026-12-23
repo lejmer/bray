@@ -263,8 +263,11 @@ where
 
                 self.requirement(ty)?;
 
-                // Each element of a general generator waits in its own temporary until the generator has room for it.
-                if let TypeData::Generator(element) = self.request.semantic_values().type_data(ty) {
+                // Each element of a general generator waits in its own temporary until the generator has room for it. The
+                // elements of an unfinished array end one by one.
+                if let TypeData::Generator(element) | TypeData::Array { element, .. } =
+                    self.request.semantic_values().type_data(ty)
+                {
                     self.requirement(*element)?;
                 }
             }
