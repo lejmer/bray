@@ -2,8 +2,8 @@ use bray_ir::{MirOperand, MirPlace, MirStorageKind, MirUnit};
 
 use crate::ExecutionCondition;
 use crate::body::obligations::BodyClauses;
-use crate::body::parts::{ELEMENTS, part_of, with_elements};
 use crate::body::terms::{BodyTerms, TermsAt};
+use crate::execution_guarantees::parts::{ELEMENTS, part_of, with_elements};
 
 /// An input of a body, as the clauses of its declaration speak of it.
 pub(in crate::body) struct BodyInput {

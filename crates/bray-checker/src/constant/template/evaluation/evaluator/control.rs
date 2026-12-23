@@ -38,6 +38,9 @@ where
     pub(in crate::constant::template::evaluation) checked_materialization: BTreeSet<ConstantValueId>,
     pub(in crate::constant::template::evaluation) diagnostics: DiagnosticBag,
     pub(in crate::constant::template::evaluation) upstream_failure: Option<C::UpstreamError>,
+    /// The integers of the conditions about each integer of a range that are being evaluated.
+    pub(in crate::constant::template::evaluation) positions:
+        std::collections::BTreeMap<bray_symbols::SymbolOrdinal, ConstantValueId>,
     /// The first node without a value.
     pub(in crate::constant::template::evaluation) failed: Option<CheckedTemplateNodeId>,
 }
@@ -73,6 +76,7 @@ where
             checked_materialization: BTreeSet::new(),
             diagnostics: DiagnosticBag::new(),
             upstream_failure: None,
+            positions: Default::default(),
             failed: None,
         }
     }

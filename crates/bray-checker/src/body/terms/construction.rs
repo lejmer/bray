@@ -10,7 +10,7 @@ use bray_symbols::{SymbolOrdinal, TypeData, TypeId};
 use super::analysis::{Reading, TermAnalysis, TermState};
 use super::names::BodyValueName;
 use crate::body::loans::is_behind_reference;
-use crate::body::parts::with_elements;
+use crate::execution_guarantees::parts::with_elements;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Returns the parts of the value that an operation creates.

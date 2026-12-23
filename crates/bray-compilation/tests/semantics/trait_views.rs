@@ -776,7 +776,7 @@ fn borrowed_trait_view_checks_cleanup_of_unused_default_providers() {
                 marker: i32;
             }}
 
-            impl sink_value = Sink<T>(Value<T>)
+            impl sink_value = Sink<T>(Value<T>) with(disposable<T>())
             {{
                 func read(value: i32 = 0) -> i32
                 {{

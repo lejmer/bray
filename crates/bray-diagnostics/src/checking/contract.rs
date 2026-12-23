@@ -109,6 +109,19 @@ pub enum DiagnosticCondition {
     StaticAddress(Vec<crate::DiagnosticName>),
     /// A pointer that addresses nothing.
     NullPointer,
+    /// A condition that holds for every integer from `start` up to, but not including, `end`.
+    Every {
+        /// Which [`Self::Position`] in the condition is the integer.
+        position: u32,
+        /// The first integer.
+        start: Box<DiagnosticCondition>,
+        /// The integer after the last one.
+        end: Box<DiagnosticCondition>,
+        /// What holds for each integer.
+        condition: Box<DiagnosticCondition>,
+    },
+    /// The integer that the condition of the nearest [`Self::Every`] with this position is about.
+    Position(u32),
     /// A subtree omitted by the diagnostic display work bound.
     Elided,
 }

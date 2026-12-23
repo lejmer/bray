@@ -42,8 +42,8 @@ impl Compilation {
     }
 
     /// Returns whether a constraint of a generic declaration is disproven under a substitution that may leave some of
-    /// its parameters standing for themselves. A trait constraint counts once it names only concrete types, and any
-    /// other constraint once the whole substitution is concrete, because a constraint about an open parameter can
+    /// its parameters standing for themselves. A trait constraint counts once it names only concrete types, a predicate
+    /// once it reads only known arguments, and any other constraint once the whole substitution is concrete, because a constraint about an open parameter can
     /// fail without being false for every type that the parameter stands for.
     pub(in crate::compilation) fn generic_declaration_disproven(
         &self,
@@ -109,7 +109,8 @@ impl Compilation {
                         DiagnosticBag::new(),
                     )?
                 }
-                _ if concrete => {
+                // A predicate that reads only known arguments fails, whatever the others are.
+                _ if concrete || is_predicate(constraint) => {
                     self.evaluate_constraint_once(template.owner(), constraint, substitution, cancellation)?
                 }
                 _ => continue,
@@ -664,6 +665,16 @@ fn resolve_constraint_type(
     values
         .substitute_type(resolved, substitution)
         .map_err(FactQueryError::SemanticValueStore)
+}
+
+fn is_predicate(constraint: &GenericConstraintTemplate) -> bool {
+    match constraint {
+        GenericConstraintTemplate::Source { .. } => true,
+        GenericConstraintTemplate::Resolved(constraint) => constraint.predicate().is_some(),
+        GenericConstraintTemplate::TraitSatisfaction { .. }
+        | GenericConstraintTemplate::TypeEquality { .. }
+        | GenericConstraintTemplate::Condition { .. } => false,
+    }
 }
 
 fn resolve_constraint_trait_application(

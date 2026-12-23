@@ -25,6 +25,16 @@ pub(super) const OUTCOME_CASES: &[OutcomeCase] = &[
         OutcomeExpectation::Assertion { message: "expected asserted postcondition failure" },
     ),
     OutcomeCase::new(
+        "asserted-order-failure",
+        "asserted_order_failure",
+        OutcomeExpectation::Assertion { message: "expected asserted order failure" },
+    ),
+    OutcomeCase::new(
+        "asserted-cell-failure",
+        "asserted_cell_failure",
+        OutcomeExpectation::Assertion { message: "expected asserted cell failure" },
+    ),
+    OutcomeCase::new(
         "asserted-postcondition-after-move-failure",
         "asserted_postcondition_after_move_failure",
         OutcomeExpectation::Assertion {

@@ -19,9 +19,9 @@ use crate::body::completion::{Completion, completion_at};
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
 use crate::body::obligations::{UnprovenPostcondition, UnprovenRequirement, needs_proof};
-use crate::body::parts::{follow, part_of, part_within};
 use crate::body::suspension::ObservedTask;
 use crate::body::terms::{ArgumentTerm, TermsAt, calculates_exactly};
+use crate::execution_guarantees::parts::{follow, part_of, part_within};
 use crate::execution_guarantees::{ExecutionCallResult, Facts, Range, decode_completion, decode_condition};
 
 /// What one block says and leaves unproven.

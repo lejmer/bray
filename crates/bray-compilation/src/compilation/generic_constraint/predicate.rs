@@ -1,11 +1,16 @@
-use bray_bound_tree::{BoundUnitKey, CheckedTemplateKind};
+use bray_bound_tree::{
+    BoundUnitKey, CheckedTemplate, CheckedTemplateInputKind, CheckedTemplateKind, CheckedTemplateOperation,
+};
 use bray_checker::{
     ConstantChecker, ConstantForm, ConstantTermInput, DefaultConstantChecker, evaluate_generic_constraint_template,
     semantic_unit_context,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
-use bray_symbols::{ConstantValueKind, GenericSubstitutionId, ProofOutcome};
+use bray_symbols::{
+    ConstantValueKind, GenericArgument, GenericSubstitutionId, ProofOutcome, SemanticReference, SemanticValue,
+    SemanticValueStore,
+};
 
 use super::super::Compilation;
 use super::super::checker::{CompilationCheckerContext, checker_result};
@@ -69,8 +74,6 @@ impl Compilation {
 
         let input = ConstantTermInput::for_expression(semantics.result().value(), root, references, &resolver);
 
-        let values = self.semantic_value_store()?;
-
         let condition = checker_result(DefaultConstantChecker.check_constant_term(request, &input))?;
         let span = expression.syntax();
         let span = SourceSpan::new(span.source_id(), span.range());
@@ -82,15 +85,12 @@ impl Compilation {
             ConstantForm::Term(term) => {
                 self.predicate_term_outcome(expression.owner(), *term, substitution, Some(span), cancellation)?
             }
-            // Only running the code of the clause decides it, which needs every argument.
-            ConstantForm::Code(_) if !values.substitution_is_concrete(substitution) => {
-                DiagnosticResult::without_diagnostics(ProofOutcome::Unknown)
-            }
+            // Only running the code of the clause decides it.
             ConstantForm::Code(_) => self.run_source_predicate(&key, expression, substitution, span, cancellation)?,
         };
 
         // A clause that can fail has an error where it is written, whatever its arguments are.
-        if evaluated.diagnostics().has_errors() && self.has_failing_clause(&key, cancellation)? {
+        if evaluated.diagnostics().has_errors() && self.condition_unit_errors(&key, cancellation)?.is_some() {
             return Ok(DiagnosticResult::new(ProofOutcome::Recovered, diagnostics));
         }
 
@@ -109,7 +109,7 @@ impl Compilation {
         Ok(DiagnosticResult::new(outcome, diagnostics))
     }
 
-    /// Decides a constraint by running its code for arguments that are all known.
+    /// Decides a constraint by running its code. It is unknown when the code uses an argument that isn't known.
     fn run_source_predicate(
         &self,
         key: &BoundUnitKey,
@@ -132,6 +132,10 @@ impl Compilation {
         let Some(template) = built.value() else {
             return Ok(DiagnosticResult::new(ProofOutcome::Recovered, built.diagnostics().clone()));
         };
+
+        if !uses_known_arguments(self.semantic_value_store()?, &template.template, substitution)? {
+            return Ok(DiagnosticResult::without_diagnostics(ProofOutcome::Unknown));
+        }
 
         let context = CompilationCheckerContext::new(self.binding_context_for(key, cancellation)?);
         let resolver = super::super::constant::CompilationConstantTemplateResolver::new(self, cancellation);
@@ -157,11 +161,15 @@ impl Compilation {
         Ok(DiagnosticResult::new(outcome, evaluated.diagnostics().clone()))
     }
 
-    /// Whether the check of a `with(...)` clause itself finds an error.
-    fn has_failing_clause(&self, key: &BoundUnitKey, cancellation: &CancellationToken) -> Result<bool, FactQueryError> {
+    /// Returns the errors that the check of a `with(...)` clause or of a predicate finds, whatever its arguments are.
+    pub(in crate::compilation) fn condition_unit_errors(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<DiagnosticBag>, FactQueryError> {
         match self.lowered_unit_with_cancellation(key.clone(), cancellation) {
-            Ok(lowered) => Ok(lowered.diagnostics().has_errors()),
-            Err(FactQueryError::Cycle(_)) => Ok(false),
+            Ok(lowered) if lowered.diagnostics().has_errors() => Ok(Some(lowered.diagnostics().clone())),
+            Ok(_) | Err(FactQueryError::Cycle(_)) => Ok(None),
             Err(error) => Err(error),
         }
     }
@@ -313,6 +321,81 @@ impl Compilation {
 
         Ok(DiagnosticResult::new(outcome, diagnostics))
     }
+}
+
+/// Whether the code of a clause uses only generic arguments that are known, whatever the others are.
+fn uses_known_arguments(
+    values: &SemanticValueStore,
+    template: &CheckedTemplate,
+    substitution: GenericSubstitutionId,
+) -> Result<bool, FactQueryError> {
+    if values.substitution_is_concrete(substitution) {
+        return Ok(true);
+    }
+
+    let arguments = values.generic_substitution_data(substitution);
+
+    for node in template.nodes() {
+        if let CheckedTemplateOperation::Input(input) = node.operation() {
+            let input = usize::try_from(input.raw()).expect("a template input fits in the address space");
+
+            let (CheckedTemplateInputKind::GenericType(parameter)
+            | CheckedTemplateInputKind::GenericConstant(parameter)) = template.inputs()[input].kind()
+            else {
+                panic!("a constraint has only generic inputs");
+            };
+
+            let argument = arguments
+                .bindings()
+                .iter()
+                .find(|binding| binding.parameter().into_any() == *parameter);
+
+            let known = match argument.map(|binding| binding.argument()) {
+                Some(GenericArgument::Type(ty)) => values.type_is_concrete(ty),
+                Some(GenericArgument::Constant(term)) => values.constant_term_is_closed(term),
+                None => false,
+            };
+
+            if !known {
+                return Ok(false);
+            }
+        }
+
+        let node = values.substitute_value(node, substitution)?;
+        let mut known = true;
+
+        node.references(|reference| {
+            known &= match reference {
+                SemanticReference::Type(ty) => values.type_is_concrete(ty),
+                SemanticReference::ConstantTerm(term) => values.constant_term_is_closed(term),
+                SemanticReference::Substitution(arguments) => values.substitution_is_concrete(arguments),
+                SemanticReference::TraitApplication(application) => {
+                    values.substitution_is_concrete(values.trait_application_data(application).substitution())
+                }
+                SemanticReference::CallableInstance(callable) => {
+                    values.substitution_is_concrete(values.callable_instance_data(callable).substitution())
+                }
+                SemanticReference::ImplementationInstance(implementation) => {
+                    values.substitution_is_concrete(values.implementation_instance_data(implementation).substitution())
+                }
+                SemanticReference::ImplementationRequirement(requirement) => {
+                    values.type_is_concrete(requirement.subject())
+                        && values.substitution_is_concrete(
+                            values.trait_application_data(requirement.trait_application()).substitution(),
+                        )
+                }
+                SemanticReference::ConstantValue(_) | SemanticReference::Symbol(_) => true,
+                // A constraint can't read a static.
+                SemanticReference::StaticReference(_) => false,
+            };
+        });
+
+        if !known {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
 }
 
 fn constant_predicate_outcome(

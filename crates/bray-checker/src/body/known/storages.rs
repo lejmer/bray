@@ -17,8 +17,8 @@ use crate::body::accesses::source;
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::block_index;
 use crate::body::obligations::{UnprovenPostcondition, UnprovenRequirement};
-use crate::body::parts::overlay;
 use crate::body::terms::BodyTerms;
+use crate::execution_guarantees::parts::overlay;
 use crate::execution_guarantees::{OwnerInputs, TrustedArguments, decode_trusted, only_type_argument};
 use crate::{ExecutionCondition, ExecutionConditionKind as K};
 

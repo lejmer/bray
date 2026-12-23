@@ -12,8 +12,8 @@ use bray_symbols::{
 
 use crate::constant::operator::{binary_operator, unary_operator};
 use crate::execution_guarantees::{
-    ExecutionCallResult, ExecutionCallee, ExecutionCondition, ExecutionConditionKind as K, ExecutionDescriptorKind,
-    ValueName,
+    ConditionPosition, ExecutionCallResult, ExecutionCallee, ExecutionCondition, ExecutionConditionKind as K,
+    ExecutionDescriptorKind, ValueName,
 };
 
 /// Restores a portable condition using the supplied callable's semantic input identities.
@@ -496,6 +496,15 @@ fn decode_term(
 
             crate::storage::constant_storage_projection(projection.kind())
                 .map_or_else(ExecutionCondition::unknown, |projection| subject.project(projection))
+        }
+        ConstantTermData::Every { position, ty, start, end, condition } => ExecutionCondition::every_position(
+            ConditionPosition { level: position.raw(), ty: *ty },
+            decode_part(values, *start, inputs, parts)?,
+            decode_part(values, *end, inputs, parts)?,
+            decode_part(values, *condition, inputs, parts)?,
+        ),
+        ConstantTermData::Position { position, ty } => {
+            ExecutionCondition::new(K::Position(ConditionPosition { level: position.raw(), ty: *ty }))
         }
         _ => ExecutionCondition::unknown(),
     })

@@ -130,18 +130,22 @@ impl BodyPremises<'_> {
                     continue;
                 };
 
-                let mut edges = merge
-                    .edges
-                    .iter()
-                    .map(|(from, values)| (self.after_edge(&known, *from, merge.block), values))
-                    .collect::<Vec<_>>();
+                let mut established = vec![true; candidates.len()];
+
+                // One edge after the other, because the solver has to learn the facts of an edge anew each time that a
+                // question about another edge comes in between.
+                for (from, values) in merge.edges.iter() {
+                    let mut facts = self.after_edge(&known, *from, merge.block);
+
+                    for (established, candidate) in established.iter_mut().zip(&*candidates) {
+                        *established = *established && self.holds_on_edge(&mut facts, values, candidate);
+                    }
+                }
+
+                let mut established = established.into_iter();
 
                 let failing = candidates
-                    .extract_if(.., |candidate| {
-                        !edges
-                            .iter_mut()
-                            .all(|(facts, values)| self.holds_on_edge(facts, values, candidate))
-                    })
+                    .extract_if(.., |_| established.next() == Some(false))
                     .collect::<Vec<_>>();
 
                 dropped |= !failing.is_empty();

@@ -15,9 +15,9 @@ use crate::body::dataflow::{BackwardResults, ForwardResults, solve_forward};
 use crate::body::dense::DenseIndex;
 use crate::body::initialization::{InitializationAnalysis, InitializationState, starts_initialized};
 use crate::body::liveness::LivenessState;
-use crate::body::parts::{ElementChoice, TermStep, part_of};
 use crate::body::terms::{BodyValueName, NamePoint, NamedValue, indices_by_location, value_name};
 use crate::execution_guarantees::decode_condition;
+use crate::execution_guarantees::parts::{ElementChoice, part_of};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What the proofs of one body found out about the values that conditions name.
@@ -38,6 +38,8 @@ pub(in crate::body) struct ImpliedFacts {
     pub(super) live: OnceCell<BackwardResults<LivenessState>>,
     /// The storages of inputs that hold the same reference all through the body.
     pub(super) kept_inputs: OnceCell<HashSet<MirStorageId>>,
+    /// Whether each storage of the body can hold references.
+    pub(super) hold_references: OnceCell<Vec<bool>>,
     /// Which storage of the body may hold a value, at the entry of each block.
     initialized: OnceCell<ForwardResults<InitializationState>>,
 }
@@ -66,13 +68,14 @@ impl BodyPremises<'_> {
 
             for condition in std::iter::once(&condition).chain(called.clone()) {
                 visit_parts(condition, &mut |value| {
-                    if seen.contains(value) {
+                    // A value that depends on a position is no value of the body.
+                    if seen.contains(value) || !value.names_own_positions() {
                         return;
                     }
 
                     let (declaration, required) = match self.required_of(value, &declarations) {
                         Some((declaration, required)) => (Some(declaration), required),
-                        None => match self.chosen(value).or_else(|| self.known_of_slice(value)) {
+                        None => match self.known_of_part(value) {
                             Some(known) => (None, known),
                             None => return,
                         },
@@ -102,49 +105,19 @@ impl BodyPremises<'_> {
         found
     }
 
+    /// Returns what holds for a value because it is a part of a slice or of a sequence that the body changed.
+    fn known_of_part(&self, value: &ExecutionCondition) -> Option<Vec<ExecutionCondition>> {
+        ElementChoice::of(value)
+            .and_then(|choice| choice.conditions(value, &self.groups.types()))
+            .or_else(|| self.known_of_slice(value))
+    }
+
     /// Whether a place in the body has an index that isn't a constant.
     fn has_indices(&self) -> bool {
         *self
             .implied
             .has_indices
             .get_or_init(|| !indices_by_location(self.unit, self.facts).is_empty())
-    }
-
-    /// Returns what a part of a sequence is by which of the elements that the body changed it lies in, or `None` when a
-    /// value is no such part.
-    fn chosen(&self, value: &ExecutionCondition) -> Option<Vec<ExecutionCondition>> {
-        let choice = ElementChoice::of(value)?;
-        let mut same = Vec::new();
-        let mut found = Vec::new();
-
-        for (changed, term) in &choice.changed {
-            let is_same = self.same_element(&choice.element, changed)?;
-
-            found.push(or(
-                vec![not(is_same.clone())],
-                ExecutionCondition::value_alias(value.clone(), term.clone()),
-            ));
-
-            same.push(is_same);
-        }
-
-        found.push(or(same, ExecutionCondition::value_alias(value.clone(), choice.other)));
-        found.retain(|condition| !condition.contains_unknown());
-
-        Some(found)
-    }
-
-    /// Returns the condition that two steps lead to the same element of a sequence, when a proof can name it.
-    fn same_element(&self, left: &TermStep, right: &TermStep) -> Option<ExecutionCondition> {
-        let index = |step: &TermStep, other: &TermStep| match (step, other) {
-            (TermStep::Element(index), _) => Some(index.clone()),
-            (TermStep::Part(StorageProjection::ElementFromStart(position)), TermStep::Element(other)) => {
-                Some(integer(self.groups.types().type_of(other)?, position.raw().into()))
-            }
-            _ => None,
-        };
-
-        Some(compare(BoundOperator::Equal, index(left, right)?, index(right, left)?))
     }
 
     /// Returns what holds for a part of a condition because it names a value whose type requires something, with the

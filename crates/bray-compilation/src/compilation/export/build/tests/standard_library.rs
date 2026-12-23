@@ -952,7 +952,7 @@ fn values_from_guard_helpers_keep_what_the_guard_requires() {
         func bump(pos state: &mut State) { state.count += 1; }
 
         func increment(pos lock: &std.sync.SpinLock<State>)
-            requires(trusted std.sync.spin_lock.valid(marker = &lock.prepared.instance))
+            requires(trusted std.sync.spin_lock.valid(marker = &lock.instance))
         {
             let mut guard: std.sync.SpinLockGuard<State> = lock.lock();
             let value = trusted state(&mut guard);
@@ -987,7 +987,7 @@ fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
         using std.sync;
 
         func increment(pos lock: &std.sync.SpinLock<i32>)
-            requires(trusted std.sync.spin_lock.valid(marker = &lock.prepared.instance)) {
+            requires(trusted std.sync.spin_lock.valid(marker = &lock.instance)) {
             let mut guard: std.sync.SpinLockGuard<i32> = lock.lock();
             let value: &mut i32 = guard.get();
 
@@ -1031,7 +1031,7 @@ fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
             using std.sync;
 
             func use_after_unlock(pos lock: &std.sync.SpinLock<i32>)
-                requires(trusted std.sync.spin_lock.valid(marker = &lock.prepared.instance)) {
+                requires(trusted std.sync.spin_lock.valid(marker = &lock.instance)) {
                 let mut guard: std.sync.SpinLockGuard<i32> = lock.lock();
                 let value: &mut i32 = guard.get();
 
@@ -3157,7 +3157,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
 
             func render(pos destination: &mut std.format.ByteSink, pos value: string) -> Result<unit, std.memory.MemoryLayoutError>
             {
-                return std.format.write(destination, std.format.Argument<string>(&value));
+                return std.format.Argument<string>(&value).write_to<std.format.ByteSink, std.memory.MemoryLayoutError>(destination);
             }
 
             func render_integer(
@@ -3165,7 +3165,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                 pos value: i32
             ) -> Result<unit, std.memory.MemoryLayoutError>
             {
-                return std.format.write(destination, std.format.Argument<i32>(&value));
+                return std.format.Argument<i32>(&value).write_to<std.format.ByteSink, std.memory.MemoryLayoutError>(destination);
             }
 
             func resolved_defaults() -> std.format.Options
@@ -3177,10 +3177,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             {
                 let mut destination: std.io.FormattingSink<RecordingWriter> = std.io.FormattingSink<RecordingWriter>(writer);
 
-                return std.format.write_to<u32, std.io.FormattingSink<RecordingWriter>, std.io.IoError>(
-                    &mut destination,
-                    std.format.Argument<u32>(&value),
-                );
+                return std.format.Argument<u32>(&value).write_to<std.io.FormattingSink<RecordingWriter>, std.io.IoError>(&mut destination);
             }
         "#,
     );
@@ -3258,14 +3255,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         .module_by_path(package.id(), &format_path)
         .unwrap_or_else(|| panic!("format module must be imported"));
 
-    for name in [
-        "Argument",
-        "ByteSink",
-        "ByteSinkFormatting",
-        "Options",
-        "write",
-        "write_to",
-    ] {
+    for name in ["Argument", "ByteSink", "ByteSinkFormatting", "Options"] {
         assert!(
             matches!(skeleton.lookup(format.id().into(), name), MemberLookupResult::Found(_)),
             "{name} must be supplied by the imported package interface"

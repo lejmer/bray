@@ -140,8 +140,9 @@ pub(crate) fn selected_call_condition(
 }
 
 /// Returns the function that gives the length of a slice, and the type of its result.
-pub(crate) fn sequence_length<C: crate::CheckerRequestContext + ?Sized>(
-    context: &C,
+pub(crate) fn sequence_length(
+    values: &SemanticValueStore,
+    known: &bray_symbols::AvailableCompilerKnownSymbols,
 ) -> Option<(
     bray_symbols::CallableInstanceData,
     crate::execution_guarantees::ExecutionCallResult,
@@ -149,11 +150,7 @@ pub(crate) fn sequence_length<C: crate::CheckerRequestContext + ?Sized>(
     let key = bray_compiler_known::CompilerKnownDeclarationKey::try_new("SequenceLength")
         .expect("closed sequence length key must be valid");
 
-    let symbol = *context
-        .available_compiler_known_symbols()
-        .provider()
-        .declaration_symbols()
-        .get(&key)?;
+    let symbol = *known.provider().declaration_symbols().get(&key)?;
 
     let definition =
         bray_symbols::CallableDefinitionId::try_new(symbol).expect("the sequence length declaration is callable");
@@ -164,19 +161,19 @@ pub(crate) fn sequence_length<C: crate::CheckerRequestContext + ?Sized>(
     let substitution = bray_symbols::GenericSubstitutionData::try_new(owner, [], [])
         .expect("sequence length has no generic parameters");
 
-    let substitution = context
-        .semantic_values()
+    let substitution = values
         .intern_generic_substitution(substitution)
         .expect("the sequence length substitution belongs to this semantic store");
 
-    let length = crate::representation::representation_type_for_context(
-        context,
-        bray_compiler_known::RepresentationRole::ScalarUsize,
-    );
+    let length = known
+        .representation_symbol::<bray_symbols::StructSymbolId>(bray_compiler_known::RepresentationRole::ScalarUsize)
+        .expect("every target has the type of a length");
+
+    let length = crate::representation::intern_named_type(values, bray_symbols::NamedTypeSymbolId::Struct(length));
 
     Some((
         bray_symbols::CallableInstanceData::new(definition, substitution),
-        crate::execution_guarantees::ExecutionCallResult::new(context.semantic_values(), length),
+        crate::execution_guarantees::ExecutionCallResult::new(values, length),
     ))
 }
 

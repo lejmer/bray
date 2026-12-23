@@ -205,6 +205,10 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 Ok((block, value))
             }
+            ConstantTermData::Every { position, ty: position_type, start, end, condition } => {
+                self.every(block, (*position, *position_type), (*start, *end), *condition)
+            }
+            ConstantTermData::Position { position, .. } => Ok((block, MirOperand::Value(self.positions[position]))),
             ConstantTermData::VariantTest { subject, variant } => {
                 let (block, subject) = self.term(block, *subject, ty)?;
 

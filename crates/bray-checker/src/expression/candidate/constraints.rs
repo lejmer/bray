@@ -5,7 +5,7 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticNoteKind, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintsQuery, GenericOwnerId,
     GenericSubstitutionId, GenericTypeConstraintsQuery, ImplementationRequirementKey, ImplementationSelection,
-    ProofOutcome, SelfTypeContext, SymbolQueryRequest, TraitSymbolId, TypeCondition, TypeId,
+    ProofOutcome, SelfTypeContext, SymbolQueryRequest, TraitSymbolId, TypeCondition, TypeData, TypeId,
 };
 
 use crate::{
@@ -333,9 +333,17 @@ where
         + ?Sized,
 {
     constraint_outcome(context, obligation, diagnostics, |normalizer, diagnostics| {
-        surrounding_constraints(context, declaration, diagnostics, normalizer, |_| {
+        let mut active = surrounding_constraints(context, declaration, diagnostics, normalizer, |_| {
             Ok(DiagnosticResult::without_diagnostics(crate::GenericConstraintScope::Complete))
-        })
+        })?;
+
+        for constraint in context.declaration_placement_constraints(declaration)? {
+            active.insert(normalizer.normalize_constraint(constraint)?.kind());
+        }
+
+        diagnostics.extend(normalizer.take_diagnostics());
+
+        Ok(active)
     })
 }
 
@@ -399,6 +407,10 @@ where
     let evidence = active.iter().copied().collect::<Vec<_>>();
 
     for constraint in required.value().constraints() {
+        if constrains_implementing_type(context.semantic_values(), obligation.owner(), constraint.kind()) {
+            continue;
+        }
+
         let (subject, application) = match constraint.kind() {
             CheckedConstraintKind::TraitSatisfaction { subject, application } => (subject, application),
             CheckedConstraintKind::Predicate(predicate) => {
@@ -425,6 +437,15 @@ where
                     CheckedConstraintKind::Predicate(candidate)
                         if candidate.domain() == predicate.domain() && candidate.condition() == Some(condition))
                 }) {
+                    continue;
+                }
+
+                // A predicate about arguments that are known holds or fails, whatever the other arguments are.
+                let decided = context.generic_constraint(obligation, constraint.ordinal())?;
+
+                diagnostics.extend(decided.diagnostics().iter().cloned());
+
+                if *decided.value() == ProofOutcome::Proven {
                     continue;
                 }
 
@@ -510,6 +531,26 @@ where
     }
 
     Ok(true)
+}
+
+/// Whether a constraint of a trait is about the type that implements the trait. Each implementation proves such a
+/// constraint, so naming the trait doesn't have to.
+fn constrains_implementing_type(
+    values: &bray_symbols::SemanticValueStore,
+    owner: GenericOwnerId,
+    constraint: CheckedConstraintKind,
+) -> bool {
+    let AnySymbolId::Trait(definition) = owner.symbol() else {
+        return false;
+    };
+
+    let other = values.intern_type(TypeData::Error).expect("the error type is always available");
+
+    let replaced = values
+        .substitute_contextual_self_in_value(&constraint, SelfTypeContext::Trait(definition), other)
+        .expect("a checked constraint belongs to its semantic store");
+
+    replaced != constraint
 }
 
 /// Returns the normalized constraints of the caller's generic scopes.

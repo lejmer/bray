@@ -27,6 +27,12 @@ struct StableHasher
             state = STABLE_INITIAL_STATE,
         };
     }
+
+    /// Returns the hash of the values written so far.
+    func finish() -> u128
+    {
+        return self.state;
+    }
 }
 
 internal func add_modulo(pos left: u128, pos right: u128) -> u128
@@ -73,11 +79,6 @@ impl StableHasherSink = StableHasher(HashSink)
     }
 }
 
-func finish(pos hasher: &StableHasher) -> u128
-{
-    return hasher.state;
-}
-
 func stable_hash<Value>(pos value: &Value) -> u128
     with(Value: Hashable<StableHasher>)
 {
@@ -85,7 +86,7 @@ func stable_hash<Value>(pos value: &Value) -> u128
 
     value.contribute(&mut hasher);
 
-    return finish(&hasher);
+    return hasher.finish();
 }
 
 internal func contribute_unsigned<Value, Sink>(pos value: Value, pos sink: &mut Sink) -> unit

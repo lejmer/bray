@@ -7,8 +7,8 @@ use super::flow::EvidenceFlow;
 use super::model::{AssumptionId, HeldValue, Standing, TrustedConditions};
 use crate::body::dataflow::BodyLocation;
 use crate::body::dense::DenseIndex;
-use crate::body::parts::part_within;
 use crate::execution_guarantees::Reach;
+use crate::execution_guarantees::parts::part_within;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What a condition says about one application of a trusted predicate.

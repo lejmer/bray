@@ -67,6 +67,9 @@ impl ExecutionCondition {
                 sequence.slice(start, end)
             }
             K::Offset(pointer, count) => map(pointer).offset(map(count)),
+            K::Every { position, start, end, condition } => {
+                Self::every_position(*position, map(start), map(end), map(condition))
+            }
             K::Observation { owner, contents, kind } => {
                 Self::observe_retaining(map(owner), map(contents), *kind, Some(self))
             }
@@ -81,6 +84,7 @@ impl ExecutionCondition {
             | K::JoinPath(_)
             | K::BodyValue(..)
             | K::BodyOwner(..)
+            | K::Position(_)
             | K::Unknown => self.clone(),
         }
     }
@@ -140,7 +144,7 @@ impl ExecutionCondition {
                 components.insert(bray_bound_tree::StorageProjection::AnyElement);
             }
             K::Call(_, _, _, _, returned) => types.extend(returned.map(|returned| returned.ty)),
-            K::BodyValue(_, ty) | K::BodyOwner(_, ty) => {
+            K::BodyValue(_, ty) | K::BodyOwner(_, ty) | K::Position(super::ConditionPosition { ty, .. }) => {
                 types.insert(*ty);
             }
             _ => {}
@@ -178,6 +182,11 @@ impl super::ExecutionConditionKind {
 
                 (Some(sequence.as_ref()), Some(index.as_ref()), &[][..], &[][..])
             }
+            K::Every { start, end, condition, .. } => {
+                third = Some(condition.as_ref());
+
+                (Some(start.as_ref()), Some(end.as_ref()), &[][..], &[][..])
+            }
             K::Slice { sequence, start, end } => {
                 third = end.as_deref();
 
@@ -207,6 +216,7 @@ impl super::ExecutionConditionKind {
             | K::JoinPath(_)
             | K::BodyValue(..)
             | K::BodyOwner(..)
+            | K::Position(_)
             | K::Unknown => (None, None, &[][..], &[][..]),
         };
 

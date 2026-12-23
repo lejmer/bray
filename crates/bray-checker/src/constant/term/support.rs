@@ -136,7 +136,9 @@ where
             | ConstantTermData::DefaultValue { .. }
             | ConstantTermData::PredicateCall { .. }
             | ConstantTermData::Projection(_)
-            | ConstantTermData::Unnamed { .. } => None,
+            | ConstantTermData::Unnamed { .. }
+            | ConstantTermData::Every { .. }
+            | ConstantTermData::Position { .. } => None,
         }
     }
 

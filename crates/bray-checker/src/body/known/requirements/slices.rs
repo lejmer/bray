@@ -27,7 +27,8 @@ impl BodyPremises<'_> {
         (!slice.is_unknown()).then_some(slice)
     }
 
-    /// Returns what holds for the length of a slice or for an element of one, or `None` when a value is neither.
+    /// Returns what holds for the length of a slice, for an element of one or for a condition about its elements, or `None`
+    /// when a value is none of them.
     pub(super) fn known_of_slice(&self, value: &ExecutionCondition) -> Option<Vec<ExecutionCondition>> {
         let known = match value.kind() {
             ExecutionConditionKind::Call(ExecutionCallee::Function(function), _, _, operands, _) => {
@@ -50,6 +51,15 @@ impl BodyPremises<'_> {
                 let index = integer(returned.ty, BigInt::from(position.raw()));
 
                 ExecutionCondition::value_alias(value.clone(), self.sliced(sequence)?.element(index))
+            }
+            ExecutionConditionKind::Every { .. } => {
+                let whole = value.with_sequences(&|sequence, _| self.sliced(sequence));
+
+                if whole == *value {
+                    return None;
+                }
+
+                compare(BoundOperator::Equal, value.clone(), whole)
             }
             _ => return None,
         };

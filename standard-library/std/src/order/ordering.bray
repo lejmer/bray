@@ -37,24 +37,37 @@ impl OrderingEquatable = Ordering(Equatable<Ordering>)
     }
 }
 
-func reverse(pos ordering: Ordering) -> Ordering
+/// Combines and inverts comparison results.
+trait OrderingOperations
 {
-    return match ordering
-    {
-        case Ordering.Less { yield Ordering.Greater; }
-        case Ordering.Equal { yield Ordering.Equal; }
-        case Ordering.Greater { yield Ordering.Less; }
-    };
+    /// Returns the result of the same comparison with its operands exchanged.
+    func reverse() -> Ordering;
+
+    /// Returns this result, or `next` when this result is `Equal`.
+    func then(pos next: Ordering) -> Ordering;
 }
 
-func then(pos first: Ordering, pos second: Ordering) -> Ordering
+impl OrderingDefaultOperations = Ordering(OrderingOperations)
 {
-    return match first
+    func reverse() -> Ordering
     {
-        case Ordering.Less { yield Ordering.Less; }
-        case Ordering.Equal { yield second; }
-        case Ordering.Greater { yield Ordering.Greater; }
-    };
+        return match self
+        {
+            case Ordering.Less { yield Ordering.Greater; }
+            case Ordering.Equal { yield Ordering.Equal; }
+            case Ordering.Greater { yield Ordering.Less; }
+        };
+    }
+
+    func then(pos next: Ordering) -> Ordering
+    {
+        return match self
+        {
+            case Ordering.Less { yield Ordering.Less; }
+            case Ordering.Equal { yield next; }
+            case Ordering.Greater { yield Ordering.Greater; }
+        };
+    }
 }
 
 func minimum<Value>(pos left: Value, pos right: Value) -> Value

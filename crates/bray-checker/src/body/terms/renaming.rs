@@ -8,8 +8,9 @@ use super::names::{BodyValueName, borrow_name};
 use super::written::WrittenLoan;
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
-use crate::body::parts::{TermStep, component, part_of, with_elements, with_part, with_step};
+use crate::body::parts::component;
 use crate::body::paths::MovePathId;
+use crate::execution_guarantees::parts::{TermStep, part_of, with_elements, with_part, with_step};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Where the terms say what a place holds.

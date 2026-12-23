@@ -109,6 +109,20 @@ impl ConditionNode {
                     .then_with(|| bound(end, other_end))
                     .then_with(|| child(sequence, other_sequence))
             }
+            (
+                C::Every { position, start, end, condition },
+                C::Every {
+                    position: other_position,
+                    start: other_start,
+                    end: other_end,
+                    condition: other_condition,
+                },
+            ) => position
+                .cmp(other_position)
+                .then_with(|| child(start, other_start))
+                .then_with(|| child(end, other_end))
+                .then_with(|| child(condition, other_condition)),
+            (C::Position(a), C::Position(b)) => a.cmp(b),
             (C::Operation(operator, operands), C::Operation(other_operator, other_operands)) => operator
                 .cmp(other_operator)
                 .then_with(|| compare_operands(operands, other_operands, child)),
@@ -163,6 +177,8 @@ impl ConditionNode {
                 | C::Updated { .. }
                 | C::Repeated(_)
                 | C::Offset(..)
+                | C::Every { .. }
+                | C::Position(_)
                 | C::Entry { .. },
                 _,
             ) => self

@@ -20,9 +20,10 @@ use crate::body::facts::BodyFacts;
 use crate::body::initialization::starts_initialized;
 use crate::body::loans::{BodyLoans, is_behind_reference};
 use crate::body::operators::{binary_operator, unary_operator};
-use crate::body::parts::{overlay, part_of, pattern_component, step_component, with_elements, with_part};
+use crate::body::parts::{pattern_component, step_component};
 use crate::body::paths::{MovePathId, PathReach};
 use crate::body::shared::SharedList;
+use crate::execution_guarantees::parts::{overlay, part_of, with_elements, with_part};
 use crate::execution_guarantees::{ValueTypes, decode_condition, is_arithmetic};
 
 /// What a predicate helper evaluates, over the arguments of its call.

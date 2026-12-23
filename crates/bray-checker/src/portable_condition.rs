@@ -179,6 +179,19 @@ fn condition<C: CheckerRequestContext + ?Sized>(
                 projection: Projection::Slice { start: bound(start)?, end: bound(end)? },
             }
         }
+        crate::ExecutionConditionKind::Every { position, start, end, condition: holds } => {
+            let (start, end, holds) = position.without_subtraction(start, end, holds);
+
+            let mut part = |part| condition(scope, &part, budget).map(Box::new);
+
+            Condition::Every {
+                position: position.level,
+                start: part(start)?,
+                end: part(end)?,
+                condition: part(holds)?,
+            }
+        }
+        crate::ExecutionConditionKind::Position(position) => Condition::Position(position.level),
         crate::ExecutionConditionKind::Variant(variant) => {
             Condition::Named(declaration_path(scope.context(), (*variant).into())?)
         }
