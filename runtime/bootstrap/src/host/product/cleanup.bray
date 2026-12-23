@@ -75,16 +75,28 @@ trusted internal func drain_outcome(pos output: DataPointer<bray.runtime.bootstr
 
 trusted internal func clean_static(pos owner: &mut AdmittedStatic) -> usize
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(foreign_call)
 {
     owner.source = false;
 
-    trusted owner.prepare();
+    return trusted run_static_cleanup(owner.prepare, owner.run_finalizer, owner.destroy, owner.detach);
+}
+
+// Cleans one static and returns how many of its two cleanup steps failed.
+trusted internal func run_static_cleanup(
+    pos prepare: Transition,
+    pos finalizer: Finalize,
+    pos destroy: Destroy,
+    pos detach: Transition
+) -> usize
+    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
+    uses(foreign_call)
+{
+    trusted prepare();
 
     let mut finalized = completed_outcome();
     let finalized_output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut finalized);
 
-    trusted owner.run_finalizer(finalized_output);
+    trusted finalizer(finalized_output);
 
     let mut incidents = trusted drain_outcome(finalized_output);
 
@@ -100,11 +112,11 @@ trusted internal func clean_static(pos owner: &mut AdmittedStatic) -> usize
         yield 1;
     };
 
-    trusted owner.destroy(abandoned, output);
+    trusted destroy(abandoned, output);
 
     incidents += trusted drain_outcome(output);
 
-    trusted owner.detach();
+    trusted detach();
 
     return incidents;
 }

@@ -129,6 +129,14 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             "",
             "panic\npanic\npanic\n",
         ),
+        // A refused static ends the start, but the statics before it are still cleaned.
+        (
+            "denied-static-admission",
+            include_str!("../../../fixtures/native-execution/sync-denied-static-admission.bray"),
+            1,
+            "A",
+            "allocation failure\n",
+        ),
         (
             "cleanup-reports",
             include_str!("../../../fixtures/native-execution/sync-cleanup-reports.bray"),
@@ -209,7 +217,13 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 .map_err(|error| CommandError::EntrySmoke(format!("could not resolve {name}: {error:?}")))?;
 
             let started = Instant::now();
-            let result = command_output(Exec::cmd(executable.path()), "synchronous product")?;
+            let mut command = Exec::cmd(executable.path());
+
+            if name == "denied-static-admission" {
+                command = command.env("BRAY_ALLOCATION_PROBE_REJECT", "1");
+            }
+
+            let result = command_output(command, "synchronous product")?;
             let startup_seconds = started.elapsed().as_secs_f64();
             let actual_stdout = String::from_utf8_lossy(&result.stdout).replace("\r\n", "\n");
             let actual_stderr = String::from_utf8_lossy(&result.stderr);

@@ -1,0 +1,56 @@
+@link(name = "bray_allocation_probe")
+trusted module sync_denied_static_admission;
+
+@abi(c)
+@symbol(name = "putchar")
+extern trusted func write_character(pos character: i32) -> i32
+    executes(total)
+    uses(foreign_call);
+
+@abi(c)
+@symbol(name = "bray_allocation_probe_expect_shutdown")
+extern trusted func deny_through_shutdown()
+    uses(foreign_call);
+
+// Cleanup of this static can panic, so its admission needs memory for a report.
+internal struct Refused
+{
+    value: i32;
+
+    finalize()
+    {
+        panic("");
+    }
+}
+
+// This static refers to the other one, so the program admits and cleans it first.
+// Its cleanup promises to succeed, so its admission needs no memory.
+internal struct Accepted
+{
+    other: &Refused;
+
+    trusted destruct()
+        executes(total)
+        uses(foreign_call)
+    {
+        _ = trusted write_character(65);
+    }
+}
+
+internal static REFUSED: Refused =
+{
+    value = 1
+};
+
+internal static ACCEPTED: Accepted =
+{
+    other = &REFUSED
+};
+
+trusted func main()
+    uses(foreign_call)
+{
+    trusted deny_through_shutdown();
+
+    _ = trusted write_character(66 + ACCEPTED.other.value);
+}

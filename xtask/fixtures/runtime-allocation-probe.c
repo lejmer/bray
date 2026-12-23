@@ -123,7 +123,8 @@ static void* allocate_report_memory(size_t bytes, size_t alignment)
     if (allocation_callback != NULL)
         allocation_callback();
 
-    if (atomic_load(&reject_allocations))
+    // The variable refuses memory before a product can call the probe.
+    if (atomic_load(&reject_allocations) || getenv("BRAY_ALLOCATION_PROBE_REJECT") != NULL)
         return NULL;
 
     if (alignment == 0 || (alignment & (alignment - 1)) != 0)
