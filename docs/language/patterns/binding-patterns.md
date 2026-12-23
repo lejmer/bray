@@ -26,6 +26,22 @@ The `mut` applies to the binding introduced by the pattern. It does not change t
 
 The pattern operation determines whether the binding receives an owned value, a copy, or an access path.
 
+A binding that receives an access path also needs `mut` before the matched part can change through it. The subject and
+each field on the way to the matched part must permit the change too:
+
+```bray
+match pair
+{
+    case (mut count, name)
+    {
+        count += 1;
+    }
+}
+```
+
+This changes the first element of `pair`, which must be mutable. An assignment to `name` is rejected. A binding without
+`mut` that holds a `&mut T` still permits changes to the `T` behind it.
+
 ## Pattern bindings
 
 A pattern binding names a value or access path. The [pattern operation mode](pattern-operation-modes.md) determines

@@ -2,8 +2,8 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
-    DiagnosticProjectCommandFailure, DiagnosticProjectOperation, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticProjectCommandFailure,
+    DiagnosticProjectOperation, SeverityKind,
 };
 use bray_messages::{CompilerProfileMessageRenderer, DiagnosticRenderer};
 use bray_tooling::{OutputFormat, write_diagnostics};
@@ -141,29 +141,23 @@ fn driver_output_error_diagnostic(
 ) -> (Diagnostic, FailedOutputStream) {
     match error {
         DriverOutputError::InspectionReport { path, kind } => (
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::InspectionReportWriteFailed,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::project_command_failure(DiagnosticProjectCommandFailure::Io {
-                operation: DiagnosticProjectOperation::InspectionReportOutput,
-                path,
-                error: DiagnosticIoErrorKind::from(kind),
-            })),
+            Diagnostic::new(DiagnosticKind::InspectionReportWriteFailed, SeverityKind::Error).with_arg(
+                DiagnosticArg::project_command_failure(DiagnosticProjectCommandFailure::Io {
+                    operation: DiagnosticProjectOperation::InspectionReportOutput,
+                    path,
+                    error: DiagnosticIoErrorKind::from(kind),
+                }),
+            ),
             FailedOutputStream::Neither,
         ),
         DriverOutputError::CompilerProfile { path, kind } => (
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::CompilerProfileWriteFailed,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::project_command_failure(DiagnosticProjectCommandFailure::Io {
-                operation: DiagnosticProjectOperation::CompilerProfileReportOutput,
-                path,
-                error: DiagnosticIoErrorKind::from(kind),
-            })),
+            Diagnostic::new(DiagnosticKind::CompilerProfileWriteFailed, SeverityKind::Error).with_arg(
+                DiagnosticArg::project_command_failure(DiagnosticProjectCommandFailure::Io {
+                    operation: DiagnosticProjectOperation::CompilerProfileReportOutput,
+                    path,
+                    error: DiagnosticIoErrorKind::from(kind),
+                }),
+            ),
             FailedOutputStream::Neither,
         ),
         DriverOutputError::StandardOutput(kind) => (
@@ -200,7 +194,7 @@ fn stream_failure_diagnostic(operation: DiagnosticProjectOperation, kind: io::Er
         operation,
         error: DiagnosticIoErrorKind::from(kind),
     }
-    .diagnostic(DiagnosticId::new(0))
+    .diagnostic()
 }
 
 fn write_profile_summary(

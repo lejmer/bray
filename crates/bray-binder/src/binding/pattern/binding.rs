@@ -4,7 +4,7 @@ use bray_bound_tree::{
     BoundPattern, BoundPatternEntry, BoundPatternEntryKind, BoundPatternId, BoundPatternTarget, BoundReferenceTarget,
 };
 use bray_declarations::SyntaxAnchor;
-use bray_diagnostics::{Diagnostic, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind};
+use bray_diagnostics::{Diagnostic, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind};
 use bray_symbols::{LocalBindingSymbolId, LocalScopeId, SymbolName, SymbolOrdinal, TypeId};
 use bray_syntax::{CasePatternSyntax, IrrefutablePatternSyntax, SourceSyntaxNode, SyntaxToken};
 
@@ -507,13 +507,9 @@ where
     fn report_incoherent_alternative_pattern(&mut self, syntax: &impl SourceSyntaxNode) {
         let span = bray_source::SourceSpan::new(syntax.source().source_id(), syntax.range());
 
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(syntax.range().start().bytes()),
-            DiagnosticKind::BindingIncoherentAlternativePattern,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::AlternativePattern, span));
+        let diagnostic = Diagnostic::new(DiagnosticKind::BindingIncoherentAlternativePattern, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::AlternativePattern, span));
 
         self.add_diagnostic(diagnostic);
     }

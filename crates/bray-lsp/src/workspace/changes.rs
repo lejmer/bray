@@ -352,16 +352,34 @@ mod tests {
         let fixture = ProjectFixture::new();
         let vendor = add_dependency(&fixture);
 
-        let (mut workspace, uri) = fixture.open_workspace(fixture.source_text);
+        let application = concat!(
+            "module app;\n",
+            "\n",
+            "using example.math.math;\n",
+            "\n",
+            "const FIRST: i32 = example.math.math.start();\n",
+            "static SECOND: i32 = example.math.math.start();\n",
+            "\n",
+            "func main() {}\n",
+        );
+
+        let (mut workspace, uri) = fixture.open_workspace(application);
 
         let opened = document(&workspace, &uri);
 
         assert!(!fixture.path().join("build").exists());
 
+        let errors = opened.compilation.check_diagnostics();
+
+        assert!(
+            !errors.has_errors(),
+            "a dependency gives the bodies of its const functions: {errors:?}"
+        );
+
         let dependency_uri = SourceOrigin::file_uri_from_path(&vendor.join("src").join("math.bray"))
             .unwrap_or_else(|error| panic!("dependency source URI should form: {error:?}"));
 
-        let affected = apply(&mut workspace, vec![open_change(&dependency_uri, "module math;\n")]);
+        let affected = apply(&mut workspace, vec![open_change(&dependency_uri, DEPENDENCY)]);
         let dependent = document(&workspace, &uri);
 
         assert!(affected.contains(&uri));
@@ -402,25 +420,28 @@ mod tests {
                 .unwrap_or_else(|| panic!("the product should have a second source"))
                 .shared_text();
 
-            let interface = workspace
+            let encoded = workspace
                 .products
                 .values()
-                .find_map(|state| state.interface.get())
-                .map(Arc::clone)
+                .find_map(|state| state.encoded.get())
+                .cloned()
                 .unwrap_or_else(|| panic!("the dependency should be encoded"));
 
-            (text, interface)
+            (text, encoded)
         };
 
-        let (text, interface) = inputs(&workspace);
+        let (text, encoded) = inputs(&workspace);
 
         apply(&mut workspace, vec![edit_change(&uri, 2, "module app;\n")]);
 
-        let (updated_text, updated_interface) = inputs(&workspace);
+        let (updated_text, updated_encoded) = inputs(&workspace);
 
         assert!(Arc::ptr_eq(&text, &updated_text));
-        assert!(Arc::ptr_eq(&interface, &updated_interface));
+        assert!(Arc::ptr_eq(&encoded.interface, &updated_encoded.interface));
+        assert!(Arc::ptr_eq(&encoded.implementation, &updated_encoded.implementation));
     }
+
+    const DEPENDENCY: &str = "module math;\n\nconst func start() -> i32\n{\n    return 3;\n}\n";
 
     /// Adds the workspace dependency `math` to the fixture and returns its directory.
     fn add_dependency(fixture: &ProjectFixture) -> PathBuf {
@@ -516,7 +537,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("dependency manifest should write: {error}"));
 
-        std::fs::write(vendor.join("src").join("math.bray"), "module math;\n")
+        std::fs::write(vendor.join("src").join("math.bray"), DEPENDENCY)
             .unwrap_or_else(|error| panic!("dependency source should write: {error}"));
 
         vendor

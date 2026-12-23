@@ -543,8 +543,7 @@ fn profiled_product<const N: usize>(
     .with_dependency_interfaces(std::iter::once(runtime).chain(dependencies))
     .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
 
-    let compilation = crate::Compilation::load_with_codegen(request, codegen)
-        .unwrap_or_else(|error| panic!("profiled library must load: {error:?}"));
+    let compilation = crate::Compilation::load_with_codegen(request, codegen);
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -604,8 +603,7 @@ fn an_executable_without_an_entry_is_an_error_instead_of_a_plan() {
             CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
         ),
         codegen,
-    )
-    .expect("the compilation loads");
+    );
 
     let Err(error) = development_native_plan(&compilation) else {
         panic!("a program without an entry must not have a plan");

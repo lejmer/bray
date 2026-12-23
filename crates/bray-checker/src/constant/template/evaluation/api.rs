@@ -4,7 +4,7 @@ use crate::constant::call::{ConstantTemplateResolver, EvaluatedConstantCall};
 use crate::constant::limits::EvaluationBudget;
 use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, ConstantCallRequest};
 use bray_bound_tree::{CheckedTemplate, CheckedTemplateKind, CheckedTemplateNodeId};
-use bray_diagnostics::{Diagnostic, DiagnosticId};
+use bray_diagnostics::Diagnostic;
 use bray_source::SourceSpan;
 use bray_symbols::{ConstantValueId, GenericSubstitutionId, TypeId};
 
@@ -408,7 +408,7 @@ where
                 "only a call evaluates requirements"
             );
 
-            let diagnostic = match problem.render(context, DiagnosticId::new(0), diagnostic_span, || Ok(result_type)) {
+            let diagnostic = match problem.render(context, diagnostic_span, || Ok(result_type)) {
                 Ok(diagnostic) => diagnostic,
                 Err(CheckerQueryError::Cancelled) => return CheckerOutcome::Cancelled,
                 Err(CheckerQueryError::Upstream(error)) => {
@@ -436,7 +436,7 @@ fn call_failure_diagnostic<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let diagnostic = problem.render(context, DiagnosticId::new(0), span, || Ok(request.result_type()))?;
+    let diagnostic = problem.render(context, span, || Ok(request.result_type()))?;
 
     match problem {
         crate::constant::diagnostic::ConstantDiagnostic::Precondition { index } => {

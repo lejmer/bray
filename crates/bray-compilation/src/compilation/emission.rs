@@ -258,7 +258,7 @@ mod tests {
         ArtifactContent, BackendArtifactContribution, BackendArtifactKind, BackendCapabilities, BackendIdentity,
         CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration, CodegenFailure, CodegenOutcome, CodegenRequest,
     };
-    use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
+    use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, SeverityKind};
     use bray_emitter::{
         ArtifactKind, ArtifactProducer, ArtifactRequirement, BackendEmissionPolicy, EmissionBackend, EmissionPlan,
         EmissionPlanner, EmissionRequest, OutputSinkId, ReplacementPolicy, RequestedArtifact,
@@ -324,12 +324,11 @@ mod tests {
         assert_eq!(actual_units, expected_units);
 
         assert_eq!(
-            result
-                .diagnostics()
-                .iter()
-                .map(|diagnostic| diagnostic.id().raw())
-                .collect::<Vec<_>>(),
-            [10, 20]
+            result.diagnostics().iter().map(Diagnostic::args).collect::<Vec<_>>(),
+            [
+                [DiagnosticArg::artifact_ordinal(10)],
+                [DiagnosticArg::artifact_ordinal(20)]
+            ]
         );
 
         let observed = observer.snapshot();
@@ -444,7 +443,6 @@ mod tests {
         );
 
         Compilation::load_with_codegen(request, codegen)
-            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
     }
 
     fn capabilities(_request: CodegenRequest<'_>) -> BackendCapabilities {
@@ -490,12 +488,8 @@ mod tests {
                 .iter()
                 .map(|entry| BackendArtifactContribution::new(entry.id().clone(), content.clone(), None));
 
-            let diagnostic = Diagnostic::new(
-                DiagnosticId::new(ordinal),
-                DiagnosticKind::EmissionInvalidContribution,
-                SeverityKind::Warning,
-            )
-            .with_arg(DiagnosticArg::artifact_ordinal(ordinal));
+            let diagnostic = Diagnostic::new(DiagnosticKind::EmissionInvalidContribution, SeverityKind::Warning)
+                .with_arg(DiagnosticArg::artifact_ordinal(ordinal));
 
             CodegenOutcome::complete(contributions, DiagnosticBag::single(diagnostic))
         }

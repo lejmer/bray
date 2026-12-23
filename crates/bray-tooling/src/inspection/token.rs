@@ -370,9 +370,6 @@ mod tests {
     }
 
     fn compilation_from_inputs(inputs: Vec<SourceInput>) -> Compilation {
-        match Compilation::load_sources(package_identity(), inputs) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation should load: {error:?}"),
-        }
+        Compilation::load_sources(package_identity(), inputs)
     }
 }

@@ -101,8 +101,8 @@ trusted internal func acquire_ready(pos selected: &Current, pos owner: &Referenc
 
 // Copy and clear this driver's pending queue claim under one exclusive guard.
 trusted internal func take_ready(pos value: &Context) -> bray.runtime.bootstrap.scheduler.Observation
-    requires(trusted std.sync.spin_lock.valid(&value.pending.prepared.instance))
-    ensures(trusted std.sync.spin_lock.valid(&value.pending.prepared.instance))
+    requires(trusted std.sync.spin_lock.valid(&value.pending.instance))
+    ensures(trusted std.sync.spin_lock.valid(&value.pending.instance))
     uses(intrinsic)
 {
     let mut guard = value.pending.lock();

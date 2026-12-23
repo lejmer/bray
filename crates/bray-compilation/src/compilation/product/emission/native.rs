@@ -757,8 +757,7 @@ mod tests {
                 InterfaceLanguageRevision::new(0),
             )),
             codegen,
-        )
-        .expect("fixture compilation must load for code generation");
+        );
 
         let native = compilation
             .native_product_plan(

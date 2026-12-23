@@ -17,6 +17,8 @@ pub enum StorageScope {
     Iteration(BoundExpressionId),
     /// The independent cancellation and disposal of a displaced with result.
     ScopedResultReplacement(BoundExpressionId),
+    /// A whole unit that is one expression without a block, such as a default value.
+    Unit(BoundExpressionId),
 }
 
 impl StorageScope {
@@ -41,7 +43,7 @@ impl StorageScope {
     pub const fn node(self) -> AnyBoundNodeId {
         match self {
             Self::Block(block) => AnyBoundNodeId::Block(block),
-            Self::Iteration(expression) | Self::ScopedResultReplacement(expression) => {
+            Self::Iteration(expression) | Self::ScopedResultReplacement(expression) | Self::Unit(expression) => {
                 AnyBoundNodeId::Expression(expression)
             }
         }
@@ -177,7 +179,7 @@ pub fn storage_expression_republishes_destructor_receiver(
 pub struct StorageScopeOwners {
     nodes: BTreeMap<AnyBoundNodeId, StorageScope>,
     invocation_owners: BTreeMap<crate::BoundExecutionSite, StorageScope>,
-    root: Option<BoundBlockId>,
+    root: Option<StorageScope>,
     unit: crate::BoundUnitKind,
 }
 
@@ -185,16 +187,18 @@ impl StorageScopeOwners {
     /// Derives lexical storage owners from the unit's bound-tree structure.
     pub fn collect(unit: &BoundUnit) -> Result<Self, StorageScopeBuildError> {
         let mut nodes = BTreeMap::new();
-        let mut scopes = Vec::new();
-        let mut root = None;
+
+        let mut root = match unit.root() {
+            crate::BoundUnitRoot::Expression(expression) => Some(StorageScope::Unit(expression)),
+            _ => None,
+        };
+
+        let mut scopes = Vec::from_iter(root);
 
         let outcome = walk_bound_unit_view(unit.view(), unit.root(), |event| {
             match event {
                 BoundWalkEvent::Enter(AnyBoundNodeId::Block(block)) => {
-                    if !matches!(unit.root(), crate::BoundUnitRoot::Expression(_)) {
-                        root.get_or_insert(block);
-                    }
-
+                    root.get_or_insert(StorageScope::Block(block));
                     scopes.push(StorageScope::Block(block));
                     nodes.insert(block.into(), StorageScope::Block(block));
                 }
@@ -232,6 +236,13 @@ impl StorageScopeOwners {
 
             BoundWalkControl::Continue
         });
+
+        if let Some(scope @ StorageScope::Unit(_)) = root
+            && outcome == BoundWalkOutcome::Completed
+            && scopes == [scope]
+        {
+            scopes.clear();
+        }
 
         if outcome != BoundWalkOutcome::Completed || !scopes.is_empty() {
             return Err(StorageScopeBuildError::UnbalancedScopes { open_scope: scopes.last().copied() });
@@ -338,12 +349,12 @@ impl StorageScopeOwners {
                 .get(&occurrence)
                 .copied()
                 .or_else(|| self.nodes.get(&occurrence.node()).copied())
-                .or(self.root.map(StorageScope::Block)),
+                .or(self.root),
             Some(identity) if identity.borrows_input_storage(self.unit) => None,
             Some(identity) => identity
                 .definition_node()
                 .and_then(|node| self.nodes.get(&node).copied())
-                .or(self.root.map(StorageScope::Block)),
+                .or(self.root),
         }
     }
 

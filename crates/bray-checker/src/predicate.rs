@@ -10,7 +10,7 @@ use bray_diagnostics::{
 };
 use bray_syntax::SyntaxKind;
 
-use crate::diagnostic::{diagnostic_id, expression_span};
+use crate::diagnostic::expression_span;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 /// Returns the errors for the blocks and the matches in a predicate expression. Only a generator may have them.
@@ -43,15 +43,11 @@ pub fn predicate_block_diagnostics<C: CheckerRequestContext + ?Sized>(
         let span = expression_span(request, id);
 
         diagnostics.add(
-            Diagnostic::new(
-                diagnostic_id(diagnostics.len()),
-                DiagnosticKind::CheckingPredicateBlockNotAllowed,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_arg(DiagnosticArg::actual_syntax_kind(kind))
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ForbiddenPredicateBlock, span))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper)),
+            Diagnostic::new(DiagnosticKind::CheckingPredicateBlockNotAllowed, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_arg(DiagnosticArg::actual_syntax_kind(kind))
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ForbiddenPredicateBlock, span))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper)),
         );
 
         // One report says enough about everything inside.

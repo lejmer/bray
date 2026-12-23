@@ -97,6 +97,9 @@ impl Compilation {
 
                     let facts = CallFacts::new([], inputs, true)
                         .with_properties(CallableConstness::Constant.execution_properties().iter().copied())
+                        .with_capacity_need(
+                            self.holds_owner_with_capacity(call.result().completion_type(), cancellation)?,
+                        )
                         .with_constness(true);
 
                     defaults.insert(id, facts);

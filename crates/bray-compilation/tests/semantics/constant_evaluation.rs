@@ -121,8 +121,8 @@ fn a_default_that_is_not_constant_says_how_to_fix_it() {
         rendered.notes().iter().map(|note| note.message()).collect::<Vec<_>>(),
         [
             "A default of a `const` function's parameter must be a constant expression. Use only literals, other \
-             constants, values built from them, built-in operators and calls of `const` functions, or remove the \
-             default and pass the value at each call."
+             constants, values built from them, built-in operators and calls of `const` functions and constructors, or \
+             remove the default and pass the value at each call."
         ]
     );
 }

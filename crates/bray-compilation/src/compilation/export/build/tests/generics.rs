@@ -464,8 +464,7 @@ fn exported_callable_and_type_semantics_intern_without_provider_source() {
 
     let request = CompilationRequest::new(consumer_package, vec![source]).with_dependency_interfaces([dependency]);
 
-    let consumer =
-        Compilation::load(request).unwrap_or_else(|error| panic!("consumer compilation must load: {error:?}"));
+    let consumer = Compilation::load(request);
 
     assert!(
         consumer.imported_diagnostics().is_empty(),
@@ -679,8 +678,7 @@ fn imported_generic_type_members_reuse_the_receiver_substitution() {
 
     let request = CompilationRequest::new(consumer_package, vec![source]).with_dependency_interfaces([dependency]);
 
-    let consumer =
-        Compilation::load(request).unwrap_or_else(|error| panic!("consumer compilation must load: {error:?}"));
+    let consumer = Compilation::load(request);
 
     assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
 

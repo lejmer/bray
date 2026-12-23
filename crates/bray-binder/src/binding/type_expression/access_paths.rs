@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, DiagnosticSnippet, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, DiagnosticSnippet, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{AccessPathRoot, BorrowKind, NameAccess, SymbolOrdinal};
@@ -102,17 +102,13 @@ impl ClauseName {
 
     /// Returns a name that isn't found.
     pub fn unknown(&self) -> Diagnostic {
-        Diagnostic::new(
-            DiagnosticId::new(self.span.range().start().bytes()),
-            DiagnosticKind::BindingUnresolvedName,
-            SeverityKind::Error,
-        )
-        .with_primary_span(self.span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, self.span))
-        .with_arg(DiagnosticArg::spelling(
-            DiagnosticArgName::ReferencedName,
-            self.spelling.clone(),
-        ))
+        Diagnostic::new(DiagnosticKind::BindingUnresolvedName, SeverityKind::Error)
+            .with_primary_span(self.span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, self.span))
+            .with_arg(DiagnosticArg::spelling(
+                DiagnosticArgName::ReferencedName,
+                self.spelling.clone(),
+            ))
     }
 }
 
@@ -159,7 +155,7 @@ impl ClausePath {
     }
 
     fn invalid_borrow(&self, kind: DiagnosticKind, note: DiagnosticNoteKind) -> Diagnostic {
-        Diagnostic::new(DiagnosticId::new(self.span.range().start().bytes()), kind, SeverityKind::Error)
+        Diagnostic::new(kind, SeverityKind::Error)
             .with_primary_span(self.span)
             .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, self.span))
             .with_arg(DiagnosticArg::spelling(
@@ -171,14 +167,10 @@ impl ClausePath {
 
     /// Returns an entry of a `const` declaration that names storage that its inputs don't lead to.
     pub fn constant_outside_write(&self) -> Diagnostic {
-        Diagnostic::new(
-            DiagnosticId::new(self.span.range().start().bytes()),
-            DiagnosticKind::CheckingConstantWritesOutside,
-            SeverityKind::Error,
-        )
-        .with_primary_span(self.span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ConstantOutsideWrite, self.span))
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::RemoveOutsideWrite))
+        Diagnostic::new(DiagnosticKind::CheckingConstantWritesOutside, SeverityKind::Error)
+            .with_primary_span(self.span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ConstantOutsideWrite, self.span))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::RemoveOutsideWrite))
     }
 }
 
@@ -589,12 +581,8 @@ fn ordinal(position: usize) -> SymbolOrdinal {
 }
 
 fn unsupported(span: SourceSpan, spelling: DiagnosticSnippet) -> Diagnostic {
-    Diagnostic::new(
-        DiagnosticId::new(span.range().start().bytes()),
-        DiagnosticKind::CheckingAccessPathClauseUnsupported,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, span))
-    .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, spelling))
+    Diagnostic::new(DiagnosticKind::CheckingAccessPathClauseUnsupported, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, span))
+        .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, spelling))
 }

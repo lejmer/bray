@@ -124,7 +124,9 @@ fn physical_constant<'context>(
 
             Ok(target.as_pointer_value().into())
         }
-        bray_symbols::ConstantValueKind::Unit | bray_symbols::ConstantValueKind::NullableAbsent => Ok(ty.const_zero()),
+        bray_symbols::ConstantValueKind::Unit
+        | bray_symbols::ConstantValueKind::NullableAbsent
+        | bray_symbols::ConstantValueKind::NullPointer => Ok(ty.const_zero()),
         bray_symbols::ConstantValueKind::NullablePresent(child) => {
             let child = mappings
                 .constant(*child)

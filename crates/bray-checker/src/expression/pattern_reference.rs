@@ -7,7 +7,7 @@ use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind,
 use bray_symbols::TypeData;
 
 use super::variable::VariableTypes;
-use crate::diagnostic::{diagnostic_id, expression_span};
+use crate::diagnostic::expression_span;
 use crate::{CheckerRequestContext, CheckerUnitView, ExpressionTypeEvidence};
 
 #[derive(Default)]
@@ -101,11 +101,9 @@ where
         if let Some(kind) = diagnostic_kind(reference.unresolved_kind(), reference.candidates().is_empty()) {
             let span = expression_span(request, *expression);
 
-            let mut diagnostic = Diagnostic::new(diagnostic_id(diagnostics.len()), kind, SeverityKind::Error)
-                .with_primary_span(span)
-                .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(
-                    &reference.name(),
-                )));
+            let mut diagnostic = Diagnostic::new(kind, SeverityKind::Error).with_primary_span(span).with_arg(
+                DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&reference.name())),
+            );
 
             if kind == DiagnosticKind::BindingWrongNameKind {
                 diagnostic = diagnostic.with_arg(DiagnosticArg::expected_name_kind(DiagnosticNameKind::Value));

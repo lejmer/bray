@@ -8,7 +8,7 @@ struct Argument<Value>
     options: Options;
 
     /// Creates a formatting argument with default or explicit options.
-    construct(pos value: &Value, options: Options = default_options()) -> Self
+    const construct(pos value: &Value, options: Options = default_options()) -> Self
     {
         return
         {

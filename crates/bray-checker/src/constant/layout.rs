@@ -1,7 +1,7 @@
 use bray_bound_tree::MemoryLayoutQueryKind;
 use bray_compiler_known::ImplementationHook;
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
-use bray_diagnostics::{DiagnosticBag, DiagnosticId, DiagnosticResult};
+use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     CallableInstanceData, ConstantValueData, ConstantValueId, ConstantValueKind, GenericArgument, IntegerConstant,
     NamedTypeSymbolId, SemanticValueStoreError, TypeData, TypeId,
@@ -46,7 +46,7 @@ where
     let mut budget = EvaluationBudget::from_limits(limits);
 
     if let Err(problem) = budget.try_charge_usage(&usage) {
-        match problem.render(context, DiagnosticId::new(0), None, || Ok(result_type)) {
+        match problem.render(context, None, || Ok(result_type)) {
             Ok(diagnostic) => diagnostics.add(diagnostic),
             Err(error) => return CheckerOutcome::from_query_error(error),
         }
@@ -91,7 +91,7 @@ where
     let mut diagnostics = DiagnosticBag::new();
 
     if !crate::memory::layout_query_type_supported(context, ty, kind)? {
-        diagnostics.add(crate::memory::layout_query_type_diagnostic(kind, hook, 0, None));
+        diagnostics.add(crate::memory::layout_query_type_diagnostic(kind, hook, None));
 
         return Ok(DiagnosticResult::new(None, diagnostics));
     }
@@ -102,7 +102,7 @@ where
 
     let Some((layout, trailing)) = *physical.value() else {
         if !diagnostics.has_errors() {
-            diagnostics.add(crate::memory::layout_query_type_diagnostic(kind, hook, 0, None));
+            diagnostics.add(crate::memory::layout_query_type_diagnostic(kind, hook, None));
         }
 
         return Ok(DiagnosticResult::new(None, diagnostics));

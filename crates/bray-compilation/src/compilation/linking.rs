@@ -193,7 +193,7 @@ mod tests {
         AssemblySyntaxKind, BackendIdentity, BackendSerializationOptions, DebugInformationMode,
         DebugInformationOutputMode, LinkableArtifactKind,
     };
-    use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
+    use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticKind, SeverityKind};
     use bray_emitter::{
         ArtifactKind, ArtifactRequirement, BackendEmissionPolicy, EmissionBackend, EmissionFailure, EmissionPlan,
         EmissionPlanner, EmissionRequest, EmissionStatus, ReplacementPolicy, RequestedArtifact,
@@ -327,11 +327,8 @@ mod tests {
         let linker = linker(driver as Arc<dyn LinkerDriver>);
         let cancellation = CancellationToken::new();
 
-        let rejection = DiagnosticBag::single(Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::CheckingCapacityExceeded,
-            SeverityKind::Error,
-        ));
+        let rejection =
+            DiagnosticBag::single(Diagnostic::new(DiagnosticKind::CheckingCapacityExceeded, SeverityKind::Error));
 
         let validate = || {
             let actual = bray_emitter::path_digest(runtime.path())
@@ -659,7 +656,7 @@ mod tests {
             CompilationOptions::new(worker_budget, ProductKind::Executable, SelectedTarget::baseline()),
         );
 
-        Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
+        Compilation::load(request)
     }
 
     fn profiled_compilation() -> Compilation {
@@ -670,7 +667,7 @@ mod tests {
         )
         .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
 
-        Compilation::load(request).unwrap_or_else(|error| panic!("profiled test compilation must load: {error:?}"))
+        Compilation::load(request)
     }
 
     fn assert_link_profile(compilation: &Compilation, outcome: CompilationProfileOutcome) {

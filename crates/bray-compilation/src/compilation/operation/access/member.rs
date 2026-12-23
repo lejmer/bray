@@ -231,7 +231,12 @@ impl Compilation {
                 }
 
                 if resolution.is_none() && diagnostics.len() == previous_diagnostics {
-                    report(DiagnosticKind::BindingUnresolvedName, diagnostics);
+                    let subjects = [raw_receiver_type, receiver_type];
+
+                    match self.unimported_member_diagnostic(site, &subjects, name)? {
+                        Some(unimported) => diagnostics.add(unimported),
+                        None => report(DiagnosticKind::BindingUnresolvedName, diagnostics),
+                    }
                 }
 
                 return Ok(resolution);
@@ -629,7 +634,6 @@ impl Compilation {
 
         diagnostics.add(super::inapplicable_member_diagnostic(
             site.binding_context,
-            bray_diagnostics::DiagnosticId::from_index(diagnostics.len()),
             member,
             receiver_type,
             bray_source::SourceSpan::new(source.source_id(), source.range()),

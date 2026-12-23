@@ -943,9 +943,6 @@ func main()
             None => panic!("test package identity must be valid"),
         };
 
-        match Compilation::load_sources(package, vec![input]) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation must load: {error:?}"),
-        }
+        Compilation::load_sources(package, vec![input])
     }
 }

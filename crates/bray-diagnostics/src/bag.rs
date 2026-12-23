@@ -349,13 +349,13 @@ mod tests {
     use bray_source::{SourceId, SourceSpan, TextRange, TextSize};
 
     use super::DiagnosticBag;
-    use crate::{Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, SeverityKind};
+    use crate::{Diagnostic, DiagnosticArg, DiagnosticKind, SeverityKind};
 
     #[test]
     fn bags_collect_diagnostics_in_insertion_order() {
-        let first = diagnostic(0, DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error);
+        let first = diagnostic(DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error);
 
-        let second = diagnostic(1, DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning);
+        let second = diagnostic(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning);
 
         let mut bag = DiagnosticBag::new();
 
@@ -369,9 +369,9 @@ mod tests {
 
     #[test]
     fn bags_merge_without_mutating_inputs_and_remove_duplicates() {
-        let first = diagnostic(0, DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error);
+        let first = diagnostic(DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error);
 
-        let second = diagnostic(1, DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error);
+        let second = diagnostic(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error);
 
         let left = DiagnosticBag::from(vec![first.clone(), second.clone()]);
         let right = DiagnosticBag::from(vec![second.clone(), first.clone()]);
@@ -387,9 +387,9 @@ mod tests {
 
     #[test]
     fn cloned_and_merged_bags_reference_their_owning_collections() {
-        let first = DiagnosticBag::single(diagnostic(0, DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error));
+        let first = DiagnosticBag::single(diagnostic(DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error));
 
-        let second = DiagnosticBag::single(diagnostic(1, DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error));
+        let second = DiagnosticBag::single(diagnostic(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error));
 
         let cloned = first.clone();
         let merged = first.merged(&second);
@@ -401,11 +401,11 @@ mod tests {
 
     #[test]
     fn adding_to_a_shared_bag_retains_the_original_collection() {
-        let original = DiagnosticBag::single(diagnostic(0, DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error));
+        let original = DiagnosticBag::single(diagnostic(DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error));
 
         let mut extended = original.clone();
 
-        extended.add(diagnostic(1, DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error));
+        extended.add(diagnostic(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error));
 
         assert!(Arc::ptr_eq(&original.root, &extended.root.sources[0]));
         assert_eq!(original.len(), 1);
@@ -414,11 +414,11 @@ mod tests {
 
     #[test]
     fn bags_merge_many_without_duplicates() {
-        let first = diagnostic(0, DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error);
+        let first = diagnostic(DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error);
 
-        let second = diagnostic(1, DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning);
+        let second = diagnostic(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning);
 
-        let third = diagnostic(2, DiagnosticKind::LexicalUnterminatedBlockComment, SeverityKind::Error);
+        let third = diagnostic(DiagnosticKind::LexicalUnterminatedBlockComment, SeverityKind::Error);
 
         let first_bag = DiagnosticBag::from(vec![first.clone(), second.clone()]);
         let second_bag = DiagnosticBag::from(vec![second, third.clone()]);
@@ -430,7 +430,7 @@ mod tests {
             merged.iter().cloned().collect::<Vec<_>>(),
             [
                 first,
-                diagnostic(1, DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning),
+                diagnostic(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning),
                 third
             ]
         );
@@ -438,10 +438,10 @@ mod tests {
 
     #[test]
     fn bags_deduplicate_structural_duplicates_with_different_ids() {
-        let first = diagnostic(0, DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error)
+        let first = diagnostic(DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error)
             .with_arg(DiagnosticArg::text_offset(TextSize::new(4)));
 
-        let duplicate = diagnostic(99, DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error)
+        let duplicate = diagnostic(DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error)
             .with_arg(DiagnosticArg::text_offset(TextSize::new(4)));
 
         let left = DiagnosticBag::single(first.clone());
@@ -459,10 +459,10 @@ mod tests {
         let second_span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(3), TextSize::new(4)));
 
         let first =
-            diagnostic(0, DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error).with_primary_span(first_span);
+            diagnostic(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error).with_primary_span(first_span);
 
         let second =
-            diagnostic(1, DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error).with_primary_span(second_span);
+            diagnostic(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error).with_primary_span(second_span);
 
         let left = DiagnosticBag::single(first.clone());
         let right = DiagnosticBag::single(second.clone());
@@ -474,9 +474,9 @@ mod tests {
 
     #[test]
     fn bags_filter_by_kind_and_severity() {
-        let error = diagnostic(0, DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error);
+        let error = diagnostic(DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error);
 
-        let warning = diagnostic(1, DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning);
+        let warning = diagnostic(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning);
 
         let mut bag = DiagnosticBag::new();
 
@@ -491,9 +491,9 @@ mod tests {
 
     #[test]
     fn bags_convert_to_and_from_owned_diagnostics() {
-        let first = diagnostic(0, DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error);
+        let first = diagnostic(DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error);
 
-        let second = diagnostic(1, DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning);
+        let second = diagnostic(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning);
 
         let bag = DiagnosticBag::from(vec![first.clone(), second.clone()]);
 
@@ -503,9 +503,9 @@ mod tests {
 
     #[test]
     fn bags_work_with_standard_collection_traits() {
-        let first = diagnostic(0, DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error);
+        let first = diagnostic(DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error);
 
-        let second = diagnostic(1, DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning);
+        let second = diagnostic(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning);
 
         let bag = [first.clone(), second.clone()].into_iter().collect::<DiagnosticBag>();
 
@@ -521,9 +521,9 @@ mod tests {
 
     #[test]
     fn bags_allow_concurrent_shared_reads() {
-        let error = diagnostic(0, DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error);
+        let error = diagnostic(DiagnosticKind::SourceInvalidUtf8, SeverityKind::Error);
 
-        let warning = diagnostic(1, DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning);
+        let warning = diagnostic(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning);
 
         let bag = DiagnosticBag::from(vec![error, warning]);
 
@@ -542,8 +542,8 @@ mod tests {
         });
     }
 
-    fn diagnostic(id: u32, kind: DiagnosticKind, severity: SeverityKind) -> Diagnostic {
-        Diagnostic::new(DiagnosticId::new(id), kind, severity)
+    fn diagnostic(kind: DiagnosticKind, severity: SeverityKind) -> Diagnostic {
+        Diagnostic::new(kind, severity)
     }
 
     fn assert_send_sync<T: Send + Sync>() {}

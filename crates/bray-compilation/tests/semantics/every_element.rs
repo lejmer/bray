@@ -263,3 +263,175 @@ fn a_type_can_require_a_condition_of_every_element() {
         bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), expected, &source);
     }
 }
+
+#[test]
+fn a_loop_that_fills_each_element_says_what_every_element_is() {
+    for body in [
+        "for index in 0..values.length() { values[index] = 0; }",
+        "for value in mut values.* { value.* = 0; }",
+        "for value in mut values.* { if value.* != 0 { value.* = 0; } }",
+        "let mut index: usize = 0; while index < values.length() { values[index] = 0; index += 1; }",
+        "if values.length() == 0 { return; } values[0] = 0; for value in mut values[1..] { value.* = 0; }",
+    ] {
+        assert_body(
+            &format!("func fill(values: &mut [u8]) ensures(all_zero(values = &values.*)) {{ {body} }}"),
+            true,
+        );
+    }
+
+    for (parameters, clauses, body) in [
+        (
+            "values: &mut [u8], index: usize",
+            "requires(index < values.length()) ensures(values[index] == 0)",
+            "for value in mut values.* { value.* = 0; }",
+        ),
+        (
+            "values: &mut [u8], count: usize",
+            "requires(count <= values.length()) ensures(all_zero(values = &values[..count]))",
+            "for index in 0..count { values[index] = 0; }",
+        ),
+        (
+            "spans: &mut [Span]",
+            "ensures(all({ each span in spans.* { yield span.low <= span.high; } }))",
+            "for index in 0..spans.length() { spans[index] = Span { low = 1, high = 2 }; }",
+        ),
+    ] {
+        assert_body(&format!("func fill({parameters}) {clauses} {{ {body} }}"), true);
+    }
+
+    assert_body(
+        "func fill() -> [u8; 9] ensures(all({ each index in 0..result.length() { yield result[index] == 0; } }))
+        {
+            let mut values: [u8; 9] = [1; 9];
+            for value in mut values { value.* = 0; }
+            return values;
+        }",
+        true,
+    );
+
+    assert_body(
+        "func zero(pos value: &mut u8) ensures(value.* == 0) { value.* = 0; }
+
+        func fill(values: &mut [u8]) ensures(all_zero(values = &values.*))
+        {
+            for value in mut values.* { zero(value); }
+        }",
+        true,
+    );
+}
+
+#[test]
+fn a_loop_that_misses_an_element_does_not_say_what_every_element_is() {
+    for body in [
+        "for index in 1..values.length() { values[index] = 0; }",
+        "for index in 1..values.length() { values[index - 1] = 0; }",
+        "for index in 0..values.length() { if index == 3 { break; } values[index] = 0; }",
+        "for index in 0..values.length() { if index == 3 { return; } values[index] = 0; }",
+        "for index in 0..values.length() { if index == 3 { continue; } values[index] = 0; }",
+        "let mut index: usize = 0; while index < values.length() { values[index] = 0; index += 2; }",
+        "for value in mut values.* { if value.* == 9 { break; } value.* = 0; }",
+        "for value in mut values.* { if value.* == 9 { continue; } value.* = 0; }",
+        "for value in mut values.* { value.* = 0; value.* = 1; }",
+        "for value in mut values[1..] { value.* = 0; }",
+        "if values.length() < 3 { return; } values[0] = 0; for value in mut values[2..] { value.* = 0; }",
+        "for value in mut values.* { value.* = 0; } if values.length() > 2 { values[1] = 2; }",
+    ] {
+        assert_body(
+            &format!("func fill(values: &mut [u8]) ensures(all_zero(values = &values.*)) {{ {body} }}"),
+            false,
+        );
+    }
+}
+
+#[test]
+fn a_loop_that_tests_each_element_says_what_every_element_is() {
+    for (body, is_proven) in [
+        (
+            "for index in 0..values.length() { if values[index] != 0 { return false; } } return true;",
+            true,
+        ),
+        ("for value in values.* { if value.* != 0 { return false; } } return true;", true),
+        (
+            "let mut ok = true; for value in values.* { if value.* != 0 { ok = false; } } return ok;",
+            true,
+        ),
+        (
+            "let mut bad = false; for value in values.* { if value.* != 0 { bad = true; } } return !bad;",
+            true,
+        ),
+        (
+            "for value in values.* { if value.* == 0 { return false; } } return true;",
+            false,
+        ),
+        ("for value in values.* { if value.* != 0 { return true; } } return true;", false),
+        (
+            "let mut ok = true; for value in values.* { ok = value.* == 0; } return ok;",
+            false,
+        ),
+    ] {
+        assert_body(
+            &format!("func is_zero(values: &[u8]) -> bool ensures(!result || all_zero(values = values)) {{ {body} }}"),
+            is_proven,
+        );
+    }
+
+    assert_body(
+        "func is_sorted(values: &[i32]) -> bool ensures(!result || sorted(values = values))
+        {
+            for index in 1..values.length() { if values[index - 1] > values[index] { return false; } }
+            return true;
+        }",
+        true,
+    );
+}
+
+#[test]
+fn a_loop_inside_a_loop_says_what_every_element_is() {
+    for (body, is_proven) in [
+        (
+            "for row in 0..rows.length() { for column in 0..rows[row].length() { rows[row][column] = 0; } }",
+            true,
+        ),
+        ("for row in mut rows.* { for cell in mut row.* { cell.* = 0; } }", true),
+        (
+            "let columns: usize = 2; \
+             for row in 0..rows.length() { for column in 0..columns { rows[row][column] = 0; } }",
+            false,
+        ),
+    ] {
+        assert_body(
+            &format!(
+                "func fill(rows: &mut [[u8; 4]]) \
+                 ensures(all({{ each index in 0..rows.length() {{ yield rows[index][2] == 0; }} }})) {{ {body} }}"
+            ),
+            is_proven,
+        );
+    }
+}
+
+#[test]
+fn a_fold_in_a_body_says_what_every_element_is() {
+    for (body, is_proven) in [
+        ("return all({ each value in values.* { yield value.* == 0; } });", true),
+        (
+            "if all({ each value in values.* { yield value.* == 0; } }) { return true; } return false;",
+            true,
+        ),
+        (
+            "if any({ each value in values.* { yield value.* != 0; } }) { return false; } return true;",
+            true,
+        ),
+        (
+            "assert(all({ each value in values.* { yield value.* == 0; } })); return true;",
+            true,
+        ),
+        ("return !all({ each value in values.* { yield value.* == 0; } });", false),
+        ("return any({ each value in values.* { yield value.* == 0; } });", false),
+        ("return all({ each value in values[1..] { yield value.* == 0; } });", false),
+    ] {
+        assert_body(
+            &format!("func is_zero(values: &[u8]) -> bool ensures(!result || all_zero(values = values)) {{ {body} }}"),
+            is_proven,
+        );
+    }
+}

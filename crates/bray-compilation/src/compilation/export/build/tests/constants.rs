@@ -441,8 +441,7 @@ fn public_constant_callables_round_trip_as_implementation_bodies() {
             vec![source],
         )
         .with_dependency_interfaces([dependency]),
-    )
-    .unwrap_or_else(|error| panic!("consumer compilation must load: {error:?}"));
+    );
 
     assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
 

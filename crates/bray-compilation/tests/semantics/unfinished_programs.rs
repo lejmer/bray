@@ -83,7 +83,6 @@ fn a_member_that_a_value_does_not_have_is_reported() {
         ("(i32, bool)", "value.first"),
         ("&(i32, bool)", "value.2"),
         ("Item", "value.0"),
-        ("Item", "value.name"),
         ("i32", "value.0"),
         ("T", "value.0"),
         ("func()", "value.0"),
@@ -93,6 +92,11 @@ fn a_member_that_a_value_does_not_have_is_reported() {
             &[(DiagnosticKind::CheckingNoApplicableCandidate, member)],
         );
     }
+
+    assert_errors(
+        "func f(pos value: Item) { let member = value.name; }",
+        &[(DiagnosticKind::BindingUnresolvedName, "value.name")],
+    );
 
     assert_errors("func f(pos value: (i32, bool)) -> bool { return value.1; }", &[]);
 
@@ -115,6 +119,16 @@ fn a_constant_that_needs_broken_code_gets_only_the_error_of_that_code() {
         ("const N: Missing = 1;", unresolved),
         ("const N: Missing = [7; 3];", unresolved),
         ("const M: Missing = 1; const N: i32 = M + 1;", unresolved),
+        ("static N: Missing = 1;", unresolved),
+        ("const M: Missing = 1; static N: i32 = M + 1;", unresolved),
+        (
+            "const func count<const N: Missing>() -> usize { return 1; } static N: usize = count<3>();",
+            unresolved,
+        ),
+        (
+            "impl ItemCapacity = Item(Capacity) {} static N: usize = capacity<Item>();",
+            missing_constant,
+        ),
         (
             "const func count<const N: Missing>() -> usize { return 1; } const N: usize = count<3>();",
             unresolved,

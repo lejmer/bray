@@ -1,9 +1,10 @@
 use super::WorkspaceError;
 use super::sources::{WorkspaceSource, absolute_path, workspace_source};
-use super::state::{ProductState, Workspace};
+use super::state::{EncodedProduct, ProductState, Workspace};
 use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput};
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy, encode_package_interface,
+    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationLimits, InterfaceValidationPolicy,
+    PackageImplementationArtifact, PackageImplementationArtifactBuildError, encode_package_interface,
 };
 use bray_project::ProjectProduct;
 use bray_source::{SourceInput, SourceOrigin};
@@ -70,7 +71,7 @@ impl Workspace {
         let sources = source_inputs_from_file_arguments(files).map_err(WorkspaceError::SourceInput)?;
         let request = self.compilation_request(&product, sources)?;
 
-        let compilation = Compilation::load(request).map_err(WorkspaceError::CompilationLoad)?;
+        let compilation = Compilation::load(request);
 
         let sources = compilation
             .sources()
@@ -82,7 +83,7 @@ impl Workspace {
             compilation: Arc::new(compilation),
             sources,
             generation: self.next_generation()?,
-            interface: OnceLock::new(),
+            encoded: OnceLock::new(),
         })
     }
 
@@ -173,7 +174,7 @@ impl Workspace {
             .compilation
             .as_ref();
 
-        let compilation = previous.updated(request).map_err(WorkspaceError::CompilationLoad)?;
+        let compilation = previous.updated(request);
 
         let generation = self.next_generation()?;
 
@@ -181,7 +182,7 @@ impl Workspace {
 
         state.compilation = Arc::new(compilation);
         state.generation = generation;
-        state.interface = OnceLock::new();
+        state.encoded = OnceLock::new();
 
         Ok(())
     }
@@ -230,13 +231,18 @@ impl Workspace {
                     .get(identity)
                     .ok_or_else(|| WorkspaceError::DependencyNotLoaded(identity.clone()))?;
 
+                let encoded = dependency.encoded(identity)?;
+                let implementation_path = path.with_extension("brayimpl");
+
+                // The dependent's compilation shares the encoded data.
                 Ok(DependencyInterfaceInput::new(
                     identity.package().clone(),
                     interface_product,
                     path,
-                    dependency.encoded_interface(identity)?,
+                    Arc::clone(&encoded.interface),
                     InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-                ))
+                )
+                .with_implementation_artifact(implementation_path, Arc::clone(&encoded.implementation)))
             })
             .collect()
     }
@@ -251,13 +257,12 @@ impl Workspace {
 }
 
 impl ProductState {
-    /// Returns the encoded interface of the product, which `identity` names.
+    /// Returns the encoded form of the product, which `identity` names.
     ///
     /// Every product that depends on this one reads the same bytes until this one is compiled again.
-    fn encoded_interface(&self, identity: &ProductIdentity) -> Result<Arc<[u8]>, WorkspaceError> {
-        if let Some(interface) = self.interface.get() {
-            // The dependent's compilation shares the bytes.
-            return Ok(Arc::clone(interface));
+    fn encoded(&self, identity: &ProductIdentity) -> Result<&EncodedProduct, WorkspaceError> {
+        if let Some(encoded) = self.encoded.get() {
+            return Ok(encoded);
         }
 
         let bundle = self
@@ -270,10 +275,22 @@ impl ProductState {
                 cause: Box::new(cause.clone()),
             })?;
 
-        let interface = encode_package_interface(bundle)
-            .map_err(|cause| WorkspaceError::DependencyEncoding { product: identity.clone(), cause })?
-            .shared_bytes();
+        let encoding_error = |cause| WorkspaceError::DependencyEncoding { product: identity.clone(), cause };
 
-        Ok(Arc::clone(self.interface.get_or_init(|| interface)))
+        let interface = encode_package_interface(bundle)
+            .map_err(PackageImplementationArtifactBuildError::InvalidArtifact)
+            .map_err(encoding_error)?;
+
+        let implementation = PackageImplementationArtifact::try_from_export_bundle(
+            &interface,
+            bundle,
+            InterfaceValidationLimits::default(),
+        )
+        .map_err(encoding_error)?;
+
+        Ok(self.encoded.get_or_init(|| EncodedProduct {
+            interface: interface.shared_bytes(),
+            implementation: Arc::new(implementation),
+        }))
     }
 }

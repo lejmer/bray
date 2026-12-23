@@ -161,13 +161,22 @@ fn an_error_is_not_repeated_as_an_unknown_type() {
                 let known = cell.missing(1);
                 let unknown = none;
             }
+
+            func later_uses(pos cell: &Cell) -> i32
+            {
+                let copy = cell.missing(1);
+                let value = copy.value;
+
+                return copy.read(value) + 1;
+            }
         "#,
         &[
-            (DiagnosticKind::CheckingNoApplicableCandidate, "cell.missing"),
-            (DiagnosticKind::CheckingNoApplicableCandidate, "cell.missing"),
+            (DiagnosticKind::BindingUnresolvedName, "cell.missing"),
+            (DiagnosticKind::BindingUnresolvedName, "cell.missing"),
             (DiagnosticKind::CheckingIncompatibleCandidate, "pick(\"text\")"),
-            (DiagnosticKind::CheckingNoApplicableCandidate, "cell.missing"),
+            (DiagnosticKind::BindingUnresolvedName, "cell.missing"),
             (DiagnosticKind::CheckingCannotInferExpressionType, "none"),
+            (DiagnosticKind::BindingUnresolvedName, "cell.missing"),
         ],
     );
 }

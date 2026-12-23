@@ -109,7 +109,7 @@ impl Compilation {
     }
 
     /// Replaces a contextual `Self` with the type it stands for, except in a trait, where `Self` stays abstract.
-    pub(in crate::compilation::operation) fn resolve_contextual_self_type(
+    pub(in crate::compilation) fn resolve_contextual_self_type(
         &self,
         binding_context: &CompilationBindingContext<'_>,
         mut ty: TypeId,

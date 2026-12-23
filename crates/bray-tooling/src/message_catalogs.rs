@@ -2,7 +2,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticProjectCommandFailure,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticProjectCommandFailure,
     DiagnosticProjectSelectionProblem, DiagnosticSnippet, SeverityKind,
 };
 use bray_messages::command_help as help;
@@ -89,7 +89,7 @@ impl MessageCatalogArguments {
     pub fn into_renderer(self) -> Result<DiagnosticRenderer, DiagnosticBag> {
         self.into_selection()?
             .renderer()
-            .map_err(|failure| DiagnosticBag::single(failure.diagnostic(DiagnosticId::new(0))))
+            .map_err(|failure| DiagnosticBag::single(failure.diagnostic()))
     }
 }
 
@@ -100,14 +100,11 @@ pub fn message_locales(values: &[CommandLineText]) -> Result<Vec<DiagnosticLocal
         .map(|value| {
             DiagnosticLocale::try_new(value.as_str()).ok_or_else(|| {
                 DiagnosticBag::single(
-                    Diagnostic::new(
-                        DiagnosticId::new(0),
-                        DiagnosticKind::ProjectCommandSelectionInvalid,
-                        SeverityKind::Error,
-                    )
-                    .with_arg(DiagnosticArg::project_selection_problem(
-                        DiagnosticProjectSelectionProblem::InvalidLocale(DiagnosticSnippet::of(value)),
-                    )),
+                    Diagnostic::new(DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error).with_arg(
+                        DiagnosticArg::project_selection_problem(DiagnosticProjectSelectionProblem::InvalidLocale(
+                            DiagnosticSnippet::of(value),
+                        )),
+                    ),
                 )
             })
         })

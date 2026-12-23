@@ -1,8 +1,7 @@
 use bray_bound_tree::CheckedSemanticSelections;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
-    SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
 
 use super::diagnostic::{borrowed_place, invocation};
@@ -39,15 +38,11 @@ pub fn unproven_isolation_diagnostics<C: CheckerRequestContext + ?Sized>(
                 |expression| expression_snippet(request, borrowed_place(request, expression)),
             );
 
-        let mut diagnostic = Diagnostic::new(
-            DiagnosticId::from_index(diagnostics.len()),
-            DiagnosticKind::CheckingIsolationNotProven,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnestablishedCondition, span))
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::PassIsolatedStorage))
-        .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, argument));
+        let mut diagnostic = Diagnostic::new(DiagnosticKind::CheckingIsolationNotProven, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnestablishedCondition, span))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::PassIsolatedStorage))
+            .with_arg(DiagnosticArg::spelling(DiagnosticArgName::ReferencedName, argument));
 
         let origin =
             callable.and_then(|callable| request.symbols().declaration_syntax_anchor(callable.definition().symbol()));

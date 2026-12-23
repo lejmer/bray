@@ -25,11 +25,23 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 pub(in crate::body::known) struct ValuePoints<'find, 'body> {
     premises: &'find BodyPremises<'body>,
     block: MirBlockId,
-    /// The location that the pass visited last.
-    last: Option<BodyLocation>,
     /// The storages whose references the block may still use from each location on, once the pass needs to know.
     in_use: Option<HashMap<BodyLocation, HashSet<MirStorageId>>>,
     may_break: Option<MayBreak<'find>>,
+}
+
+/// A value that has to satisfy what its type requires at a location.
+#[derive(Clone, Debug, PartialEq)]
+pub(in crate::body::known) struct ValuePoint {
+    pub(in crate::body::known) value: ChangedValue,
+    /// Whether the location doesn't concern the value. The body only had its last reference to the value before.
+    pub(in crate::body::known) is_released: bool,
+}
+
+impl ValuePoint {
+    pub(in crate::body::known) const fn concerned(value: ChangedValue) -> Self {
+        Self { value, is_released: false }
+    }
 }
 
 impl<'find, 'body> ValuePoints<'find, 'body> {
@@ -38,40 +50,28 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
         block: MirBlockId,
         may_break: Option<MayBreak<'find>>,
     ) -> Self {
-        Self {
-            premises,
-            block,
-            last: None,
-            in_use: None,
-            may_break,
-        }
+        Self { premises, block, in_use: None, may_break }
     }
 
-    /// Returns the values that a location is done with or uses whole, each with the location where they have to satisfy
-    /// what their types require. A new value satisfies them where it is first used.
-    pub(in crate::body::known) fn at(
-        &mut self,
-        location: BodyLocation,
-        terms: ValueTerms<'_, '_>,
-    ) -> [(BodyLocation, Vec<ChangedValue>); 2] {
+    /// Returns the values that a location is done with or uses whole, which have to satisfy what their types require
+    /// there. A new value satisfies them where it is first used.
+    pub(in crate::body::known) fn at(&mut self, location: BodyLocation, terms: ValueTerms<'_, '_>) -> Vec<ValuePoint> {
         let premises = self.premises;
-        let last = self.last.replace(location);
-
-        let dropped = self.dropped(location, terms);
+        let mut found = self.dropped(location, terms);
         let mut used = ChangedValues::new(self.may_break);
 
         premises.add_used((self.block, location), terms, &mut used);
         premises.add_lent(location, terms, &mut used);
 
-        let before = last.unwrap_or(location);
+        found.extend(used.values.into_iter().map(ValuePoint::concerned));
 
-        [(before, dropped), (location, used.values)]
+        found
     }
 
     /// Returns the changed values that the body is done with at a location: what it changed behind a reference that it
     /// doesn't use any more, at its end what it changed in storage that it doesn't own, what a scope that ends there
     /// still holds, and where it completes normally what it left in its own storage without using it again.
-    fn dropped(&mut self, location: BodyLocation, terms: ValueTerms<'_, '_>) -> Vec<ChangedValue> {
+    fn dropped(&mut self, location: BodyLocation, terms: ValueTerms<'_, '_>) -> Vec<ValuePoint> {
         let premises = self.premises;
         let is_end = premises.ends_at(location);
         let completes = completion_at(premises.unit, location).is_some();
@@ -80,6 +80,7 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
         let held = (completes || !ending.is_empty()).then(|| premises.whole_values_at(self.block, location));
 
         let mut dropped = ChangedValues::new(self.may_break);
+        let mut released = Vec::new();
 
         for ((id, storage), holds_references) in premises.unit.storages_with_ids().zip(premises.hold_references()) {
             // A pointer that lowering makes to reach a place stands for the place, and holds nothing of its own.
@@ -175,10 +176,14 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
                 continue;
             }
 
-            dropped.values.extend(behind.into_iter().map(readable));
+            released.extend(
+                behind
+                    .into_iter()
+                    .map(|value| ValuePoint { value: readable(value), is_released: !is_end }),
+            );
         }
 
-        dropped.values
+        dropped.values.into_iter().map(ValuePoint::concerned).chain(released).collect()
     }
 }
 

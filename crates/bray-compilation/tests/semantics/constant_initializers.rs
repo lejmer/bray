@@ -302,3 +302,25 @@ fn a_constant_with_code_works_wherever_a_constant_is_needed() {
         &[],
     );
 }
+
+#[test]
+fn checking_reports_a_static_whose_value_cannot_be_computed() {
+    let declarations = "const func slow() -> i32
+        {
+            let mut value: i32 = 0;
+            let end: i32 = 1000000000;
+
+            for index in 0..end { value = index; }
+
+            return value;
+        }
+
+        static VALUE: i32 = slow();";
+
+    let kinds = source_errors(&format!("{DECLARATIONS}{declarations}"))
+        .into_iter()
+        .map(|(kind, _)| kind)
+        .collect::<Vec<_>>();
+
+    assert_eq!(kinds, [DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded]);
+}

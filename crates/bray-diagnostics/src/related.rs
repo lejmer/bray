@@ -75,6 +75,10 @@ define_diagnostic_categories! {
     MovedValueNeeded,
     /// The operation after which a trusted condition no longer counts as established.
     TrustedEvidenceEnd,
+    /// The place where a changed value has to satisfy what its type requires again.
+    TypeRequirementUse,
+    /// The place where a panic or a cancellation would leave a changed value without what its type requires.
+    TypeRequirementFailure,
     /// The earlier dependency selection that conflicts with the primary selection.
     ConflictingDependency,
     /// A stored member that participates in the rejected representation layout.
@@ -109,6 +113,8 @@ impl DiagnosticRelatedLocationKind {
             Self::MoveOrigin => "move_origin",
             Self::MovedValueNeeded => "moved_value_needed",
             Self::TrustedEvidenceEnd => "trusted_evidence_end",
+            Self::TypeRequirementUse => "type_requirement_use",
+            Self::TypeRequirementFailure => "type_requirement_failure",
             Self::ConflictingDependency => "conflicting_dependency",
             Self::RepresentationMember => "representation_member",
             Self::NonCopyableMember => "non_copyable_member",

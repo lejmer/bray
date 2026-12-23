@@ -600,9 +600,7 @@ fn a_constraint_on_a_type_built_from_a_parameter_gives_its_values_the_members_of
     let errors = missing.check_diagnostics();
 
     assert!(
-        errors
-            .iter()
-            .any(|error| error.kind() == DiagnosticKind::CheckingNoApplicableCandidate),
+        errors.iter().any(|error| error.kind() == DiagnosticKind::BindingUnresolvedName),
         "{errors:?}"
     );
 }

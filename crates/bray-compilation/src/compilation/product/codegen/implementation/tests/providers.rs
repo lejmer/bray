@@ -166,8 +166,7 @@ fn source_authority_selects_native_provider_units_and_flags() {
             CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, selected.clone()),
         )
         .with_package_interface_export(export),
-    )
-    .expect("fixture input must load");
+    );
 
     assert!(producer.check_diagnostics().is_empty(), "{:#?}", producer.check_diagnostics());
 
@@ -276,7 +275,7 @@ fn source_authority_selects_native_provider_units_and_flags() {
     ])
     .with_standard_library_source_authority();
 
-    let compilation = crate::Compilation::load(request).expect("fixture input must load");
+    let compilation = crate::Compilation::load(request);
 
     assert!(compilation.dependency_interfaces().is_empty());
 

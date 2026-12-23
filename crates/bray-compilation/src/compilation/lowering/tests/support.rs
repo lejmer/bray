@@ -33,7 +33,7 @@ pub(super) fn standard_text_compilation(additional_sources: &[&str]) -> Compilat
     )
     .with_standard_library_source_authority();
 
-    Compilation::load(request).unwrap_or_else(|error| panic!("standard text compilation must load: {error:?}"))
+    Compilation::load(request)
 }
 
 /// Returns the body key of the only source destructor.

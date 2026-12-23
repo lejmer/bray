@@ -1054,6 +1054,5 @@ mod tests {
             PackageIdentity::try_new("test.package").unwrap_or_else(|| panic!("test package identity must be valid"));
 
         Compilation::load_sources(package, vec![source])
-            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
     }
 }

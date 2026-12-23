@@ -1,6 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{MemberLookupResult, SymbolName};
@@ -81,14 +81,10 @@ pub(super) fn report_name_already_defined<C>(
 ) where
     C: BindingQueryContext + ?Sized,
 {
-    let mut diagnostic = Diagnostic::new(
-        DiagnosticId::new(span.range().start().bytes()),
-        DiagnosticKind::BindingNameAlreadyDefined,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameDefinition, span))
-    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(name)));
+    let mut diagnostic = Diagnostic::new(DiagnosticKind::BindingNameAlreadyDefined, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameDefinition, span))
+        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(name)));
 
     let mut prior_spans = prior_spans.into_iter().filter(|prior| *prior != span).collect::<Vec<_>>();
 

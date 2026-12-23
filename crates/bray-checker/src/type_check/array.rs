@@ -11,7 +11,7 @@ use bray_diagnostics::{
 use bray_symbols::{ConstantTermData, ConstantTermId, IntegerConstant, TargetSizedIntegerType, TypeData, TypeId};
 
 use crate::constant::{integer_to_usize, normalize_integer_literal};
-use crate::diagnostic::{diagnostic_id, expression_span};
+use crate::diagnostic::expression_span;
 use crate::representation::{representation_type, type_representation};
 use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
@@ -51,15 +51,11 @@ where
     let actual = diagnostic_type(request, *element)?;
 
     diagnostics.push(
-        Diagnostic::new(
-            diagnostic_id(diagnostics.len()),
-            DiagnosticKind::CheckingRepeatedArrayElementNotCopyable,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::RepeatedArrayElement, span))
-        .with_arg(DiagnosticArg::actual_type(actual))
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ConstructArrayElementsIndividually)),
+        Diagnostic::new(DiagnosticKind::CheckingRepeatedArrayElementNotCopyable, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::RepeatedArrayElement, span))
+            .with_arg(DiagnosticArg::actual_type(actual))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::ConstructArrayElementsIndividually)),
     );
 
     Ok(())
@@ -200,15 +196,11 @@ where
         let span = expression_span(request, initializer);
 
         diagnostics.push(
-            Diagnostic::new(
-                diagnostic_id(diagnostics.len()),
-                DiagnosticKind::CheckingIncompatibleExpressionType,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatibleExpressionType, span))
-            .with_arg(DiagnosticArg::expected_type(expected))
-            .with_arg(DiagnosticArg::actual_type(actual)),
+            Diagnostic::new(DiagnosticKind::CheckingIncompatibleExpressionType, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatibleExpressionType, span))
+                .with_arg(DiagnosticArg::expected_type(expected))
+                .with_arg(DiagnosticArg::actual_type(actual)),
         );
     }
 

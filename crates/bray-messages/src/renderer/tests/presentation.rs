@@ -1,6 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticId, DiagnosticKind,
-    DiagnosticLabel, DiagnosticLabelKind, DiagnosticLabelStyle, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, DiagnosticLabelStyle, SeverityKind,
 };
 use bray_source::{SourceId, SourceSpan, TextRange, TextSize};
 
@@ -16,16 +16,12 @@ fn renderer_renders_labels_with_spans_styles_and_typed_args() {
         DiagnosticArgValue::Character('\u{7f}'),
     ));
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::LexicalInvalidCharacter,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::new(
-        DiagnosticArgName::Character,
-        DiagnosticArgValue::Character('\u{7f}'),
-    ))
-    .with_label(label);
+    let diagnostic = Diagnostic::new(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error)
+        .with_arg(DiagnosticArg::new(
+            DiagnosticArgName::Character,
+            DiagnosticArgValue::Character('\u{7f}'),
+        ))
+        .with_label(label);
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -43,29 +39,25 @@ fn renderer_renders_labels_with_spans_styles_and_typed_args() {
 
 #[test]
 fn renderer_keeps_diagnostic_bag_order() {
-    let first = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::RequestMissingSourceInput,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::source_count(0));
+    let first = Diagnostic::new(DiagnosticKind::RequestMissingSourceInput, SeverityKind::Error)
+        .with_arg(DiagnosticArg::source_count(0));
 
-    let second = Diagnostic::new(
-        DiagnosticId::new(1),
-        DiagnosticKind::RequestInvalidWorkerBudget,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::new(
-        DiagnosticArgName::WorkerCount,
-        DiagnosticArgValue::WorkerCount(0),
-    ));
+    let second = Diagnostic::new(DiagnosticKind::RequestInvalidWorkerBudget, SeverityKind::Error).with_arg(
+        DiagnosticArg::new(DiagnosticArgName::WorkerCount, DiagnosticArgValue::WorkerCount(0)),
+    );
 
     let bag = DiagnosticBag::from(vec![first, second]);
     let rendered = DiagnosticRenderer::english().render_bag(&bag);
 
-    let ids = rendered.iter().map(RenderedDiagnostic::id).collect::<Vec<_>>();
+    let kinds = rendered.iter().map(RenderedDiagnostic::kind).collect::<Vec<_>>();
 
-    assert_eq!(ids, vec![DiagnosticId::new(0), DiagnosticId::new(1)]);
+    assert_eq!(
+        kinds,
+        [
+            DiagnosticKind::RequestMissingSourceInput,
+            DiagnosticKind::RequestInvalidWorkerBudget
+        ]
+    );
 }
 
 #[test]

@@ -27,10 +27,7 @@ internal struct ProcessContext
     directory: std.memory.RawBuffer<u8>;
 }
 
-internal static PROCESS_CONTEXT: std.sync.Once<ProcessContext> =
-{
-    prepared = std.sync.Once<ProcessContext>.prepare()
-};
+internal static PROCESS_CONTEXT: std.sync.Once<ProcessContext> = std.sync.Once<ProcessContext>();
 
 internal func create_process_context() -> ProcessContext
 {

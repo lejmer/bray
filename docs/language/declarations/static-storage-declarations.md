@@ -64,10 +64,10 @@ The initializer is checked as a generic constant-expression template under the d
 closed instance evaluates that template under its exact substitution, selected implementation witnesses, and target
 profile.
 
-Static-initializer constant evaluation can construct a type with runtime identity or lifecycle behavior because the
-destination is one owned storage instance. The selected const construction must still establish a complete
-representational state without runtime execution or resource acquisition. Lifecycle obligations attach to the static
-owner after materialization.
+The initializer can create a type with runtime identity or lifecycle behavior, because the destination is one owned
+storage instance. It does so by [const construction](../lifecycle/construction.md), which establishes the complete value
+without runtime execution or resource acquisition. Lifecycle obligations attach to the static owner after
+materialization. The static owner supplies the cleanup capacity they require.
 
 The initializer must produce one fully initialized value of the declared type. It cannot perform runtime work, fail at
 runtime, read a runtime value, or acquire a runtime resource. It can form a shared borrow of another demanded static
@@ -83,10 +83,7 @@ through an explicit source operation.
 ```bray
 using std.sync;
 
-static STATE: std.sync.Once<State> =
-{
-    prepared = std.sync.Once<State>.prepare(),
-};
+static STATE: std.sync.Once<State> = std.sync.Once<State>();
 
 func state() -> &State
 {

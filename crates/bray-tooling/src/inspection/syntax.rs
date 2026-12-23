@@ -496,7 +496,7 @@ mod tests {
     }
 
     fn compilation(source: &str) -> Compilation {
-        match Compilation::load_sources(
+        Compilation::load_sources(
             package_identity(),
             vec![SourceInput::virtual_text(
                 SourceIdentity::new(0),
@@ -504,9 +504,6 @@ mod tests {
                 SourceVersion::new(0),
                 source,
             )],
-        ) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation should load: {error:?}"),
-        }
+        )
     }
 }

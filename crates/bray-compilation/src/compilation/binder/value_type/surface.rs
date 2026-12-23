@@ -1,7 +1,7 @@
 use crate::compilation::binder::BindingQueryResult;
 use std::sync::Arc;
 
-use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_bound_tree::{
     BoundReferenceTarget, BoundUnitKind, BoundUnitRoot, DeclaredValueTypeConstraintKind, DeclaredValueTypeTerm,
 };
@@ -15,10 +15,10 @@ use bray_symbols::{
     SymbolProvider, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
     TraitConstantMemberDeclaredTypeQuery, TypeExpressionTemplate, UnionPayloadFieldTypeQuery,
 };
-use bray_syntax::{ConstantDeclarationSyntax, LambdaExpressionSyntax, StaticDeclarationSyntax};
+use bray_syntax::{ConstantDeclarationSyntax, LambdaExpressionSyntax, StaticDeclarationSyntax, syntax_node_view};
 use bray_target::TargetPropertyKind;
 
-use super::super::symbol::{type_binder, visible_generic_const_parameters};
+use super::super::symbol::{binder_error, type_binder, visible_generic_const_parameters};
 use super::super::{CompilationBindingContext, semantic_contract_binding_error as binding_contract};
 use super::templates::{DeclaredValueTypeBinding, local_value};
 use crate::compilation::substitution::contextual_self_type;
@@ -224,7 +224,6 @@ impl DeclaredValueTypeBinding<'_> {
         let (callable_type, diagnostics) = callable_type.into_parts();
 
         self.diagnostics.add_range(diagnostics);
-        self.callable_type = Some(callable_type);
 
         let parameters = syntax.parameter_list().parameters().collect::<Vec<_>>();
 
@@ -245,7 +244,7 @@ impl DeclaredValueTypeBinding<'_> {
             self.add_evidence(local_value(parameter.into()), ty);
         }
 
-        self.callable_result = Some(match syntax.callable_result_clause() {
+        let result = match syntax.callable_result_clause() {
             Some(result) => self.bind_type_syntax(&result.type_expression())?,
             None => {
                 let result = type_binder(self.context, self.owner)?.bind_omitted_callable_result()?;
@@ -256,7 +255,29 @@ impl DeclaredValueTypeBinding<'_> {
 
                 template
             }
-        });
+        };
+
+        let is_constant = syntax.callable_modifiers().const_token().is_some();
+
+        // Securing cleanup capacity can fail, so `const` implies nothing about a call whose result can need it.
+        let callable_type = if is_constant
+            && self
+                .context
+                .compilation()
+                .declares_owner_with_capacity(&result, self.context.cancellation())
+                .map_err(binder_error)?
+        {
+            let stated = bray_binder::callable_execution_properties(syntax_node_view(&syntax));
+
+            callable_type
+                .with_body_execution_properties(self.context.semantic_values(), stated)
+                .map_err(BindingQueryError::SemanticValue)?
+        } else {
+            callable_type
+        };
+
+        self.callable_type = Some(callable_type);
+        self.callable_result = Some(result);
 
         Ok(())
     }

@@ -107,6 +107,8 @@ pub enum DiagnosticCondition {
     },
     /// A pointer to statically owned storage.
     StaticAddress(Vec<crate::DiagnosticName>),
+    /// A pointer that addresses nothing.
+    NullPointer,
     /// A condition that holds for every integer from `start` up to, but not including, `end`.
     Every {
         /// Which [`Self::Position`] in the condition is the integer.

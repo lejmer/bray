@@ -126,8 +126,7 @@ pub(super) fn standard_memory_dependency() -> crate::DependencyInterfaceInput {
         )
         .with_standard_library_source_authority()
         .with_package_interface_export(PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0))),
-    )
-    .expect("actual standard memory provider must load");
+    );
 
     assert!(
         !provider.check_diagnostics().has_errors(),

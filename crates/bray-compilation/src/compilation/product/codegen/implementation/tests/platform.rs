@@ -450,8 +450,7 @@ fn device_volatile_contracts_accept_device_pointer_storage_contracts() {
         ),
     );
 
-    let compilation = crate::Compilation::load(request)
-        .unwrap_or_else(|error| panic!("device contract compilation must load: {error:?}"));
+    let compilation = crate::Compilation::load(request);
 
     assert!(
         compilation.check_diagnostics().is_empty(),

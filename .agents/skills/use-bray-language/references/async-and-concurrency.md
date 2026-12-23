@@ -392,10 +392,7 @@ using std.task;
 using std.thread;
 using std.time;
 
-static CONFIGURATION: std.sync.Once<Configuration> =
-{
-    prepared = std.sync.Once<Configuration>.prepare(),
-};
+static CONFIGURATION: std.sync.Once<Configuration> = std.sync.Once<Configuration>();
 
 func configuration() -> &Configuration
 {

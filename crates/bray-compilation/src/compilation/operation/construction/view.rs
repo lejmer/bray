@@ -2,8 +2,8 @@ use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundExpression, BoundUnit, CheckedExpressionTypes, SelectedOperation, SemanticSelection};
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticName, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_symbols::{TypeCondition, TypeData, TypeId};
 
@@ -82,18 +82,14 @@ impl Compilation {
             let span = expression_span(unit, key.expression());
 
             diagnostics.add(
-                Diagnostic::new(
-                    DiagnosticId::new(span.start().bytes()),
-                    DiagnosticKind::CheckingTypeConditionNotSatisfied,
-                    SeverityKind::Error,
-                )
-                .with_arg(DiagnosticArg::actual_type(
-                    bray_checker::diagnostic_type(&checker, stored).map_err(FactQueryError::from)?,
-                ))
-                .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&TypeCondition::Disposable)))
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
-                .with_note(DiagnosticNote::new(DiagnosticNoteKind::BoxDisposableValueInView)),
+                Diagnostic::new(DiagnosticKind::CheckingTypeConditionNotSatisfied, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::actual_type(
+                        bray_checker::diagnostic_type(&checker, stored).map_err(FactQueryError::from)?,
+                    ))
+                    .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&TypeCondition::Disposable)))
+                    .with_primary_span(span)
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
+                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::BoxDisposableValueInView)),
             );
 
             return Ok(None);

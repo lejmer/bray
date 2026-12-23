@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 
 use bray_compilation::{CompilationOptions, CompilationRequest, PackageSourceAuthority};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
-    DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectSelectionProblem, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticProjectCommandFailure,
+    DiagnosticProjectOperation, DiagnosticProjectSelectionProblem, SeverityKind,
 };
 use bray_project::{ProjectGraph, ProjectProduct, load_project_graph, load_standard_library_project_graph};
 use bray_runtime_interface::PlatformServiceBinding;
@@ -117,7 +117,7 @@ pub fn load_workspace_graph(
         load_project_graph(workspace_root)
     };
 
-    graph.map_err(|error| DiagnosticBag::single(error.into_diagnostic(DiagnosticId::new(0))))
+    graph.map_err(|error| DiagnosticBag::single(error.into_diagnostic()))
 }
 
 /// Returns the products whose interfaces `product` compiles against for `target`, directly or through another
@@ -180,7 +180,7 @@ pub fn standard_library_root_argument(root: &Path) -> Result<StandardLibraryRoot
                 path: root.to_path_buf(),
                 error: DiagnosticIoErrorKind::from(error.kind()),
             }
-            .diagnostic(DiagnosticId::new(0)),
+            .diagnostic(),
         )
     })?;
 
@@ -189,14 +189,11 @@ pub fn standard_library_root_argument(root: &Path) -> Result<StandardLibraryRoot
 
 fn invalid_standard_library_root(path: PathBuf) -> DiagnosticBag {
     DiagnosticBag::single(
-        Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::ProjectCommandSelectionInvalid,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::project_selection_problem(
-            DiagnosticProjectSelectionProblem::InvalidStandardLibraryRoot { path },
-        )),
+        Diagnostic::new(DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error).with_arg(
+            DiagnosticArg::project_selection_problem(DiagnosticProjectSelectionProblem::InvalidStandardLibraryRoot {
+                path,
+            }),
+        ),
     )
 }
 

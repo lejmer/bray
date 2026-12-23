@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticExternalToolOperation, DiagnosticId, DiagnosticIoErrorKind,
-    DiagnosticKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectProcessFailure,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticExternalToolOperation, DiagnosticIoErrorKind, DiagnosticKind,
+    DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectProcessFailure,
     DiagnosticProjectSelectionProblem, DiagnosticToolStream, SeverityKind,
 };
 use bray_platform::{PlatformError, PlatformErrorKind, PlatformOperation};
@@ -11,17 +11,13 @@ use crate::tack::tool::{ToolExecutionError, ToolStream};
 
 pub(crate) fn selection_diagnostics(problem: DiagnosticProjectSelectionProblem) -> DiagnosticBag {
     DiagnosticBag::single(
-        Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::ProjectCommandSelectionInvalid,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::project_selection_problem(problem)),
+        Diagnostic::new(DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error)
+            .with_arg(DiagnosticArg::project_selection_problem(problem)),
     )
 }
 
 pub(crate) fn operation_diagnostics(failure: DiagnosticProjectCommandFailure) -> DiagnosticBag {
-    DiagnosticBag::single(failure.diagnostic(DiagnosticId::new(0)))
+    DiagnosticBag::single(failure.diagnostic())
 }
 
 /// Converts a platform failure to its locale-neutral project process category.

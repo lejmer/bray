@@ -99,7 +99,7 @@ impl TrustedConditions<'_, '_> {
         let mut seen = HashSet::new();
 
         for goal in self.goals_of(goals) {
-            self.add_goal_conditions(goal, &mut seen, &mut wanted);
+            self.add_goal_conditions(goal.location, &goal.required, &mut seen, &mut wanted);
         }
 
         let mut conditions = HashMap::<_, Vec<_>>::new();
@@ -112,15 +112,16 @@ impl TrustedConditions<'_, '_> {
     }
 
     /// Adds what a goal requires, as `add_merge_conditions` does.
-    pub(super) fn add_goal_conditions(
+    pub(super) fn add_goal_conditions<'a>(
         &self,
-        goal: &Goal,
+        location: BodyLocation,
+        required: impl IntoIterator<Item = &'a ExecutionCondition>,
         seen: &mut HashSet<MergeCondition>,
         wanted: &mut Vec<MergeCondition>,
     ) {
-        let block = self.premises.facts.block(goal.location);
+        let block = self.premises.facts.block(location);
 
-        for condition in &goal.required {
+        for condition in required {
             let (condition, block) = self.before_branches(condition, block);
 
             self.add_merge_conditions(&condition, block, seen, &mut Vec::new(), wanted);

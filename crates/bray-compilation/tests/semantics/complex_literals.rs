@@ -16,7 +16,7 @@ fn compilation(source: &str) -> Compilation {
         scalar_target::extended_options(),
     );
 
-    Compilation::load(request).expect("complex literal source loads")
+    Compilation::load(request)
 }
 
 fn source_function_body_key(compilation: &Compilation, name: &str) -> BoundUnitKey {

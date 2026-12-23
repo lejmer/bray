@@ -595,5 +595,5 @@ fn consumer_on(provider: &Compilation, source: &str, profile: bray_target::Targe
     )
     .with_dependency_interfaces([execution_dependency(provider)]);
 
-    Compilation::load(request).unwrap_or_else(|error| panic!("consumer must load: {error:?}"))
+    Compilation::load(request)
 }

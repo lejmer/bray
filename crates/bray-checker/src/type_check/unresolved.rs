@@ -6,7 +6,8 @@ use bray_diagnostics::{
     DiagnosticNameKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 
-use crate::diagnostic::{diagnostic_id, expression_category, expression_snippet, expression_span};
+use crate::diagnostic::{expression_category, expression_snippet, expression_span};
+use crate::type_representation::is_unsized;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 /// Reports each expression whose type nothing decides. The declarations of the variables that `untyped_names` name have an
@@ -58,6 +59,13 @@ pub(super) fn add_unresolved_diagnostics<C>(
         has_reported_error.remove(expression);
     }
 
+    // Storage planning reports each argument without a fixed size, which leaves its call without a type.
+    let is_unsized_argument = |expression| {
+        results
+            .iter()
+            .any(|(result, ty)| *result == expression && is_unsized(request.semantic_values(), ty.ty()))
+    };
+
     has_reported_error.extend(untyped_names);
 
     // A part with an error leaves the whole without a type, and so on outwards.
@@ -81,6 +89,7 @@ pub(super) fn add_unresolved_diagnostics<C>(
             || call_of(request, expression).is_some_and(|call| {
                 call.arguments().iter().map(|argument| argument.expression()).any(|argument| {
                     has_reported_error.contains(&argument)
+                        || is_unsized_argument(argument)
                         || wholes.contains(&argument)
                         || reportable.contains(&argument)
                         || is_unknown_variant(argument)
@@ -105,15 +114,11 @@ pub(super) fn add_unresolved_diagnostics<C>(
             .expect("an unresolved expression has a committed node");
 
         diagnostics.push(
-            Diagnostic::new(
-                diagnostic_id(diagnostics.len()),
-                DiagnosticKind::CheckingCannotInferExpressionType,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnconstrainedExpression, span))
-            .with_arg(DiagnosticArg::expression_category(category))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::TypeInferenceNeedsConstraint)),
+            Diagnostic::new(DiagnosticKind::CheckingCannotInferExpressionType, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnconstrainedExpression, span))
+                .with_arg(DiagnosticArg::expression_category(category))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::TypeInferenceNeedsConstraint)),
         );
     }
 }
@@ -138,18 +143,14 @@ fn add_misused_name_diagnostics<C>(
         let span = expression_span(request, expression);
 
         diagnostics.push(
-            Diagnostic::new(
-                diagnostic_id(diagnostics.len()),
-                DiagnosticKind::BindingWrongNameKind,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
-            .with_arg(DiagnosticArg::spelling(
-                DiagnosticArgName::ReferencedName,
-                expression_snippet(request, expression),
-            ))
-            .with_arg(DiagnosticArg::expected_name_kind(DiagnosticNameKind::Value)),
+            Diagnostic::new(DiagnosticKind::BindingWrongNameKind, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
+                .with_arg(DiagnosticArg::spelling(
+                    DiagnosticArgName::ReferencedName,
+                    expression_snippet(request, expression),
+                ))
+                .with_arg(DiagnosticArg::expected_name_kind(DiagnosticNameKind::Value)),
         );
     }
 }

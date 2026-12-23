@@ -13,7 +13,7 @@ use bray_bound_tree::{
 };
 use bray_checker::{CheckerRequestContext, TypeNormalizer};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticLabel, DiagnosticLabelKind, DiagnosticRelatedLocation,
+    Diagnostic, DiagnosticBag, DiagnosticLabel, DiagnosticLabelKind, DiagnosticRelatedLocation,
     DiagnosticRelatedLocationKind, DiagnosticStoredTypeProblem,
 };
 use bray_source::SourceSpan;
@@ -129,17 +129,15 @@ impl<'compilation> FailedUseSearch<'compilation> {
             return Ok(false);
         };
 
-        let id = DiagnosticId::from_index(diagnostics.len());
-
         let (mut diagnostic, needed, written_at) = match failed {
             FailedUse::Reported => return Ok(true),
             FailedUse::Constant { diagnostic, written_at } => (
-                failed_constant_diagnostic(id, span, &diagnostic),
+                failed_constant_diagnostic(span, &diagnostic),
                 DiagnosticRelatedLocationKind::ConstantWithoutValue,
                 written_at,
             ),
             FailedUse::Unsized { problem, written_at } => (
-                bray_checker::invalid_stored_type_diagnostic(id, span, problem),
+                bray_checker::invalid_stored_type_diagnostic(span, problem),
                 DiagnosticRelatedLocationKind::FixedSizeNeeded,
                 written_at,
             ),
@@ -687,8 +685,8 @@ fn typed_operands(bound: &BoundUnit, node: &BoundExpression) -> Vec<BoundExpress
 }
 
 /// Reports at `span` what is wrong with a constant expression of a generic declaration.
-fn failed_constant_diagnostic(id: DiagnosticId, span: SourceSpan, failed: &Diagnostic) -> Diagnostic {
-    let mut diagnostic = Diagnostic::new(id, failed.kind(), failed.severity())
+fn failed_constant_diagnostic(span: SourceSpan, failed: &Diagnostic) -> Diagnostic {
+    let mut diagnostic = Diagnostic::new(failed.kind(), failed.severity())
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidConstantExpression, span));
 

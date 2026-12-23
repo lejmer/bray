@@ -1,9 +1,14 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticStoredTypeProblem, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{SemanticValueStore, TypeData, TypeId};
+
+/// Whether a type is a slice or a trait view, which has no fixed size.
+pub(crate) fn is_unsized(values: &SemanticValueStore, ty: TypeId) -> bool {
+    matches!(values.type_data(ty), TypeData::Slice(_) | TypeData::TraitView(_))
+}
 
 /// Returns why no place can hold a value of a type: the type is or contains a slice or a trait view, whose size is only
 /// known behind a borrow or a box. The fields of named types are checked where those types are declared.
@@ -35,11 +40,7 @@ pub fn stored_type_problem(values: &SemanticValueStore, ty: TypeId) -> Option<Di
 }
 
 /// Creates the error for a type that no place can hold.
-pub fn invalid_stored_type_diagnostic(
-    id: DiagnosticId,
-    span: SourceSpan,
-    problem: DiagnosticStoredTypeProblem,
-) -> Diagnostic {
+pub fn invalid_stored_type_diagnostic(span: SourceSpan, problem: DiagnosticStoredTypeProblem) -> Diagnostic {
     let label = match problem {
         DiagnosticStoredTypeProblem::Slice | DiagnosticStoredTypeProblem::TraitView => {
             DiagnosticLabelKind::UnsizedValue
@@ -52,7 +53,7 @@ pub fn invalid_stored_type_diagnostic(
         }
     };
 
-    Diagnostic::new(id, DiagnosticKind::CheckingInvalidStoredType, SeverityKind::Error)
+    Diagnostic::new(DiagnosticKind::CheckingInvalidStoredType, SeverityKind::Error)
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(label, span))
         .with_arg(DiagnosticArg::stored_type_problem(problem))

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
 use bray_source::SourceSpan;
@@ -504,18 +504,14 @@ fn conditional_end_diagnostics(table: &DeclarationTable) -> Vec<PendingDiagnosti
 
             let span = declaration_span(member);
 
-            let diagnostic = Diagnostic::new(
-                DiagnosticId::new(span.start().bytes()),
-                DiagnosticKind::DeclarationConditionalEnd,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, span))
-            .with_related_location(DiagnosticRelatedLocation::new(
-                DiagnosticRelatedLocationKind::RequirementOrigin,
-                SourceSpan::new(clause.source_id(), clause.range()),
-            ))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::MoveConditionToType));
+            let diagnostic = Diagnostic::new(DiagnosticKind::DeclarationConditionalEnd, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, span))
+                .with_related_location(DiagnosticRelatedLocation::new(
+                    DiagnosticRelatedLocationKind::RequirementOrigin,
+                    SourceSpan::new(clause.source_id(), clause.range()),
+                ))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::MoveConditionToType));
 
             diagnostics.push(PendingDiagnostic::new(span, diagnostic));
         }
@@ -584,20 +580,16 @@ pub fn duplicate_lifecycle_slot_diagnostic(first: &DeclarationRecord, duplicate:
     let first_span = declaration_span(first);
     let duplicate_span = declaration_span(duplicate);
 
-    Diagnostic::new(
-        DiagnosticId::new(duplicate_span.start().bytes()),
-        DiagnosticKind::DeclarationDuplicateLifecycleSlot,
-        SeverityKind::Error,
-    )
-    .with_primary_span(duplicate_span)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::DuplicateDeclaration,
-        duplicate_span,
-    ))
-    .with_related_location(DiagnosticRelatedLocation::new(
-        DiagnosticRelatedLocationKind::FirstDeclaration,
-        first_span,
-    ))
+    Diagnostic::new(DiagnosticKind::DeclarationDuplicateLifecycleSlot, SeverityKind::Error)
+        .with_primary_span(duplicate_span)
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::DuplicateDeclaration,
+            duplicate_span,
+        ))
+        .with_related_location(DiagnosticRelatedLocation::new(
+            DiagnosticRelatedLocationKind::FirstDeclaration,
+            first_span,
+        ))
 }
 
 fn declaration_diagnostic<const ARG_COUNT: usize>(
@@ -615,7 +607,7 @@ fn anchored_declaration_diagnostic<const ARG_COUNT: usize>(
     kind: DiagnosticKind,
     args: [DiagnosticArg; ARG_COUNT],
 ) -> PendingDiagnostic {
-    let mut diagnostic = Diagnostic::new(DiagnosticId::new(span.start().bytes()), kind, SeverityKind::Error)
+    let mut diagnostic = Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, span));
 

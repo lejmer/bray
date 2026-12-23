@@ -354,15 +354,14 @@ mod tests {
     }
     #[test]
     fn source_export_errors_preserve_the_actual_diagnostic() {
-        use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
+        use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, SeverityKind};
 
-        let warning = Diagnostic::new(DiagnosticId::new(1), DiagnosticKind::BindingUnusedUsing, SeverityKind::Warning);
+        let warning = Diagnostic::new(DiagnosticKind::BindingUnusedUsing, SeverityKind::Warning);
 
-        let expected =
-            Diagnostic::new(DiagnosticId::new(2), DiagnosticKind::BindingUnresolvedName, SeverityKind::Error)
-                .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("missing")));
+        let expected = Diagnostic::new(DiagnosticKind::BindingUnresolvedName, SeverityKind::Error)
+            .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("missing")));
 
-        let later = Diagnostic::new(DiagnosticId::new(3), DiagnosticKind::BindingUnresolvedName, SeverityKind::Error)
+        let later = Diagnostic::new(DiagnosticKind::BindingUnresolvedName, SeverityKind::Error)
             .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("other")));
 
         let mut diagnostics = DiagnosticBag::new();

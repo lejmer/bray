@@ -5,7 +5,7 @@ use bray_source::SourceInput;
 use bray_source::SourceStore;
 use bray_symbols::ImportedInterfaceId;
 
-use super::{Compilation, CompilationLoadError};
+use super::Compilation;
 use crate::fact::{CompilationFactKey, FactCell};
 use crate::request::CompilationRequest;
 
@@ -14,11 +14,11 @@ impl Compilation {
     ///
     /// The current snapshot remains independently usable after the revised
     /// snapshot is created.
-    pub fn updated(&self, request: CompilationRequest) -> Result<Self, CompilationLoadError> {
-        let mut updated = Self::load_inner(request, self.state.codegen.clone())?;
+    pub fn updated(&self, request: CompilationRequest) -> Self {
+        let mut updated = Self::load_inner(request, self.state.codegen.clone());
 
         if self.state.package_identity != updated.state.package_identity {
-            return Ok(updated);
+            return updated;
         }
 
         let updated_state =
@@ -26,14 +26,14 @@ impl Compilation {
 
         reuse_resolved_queries(&self.state, updated_state);
 
-        Ok(updated)
+        updated
     }
 
     /// Creates a revised snapshot with replacement source inputs.
     ///
     /// Package, target, dependency-interface, and export inputs remain unchanged.
     /// The current snapshot remains independently usable.
-    pub fn updated_sources(&self, sources: Vec<SourceInput>) -> Result<Self, CompilationLoadError> {
+    pub fn updated_sources(&self, sources: Vec<SourceInput>) -> Self {
         let mut request =
             CompilationRequest::with_options(self.state.package_identity.clone(), sources, self.state.options.clone())
                 .with_dependency_interfaces(
@@ -454,15 +454,13 @@ mod tests {
 
         let _ = previous.bound_unit(stable_unit.clone());
 
-        let updated = previous
-            .updated(request(
-                [
-                    source(10, 1, "module app.changed;\n\nconst value: i32 = 2_000_000;\n"),
-                    source(11, 0, STABLE_FUNCTION),
-                ],
-                options(ProductKind::Library, SelectedTarget::baseline()),
-            ))
-            .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
+        let updated = previous.updated(request(
+            [
+                source(10, 1, "module app.changed;\n\nconst value: i32 = 2_000_000;\n"),
+                source(11, 0, STABLE_FUNCTION),
+            ],
+            options(ProductKind::Library, SelectedTarget::baseline()),
+        ));
 
         assert!(!previous.state.source_unit_syntax[0].shares_storage_with(&updated.state.source_unit_syntax[0]));
 
@@ -501,15 +499,13 @@ mod tests {
 
         demand_declared_units(&previous);
 
-        let updated = previous
-            .updated(request(
-                [
-                    source(10, 1, "module app.changed;\n\nconst value: i32 = 2_000_000;\n"),
-                    source(11, 0, STABLE_FUNCTION),
-                ],
-                options(ProductKind::Library, SelectedTarget::baseline()),
-            ))
-            .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
+        let updated = previous.updated(request(
+            [
+                source(10, 1, "module app.changed;\n\nconst value: i32 = 2_000_000;\n"),
+                source(11, 0, STABLE_FUNCTION),
+            ],
+            options(ProductKind::Library, SelectedTarget::baseline()),
+        ));
 
         demand_declared_units(&updated);
 
@@ -537,15 +533,13 @@ mod tests {
             .symbol_graph()
             .unwrap_or_else(|error| panic!("previous symbol graph must build: {error:?}"));
 
-        let updated = previous
-            .updated(request(
-                [
-                    source(10, 1, "module app.changed;\n\nconst value: i32 = 1;\nconst other: i32 = 2;\n"),
-                    source(11, 0, STABLE_FUNCTION),
-                ],
-                options(ProductKind::Library, SelectedTarget::baseline()),
-            ))
-            .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
+        let updated = previous.updated(request(
+            [
+                source(10, 1, "module app.changed;\n\nconst value: i32 = 1;\nconst other: i32 = 2;\n"),
+                source(11, 0, STABLE_FUNCTION),
+            ],
+            options(ProductKind::Library, SelectedTarget::baseline()),
+        ));
 
         assert!(updated.state.symbol_graph.get().is_none());
         assert!(updated.state.declaration_table_result.get().is_none());
@@ -564,12 +558,9 @@ mod tests {
                 options(ProductKind::Library, SelectedTarget::baseline()),
             )
             .with_standard_library_root(root.clone()),
-        )
-        .unwrap_or_else(|error| panic!("compilation must retain root discovery diagnostics: {error:?}"));
+        );
 
-        let updated = previous
-            .updated_sources(vec![source(10, 1, "module app;\n")])
-            .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
+        let updated = previous.updated_sources(vec![source(10, 1, "module app;\n")]);
 
         assert_eq!(
             updated.state.standard_library.as_ref().map(|resolver| resolver.root()),
@@ -602,12 +593,9 @@ mod tests {
                 options(ProductKind::Executable, SelectedTarget::baseline()),
             )
             .with_native_implementations([artifact.clone()]),
-        )
-        .unwrap_or_else(|error| panic!("provider-only compilation must load: {error:?}"));
+        );
 
-        let updated = previous
-            .updated_sources(vec![source(10, 1, "module app;\n")])
-            .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
+        let updated = previous.updated_sources(vec![source(10, 1, "module app;\n")]);
 
         assert_eq!(updated.state.native_implementations, [artifact]);
         assert!(updated.state.standard_library.is_none());
@@ -633,12 +621,10 @@ mod tests {
             .intern_type(TypeData::Error)
             .unwrap_or_else(|error| panic!("previous semantic type must intern: {error:?}"));
 
-        let updated = previous
-            .updated(request(
-                [source(10, 0, "module app;\n")],
-                options(ProductKind::Library, SelectedTarget::baseline()),
-            ))
-            .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
+        let updated = previous.updated(request(
+            [source(10, 0, "module app;\n")],
+            options(ProductKind::Library, SelectedTarget::baseline()),
+        ));
 
         let updated_store = updated
             .semantic_value_store()
@@ -662,12 +648,10 @@ mod tests {
         let parallel =
             WorkerBudget::new(2).unwrap_or_else(|error| panic!("parallel worker budget must build: {error:?}"));
 
-        let updated = previous
-            .updated(request(
-                [source(10, 0, source_text)],
-                CompilationOptions::new(parallel, ProductKind::Library, SelectedTarget::baseline()),
-            ))
-            .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
+        let updated = previous.updated(request(
+            [source(10, 0, source_text)],
+            CompilationOptions::new(parallel, ProductKind::Library, SelectedTarget::baseline()),
+        ));
 
         assert!(
             previous
@@ -706,12 +690,10 @@ mod tests {
 
         let revised_target = SelectedTarget::new(baseline.profile().clone(), RuntimeAbiVersion::new(1, 1));
 
-        let updated = previous
-            .updated(request(
-                [source(10, 0, "module app;\n")],
-                options(ProductKind::Library, revised_target),
-            ))
-            .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
+        let updated = previous.updated(request(
+            [source(10, 0, "module app;\n")],
+            options(ProductKind::Library, revised_target),
+        ));
 
         assert!(previous.state.source_unit_syntax[0].shares_storage_with(&updated.state.source_unit_syntax[0]));
 
@@ -732,12 +714,10 @@ mod tests {
 
         let _ = previous.product_source_graph();
 
-        let updated = previous
-            .updated(request(
-                [source(10, 0, "module app;\n")],
-                options(ProductKind::Executable, SelectedTarget::baseline()),
-            ))
-            .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
+        let updated = previous.updated(request(
+            [source(10, 0, "module app;\n")],
+            options(ProductKind::Executable, SelectedTarget::baseline()),
+        ));
 
         assert!(previous.state.source_unit_syntax[0].shares_storage_with(&updated.state.source_unit_syntax[0]));
 
@@ -755,12 +735,10 @@ mod tests {
     fn old_and_updated_snapshots_answer_requests_concurrently() {
         let previous = compilation([source(10, 0, "module old;\n")]);
 
-        let updated = previous
-            .updated(request(
-                [source(10, 1, "module new;\n")],
-                options(ProductKind::Library, SelectedTarget::baseline()),
-            ))
-            .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
+        let updated = previous.updated(request(
+            [source(10, 1, "module new;\n")],
+            options(ProductKind::Library, SelectedTarget::baseline()),
+        ));
 
         let texts = std::thread::scope(|scope| {
             let previous = scope.spawn(|| {
@@ -794,12 +772,10 @@ mod tests {
 
         previous.source_unit_syntax(SourceId::new(0));
 
-        let updated = previous
-            .updated(request(
-                [source(10, 0, "module app;\n")],
-                options(ProductKind::Library, SelectedTarget::baseline()),
-            ))
-            .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
+        let updated = previous.updated(request(
+            [source(10, 0, "module app;\n")],
+            options(ProductKind::Library, SelectedTarget::baseline()),
+        ));
 
         assert_eq!(updated.state.source_unit_syntax[0].storage_reference_count(), 2);
 
@@ -807,12 +783,10 @@ mod tests {
 
         assert_eq!(updated.state.source_unit_syntax[0].storage_reference_count(), 1);
 
-        let newest = updated
-            .updated(request(
-                [source(10, 0, "module app;\n")],
-                options(ProductKind::Library, SelectedTarget::baseline()),
-            ))
-            .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
+        let newest = updated.updated(request(
+            [source(10, 0, "module app;\n")],
+            options(ProductKind::Library, SelectedTarget::baseline()),
+        ));
 
         drop(updated);
 
@@ -821,7 +795,6 @@ mod tests {
 
     fn compilation<const N: usize>(sources: [SourceInput; N]) -> Compilation {
         Compilation::load(request(sources, options(ProductKind::Library, SelectedTarget::baseline())))
-            .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"))
     }
 
     fn request(sources: impl IntoIterator<Item = SourceInput>, options: CompilationOptions) -> CompilationRequest {

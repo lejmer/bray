@@ -5,7 +5,8 @@ use bray_binder::{
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    AnySymbolId, CallableAbi, CallableConstness, CallableExecution, CallableTrust, ReceiverMode, SymbolGraph,
+    AnySymbolId, CallableAbi, CallableConstness, CallableExecution, CallableTrust, ExecutionProperty, ReceiverMode,
+    SymbolGraph,
 };
 use bray_syntax::{
     CallableDirectivesSyntax, CallableResultClauseSyntax, FunctionDirectivesSyntax, ParameterListSyntax, SyntaxKind,
@@ -20,6 +21,8 @@ pub(super) struct CallableSurface {
     pub(super) parameters: ParameterListSyntax,
     pub(super) result: Option<TypeExpressionSyntax>,
     pub(super) qualifiers: DiagnosticResult<CallableTypeQualifiers>,
+    /// The execution properties that the declaration states, without those that `const` implies.
+    pub(super) stated_properties: Vec<ExecutionProperty>,
     pub(super) access_paths: DiagnosticResult<AccessPathClauses>,
     /// For each `when(...)` group with a `borrows(...)` or a `writes(...)` clause, the clauses of the groups on the way
     /// down to it, outermost first.
@@ -78,6 +81,7 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
     // ABI directive to choose the recovered callable ABI.
     let abi = bind_callable_abi(abi_directives.into_iter().take(1));
     let has_receiver = receiver_mode(symbol, modifiers).is_some();
+    let stated_properties = bray_binder::callable_execution_properties(root);
 
     Ok(CallableSurface {
         group_access_paths: limiting_groups(root)
@@ -88,9 +92,9 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
         parameters,
         result,
         qualifiers: abi.map(|abi| {
-            callable_qualifiers(symbol, modifiers, abi)
-                .with_execution_properties(bray_binder::callable_execution_properties(root))
+            callable_qualifiers(symbol, modifiers, abi).with_execution_properties(stated_properties.iter().copied())
         }),
+        stated_properties,
         has_body,
     })
 }

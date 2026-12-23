@@ -197,8 +197,7 @@ fn fixture_reports(
 
     let options = CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, target);
 
-    let compilation = Compilation::load(CompilationRequest::with_options(package, vec![input], options))
-        .map_err(|error| format!("could not load target-control fixture {source_path}: {error:?}"))?;
+    let compilation = Compilation::load(CompilationRequest::with_options(package, vec![input], options));
 
     Ok(compilation.check_diagnostics().by_kind(expected).any(|diagnostic| {
         diagnostic.primary_span().is_some_and(|span| {

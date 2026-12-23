@@ -88,8 +88,7 @@ module app
 }
 "#,
             )],
-        ))
-        .expect("unused using fixture loads");
+        ));
 
         let diagnostics = compilation.check_diagnostics();
         let mut stdout = Vec::new();
@@ -185,8 +184,7 @@ module app
                     SourceVersion::new(0),
                     source,
                 )],
-            ))
-            .expect("panic fixture loads");
+            ));
 
             let diagnostics = compilation.check_diagnostics();
             let mut stdout = Vec::new();
@@ -273,8 +271,7 @@ module app
                 SourceVersion::new(1),
                 "module app; func main() { 1; }",
             )],
-        ))
-        .expect("fixture input must load");
+        ));
 
         let diagnostics = compilation.check_diagnostics();
 

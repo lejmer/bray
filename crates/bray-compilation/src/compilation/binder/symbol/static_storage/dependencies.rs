@@ -2,8 +2,7 @@ use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKey;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
-    SeverityKind,
+    Diagnostic, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -35,14 +34,10 @@ pub(super) fn validate_static_dependency_duration(
     let span = SourceSpan::new(syntax.source_id(), syntax.range());
 
     Ok(vec![
-        Diagnostic::new(
-            DiagnosticId::new(span.start().bytes()),
-            DiagnosticKind::CheckingStaticDependencyOutlivesOwner,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidConstantExpression, span))
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::MarkStaticThreadLocal)),
+        Diagnostic::new(DiagnosticKind::CheckingStaticDependencyOutlivesOwner, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidConstantExpression, span))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::MarkStaticThreadLocal)),
     ])
 }
 

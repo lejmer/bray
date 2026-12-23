@@ -6,7 +6,7 @@ use bray_binder::BindingQueryContext;
 use bray_codegen::{
     CodegenLinkage, CodegenOptions, CodegenTarget, demanded_runtime_references_for_mir, mapped_symbol_runtime_roles,
 };
-use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
+use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, SeverityKind};
 use bray_native_artifact::{NativeArtifactIndex, NativeUnitKind, NativeUnitLocation, NativeUnitResolver};
 use bray_package_interface::{PackageArtifactInput, PackageImplementationArtifact, PackageNativeArtifactError};
 use bray_runtime_interface::{BinarySymbolName, RuntimeAbiRole};
@@ -386,19 +386,17 @@ impl Compilation {
                 // Package artifacts share their immutable bytes and decoded payload caches.
                 artifact
                     .as_ref()
-                    .map_err(|error| {
-                        package_diagnostic(input.path(), error.clone().into_diagnostic(DiagnosticId::new(0)))
-                    })?
+                    .map_err(|error| package_diagnostic(input.path(), error.clone().into_diagnostic()))?
                     .as_ref()
                     .clone()
             } else {
                 let artifact = input
                     .load_implementation()
-                    .map_err(|error| package_diagnostic(input.path(), error.into_diagnostic(DiagnosticId::new(0))))?;
+                    .map_err(|error| package_diagnostic(input.path(), error.into_diagnostic()))?;
 
                 artifact
                     .validate_configuration(&configuration)
-                    .map_err(|error| package_diagnostic(input.path(), error.into_diagnostic(DiagnosticId::new(0))))?;
+                    .map_err(|error| package_diagnostic(input.path(), error.into_diagnostic()))?;
 
                 // Unattached native inputs can include variants of any loaded semantic package.
                 // Foreign-only packages have no semantic interface to bind against.
@@ -425,9 +423,9 @@ impl Compilation {
                         ));
                     };
 
-                    artifact.validate_interface(validated, surface).map_err(|error| {
-                        package_diagnostic(input.path(), error.into_diagnostic(DiagnosticId::new(0)))
-                    })?;
+                    artifact
+                        .validate_interface(validated, surface)
+                        .map_err(|error| package_diagnostic(input.path(), error.into_diagnostic()))?;
                 }
 
                 artifact
@@ -651,12 +649,8 @@ impl NativeLibraries {
 pub(super) fn native_package_error(path: &Path, error: PackageNativeArtifactError) -> NativeProductPlanningError {
     package_diagnostic(
         path,
-        Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::InterfaceValidationFailed,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::interface_validation_failure(error.into_diagnostic_failure())),
+        Diagnostic::new(DiagnosticKind::InterfaceValidationFailed, SeverityKind::Error)
+            .with_arg(DiagnosticArg::interface_validation_failure(error.into_diagnostic_failure())),
     )
 }
 
@@ -664,20 +658,16 @@ pub(super) fn native_package_error(path: &Path, error: PackageNativeArtifactErro
 pub(super) fn runtime_payload_error(error: &bray_runtime_interface::RuntimePayloadError) -> NativeProductPlanningError {
     NativeProductPlanningError::Codegen(crate::compilation::CodegenPreparationError::Diagnostics(
         DiagnosticBag::single(
-            Diagnostic::new(
-                DiagnosticId::new(0),
-                DiagnosticKind::RuntimeArtifactMetadataInvalid,
-                SeverityKind::Error,
-            )
-            .with_note(bray_diagnostics::DiagnosticNote::new(
-                bray_diagnostics::DiagnosticNoteKind::RuntimeArtifactMustBeUsable,
-            ))
-            .with_arg(DiagnosticArg::artifact_path(&error.path))
-            .with_arg(DiagnosticArg::runtime_artifact_problem(
-                bray_diagnostics::DiagnosticRuntimeArtifactProblem::InvalidNativeArtifact(
-                    crate::diagnostic_native_artifact_cause(&error.source),
-                ),
-            )),
+            Diagnostic::new(DiagnosticKind::RuntimeArtifactMetadataInvalid, SeverityKind::Error)
+                .with_note(bray_diagnostics::DiagnosticNote::new(
+                    bray_diagnostics::DiagnosticNoteKind::RuntimeArtifactMustBeUsable,
+                ))
+                .with_arg(DiagnosticArg::artifact_path(&error.path))
+                .with_arg(DiagnosticArg::runtime_artifact_problem(
+                    bray_diagnostics::DiagnosticRuntimeArtifactProblem::InvalidNativeArtifact(
+                        crate::diagnostic_native_artifact_cause(&error.source),
+                    ),
+                )),
         ),
     ))
 }

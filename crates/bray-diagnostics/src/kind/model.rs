@@ -342,6 +342,8 @@ define_diagnostic_categories! {
     CheckingDifferentValueTypes,
     /// A value becomes a trait view although its type does not implement the trait.
     CheckingMissingViewImplementation,
+    /// A type would implement a trait if a `using` declaration named an implementation of another package.
+    CheckingImplementationNotImported,
     /// A path to a method or an overload is used as a value, although only a call can use it.
     CheckingCallRequired,
     /// An internal checker contract failed for one exact source construct.
@@ -553,6 +555,8 @@ define_diagnostic_categories! {
     CheckingMissingStorageOwnership,
     /// An operation takes a slice or a trait view, which has no fixed size, as a value.
     CheckingUnsizedValue,
+    /// A `none` goes to a place whose type has no `?`.
+    CheckingAbsentValueWithoutNullableType,
     /// An operation reaches a union payload whose variant is not proven to be active.
     CheckingInactiveUnionPayload,
     /// An operation reaches the value in a nullable that is not proven to be present.
@@ -1005,6 +1009,7 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => 7001,
             Self::CheckingDifferentValueTypes => 7184,
             Self::CheckingMissingViewImplementation => 7195,
+            Self::CheckingImplementationNotImported => 7200,
             Self::CheckingCallRequired => 7280,
             Self::CheckingCapacityExceeded => 7114,
             Self::CheckingCannotInferExpressionType => 7002,
@@ -1112,6 +1117,7 @@ impl DiagnosticKind {
             Self::CheckingMissingMutationAuthority => 7037,
             Self::CheckingMissingStorageOwnership => 7039,
             Self::CheckingUnsizedValue => 7190,
+            Self::CheckingAbsentValueWithoutNullableType => 7240,
             Self::CheckingInactiveUnionPayload => 7141,
             Self::CheckingAbsentNullableValue => 7198,
             Self::CheckingEscapingStorageDependency => 7113,
@@ -1424,6 +1430,7 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => "checking_incompatible_expression_type",
             Self::CheckingDifferentValueTypes => "checking_different_value_types",
             Self::CheckingMissingViewImplementation => "checking_missing_view_implementation",
+            Self::CheckingImplementationNotImported => "checking_implementation_not_imported",
             Self::CheckingCallRequired => "checking_call_required",
             Self::CheckingCapacityExceeded => "checking_capacity_exceeded",
             Self::CheckingCannotInferExpressionType => "checking_cannot_infer_expression_type",
@@ -1530,6 +1537,7 @@ impl DiagnosticKind {
             Self::CheckingMissingMutationAuthority => "checking_missing_mutation_authority",
             Self::CheckingMissingStorageOwnership => "checking_missing_storage_ownership",
             Self::CheckingUnsizedValue => "checking_unsized_value",
+            Self::CheckingAbsentValueWithoutNullableType => "checking_absent_value_without_nullable_type",
             Self::CheckingInactiveUnionPayload => "checking_inactive_union_payload",
             Self::CheckingAbsentNullableValue => "checking_absent_nullable_value",
             Self::CheckingEscapingStorageDependency => "checking_escaping_storage_dependency",

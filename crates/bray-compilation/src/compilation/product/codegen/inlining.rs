@@ -819,8 +819,7 @@ mod tests {
                 bray_symbols::ProductKind::Executable,
                 crate::SelectedTarget::baseline(),
             ),
-        ))
-        .expect("cross-file compilation");
+        ));
 
         assert!(
             compilation.check_diagnostics().is_empty(),
@@ -920,8 +919,7 @@ mod tests {
             .with_dependency_interfaces([crate::test_support::runtime_standard_library_dependency(
                 &crate::SelectedTarget::baseline(),
             )]),
-        )
-        .expect("library compilation");
+        );
 
         assert!(library.check_diagnostics().is_empty(), "{:#?}", library.check_diagnostics());
 
@@ -965,8 +963,7 @@ mod tests {
                 dependency,
                 crate::test_support::runtime_standard_library_dependency(&crate::SelectedTarget::baseline()),
             ]),
-        )
-        .expect("consumer compilation");
+        );
 
         assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
 
@@ -1147,8 +1144,7 @@ mod tests {
                     &crate::SelectedTarget::baseline(),
                 ),
             ]),
-        )
-        .expect("source compilation");
+        );
 
         let imported = imported_consumer(
             adapter,
