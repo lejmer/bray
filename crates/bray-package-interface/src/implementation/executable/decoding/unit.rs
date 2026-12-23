@@ -1658,7 +1658,7 @@ mod tests {
             panic!("a result-less value operation must fail validation");
         };
 
-        let diagnostic = error.into_diagnostic(bray_diagnostics::DiagnosticId::new(0));
+        let diagnostic = error.into_diagnostic();
 
         assert_eq!(
             bray_messages::DiagnosticRenderer::english().render(&diagnostic).message(),

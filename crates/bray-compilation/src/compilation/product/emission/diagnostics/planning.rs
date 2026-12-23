@@ -1,8 +1,8 @@
 use bray_codegen::{AssemblySyntaxKind, DebugInformationMode, DebugInformationOutputMode};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticAssemblySyntaxKind, DiagnosticBag, DiagnosticDebugInformationMode,
-    DiagnosticDebugOutputMode, DiagnosticEmissionFailure, DiagnosticEmissionPlanningFailure, DiagnosticId,
-    DiagnosticKind, SeverityKind,
+    DiagnosticDebugOutputMode, DiagnosticEmissionFailure, DiagnosticEmissionPlanningFailure, DiagnosticKind,
+    SeverityKind,
 };
 use bray_emitter::EmissionPlanningError;
 use bray_symbols::ProductIdentity;
@@ -23,20 +23,16 @@ pub(super) fn planning_failure_diagnostics(
     let diagnostic = match error {
         EmissionPlanningError::TargetMismatch { requested, selected } => {
             return DiagnosticBag::single(
-                Diagnostic::new(
-                    DiagnosticId::new(0),
-                    DiagnosticKind::EmissionTargetMismatch,
-                    SeverityKind::Error,
-                )
-                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
-                    &product,
-                )))
-                .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(
-                    &requested,
-                )))
-                .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(
-                    &selected,
-                ))),
+                Diagnostic::new(DiagnosticKind::EmissionTargetMismatch, SeverityKind::Error)
+                    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+                        &product,
+                    )))
+                    .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(
+                        &requested,
+                    )))
+                    .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(
+                        &selected,
+                    ))),
             );
         }
         EmissionPlanningError::ProductArtifactMismatch { product: kind, artifact } => emission_failure_diagnostic(

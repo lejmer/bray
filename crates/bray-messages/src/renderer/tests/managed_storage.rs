@@ -1,6 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticId,
-    DiagnosticIoErrorKind, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticIoErrorKind,
+    DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 
 use crate::RenderedDiagnosticNoteKind;
@@ -12,9 +12,7 @@ fn renderer_preserves_managed_storage_failure_context() {
         DiagnosticDocumentParseKind, DiagnosticRetainedGenerationProblem, DiagnosticStorageOperation,
     };
 
-    let base = |kind| {
-        Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error).with_arg(DiagnosticArg::file_path("build/app"))
-    };
+    let base = |kind| Diagnostic::new(kind, SeverityKind::Error).with_arg(DiagnosticArg::file_path("build/app"));
 
     let cases = [
         (
@@ -145,13 +143,12 @@ fn storage_io_failures_preserve_host_categories_in_rendered_output() {
     for (cause, key, reason) in cases {
         let cause = DiagnosticIoErrorKind::from(cause);
 
-        let diagnostic =
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::BuildStorageIoFailed, SeverityKind::Error)
-                .with_arg(DiagnosticArg::file_path("build/application"))
-                .with_arg(DiagnosticArg::storage_operation(
-                    bray_diagnostics::DiagnosticStorageOperation::Write,
-                ))
-                .with_arg(DiagnosticArg::io_error_kind(cause));
+        let diagnostic = Diagnostic::new(DiagnosticKind::BuildStorageIoFailed, SeverityKind::Error)
+            .with_arg(DiagnosticArg::file_path("build/application"))
+            .with_arg(DiagnosticArg::storage_operation(
+                bray_diagnostics::DiagnosticStorageOperation::Write,
+            ))
+            .with_arg(DiagnosticArg::io_error_kind(cause));
 
         assert_eq!(cause.as_str(), key);
 
@@ -214,13 +211,9 @@ fn renderer_explains_each_retained_metadata_failure() {
     ];
 
     for (problem, reason) in cases {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::RetainedGenerationInvalid,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::file_path("build/application"))
-        .with_arg(DiagnosticArg::retained_generation_problem(problem));
+        let diagnostic = Diagnostic::new(DiagnosticKind::RetainedGenerationInvalid, SeverityKind::Error)
+            .with_arg(DiagnosticArg::file_path("build/application"))
+            .with_arg(DiagnosticArg::retained_generation_problem(problem));
 
         assert_eq!(
             DiagnosticRenderer::english().render(&diagnostic).message(),
@@ -231,13 +224,9 @@ fn renderer_explains_each_retained_metadata_failure() {
 
 #[test]
 fn renderer_explains_retained_rebuilds_and_metadata_source_locations() {
-    let unavailable = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::RetainedBuildStateUnavailable,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::file_path("build/app"))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::RebuildRetainedProduct));
+    let unavailable = Diagnostic::new(DiagnosticKind::RetainedBuildStateUnavailable, SeverityKind::Error)
+        .with_arg(DiagnosticArg::file_path("build/app"))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::RebuildRetainedProduct));
 
     let rendered = DiagnosticRenderer::english().render(&unavailable);
 
@@ -248,20 +237,16 @@ fn renderer_explains_retained_rebuilds_and_metadata_source_locations() {
         "build the selected product again before requesting a no-build run"
     );
 
-    let metadata = Diagnostic::new(
-        DiagnosticId::new(1),
-        DiagnosticKind::BuildStorageMetadataInvalid,
-        SeverityKind::Error,
-    )
-    .with_arg(DiagnosticArg::file_path("build/metadata.json"))
-    .with_arg(DiagnosticArg::document_parse_kind(
-        bray_diagnostics::DiagnosticDocumentParseKind::Schema,
-    ))
-    .with_note(
-        DiagnosticNote::new(DiagnosticNoteKind::DocumentFailureLocation)
-            .with_arg(DiagnosticArg::document_line(4))
-            .with_arg(DiagnosticArg::document_column(9)),
-    );
+    let metadata = Diagnostic::new(DiagnosticKind::BuildStorageMetadataInvalid, SeverityKind::Error)
+        .with_arg(DiagnosticArg::file_path("build/metadata.json"))
+        .with_arg(DiagnosticArg::document_parse_kind(
+            bray_diagnostics::DiagnosticDocumentParseKind::Schema,
+        ))
+        .with_note(
+            DiagnosticNote::new(DiagnosticNoteKind::DocumentFailureLocation)
+                .with_arg(DiagnosticArg::document_line(4))
+                .with_arg(DiagnosticArg::document_column(9)),
+        );
 
     let rendered = DiagnosticRenderer::english().render(&metadata);
 

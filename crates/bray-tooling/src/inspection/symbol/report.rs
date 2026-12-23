@@ -763,9 +763,6 @@ mod tests {
         let inputs = test_source_inputs("test", sources);
         let package = package_identity();
 
-        match Compilation::load_sources(package, inputs) {
-            Ok(compilation) => compilation,
-            Err(error) => panic!("test compilation must load: {error:?}"),
-        }
+        Compilation::load_sources(package, inputs)
     }
 }

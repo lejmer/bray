@@ -1593,7 +1593,7 @@ fn execution_guarantees_follow_transitive_provider_dependencies() {
         .with_dependency_interfaces([execution_dependency(&provider)])
         .with_package_interface_export(PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0)));
 
-    let wrapper = Compilation::load(request).expect("fixture input must load");
+    let wrapper = Compilation::load(request);
 
     assert!(wrapper.check_diagnostics().is_empty(), "{:?}", wrapper.check_diagnostics());
 

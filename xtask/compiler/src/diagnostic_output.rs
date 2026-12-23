@@ -56,8 +56,7 @@ mod tests {
         let source =
             SourceInput::virtual_text(SourceIdentity::new(0), "fixture.bray", 1, "module fixture;\nfunc broken( {\n");
 
-        let compilation = Compilation::load(CompilationRequest::new(package, vec![source]))
-            .expect("malformed source must still load for diagnostics");
+        let compilation = Compilation::load(CompilationRequest::new(package, vec![source]));
 
         let diagnostics = compilation.check_diagnostics();
 

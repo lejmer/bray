@@ -408,16 +408,12 @@ where
         CandidateRejection::Condition { condition, subject } => {
             let span = diagnostic.primary_span().expect("a call without candidates has a span");
 
-            Diagnostic::new(
-                diagnostic.id(),
-                DiagnosticKind::CheckingTypeConditionNotSatisfied,
-                SeverityKind::Error,
-            )
-            .with_arg(DiagnosticArg::actual_type(crate::diagnostic_type(request.context(), subject)?))
-            .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&condition)))
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::CallNeedsTypeCondition))
+            Diagnostic::new(DiagnosticKind::CheckingTypeConditionNotSatisfied, SeverityKind::Error)
+                .with_arg(DiagnosticArg::actual_type(crate::diagnostic_type(request.context(), subject)?))
+                .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&condition)))
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::CallNeedsTypeCondition))
         }
     })
 }

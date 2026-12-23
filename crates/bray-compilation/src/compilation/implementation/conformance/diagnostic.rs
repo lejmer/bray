@@ -1,9 +1,9 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticCallableBehaviorComponent, DiagnosticCallableBehaviorPhase,
     DiagnosticCallableContractMismatch, DiagnosticConstraintCategory, DiagnosticGenericConstraintMismatch,
-    DiagnosticGenericParameterCategory, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticReceiverMode, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, DiagnosticTraitFulfillmentMismatch, SeverityKind,
+    DiagnosticGenericParameterCategory, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticReceiverMode, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
+    DiagnosticTraitFulfillmentMismatch, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -327,7 +327,7 @@ pub(super) fn conformance_diagnostic(
         ))
     );
 
-    let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+    let mut diagnostic = Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(primary_span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::TraitFulfillment, primary_span))
         .with_arg(member)

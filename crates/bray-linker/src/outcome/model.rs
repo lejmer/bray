@@ -6,8 +6,8 @@ use crate::{
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticExternalToolExit, DiagnosticExternalToolFailureKind,
-    DiagnosticExternalToolOperation, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticLinkRequirement,
-    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    DiagnosticExternalToolOperation, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticLinkRequirement, DiagnosticNote,
+    DiagnosticNoteKind, SeverityKind,
 };
 use bray_platform::{PlatformErrorKind, PlatformOperation};
 
@@ -120,12 +120,10 @@ fn with_plan_context(diagnostic: Diagnostic, plan: &LinkPlan) -> Diagnostic {
 
 fn link_failure_diagnostic(failure: &LinkFailure) -> Diagnostic {
     match failure {
-        LinkFailure::UnsupportedRequirement(requirement) => Diagnostic::new(
-            DiagnosticId::new(0),
-            unsupported_requirement_diagnostic(requirement),
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::link_requirement(diagnostic_link_requirement(requirement))),
+        LinkFailure::UnsupportedRequirement(requirement) => {
+            Diagnostic::new(unsupported_requirement_diagnostic(requirement), SeverityKind::Error)
+                .with_arg(DiagnosticArg::link_requirement(diagnostic_link_requirement(requirement)))
+        }
         LinkFailure::DriverUnavailable => failure_diagnostic(DiagnosticKind::LinkerDriverUnavailable),
         LinkFailure::DriverIncompatible => failure_diagnostic(DiagnosticKind::LinkerDriverIncompatible),
         LinkFailure::MissingInput(input) => failure_diagnostic(DiagnosticKind::LinkerInputMissing).with_arg(
@@ -173,7 +171,7 @@ fn link_failure_diagnostic(failure: &LinkFailure) -> Diagnostic {
 }
 
 fn failure_diagnostic(kind: DiagnosticKind) -> Diagnostic {
-    Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+    Diagnostic::new(kind, SeverityKind::Error)
 }
 
 fn external_tool_io_diagnostics(
@@ -603,7 +601,7 @@ mod tests {
     use std::num::NonZeroU64;
 
     use bray_diagnostics::{
-        Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind,
+        Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind,
     };
 
     use super::{LinkFailure, LinkOutcome, LinkStatus, failed_outcome, link_selection_failure_diagnostics};
@@ -644,11 +642,8 @@ mod tests {
         let plan = link_plan();
         let failed = LinkOutcome::failed(&plan, failure.clone(), DiagnosticBag::new());
 
-        let diagnostics = DiagnosticBag::single(Diagnostic::new(
-            DiagnosticId::new(1),
-            DiagnosticKind::RequestMissingSourceInput,
-            SeverityKind::Error,
-        ));
+        let diagnostics =
+            DiagnosticBag::single(Diagnostic::new(DiagnosticKind::RequestMissingSourceInput, SeverityKind::Error));
 
         let cancelled = LinkOutcome::cancelled(diagnostics.clone());
 

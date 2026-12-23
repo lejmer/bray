@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticResult, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_syntax::{
@@ -176,18 +176,14 @@ fn const_modifier(declaration: SyntaxNodeView<'_>) -> Option<SourceSpan> {
 /// Rejects an asserted postcondition of a declaration that always completes normally there. A failed assertion would
 /// break that `promise`, so the body has to establish the condition either way.
 fn asserted_total_postcondition(assertion: SourceSpan, promise: SourceSpan) -> Diagnostic {
-    Diagnostic::new(
-        DiagnosticId::new(assertion.start().bytes()),
-        DiagnosticKind::CheckingContractAssertionUnderTotal,
-        SeverityKind::Error,
-    )
-    .with_primary_span(assertion)
-    .with_label(DiagnosticLabel::primary(
-        DiagnosticLabelKind::NeedlessContractAssertion,
-        assertion,
-    ))
-    .with_label(DiagnosticLabel::secondary(DiagnosticLabelKind::TotalPromise, promise))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::RemoveAssertionUnderTotal))
+    Diagnostic::new(DiagnosticKind::CheckingContractAssertionUnderTotal, SeverityKind::Error)
+        .with_primary_span(assertion)
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::NeedlessContractAssertion,
+            assertion,
+        ))
+        .with_label(DiagnosticLabel::secondary(DiagnosticLabelKind::TotalPromise, promise))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::RemoveAssertionUnderTotal))
 }
 
 fn read_properties(
@@ -207,17 +203,13 @@ fn read_properties(
         match ExecutionProperty::from_name(name) {
             Some(property) => properties.push(DeclaredExecutionProperty { property, source }),
             None => diagnostics.add(
-                Diagnostic::new(
-                    DiagnosticId::new(source.start().bytes()),
-                    DiagnosticKind::CheckingUnknownExecutionProperty,
-                    SeverityKind::Error,
-                )
-                .with_primary_span(source)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, source))
-                .with_arg(DiagnosticArg::spelling(
-                    bray_diagnostics::DiagnosticArgName::ReferencedName,
-                    bray_diagnostics::DiagnosticSnippet::from_source(node.source(), token.range()),
-                )),
+                Diagnostic::new(DiagnosticKind::CheckingUnknownExecutionProperty, SeverityKind::Error)
+                    .with_primary_span(source)
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, source))
+                    .with_arg(DiagnosticArg::spelling(
+                        bray_diagnostics::DiagnosticArgName::ReferencedName,
+                        bray_diagnostics::DiagnosticSnippet::from_source(node.source(), token.range()),
+                    )),
             ),
         }
     }

@@ -415,11 +415,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .source_anchor()
             .syntax();
 
-        let id = bray_diagnostics::DiagnosticId::from_index(self.diagnostics.len());
         let span = bray_source::SourceSpan::new(source.source_id(), source.range());
 
         self.diagnostics
-            .add(bray_checker::constant_eligibility_diagnostic(id, self.unit, span));
+            .add(bray_checker::constant_eligibility_diagnostic(self.unit, span));
 
         CheckedTemplateOperation::Unreachable
     }

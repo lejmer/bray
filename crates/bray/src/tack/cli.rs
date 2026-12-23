@@ -4,7 +4,7 @@ use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
+use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, SeverityKind};
 use bray_messages::DiagnosticRenderer;
 use bray_messages::command_help as help;
 use bray_standard_library::PackageSourceAuthority;
@@ -121,14 +121,11 @@ fn clap_error_uses_stdout(error: &clap::Error) -> bool {
 
 fn invalid_worker_count() -> DiagnosticBag {
     DiagnosticBag::single(
-        Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::ProjectCommandSelectionInvalid,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::project_selection_problem(
-            bray_diagnostics::DiagnosticProjectSelectionProblem::WorkerCountZero,
-        )),
+        Diagnostic::new(DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error).with_arg(
+            DiagnosticArg::project_selection_problem(
+                bray_diagnostics::DiagnosticProjectSelectionProblem::WorkerCountZero,
+            ),
+        ),
     )
 }
 
@@ -233,14 +230,11 @@ impl Cli {
 
 fn invalid_profile_command() -> DiagnosticBag {
     DiagnosticBag::single(
-        Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::ProjectCommandSelectionInvalid,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::project_selection_problem(
-            bray_diagnostics::DiagnosticProjectSelectionProblem::ProfileRequiresCompilation,
-        )),
+        Diagnostic::new(DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error).with_arg(
+            DiagnosticArg::project_selection_problem(
+                bray_diagnostics::DiagnosticProjectSelectionProblem::ProfileRequiresCompilation,
+            ),
+        ),
     )
 }
 

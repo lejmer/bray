@@ -1,6 +1,6 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArtifactDigest, DiagnosticArtifactDigestAlgorithm, DiagnosticBag,
-    DiagnosticGenericArgumentKind, DiagnosticId, DiagnosticInterfaceLimit, DiagnosticInterfaceSemanticProblem,
+    DiagnosticGenericArgumentKind, DiagnosticInterfaceLimit, DiagnosticInterfaceSemanticProblem,
     DiagnosticInterfaceSymbolGraphProblem, DiagnosticKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
     DiagnosticSemanticContentProblem, DiagnosticSemanticValueKind, SeverityKind,
 };
@@ -23,17 +23,13 @@ pub(super) fn dependency_graph_capacity_diagnostics(
     contextual_dependency_diagnostic(
         compilation,
         None,
-        Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::InterfaceSymbolCapacityExceeded,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::of(
-            &compilation.package_identity(),
-        )))
-        .with_arg(DiagnosticArg::interface_limit(limit))
-        .with_arg(DiagnosticArg::actual_count(actual))
-        .with_arg(DiagnosticArg::maximum_count(maximum)),
+        Diagnostic::new(DiagnosticKind::InterfaceSymbolCapacityExceeded, SeverityKind::Error)
+            .with_arg(DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::of(
+                &compilation.package_identity(),
+            )))
+            .with_arg(DiagnosticArg::interface_limit(limit))
+            .with_arg(DiagnosticArg::actual_count(actual))
+            .with_arg(DiagnosticArg::maximum_count(maximum)),
     )
 }
 
@@ -172,10 +168,9 @@ fn imported_symbol_diagnostic(
         }
     };
 
-    let diagnostic = args.into_iter().fold(
-        Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error),
-        Diagnostic::with_arg,
-    );
+    let diagnostic = args
+        .into_iter()
+        .fold(Diagnostic::new(kind, SeverityKind::Error), Diagnostic::with_arg);
 
     (diagnostic, primary, related)
 }
@@ -360,8 +355,7 @@ pub(super) fn semantic_content_diagnostic(error: InterfaceSemanticInternError) -
         ),
     };
 
-    Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
-        .with_arg(DiagnosticArg::interface_semantic_problem(problem))
+    Diagnostic::new(kind, SeverityKind::Error).with_arg(DiagnosticArg::interface_semantic_problem(problem))
 }
 
 #[cfg(test)]

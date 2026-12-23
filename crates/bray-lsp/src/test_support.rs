@@ -214,8 +214,7 @@ pub(crate) fn document_after(earlier: &[&str], text: &str) -> DocumentSnapshot {
         CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     );
 
-    let compilation =
-        Compilation::load(request).unwrap_or_else(|error| panic!("test compilation should load: {error:?}"));
+    let compilation = Compilation::load(request);
 
     let product =
         ProductIdentity::try_new(package, "test").unwrap_or_else(|| panic!("test product identity should be valid"));

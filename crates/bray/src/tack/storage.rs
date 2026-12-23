@@ -2,8 +2,8 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use bray_diagnostics::{
-    DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation, DiagnosticProjectSelectionProblem, SeverityKind,
+    DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
+    DiagnosticProjectSelectionProblem, SeverityKind,
 };
 use bray_emitter::{StorageCategory, StorageEntryReport, StoragePolicy, StorageSelection};
 use bray_messages::{StorageReportMessage, StorageReportMessageRenderer};
@@ -44,10 +44,7 @@ pub(crate) fn run_storage_command(
     let rows = match rows {
         Ok(rows) => rows,
         Err(error) => {
-            return failure(
-                DiagnosticBag::single(error.into_diagnostic(DiagnosticId::new(0), SeverityKind::Error)),
-                output_format,
-            );
+            return failure(DiagnosticBag::single(error.into_diagnostic(SeverityKind::Error)), output_format);
         }
     };
 

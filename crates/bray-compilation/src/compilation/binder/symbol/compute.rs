@@ -634,14 +634,10 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
                 );
 
                 diagnostics.add(
-                    bray_diagnostics::Diagnostic::new(
-                        bray_diagnostics::DiagnosticId::new(source.start().bytes()),
-                        kind,
-                        bray_diagnostics::SeverityKind::Error,
-                    )
-                    .with_primary_span(source)
-                    .with_label(bray_diagnostics::DiagnosticLabel::primary(label, source))
-                    .with_note(bray_diagnostics::DiagnosticNote::new(note)),
+                    bray_diagnostics::Diagnostic::new(kind, bray_diagnostics::SeverityKind::Error)
+                        .with_primary_span(source)
+                        .with_label(bray_diagnostics::DiagnosticLabel::primary(label, source))
+                        .with_note(bray_diagnostics::DiagnosticNote::new(note)),
                 );
 
                 None

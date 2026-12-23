@@ -506,7 +506,6 @@ impl ReferenceSelector<'_, '_> {
 
         self.diagnostics.add(
             bray_diagnostics::Diagnostic::new(
-                bray_diagnostics::DiagnosticId::new(span.start().bytes()),
                 bray_diagnostics::DiagnosticKind::CheckingIncompatibleExpressionType,
                 bray_diagnostics::SeverityKind::Error,
             )
@@ -654,7 +653,6 @@ fn declared_owner(
 
 pub(super) fn static_constraint_diagnostic(source: Option<SourceSpan>) -> bray_diagnostics::Diagnostic {
     let mut diagnostic = bray_diagnostics::Diagnostic::new(
-        bray_diagnostics::DiagnosticId::new(source.map_or(0, |span| span.start().bytes())),
         bray_diagnostics::DiagnosticKind::CheckingStaticConstraintUnsatisfied,
         bray_diagnostics::SeverityKind::Error,
     )

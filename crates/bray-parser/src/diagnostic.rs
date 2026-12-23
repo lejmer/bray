@@ -1,8 +1,8 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticSourceEdit, DiagnosticSuggestion, DiagnosticSuggestionKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticSourceEdit,
+    DiagnosticSuggestion, DiagnosticSuggestionKind, SeverityKind,
 };
-use bray_source::{SourceSnapshot, SourceSpan, TextSize};
+use bray_source::{SourceSnapshot, SourceSpan};
 use bray_syntax::{SyntaxKind, SyntaxToken};
 
 pub(crate) fn expected_token(snapshot: &SourceSnapshot, expected: SyntaxKind, actual: &SyntaxToken) -> Diagnostic {
@@ -113,11 +113,7 @@ pub(crate) fn invalid_directive_target(
 }
 
 fn diagnostic(span: SourceSpan, kind: DiagnosticKind) -> Diagnostic {
-    Diagnostic::new(diagnostic_id(span.start()), kind, SeverityKind::Error).with_primary_span(span)
-}
-
-pub(crate) fn diagnostic_id(start: TextSize) -> DiagnosticId {
-    DiagnosticId::new(start.bytes())
+    Diagnostic::new(kind, SeverityKind::Error).with_primary_span(span)
 }
 
 fn token_text_arg(snapshot: &SourceSnapshot, token: &SyntaxToken) -> Option<DiagnosticArg> {

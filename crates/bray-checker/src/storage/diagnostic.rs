@@ -3,8 +3,8 @@ use bray_bound_tree::{
     StorageIdentityId, StoragePlan, StorageProjection,
 };
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
     DiagnosticStorageAccess, DiagnosticStorageAccessPurpose, DiagnosticStorageProjection, DiagnosticStorageRoot,
     SeverityKind,
 };
@@ -48,7 +48,7 @@ pub(super) fn storage_access_diagnostic<C: CheckerRequestContext + ?Sized>(
 
     let argument = diagnostic_storage_access(request, storage, access, purpose)?;
 
-    let diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+    let diagnostic = Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(source.span())
         .with_label(DiagnosticLabel::primary(label, source.span()))
         .with_arg(DiagnosticArg::storage_access(argument));
@@ -110,7 +110,7 @@ pub fn rejected_access_diagnostics<C: CheckerRequestContext + ?Sized>(
             diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(related, span));
         }
 
-        diagnostics.add(diagnostic.with_id(DiagnosticId::from_index(diagnostics.len())));
+        diagnostics.add(diagnostic);
     }
 
     Ok(diagnostics)
@@ -137,13 +137,12 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
         stored,
     } in escaping
     {
-        let id = DiagnosticId::from_index(diagnostics.len());
         let source = request.source(*source).span();
         let storage = position.and_then(&input).unwrap_or_else(|| request.source(*storage).span());
 
         let (kind, note) = match (limit, exit) {
             (BorrowLimit::Static { declaration, is_borrowed }, _) => {
-                diagnostics.add(unnamed_static_diagnostic(request, id, source, *declaration, *is_borrowed)?);
+                diagnostics.add(unnamed_static_diagnostic(request, source, *declaration, *is_borrowed)?);
 
                 continue;
             }
@@ -167,7 +166,7 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
                 DiagnosticNoteKind::StoreCopyOrOwnStorage,
             ),
             (BorrowLimit::Storage, _) | (_, BorrowExit::Scope) => {
-                diagnostics.add(escaping_storage_dependency_diagnostic(id, source, storage));
+                diagnostics.add(escaping_storage_dependency_diagnostic(source, storage));
 
                 continue;
             }
@@ -194,7 +193,7 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
         };
 
         diagnostics.add(
-            Diagnostic::new(id, kind, SeverityKind::Error)
+            Diagnostic::new(kind, SeverityKind::Error)
                 .with_primary_span(source)
                 .with_label(DiagnosticLabel::primary(label, source))
                 .with_related_location(DiagnosticRelatedLocation::new(related, storage))
@@ -208,7 +207,6 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
 /// Creates the error for a result through which code can change a static that the declaration doesn't name.
 fn unnamed_static_diagnostic<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
-    id: DiagnosticId,
     source: SourceSpan,
     declaration: StaticSymbolId,
     is_borrowed: bool,
@@ -222,7 +220,7 @@ fn unnamed_static_diagnostic<C: CheckerRequestContext + ?Sized>(
     };
 
     Ok(
-        Diagnostic::new(id, DiagnosticKind::CheckingUnnamedStaticInResult, SeverityKind::Error)
+        Diagnostic::new(DiagnosticKind::CheckingUnnamedStaticInResult, SeverityKind::Error)
             .with_primary_span(source)
             .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ChangeableStaticResult, source))
             .with_arg(DiagnosticArg::referenced_name(name.clone()))
@@ -253,18 +251,14 @@ pub fn mutual_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
         let span = definition(*second);
 
         diagnostics.add(
-            Diagnostic::new(
-                DiagnosticId::from_index(diagnostics.len()),
-                DiagnosticKind::CheckingMutuallyBorrowingOwners,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MutuallyBorrowingOwner, span))
-            .with_related_location(DiagnosticRelatedLocation::new(
-                DiagnosticRelatedLocationKind::DependencyStorageOrigin,
-                definition(*first),
-            ))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::LetOneValueBorrowTheOther)),
+            Diagnostic::new(DiagnosticKind::CheckingMutuallyBorrowingOwners, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MutuallyBorrowingOwner, span))
+                .with_related_location(DiagnosticRelatedLocation::new(
+                    DiagnosticRelatedLocationKind::DependencyStorageOrigin,
+                    definition(*first),
+                ))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::LetOneValueBorrowTheOther)),
         );
     }
 
@@ -302,7 +296,7 @@ pub fn terminal_breach_diagnostics<C: CheckerRequestContext + ?Sized>(
 
         let span = request.source(source.source_anchor()).span();
 
-        let mut diagnostic = Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), kind, SeverityKind::Error)
+        let mut diagnostic = Diagnostic::new(kind, SeverityKind::Error)
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(
                 DiagnosticLabelKind::DestructorOwnershipOperation,
@@ -343,19 +337,15 @@ pub fn kept_value_diagnostics<C: CheckerRequestContext + ?Sized>(
         let definition = span(data.source());
 
         diagnostics.add(
-            Diagnostic::new(
-                DiagnosticId::from_index(diagnostics.len()),
-                DiagnosticKind::CheckingValueKeptAcrossAwait,
-                SeverityKind::Error,
-            )
-            .with_primary_span(definition)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::KeptAcrossAwait, definition))
-            .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), data.ty())?))
-            .with_related_location(DiagnosticRelatedLocation::new(
-                DiagnosticRelatedLocationKind::Suspension,
-                span(block.terminator().source()),
-            ))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::EndValueBeforeAwait)),
+            Diagnostic::new(DiagnosticKind::CheckingValueKeptAcrossAwait, SeverityKind::Error)
+                .with_primary_span(definition)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::KeptAcrossAwait, definition))
+                .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), data.ty())?))
+                .with_related_location(DiagnosticRelatedLocation::new(
+                    DiagnosticRelatedLocationKind::Suspension,
+                    span(block.terminator().source()),
+                ))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::EndValueBeforeAwait)),
         );
     }
 
@@ -372,14 +362,10 @@ pub fn unrestored_move_diagnostics<C: CheckerRequestContext + ?Sized>(
     for UnrestoredMove { moved, needed, ty } in unrestored {
         let span = request.source(*moved).span();
 
-        let mut diagnostic = Diagnostic::new(
-            DiagnosticId::from_index(diagnostics.len()),
-            DiagnosticKind::CheckingUnrestoredRawMove,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::RawMove, span))
-        .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), *ty)?));
+        let mut diagnostic = Diagnostic::new(DiagnosticKind::CheckingUnrestoredRawMove, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::RawMove, span))
+            .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), *ty)?));
 
         if let Some(needed) = needed
             .map(|needed| request.source(needed).span())
@@ -421,15 +407,11 @@ pub fn argument_change_diagnostics<C: CheckerRequestContext + ?Sized>(
         let span = request.source(source.source_anchor()).span();
 
         diagnostics.add(
-            Diagnostic::new(
-                DiagnosticId::from_index(diagnostics.len()),
-                DiagnosticKind::CheckingDefaultChangesArgument,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ArgumentChange, span))
-            .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), change.ty)?))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::TakeDefaultSourceByBorrow)),
+            Diagnostic::new(DiagnosticKind::CheckingDefaultChangesArgument, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ArgumentChange, span))
+                .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), change.ty)?))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::TakeDefaultSourceByBorrow)),
         );
     }
 
@@ -451,14 +433,10 @@ pub fn hidden_callable_store_diagnostics<C: CheckerRequestContext + ?Sized>(
         let span = request.source(source.source_anchor()).span();
 
         diagnostics.add(
-            Diagnostic::new(
-                DiagnosticId::from_index(diagnostics.len()),
-                DiagnosticKind::CheckingHiddenCallableStore,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::HiddenCallableStore, span))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::LimitCallableWrites)),
+            Diagnostic::new(DiagnosticKind::CheckingHiddenCallableStore, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::HiddenCallableStore, span))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::LimitCallableWrites)),
         );
     }
 
@@ -488,15 +466,11 @@ pub fn misaligned_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
         let span = request.source(source.source_anchor()).span();
 
         diagnostics.add(
-            Diagnostic::new(
-                DiagnosticId::from_index(diagnostics.len()),
-                DiagnosticKind::CheckingMisalignedPackedBorrow,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MisalignedPackedBorrow, span))
-            .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), borrow.ty)?))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::CopyPackedValueBeforeBorrow)),
+            Diagnostic::new(DiagnosticKind::CheckingMisalignedPackedBorrow, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::MisalignedPackedBorrow, span))
+                .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), borrow.ty)?))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::CopyPackedValueBeforeBorrow)),
         );
     }
 
@@ -533,7 +507,7 @@ pub fn unfinished_end_diagnostics<C: CheckerRequestContext + ?Sized>(
         };
 
         diagnostics.add(
-            Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), kind, SeverityKind::Error)
+            Diagnostic::new(kind, SeverityKind::Error)
                 .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), place.ty())?))
                 .with_primary_span(span)
                 .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnresolvedFinalization, span))
@@ -557,15 +531,11 @@ pub fn incomplete_end_diagnostics<C: CheckerRequestContext + ?Sized>(
         let span = request.source(origin_source(storage, *origin)).span();
 
         diagnostics.add(
-            Diagnostic::new(
-                DiagnosticId::from_index(diagnostics.len()),
-                DiagnosticKind::CheckingIncompleteLifecycleStorage,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompleteLifecycleStorage, span))
-            .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), *ty)?))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::RestoreMovedPart)),
+            Diagnostic::new(DiagnosticKind::CheckingIncompleteLifecycleStorage, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompleteLifecycleStorage, span))
+                .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), *ty)?))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::RestoreMovedPart)),
         );
     }
 

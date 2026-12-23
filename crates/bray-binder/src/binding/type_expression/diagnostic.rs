@@ -1,5 +1,5 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::{SourceSnapshot, SourceSpan, TextRange};
@@ -29,7 +29,7 @@ pub fn generic_argument_count_diagnostic(
 pub(super) fn callable_abi_diagnostic(syntax: &impl SourceSyntaxNode, kind: DiagnosticKind) -> Diagnostic {
     let span = SourceSpan::new(syntax.source().source_id(), syntax.range());
 
-    Diagnostic::new(DiagnosticId::new(span.range().start().bytes()), kind, SeverityKind::Error)
+    Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(span)
         .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::from_source(
             syntax.source(),
@@ -70,7 +70,7 @@ pub(super) fn source_diagnostic(syntax: &impl SourceSyntaxNode, kind: Diagnostic
 }
 
 fn span_diagnostic(span: SourceSpan, kind: DiagnosticKind) -> Diagnostic {
-    Diagnostic::new(DiagnosticId::new(span.range().start().bytes()), kind, SeverityKind::Error).with_primary_span(span)
+    Diagnostic::new(kind, SeverityKind::Error).with_primary_span(span)
 }
 
 /// Reports a type, such as `[u8; 4]`, that stands where a generic parameter takes a constant.

@@ -74,7 +74,7 @@ pub(crate) fn std_memory_diagnostics(source: &str) -> Vec<bray_diagnostics::Diag
     )
     .with_standard_library_source_authority();
 
-    let compilation = Compilation::load(request).expect("standard memory source loads");
+    let compilation = Compilation::load(request);
 
     compilation.check_diagnostics().iter().cloned().collect()
 }

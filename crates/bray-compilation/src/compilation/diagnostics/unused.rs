@@ -6,8 +6,8 @@ use bray_binder::{
 use bray_bound_tree::BoundReferenceTarget;
 use bray_declarations::{DeclarationKind, SyntaxAnchor};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -154,15 +154,11 @@ impl Compilation {
                     .expect("validated using has a path");
 
                 diagnostics.add(
-                    Diagnostic::new(
-                        DiagnosticId::new(anchor.range().start().bytes()),
-                        DiagnosticKind::BindingUnusedUsing,
-                        SeverityKind::Warning,
-                    )
-                    .with_primary_span(span)
-                    .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(name)))
-                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
-                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::RemoveUnusedUsing)),
+                    Diagnostic::new(DiagnosticKind::BindingUnusedUsing, SeverityKind::Warning)
+                        .with_primary_span(span)
+                        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(name)))
+                        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
+                        .with_note(DiagnosticNote::new(DiagnosticNoteKind::RemoveUnusedUsing)),
                 );
             }
         }

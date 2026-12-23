@@ -15,7 +15,7 @@ use super::state::{PatternChecker, PatternSubject, available_dependency};
 use crate::constant::{
     ConstantLiteralError, check_byte_string_literal, check_constant_literal, literal_diagnostic_kind,
 };
-use crate::diagnostic::{diagnostic_id, pattern_span};
+use crate::diagnostic::pattern_span;
 use crate::representation::type_representation;
 use crate::type_check::diagnostic_type;
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider};
@@ -185,13 +185,9 @@ where
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
         let span = pattern_span(self.request, pattern);
 
-        let diagnostic = Diagnostic::new(
-            diagnostic_id(self.diagnostics.len()),
-            literal_diagnostic_kind(error),
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span));
+        let diagnostic = Diagnostic::new(literal_diagnostic_kind(error), SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span));
 
         let diagnostic = match error {
             ConstantLiteralError::Invalid => unreachable!("an invalid literal pattern is reported as incompatible"),
@@ -273,14 +269,10 @@ where
         let span = pattern_span(self.request, pattern);
 
         self.diagnostics.push(
-            Diagnostic::new(
-                diagnostic_id(self.diagnostics.len()),
-                DiagnosticKind::CheckingIncompatiblePattern,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span))
-            .with_arg(DiagnosticArg::actual_type(actual)),
+            Diagnostic::new(DiagnosticKind::CheckingIncompatiblePattern, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span))
+                .with_arg(DiagnosticArg::actual_type(actual)),
         );
 
         Ok(())
@@ -293,13 +285,9 @@ where
         let span = pattern_span(self.request, pattern);
 
         self.diagnostics.push(
-            Diagnostic::new(
-                diagnostic_id(self.diagnostics.len()),
-                DiagnosticKind::CheckingTaglessUnionPatternRequiresVariant,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span)),
+            Diagnostic::new(DiagnosticKind::CheckingTaglessUnionPatternRequiresVariant, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span)),
         );
 
         Ok(())
@@ -323,14 +311,10 @@ where
         };
 
         self.diagnostics.push(
-            Diagnostic::new(
-                diagnostic_id(self.diagnostics.len()),
-                DiagnosticKind::CheckingBindingInPatternTest,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::PatternTestMustNotBind)),
+            Diagnostic::new(DiagnosticKind::CheckingBindingInPatternTest, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::PatternTestMustNotBind)),
         );
 
         Ok(())
@@ -345,17 +329,13 @@ where
         let span = pattern_span(self.request, pattern);
 
         self.diagnostics.push(
-            Diagnostic::new(
-                diagnostic_id(self.diagnostics.len()),
-                DiagnosticKind::CheckingRefutablePattern,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span))
-            .with_arg(DiagnosticArg::actual_type(actual))
-            .with_note(DiagnosticNote::new(
-                DiagnosticNoteKind::RefutablePatternRequiresConditionalContext,
-            )),
+            Diagnostic::new(DiagnosticKind::CheckingRefutablePattern, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span))
+                .with_arg(DiagnosticArg::actual_type(actual))
+                .with_note(DiagnosticNote::new(
+                    DiagnosticNoteKind::RefutablePatternRequiresConditionalContext,
+                )),
         );
 
         Ok(())
@@ -373,13 +353,9 @@ where
             .unwrap_or_else(|| panic!("ambiguous pattern {pattern:?} must retain its name"));
 
         self.diagnostics.push(
-            Diagnostic::new(
-                diagnostic_id(self.diagnostics.len()),
-                DiagnosticKind::BindingAmbiguousName,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(name))),
+            Diagnostic::new(DiagnosticKind::BindingAmbiguousName, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(name))),
         );
 
         Ok(())

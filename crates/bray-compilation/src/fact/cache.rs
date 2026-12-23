@@ -726,7 +726,7 @@ mod tests {
     };
     use std::time::Duration;
 
-    use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticResult, SeverityKind};
+    use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticKind, DiagnosticResult, SeverityKind};
 
     use super::{FactCell, FactCellPublication, FactCellState, FactCellTestEvent, FactCellTestObserver};
     use crate::fact::runtime::FactWait;
@@ -2214,11 +2214,7 @@ mod tests {
         let cell = FactCell::new();
         let computations = AtomicUsize::new(0);
 
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(3),
-            DiagnosticKind::DeclarationDuplicateName,
-            SeverityKind::Error,
-        );
+        let diagnostic = Diagnostic::new(DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error);
 
         let first = match cell.get_or_compute(&runtime, CompilationFactKey::DeclarationTable, &cancellation, || {
             computations.fetch_add(1, Ordering::SeqCst);

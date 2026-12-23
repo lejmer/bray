@@ -72,7 +72,6 @@ pub(crate) use foreign::{
     ForeignDataKind, ForeignIntegerWidth, ForeignQueryContext, ForeignQueryFailure, ForeignSourceRole, ForeignTypeKind,
 };
 pub use linking::LinkedProductEmissionError;
-pub use load::CompilationLoadError;
 pub(crate) use product::emission::diagnostics::diagnostic_evaluation_failure;
 pub use product::emission::{ProductEmissionError, ProductEmissionErrorKind, ProductEmissionInputs};
 pub(crate) use product::{

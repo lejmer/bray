@@ -10,7 +10,7 @@ use bray_checker::body::{
 use bray_checker::contract_argument_names;
 use bray_compiler_known::ImplementationHook;
 use bray_declarations::SyntaxAnchor;
-use bray_diagnostics::{DiagnosticBag, DiagnosticId, DiagnosticName, DiagnosticOwnedInputChange};
+use bray_diagnostics::{DiagnosticBag, DiagnosticName, DiagnosticOwnedInputChange};
 use bray_ir::{MirCallTarget, MirOperationKind, MirPredicateReference, MirUnit};
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -222,9 +222,8 @@ impl Compilation {
             for (input, mention) in self.postcondition_mentions(key, clause, cancellation)? {
                 if let Some(change) = u32::try_from(input).ok().and_then(|input| changes.get(&input)) {
                     let name = names[input].clone().expect("an input that a clause mentions has a name");
-                    let id = DiagnosticId::from_index(diagnostics.len());
 
-                    diagnostics.add(changed_input_diagnostic(id, mention, name, *change));
+                    diagnostics.add(changed_input_diagnostic(mention, name, *change));
                 }
             }
         }

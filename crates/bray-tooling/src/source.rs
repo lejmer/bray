@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 pub use bray_compilation::source_input_digest;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticNote,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticIoErrorKind, DiagnosticKind, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticSourceInput, DiagnosticSourceInputOrigin, SeverityKind,
 };
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
@@ -42,10 +42,10 @@ impl SourceInputError {
     }
 
     /// Converts this user-facing source-input error into a diagnostic.
-    pub fn into_diagnostic(self, id: DiagnosticId) -> Diagnostic {
+    pub fn into_diagnostic(self) -> Diagnostic {
         match self {
             Self::SourceIdentityOverflow { input_index, path } => {
-                Diagnostic::new(id, DiagnosticKind::RequestInvalidSourceInput, SeverityKind::Error)
+                Diagnostic::new(DiagnosticKind::RequestInvalidSourceInput, SeverityKind::Error)
                     .with_arg(DiagnosticArg::source_input(DiagnosticSourceInput::new(
                         input_index,
                         bray_source::SourceInputKind::File,
@@ -54,7 +54,7 @@ impl SourceInputError {
                     .with_note(DiagnosticNote::new(DiagnosticNoteKind::SourceInputNeedsStableIdentity))
             }
             Self::ReadFile { input_index, path, kind } => {
-                Diagnostic::new(id, DiagnosticKind::SourceFileReadFailed, SeverityKind::Error)
+                Diagnostic::new(DiagnosticKind::SourceFileReadFailed, SeverityKind::Error)
                     .with_arg(DiagnosticArg::source_input(DiagnosticSourceInput::new(
                         input_index,
                         bray_source::SourceInputKind::File,
@@ -68,7 +68,7 @@ impl SourceInputError {
 
     /// Converts this user-facing source-input error into a diagnostic bag.
     pub fn into_diagnostic_bag(self) -> DiagnosticBag {
-        DiagnosticBag::single(self.into_diagnostic(DiagnosticId::new(0)))
+        DiagnosticBag::single(self.into_diagnostic())
     }
 }
 
@@ -230,7 +230,7 @@ mod tests {
             input_index: overflow_index,
             path: PathBuf::from("overflow.bray"),
         }
-        .into_diagnostic(bray_diagnostics::DiagnosticId::new(0));
+        .into_diagnostic();
 
         assert_eq!(diagnostic.kind(), DiagnosticKind::RequestInvalidSourceInput);
 

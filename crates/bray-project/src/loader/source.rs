@@ -134,7 +134,7 @@ fn invalid_source_root(manifest_path: &Path, problem: SourcePathProblem, source_
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use bray_diagnostics::{DiagnosticBag, DiagnosticId, DiagnosticKind};
+    use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 
     use super::{SourcePathProblem, invalid_source_root};
 
@@ -143,15 +143,13 @@ mod tests {
         let manifest = Path::new("bray-package.json");
 
         let symlink = DiagnosticBag::single(
-            invalid_source_root(manifest, SourcePathProblem::Symlink, PathBuf::from("src/generated"))
-                .into_diagnostic(DiagnosticId::new(0)),
+            invalid_source_root(manifest, SourcePathProblem::Symlink, PathBuf::from("src/generated")).into_diagnostic(),
         );
 
         bray_testing::assert_goal_state_diagnostic_kind(&symlink, DiagnosticKind::ProjectSourceRootContainsSymlink);
 
         let non_utf8 = DiagnosticBag::single(
-            invalid_source_root(manifest, SourcePathProblem::NonUtf8, PathBuf::from("src/non-utf8"))
-                .into_diagnostic(DiagnosticId::new(1)),
+            invalid_source_root(manifest, SourcePathProblem::NonUtf8, PathBuf::from("src/non-utf8")).into_diagnostic(),
         );
 
         bray_testing::assert_goal_state_diagnostic_kind(

@@ -2,7 +2,7 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticIoErrorKind, DiagnosticKind,
+    Diagnostic, DiagnosticArg, DiagnosticDocumentParseKind, DiagnosticIoErrorKind, DiagnosticKind,
     DiagnosticProjectManifestField, SeverityKind,
 };
 use bray_symbols::{PackageIdentity, ProductIdentity};
@@ -540,27 +540,27 @@ impl ProjectLoadError {
     }
 
     /// Converts this project-boundary failure into a locale-neutral diagnostic.
-    pub fn into_diagnostic(self, id: DiagnosticId) -> Diagnostic {
+    pub fn into_diagnostic(self) -> Diagnostic {
         match self {
             Self::Generator { path, generator, failure } => {
-                Diagnostic::new(id, DiagnosticKind::ProjectGeneratorFailed, SeverityKind::Error)
+                Diagnostic::new(DiagnosticKind::ProjectGeneratorFailed, SeverityKind::Error)
                     .with_arg(DiagnosticArg::file_path(path))
                     .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&generator)))
                     .with_arg(DiagnosticArg::project_generator_failure(failure))
             }
             Self::ReadManifest { path, kind } => {
-                Diagnostic::new(id, DiagnosticKind::ProjectManifestReadFailed, SeverityKind::Error)
+                Diagnostic::new(DiagnosticKind::ProjectManifestReadFailed, SeverityKind::Error)
                     .with_arg(DiagnosticArg::file_path(path))
                     .with_arg(DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind)))
             }
             Self::ParseManifest { path, kind, line, column } => {
-                Diagnostic::new(id, DiagnosticKind::ProjectManifestParseFailed, SeverityKind::Error)
+                Diagnostic::new(DiagnosticKind::ProjectManifestParseFailed, SeverityKind::Error)
                     .with_arg(DiagnosticArg::file_path(path))
                     .with_arg(DiagnosticArg::document_parse_kind(kind))
                     .with_arg(DiagnosticArg::document_line(line))
                     .with_arg(DiagnosticArg::document_column(column))
             }
-            Self::InvalidManifest { path, problem } => invalid_manifest_diagnostic(id, path, problem),
+            Self::InvalidManifest { path, problem } => invalid_manifest_diagnostic(path, problem),
         }
     }
 }
@@ -570,7 +570,7 @@ mod tests {
     use std::io::ErrorKind;
     use std::path::PathBuf;
 
-    use bray_diagnostics::{DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticId, DiagnosticKind};
+    use bray_diagnostics::{DiagnosticBag, DiagnosticDocumentParseKind, DiagnosticKind};
 
     use super::ProjectLoadError;
 
@@ -627,7 +627,7 @@ mod tests {
     }
 
     fn diagnostic_bag(error: ProjectLoadError) -> DiagnosticBag {
-        DiagnosticBag::single(error.into_diagnostic(DiagnosticId::new(0)))
+        DiagnosticBag::single(error.into_diagnostic())
     }
 
     #[test]

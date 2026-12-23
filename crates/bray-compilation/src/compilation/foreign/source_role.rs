@@ -136,8 +136,7 @@ mod tests {
         )
         .with_runtime_roles([binding]);
 
-        let compilation =
-            Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
+        let compilation = Compilation::load(request);
 
         validate_source_roles(&compilation).unwrap_or_else(|error| panic!("source roles must validate: {error:?}"));
     }

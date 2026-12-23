@@ -5,7 +5,7 @@ use bray_bound_tree::{
     SelectedOperation, SemanticSelection, StorageAccessId, StorageAccessPlan, StorageAccessPurpose, StorageAccessRoot,
     StorageBinding, StorageBindingTarget, StorageIdentity, StorageIdentityId, StoragePlan, StorageProjection,
 };
-use bray_diagnostics::{DiagnosticBag, DiagnosticId, DiagnosticKind};
+use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableParameterMode, CallableSignatureQuery, ReceiverMode, SymbolQueryRequest, TypeData,
     TypeExpressionTemplate,
@@ -48,7 +48,7 @@ where
         let purpose = storage.effective_purpose(plan);
         let diagnostic = super::diagnostic::storage_access_diagnostic(request, storage, kind, plan.access(), purpose)?;
 
-        diagnostics.add(diagnostic.with_id(DiagnosticId::from_index(diagnostics.len())));
+        diagnostics.add(diagnostic);
     }
 
     Ok(diagnostics)

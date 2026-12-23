@@ -1,6 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionArtifact, DiagnosticEmissionFailure, DiagnosticId,
-    DiagnosticKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionArtifact, DiagnosticEmissionFailure, DiagnosticKind,
+    SeverityKind,
 };
 
 use crate::{ArtifactId, EmittedArtifactSet, PublishedProductGeneration};
@@ -164,7 +164,7 @@ fn terminal_failure_diagnostics(failure: &EmissionFailure, artifacts: &EmittedAr
         ),
     };
 
-    let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
+    let diagnostic = Diagnostic::new(DiagnosticKind::EmissionFailed, SeverityKind::Error)
         .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
             &artifacts.product(),
         )))
@@ -234,7 +234,6 @@ mod tests {
         let artifacts = crate::EmittedArtifactSet::from_publication(&plan, []);
 
         let diagnostics = DiagnosticBag::single(bray_diagnostics::Diagnostic::new(
-            bray_diagnostics::DiagnosticId::new(0),
             bray_diagnostics::DiagnosticKind::EmissionFailed,
             bray_diagnostics::SeverityKind::Error,
         ));

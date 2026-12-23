@@ -35,10 +35,8 @@ fn storage_errors_in_both_branches_publish_in_graph_order() {
     let rejected = compilation
         .check_diagnostics()
         .errors()
-        .enumerate()
-        .map(|(index, diagnostic)| {
+        .map(|diagnostic| {
             assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingUseOfMovedStorage);
-            assert_eq!(diagnostic.id(), bray_diagnostics::DiagnosticId::from_index(index));
 
             let [origin] = diagnostic.related_locations() else {
                 panic!("moved use has one origin: {diagnostic:?}");

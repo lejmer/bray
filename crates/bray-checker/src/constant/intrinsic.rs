@@ -1,5 +1,5 @@
 use bray_compiler_known::{ImplementationHook, IntegerRepresentation};
-use bray_diagnostics::{DiagnosticBag, DiagnosticId};
+use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     CallableInstanceData, ConstantValueData, ConstantValueId, ConstantValueKind, SemanticValueStore,
     SemanticValueStoreError, TypeData, TypeId,
@@ -36,7 +36,7 @@ where
         .and_then(|()| budget.try_charge_elements(sequence::copied_elements(values, hook, arguments)));
 
     if let Err(problem) = charged {
-        return match problem.render(context, DiagnosticId::new(0), None, || Ok(result_type)) {
+        return match problem.render(context, None, || Ok(result_type)) {
             Ok(diagnostic) => {
                 let mut diagnostics = DiagnosticBag::new();
 

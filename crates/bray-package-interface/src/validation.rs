@@ -697,7 +697,7 @@ fn validate_section_contract(
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::{
-        DiagnosticArg, DiagnosticId, DiagnosticInterfaceLimit, DiagnosticInterfaceValidationFailure, DiagnosticKind,
+        DiagnosticArg, DiagnosticInterfaceLimit, DiagnosticInterfaceValidationFailure, DiagnosticKind,
     };
     use bray_messages::DiagnosticRenderer;
     use bray_symbols::PackageIdentity;
@@ -1511,9 +1511,7 @@ mod tests {
             maximum: 10,
         };
 
-        let diagnostic = error.into_diagnostic(DiagnosticId::new(4));
-
-        assert_eq!(diagnostic.id(), DiagnosticId::new(4));
+        let diagnostic = error.into_diagnostic();
 
         assert_eq!(diagnostic.kind(), DiagnosticKind::InterfaceResourceLimitExceeded);
 
@@ -1538,7 +1536,7 @@ mod tests {
             expected: crate::InterfaceSectionHash::from_bytes([0; 32]),
             actual: crate::InterfaceSectionHash::from_bytes([1; 32]),
         }
-        .into_diagnostic(DiagnosticId::new(5));
+        .into_diagnostic();
 
         let expected = format!(
             "package-interface contracts section declares checksum BLAKE3 {}, but its bytes have checksum BLAKE3 {}",
@@ -1550,8 +1548,8 @@ mod tests {
 
         let unsupported_revision = unsupported_format_revision();
 
-        let revision = InterfaceValidationError::UnsupportedFormatRevision { actual: unsupported_revision }
-            .into_diagnostic(DiagnosticId::new(6));
+        let revision =
+            InterfaceValidationError::UnsupportedFormatRevision { actual: unsupported_revision }.into_diagnostic();
 
         let expected = format!(
             "package interface uses format revision {}, but this compiler requires {}",

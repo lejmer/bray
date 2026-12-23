@@ -1,5 +1,5 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::{SourceId, SourceSpan, TextRange, TextSize};
@@ -37,12 +37,8 @@ fn witness_transfer_failures_name_the_operation_and_owning_guarantee() {
             },
         };
 
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::witness_transfer(failure));
+        let diagnostic = Diagnostic::new(DiagnosticKind::CheckingTrustedWitnessTransferNotProven, SeverityKind::Error)
+            .with_arg(DiagnosticArg::witness_transfer(failure));
 
         assert_eq!(DiagnosticRenderer::english().render(&diagnostic).message(), expected);
     }
@@ -74,7 +70,7 @@ fn execution_proof_failures_identify_the_promised_behavior_and_cause() {
             "cannot verify this postcondition",
         ),
     ] {
-        let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+        let mut diagnostic = Diagnostic::new(kind, SeverityKind::Error)
             .with_primary_span(span)
             .with_label(DiagnosticLabel::secondary(DiagnosticLabelKind::ExecutionGuaranteeFailure, span));
 
@@ -106,16 +102,12 @@ fn execution_failure_labels_render_source_level_causes() {
         (Cause::DependencyErrors, "this called function has a source error"),
         (Cause::MissingEvidence, "this function does not provide the required guarantee"),
     ] {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::CheckingExecutionGuaranteeNotProven,
-            SeverityKind::Error,
-        )
-        .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("total")))
-        .with_label(
-            DiagnosticLabel::secondary(DiagnosticLabelKind::ExecutionProofFailure, span)
-                .with_arg(DiagnosticArg::execution_proof_failure(cause)),
-        );
+        let diagnostic = Diagnostic::new(DiagnosticKind::CheckingExecutionGuaranteeNotProven, SeverityKind::Error)
+            .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("total")))
+            .with_label(
+                DiagnosticLabel::secondary(DiagnosticLabelKind::ExecutionProofFailure, span)
+                    .with_arg(DiagnosticArg::execution_proof_failure(cause)),
+            );
 
         let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -125,12 +117,8 @@ fn execution_failure_labels_render_source_level_causes() {
 
 #[test]
 fn pattern_conditions_binding_diagnostic_explains_the_available_forms() {
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(7),
-        DiagnosticKind::CheckingBindingInPatternTest,
-        SeverityKind::Error,
-    )
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::PatternTestMustNotBind));
+    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingBindingInPatternTest, SeverityKind::Error)
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::PatternTestMustNotBind));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -167,7 +155,7 @@ fn destructor_ownership_rejections_identify_the_operation_and_obligation() {
             "this operation may change the destructor receiver or its dependencies without preserving terminal ownership on every outcome",
         ),
     ] {
-        let diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
+        let diagnostic = Diagnostic::new(kind, SeverityKind::Error)
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(
                 DiagnosticLabelKind::DestructorOwnershipOperation,
@@ -191,18 +179,14 @@ fn destructor_ownership_rejections_identify_the_operation_and_obligation() {
 fn constant_call_requirements_identify_the_call_and_required_correction() {
     let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingConstantCallRequirementNotProven,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_arg(DiagnosticArg::expression_category(
-        bray_diagnostics::DiagnosticExpressionCategory::Call,
-    ))
-    .with_note(DiagnosticNote::new(
-        DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements,
-    ));
+    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingConstantCallRequirementNotProven, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_arg(DiagnosticArg::expression_category(
+            bray_diagnostics::DiagnosticExpressionCategory::Call,
+        ))
+        .with_note(DiagnosticNote::new(
+            DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements,
+        ));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -230,20 +214,16 @@ fn an_asserted_postcondition_under_total_names_both_places() {
     let assertion = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::new(4)));
     let promise = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingContractAssertionUnderTotal,
-        SeverityKind::Error,
-    )
-    .with_primary_span(assertion)
-    .with_label(bray_diagnostics::DiagnosticLabel::primary(
-        bray_diagnostics::DiagnosticLabelKind::NeedlessContractAssertion,
-        assertion,
-    ))
-    .with_label(bray_diagnostics::DiagnosticLabel::secondary(
-        bray_diagnostics::DiagnosticLabelKind::TotalPromise,
-        promise,
-    ));
+    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingContractAssertionUnderTotal, SeverityKind::Error)
+        .with_primary_span(assertion)
+        .with_label(bray_diagnostics::DiagnosticLabel::primary(
+            bray_diagnostics::DiagnosticLabelKind::NeedlessContractAssertion,
+            assertion,
+        ))
+        .with_label(bray_diagnostics::DiagnosticLabel::secondary(
+            bray_diagnostics::DiagnosticLabelKind::TotalPromise,
+            promise,
+        ));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
     let labels = rendered.labels().iter().map(|label| label.message()).collect::<Vec<_>>();
@@ -267,20 +247,16 @@ fn an_exceeded_write_set_names_the_write_and_its_limit() {
     let write = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::new(4)));
     let limit = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingWriteSetExceeded,
-        SeverityKind::Error,
-    )
-    .with_primary_span(write)
-    .with_label(bray_diagnostics::DiagnosticLabel::primary(
-        bray_diagnostics::DiagnosticLabelKind::WriteOutsideWriteSet,
-        write,
-    ))
-    .with_label(bray_diagnostics::DiagnosticLabel::secondary(
-        bray_diagnostics::DiagnosticLabelKind::WriteSetLimit,
-        limit,
-    ));
+    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingWriteSetExceeded, SeverityKind::Error)
+        .with_primary_span(write)
+        .with_label(bray_diagnostics::DiagnosticLabel::primary(
+            bray_diagnostics::DiagnosticLabelKind::WriteOutsideWriteSet,
+            write,
+        ))
+        .with_label(bray_diagnostics::DiagnosticLabel::secondary(
+            bray_diagnostics::DiagnosticLabelKind::WriteSetLimit,
+            limit,
+        ));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
     let labels = rendered.labels().iter().map(|label| label.message()).collect::<Vec<_>>();
@@ -305,15 +281,11 @@ fn repeated_array_copy_failure_names_the_element_type_and_alternative() {
         [],
     ));
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingRepeatedArrayElementNotCopyable,
-        SeverityKind::Error,
-    )
-    .with_primary_span(span)
-    .with_arg(DiagnosticArg::actual_type(owner))
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::RepeatedArrayElement, span))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::ConstructArrayElementsIndividually));
+    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingRepeatedArrayElementNotCopyable, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_arg(DiagnosticArg::actual_type(owner))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::RepeatedArrayElement, span))
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ConstructArrayElementsIndividually));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -349,15 +321,11 @@ fn forbidden_predicate_blocks_name_the_syntax_and_const_helper_remedy() {
             "predicate expressions cannot contain a match expression",
         ),
     ] {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::CheckingPredicateBlockNotAllowed,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_arg(DiagnosticArg::actual_syntax_kind(kind))
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ForbiddenPredicateBlock, span))
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper));
+        let diagnostic = Diagnostic::new(DiagnosticKind::CheckingPredicateBlockNotAllowed, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_arg(DiagnosticArg::actual_syntax_kind(kind))
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ForbiddenPredicateBlock, span))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper));
 
         let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -396,17 +364,13 @@ fn uncheckable_contract_assertions_name_the_kind_of_condition() {
             "this is a requirement on every value of a type",
         ),
     ] {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::CheckingContractAssertionNotCheckable,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_arg(DiagnosticArg::uncheckable_condition(condition))
-        .with_label(
-            DiagnosticLabel::primary(DiagnosticLabelKind::UncheckableContractAssertion, span)
-                .with_arg(DiagnosticArg::uncheckable_condition(condition)),
-        );
+        let diagnostic = Diagnostic::new(DiagnosticKind::CheckingContractAssertionNotCheckable, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_arg(DiagnosticArg::uncheckable_condition(condition))
+            .with_label(
+                DiagnosticLabel::primary(DiagnosticLabelKind::UncheckableContractAssertion, span)
+                    .with_arg(DiagnosticArg::uncheckable_condition(condition)),
+            );
 
         let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -429,15 +393,11 @@ fn changed_owned_inputs_name_the_parameter_and_how_the_body_leaves_it() {
             "a postcondition cannot mention owned parameter 'n' because the body moves it",
         ),
     ] {
-        let diagnostic = Diagnostic::new(
-            DiagnosticId::new(0),
-            DiagnosticKind::CheckingPostconditionChangedOwnedInput,
-            SeverityKind::Error,
-        )
-        .with_primary_span(span)
-        .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("n")))
-        .with_arg(DiagnosticArg::owned_input_change(change))
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ChangedOwnedInput, span));
+        let diagnostic = Diagnostic::new(DiagnosticKind::CheckingPostconditionChangedOwnedInput, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("n")))
+            .with_arg(DiagnosticArg::owned_input_change(change))
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ChangedOwnedInput, span));
 
         let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -471,12 +431,7 @@ fn unproven_contract_labels_name_the_actual_condition() {
         },
     };
 
-    let diagnostic = Diagnostic::new(
-        DiagnosticId::new(0),
-        DiagnosticKind::CheckingPostconditionNotProven,
-        SeverityKind::Error,
-    )
-    .with_label(
+    let diagnostic = Diagnostic::new(DiagnosticKind::CheckingPostconditionNotProven, SeverityKind::Error).with_label(
         DiagnosticLabel::secondary(DiagnosticLabelKind::UnprovenContractCondition, span)
             .with_arg(DiagnosticArg::contract_obligation(obligation))
             .with_arg(DiagnosticArg::execution_proof_failure(

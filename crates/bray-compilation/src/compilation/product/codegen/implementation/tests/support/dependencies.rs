@@ -47,8 +47,7 @@ pub(in super::super) fn native_fixture_compilation(
     let compilation = match codegen {
         Some(codegen) => crate::Compilation::load_with_codegen(request, codegen),
         None => crate::Compilation::load(request),
-    }
-    .expect("consumer compilation must load");
+    };
 
     assert!(
         compilation.check_diagnostics().is_empty(),
@@ -89,7 +88,7 @@ pub(in super::super) fn generic_consumer_for_target_with_source(
     )
     .with_dependency_interfaces([dependency]);
 
-    crate::Compilation::load(request).unwrap_or_else(|error| panic!("consumer compilation must load: {error:?}"))
+    crate::Compilation::load(request)
 }
 
 pub(in super::super) fn generic_dependency_from_fixture(
@@ -150,8 +149,7 @@ pub(in super::super) fn dependency_from_fixture_for_target(
             .unwrap_or_else(|| panic!("fixture platform binding must validate"))
     }));
 
-    let compilation =
-        crate::Compilation::load(request).unwrap_or_else(|error| panic!("dependency compilation must load: {error:?}"));
+    let compilation = crate::Compilation::load(request);
 
     assert!(
         compilation.check_diagnostics().is_empty(),

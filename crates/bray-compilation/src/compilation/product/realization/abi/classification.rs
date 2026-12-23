@@ -474,8 +474,7 @@ mod tests {
         )
         .with_dependency_interfaces([runtime_standard_library_dependency(&selected)]);
 
-        let compilation = Compilation::load_with_codegen(request, codegen)
-            .expect("fixture compilation must load for code generation");
+        let compilation = Compilation::load_with_codegen(request, codegen);
 
         assert!(
             compilation.check_diagnostics().is_empty(),

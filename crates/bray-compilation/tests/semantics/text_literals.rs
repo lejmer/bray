@@ -10,7 +10,7 @@ fn compilation(source: &str) -> Compilation {
         vec![source],
     );
 
-    Compilation::load(request).expect("text literal source loads")
+    Compilation::load(request)
 }
 
 #[test]

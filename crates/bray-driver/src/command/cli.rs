@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use bray_compilation::{CompilationProfileConfiguration, CompilationProfileMode, WorkerBudget};
-use bray_diagnostics::{DiagnosticBag, DiagnosticId};
+use bray_diagnostics::DiagnosticBag;
 use bray_messages::DiagnosticRenderer;
 use bray_messages::command_help as help;
 use bray_tooling::{
@@ -112,7 +112,7 @@ pub(crate) fn expand_compiler_request(
 
     let expanded = bray_tooling::read_compiler_request(input).map_err(|failure| DriverCliError {
         kind: DriverCliErrorKind::Diagnostics {
-            diagnostics: DiagnosticBag::single(failure.diagnostic(DiagnosticId::new(0))),
+            diagnostics: DiagnosticBag::single(failure.diagnostic()),
             output_format: OutputFormat::Json,
             renderer: DiagnosticRenderer::english(),
         },
