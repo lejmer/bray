@@ -289,6 +289,54 @@ fn a_box_with_a_copy_of_the_content_does_not_keep_a_required_isolation() {
 }
 
 #[test]
+fn a_replaced_box_behind_another_reference_does_not_keep_an_isolation() {
+    let holders = "struct Holder { mut item: box usize; }
+        struct Outer { mut holder: &mut Holder; }
+
+        func apart_inside(pos outer: &mut Outer, pos raw: &Raw)
+            requires(isolated(storage = outer.holder.item.*, from = raw)) {}";
+
+    let replace = "other.* = outer.holder.item.*; outer.holder.item = other;";
+
+    let call = |change: &str| {
+        format!(
+            "{holders}
+
+            func pass(pos outer: &mut Outer, pos raw: &Raw, mut other: box usize)
+                requires(isolated(storage = outer.holder.item.*, from = raw))
+            {{
+                {change}
+
+                apart_inside(outer, raw);
+            }}"
+        )
+    };
+
+    let promise = |change: &str| {
+        format!(
+            "{holders}
+
+            func pass(pos outer: &mut Outer, pos raw: &Raw, mut other: box usize)
+                requires(isolated(storage = outer.holder.item.*, from = raw))
+                ensures(isolated(storage = outer.holder.item.*, from = raw))
+            {{
+                {change}
+            }}"
+        )
+    };
+
+    assert_accepted(&call(""));
+    assert_not_isolated(&call(replace));
+
+    assert_accepted(&promise(""));
+
+    assert_goal_state_diagnostic_kind(
+        checked(&promise(replace)).check_diagnostics(),
+        DiagnosticKind::CheckingIsolationPromiseNotProven,
+    );
+}
+
+#[test]
 fn a_change_of_other_storage_keeps_a_required_isolation() {
     assert_accepted(
         "struct Lent { mut target: &mut Bytes; }
