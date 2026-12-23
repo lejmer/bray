@@ -598,6 +598,10 @@ fn asserted_requirements_check_with_their_message() {
         (r#"assert(value > 0, "positive")"#, "positive"),
         ("assert(value >\n                0)", "(value > 0)"),
         ("assert(value  >  0, none)", "(value > 0)"),
+        (
+            "assert(all({ each item in 0..value { yield item < value; } }))",
+            "all({ each index in 0..value { yield index < value; } })",
+        ),
     ] {
         let source = format!(
             r#"
@@ -624,7 +628,7 @@ fn asserted_requirements_check_with_their_message() {
 
 #[test]
 fn asserted_requirements_without_a_portable_condition_report_a_plain_assertion() {
-    // The second condition iterates a generator, so it has no portable form.
+    // The generator of the second condition does more than yield, so the condition has no portable form.
     let compilation = checked(
         r#"
         module app;
@@ -637,7 +641,9 @@ fn asserted_requirements_without_a_portable_condition_report_a_plain_assertion()
                         {
                             each item in 0..count
                             {
-                                yield item < count;
+                                let limit = count;
+
+                                yield item < limit;
                             }
                         }
                     )
