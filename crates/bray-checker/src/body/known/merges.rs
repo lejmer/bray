@@ -84,6 +84,7 @@ impl BodyPremises<'_> {
             .collect::<HashSet<_>>();
 
         let mut kept = KeptFacts::new();
+        let mut tried = HashMap::new();
 
         // What holds where a loop starts is also what the merges inside the loop have to keep.
         let (loops, others) = merges.iter().partition::<Vec<_>, _>(|merge| merge.starts_loop);
@@ -115,6 +116,7 @@ impl BodyPremises<'_> {
 
             if !candidates.facts.is_empty() {
                 kept.insert(block_index(merge.block), candidates.facts);
+                tried.insert(merge.block, candidates.seen);
             }
         }
 
@@ -150,7 +152,9 @@ impl BodyPremises<'_> {
 
                 dropped |= !failing.is_empty();
 
-                candidates.extend(still_equal(&failing));
+                let tried = tried.get_mut(&merge.block).expect("a merge with candidates has tried them");
+
+                candidates.extend(still_equal(&failing, tried));
             }
 
             if !dropped {
@@ -419,8 +423,9 @@ struct Candidates {
 }
 
 /// Values that don't equal the first one of their group can still equal each other. Returns a candidate for each of
-/// them.
-fn still_equal(failing: &[Fact]) -> Vec<Fact> {
+/// them that the merge hasn't tried yet. What failed once also fails with fewer candidates, and values that all equal
+/// each other at first would otherwise bring back the same candidates forever.
+fn still_equal(failing: &[Fact], tried: &mut HashSet<Fact>) -> Vec<Fact> {
     let mut groups = BTreeMap::<_, Vec<_>>::new();
 
     for (condition, _) in failing {
@@ -430,20 +435,24 @@ fn still_equal(failing: &[Fact]) -> Vec<Fact> {
         }
     }
 
-    // Only the first value of a group is in more than one of these conditions.
-    groups
-        .into_values()
-        .flat_map(|values| {
-            let mut values = values.into_iter();
-            let next = values.next();
+    let mut equal = Vec::new();
 
-            values.filter_map(move |value| {
-                let next = next?.as_ref().clone();
+    for values in groups.into_values() {
+        let (first, others) = values.split_first().expect("a group has a value");
 
-                Some((ExecutionCondition::value_alias(next, value.as_ref().clone()), true))
-            })
-        })
-        .collect()
+        for value in others {
+            let candidate = (
+                ExecutionCondition::value_alias(first.as_ref().clone(), value.as_ref().clone()),
+                true,
+            );
+
+            if tried.insert(candidate.clone()) {
+                equal.push(candidate);
+            }
+        }
+    }
+
+    equal
 }
 
 /// Returns the union values whose payload a condition reads, with the variant that it reads.
@@ -528,4 +537,32 @@ pub(super) fn replace(
     replacement: &impl Fn(&ExecutionCondition) -> Option<ExecutionCondition>,
 ) -> ExecutionCondition {
     replacement(condition).unwrap_or_else(|| condition.map_children(|child| replace(child, replacement)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::{Fact, still_equal};
+    use crate::{ExecutionCondition, ExecutionConditionKind};
+
+    fn equal(left: u32, right: u32) -> Fact {
+        let [left, right] = [left, right].map(|name| ExecutionCondition::new(ExecutionConditionKind::JoinPath(name)));
+
+        (ExecutionCondition::value_alias(left, right), true)
+    }
+
+    #[test]
+    fn values_that_differ_from_the_first_can_still_equal_each_other() {
+        let failing = [equal(0, 1), equal(0, 2)];
+
+        assert_eq!(still_equal(&failing, &mut HashSet::from(failing.clone())), [equal(1, 2)]);
+    }
+
+    #[test]
+    fn equalities_that_failed_are_not_tried_again() {
+        let failing = [equal(0, 1), equal(1, 2), equal(0, 2)];
+
+        assert_eq!(still_equal(&failing, &mut HashSet::from(failing.clone())), []);
+    }
 }

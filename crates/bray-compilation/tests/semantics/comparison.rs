@@ -555,6 +555,50 @@ fn trait_views_and_callables_have_no_comparison() {
     assert!(hinted("&func() -> u32", "=="));
 }
 
+#[test]
+fn constants_reverse_an_ordering() {
+    let compilation = ordering_constants(&[
+        ("LESS", "is_greater(Ordering.Less.reverse())"),
+        ("EQUAL", "is_equal(Ordering.Equal.reverse())"),
+        ("GREATER", "is_less(Ordering.Greater.reverse())"),
+    ]);
+
+    assert_boolean_constants(&compilation, &[("LESS", true), ("EQUAL", true), ("GREATER", true)]);
+}
+
+#[test]
+fn constants_replace_only_an_equal_ordering_with_the_next_one() {
+    let compilation = ordering_constants(&[
+        ("LESS", "is_less(Ordering.Less.then(Ordering.Greater))"),
+        ("EQUAL", "is_greater(Ordering.Equal.then(Ordering.Greater))"),
+        ("GREATER", "is_greater(Ordering.Greater.then(Ordering.Less))"),
+    ]);
+
+    assert_boolean_constants(&compilation, &[("LESS", true), ("EQUAL", true), ("GREATER", true)]);
+}
+
+/// Compiles boolean constants that can call `is_less`, `is_equal` and `is_greater`.
+fn ordering_constants(constants: &[(&str, &str)]) -> Compilation {
+    let mut source = String::from("module app;\n");
+
+    for (name, variant) in [
+        ("is_less", "Less"),
+        ("is_equal", "Equal"),
+        ("is_greater", "Greater"),
+    ] {
+        source.push_str(&format!(
+            "const func {name}(pos value: Ordering) -> bool\n{{\n    return match value {{ case Ordering.{variant} {{ \
+             yield true; }} case _ {{ yield false; }} }};\n}}\n"
+        ));
+    }
+
+    for (name, value) in constants {
+        source.push_str(&format!("const {name}: bool = {value};\n"));
+    }
+
+    compilation(&source)
+}
+
 fn assert_boolean_constants(compilation: &Compilation, expected: &[(&str, bool)]) {
     assert!(
         compilation.check_diagnostics().is_empty(),

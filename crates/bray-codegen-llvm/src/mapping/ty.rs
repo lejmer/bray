@@ -436,9 +436,26 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         let name = self.next_type_name("bray.union")?;
         let structure = self.context.opaque_struct_type(&name);
 
-        let mut elements = Vec::new();
+        // Words as wide as the alignment allows let a small union travel in registers.
+        let word = layout
+            .alignment()
+            .get()
+            .min(u64::from(self.target_data.get_pointer_byte_size(None)));
 
-        push_padding(self.context, &mut elements, layout.size())?;
+        let word_bits = NonZeroU32::new(u32::try_from(word * 8).expect("a pointer-sized word has few bits"))
+            .expect("alignment is nonzero");
+
+        let word_type = self
+            .context
+            .custom_width_int_type(word_bits)
+            .unwrap_or_else(|report| panic!("a {word}-byte union word must be representable in LLVM: {report}"));
+
+        let words = crate::conversion::target_value(
+            layout.size() / word,
+            bray_diagnostics::DiagnosticTargetConstraint::PaddingSize,
+        )?;
+
+        let mut elements = vec![word_type.array_type(words).into()];
 
         push_alignment_carrier(self.context, &mut elements, mapping)?;
         structure.set_body(&elements, false);
@@ -743,6 +760,51 @@ mod tests {
                 .unwrap_or_else(|error| panic!("{expected}: {error:?}"));
 
             assert_eq!(target_data.get_store_size(&mapped), size);
+
+            let text = mapped.print_to_string().to_string();
+
+            assert!(text.contains(expected), "{expected}: {text}");
+        }
+    }
+
+    #[test]
+    fn small_unions_consist_of_words() {
+        let fixture = codegen_request();
+        let request = fixture.request();
+
+        let machine = LlvmTargetMachine::create(request.target())
+            .unwrap_or_else(|error| panic!("test target must construct an LLVM machine: {error:?}"));
+
+        let target_data = machine.target_data();
+        let context = Context::create();
+
+        for (alignment, expected) in [
+            (1, "{ [16 x i8],"),
+            (4, "{ [4 x i32],"),
+            (8, "{ [2 x i64],"),
+            (16, "{ [2 x i64],"),
+        ] {
+            let mut types = mapped_type_fixture();
+            let alignment = NonZeroU64::new(alignment).expect("the alignment is not zero");
+
+            let mapping = types
+                .mappings
+                .iter_mut()
+                .find(|mapping| mapping.ty() == types.union)
+                .expect("the fixture maps its union");
+
+            *mapping =
+                CodegenTypeMapping::new(types.union, layout(16, alignment), CodegenTypeKind::union(types.scalar, []));
+
+            let mappings = combined_mappings(request, &types);
+            let mut llvm = LlvmTypeMappings::new(&context, &mappings, request.target(), &target_data);
+
+            let mapped = llvm
+                .map(types.union)
+                .unwrap_or_else(|error| panic!("alignment {alignment}: {error:?}"));
+
+            assert_eq!(target_data.get_store_size(&mapped), 16);
+            assert_eq!(u64::from(target_data.get_abi_alignment(&mapped)), alignment.get());
 
             let text = mapped.print_to_string().to_string();
 

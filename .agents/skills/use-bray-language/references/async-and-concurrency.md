@@ -390,6 +390,7 @@ using std.run;
 using std.sync;
 using std.task;
 using std.thread;
+using std.time;
 
 static CONFIGURATION: std.sync.Once<Configuration> = std.sync.Once<Configuration>();
 
@@ -419,11 +420,33 @@ async func channel_round_trip(pos first: Message, pos second: Message) -> Result
 }
 
 async func race(pos left: Request, pos right: Request) -> RunResult<Response>
+    requires(same_thread_execution())
 {
     return await std.concurrent.first<Response, 2>([fetch(left), fetch(right)]);
 }
 
+async func fetch_within(pos request: Request, limit: std.time.Duration) -> Response?
+    requires(same_thread_execution())
+{
+    return try await std.concurrent.first<Response?, 2>([respond(request), expire(limit)]);
+}
+
+async func respond(pos request: Request) -> Response?
+{
+    return await fetch(request);
+}
+
+async func expire(pos limit: std.time.Duration) -> Response?
+{
+    return match await std.time.sleep_async(limit)
+    {
+        case Ok(_) { yield none; }
+        case Error(_) { panic("the clock is not available"); }
+    };
+}
+
 async func collect(pos left: Request, pos right: Request) -> [RunResult<Response>; 2]
+    requires(same_thread_execution())
 {
     return await std.concurrent.all<Response, 2>([fetch(left), fetch(right)]);
 }
@@ -462,7 +485,7 @@ async func budgeted(pos budget: &Budget<TaskDomain>) -> RunResult<Report>
 
 `Mutex<T>` uses ticket ordering and `SpinLock<T>` has no specified order, while `RwLock<T>` gives waiting writers priority over new readers. Guards carry access authority and release it through `unlock()` or lifecycle resolution. On a mutex guard and a write guard, `get()` reads the value, `get_mut()` starts a change and `keep()` finishes it. Such a guard can't end on a successful exit during a change. A failing exit during a change is reported and marks the lock, and later acquisitions panic until `lock_for_repair()` or `write_for_repair()` takes over. A spin lock doesn't track changes. Condition waits return with their mutex reacquired and may wake spuriously. Events, semaphores, and barriers follow target waiter scheduling. Their blocking operations and `Once<T>` accessors announce that they block and defer pending cancellation to the next checkpoint.
 
-`Once<T>` publishes one initialized value, detects direct and indirect reentry, and retries after initializer failure. Bounded channels make backpressure explicit, preserve send-commit order, and return unsent values when the receiver closes. Their async waits withdraw uncommitted operations during cancellation. `first` cancels and resolves losers before returning, while `all` returns every run result in input order. A `Thread<T>` retains transferred dependencies until `join`, `cancel`, or owner cleanup terminates the child. `wake` and `park` exchange one coalescing token. Child processes communicate through codecs and expose both transport failure and child `RunResult`. Budgets provide domain-specific admission rather than global execution authority, and they do not automatically charge `.start()`.
+`Once<T>` publishes one initialized value, detects direct and indirect reentry, and retries after initializer failure. Bounded channels make backpressure explicit, preserve send-commit order, and return unsent values when the receiver closes. Their async waits withdraw uncommitted operations during cancellation. `first` cancels and resolves losers before returning, while `all` returns every run result in input order. A caller that awaits either one directly keeps the futures across the `await`, so it declares `requires(same_thread_execution())`. A timeout is a race against a future that waits: `fetch_within` returns `none` when the limit passes first. `sleep_async` can't be cancelled yet, so the race returns only after the whole limit even when the response comes first. A `Thread<T>` retains transferred dependencies until `join`, `cancel`, or owner cleanup terminates the child. `wake` and `park` exchange one coalescing token. Child processes communicate through codecs and expose both transport failure and child `RunResult`. Budgets provide domain-specific admission rather than global execution authority, and they do not automatically charge `.start()`.
 
 See [standard-library concurrency](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/standard-library-concurrency.md) and [low-level runtime](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/low-level-runtime.md).
 

@@ -40,7 +40,8 @@ impl Compilation {
     }
 
     /// Returns the values that an async body keeps across an `await` although they can't move to another thread, each
-    /// at the first `await` that keeps it.
+    /// at the first `await` that keeps it. A body with a parameter that can never move to another thread has none,
+    /// because its declaration already shows that it stays on one.
     pub(in crate::compilation) fn untransferable_kept_values(
         &self,
         key: &bray_bound_tree::BoundUnitKey,
@@ -77,7 +78,30 @@ impl Compilation {
             }
         }
 
+        if !untransferable.is_empty() && self.has_input_that_never_moves(key, cancellation)? {
+            untransferable.clear();
+        }
+
         Ok(untransferable)
+    }
+
+    /// Returns whether the type of a body's parameter isn't transferable for any type argument.
+    fn has_input_that_never_moves(
+        &self,
+        key: &bray_bound_tree::BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let mut search = ConditionSearch::new(self, &[], cancellation);
+
+        search.open_types_satisfy = true;
+
+        for ty in self.input_types(key, cancellation)? {
+            if !search.holds(TypeCondition::Transferable, ty)? {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
     }
 
     /// Returns whether a value of `ty` can end on a successful exit, given what the enclosing declarations state: its end
@@ -127,6 +151,7 @@ impl Compilation {
         let mut search = ConditionSearch::new(self, &[], cancellation);
 
         search.obstacles = EndObstacles::Waits;
+        search.open_types_satisfy = true;
 
         Ok(!search.holds(TypeCondition::Disposable, ty)?)
     }
@@ -311,6 +336,8 @@ struct ConditionSearch<'compilation> {
     premises: &'compilation [(TypeCondition, TypeId)],
     cancellation: &'compilation CancellationToken,
     obstacles: EndObstacles,
+    /// Whether an open type satisfies a condition that nothing states about it, because some type argument does.
+    open_types_satisfy: bool,
 }
 
 /// What `disposable` asks that an end doesn't do.
@@ -355,6 +382,7 @@ impl<'compilation> ConditionSearch<'compilation> {
             premises,
             cancellation,
             obstacles: EndObstacles::ErrorsAndWaits,
+            open_types_satisfy: false,
         }
     }
 
@@ -452,7 +480,7 @@ impl<'compilation> ConditionSearch<'compilation> {
             // Only what the enclosing declarations state is known of an open type.
             TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
-            | TypeData::TypeValuedMemberProjection { .. } => Ok(holds_alone(self.obstacles == EndObstacles::Waits)),
+            | TypeData::TypeValuedMemberProjection { .. } => Ok(holds_alone(self.open_types_satisfy)),
         }
     }
 

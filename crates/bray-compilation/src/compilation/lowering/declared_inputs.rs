@@ -6,6 +6,7 @@ mod hidden;
 mod parts;
 mod statics;
 mod stored;
+mod types;
 mod values;
 
 pub(super) use callable::{Callee, CalleeSource, input_position};

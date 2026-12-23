@@ -12,14 +12,6 @@ internal func ordered_tree_node_height(pos nodes: &[OrderedTreeNode], pos index:
     };
 }
 
-trusted internal func ordered_tree_height<Item>(pos tree: &OrderedTree<Item>) -> usize
-    uses(raw_memory)
-{
-    let nodes: &[OrderedTreeNode] = trusted std.memory.initialized_slice<OrderedTreeNode>(&tree.nodes);
-
-    return ordered_tree_node_height(nodes, tree.root);
-}
-
 internal func ordered_tree_update_node_height(pos nodes: &mut [OrderedTreeNode], index: usize)
 {
     let left_index: usize? = nodes[index].left;
@@ -184,6 +176,8 @@ internal func ordered_tree_rebalance_nodes(
             case none { break; }
         };
 
+        let previous_height: usize = nodes[index].height;
+
         ordered_tree_update_node_height(&mut nodes.*, index = index);
 
         let left_link: usize? = nodes[index].left;
@@ -276,6 +270,12 @@ internal func ordered_tree_rebalance_nodes(
 
             subtree_root = rotated;
             updated_root = rotated_root;
+        }
+
+        // The ancestors depend on this subtree only through its height.
+        if nodes[subtree_root].height == previous_height
+        {
+            break;
         }
 
         current = nodes[subtree_root].parent;

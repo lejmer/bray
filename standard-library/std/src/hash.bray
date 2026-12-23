@@ -6,6 +6,8 @@ const STABLE_MODULUS: u128 = 170141183460469231731687303715884105727;
 
 const STABLE_MULTIPLIER: u128 = 1099511628211;
 
+const STABLE_LOW_BITS: u128 = 18446744073709551615;
+
 trait HashSink
 {
     mut func write(pos value: u128) -> unit;
@@ -35,38 +37,31 @@ struct StableHasher
     }
 }
 
-internal func add_modulo(pos left: u128, pos right: u128) -> u128
+// The modulus is 2 ** 127 - 1, so the bits from bit 127 up count again from bit zero.
+internal func reduce_modulo(pos value: u128) -> u128
 {
-    let reduced_left: u128 = left % STABLE_MODULUS;
-    let reduced_right: u128 = right % STABLE_MODULUS;
-    let remaining: u128 = STABLE_MODULUS - reduced_right;
+    let folded: u128 = (value & STABLE_MODULUS) + (value >> 127);
 
-    if reduced_left >= remaining
+    if folded >= STABLE_MODULUS
     {
-        return reduced_left - remaining;
+        return folded - STABLE_MODULUS;
     }
 
-    return reduced_left + reduced_right;
+    return folded;
 }
 
-internal func multiply_modulo(pos left: u128, pos right: u128) -> u128
+internal func add_modulo(pos left: u128, pos right: u128) -> u128
 {
-    let mut factor: u128 = left % STABLE_MODULUS;
-    let mut multiplier: u128 = right;
-    let mut product: u128 = 0;
+    return reduce_modulo(reduce_modulo(left) + reduce_modulo(right));
+}
 
-    while multiplier > 0
-    {
-        if multiplier % 2 == 1
-        {
-            product = add_modulo(product, factor);
-        }
+// The multiplier has 41 bits, so neither partial product nor their folded sum exceeds 128 bits.
+internal func multiply_modulo(pos reduced: u128) -> u128
+{
+    let low: u128 = (reduced & STABLE_LOW_BITS) * STABLE_MULTIPLIER;
+    let high: u128 = (reduced >> 64) * STABLE_MULTIPLIER;
 
-        factor = add_modulo(factor, factor);
-        multiplier /= 2;
-    }
-
-    return product;
+    return reduce_modulo(low + (high << 64 & STABLE_MODULUS) + (high >> 63));
 }
 
 impl StableHasherSink = StableHasher(HashSink)
@@ -75,7 +70,7 @@ impl StableHasherSink = StableHasher(HashSink)
     {
         let mixed: u128 = add_modulo(self.state, value);
 
-        self.state = multiply_modulo(mixed, STABLE_MULTIPLIER);
+        self.state = multiply_modulo(mixed);
     }
 }
 

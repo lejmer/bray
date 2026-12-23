@@ -318,6 +318,20 @@ scope Ambient at ambient {
         surface { Greater; }
     }
 
+    declaration OrderingReverse {
+        owner Ordering;
+        implementation OrderingReverse;
+
+        surface { const func reverse() -> Ordering executes(pure, total) {} }
+    }
+
+    declaration OrderingThen {
+        owner Ordering;
+        implementation OrderingThen;
+
+        surface { const func then(pos next: Ordering) -> Ordering executes(pure, total) {} }
+    }
+
     declaration Comparable {
         operation Comparison;
 

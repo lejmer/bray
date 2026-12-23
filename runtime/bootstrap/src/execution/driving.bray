@@ -276,7 +276,9 @@ trusted internal func release_ready(
     }
 }
 
-trusted internal func wait_ready(pos selected: &Current, pos owner: &Reference)
+// The caller registered `group` before it checked whether it has to wait. A
+// change after that check therefore signals the group, and the wait returns.
+trusted internal func wait_ready(pos selected: &Current, pos owner: &Reference, pos group: u32)
     requires(
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
@@ -287,8 +289,6 @@ trusted internal func wait_ready(pos selected: &Current, pos owner: &Reference)
     )
     ensures(trusted view_owned(owner = &selected.acquisition), trusted retained(owner = owner))
 {
-    let group = trusted bray.runtime.bootstrap.scheduler.register_parking(trusted scheduler_reference(owner));
-
     trusted poll_deadlines(owner);
 
     if trusted acquire_ready(selected, owner)

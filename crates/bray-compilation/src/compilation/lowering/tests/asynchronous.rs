@@ -631,6 +631,47 @@ fn await_takes_the_child_outcome_before_cancellation_and_cleans_its_result() {
 }
 
 #[test]
+fn unfinished_arrays_of_nullable_elements_end_their_elements_on_cancellation() {
+    let application = compilation(
+        r#"
+        module app;
+
+        struct Guard
+        {
+            destruct() {}
+        }
+
+        async func child() -> Guard
+        {
+            return Guard {};
+        }
+
+        async func collect()
+        {
+            let guards: [Guard?; 2] = [each index in 0..2 { yield await child(); }];
+        }
+        "#,
+    );
+
+    assert!(
+        application.check_diagnostics().is_empty(),
+        "{:?}",
+        application.check_diagnostics()
+    );
+
+    let result = crate::test_support::source_function_lowering(&application, "collect");
+
+    let mir = lowered_mir(&result);
+
+    let values = application.semantic_value_store().expect("semantic values must be available");
+
+    assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
+        MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, .. }
+            if matches!(place.projections().last().map(|projection| projection.kind()), Some(bray_ir::MirProjectionKind::Index(_)))
+                && matches!(values.type_data(place.ty()), bray_symbols::TypeData::Nullable(_)))));
+}
+
+#[test]
 fn completed_frame_result_has_its_own_cleanup_state() {
     let application = compilation(
         r#"

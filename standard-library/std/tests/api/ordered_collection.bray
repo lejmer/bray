@@ -17,6 +17,7 @@ using std.collection.OrderedSetReadIterable;
 using std.iteration;
 using std.memory;
 using std.testing;
+using internal std.collection.OrderedTreeNode;
 
 struct OwnedOrderedValue
 {
@@ -365,6 +366,92 @@ trusted func ordered_collections_preserve_membership_under_monotonic_updates(
         assert(ascending.contains_key(&value) == retained);
         assert(descending.contains(&value) == retained);
     }
+
+    return Ok(unit);
+}
+
+// Follows the links, because a stored height is wrong in a tree that lost its balance.
+func ordered_subtree_depth(pos nodes: &[std.collection.OrderedTreeNode], pos root: usize?) -> usize
+{
+    match root
+    {
+        case ?index
+        {
+            let left: usize = ordered_subtree_depth(nodes, nodes[index].left);
+            let right: usize = ordered_subtree_depth(nodes, nodes[index].right);
+
+            return 1 + if left > right
+            {
+                yield left;
+            }
+            else
+            {
+                yield right;
+            };
+        }
+        case none { return 0; }
+    }
+}
+
+trusted func ordered_set_depth(pos set: &std.collection.OrderedSet<u64>) -> usize
+    uses(raw_memory)
+{
+    let tree = &internal set.tree;
+
+    let nodes: &[std.collection.OrderedTreeNode] = trusted std.memory.initialized_slice<std.collection.OrderedTreeNode>(
+        &internal tree.nodes
+    );
+
+    return ordered_subtree_depth(nodes, internal tree.root);
+}
+
+@test
+trusted func ordered_set_stays_ordered_and_balanced_under_scattered_updates(
+) -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut set: std.collection.OrderedSet<u64> = try std.collection.OrderedSet<u64>();
+    let value_count: u64 = 1024;
+
+    // The odd step visits every value once, far from its neighbors.
+    for step in 0..value_count
+    {
+        assert(try set.insert(step * 389 % value_count));
+    }
+
+    // A balanced tree of 1024 values has at most 14 levels, and one of 256 values at most 11.
+    assert(ordered_set_depth(&set) <= 14);
+
+    for step in 0..value_count
+    {
+        let value: u64 = step * 677 % value_count;
+
+        if value % 4 != 0
+        {
+            assert(set.remove(&value));
+        }
+    }
+
+    assert(ordered_set_depth(&set) <= 11);
+
+    let source: &std.collection.OrderedSet<u64> = &set;
+    let mut cursor: std.collection.OrderedSetReadCursor<u64> = source(Iterable).iterate();
+    let mut expected: u64 = 0;
+
+    while true
+    {
+        match cursor.next()
+        {
+            case ?value
+            {
+                assert(value == expected);
+
+                expected += 4;
+            }
+            case none { break; }
+        }
+    }
+
+    assert(expected == value_count);
 
     return Ok(unit);
 }

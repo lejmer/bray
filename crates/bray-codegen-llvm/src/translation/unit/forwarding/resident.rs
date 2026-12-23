@@ -32,21 +32,6 @@ pub(in crate::translation::unit) fn resident_report(
     unit: &MirUnit,
     is_report: impl Fn(bray_symbols::TypeId) -> bool,
 ) -> Option<ResidentReport> {
-    let mut incoming = BTreeMap::<MirBlockId, Vec<&[MirOperand]>>::new();
-
-    for block in unit.blocks() {
-        block.terminator().kind().for_each_edge(|edge| {
-            incoming.entry(edge.target()).or_default().push(edge.arguments());
-        });
-    }
-
-    let propagated = unit.blocks().iter().filter_map(|block| match block.terminator().kind() {
-        MirTerminatorKind::PropagatePanic { report, .. } | MirTerminatorKind::PropagateCancellation { report, .. } => {
-            Some(report)
-        }
-        _ => None,
-    });
-
     let mut references = BTreeMap::<MirStorageId, usize>::new();
 
     for block in unit.blocks() {
@@ -62,7 +47,7 @@ pub(in crate::translation::unit) fn resident_report(
         });
     }
 
-    let mut candidates: Vec<_> = published_storages(unit, &incoming, propagated)?
+    let mut candidates: Vec<_> = bray_ir::propagated_slots(unit)?
         .into_iter()
         .filter(|storage| {
             unit.storage(*storage).is_some_and(|declaration| {
@@ -80,53 +65,6 @@ pub(in crate::translation::unit) fn resident_report(
         .find_map(|storage| resident_region(unit, storage).map(|region| ResidentReport { storage, region }))
 }
 
-/// Returns the whole storages that propagated reports move. Cleanup edges carry reports
-/// as block parameters, so the search follows them to their sources.
-fn published_storages<'unit>(
-    unit: &'unit MirUnit,
-    incoming: &BTreeMap<MirBlockId, Vec<&'unit [MirOperand]>>,
-    reports: impl Iterator<Item = &'unit MirOperand>,
-) -> Option<BTreeSet<MirStorageId>> {
-    let mut pending: Vec<_> = reports.collect();
-    let mut published = BTreeSet::new();
-    let mut visited = BTreeSet::new();
-
-    while let Some(report) = pending.pop() {
-        match report {
-            MirOperand::Immediate { .. } => {}
-            MirOperand::Move(place) if place.projections().is_empty() => {
-                published.insert(place.storage());
-            }
-            MirOperand::Value(value) if visited.insert(*value) => {
-                let block = match unit.value(*value)?.origin() {
-                    bray_ir::MirValueOrigin::BlockParameter(block) => block,
-                    // A fresh panic owns no slot, like an empty report.
-                    bray_ir::MirValueOrigin::Operation(operation)
-                        if matches!(unit.operation(operation)?.kind(), MirOperationKind::PanicReport(_)) =>
-                    {
-                        continue;
-                    }
-                    bray_ir::MirValueOrigin::Operation(_) => return None,
-                };
-
-                let index = unit
-                    .block(block)?
-                    .parameters()
-                    .iter()
-                    .position(|parameter| parameter == value)?;
-
-                for arguments in incoming.get(&block).into_iter().flatten() {
-                    pending.push(arguments.get(index)?);
-                }
-            }
-            MirOperand::Value(_) => {}
-            _ => return None,
-        }
-    }
-
-    Some(published)
-}
-
 fn resident_region(unit: &MirUnit, storage: MirStorageId) -> Option<BTreeSet<MirBlockId>> {
     let mut pending = Vec::new();
 
@@ -140,9 +78,22 @@ fn resident_region(unit: &MirUnit, storage: MirStorageId) -> Option<BTreeSet<Mir
             );
         }
 
-        bray_ir::for_each_terminator_storage(block.terminator().kind(), |referenced| {
-            references |= referenced == storage;
-        });
+        let terminator = block.terminator().kind();
+        let mut named = 0_usize;
+
+        bray_ir::for_each_terminator_storage(terminator, |referenced| named += usize::from(referenced == storage));
+
+        // A call writes its report on the edges of its failures, so the slot is still free while the call runs.
+        if let MirTerminatorKind::CheckCallOutcome { panicked, cancelled, .. } = terminator {
+            for edge in [panicked, cancelled] {
+                if edge.report().storage() == storage && edge.report().projections().is_empty() {
+                    named -= 1;
+                    pending.push(edge.target());
+                }
+            }
+        }
+
+        references |= named > 0;
 
         if references {
             pending.push(id);
@@ -345,6 +296,25 @@ mod tests {
         assert!(resident.may_be_live(panicked));
         assert!(!resident.may_be_live(entry));
         assert!(!resident.may_be_live(completed));
+    }
+
+    #[test]
+    fn a_slot_is_free_while_the_call_that_fills_it_runs() {
+        let Fixture { builder, entry, completed, panicked, .. } = fixture();
+
+        // The call now writes its report directly into the slot that leaves the body.
+        let unit = bray_ir::join_moved_slots(
+            bray_mir_construction::MirConstructionCapability::obtain(),
+            builder.finish(entry),
+        )
+        .expect("fewer slots must fit the identity space");
+
+        let resident = resident_report(&unit, |_| true).expect("the panic route propagates the shared slot");
+
+        assert!(unit.block(panicked).is_some_and(|block| block.operations().is_empty()));
+        assert!(!resident.may_be_live(entry));
+        assert!(!resident.may_be_live(completed));
+        assert!(resident.may_be_live(panicked));
     }
 
     #[test]
