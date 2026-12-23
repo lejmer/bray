@@ -1282,24 +1282,28 @@ fn a_box_construction_forms_an_owned_view_where_one_is_expected() {
 
 #[test]
 fn an_owned_view_needs_an_implementation_of_its_trait() {
-    let source = format!("{OWNED_VIEWS}func plain() {{ let counter: box view Counter = box(Plain {{ value = 1 }}); }}");
-    let compilation = compilation(&source);
-    let errors = compilation.check_diagnostics().errors().collect::<Vec<_>>();
+    for source in [
+        "func plain() { let counter: box view Counter = box(Plain { value = 1 }); }",
+        "func existing(pos plain: box Plain) { let counter: box view Counter = plain; }",
+    ] {
+        let compilation = compilation(&format!("{OWNED_VIEWS}{source}"));
+        let errors = compilation.check_diagnostics().errors().collect::<Vec<_>>();
 
-    assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors.len(), 1, "{source}: {errors:?}");
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        compilation.check_diagnostics(),
-        DiagnosticKind::CheckingMissingViewImplementation,
-    );
+        bray_testing::assert_goal_state_diagnostic_kind(
+            compilation.check_diagnostics(),
+            DiagnosticKind::CheckingMissingViewImplementation,
+        );
 
-    let message = bray_messages::DiagnosticRenderer::english().render(errors[0]);
+        let message = bray_messages::DiagnosticRenderer::english().render(errors[0]);
 
-    assert!(
-        message.message().contains("Plain") && message.message().contains("Counter"),
-        "{}",
-        message.message()
-    );
+        assert!(
+            message.message().contains("Plain") && message.message().contains("Counter"),
+            "{source}: {}",
+            message.message()
+        );
+    }
 }
 
 #[test]
@@ -1307,6 +1311,8 @@ fn an_owned_view_stores_only_a_value_that_can_end_anywhere() {
     for source in [
         "func failing() { let counter: box view Counter = box(Failing { value = 1 }); }",
         "func generic<T>(pos value: T) -> box view Counter with(T: Counter, self_contained<T>()) { return box(value); }",
+        "func existing(pos failing: box Failing) -> box view Counter { return failing; }",
+        "func generic_existing<T>(pos value: box T) -> box view Counter with(T: Counter, self_contained<T>()) { return value; }",
     ] {
         let compilation = compilation(&format!("{OWNED_VIEWS}{source}"));
         let errors = compilation.check_diagnostics().errors().collect::<Vec<_>>();

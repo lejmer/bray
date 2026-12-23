@@ -49,7 +49,45 @@ impl Lowerer<'_> {
         }))
     }
 
-    pub(in crate::lowering) fn adapt_nullable_present(
+    /// Makes the taken value of an expression a box of a trait view, when its place gets one.
+    pub(in crate::lowering) fn view_box(
+        &mut self,
+        expression: BoundExpressionId,
+        current: MirBlockId,
+        source: &MirSourceAnchor,
+        operand: MirOperand,
+    ) -> Result<MirOperand, LoweringError> {
+        // The operation keeps its own copy of the entries.
+        match self.input.semantic_selections().box_view(expression).cloned() {
+            Some(view) => self.push_trait_view(expression, current, source, operand, &view),
+            None => Ok(operand),
+        }
+    }
+
+    /// Returns whether the value of an expression becomes another one before it reaches a place of type `destination`.
+    pub(in crate::lowering) fn adapts_to_place(&self, expression: BoundExpressionId, destination: TypeId) -> bool {
+        self.input.semantic_selections().box_view(expression).is_some()
+            || self.nullable_contains(destination, self.expression_type(expression))
+    }
+
+    /// Gives a place the taken value of an expression, as a view or as a present nullable value where the place needs one.
+    pub(in crate::lowering) fn adapt_to_place(
+        &mut self,
+        expression: BoundExpressionId,
+        current: MirBlockId,
+        source: MirSourceAnchor,
+        operand: MirOperand,
+        operand_type: TypeId,
+        destination_type: TypeId,
+    ) -> Result<(MirOperand, TypeId), LoweringError> {
+        let view = self.input.semantic_selections().box_view(expression);
+        let operand_type = view.map_or(operand_type, |view| view.result_type);
+        let operand = self.view_box(expression, current, &source, operand)?;
+
+        self.adapt_nullable_present(expression, current, source, operand, operand_type, destination_type)
+    }
+
+    fn adapt_nullable_present(
         &mut self,
         expression: BoundExpressionId,
         current: MirBlockId,
@@ -162,6 +200,8 @@ impl Lowerer<'_> {
 
                             let (continuation, value) =
                                 self.consume_staged_input(occurrence, continuation, &source, value, true)?;
+
+                            let value = self.view_box(expression, continuation, &source, value)?;
 
                             let (continuation, value) = self.convert_operand(
                                 id,
@@ -345,6 +385,8 @@ impl Lowerer<'_> {
             };
 
             current = continuation;
+
+            let value = self.view_box(*expression, current, &lowered.source, value)?;
 
             let value = if self.later_evaluation_may_change_block(expressions[index + 1..].iter().copied()) {
                 let ty = self.builder.operand_type(&value);

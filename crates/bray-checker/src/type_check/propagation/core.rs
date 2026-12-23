@@ -10,6 +10,7 @@ use bray_symbols::{GenericArgument, TypeData, TypeId};
 use crate::representation::{representation_union_type, type_representation};
 use crate::{CheckerRequestContext, CheckerUnitView};
 
+use super::super::box_view::{view_box, view_transferred_box};
 use super::super::constraints::{add_operand_expectation, contained_type};
 use super::super::dependencies::ExpressionTypeDependencies;
 use super::super::inference::{
@@ -35,6 +36,10 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     let before = inference.revision();
+
+    for variable in variables.values() {
+        view_box(request, *variable, inference);
+    }
 
     let ordered_variables = expressions
         .iter()
@@ -514,6 +519,12 @@ fn add_transfer_value<C>(
 
         return;
     };
+
+    let actual = inference.sourced_evidence(variable);
+
+    if let Some(expected) = joined_expectation(request, target, actual, types, inference) {
+        view_transferred_box(request, expected, variable, target, inference);
+    }
 
     let actual = inference.sourced_evidence(variable);
 

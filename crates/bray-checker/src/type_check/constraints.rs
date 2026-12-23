@@ -13,6 +13,7 @@ use crate::representation::representation_type;
 use crate::selection::callable_shapes_match;
 
 use super::ExpressionTypeExpectation;
+use super::box_view::view_box;
 use super::dependencies::ExpressionTypeDependencies;
 use super::inference::{ExpectedType, InferenceTypeId, TypeInferenceContext};
 use super::literal::contextual_numeric_kind;
@@ -266,6 +267,13 @@ where
                     inference.unify(variable, block_variable);
                 }
             }
+            BoundExpression::Structured(structured) if structured.kind() == BoundStructuredExpressionKind::Borrow => {
+                if let Some(operand) = structured.operands().first()
+                    && let Some(operand) = variables.get(operand).copied()
+                {
+                    inference.mark_borrowed(operand);
+                }
+            }
             BoundExpression::Structured(structured)
                 if structured.kind() == BoundStructuredExpressionKind::TrustBoundary =>
             {
@@ -503,6 +511,8 @@ where
         }
 
         inference.add_expectation(variable, expectation.expected());
+
+        view_box(request, variable, inference);
 
         // A function takes the type that its context expects. The check of the reference compares its signature with that.
         if contextual_variant {

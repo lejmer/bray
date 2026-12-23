@@ -5,6 +5,7 @@ use bray_compiler_known::RepresentationRole;
 use bray_symbols::{GenericArgument, TypeData, TypeId};
 
 use super::super::array::array_length;
+use super::super::box_view::view_box;
 use super::super::constraints::add_operand_expectation;
 use super::super::dependencies::ExpressionTypeDependencies;
 use super::super::inference::{ExpectedType, InferenceTypeId, SourcedType, TypeInferenceContext};
@@ -22,7 +23,7 @@ pub(super) fn infer_tuple<C>(
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(elements) = aggregate_elements(operands, variables, inference) else {
+    let Some(elements) = aggregate_elements(request, operands, variables, inference) else {
         return;
     };
 
@@ -65,7 +66,7 @@ pub(super) fn infer_array<C>(
 
     expect_type_of_known_element(request, operands, variables, types, inference);
 
-    let Some(elements) = aggregate_elements(operands, variables, inference) else {
+    let Some(elements) = aggregate_elements(request, operands, variables, inference) else {
         return;
     };
 
@@ -548,11 +549,15 @@ where
     }
 }
 
-fn aggregate_elements(
+fn aggregate_elements<C>(
+    request: CheckerUnitView<'_, C>,
     operands: &[BoundExpressionId],
     variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
     inference: &mut TypeInferenceContext,
-) -> Option<AggregateElements> {
+) -> Option<AggregateElements>
+where
+    C: CheckerRequestContext + ?Sized,
+{
     let mut elements = Vec::with_capacity(operands.len());
 
     for operand in operands {
@@ -561,6 +566,8 @@ fn aggregate_elements(
         if inference.is_recovered(variable) {
             return Some(AggregateElements::Recovered);
         }
+
+        view_box(request, variable, inference);
 
         elements.push(inference.sourced_evidence(variable)?);
     }

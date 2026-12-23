@@ -744,6 +744,41 @@ mod tests {
     }
 
     #[test]
+    fn a_box_that_becomes_a_view_exposes_the_formed_view() {
+        let source = concat!(
+            "module example;\n",
+            "\n",
+            "trait Job { func pages() -> usize; }\n",
+            "struct Print { pages: usize; }\n",
+            "impl PrintJob = Print(Job) { func pages() -> usize { return self.pages; } }\n",
+            "\n",
+            "func main(pos print: box Print)\n",
+            "{\n",
+            "    let job: box view Job = print;\n",
+            "}\n",
+        );
+
+        let compilation = compilation(source);
+        let target = target_at(source, "let job");
+
+        let (value, diagnostics) = json_inspection(&compilation, target);
+
+        let selections = value["units"][0]["selections"]
+            .as_array()
+            .unwrap_or_else(|| panic!("selections must be an array"));
+
+        assert!(
+            selections.iter().any(|selection| {
+                selection["selection_kind"].as_str() == Some("box_view")
+                    && selection["target"]["target_kind"].as_str() == Some("trait_view_formation")
+            }),
+            "{selections:?}"
+        );
+
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
     fn inspection_outside_a_semantic_unit_is_explicit() {
         let compilation = compilation(SOURCE);
         let target = InspectionTarget::at(0, TextSize::ZERO);

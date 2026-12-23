@@ -93,7 +93,7 @@ fn argument_types<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(actual) = types.expression(argument) else {
+    let Some(actual) = types.given_value(argument) else {
         return Vec::new();
     };
 

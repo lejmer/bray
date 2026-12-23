@@ -137,6 +137,15 @@ implementation witness.
 let sink: box[Heap] view Sink = box[Heap](file_sink);
 ```
 
+An existing box also forms an owned boxed view with the same storage policy. The source expression must produce an owned
+`box[S] U` whose sized concrete type `U` satisfies the exact trait application. Forming the view moves the box. The
+contained value stays in its storage, and no new storage is allocated.
+
+```bray
+let file: box[Heap] FileSink = box[Heap](file_sink);
+let sink: box[Heap] view Sink = file;
+```
+
 The selected implementation must participate in the checking context.
 
 View formation does not permit downcasting, runtime type tests, field access on the hidden concrete type, or calls

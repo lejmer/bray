@@ -1,18 +1,12 @@
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundExpression, BoundUnit, CheckedExpressionTypes, SelectedOperation, SemanticSelection};
-use bray_compiler_known::CompilerKnownDeclarationKey;
-use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
-};
-use bray_symbols::{TypeCondition, TypeData, TypeId};
+use bray_diagnostics::DiagnosticBag;
+use bray_symbols::{TypeData, TypeId};
 
 use super::super::super::Compilation;
 use super::super::super::binder::CompilationBindingContext;
 use super::super::model::{OperationSite, OperationSubject, SemanticResolution};
 use super::super::query::construction_operands;
-use super::super::selected_storage_callable;
-use super::super::trait_view::expression_span;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -34,7 +28,7 @@ impl Compilation {
     ) -> Result<Option<SelectedOperation>, FactQueryError> {
         let values = context.semantic_values();
 
-        let TypeData::OwnedIndirection { storage, target } = values.type_data(result_type) else {
+        let TypeData::OwnedIndirection { storage, .. } = values.type_data(result_type) else {
             panic!("a box of a trait view has the type of a box: {result_type:?}");
         };
 
@@ -70,48 +64,9 @@ impl Compilation {
 
         let site = OperationSite::new(context, unit, key.expression());
 
-        let Some(mut view) = self.select_trait_view(&site, stored, *target, result_type, diagnostics)? else {
+        let Some(view) = self.select_box_view(&site, stored, result_type, cancellation, diagnostics)? else {
             return Ok(None);
         };
-
-        // Nothing that ends the box later knows which type the view hides.
-        let premises = self.stated_type_conditions(unit.key(), &[], cancellation)?;
-
-        if !self.type_condition_holds(TypeCondition::Disposable, stored, &premises, cancellation)? {
-            let checker = self.checker_context(cancellation)?;
-            let span = expression_span(unit, key.expression());
-
-            diagnostics.add(
-                Diagnostic::new(DiagnosticKind::CheckingTypeConditionNotSatisfied, SeverityKind::Error)
-                    .with_arg(DiagnosticArg::actual_type(
-                        bray_checker::diagnostic_type(&checker, stored).map_err(FactQueryError::from)?,
-                    ))
-                    .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&TypeCondition::Disposable)))
-                    .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
-                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::BoxDisposableValueInView)),
-            );
-
-            return Ok(None);
-        }
-
-        let mut borrows = Vec::with_capacity(2);
-
-        for member in ["StorageBorrow", "StorageBorrowMut"] {
-            let member = CompilerKnownDeclarationKey::try_new(member).expect("a storage borrow has a valid key");
-
-            let selected = selected_storage_callable(self, context, *storage, stored, &member, cancellation)?;
-
-            diagnostics.add_range(selected.diagnostics().iter().cloned());
-
-            let Some((_, _, callable, _)) = selected.value() else {
-                return Ok(None);
-            };
-
-            borrows.push(*callable);
-        }
-
-        view.storage = Some([borrows[0], borrows[1]]);
 
         // The resolution keeps its own copy of the construction that the ordinary selection returned.
         Ok(Some(SelectedOperation::Construction(construction.clone().with_view(view))))

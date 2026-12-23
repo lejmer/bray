@@ -85,6 +85,10 @@ struct InferenceNode {
     is_recovered: bool,
     /// Whether the expression names a function, which takes the type that its context expects.
     is_function_name: bool,
+    /// Whether the expression names the storage of a borrow, so that its value doesn't go anywhere.
+    is_borrowed: bool,
+    /// The type of the box that became a box of a trait view, which is now the type of the variable.
+    viewed_box: Option<TypeId>,
 }
 
 /// A value whose type differs from the type of the place that it goes to.
@@ -157,6 +161,8 @@ impl TypeInferenceContext {
             expectations: Vec::new(),
             is_recovered,
             is_function_name: false,
+            is_borrowed: false,
+            viewed_box: None,
         });
 
         self.revision = self.revision.saturating_add(1);
@@ -177,6 +183,42 @@ impl TypeInferenceContext {
         self.nodes[index].is_function_name
     }
 
+    /// Records that a variable is the type of the storage that an expression borrows.
+    pub(super) fn mark_borrowed(&mut self, id: InferenceTypeId) {
+        let root = self.find(id);
+        let index = root.to_index().expect("an inference variable has a host index");
+
+        self.nodes[index].is_borrowed = true;
+    }
+
+    pub(super) fn is_borrowed(&mut self, id: InferenceTypeId) -> bool {
+        let root = self.find(id);
+        let index = root.to_index().expect("an inference variable has a host index");
+
+        self.nodes[index].is_borrowed
+    }
+
+    /// Gives the box that a variable stands for the type of the view that its place expects.
+    pub(super) fn view_box(&mut self, id: InferenceTypeId, view: TypeId) {
+        let root = self.find(id);
+        let index = root.to_index().expect("an inference variable has a host index");
+
+        let node = &mut self.nodes[index];
+        let evidence = node.evidence.as_mut().expect("a box has its type before it becomes a view");
+
+        node.viewed_box = Some(std::mem::replace(&mut evidence.ty, view));
+
+        self.revision = self.revision.saturating_add(1);
+    }
+
+    /// Returns the type that a box had before it became a box of a trait view.
+    pub(super) fn viewed_box(&mut self, id: InferenceTypeId) -> Option<TypeId> {
+        let root = self.find(id);
+        let index = root.to_index()?;
+
+        self.nodes.get(index)?.viewed_box
+    }
+
     /// Adds the type that `site` gives a variable.
     pub(super) fn add_evidence(&mut self, id: InferenceTypeId, ty: TypeId, site: impl Into<TypeSite>) {
         let root = self.find(id);
@@ -185,6 +227,11 @@ impl TypeInferenceContext {
         let Some(index) = root.to_index() else {
             return;
         };
+
+        // The same source gives the box its own type again.
+        if self.nodes[index].viewed_box == Some(ty) {
+            return;
+        }
 
         let current = self.nodes[index].evidence;
 
@@ -240,7 +287,12 @@ impl TypeInferenceContext {
             return;
         };
 
+        if self.nodes[index].viewed_box == Some(ty) {
+            return;
+        }
+
         if self.nodes[index].evidence.map(|evidence| evidence.ty) != Some(ty) {
+            self.nodes[index].viewed_box = None;
             self.nodes[index].evidence = Some(SourcedType { site: site.into(), ty });
             self.revision = self.revision.saturating_add(1);
         }
@@ -344,10 +396,12 @@ impl TypeInferenceContext {
         let right_evidence = self.nodes[right_index].evidence.take();
         let right_expectations = std::mem::take(&mut self.nodes[right_index].expectations);
         let right_recovered = self.nodes[right_index].is_recovered;
+        let right_borrowed = self.nodes[right_index].is_borrowed;
 
         self.nodes[left_index].expectations.extend(right_expectations);
 
         self.nodes[left_index].is_recovered |= right_recovered;
+        self.nodes[left_index].is_borrowed |= right_borrowed;
 
         if let Some(evidence) = right_evidence {
             self.add_evidence(left, evidence.ty, evidence.site);

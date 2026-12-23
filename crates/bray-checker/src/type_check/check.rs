@@ -143,7 +143,8 @@ where
         .iter()
         .map(|(expression, result)| ExpressionTypeEntry::new(*expression, *result));
 
-    let checked_types = CheckedExpressionTypes::new(request.view().unit(), request.view().kind(), entries);
+    let checked_types = CheckedExpressionTypes::new(request.view().unit(), request.view().kind(), entries)
+        .with_box_views(finished.box_views);
 
     let checked_types = match finished.callable_result_type {
         Some(ty) => checked_types.with_callable_result_type(ty),
