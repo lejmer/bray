@@ -15,6 +15,7 @@ use bray_symbols::{
 
 use super::super::Compilation;
 use super::borrows::TypeContents;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// What ending a value may do.
@@ -185,7 +186,12 @@ impl Compilation {
         let context = self.binding_context(cancellation)?;
 
         // The selection of the call reported its diagnostics.
-        match self.resolve_callable_instance_signature(&context, callable, &mut diagnostics)? {
+        match self.resolve_callable_instance_signature(
+            &context,
+            callable,
+            &KnownConditions::default(),
+            &mut diagnostics,
+        )? {
             Some(signature) => self.declared_effects(&signature),
             None => Ok(EndEffects::UNKNOWN),
         }
@@ -280,7 +286,7 @@ impl Compilation {
             return Ok(EndingPromise::Missing);
         };
 
-        let contract = self.declared_execution_contract(*destructor, cancellation)?;
+        let contract = self.declared_execution_contract(*destructor, &KnownConditions::default(), cancellation)?;
 
         let entries = contract
             .domains

@@ -2,6 +2,7 @@ use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{CallableInstanceData, CallableSignature, TypeAssociatedLifecycleSlot, TypeData, TypeId};
 
 use super::{Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -63,7 +64,12 @@ impl Compilation {
 
         let callable = CallableInstanceData::new(callable.definition(), substitution);
 
-        let resolved = self.resolve_callable_instance_signature(&binding, callable, &mut diagnostics)?;
+        let resolved = self.resolve_callable_instance_signature(
+            &binding,
+            callable,
+            &KnownConditions::default(),
+            &mut diagnostics,
+        )?;
 
         if resolved.is_none() && diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(None, diagnostics));

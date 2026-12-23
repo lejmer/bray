@@ -181,57 +181,19 @@ fn bind_generic_declaration_template(
             for expression in clause.expressions() {
                 let ordinal = symbol_ordinal(constraints.len())?;
 
-                let constraint = if let Some(satisfaction) = expression.trait_satisfaction_constraint() {
-                    let subject = header_type_binder(context, symbol)?.bind_type_expression(satisfaction.subject())?;
+                let constraint = match type_constraint_template(context, symbol, ordinal, unit, &expression)? {
+                    Some(constraint) => {
+                        let (constraint, found) = constraint.into_parts();
 
-                    let application =
-                        header_type_binder(context, symbol)?.bind_trait_application(satisfaction.application())?;
+                        diagnostics = diagnostics.merged(&found);
 
-                    diagnostics = diagnostics.merged(subject.diagnostics());
-                    diagnostics = diagnostics.merged(application.diagnostics());
+                        let Some(constraint) = constraint else {
+                            continue;
+                        };
 
-                    let Some(application) = application.value() else {
-                        continue;
-                    };
-
-                    // The declaration template owns the Arc-backed checked type templates.
-                    GenericConstraintTemplate::trait_satisfaction(
-                        ordinal,
-                        unit,
-                        subject.value().clone(),
-                        application.clone(),
-                    )
-                } else if let Some((condition, subject)) =
-                    header_type_binder(context, symbol)?.bind_type_condition(&expression)?
-                {
-                    diagnostics = diagnostics.merged(subject.diagnostics());
-
-                    GenericConstraintTemplate::Condition {
-                        ordinal,
-                        unit: SyntaxAnchor::from_node(&expression),
-                        condition,
-                        subject: subject.value().clone(),
+                        constraint
                     }
-                } else if let Some(equality) = expression.type_equality_constraint() {
-                    match (
-                        header_type_binder(context, symbol)?.bind_static_type_operand(equality.left())?,
-                        header_type_binder(context, symbol)?.bind_static_type_operand(equality.right())?,
-                    ) {
-                        (Some(left), Some(right)) => {
-                            diagnostics = diagnostics.merged(left.diagnostics());
-                            diagnostics = diagnostics.merged(right.diagnostics());
-
-                            GenericConstraintTemplate::type_equality(
-                                ordinal,
-                                unit,
-                                left.value().clone(),
-                                right.value().clone(),
-                            )
-                        }
-                        _ => source_constraint(symbol, ordinal, &expression),
-                    }
-                } else {
-                    source_constraint(symbol, ordinal, &expression)
+                    None => source_constraint(symbol, ordinal, &expression),
                 };
 
                 constraints.push(constraint);
@@ -243,6 +205,65 @@ fn bind_generic_declaration_template(
             diagnostics,
         ))
     })
+}
+
+/// Binds an entry of a `with(...)` clause, or the guard of a `when(...)` group, that is about types: a trait condition,
+/// a type condition or a type equality. Any other entry is an expression with a value, and has no such template. One
+/// that names no trait has errors instead.
+pub(in crate::compilation::binder::symbol) fn type_constraint_template(
+    context: &CompilationBindingContext<'_>,
+    owner: AnySymbolId,
+    ordinal: bray_symbols::SymbolOrdinal,
+    unit: SyntaxAnchor,
+    expression: &ExpressionSyntax,
+) -> BindingQueryResult<Option<DiagnosticResult<Option<GenericConstraintTemplate>>>> {
+    let binder = || header_type_binder(context, owner);
+
+    if let Some(satisfaction) = expression.trait_satisfaction_constraint() {
+        let (subject, mut diagnostics) = binder()?.bind_type_expression(satisfaction.subject())?.into_parts();
+
+        let (application, found) = binder()?.bind_trait_application(satisfaction.application())?.into_parts();
+
+        diagnostics.add_range(found);
+
+        let template = application
+            .map(|application| GenericConstraintTemplate::trait_satisfaction(ordinal, unit, subject, application));
+
+        return Ok(Some(DiagnosticResult::new(template, diagnostics)));
+    }
+
+    if let Some((condition, subject)) = binder()?.bind_type_condition(expression)? {
+        return Ok(Some(subject.map(|subject| {
+            Some(GenericConstraintTemplate::Condition {
+                ordinal,
+                unit: SyntaxAnchor::from_node(expression),
+                condition,
+                subject,
+            })
+        })));
+    }
+
+    let Some(equality) = expression.type_equality_constraint() else {
+        return Ok(None);
+    };
+
+    let (Some(left), Some(right)) = (
+        binder()?.bind_static_type_operand(equality.left())?,
+        binder()?.bind_static_type_operand(equality.right())?,
+    ) else {
+        return Ok(None);
+    };
+
+    let (left, mut diagnostics) = left.into_parts();
+
+    let (right, found) = right.into_parts();
+
+    diagnostics.add_range(found);
+
+    Ok(Some(DiagnosticResult::new(
+        Some(GenericConstraintTemplate::type_equality(ordinal, unit, left, right)),
+        diagnostics,
+    )))
 }
 
 fn source_constraint(
@@ -317,14 +338,6 @@ fn push_callable_contract_child(
         }
         SyntaxKind::WithClause => {
             push_contract_expressions(owner, DeclarationPredicateClauseKind::Static, node, expressions)
-        }
-        // A static guard names a trait, not a value, so only the clauses of its group are entries.
-        SyntaxKind::WhenClause
-            if node
-                .cast::<bray_syntax::WhenClauseSyntax>()
-                .is_some_and(|clause| clause.is_static()) =>
-        {
-            push_callable_contract_children(owner, node, expressions, capabilities)
         }
         SyntaxKind::WhenClause => {
             push_contract_expressions(owner, DeclarationPredicateClauseKind::Guard, node, expressions)?;

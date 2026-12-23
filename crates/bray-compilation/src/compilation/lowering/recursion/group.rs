@@ -236,9 +236,7 @@ impl Compilation {
         let (_, compared) =
             self.analyze_body(unit, &EndCalls::new(), key, BodyScope::default(), cancellation, |analysis| {
                 self.with_proofs(analysis, key, cancellation, |proofs| {
-                    let plan = self
-                        .planned_cleanup(key, analysis.mir, proofs, cancellation)?
-                        .map(|(plan, _)| plan);
+                    let plan = self.planned_cleanup(key, analysis, proofs, cancellation)?.map(|(plan, _)| plan);
 
                     let calls = self.calls_of(analysis.mir, plan.as_ref(), cancellation)?;
                     let all = calls.iter().map(|(_, call, _)| call).chain(&outside);

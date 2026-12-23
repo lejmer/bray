@@ -3,12 +3,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::body::{CleanupTypes, UnfinishedEnd, cleanup_plan};
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirCleanupPlan, MirCleanupScalars, MirOperand, MirProjection, MirUnit};
+use bray_ir::{MirCleanupPlan, MirCleanupScalars, MirOperand, MirProjection};
 use bray_symbols::{
     BorrowKind, ConstantValueData, ConstantValueKind, IntegerConstant, SemanticValueStoreError, TypeData, TypeId,
 };
 
 use super::super::Compilation;
+use super::elaboration::BodyAnalysis;
 use super::ended::may_need_cleanup;
 use super::proofs::BodyProofs;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -41,17 +42,19 @@ impl Compilation {
     pub(super) fn planned_cleanup(
         &self,
         key: &BoundUnitKey,
-        mir: &MirUnit,
+        analysis: &BodyAnalysis<'_>,
         proofs: &BodyProofs<'_>,
         cancellation: &CancellationToken,
     ) -> Result<Option<(MirCleanupPlan, Vec<UnfinishedEnd>)>, FactQueryError> {
+        let mir = analysis.mir;
+
         if mir.cleanup_candidates().is_empty() {
             return Ok(None);
         }
 
         let constants = self.semantic_value_store()?;
         let known = self.available_compiler_known_symbols();
-        let premises = self.stated_type_conditions(key, cancellation)?;
+        let premises = self.stated_type_conditions(key, analysis.scope.guards(), cancellation)?;
 
         let can_wait = self.can_wait(key, cancellation)?;
 

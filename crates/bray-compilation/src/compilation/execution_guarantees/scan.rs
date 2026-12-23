@@ -55,7 +55,7 @@ impl Compilation {
                 )
                 && let Some(owner) = self.execution_contract_owner(symbol)?
             {
-                let declared = self.execution_declaration(declaration.syntax_anchor())?;
+                let declared = self.execution_declaration(&owner, cancellation)?;
 
                 diagnostics.add_range(declared.diagnostics().iter().cloned());
 
@@ -74,7 +74,11 @@ impl Compilation {
 
             let foreign = self.foreign_callable_contract_with_cancellation(function, cancellation)?;
 
-            let declared = self.execution_declaration(declaration.syntax_anchor())?;
+            let owner = self
+                .execution_contract_owner(function.into())?
+                .expect("a function in source has its own contract");
+
+            let declared = self.execution_declaration(&owner, cancellation)?;
 
             if self.intrinsic_projection_declaration(function.into(), declared.value(), cancellation)? {
                 diagnostics.add_range(declared.into_parts().1);
@@ -87,13 +91,11 @@ impl Compilation {
                 .is_some_and(|contract| contract.abi() != bray_symbols::CallableAbi::Bray)
                 && !foreign.diagnostics().has_errors()
             {
-                if let Some(owner) = self.execution_contract_owner(function.into())? {
-                    diagnostics.add_range(self.check_execution_declaration_conditions(
-                        &owner,
-                        declared.value(),
-                        cancellation,
-                    )?);
-                }
+                diagnostics.add_range(self.check_execution_declaration_conditions(
+                    &owner,
+                    declared.value(),
+                    cancellation,
+                )?);
 
                 diagnostics.add_range(declared.into_parts().1);
             } else if !foreign.diagnostics().has_errors()
@@ -108,14 +110,14 @@ impl Compilation {
                     .find_descendant::<bray_syntax::FunctionDeclarationSyntax>(self.syntax_tree())
                     .is_some_and(|syntax| syntax.function_modifiers().trusted_token().is_some())
             {
-                for domain in declared.value().domains() {
+                for domain in declared.value().domains().iter().chain(declared.value().static_domains()) {
                     for property in &domain.properties {
                         // Without a body, nothing that calls could make the promise, unless a trusted declaration
                         // asserts it.
                         diagnostics.add(super::failure::hinted_guarantee_diagnostic(
                             bray_checker::ExecutionObligation::Property(
                                 property.property,
-                                (!domain.guards.is_empty()).then_some(property.source.into()),
+                                domain.group().map(|_| property.source.into()),
                             ),
                             property.source,
                             bray_checker::ExecutionVerificationFailure {
@@ -167,7 +169,7 @@ impl Compilation {
                 continue;
             }
 
-            let declaration = self.execution_unit_declaration(&key)?;
+            let declaration = self.execution_unit_declaration(&key, cancellation)?;
             let declared = declaration.value();
 
             if key.kind() == BoundUnitKind::CallableBody {
@@ -191,12 +193,11 @@ impl Compilation {
             .requirements()
             .iter()
             .copied()
-            .chain(
-                declared
-                    .domains()
-                    .iter()
-                    .flat_map(|domain| domain.guards.iter().chain(&domain.postconditions).copied()),
-            )
+            .chain(declared.domains().iter().chain(declared.static_domains()).flat_map(|domain| {
+                let guards = domain.guards.iter().chain(&domain.static_guards);
+
+                guards.chain(&domain.postconditions).copied()
+            }))
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect::<Vec<_>>();
@@ -462,6 +463,19 @@ mod tests {
                     const func ready() -> bool when(self.ready()) { executes(pure, total) }
                     { return true; }
                 }
+            "#,
+            r#"
+                struct Ready {
+                    static const func ready() -> bool when(Ready.ready()) { ensures(result) }
+                    { return true; }
+                }
+                func check() -> bool ensures(result) { return Ready.ready(); }
+            "#,
+            r#"
+                const func ready<const N: usize>() -> bool when(ready<N>()) { ensures(result) }
+                { return true; }
+                func check() -> bool ensures(result) { return ready<4>(); }
+                func check_any<const N: usize>() -> bool with(ready<N>()) ensures(result) { return ready<N>(); }
             "#,
         ] {
             let source = format!("module app; {declarations}");

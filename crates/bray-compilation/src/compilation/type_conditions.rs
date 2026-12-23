@@ -22,6 +22,7 @@ use super::binder::binding_query_error;
 use super::stated_conditions::stated_conditions;
 use super::substitution::open_named_type;
 use super::type_parts::TypePart;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -42,6 +43,7 @@ impl Compilation {
     pub(in crate::compilation) fn untransferable_kept_values(
         &self,
         key: &bray_bound_tree::BoundUnitKey,
+        guards: &[bray_symbols::CheckedConstraintKind],
         ownership: &bray_checker::body::BodyOwnership<'_>,
         unit: &bray_ir::MirUnit,
         cancellation: &CancellationToken,
@@ -52,7 +54,7 @@ impl Compilation {
             return Ok(kept);
         }
 
-        let premises = self.stated_type_conditions(key, cancellation)?;
+        let premises = self.stated_type_conditions(key, guards, cancellation)?;
         let mut transferable = BTreeMap::new();
         let mut reported = BTreeSet::new();
         let mut untransferable = Vec::new();
@@ -545,9 +547,11 @@ impl<'compilation> ConditionSearch<'compilation> {
 
         // An async finalizer that always promises to be pure and total has nothing to wait for, so its graceful step is
         // discharged without running it.
-        let contract = self
-            .compilation
-            .declared_execution_contract(*finalizer_callable, self.cancellation)?;
+        let contract = self.compilation.declared_execution_contract(
+            *finalizer_callable,
+            &KnownConditions::default(),
+            self.cancellation,
+        )?;
 
         Ok(contract.domains.iter().any(|domain| {
             domain.entry.is_empty()

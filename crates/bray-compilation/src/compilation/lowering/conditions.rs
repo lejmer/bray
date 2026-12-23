@@ -22,7 +22,8 @@ use super::borrows::TypeContents;
 use super::clauses::OwnClauses;
 use super::limited::BodyScope;
 use crate::compilation::binder::{
-    binding_query_error, callable_clause_conditions, clause_header, clauses_in_force, symbol_ancestry,
+    ContractOwner, binding_query_error, callable_clause_conditions, clause_header, clauses_in_force, static_groups,
+    symbol_ancestry,
 };
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -40,6 +41,16 @@ impl CompletionPremises {
             established: &self.established,
             changeable: &self.changeable,
         }
+    }
+}
+
+/// Returns the condition over constants that a constraint states. A constraint on types states none.
+pub(super) fn constant_condition(constraint: &CheckedConstraintKind) -> Option<ConstantTermId> {
+    match constraint {
+        CheckedConstraintKind::Predicate(predicate) => predicate.condition(),
+        CheckedConstraintKind::TraitSatisfaction { .. }
+        | CheckedConstraintKind::TypeEquality { .. }
+        | CheckedConstraintKind::Condition { .. } => None,
     }
 }
 
@@ -192,7 +203,12 @@ impl Compilation {
         let mut requires = Vec::new();
         let mut established = Vec::new();
 
-        for other in clauses_in_force(self.execution_declaration_node(contract)?, clause) {
+        let context = self.binding_context(cancellation)?;
+
+        let static_groups =
+            static_groups(&context, ContractOwner::of_unit(&context, key)).map_err(binding_query_error)?;
+
+        for other in clauses_in_force(self.execution_declaration_node(contract)?, &static_groups, clause) {
             let is_before = other.range().start() < clause.range().start();
 
             match other.syntax_kind() {
@@ -272,24 +288,20 @@ impl Compilation {
                     .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
                     .map_err(binding_query_error)?;
 
-                conditions.extend(constraints.value().constraints().iter().filter_map(|constraint| {
-                    match constraint.kind() {
-                        CheckedConstraintKind::Predicate(predicate) => predicate.condition(),
-                        CheckedConstraintKind::TraitSatisfaction { .. }
-                        | CheckedConstraintKind::TypeEquality { .. }
-                        | CheckedConstraintKind::Condition { .. } => None,
-                    }
-                }));
+                conditions.extend(
+                    constraints
+                        .value()
+                        .constraints()
+                        .iter()
+                        .filter_map(|constraint| constant_condition(&constraint.kind())),
+                );
             }
         }
 
         conditions.extend(
             enclosing_header_constraints(&context, own)?
-                .into_iter()
-                .filter_map(|constraint| match constraint {
-                    CheckedConstraintKind::Predicate(predicate) => predicate.condition(),
-                    _ => None,
-                }),
+                .iter()
+                .filter_map(constant_condition),
         );
 
         Ok(conditions)

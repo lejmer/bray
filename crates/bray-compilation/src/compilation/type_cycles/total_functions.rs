@@ -16,6 +16,7 @@ use super::super::binder::binding_query_error;
 use super::super::operation::trait_declaration;
 use super::super::substitution::identity_substitution;
 use super::check::{CycleEnd, TELLING_VERSIONS, TypeCycle};
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// A function value that a type contains.
@@ -176,7 +177,7 @@ impl Compilation {
 
                 // The signature leaves out what the method promises only in a `when(...)` group.
                 function.is_total |= self
-                    .declared_execution_contract(instance, cancellation)?
+                    .declared_execution_contract(instance, &KnownConditions::default(), cancellation)?
                     .domains
                     .iter()
                     .flat_map(|domain| domain.properties.iter())

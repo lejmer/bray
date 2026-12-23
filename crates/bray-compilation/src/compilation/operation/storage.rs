@@ -14,6 +14,7 @@ use super::super::implementation::{
     implementation_callable_instance, implementation_fulfillments, implementation_requirement,
 };
 use super::query::symbol_contract_failure;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -277,7 +278,7 @@ pub(in crate::compilation) fn raw_place_callable(
     let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
 
     let signature = compilation
-        .resolve_callable_instance_signature(binding_context, callable, &mut diagnostics)?
+        .resolve_callable_instance_signature(binding_context, callable, &KnownConditions::default(), &mut diagnostics)?
         .expect("a built-in raw place contract declaration has a complete signature");
 
     Ok(DiagnosticResult::new((callable, signature), diagnostics))

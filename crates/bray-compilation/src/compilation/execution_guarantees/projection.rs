@@ -13,8 +13,8 @@ impl Compilation {
         let transfer = self.intrinsic_transfer_symbol(symbol, cancellation)?;
 
         Ok((projection || transfer)
-            && declaration.domains().iter().all(|domain| {
-                domain.guards.is_empty()
+            && declaration.domains().iter().chain(declaration.static_domains()).all(|domain| {
+                domain.group().is_none()
                     && domain.properties.iter().all(|property| {
                         (projection && property.property != ExecutionProperty::Confined)
                             || (transfer && property.property == ExecutionProperty::Total)

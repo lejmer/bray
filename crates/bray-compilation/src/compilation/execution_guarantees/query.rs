@@ -4,6 +4,7 @@ use bray_checker::{ExecutionDeclaration, declared_execution_properties};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
+use crate::compilation::binder::{ContractOwner, static_groups};
 use crate::compilation::{
     Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
@@ -67,20 +68,31 @@ impl Compilation {
     pub(in crate::compilation) fn execution_unit_declaration(
         &self,
         key: &BoundUnitKey,
+        cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<ExecutionDeclaration>, FactQueryError> {
         match key.kind() {
             bray_bound_tree::BoundUnitKind::CallableBody | bray_bound_tree::BoundUnitKind::AnonymousCallable => {
-                self.execution_declaration(key.source().syntax())
+                self.execution_declaration(key, cancellation)
             }
             _ => Ok(DiagnosticResult::new(ExecutionDeclaration::default(), DiagnosticBag::new())),
         }
     }
 
+    /// Returns what the contract of a body, or of the declaration that `owner` stands for, states about its execution.
     pub(in crate::compilation) fn execution_declaration(
         &self,
-        anchor: SyntaxAnchor,
+        owner: &BoundUnitKey,
+        cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<ExecutionDeclaration>, FactQueryError> {
-        Ok(declared_execution_properties(self.execution_declaration_node(anchor)?))
+        let context = self.binding_context(cancellation)?;
+
+        let groups = static_groups(&context, ContractOwner::of_unit(&context, owner))
+            .map_err(crate::compilation::binder::binding_query_error)?;
+
+        Ok(declared_execution_properties(
+            self.execution_declaration_node(owner.source().syntax())?,
+            &groups,
+        ))
     }
 
     pub(in crate::compilation) fn execution_declaration_node(

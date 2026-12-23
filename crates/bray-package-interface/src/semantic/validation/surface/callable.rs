@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 
 use bray_diagnostics::{DiagnosticInterfaceDeclarationRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
-use bray_symbols::{CallableContractClauseKind, CallablePhaseBehaviors, PredicateSemanticSummary, SymbolKind};
+use bray_symbols::{
+    CallableContractClauseKind, CallablePhaseBehaviors, CheckedConstraintKind, PredicateSemanticSummary, SymbolKind,
+};
 
 use crate::semantic::codec::broken_declaration_rule;
 use crate::semantic::model::{InterfaceCallFacts, InterfaceCallableContract, InterfaceTypeRequirements};
@@ -383,11 +385,7 @@ impl InterfaceSemantics {
         behaviors: &CallablePhaseBehaviors<InterfaceIds>,
     ) -> Result<(), InterfaceValidationError> {
         for behavior in behaviors.phases() {
-            if behavior
-                .execution_promises()
-                .iter()
-                .any(|promise| promise.properties().is_empty() && promise.clauses().is_empty())
-            {
+            if behavior.execution_promises().iter().any(|promise| promise.is_empty()) {
                 return Err(broken_declaration_rule(Rule::EmptyPromise, None));
             }
 
@@ -403,9 +401,20 @@ impl InterfaceSemantics {
                 .predicate_requirements()
                 .iter()
                 .chain(behavior.predicate_guarantees())
-                .chain(behavior.execution_promises().iter().flat_map(|promise| promise.entry()))
+                .chain(
+                    behavior
+                        .execution_promises()
+                        .iter()
+                        .flat_map(|promise| promise.entry().iter().chain(promise.guarantees())),
+                )
             {
                 self.validate_predicate_summary(*predicate)?;
+            }
+
+            for condition in behavior.execution_promises().iter().flat_map(|promise| promise.conditions()) {
+                if let CheckedConstraintKind::Predicate(predicate) = condition {
+                    self.validate_predicate_summary(*predicate)?;
+                }
             }
         }
 
@@ -431,6 +440,12 @@ impl InterfaceSemantics {
 
             for term in promise.entry().iter().filter_map(|predicate| predicate.condition()) {
                 self.validate_execution_term(term, inputs, false, surface)?;
+            }
+
+            self.validate_static_conditions(promise.conditions(), surface)?;
+
+            for term in promise.guarantees().iter().filter_map(|predicate| predicate.condition()) {
+                self.validate_execution_term(term, inputs, true, surface)?;
             }
         }
 

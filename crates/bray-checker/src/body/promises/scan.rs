@@ -492,8 +492,7 @@ impl<'body> PromiseScan<'body> {
         let declared = self.code.promised.get(&(id, property)).into_iter().flatten().cloned();
 
         let stated = body
-            .execution_promises()
-            .iter()
+            .settled_promises()
             .filter(|promise| promise.promises(property))
             .filter_map(|promise| promise.entry().iter().map(|entry| entry.condition()).collect());
 

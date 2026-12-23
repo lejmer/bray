@@ -104,7 +104,7 @@ impl Compilation {
         let is_trusted = self.is_trusted_body(key)?;
 
         if key.kind() == BoundUnitKind::AnonymousCallable {
-            let phases = self.lambda_type(key, cancellation)?.phase_behaviors();
+            let phases = self.scoped_lambda_behaviors(key, scope.guards(), cancellation)?;
             let guarantees = phases.body().predicate_guarantees();
 
             own.requires = phases
@@ -274,7 +274,7 @@ impl Compilation {
         Ok((inputs, signature.result()))
     }
 
-    fn lambda_type(
+    pub(super) fn lambda_type(
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,

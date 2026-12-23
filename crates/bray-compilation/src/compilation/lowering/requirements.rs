@@ -263,7 +263,7 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Option<AssertedPostconditions>>, FactQueryError> {
-        let declared = self.execution_unit_declaration(key)?;
+        let declared = self.execution_unit_declaration(key, cancellation)?;
         let mut diagnostics = declared.diagnostics().clone();
 
         let anchors = declared

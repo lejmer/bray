@@ -14,7 +14,9 @@ use bray_symbols::{
 
 use super::super::Compilation;
 use super::elaboration::is_plain;
+use super::limited::BodyScope;
 use crate::compilation::basic_types::ContentLocation;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::type_cycles::TELLING_VERSIONS;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -173,7 +175,7 @@ impl Compilation {
             return Ok(None);
         };
 
-        let contract = self.declared_execution_contract(*callable, cancellation)?;
+        let contract = self.declared_execution_contract(*callable, &KnownConditions::default(), cancellation)?;
 
         let finalizer = LifecycleCallable::from_signature(values, symbols, *callable, signature)
             .map_err(FactQueryError::SemanticValueStore)?;
@@ -236,11 +238,12 @@ impl Compilation {
     pub(super) fn unfinished_end_causes(
         &self,
         key: &BoundUnitKey,
+        scope: BodyScope<'_>,
         unfinished: Vec<UnfinishedEnd>,
         cancellation: &CancellationToken,
     ) -> Result<Vec<(UnfinishedEnd, bool)>, FactQueryError> {
         let can_wait = self.can_wait(key, cancellation)?;
-        let premises = self.stated_type_conditions(key, cancellation)?;
+        let premises = self.stated_type_conditions(key, scope.guards(), cancellation)?;
 
         unfinished
             .into_iter()

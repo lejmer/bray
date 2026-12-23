@@ -24,6 +24,7 @@ use super::clauses::source_span;
 use super::elaboration::BodyAnalysis;
 use super::limited::BodyScope;
 use crate::compilation::execution_guarantees::{guarantee_diagnostic, hinted_guarantee_diagnostic};
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// The execution promises of a body's own declaration, each with where the source states it.
@@ -200,7 +201,7 @@ impl Compilation {
             return Ok(own);
         }
 
-        let declaration = self.execution_unit_declaration(key)?;
+        let declaration = self.execution_unit_declaration(key, cancellation)?;
 
         // The check of the declaration reports these errors.
         if declaration.diagnostics().has_errors() {
@@ -289,7 +290,7 @@ impl Compilation {
             return Ok(errors);
         }
 
-        let promised = self.called_promises(analysis.mir, cancellation)?;
+        let promised = self.called_promises(analysis.mir, &analysis.scope.known(key), cancellation)?;
 
         let broken = self.with_promise_scan(analysis, key, &promised, cancellation, |scan, rule| {
             let mut breaches = scan.breaches(&own.promises);
@@ -404,6 +405,7 @@ impl Compilation {
     fn called_promises(
         &self,
         mir: &MirUnit,
+        known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<CalledPromises, FactQueryError> {
         let mut promised = CalledPromises::new();
@@ -430,7 +432,7 @@ impl Compilation {
                 continue;
             };
 
-            let contract = self.declared_execution_contract(callee.instance, cancellation)?;
+            let contract = self.declared_execution_contract(callee.instance, known, cancellation)?;
 
             for domain in contract.domains.iter() {
                 let kept = ExecutionProperty::ALL

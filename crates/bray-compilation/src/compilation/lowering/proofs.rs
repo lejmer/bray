@@ -13,6 +13,7 @@ use bray_ir::MirOperationId;
 use super::super::Compilation;
 use super::borrows::TypeContents;
 use super::clauses::OwnClauses;
+use super::conditions::constant_condition;
 use super::elaboration::BodyAnalysis;
 use super::ended::EndedTypes;
 use super::receiver::is_cleanup_body;
@@ -112,6 +113,10 @@ impl Compilation {
 
             own_clauses.constraints = self.constraint_conditions(key, cancellation)?;
 
+            own_clauses
+                .constraints
+                .extend(analysis.scope.guards().iter().filter_map(constant_condition));
+
             // What the body receives tells it about the thread it runs on.
             let held = self.held_thread_conditions(&own_clauses.inputs, cancellation)?;
             let entry = [&own_clauses.requires[..], &held].concat();
@@ -144,7 +149,7 @@ impl Compilation {
         let types = match used {
             ProofUse::Cursor { steps, .. } => types.with_finite_steps(steps.clone()),
             _ if !own_clauses.promises.promises.is_empty() => {
-                types.with_finite_steps(self.finite_steps(mir, analysis.context, cancellation)?)
+                types.with_finite_steps(self.finite_steps(mir, analysis, cancellation)?)
             }
             _ => types,
         };

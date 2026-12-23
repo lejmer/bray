@@ -79,7 +79,7 @@ pub use execution_guarantees::{
 };
 pub use expression::{
     ExpressionCheckInput, NestedCallableEvidence, VariableOrder, VariableSource, VariableTypes,
-    active_constraint_evidence, call_result, check_generic_arguments, declared_constraint_outcome,
+    active_constraint_evidence, call_result, check_generic_arguments, constraint_follows, declared_constraint_outcome,
     generic_constraint_outcome,
 };
 pub use generator::generator_observations;

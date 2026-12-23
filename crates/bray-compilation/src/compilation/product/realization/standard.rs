@@ -9,6 +9,7 @@ use bray_symbols::{
 
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::specialization::ConcreteCodegenInstance;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::standard_library::source_standard_library_scope_owner;
 use crate::compilation::substitution::empty_substitution;
 use crate::fact::CancellationToken;
@@ -57,7 +58,12 @@ impl Compilation {
 
         let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
 
-        let Some(signature) = self.resolve_callable_instance_signature(binding_context, callable, &mut diagnostics)?
+        let Some(signature) = self.resolve_callable_instance_signature(
+            binding_context,
+            callable,
+            &KnownConditions::default(),
+            &mut diagnostics,
+        )?
         else {
             return Ok(false);
         };
