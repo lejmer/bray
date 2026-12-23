@@ -384,12 +384,12 @@ fn imported_raw_storage_formation_requires_allocation_ownership() {
     let dependency = super::lifecycle_fixtures::standard_memory_dependency();
 
     for source in [
-        r#"trusted module app;
+        r#"module app;
 
 using core.memory;
 
  using internal std.memory; func forge() -> std.memory.RawAllocation { return { pointer = { address = core.memory.null<u8>() }, bytes = 8, align = 8 }; }"#,
-        r#"trusted module app;
+        r#"module app;
 
 using core.memory;
 
@@ -411,7 +411,7 @@ using core.memory;
             crate::test_support::package_identity(),
             vec![source_input(
                 r#"
-            trusted module app;
+            module app;
 
             using core.memory;
             using internal std.memory;
@@ -447,7 +447,7 @@ fn imported_standard_buffer_accepts_live_generic_storage() {
 
     let compilation = Compilation::load(CompilationRequest::new(
         crate::test_support::package_identity(), vec![source_input(r"
-            trusted module app;
+            module app;
 
             using std.numeric;
 
@@ -485,7 +485,7 @@ fn imported_standard_buffer_requires_bounded_initialized_prefix() {
     for (bound, valid) in [("initialized <= capacity,", true), ("", false)] {
         let source = format!(
             r"
-            trusted module app;
+            module app;
 
             using std.numeric;
 
@@ -541,7 +541,7 @@ fn imported_raw_storage_cannot_adopt_an_allocation_twice() {
     ] {
         let source = format!(
             r"
-            trusted module app;
+            module app;
 
             using core.memory;
             using internal std.memory;

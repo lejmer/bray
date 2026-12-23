@@ -1,4 +1,4 @@
-module std.format;
+trusted module std.format;
 
 // Ryu power cache, Copyright 2018 Ulf Adams.
 // Distributed under the Boost Software License 1.0 in third-party/ryu/LICENSE-Boost.

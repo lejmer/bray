@@ -225,7 +225,7 @@ fn a_caller_shows_the_isolation_that_another_package_requires() {
 #[test]
 fn a_clause_of_another_package_can_name_a_generic_static() {
     let library = r#"
-        trusted module api;
+        module api;
 
         using core.atomic;
 
@@ -256,7 +256,7 @@ fn a_clause_of_another_package_can_name_a_generic_static() {
     let consumer = |written: &str| {
         format!(
             r#"
-                trusted module app;
+                module app;
 
                 using core.atomic;
                 using example.package.api;
@@ -301,7 +301,7 @@ fn a_clause_of_another_package_can_name_a_generic_static() {
 #[test]
 fn a_consumer_knows_which_statics_of_another_package_a_result_leads_to() {
     let library = r#"
-        trusted module api;
+        module api;
 
         using core.atomic;
 

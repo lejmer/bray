@@ -1,4 +1,4 @@
-trusted module std.concurrent;
+module std.concurrent;
 
 using std.channel;
 using std.memory;

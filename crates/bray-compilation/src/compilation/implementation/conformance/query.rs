@@ -613,7 +613,7 @@ mod tests {
     fn ordinary_trait_constructors_cannot_add_policy_parameters() {
         for name in ["Storage", "Provides"] {
             let source = format!(
-                "module app; struct Policy {{}} \
+                "trusted module app; struct Policy {{}} \
                  trait {name}<T> {{ trusted static func create(pos value: T) -> Self; }} \
                  impl Policy(app.{name}<i32>) {{ \
                  trusted static func create(pos value: i32, storage: i32 = 0) -> Self {{ loop {{}} }} }}"

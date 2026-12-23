@@ -474,7 +474,7 @@ fn releasing_or_replacing_a_buffer_uses_what_its_declaration_lists() {
 fn a_buffer_keeps_what_its_type_requires_after_a_second_write_through_a_view() {
     // The promise makes the body prove what the types of the values that it changes require.
     let compilation = memory_library_compilation([r#"
-            module app;
+            trusted module app;
 
             using std.memory;
 
@@ -648,7 +648,7 @@ fn raw_addresses_keep_the_borrows_and_local_storage_they_were_made_from() {
 }
 
 const BOX_BORROW_PRELUDE: &str = r#"
-    module app;
+    trusted module app;
 
     struct Payload { mut value: i32; }
 
@@ -1068,7 +1068,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
     ];
 
     let compilation = memory_library_compilation(sources.into_iter().chain([r#"
-        module std.collection;
+        trusted module std.collection;
 
         internal func read(pos table: &HashTable<i32>, index: usize) -> &i32 {
             return hash_table_item(table, index = index);
@@ -1903,7 +1903,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         ("count > 2", false),
     ];
 
-    let mut source = "module std.memory;\n\nusing core.memory;\n".to_owned();
+    let mut source = "trusted module std.memory;\n\nusing core.memory;\n".to_owned();
 
     for (case, (guard, _)) in guards.into_iter().enumerate() {
         source.push_str(&format!(
@@ -1947,7 +1947,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
     );
 
     let compilation = memory_library_compilation([r#"
-        module std.memory;
+        trusted module std.memory;
 
         using core.memory;
         using std.numeric;
@@ -2102,7 +2102,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
     for (source, expected, impossible_requirement) in [
         (
             r#"
-        module std.memory;
+        trusted module std.memory;
 
         using std.numeric;
         trusted internal func read_after_changing_guarded_index(pos bytes: &[u8]) uses(raw_memory) {
@@ -2121,7 +2121,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         ),
         (
             r#"
-        module std.memory;
+        trusted module std.memory;
 
         using core.memory;
         trusted internal func read_without_initialization(pos pointer: DataPointer<u8>) -> u8
@@ -2135,7 +2135,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         ),
         (
             r#"
-        module std.memory;
+        trusted module std.memory;
 
         using core.memory;
         trusted internal func copy_without_initialization(pos source: DataPointer<u8>, pos destination: DataPointer<u8>)
@@ -2151,7 +2151,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         ),
         (
             r#"
-        module std.memory;
+        trusted module std.memory;
 
         using std.numeric;
 
@@ -2944,8 +2944,12 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         include_str!("../../../../../../../standard-library/std/src/format/sink.bray"),
         include_str!("../../../../../../../standard-library/std/src/format/integer_width.bray"),
         include_str!("../../../../../../../standard-library/std/src/format/rendering.bray"),
+        // The other files of this module contain its trusted declarations.
+        "trusted module std.format; trusted internal predicate witnessed();",
         r#"
             trusted module std.io;
+
+            trusted internal predicate witnessed();
 
             union IoErrorKind
             {
@@ -3133,7 +3137,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         "consumer.bray",
         SourceVersion::new(0),
         r#"
-            module app;
+            trusted module app;
 
             using std.format;
             using std.format.ByteSinkFormatting;
@@ -3395,6 +3399,7 @@ fn thread_storage_load_only_initializes_successful_outputs() {
 
     let platform = r#"
         trusted internal module std.platform;
+        trusted internal predicate witnessed();
         @copy @layout(c) internal struct PlatformStatus {
             category: u32; reserved: u32; native_code: i64;
         }
@@ -3726,6 +3731,8 @@ fn production_path_view_preserves_its_borrowed_storage() {
         include_str!("../../../../../../../standard-library/std/src/platform.bray"),
         include_str!("../../../../../../../standard-library/std/src/platform/status.bray"),
         "module std.collection;",
+        "trusted module std.io; trusted predicate witnessed();",
+        "trusted module std.platform; trusted predicate witnessed();",
     ]);
 
     let key = source_function_body_key(&compilation, "platform_path");

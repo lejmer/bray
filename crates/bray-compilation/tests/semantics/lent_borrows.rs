@@ -3,7 +3,9 @@ use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 const DECLARATIONS: &str = r#"
-    module app;
+    trusted module app;
+
+    trusted predicate witnessed();
 
     struct Item { mut id: i32; }
     struct Slot<T> { mut item: T; }

@@ -553,7 +553,7 @@ fn a_buffer_that_a_loop_fills_keeps_its_requirement_when_a_call_writes_its_eleme
 fn a_condition_in_a_requirement_relies_on_the_trusted_conditions_before_it() {
     let source = |conditions: &str| {
         format!(
-            r#"trusted module std.test;
+            r#"module std.test;
             using core.memory;
             using std.memory;
             struct Span

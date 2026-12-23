@@ -396,7 +396,7 @@ fn standard_run_utilities_lower_to_current_run_operations() {
         include_str!("../../../../../../standard-library/std/src/run.bray"),
         include_str!("../../../../../../standard-library/std/src/memory/pointer.bray"),
         r#"
-        module std.run;
+        trusted module std.run;
 
         func caller()
         {

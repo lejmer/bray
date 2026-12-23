@@ -1,4 +1,4 @@
-module std.run;
+trusted module std.run;
 
 using std.memory;
 

@@ -309,7 +309,7 @@ fn a_fact_from_one_branch_establishes_requirements_where_a_later_condition_selec
 fn ordinary_parts_of_trusted_requirements_establish_requirements() {
     let compilation = compilation(
         r#"
-        module app;
+        trusted module app;
 
         trusted predicate marked(value: u32);
 

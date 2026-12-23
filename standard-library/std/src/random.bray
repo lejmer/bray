@@ -1,4 +1,4 @@
-module std.random;
+trusted module std.random;
 
 using core.memory;
 using std.io;

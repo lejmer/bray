@@ -587,7 +587,7 @@ fn a_changed_value_keeps_what_it_owns_and_what_it_says_about_memory() {
         }",
     ];
 
-    assert_eq!(trusted_errors(&format!("{BLOCK}\n{}", functions.join("\n"))), []);
+    assert_eq!(errors(&format!("{BLOCK}\n{}", functions.join("\n"))), []);
 }
 
 #[test]
@@ -603,10 +603,10 @@ fn a_value_built_from_copied_fields_owns_nothing() {
         }",
     ];
 
-    let errors = trusted_errors(&format!("{BLOCK}\n{}", functions.join("\n")));
+    let found = errors(&format!("{BLOCK}\n{}", functions.join("\n")));
 
     assert_eq!(
-        errors,
+        found,
         [
             (DiagnosticKind::CheckingTrustedObligationNotProven, 18),
             (DiagnosticKind::CheckingTrustedObligationNotProven, 21),
@@ -625,7 +625,7 @@ fn a_call_that_can_replace_an_input_ends_what_its_type_said() {
     }";
 
     assert_eq!(
-        trusted_errors(&format!("{BLOCK}\n{function}")),
+        errors(&format!("{BLOCK}\n{function}")),
         [(DiagnosticKind::CheckingTrustedObligationNotProven, 21)]
     );
 }

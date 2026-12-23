@@ -9,6 +9,8 @@ const DECLARATIONS: &str = r#"
 
     using core.memory;
 
+    trusted predicate witnessed();
+
     struct Bytes { mut count: usize; }
     struct Slot { mut item: &Bytes; }
     struct Raw { mut address: DataPointer<Bytes>; }

@@ -508,7 +508,7 @@ fn a_reference_from_outside_the_body_cannot_take_in_a_borrow_of_a_local() {
     let errors = |body: &str| {
         let compilation = compilation(&format!(
             r#"
-                module app;
+                trusted module app;
 
                 struct Holder {{ mut value: &bool; }}
                 struct Lent {{ mut holder: &mut Holder; }}

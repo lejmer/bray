@@ -1,1 +1,1 @@
-module std.memory;
+trusted module std.memory;

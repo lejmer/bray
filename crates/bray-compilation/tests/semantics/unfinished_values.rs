@@ -34,7 +34,7 @@ const SESSION: &str = "
 /// Returns the kind and line of each error in a module with [`SESSION`] and `body`, counted from the first line of
 /// `body`.
 fn errors(body: &str) -> Vec<(DiagnosticKind, isize)> {
-    let source = format!("module app;\nusing core.memory;{SESSION}\n{body}");
+    let source = format!("trusted module app;\nusing core.memory;\ntrusted predicate witnessed();{SESSION}\n{body}");
     let first = isize::try_from(source.matches('\n').count() - body.matches('\n').count()).expect("fits");
     let compilation = compilation(&source);
 

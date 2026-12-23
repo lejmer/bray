@@ -324,7 +324,7 @@ fn returned_address_authority_expires_with_its_original_owner() {
 fn address_formation_keeps_the_value_owner_distinct_from_the_address_witness() {
     let compilation = compilation(
         r#"
-        trusted module app;
+        module app;
 
         using core.memory;
         struct Bytes
