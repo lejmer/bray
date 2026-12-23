@@ -1588,8 +1588,6 @@ mod tests {
             None,
         );
 
-        let block = checked_memory_continuation(builder, block, source, types);
-
         push_memory(
             builder,
             block,
@@ -1609,8 +1607,6 @@ mod tests {
             [types.raw_buffer_borrow],
             None,
         );
-
-        let block = checked_memory_continuation(builder, block, source, types);
 
         let replacement = builder
             .push_storage(source.clone(), MirStorageKind::Local, types.raw_buffer)

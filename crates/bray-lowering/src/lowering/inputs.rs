@@ -248,7 +248,6 @@ impl Lowerer<'_> {
         block: MirBlockId,
         source: &MirSourceAnchor,
         value: MirOperand,
-        admits_receiver: bool,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         use bray_bound_tree::StorageAccessPurpose;
 
@@ -274,7 +273,7 @@ impl Lowerer<'_> {
             return Ok((block, MirOperand::Copy(place)));
         }
 
-        let block = if admits_receiver && self.moves_destructor_receiver(plan.access()) {
+        let block = if self.moves_destructor_receiver(plan.access()) {
             self.admit_outgoing_owner(block, source, place.ty())?
         } else {
             block
@@ -284,7 +283,7 @@ impl Lowerer<'_> {
     }
 
     /// Whether an access moves the whole receiver of the executing destructor.
-    pub(super) fn moves_destructor_receiver(&self, access: bray_bound_tree::StorageAccessId) -> bool {
+    fn moves_destructor_receiver(&self, access: bray_bound_tree::StorageAccessId) -> bool {
         let plan = self.input.storage_plan();
 
         plan.resolved_projections(access) == Some(&[])

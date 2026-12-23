@@ -23,7 +23,6 @@ impl Lowerer<'_> {
 
         let mut arguments = Vec::with_capacity(operation.arguments().len());
         let mut inline_assembly_labels = None;
-        let mut released_receiver = false;
 
         for (ordinal, expression, conversion, reborrow) in &selected_arguments {
             let parameter = *ordinal;
@@ -74,17 +73,7 @@ impl Lowerer<'_> {
                 .parameter_site(id, parameter)
                 .expect("memory input retains its checked private staging occurrence");
 
-            // A destructor that deallocates its own receiver releases it without another
-            // lifecycle, so the republished owner needs no allowance to admit or discharge.
-            released_receiver |= matches!(kind, CheckedMemoryOperationKind::Deallocate)
-                && self
-                    .find_storage_plan_matching(input, |plan| {
-                        plan.purpose() == bray_bound_tree::StorageAccessPurpose::Move
-                    })
-                    .is_some_and(|plan| self.moves_destructor_receiver(plan.access()));
-
-            let (continuation, operand) =
-                self.consume_staged_input(input, current, &source, operand, !released_receiver)?;
+            let (continuation, operand) = self.consume_staged_input(input, current, &source, operand)?;
 
             current = continuation;
 
@@ -162,7 +151,7 @@ impl Lowerer<'_> {
         // Deallocation consumes its owner without running the owner's lifecycle. A replacement buffer passes its memory
         // on to the buffer that it replaces.
         let released_owner = match kind {
-            CheckedMemoryOperationKind::Deallocate if !released_receiver => Some(operand_types[0]),
+            CheckedMemoryOperationKind::Deallocate => Some(operand_types[0]),
             CheckedMemoryOperationKind::RawBufferReplace { .. } => Some(operand_types[1]),
             _ => None,
         };

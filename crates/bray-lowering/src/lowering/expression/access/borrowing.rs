@@ -44,7 +44,7 @@ impl Lowerer<'_> {
 
         let operand = lowered.value.expect("selected receiver produces its evaluated value");
 
-        let (current, operand) = self.consume_staged_input(input, current, source, operand, true)?;
+        let (current, operand) = self.consume_staged_input(input, current, source, operand)?;
 
         // A consumed trait view reaches its planned input only when the call begins.
         let operand = if self.consumes_trait_view(selection) {
@@ -90,7 +90,7 @@ impl Lowerer<'_> {
 
         let operand = lowered.value.expect("selected argument produces its evaluated value");
 
-        let (current, operand) = self.consume_staged_input(input, current, source, operand, true)?;
+        let (current, operand) = self.consume_staged_input(input, current, source, operand)?;
 
         let operand = self.view_box(*expression, current, source, operand)?;
 
