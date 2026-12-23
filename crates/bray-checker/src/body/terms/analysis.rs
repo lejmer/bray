@@ -13,7 +13,7 @@ use bray_symbols::{ConstantTermId, SemanticValueStore, TypeId};
 
 use super::names::{BodyValueName, absent, body_value, slot, value_id};
 use super::reach::{Reach, changes, stops_the_body};
-use super::supports::all_supports;
+use super::supports::{ChangedPlace, all_supports, borrows_behind_references};
 use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
@@ -24,7 +24,7 @@ use crate::body::operators::{binary_operator, unary_operator};
 use crate::body::parts::{pattern_component, step_component};
 use crate::body::paths::{MovePathId, PathReach};
 use crate::body::shared::SharedList;
-use crate::execution_guarantees::parts::{overlay, part_of, with_elements, with_part};
+use crate::execution_guarantees::parts::{TermStep, overlay, part_of, with_elements, with_part};
 use crate::execution_guarantees::{ValueTypes, decode_condition, is_arithmetic};
 
 /// What a predicate helper evaluates, over the arguments of its call.
@@ -86,6 +86,9 @@ pub struct TermAnalysis<'body> {
     pub(super) body: &'body BodyLoans<'body>,
     /// The storages that decide which places the borrows of the body lead to.
     pub(super) supports: Rc<HashSet<MovePathId>>,
+    /// Whether the body borrows a place behind more than one reference, so that a write behind a reference can change
+    /// which place a borrow leads to.
+    pub(super) borrows_behind_references: bool,
     /// What each index of a sequence contains, for the terms that tell owners apart.
     pub(super) indices: Rc<HashMap<MirOperand, ExecutionCondition>>,
     /// The types of the values, for the terms that name storage.
@@ -112,6 +115,7 @@ impl<'body> TermAnalysis<'body> {
             conditions,
             body,
             supports: Rc::new(all_supports(unit, facts, constants)),
+            borrows_behind_references: borrows_behind_references(unit, facts),
             indices: Rc::default(),
             types: None,
             reach: Rc::default(),
@@ -323,10 +327,17 @@ impl<'body> TermAnalysis<'body> {
     ) {
         let (root, named, parts) = self.parts(path);
 
+        let changed = ChangedPlace {
+            root,
+            steps: parts.iter().copied().map(TermStep::Part).collect(),
+            references: 0,
+            exact: true,
+        };
+
         // A value without a name gets one, because facts hold only of values with a name.
         let term = term
             .filter(|_| named == path)
-            .map(|term| self.settled(state, term.clone(), root))
+            .map(|term| self.settled_behind(state, self.settled(state, term.clone(), root), Some(&changed)))
             .and_then(|term| {
                 if parts.is_empty() {
                     (!term.is_unknown()).then_some(term)
@@ -338,6 +349,7 @@ impl<'body> TermAnalysis<'body> {
         let term = term.unwrap_or_else(|| self.path_value(BodyValueName::Written(location, named), named));
 
         self.settle(state, root);
+        self.settle_behind(state, Some(&changed));
 
         let ty = self.facts.move_paths().ty(named);
         let term = self.placed(ty, &self.part(state, root, &parts), term);

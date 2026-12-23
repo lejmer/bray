@@ -11,7 +11,7 @@ use super::analysis::{TermAnalysis, TermState};
 use super::indices::indices;
 use super::names::{BodyValueName, body_value, borrow_name};
 use super::supports::{is_mutable_input, is_whole};
-use crate::body::loans::reference_depth;
+use crate::body::loans::is_behind_reference;
 use crate::body::paths::MovePathId;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -167,9 +167,7 @@ impl<'body> TermAnalysis<'body> {
 
         let held = self.place(state, place).filter(|held| !held.is_unknown())?;
 
-        // The name would change its meaning with each further reference on the way to the place.
-        let is_named = reference_depth(&projections) <= 1
-            && indices(&projections).all(|index| self.is_mutable_borrow(ty) && is_whole(index));
+        let is_named = indices(&projections).all(|index| self.is_mutable_borrow(ty) && is_whole(index));
 
         Some(if is_named {
             body_value(BodyValueName::Reborrow(operation), ty)
@@ -186,8 +184,8 @@ impl<'body> TermAnalysis<'body> {
         }
     }
 
-    /// Returns the path of the place behind the first reference on the way to a place, when the reference holds a borrow
-    /// of a place of the body and nothing on the way past it is chosen at run time.
+    /// Returns the path of the place behind the references on the way to a place, when each of them holds a borrow of a
+    /// place of the body and nothing on the way past the first one is chosen at run time.
     fn through_borrow(
         &self,
         state: &TermState,
@@ -214,7 +212,12 @@ impl<'body> TermAnalysis<'body> {
             .cloned()
             .collect::<Vec<_>>();
 
-        paths.registered(referent.storage(), &rest)
+        // A path never leads through a reference, so each round leaves one less.
+        if is_behind_reference(&rest) {
+            self.through_borrow(state, referent.storage(), &rest)
+        } else {
+            paths.registered(referent.storage(), &rest)
+        }
     }
 
     /// Returns the term of the mutable borrow that moves out of a whole input. The input keeps the term of what the borrow

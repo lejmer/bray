@@ -62,10 +62,7 @@ impl Compilation {
             let earlier = followed.entry(selected.fulfillment).or_default();
 
             // Another member that names ever larger versions of itself has an error of its own.
-            let is_endless = earlier.iter().any(|earlier| {
-                values.grows_from(*earlier, selected.substitution)
-                    || values.differs_only_in_constants(*earlier, selected.substitution)
-            });
+            let is_endless = earlier.iter().any(|earlier| values.enlarges(*earlier, selected.substitution));
 
             if !is_endless {
                 earlier.push(selected.substitution);

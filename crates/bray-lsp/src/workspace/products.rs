@@ -275,7 +275,8 @@ impl ProductState {
                 cause: Box::new(cause.clone()),
             })?;
 
-        let encoding_error = |cause| WorkspaceError::DependencyEncoding { product: identity.clone(), cause };
+        let encoding_error =
+            |cause| WorkspaceError::DependencyEncoding { product: identity.clone(), cause: Box::new(cause) };
 
         let interface = encode_package_interface(bundle)
             .map_err(PackageImplementationArtifactBuildError::InvalidArtifact)
