@@ -5,7 +5,7 @@ use inkwell::values::{BasicValueEnum, PointerValue};
 
 use super::core::UnitTranslator;
 use super::packed::PlacePointer;
-use super::support::{extract_value, insert_value, integer_constant, llvm, pointer_value};
+use super::support::{extract_value, insert_value, integer_constant, llvm, pointer_value, undefined_value};
 use crate::translation::clear_storage;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
@@ -43,6 +43,23 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         clear_storage(&self.builder, self.types, storage, mapped)?;
 
         Ok(storage.into())
+    }
+
+    /// Starts a value whose every part the caller writes.
+    ///
+    /// Clearing the storage first would make a large value pay for all of its bytes twice.
+    pub(super) fn unwritten_value(
+        &mut self,
+        ty: bray_symbols::TypeId,
+        name: &str,
+    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        let mapped = self.types.map(ty)?;
+
+        if self.types.is_address_value(ty)? {
+            self.allocate_temporary(mapped, name).map(Into::into)
+        } else {
+            Ok(undefined_value(mapped))
+        }
     }
 
     pub(super) fn place_value(
@@ -139,7 +156,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR memory translation violated an established compiler contract");
         }
 
-        let mut result = self.zeroed_value(ty, "aggregate.product")?;
+        let mut result = self.unwritten_value(ty, "aggregate.product")?;
 
         for (index, value) in values.iter().copied().enumerate() {
             result = self.insert_aggregate_field(result, &fields, index, value)?;

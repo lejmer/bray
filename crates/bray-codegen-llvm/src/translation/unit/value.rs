@@ -424,7 +424,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(child);
         }
 
-        let mut value = self.zeroed_value(ty, "nullable.value")?;
+        let mut value = self.unwritten_value(ty, "nullable.value")?;
 
         let storage = self
             .types
