@@ -124,11 +124,16 @@ impl Compilation {
 
         let semantic = self.product_semantics_with_cancellation(cancellation)?;
 
-        // Without an entry, for example, there is nothing to plan. The check of the product reports why.
-        if semantic.diagnostics().has_errors() {
-            return Err(
-                crate::compilation::CodegenPreparationError::Diagnostics(semantic.diagnostics().clone()).into(),
-            );
+        // A library compiles every declaration, so none of them can have an error. The other products compile what an
+        // entry reaches, and without an entry, for example, there is nothing to plan.
+        let diagnostics = match semantic.value().kind() {
+            ProductKind::Library => self.check_diagnostics_with_cancellation(cancellation)?,
+            ProductKind::Executable | ProductKind::Test => semantic.diagnostics(),
+        };
+
+        if diagnostics.has_errors() {
+            // The failure owns the diagnostics after the query result is released.
+            return Err(crate::compilation::CodegenPreparationError::Diagnostics(diagnostics.clone()).into());
         }
 
         let test_discovery = if semantic.value().kind() == ProductKind::Test {
