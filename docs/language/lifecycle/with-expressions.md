@@ -42,7 +42,11 @@ If `enter` does not complete successfully, the pattern is not matched, the `with
 not run.
 
 The scoped bindings, borrows from them, and capabilities derived from them cannot escape the `with` body unless the
-selected `exit` contract explicitly transfers that obligation.
+selected `exit` contract explicitly transfers that obligation. A mutable borrow that a scoped binding holds, and every
+borrow made through it, stay in the body as well.
+
+A shared borrow that a scoped binding holds is a copyable value, so a copy of it can leave the body. It stays a borrow of
+the storage that it reaches, with every restriction that the borrow puts on that storage.
 
 Checking the selected entry, body, and exit enforces their ownership, borrowing, mutation-authority, initialization,
 capability, and effect requirements. The expression retains their task, destruction, and finalization obligations under
@@ -73,10 +77,41 @@ let value: &u8 = with guard = resource
 };
 ```
 
-The guard ends before the expression's continuation. The copied byte has its own value, while the borrow would depend
-on storage that has ended. [Scope exits and ownership
-boundaries](../ownership-and-borrowing/scope-exits-and-ownership-boundaries.md) require the destination to preserve that
-dependency.
+Returning a shared borrow that the guard holds is accepted. Here `resource` is a `Shelf`, and its guard borrows the
+shelf's item:
+
+```bray
+struct ItemGuard
+{
+    item: &Item;
+}
+
+struct Shelf
+{
+    item: Item;
+
+    enter() -> ItemGuard
+    {
+        return { item = &self.item };
+    }
+
+    exit(pos guard: ItemGuard)
+    {
+    }
+}
+```
+
+```bray
+let item: &Item = with guard = resource
+{
+    yield guard.item;
+};
+```
+
+The guard ends before the expression's continuation. The copied byte has its own value, and the copied borrow reaches
+the shelf, which is still there. A borrow of the guard's own field would depend on storage that has ended. [Scope exits
+and ownership boundaries](../ownership-and-borrowing/scope-exits-and-ownership-boundaries.md) require the destination to
+preserve that dependency.
 
 ## Navigation
 

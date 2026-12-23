@@ -364,7 +364,9 @@ an error.
 A target path follows the rules of the storage it names:
 
 - Moving out of the target of a borrow is rejected. Copying a copyable target is allowed.
-- Moving out of the target of a box is a [partial move](../ownership-and-borrowing/partial-moves.md) of the box.
+- Moving out of the target of a box is a [partial move](../ownership-and-borrowing/partial-moves.md) of the box. An
+  assignment can't put a value back into the target or into a part that moved out of it. A new box can replace the old
+  one.
 - Assigning a whole value to `p.*` disposes the old target, as
   [replacement](../lifecycle/partial-values-and-replacement.md) describes.
 - `&c.*` and `&mut c.*` [reborrow](../ownership-and-borrowing/reborrowing-and-borrow-values.md) the target of `c`. For
