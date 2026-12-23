@@ -3,7 +3,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
-use bray_checker::body::{KeptParts, SharedChanges};
+use bray_checker::flow::{KeptParts, SharedChanges};
 use bray_ir::{MirOperationKind, MirProjection, MirProjectionKind, MirStorageKind, MirUnit};
 use bray_symbols::{BorrowKind, DeclaredStorageShape, TypeData, TypeId};
 

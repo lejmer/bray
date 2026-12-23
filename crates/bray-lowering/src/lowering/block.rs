@@ -188,7 +188,7 @@ impl Lowerer<'_> {
 
     /// Observes the place that a statement names without using its value.
     ///
-    /// No operation would need the value, so the body check couldn't tell that the program reads the place.
+    /// No operation would need the value, so the flow checker couldn't tell that the program reads the place.
     fn observe_unused(&mut self, lowered: &LoweredExpression) -> Result<(), LoweringError> {
         let LoweredExpression {
             block: Some(block),

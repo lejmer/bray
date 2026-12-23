@@ -310,8 +310,8 @@ impl<'unit> LoweringInput<'unit> {
         self
     }
 
-    /// Says whether the body check proves even the asserted requirements of calls, because nothing can check them when the
-    /// body runs at compile time.
+    /// Says whether the flow checker proves even the asserted requirements of calls, because nothing can check them
+    /// when the body runs at compile time.
     pub const fn with_proven_requirements(mut self, proves_requirements: bool) -> Self {
         self.proves_requirements = proves_requirements;
 

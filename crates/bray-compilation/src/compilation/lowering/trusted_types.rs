@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use bray_binder::SymbolQueryProvider;
-use bray_checker::body::{BodyClauses, BodyTypes, KnownCallees, PredicateCondition, trusted_predicates};
+use bray_checker::flow::{BodyClauses, BodyTypes, KnownCallees, PredicateCondition, trusted_predicates};
 use bray_ir::{MirOperationKind, MirPredicateReference, MirUnit};
 use bray_symbols::{PredicateInstanceData, PredicateSignatureTemplateQuery, SymbolQueryRequest, TypeId};
 

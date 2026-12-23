@@ -216,8 +216,8 @@ impl MirMemoryOperation {
         }
     }
 
-    /// Returns the place of the body that the operation's pointer addresses, when the body check found it. The operation
-    /// moves that place's value out or stores a value in it.
+    /// Returns the place of the body that the operation's pointer addresses, when the flow checker found it. The
+    /// operation moves that place's value out or stores a value in it.
     pub const fn accessed(&self) -> Option<&MirPlace> {
         self.accessed.as_ref()
     }

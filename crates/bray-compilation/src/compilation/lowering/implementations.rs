@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::body::{
+use bray_checker::flow::{
     BodyFacts, BodyLoans, BodyTerms, BorrowRules, Obligations, Postcondition, UnprovenValue,
     unproven_subject_diagnostics,
 };

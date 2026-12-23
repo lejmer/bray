@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::body::{CleanupTypes, UnfinishedEnd, cleanup_plan};
+use bray_checker::flow::{CleanupTypes, UnfinishedEnd, cleanup_plan};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirCleanupPlan, MirCleanupScalars, MirOperand, MirProjection};
 use bray_symbols::{
@@ -110,7 +110,7 @@ impl Compilation {
 
         let unfinished_parts = |ty: TypeId, whole: bool| {
             let (whole_parts, parts) = unfinished.get(&ty).unwrap_or_else(|| {
-                panic!("the body check asks what of a value can end unfinished only for values that end, not {ty:?}")
+                panic!("the flow checker asks what of a value can end unfinished only for values that end, not {ty:?}")
             });
 
             match whole {
@@ -129,7 +129,7 @@ impl Compilation {
 
         let parts = |ty: TypeId| -> Vec<MirProjection> {
             proofs.ended.parts.get(&ty).cloned().unwrap_or_else(|| {
-                panic!("the body check asks for the parts of {ty:?} only when the body moves parts out of it")
+                panic!("the flow checker asks for the parts of {ty:?} only when the body moves parts out of it")
             })
         };
 
@@ -138,7 +138,7 @@ impl Compilation {
         let finalizer = |ty: TypeId| {
             assert!(
                 proofs.ended.owners.contains(&ty) || unfinished_types.contains(&ty),
-                "the body check asks only for finalizers of values that end and of their parts that can end unfinished"
+                "the flow checker asks only for finalizers of values that end and of parts that can end unfinished"
             );
 
             finalizers.get(&ty).cloned()

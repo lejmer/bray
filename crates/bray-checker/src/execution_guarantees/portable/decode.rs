@@ -424,7 +424,7 @@ fn decode_term(
         ),
         ConstantTermData::Unnamed { ordinal, ty } => inputs.call.map_or_else(ExecutionCondition::unknown, |call| {
             ExecutionCondition::new(K::BodyValue(
-                crate::body::BodyValueName::Inside { call, value: ordinal.raw() },
+                crate::flow::BodyValueName::Inside { call, value: ordinal.raw() },
                 *ty,
             ))
         }),

@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::body::DeclaredInputs;
+use bray_checker::flow::DeclaredInputs;
 use bray_ir::{
     MirAnonymousCallableReference, MirCallTarget, MirOperand, MirOperationKind, MirPlaceEffect, MirStorageId,
     MirStorageKind, MirUnit, MirValueOrigin,

@@ -12,8 +12,8 @@ use bray_symbols::{
     SymbolQueryRequest, TypeData, TypeExpressionTemplate,
 };
 
-use crate::expression::{is_sequence, pattern_binding_reference};
-use crate::type_representation::is_unsized;
+use crate::typing::expression::{is_sequence, pattern_binding_reference};
+use crate::typing::representation::is_unsized;
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
 /// Reports each access that changes or moves storage without the right to do so.

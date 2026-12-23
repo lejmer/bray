@@ -50,8 +50,8 @@ impl CompileTimeUnit {
         self.key.kind()
     }
 
-    /// Whether the unit is lowered for the body check, although it never runs. The evaluation of the other units checks
-    /// them.
+    /// Whether the unit is lowered for the flow checker, although it never runs. The evaluation of the other units
+    /// checks them.
     pub fn is_checked(&self) -> bool {
         self.states_conditions() || self.key.computes_constant()
     }

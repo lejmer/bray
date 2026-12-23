@@ -45,11 +45,11 @@ impl Compilation {
         &self,
         key: &bray_bound_tree::BoundUnitKey,
         guards: &[bray_symbols::CheckedConstraintKind],
-        ownership: &bray_checker::body::BodyOwnership<'_>,
+        ownership: &bray_checker::flow::BodyOwnership<'_>,
         unit: &bray_ir::MirUnit,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<bray_checker::body::KeptValue>, FactQueryError> {
-        let kept = bray_checker::body::kept_values(ownership);
+    ) -> Result<Vec<bray_checker::flow::KeptValue>, FactQueryError> {
+        let kept = bray_checker::flow::kept_values(ownership);
 
         if kept.is_empty() {
             return Ok(kept);

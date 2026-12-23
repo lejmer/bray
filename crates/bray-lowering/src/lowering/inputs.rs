@@ -35,7 +35,7 @@ enum InputCleanup {
 }
 
 impl InputTemporary {
-    /// Whether the temporary holds one whole value, whose cleanup the body check decides.
+    /// Whether the temporary holds one whole value, whose cleanup the flow checker decides.
     pub(super) const fn is_value(&self) -> bool {
         matches!(self.action, InputCleanup::Value(_))
     }
@@ -535,7 +535,7 @@ impl Lowerer<'_> {
             InputCleanup::Array { element, ref first, ref end, .. } => {
                 self.push_array_input_cleanup(block, phase, temporary, element, [first, end])
             }
-            InputCleanup::Value(_) => panic!("the body check decides the cleanup of {:?}", temporary.place),
+            InputCleanup::Value(_) => panic!("the flow checker decides the cleanup of {:?}", temporary.place),
         }
     }
 

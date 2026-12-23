@@ -348,7 +348,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                     let unit = self.unit_node(ty);
 
                     if !self.kind.is_initializer() {
-                        // The body check proved the condition, as it proves that no panic runs.
+                        // The flow checker proved the condition, as it proves that no panic runs.
                         return Ok(CheckedTemplateOperation::Sequence { before: condition, value: unit });
                     }
 
@@ -361,7 +361,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 }
                 BoundStructuredExpressionKind::Panic => {
                     // The evaluation of an initializer reports the panic that it gets to. Any other templated body is
-                    // total for valid inputs, so the body check proved that no panic runs.
+                    // total for valid inputs, so the flow checker proved that no panic runs.
                     self.path = TemplatePath::Unreachable;
 
                     Ok(CheckedTemplateOperation::Unreachable)

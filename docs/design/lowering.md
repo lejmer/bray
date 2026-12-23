@@ -31,7 +31,7 @@ Backend machine types and instruction details stay behind the backend boundary. 
 
 A source-backed lowering request borrows one bound unit with its types and selected operations, the selected target and
 the compiler-known view. It takes no ownership, borrow, cleanup or async decision from the checker,
-because the [body check](checker.md#the-body-check) runs on the MIR that lowering builds.
+because the [flow checker](flow-checker.md) runs on the MIR that lowering builds.
 
 Lowering must therefore accept programs that have ownership errors. It states what the source does and leaves the
 judgement to the check. The MIR it produces makes every fact the check needs explicit:
@@ -49,7 +49,7 @@ Compiler-generated hosts have a separate typed input because they have no source
 have an explicit classification and do not demand execution analyses.
 
 Predicates, constraints and contract clauses never run, but they can hold calls with requirements. Lowering turns such a
-condition into unchecked MIR so that the body check can verify those calls. That MIR is dropped after the check.
+condition into unchecked MIR so that the flow checker can verify those calls. That MIR is dropped after the check.
 
 ## Construction and naming
 
@@ -69,15 +69,15 @@ backend.
 Calls retain the selected target, argument mapping, substitutions, defaults, conversions, ownership modes, and dispatch
 contract. Lowering chooses an execution sequence for those established decisions without repeating selection or proof.
 
-An operation that makes, advances or counts a cursor over an array or a slice stays a call until the body check is done,
-so the check relies on what the operation declares. Afterwards, lowering replaces the call with the few operations that
-it stands for. A `for` loop over a range or over borrowed elements needs no such calls, unless it fills an array. Its
-rounds count a position, so the check sees which element each round has.
+An operation that makes, advances or counts a cursor over an array or a slice stays a call until the flow checker has
+run, so the check relies on what the operation declares. Afterwards, lowering replaces the call with the few operations
+that it stands for. A `for` loop over a range or over borrowed elements needs no such calls, unless it fills an array.
+Its rounds count a position, so the check sees which element each round has.
 
-Lowering places cleanup candidates. After the body check, cleanup elaboration decides from its initialization and move
-results which candidates run, under which guards and in which order. [Cleanup storage and
-reports](cleanup-storage-and-reports.md) describes the shared realization used by elaboration and specialization. The
-graph makes cleanup and report ownership explicit enough for MIR validation and code generation.
+Lowering places cleanup candidates. After the flow checker has run, cleanup elaboration decides from its initialization
+and move results which candidates run, under which guards and in which order.
+[Cleanup storage and reports](cleanup-storage-and-reports.md) describes the shared realization used by elaboration and
+specialization. The graph makes cleanup and report ownership explicit enough for MIR validation and code generation.
 
 Runtime and helper requirements derive from typed MIR operations. Product formation selects compatible runtime artifacts
 after merging reachable requirements.
@@ -85,7 +85,7 @@ after merging reachable requirements.
 ## Async execution
 
 Async lowering emits explicit suspension, continuation, cancellation, task, and completion operations. Frame layout
-follows the body check, which establishes what is live and initialized at each suspension point and which affinity the
+follows the flow checker, which establishes what is live and initialized at each suspension point and which affinity the
 retained state requires.
 
 Frame retention and initialization remain distinct. Specialization preserves the execution context at each operation,
@@ -127,7 +127,7 @@ checking and selection alone do not require lowering. Independent units can lowe
 mutable builder.
 
 MIR validation enforces graph, identity, typing, storage, call, and cleanup invariants independently of a backend. It
-checks the structure lowering promises, not the ownership rules that the body check decides. Invalid compiler-produced
+checks the structure lowering promises, not the ownership rules that the flow checker decides. Invalid compiler-produced
 MIR is a compiler failure, distinct from source diagnostics and cancellation.
 
 Code generation consumes checked, validated MIR and resolved target-facing inputs. Backend legalization preserves those

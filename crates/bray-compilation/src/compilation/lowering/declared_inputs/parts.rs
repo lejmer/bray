@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
-use bray_checker::body::{DeclaredInputs, InputPart, PlacedPart};
+use bray_checker::flow::{DeclaredInputs, InputPart, PlacedPart};
 use bray_ir::{
     MirFieldReference, MirOperationId, MirOperationKind, MirProjection, MirProjectionKind, MirStorageKind, MirUnit,
 };

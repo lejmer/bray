@@ -1,5 +1,5 @@
 use bray_binder::SymbolQueryProvider;
-use bray_checker::body::WriteSet;
+use bray_checker::flow::WriteSet;
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
     AccessPath, AccessPathStep, BorrowKind, GenericArgument, ReceiverMode, SemanticValueStore, StructFieldTypeQuery,

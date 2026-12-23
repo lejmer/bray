@@ -16,7 +16,7 @@ use bray_symbols::{
 use crate::{
     CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitRoot,
     CheckerUnitView, SemanticUnitContext,
-    expression::{TemplateResolution, resolve_type_template},
+    typing::expression::{TemplateResolution, resolve_type_template},
 };
 
 #[derive(Clone, Copy)]

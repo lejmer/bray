@@ -176,7 +176,8 @@ impl Compilation {
                 diagnostics.add_range(self.check_execution_declaration_conditions(&key, declared, cancellation)?);
             }
 
-            // The body check proves what the declaration promises, so only the declaration's own errors come from here.
+            // The flow checker proves what the declaration promises, so only the declaration's own errors come from
+            // here.
             diagnostics.add_range(declaration.diagnostics().clone());
         }
 

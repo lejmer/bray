@@ -92,7 +92,7 @@ Borrow records preserve origin and derivation. Their activity at a program point
 
 A declaration's behavior lists the statics that its body can reach, so product construction can order static
 initialization and cleanup without reading the body again. What a value may borrow follows from the declared types and
-the `borrows` and `writes` clauses. The [body check](checker.md#the-body-check) uses them.
+the `borrows` and `writes` clauses. The [flow checker](flow-checker.md) uses them.
 
 ## Local symbols and speculation
 
@@ -112,7 +112,7 @@ from invalidation dependencies.
 Flow analysis does not run on bound units. Bound units fix source structure, types and selections, and lowering turns
 them into MIR. Ownership, borrows, contracts and execution properties are checked on that MIR, which makes evaluation
 order, branches and storage explicit. The bound tree carries no control-flow graph of its own. [Checker
-design](checker.md#the-body-check) describes the body check.
+design](flow-checker.md) describes the flow checker.
 
 ## Recovery, diagnostics and reuse
 

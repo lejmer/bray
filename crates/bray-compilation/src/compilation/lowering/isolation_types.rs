@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{BoundUnitKey, StorageProjection};
-use bray_checker::body::DeclaredInputs;
+use bray_checker::flow::DeclaredInputs;
 use bray_symbols::{SymbolOrdinal, TypeData, TypeId};
 
 use super::super::Compilation;

@@ -403,7 +403,7 @@ impl MirUnitBuilder {
         Ok(id)
     }
 
-    /// Forgets which places pointers address, once the body check has read them.
+    /// Forgets which places pointers address, once the flow checker has read them.
     pub(crate) fn forget_addresses(&mut self) {
         for storage in &mut self.storages {
             storage.forget_address();
@@ -580,7 +580,7 @@ impl MirUnitBuilder {
     }
 
     /// Marks the last effect of a block as a cleanup candidate: the cleanup of an owner whose scope ends there, or of
-    /// a value that an assignment replaces, which cleanup elaboration replaces with the ends the body check decides.
+    /// a value that an assignment replaces, which cleanup elaboration replaces with the ends the flow checker decides.
     /// `exit` says how control leaves there.
     pub fn mark_cleanup_candidate(&mut self, block: MirBlockId, exit: crate::MirCleanupExit) {
         let operation = *self.blocks[self.block_index(block)]
@@ -600,7 +600,7 @@ impl MirUnitBuilder {
     }
 
     /// Marks the branch that ends a block as an asserted check: its condition must hold for the body to go on, and where
-    /// it fails, the body panics. The body check removes the checks whose result it proves.
+    /// it fails, the body panics. The flow checker removes the checks whose result it proves.
     pub fn mark_asserted_check(&mut self, block: MirBlockId) {
         let index = self.block_index(block);
 
@@ -615,7 +615,7 @@ impl MirUnitBuilder {
         self.asserted_checks.push(block);
     }
 
-    /// Makes the body check prove something at the end of a block.
+    /// Makes the flow checker prove something at the end of a block.
     pub fn require_proof(&mut self, block: MirBlockId, proof: crate::MirRequiredProof) {
         let index = self.block_index(block);
 

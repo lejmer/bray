@@ -27,7 +27,7 @@ pub enum MirCleanupReport {
 /// Lowering gives every exit a cleanup collection, a cancellation shield and a route for each outcome before it knows
 /// which values end there. Once the value ends are chosen, a route whose state no operation can produce goes, a shield
 /// that covers no operation goes, and an exit whose phases are empty continues directly at its destination. What is left
-/// of a check that the body check decided goes too: its predicate call and the code of the result it never has.
+/// of a check that the flow checker decided goes too: its predicate call and the code of the result it never has.
 ///
 /// `reports` says what ending a value of a type may report. Without it, every value end may report anything. Inlining uses this form, because a call that it replaces
 /// no longer has the routes of its outcome.

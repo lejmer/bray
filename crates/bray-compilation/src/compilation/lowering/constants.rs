@@ -1,6 +1,6 @@
-//! What the body check knows about constants that depend on generic parameters.
+//! What the flow checker knows about constants that depend on generic parameters.
 
-use bray_checker::body::{CalledBody, value_facts};
+use bray_checker::flow::{CalledBody, value_facts};
 use bray_checker::{ConstantReferenceResolution, TypeNormalizer};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{

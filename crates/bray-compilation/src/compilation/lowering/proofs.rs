@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::body::{
+use bray_checker::flow::{
     BodyOwnership, BodyTypes, ConstantCallee, ContainedParts, KnownCallees, Obligations, SourceCount,
     calls_with_evident_requirements, calls_with_requirements, calls_with_trusted_guarantees, changed_types,
     cleanups_promise, evaluates_trusted, gets_trusted_evidence, limits_writes, transfers_values, uses_raw_memory,

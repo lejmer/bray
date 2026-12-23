@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::body::{DeclaredInputs, InputBorrows, InputPart, StoredBorrows, WriteSet};
+use bray_checker::flow::{DeclaredInputs, InputBorrows, InputPart, StoredBorrows, WriteSet};
 use bray_diagnostics::DiagnosticResult;
 use bray_ir::{MirOperationKind, MirUnit};
 use bray_symbols::{

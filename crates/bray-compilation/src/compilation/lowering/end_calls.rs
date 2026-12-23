@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, LifecycleCallable};
-use bray_checker::body::{EndChanges, TypeRequirements, ValueEnding, changed_types};
+use bray_checker::flow::{EndChanges, TypeRequirements, ValueEnding, changed_types};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirAsyncOperation, MirCleanupPlan, MirCleanupScalars, MirEndAction, MirFrameInitializer, MirOperand,

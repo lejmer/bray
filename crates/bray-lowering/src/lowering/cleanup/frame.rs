@@ -149,7 +149,7 @@ impl Lowerer<'_> {
     }
 
     /// Builds the block that cancels the tasks in a frame's captures before the frame first runs. Every capture holds a
-    /// value there, and the body has set no drop flag yet, so the body check has nothing to decide.
+    /// value there, and the body has set no drop flag yet, so the flow checker has nothing to decide.
     pub(in crate::lowering) fn capture_broadcast(
         &mut self,
         source: &MirSourceAnchor,
@@ -166,8 +166,8 @@ impl Lowerer<'_> {
     }
 
     /// Builds the block that cancels the tasks a frame owns while it is suspended here. Like an exit, it lists every
-    /// owner of the active scopes, and also the values that an exit is carrying out while its cleanup runs. The body check
-    /// decides which of them hold a value there.
+    /// owner of the active scopes, and also the values that an exit is carrying out while its cleanup runs. The flow
+    /// checker decides which of them hold a value there.
     fn frame_broadcast(&mut self, source: &MirSourceAnchor) -> Result<MirBlockId, LoweringError> {
         let phase = MirCleanupPhase::TaskCancellation;
 

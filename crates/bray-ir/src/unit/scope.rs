@@ -6,7 +6,7 @@ use crate::{MirBlockId, MirStorageId};
 
 /// A point of a body where control leaves a lexical scope, so nothing may reach the storage of that scope anymore.
 ///
-/// Only the body check reads these points. They are no operations, because leaving a scope does nothing at run time
+/// Only the flow checker reads these points. They are no operations, because leaving a scope does nothing at run time
 /// besides the cleanup that stands in front of it.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct MirScopeEnd {
@@ -38,7 +38,7 @@ impl MirScopeEnd {
     }
 }
 
-/// What the body check has to prove at the end of a block.
+/// What the flow checker has to prove at the end of a block.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum MirRequiredProof {
     /// Control never reaches the block, which stands in for the missing else body of a conditional or a loop that

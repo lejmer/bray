@@ -12,8 +12,8 @@ use bray_diagnostics::{
 use bray_ir::MirPlaceEffect;
 use bray_symbols::{AnySymbolId, BorrowKind};
 
-use crate::body::{AccessRejection, RejectedAccess, RejectionOrigin, UnrestoredMove};
 use crate::diagnostic::diagnostic_type;
+use crate::flow::{AccessRejection, RejectedAccess, RejectionOrigin, UnrestoredMove};
 use crate::{CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// Creates the error for one access that the program may not make, at the source of that access.
@@ -113,7 +113,7 @@ pub fn rejected_access_diagnostics<C: CheckerRequestContext + ?Sized>(
 pub fn mutual_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     unit: &bray_ir::MirUnit,
-    mutual: &[crate::body::MutualBorrow],
+    mutual: &[crate::flow::MutualBorrow],
 ) -> DiagnosticBag {
     let definition = |storage: bray_ir::MirStorageId| {
         let data = unit.storage(storage).expect("an owner belongs to its body");
@@ -127,7 +127,7 @@ pub fn mutual_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
 
     let mut diagnostics = DiagnosticBag::new();
 
-    for crate::body::MutualBorrow { owners: [first, second], .. } in mutual {
+    for crate::flow::MutualBorrow { owners: [first, second], .. } in mutual {
         let span = definition(*second);
 
         diagnostics.add(
@@ -150,18 +150,18 @@ pub fn mutual_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
 pub fn terminal_breach_diagnostics<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     unit: &bray_ir::MirUnit,
-    breaches: &[crate::body::TerminalBreach],
+    breaches: &[crate::flow::TerminalBreach],
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
     let mut diagnostics = DiagnosticBag::new();
 
     for breach in breaches {
         let (operation, kind, note) = match *breach {
-            crate::body::TerminalBreach::Introduced { operation, .. } => (
+            crate::flow::TerminalBreach::Introduced { operation, .. } => (
                 operation,
                 DiagnosticKind::CheckingDestructorOwnershipIntroduction,
                 DiagnosticNoteKind::StoreCleanupValueElsewhere,
             ),
-            crate::body::TerminalBreach::Unproven { operation } => (
+            crate::flow::TerminalBreach::Unproven { operation } => (
                 operation,
                 DiagnosticKind::CheckingUnprovedDestructorEffects,
                 DiagnosticNoteKind::LimitDestructorCallEffects,
@@ -184,7 +184,7 @@ pub fn terminal_breach_diagnostics<C: CheckerRequestContext + ?Sized>(
             ))
             .with_note(DiagnosticNote::new(note));
 
-        if let crate::body::TerminalBreach::Introduced { ty, .. } = breach {
+        if let crate::flow::TerminalBreach::Introduced { ty, .. } = breach {
             diagnostic = diagnostic.with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), *ty)?));
         }
 
@@ -199,7 +199,7 @@ pub fn terminal_breach_diagnostics<C: CheckerRequestContext + ?Sized>(
 pub fn kept_value_diagnostics<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     unit: &bray_ir::MirUnit,
-    kept: &[crate::body::KeptValue],
+    kept: &[crate::flow::KeptValue],
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
     let span = |source: &bray_ir::MirSourceAnchor| {
         let bray_ir::MirSourceAnchor::Source(source) = source else {
@@ -211,7 +211,7 @@ pub fn kept_value_diagnostics<C: CheckerRequestContext + ?Sized>(
 
     let mut diagnostics = DiagnosticBag::new();
 
-    for crate::body::KeptValue { suspension, storage } in kept {
+    for crate::flow::KeptValue { suspension, storage } in kept {
         let data = unit.storage(*storage).expect("a kept value belongs to its body");
         let block = unit.block(*suspension).expect("a suspension belongs to its body");
         let definition = span(data.source());
@@ -362,11 +362,11 @@ pub fn misaligned_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
 pub fn unfinished_end_diagnostics<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     unit: &bray_ir::MirUnit,
-    unfinished: &[(crate::body::UnfinishedEnd, bool)],
+    unfinished: &[(crate::flow::UnfinishedEnd, bool)],
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
     let mut diagnostics = DiagnosticBag::new();
 
-    for (crate::body::UnfinishedEnd { exit, place, .. }, waits) in unfinished {
+    for (crate::flow::UnfinishedEnd { exit, place, .. }, waits) in unfinished {
         let operation = unit.operation(*exit).expect("an exit belongs to its body");
 
         let bray_ir::MirSourceAnchor::Source(source) = operation.source() else {
@@ -403,11 +403,11 @@ pub fn unfinished_end_diagnostics<C: CheckerRequestContext + ?Sized>(
 pub fn incomplete_end_diagnostics<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     storage: &StoragePlan,
-    incomplete: &[crate::body::IncompleteEnd],
+    incomplete: &[crate::flow::IncompleteEnd],
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
     let mut diagnostics = DiagnosticBag::new();
 
-    for crate::body::IncompleteEnd { origin, ty } in incomplete {
+    for crate::flow::IncompleteEnd { origin, ty } in incomplete {
         let span = request.source(origin_source(storage, *origin)).span();
 
         diagnostics.add(

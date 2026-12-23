@@ -97,7 +97,7 @@ impl Lowerer<'_> {
         Ok((success, failure))
     }
 
-    /// Branches on a condition that must hold for the body to go on, which the body check may prove.
+    /// Branches on a condition that must hold for the body to go on, which the flow checker may prove.
     pub(in crate::lowering) fn branch_on_assertion(
         &mut self,
         current: MirBlockId,

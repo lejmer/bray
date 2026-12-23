@@ -11,7 +11,7 @@ use crate::lowering::lowerer::Lowerer;
 
 /// The points where control leaves the inner scopes of a body.
 ///
-/// The scope of the whole body needs none. What leaves it is the result, which the body check looks at on its own.
+/// The scope of the whole body needs none. What leaves it is the result, which the flow checker looks at on its own.
 pub(in crate::lowering) struct ScopeEnds {
     /// The storage of each inner scope, in declaration order.
     storage: BTreeMap<StorageScope, Vec<StorageIdentityId>>,

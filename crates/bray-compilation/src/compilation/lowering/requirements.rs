@@ -176,7 +176,7 @@ impl Compilation {
     }
 
     /// Returns the asserted postconditions of a callable body with the guards of their groups. The body
-    /// checks them at each normal return, until the body check proves them.
+    /// checks them at each normal return, until the flow checker proves them.
     pub(super) fn lowering_asserted_postconditions(
         &self,
         key: &BoundUnitKey,

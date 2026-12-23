@@ -2313,7 +2313,7 @@ fn temporary_and_unconsumed_results_reuse_unconditional_completion() {
         ("async finalize() executes(pure, total) {}", true, true),
         (
             "async finalize() when(self.ready) { executes(pure, total) } { if !self.ready { panic(\"unfinished\"); } }",
-            // The body check knows that the owner is ready. Lowering ends the result without it.
+            // The flow checker knows that the owner is ready. Lowering ends the result without it.
             true,
             false,
         ),
@@ -2354,7 +2354,7 @@ fn temporary_and_unconsumed_results_reuse_unconditional_completion() {
 
             assert_eq!(mir.validate(), Ok(()));
 
-            // The body check ends the input. Lowering ends the result itself.
+            // The flow checker ends the input. Lowering ends the result itself.
             let runs_finalizer = mir.operations().iter().any(|operation| {
                 if matches!(
                     operation.kind(),
