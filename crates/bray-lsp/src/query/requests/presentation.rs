@@ -1,5 +1,4 @@
-use bray_bound_tree::BoundSourceAnchor;
-use bray_declarations::{DeclarationKind, DeclarationName, DeclarationRecord};
+use bray_declarations::{DeclarationKind, DeclarationName, DeclarationRecord, SyntaxAnchor};
 use bray_source::{LineIndex, LspPosition, SourceId, SourceSnapshot, TextRange, TextSize};
 use bray_symbols::SymbolKind;
 use std::collections::BTreeMap;
@@ -12,33 +11,20 @@ use super::QueryError;
 pub(super) fn location_for_anchor(
     lines: &mut LineIndexes,
     compilation: &bray_compilation::Compilation,
-    anchor: BoundSourceAnchor,
+    anchor: SyntaxAnchor,
 ) -> Option<Location> {
-    let source = source_for_anchor(compilation, anchor).ok()?;
+    let source = compilation.source(anchor.source_id())?;
     let uri = source.origin().document_uri().ok().flatten()?;
-    let range = lines.range(source, anchor.syntax().range())?;
+    let range = lines.range(source, anchor.text_range(source))?;
 
     Some(Location { uri, range })
-}
-
-fn source_for_anchor(
-    compilation: &bray_compilation::Compilation,
-    anchor: BoundSourceAnchor,
-) -> Result<&SourceSnapshot, QueryError> {
-    compilation
-        .source(anchor.syntax().source_id())
-        .filter(|source| source.version() == anchor.source_version())
-        .ok_or(QueryError::MissingSource {
-            source: anchor.syntax().source_id(),
-            expected_version: Some(anchor.source_version().raw()),
-        })
 }
 
 pub(in crate::query) fn source(document: &DocumentSnapshot) -> Result<&SourceSnapshot, QueryError> {
     document
         .compilation
         .source(document.source_id)
-        .ok_or(QueryError::MissingSource { source: document.source_id, expected_version: None })
+        .ok_or(QueryError::MissingSource(document.source_id))
 }
 
 /// Converts source ranges for the editor. Each source's lines are indexed once, when its first range is converted.
@@ -69,7 +55,9 @@ const fn position(position: LspPosition) -> Position {
 }
 
 pub(super) fn declaration_label(source: &SourceSnapshot, declaration: &DeclarationRecord) -> String {
-    let text = source.text_slice(declaration.range()).unwrap_or_default();
+    let text = source
+        .text_slice(declaration.span().resolve(source).range())
+        .unwrap_or_default();
 
     text.split(['{', ';']).next().unwrap_or(text).trim().to_owned()
 }

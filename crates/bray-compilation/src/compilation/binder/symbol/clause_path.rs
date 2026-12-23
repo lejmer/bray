@@ -491,7 +491,7 @@ fn static_arguments(
         .expect("an entry belongs to a compilation source");
 
     let (bound, mut diagnostics) = type_binder(context, owner)?
-        .bind_reference_arguments(parameters, source, entry.span().range(), arguments)?
+        .bind_reference_arguments(parameters, source, entry.span().resolve(source).range(), arguments)?
         .into_parts();
 
     let mut resolved = Vec::with_capacity(parameters.len());

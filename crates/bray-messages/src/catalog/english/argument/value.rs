@@ -43,7 +43,7 @@ use super::source::{
     format_english_artifact_digest, format_english_artifact_kind, format_english_character,
     format_english_foreign_text, format_english_io_error_kind, format_english_module_trust, format_english_name_kind,
     format_english_output_sink, format_english_path, format_english_quoted_code, format_english_quoted_text,
-    format_english_source_input_kind, format_english_type, format_source_span,
+    format_english_source_input_kind, format_english_type,
 };
 use super::syntax::format_english_syntax_kind;
 use super::target::{
@@ -134,7 +134,6 @@ pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
         DiagnosticArgValue::SyntaxKind(kind) => format_english_syntax_kind(*kind),
         DiagnosticArgValue::TextOffset(offset) => offset.bytes().to_string(),
         DiagnosticArgValue::TokenText(text) => format_english_quoted_code(text.bounded()),
-        DiagnosticArgValue::SourceSpan(span) => format_source_span(*span),
         DiagnosticArgValue::WorkerCount(worker_count) => worker_count.to_string(),
         DiagnosticArgValue::Revision(revision) => revision.to_string(),
         DiagnosticArgValue::RuntimeAbi(version) => {

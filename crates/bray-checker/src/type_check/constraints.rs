@@ -211,7 +211,7 @@ where
                     && let Some(block_variable) = block_variables.get(&else_block).copied()
                 {
                     inference.unify(variable, block_variable);
-                } else if !valued_loops.contains(&expression.origin().source_anchor().syntax()) {
+                } else if !valued_loops.contains(&expression.origin().source_anchor()) {
                     inference.add_evidence(variable, types.unit, expression_id);
                 }
             }
@@ -253,7 +253,7 @@ where
                     && let Some(block_variable) = block_variables.get(else_block).copied()
                 {
                     inference.unify(variable, block_variable);
-                } else if !valued_loops.contains(&structured.origin().source_anchor().syntax()) {
+                } else if !valued_loops.contains(&structured.origin().source_anchor()) {
                     inference.add_evidence(variable, types.unit, expression_id);
                 }
             }

@@ -379,7 +379,7 @@ mod tests {
         );
 
         let test = source_function_body_key(&tests, "test_only");
-        let source_id = test.source().syntax().source_id();
+        let source_id = test.source().source_id();
         let diagnostics = tests.check_diagnostics();
 
         assert!(

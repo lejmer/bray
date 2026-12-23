@@ -43,7 +43,7 @@ impl Compilation {
 
         for (expression, node) in bound.tree().expressions() {
             let types = self.applied_expression_types(bound, semantics, expression, node, cancellation)?;
-            let span = span_of(node.origin().source_anchor().syntax());
+            let span = span_of(node.origin().source_anchor());
 
             self.report_type_applications(place, types, span, cancellation, &mut diagnostics)?;
         }
@@ -489,10 +489,7 @@ pub(super) fn written_types<'unit>(
             }
             BoundExpression::Structured(structured) if structured.kind() == BoundStructuredExpressionKind::With => {
                 for pattern in structured.patterns() {
-                    written.insert(
-                        DeclaredValueTypeTerm::Pattern(*pattern),
-                        structured.origin().source_anchor().syntax(),
-                    );
+                    written.insert(DeclaredValueTypeTerm::Pattern(*pattern), structured.origin().source_anchor());
                 }
             }
             _ => {}
@@ -520,7 +517,7 @@ pub(super) fn written_types<'unit>(
 
         let result = declared.callable_result().expect("a lambda has a result type");
 
-        types.push((result, span_of(written_type(syntax, bound.key().source().syntax()))));
+        types.push((result, span_of(written_type(syntax, bound.key().source()))));
     }
 
     types.extend(declared.evidence().iter().filter_map(|evidence| {
@@ -548,5 +545,5 @@ fn written_type(syntax: &SyntaxTree, declaration: SyntaxAnchor) -> SyntaxAnchor 
 }
 
 pub(super) fn span_of(anchor: SyntaxAnchor) -> SourceSpan {
-    SourceSpan::new(anchor.source_id(), anchor.range())
+    anchor.span()
 }

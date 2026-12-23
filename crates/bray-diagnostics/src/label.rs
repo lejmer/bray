@@ -483,7 +483,7 @@ mod tests {
 
     #[test]
     fn labels_carry_span_style_kind_and_typed_args() {
-        let span = SourceSpan::new(SourceId::new(2), TextRange::new(TextSize::new(8), TextSize::new(9)));
+        let span = SourceSpan::from_text(SourceId::new(2), TextRange::new(TextSize::new(8), TextSize::new(9)));
 
         let label = DiagnosticLabel::primary(DiagnosticLabelKind::InvalidCharacter, span).with_arg(DiagnosticArg::new(
             DiagnosticArgName::Character,

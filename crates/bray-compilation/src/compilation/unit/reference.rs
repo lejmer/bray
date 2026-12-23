@@ -37,7 +37,7 @@ struct ReferenceSite {
 
 impl ReferenceSite {
     fn span(self) -> SourceSpan {
-        SourceSpan::new(self.path.source_id(), self.path.range())
+        self.path.span()
     }
 }
 
@@ -93,7 +93,7 @@ impl Compilation {
             };
 
             let site = ReferenceSite {
-                path: node.origin().source_anchor().syntax(),
+                path: node.origin().source_anchor(),
                 arguments,
                 is_callee: bound.view().is_callee(expression),
                 ty: types.expression(expression).filter(|ty| !ty.is_recovered()).map(|ty| ty.ty()),
@@ -184,7 +184,7 @@ impl Compilation {
 
         for (expression, name, definition) in names {
             let site = ReferenceSite {
-                path: name.origin().source_anchor().syntax(),
+                path: name.origin().source_anchor(),
                 arguments: name.generic_argument_list(),
                 is_callee: false,
                 ty: None,
@@ -545,13 +545,15 @@ impl ReferenceSelector<'_, '_> {
             panic!("bound reference {:?} must belong to a compilation source", site.path);
         };
 
-        bray_binder::generic_argument_count_diagnostic(source, site.path.range(), expected, actual).map_err(|cause| {
-            crate::compilation::SemanticQueryFailure::GenericSubstitution {
-                owner: GenericOwnerId::try_new(symbol),
-                cause,
-            }
-            .into()
-        })
+        bray_binder::generic_argument_count_diagnostic(source, site.path.text_range(source), expected, actual).map_err(
+            |cause| {
+                crate::compilation::SemanticQueryFailure::GenericSubstitution {
+                    owner: GenericOwnerId::try_new(symbol),
+                    cause,
+                }
+                .into()
+            },
+        )
     }
 
     /// Returns the generic arguments that a path is written with, for the declaration's own generic parameters. Returns

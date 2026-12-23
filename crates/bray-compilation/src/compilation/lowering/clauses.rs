@@ -218,7 +218,7 @@ impl Compilation {
         let names = self.input_names(key, cancellation)?;
         let mut diagnostics = DiagnosticBag::new();
 
-        for clause in callable_postcondition_sources(self.execution_declaration_node(key.source().syntax())?) {
+        for clause in callable_postcondition_sources(self.execution_declaration_node(key.source())?) {
             for (input, mention) in self.postcondition_mentions(key, clause, cancellation)? {
                 if let Some(change) = u32::try_from(input).ok().and_then(|input| changes.get(&input)) {
                     let name = names[input].clone().expect("an input that a clause mentions has a name");
@@ -408,8 +408,8 @@ impl Compilation {
         let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
         let mut stated = Vec::new();
 
-        for clause in callable_postcondition_sources(self.execution_declaration_node(key.source().syntax())?) {
-            let clause_key = self.callable_clause_key(key, clause)?;
+        for clause in callable_postcondition_sources(self.execution_declaration_node(key.source())?) {
+            let clause_key = Self::callable_clause_key(key, clause);
             let bound = self.bound_unit_with_cancellation(clause_key.clone(), cancellation)?;
             let clause = self.contract_clause_entries(clause_key, cancellation)?;
 
@@ -421,7 +421,7 @@ impl Compilation {
                     let expression = bound.result().value().view().expression(entry.expression);
                     let origin = expression.expect("a clause entry belongs to its clause").origin();
 
-                    stated.push((condition, source_span(origin.source_anchor().syntax())));
+                    stated.push((condition, source_span(origin.source_anchor())));
                 }
             }
         }
@@ -446,7 +446,7 @@ impl Compilation {
         anchor: SyntaxAnchor,
         cancellation: &CancellationToken,
     ) -> Result<Vec<(usize, SourceSpan)>, FactQueryError> {
-        let clause = self.clause_key(owner, anchor)?;
+        let clause = Self::clause_key(owner, anchor);
         let bound = self.bound_unit_with_cancellation(clause.clone(), cancellation)?;
         let inputs = self.execution_unit_inputs(&clause, cancellation)?;
         let syntax = self.syntax_tree();
@@ -462,12 +462,12 @@ impl Compilation {
 
             // The clause of a lambda binds its `when` guards first. They read the inputs at entry, so only mentions
             // inside the clause itself count.
-            if !anchor.range().contains_range(origin.syntax().range()) {
+            if !anchor.range().contains_range(origin.range()) {
                 return None;
             }
 
             let input = inputs.iter().position(|input| *input == name.target())?;
-            let name = origin.syntax();
+            let name = origin;
 
             let node = syntax
                 .find_node(name.source_id(), name.syntax_kind(), name.full_range(), name.is_recovered())
@@ -479,7 +479,7 @@ impl Compilation {
                 .find(bray_syntax::SyntaxToken::is_present)
                 .expect("a bound source name has its name token");
 
-            Some((input, SourceSpan::new(name.source_id(), token.range())))
+            Some((input, node.source().span(token.range())))
         });
 
         Ok(mentions.collect())
@@ -676,7 +676,7 @@ impl Compilation {
 }
 
 pub(super) fn source_span(anchor: SyntaxAnchor) -> SourceSpan {
-    SourceSpan::new(anchor.source_id(), anchor.range())
+    anchor.span()
 }
 
 /// Returns the predicates of one kind among the clauses of a declaration.

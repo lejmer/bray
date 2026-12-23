@@ -59,7 +59,7 @@ impl ExplicitTestFailure {
 
 #[cfg(test)]
 mod tests {
-    use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
+    use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
 
     use super::{AssertionFailure, ExplicitTestFailure};
     use crate::TestSourceAnchor;
@@ -68,7 +68,7 @@ mod tests {
     fn failures_retain_structured_source_and_messages() {
         let source = TestSourceAnchor::new(
             [0; 32],
-            SourceSpan::new(SourceId::new(3), TextRange::new(TextSize::new(7), TextSize::new(12))),
+            TextSpan::new(SourceId::new(3), TextRange::new(TextSize::new(7), TextSize::new(12))),
             SourceVersion::new(4),
         );
 

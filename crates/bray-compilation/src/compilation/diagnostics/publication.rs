@@ -278,7 +278,7 @@ impl Compilation {
         // Larger units usually take longer to check. Starting them first keeps
         // the longest work from trailing the batch. Publication restores
         // source order below.
-        roots.sort_by_key(|(_, range, _, _)| std::cmp::Reverse(range.len()));
+        roots.sort_by_cached_key(|(_, _, _, key)| std::cmp::Reverse(self.text_span(key.source().span()).range().len()));
 
         let mut units = self
             .state

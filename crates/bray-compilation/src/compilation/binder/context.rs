@@ -509,7 +509,7 @@ impl Compilation {
             outermost = callable.enclosing();
         }
 
-        binding_context.is_guard = outermost.source().syntax().syntax_kind() == SyntaxKind::WhenClause;
+        binding_context.is_guard = outermost.source().syntax_kind() == SyntaxKind::WhenClause;
 
         Ok(binding_context)
     }

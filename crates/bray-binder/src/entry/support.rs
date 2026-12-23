@@ -37,9 +37,8 @@ where
     C: BindingQueryContext + ?Sized,
 {
     let region = LocalSymbolRegionId::new(unit.raw());
-    let start = key.source().syntax().full_range().start();
 
-    let unit = BoundUnitLocalBuilder::new(unit, key, region, start).map_err(BoundUnitBindingError::Construction)?;
+    let unit = BoundUnitLocalBuilder::new(unit, key, region).map_err(BoundUnitBindingError::Construction)?;
 
     Ok(Binder::new(binding_context, unit))
 }

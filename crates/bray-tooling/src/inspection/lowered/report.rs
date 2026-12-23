@@ -126,7 +126,7 @@ fn inspect_units(
 
         diagnostics = DiagnosticBag::merged_all([&diagnostics, bound.diagnostics(), lowered.diagnostics()]);
 
-        let source = InspectionSyntaxAnchor::from_anchor(&sources, bound.value().key().source().syntax());
+        let source = InspectionSyntaxAnchor::from_anchor(&sources, bound.value().key().source());
 
         let unit_kind = bound.value().key().kind().as_str();
 

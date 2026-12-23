@@ -24,8 +24,8 @@ fn production_once_declarations_check_their_own_bodies() {
 
         if certified.has_errors() {
             failures.push((
-                key.source().syntax().source_id().raw(),
-                key.source().syntax().full_range(),
+                key.source().source_id().raw(),
+                key.source().full_range(),
                 format!("{:?}", certified),
             ));
         }
@@ -36,8 +36,8 @@ fn production_once_declarations_check_their_own_bodies() {
 
         if checked.diagnostics().has_errors() {
             failures.push((
-                key.source().syntax().source_id().raw(),
-                key.source().syntax().full_range(),
+                key.source().source_id().raw(),
+                key.source().full_range(),
                 format!("{:?}", checked.diagnostics()),
             ));
         }

@@ -139,7 +139,7 @@ impl Compilation {
         if callable_body_kind(declaration.kind()) && syntax.has_callable_body(anchor) {
             let context = SemanticQueryContext::SymbolKey(owner.clone());
 
-            push_key(keys, BoundUnitKey::callable_body(owner, self.bound_source(anchor)?), context)?;
+            push_key(keys, BoundUnitKey::callable_body(owner, anchor), context)?;
 
             return Ok(());
         }
@@ -158,7 +158,7 @@ impl Compilation {
 
         let context = SemanticQueryContext::SymbolKey(owner.clone());
 
-        push_key(keys, constructor(owner, self.bound_source(expression)?), context)
+        push_key(keys, constructor(owner, expression), context)
     }
 
     fn push_surface_unit_keys(
@@ -193,7 +193,7 @@ impl Compilation {
                 if let bray_symbols::GenericConstraintTemplate::Source { unit, .. } = constraint {
                     push_key(
                         keys,
-                        BoundUnitKey::constraint(owner.clone(), self.bound_source(*unit)?),
+                        BoundUnitKey::constraint(owner.clone(), *unit),
                         SemanticQueryContext::SymbolKey(owner.clone()),
                     )?;
                 }
@@ -231,11 +231,7 @@ impl Compilation {
 
         let context = SemanticQueryContext::SymbolKey(provider.clone());
 
-        push_key(
-            keys,
-            BoundUnitKey::runtime_default(provider, self.bound_source(expression)?),
-            context,
-        )
+        push_key(keys, BoundUnitKey::runtime_default(provider, expression), context)
     }
 
     fn push_clause_keys(
@@ -250,15 +246,9 @@ impl Compilation {
                 continue;
             }
 
-            let source = self.bound_source(clause.anchor())?;
-
             let key = match clause.callable() {
-                Some(callable) => Some(BoundUnitKey::callable_type_clause(
-                    owner.clone(),
-                    self.bound_source(callable)?,
-                    source,
-                )),
-                None => BoundUnitKey::contract_clause(owner.clone(), source),
+                Some(callable) => Some(BoundUnitKey::callable_type_clause(owner.clone(), callable, clause.anchor())),
+                None => BoundUnitKey::contract_clause(owner.clone(), clause.anchor()),
             };
 
             push_key(keys, key, SemanticQueryContext::SymbolKey(owner.clone()))?;
@@ -338,10 +328,7 @@ mod tests {
 
         assert_eq!(constraints.len(), 1);
 
-        assert_eq!(
-            constraints[0].source().syntax().syntax_kind(),
-            bray_syntax::SyntaxKind::Expression
-        );
+        assert_eq!(constraints[0].source().syntax_kind(), bray_syntax::SyntaxKind::Expression);
 
         assert_eq!(
             index

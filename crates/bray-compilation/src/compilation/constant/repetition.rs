@@ -136,7 +136,6 @@ impl Compilation {
             .expect("a bound array forms a complete tree")
             .origin()
             .source_anchor()
-            .syntax()
             .find_descendant::<ArrayExpressionSyntax>(bray_binder::BindingQueryContext::syntax(
                 &self.binding_context(cancellation)?,
             ))
@@ -164,7 +163,6 @@ fn names_enclosing_local(bound: &BoundUnit, count: BoundExpressionId) -> bool {
         .expect("a bound count forms a complete tree")
         .origin()
         .source_anchor()
-        .syntax()
         .range();
 
     let mut is_found = false;

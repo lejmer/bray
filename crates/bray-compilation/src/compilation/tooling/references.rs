@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
-use bray_bound_tree::{BoundExpression, BoundReferenceTarget, BoundSourceAnchor, SemanticSelection};
+use bray_bound_tree::{BoundExpression, BoundReferenceTarget, SemanticSelection};
 use bray_declarations::SyntaxAnchor;
-use bray_source::{SourceId, TextSize};
+use bray_source::{SourceId, StableRange, TextSize};
 use bray_syntax::{SourceSyntaxNode, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
 
 use super::lookup::{SemanticAvailability, declaration_for_syntax};
@@ -11,7 +11,7 @@ use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
 
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
 pub(in crate::compilation) struct SourceReferenceIndex {
-    pub(in crate::compilation) references: BTreeMap<BoundReferenceTarget, Vec<BoundSourceAnchor>>,
+    pub(in crate::compilation) references: BTreeMap<BoundReferenceTarget, Vec<SyntaxAnchor>>,
 }
 
 impl Compilation {
@@ -22,7 +22,7 @@ impl Compilation {
         position: TextSize,
         cancellation: &CancellationToken,
         priority: QueryPriority,
-    ) -> Result<SemanticAvailability<Vec<BoundSourceAnchor>>, FactQueryError> {
+    ) -> Result<SemanticAvailability<Vec<SyntaxAnchor>>, FactQueryError> {
         let target = match self.symbol_at(source_id, position, cancellation, priority)? {
             SemanticAvailability::Available(target) => target,
             SemanticAvailability::Recovered(Some(target)) => {
@@ -47,7 +47,7 @@ impl Compilation {
         target: BoundReferenceTarget,
         cancellation: &CancellationToken,
         priority: QueryPriority,
-    ) -> Result<Vec<BoundSourceAnchor>, FactQueryError> {
+    ) -> Result<Vec<SyntaxAnchor>, FactQueryError> {
         self.run_semantic_query(cancellation, priority, || {
             let mut references = Vec::new();
 
@@ -59,9 +59,7 @@ impl Compilation {
                 }
             }
 
-            references.sort_by_key(|reference| {
-                let syntax = reference.syntax();
-
+            references.sort_by_key(|syntax| {
                 (
                     syntax.source_id(),
                     syntax.full_range().start(),
@@ -71,8 +69,7 @@ impl Compilation {
             });
 
             references.dedup_by(|left, right| {
-                left.syntax().source_id() == right.syntax().source_id()
-                    && left.syntax().full_range() == right.syntax().full_range()
+                left.source_id() == right.source_id() && left.full_range() == right.full_range()
             });
 
             Ok(references)
@@ -109,18 +106,9 @@ impl Compilation {
         cancellation: &CancellationToken,
         priority: QueryPriority,
     ) -> Result<SourceReferenceIndex, FactQueryError> {
-        let source = self.source(source_id).ok_or_else(|| {
-            FactQueryError::from(crate::compilation::SemanticQueryFailure::contract(
-                crate::compilation::SemanticQueryContext::Source(source_id),
-                crate::compilation::SemanticQueryViolation::Missing(
-                    crate::compilation::SemanticDataKind::SourceSnapshot,
-                ),
-            ))
-        })?;
-
         let graph = self.symbol_graph()?;
         let declarations = self.product_source_graph()?.declarations();
-        let mut references = BTreeMap::<BoundReferenceTarget, Vec<BoundSourceAnchor>>::new();
+        let mut references = BTreeMap::<BoundReferenceTarget, Vec<SyntaxAnchor>>::new();
 
         for declaration in declarations
             .declarations()
@@ -136,7 +124,7 @@ impl Compilation {
             push_reference(
                 &mut references,
                 BoundReferenceTarget::Surface(symbol),
-                BoundSourceAnchor::new(declaration.syntax_anchor(), source.version()),
+                declaration.syntax_anchor(),
             );
         }
 
@@ -174,11 +162,7 @@ impl Compilation {
                     continue;
                 };
 
-                push_reference(
-                    &mut references,
-                    BoundReferenceTarget::Local(symbol),
-                    BoundSourceAnchor::new(syntax, source.version()),
-                );
+                push_reference(&mut references, BoundReferenceTarget::Local(symbol), syntax);
             }
 
             let has_checked_references = unit.tree().expressions().any(|(_, expression)| {
@@ -281,35 +265,36 @@ impl Compilation {
     /// Locates a reference at its own syntax. An expression origin reports the whole expression,
     /// such as `app.identity<bool>`, so a name or member reference is anchored at the node its
     /// origin names. A call keeps the whole call, because its node is only the argument list.
-    fn reference_anchor(&self, expression: &BoundExpression) -> BoundSourceAnchor {
+    fn reference_anchor(&self, expression: &BoundExpression) -> SyntaxAnchor {
         let origin = expression.origin().source_anchor();
 
         if matches!(expression, BoundExpression::Call(_) | BoundExpression::ErrorCall(_)) {
             return origin;
         }
 
-        let syntax = origin.syntax();
-
         let node = self
             .syntax_tree()
             .find_node(
-                syntax.source_id(),
-                syntax.syntax_kind(),
-                syntax.full_range(),
-                syntax.is_recovered(),
+                origin.source_id(),
+                origin.syntax_kind(),
+                origin.full_range(),
+                origin.is_recovered(),
             )
             .expect("a bound reference retains its source syntax");
 
-        BoundSourceAnchor::new(SyntaxAnchor::from_node(&node), origin.source_version())
+        SyntaxAnchor::from_node(&node)
     }
 
     fn index_source_paths(
         &self,
         source_id: SourceId,
         cancellation: &CancellationToken,
-        references: &mut BTreeMap<BoundReferenceTarget, Vec<BoundSourceAnchor>>,
+        references: &mut BTreeMap<BoundReferenceTarget, Vec<SyntaxAnchor>>,
     ) -> Result<(), FactQueryError> {
-        let syntax = self.source_unit_syntax(source_id).expect("indexed source has syntax");
+        let syntax = self
+            .source_unit_syntax(source_id)
+            .unwrap_or_else(|| panic!("indexed {source_id:?} has no syntax"));
+
         let declarations = self.product_source_graph()?.declarations();
         let symbols = self.symbol_graph()?;
         let binder = self.binding_context(cancellation)?;
@@ -336,7 +321,7 @@ impl Compilation {
 
             let module = self.source_module_for_declaration(symbols, declaration)?;
             let owner = symbols.symbol_for_declaration(declaration.id()).unwrap_or(module.id().into());
-            let source = BoundSourceAnchor::new(SyntaxAnchor::from_node(&path), path.source().version());
+            let source = SyntaxAnchor::from_node(&path);
             let tokens = path.tokens().collect::<Vec<_>>();
 
             let binding = crate::compilation::binder::type_binder(&binder, owner)
@@ -382,8 +367,8 @@ impl Compilation {
 }
 
 fn index_selection_references(
-    references: &mut BTreeMap<BoundReferenceTarget, Vec<BoundSourceAnchor>>,
-    source: BoundSourceAnchor,
+    references: &mut BTreeMap<BoundReferenceTarget, Vec<SyntaxAnchor>>,
+    source: SyntaxAnchor,
     selection: &SemanticSelection,
 ) {
     match selection {
@@ -410,20 +395,13 @@ fn index_selection_references(
 }
 
 fn push_reference(
-    references: &mut BTreeMap<BoundReferenceTarget, Vec<BoundSourceAnchor>>,
+    references: &mut BTreeMap<BoundReferenceTarget, Vec<SyntaxAnchor>>,
     target: BoundReferenceTarget,
-    anchor: BoundSourceAnchor,
+    anchor: SyntaxAnchor,
 ) {
     references.entry(target).or_default().push(anchor);
 }
 
-fn reference_sort_key(reference: &BoundSourceAnchor) -> (SourceId, TextSize, TextSize, bray_syntax::SyntaxKind) {
-    let syntax = reference.syntax();
-
-    (
-        syntax.source_id(),
-        syntax.full_range().start(),
-        syntax.full_range().end(),
-        syntax.syntax_kind(),
-    )
+fn reference_sort_key(reference: &SyntaxAnchor) -> (SourceId, StableRange, bray_syntax::SyntaxKind) {
+    (reference.source_id(), reference.full_range(), reference.syntax_kind())
 }

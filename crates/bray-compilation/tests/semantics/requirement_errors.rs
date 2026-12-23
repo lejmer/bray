@@ -34,7 +34,13 @@ fn assert_locations(function: &str, kind: DiagnosticKind, expected: &[(&str, Dia
     let source = format!("{DECLARATIONS}{function}");
     let compilation = compilation(&source);
 
-    let text = |span: bray_source::SourceSpan| span.range().slice_str(&source).expect("an error lies in the source");
+    let text = |span| {
+        compilation
+            .text_span(span)
+            .range()
+            .slice_str(&source)
+            .expect("an error lies in the source")
+    };
 
     let found = compilation
         .check_diagnostics()
@@ -281,8 +287,13 @@ fn an_error_about_a_call_names_the_call_that_denied_its_requirement() {
 
         let compilation = compilation(&source);
 
-        let text =
-            |span: bray_source::SourceSpan| span.range().slice_str(&source).expect("an error lies in the source");
+        let text = |span| {
+            compilation
+                .text_span(span)
+                .range()
+                .slice_str(&source)
+                .expect("an error lies in the source")
+        };
 
         let [diagnostic] = compilation.check_diagnostics().iter().collect::<Vec<_>>()[..] else {
             panic!("one call has one error: {:?}", compilation.check_diagnostics());

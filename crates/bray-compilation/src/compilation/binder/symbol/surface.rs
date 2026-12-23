@@ -194,7 +194,9 @@ pub(super) fn group_access_path_clauses(
         chain: &mut Vec<DiagnosticResult<AccessPathClauses>>,
     ) {
         walk_direct_child_nodes(node, |child| {
-            if child.kind() == SyntaxKind::WhenClause && child.range().contains_range(guard.range()) {
+            if child.kind() == SyntaxKind::WhenClause
+                && SyntaxAnchor::from_node(&child).range().contains_range(guard.range())
+            {
                 chain.push(bind(child));
 
                 if SyntaxAnchor::from_node(&child) != guard {

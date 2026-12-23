@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use bray_base::shared_slice;
-use bray_source::TextRange;
+use bray_source::StableRange;
 use bray_symbols::{AnyLocalSymbolId, AnySymbolId, LocalBindingSymbolId, SymbolName, TypeId};
 
 use crate::{BoundLiteralKind, BoundNodeOrigin, BoundPatternId};
@@ -119,12 +119,12 @@ impl BoundPatternTarget {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct BoundPatternLiteral {
     kind: BoundLiteralKind,
-    range: TextRange,
+    range: StableRange,
 }
 
 impl BoundPatternLiteral {
     /// Creates one source-correlated pattern literal.
-    pub const fn new(kind: BoundLiteralKind, range: TextRange) -> Self {
+    pub const fn new(kind: BoundLiteralKind, range: StableRange) -> Self {
         Self { kind, range }
     }
 
@@ -134,7 +134,7 @@ impl BoundPatternLiteral {
     }
 
     /// Returns the exact literal-token range.
-    pub const fn range(self) -> TextRange {
+    pub const fn range(self) -> StableRange {
         self.range
     }
 }

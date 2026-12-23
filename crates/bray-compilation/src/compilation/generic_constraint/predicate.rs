@@ -51,7 +51,7 @@ impl Compilation {
                 SemanticQueryFailure::located_contract(
                     SemanticQueryContext::Unit(key.clone()),
                     SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression),
-                    SourceSpan::new(syntax.source_id(), syntax.range()),
+                    syntax.span(),
                 )
             })?;
 
@@ -76,7 +76,7 @@ impl Compilation {
 
         let condition = checker_result(DefaultConstantChecker.check_constant_term(request, &input))?;
         let span = expression.syntax();
-        let span = SourceSpan::new(span.source_id(), span.range());
+        let span = span.span();
 
         let evaluated = match condition.value() {
             _ if condition.diagnostics().has_errors() => {

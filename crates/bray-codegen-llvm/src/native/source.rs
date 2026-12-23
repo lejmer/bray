@@ -1,4 +1,5 @@
 use bray_runtime_interface::NATIVE_PANIC_REPORT_FIELDS;
+use bray_source::{SourceVersion, TextSpan};
 use inkwell::context::Context;
 use inkwell::types::StructType;
 use inkwell::values::StructValue;
@@ -38,40 +39,20 @@ fn source_anchor_value(context: &Context, source: bray_runtime_abi::NativeSource
 
 pub(crate) fn mir_source_anchor_value<'context>(
     context: &'context inkwell::context::Context,
-    namespace: [u8; 32],
-    source: Option<&bray_ir::MirSourceAnchor>,
+    source: Option<([u8; 32], TextSpan, SourceVersion)>,
 ) -> StructValue<'context> {
-    let source = match source {
-        Some(bray_ir::MirSourceAnchor::Source(origin)) => {
-            let anchor = origin.source_anchor();
-            let syntax = anchor.syntax();
-            let range = syntax.range();
-
+    let source = source.map_or_else(
+        bray_runtime_abi::NativeSourceAnchor::unavailable,
+        |(namespace, span, version)| {
             bray_runtime_abi::NativeSourceAnchor::new(
                 namespace,
-                syntax.source_id().raw(),
-                range.start().bytes(),
-                range.end().bytes(),
-                anchor.source_version().raw(),
-            )
-        }
-        Some(bray_ir::MirSourceAnchor::ImportedSource { namespace, span, version, .. }) => {
-            bray_runtime_abi::NativeSourceAnchor::new(
-                *namespace,
                 span.source_id().raw(),
                 span.start().bytes(),
                 span.end().bytes(),
                 version.raw(),
             )
-        }
-        Some(
-            bray_ir::MirSourceAnchor::ExecutableHost(_)
-            | bray_ir::MirSourceAnchor::GeneratedHelper(_)
-            | bray_ir::MirSourceAnchor::CompilerProvidedCallable(_)
-            | bray_ir::MirSourceAnchor::ImportedExecutable(_),
-        )
-        | None => bray_runtime_abi::NativeSourceAnchor::unavailable(),
-    };
+        },
+    );
 
     source_anchor_value(context, source)
 }

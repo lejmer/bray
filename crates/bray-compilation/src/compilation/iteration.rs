@@ -15,7 +15,6 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticResult, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{
     BorrowKind, CheckedConstraintKind, ExactSymbolId, ImplementationInstanceData, ImplementationSelection,
     NamedTypeSymbolId, StructSymbolId, SymbolKey, TraitApplicationId, TraitCallableMemberSymbolId, TraitSymbolId,
@@ -227,10 +226,9 @@ impl Compilation {
             .expression(selection.source())
             .expect("an iteration source belongs to its unit")
             .origin()
-            .source_anchor()
-            .syntax();
+            .source_anchor();
 
-        let span = SourceSpan::new(source.source_id(), source.range());
+        let span = source.span();
         let checker = self.checker_context(cancellation)?;
         let ty = bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from)?;
 

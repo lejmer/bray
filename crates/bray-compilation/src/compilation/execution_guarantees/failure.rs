@@ -108,7 +108,7 @@ pub(super) fn unrepresentable_condition_diagnostic(source: SourceSpan) -> Diagno
 }
 
 pub(super) fn source_span(anchor: SyntaxAnchor) -> SourceSpan {
-    SourceSpan::new(anchor.source_id(), anchor.range())
+    anchor.span()
 }
 
 #[cfg(test)]
@@ -118,7 +118,7 @@ mod diagnostic_tests {
     use bray_source::{SourceId, SourceSpan, TextRange, TextSize};
 
     fn span(start: u32) -> SourceSpan {
-        SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(start), TextSize::new(start + 1)))
+        SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::new(start), TextSize::new(start + 1)))
     }
 
     #[test]
@@ -396,6 +396,7 @@ mod diagnostic_tests {
                 .span();
 
             let input = application.source(location.source_id()).expect("loop source");
+            let location = location.resolve(input);
             let start = usize::try_from(location.start().bytes()).expect("source offset fits");
             let end = usize::try_from(location.end().bytes()).expect("source offset fits");
 

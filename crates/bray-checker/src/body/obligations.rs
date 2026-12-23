@@ -2,7 +2,8 @@ use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bray_bound_tree::{BoundOperator, BoundSourceAnchor, PatternOperation};
+use bray_bound_tree::{BoundOperator, PatternOperation};
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticWitnessTransferKind;
 use bray_ir::{
     MirAggregateKind, MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPatternPredicate, MirPlace,
@@ -257,7 +258,7 @@ pub struct UnprovenRequirement {
     /// The call.
     pub operation: MirOperationId,
     /// The source of the call, in a body that has source.
-    pub source: Option<BoundSourceAnchor>,
+    pub source: Option<SyntaxAnchor>,
     /// The declaration that states the requirement. A callable value has none.
     pub callable: Option<CallableInstanceData>,
     /// Whether the call cleans up, so no expression makes it.
@@ -274,7 +275,7 @@ pub struct UnprovenRequirement {
     /// The part of the condition that nothing proves, when the condition joins several with `&&`.
     pub missing: Option<ConstantTermId>,
     /// The source of the operations that ended trusted evidence for the requirement before the call.
-    pub evidence_ends: Vec<BoundSourceAnchor>,
+    pub evidence_ends: Vec<SyntaxAnchor>,
 }
 
 /// A promise of a body's own declaration that nothing known where the body completes proves.
@@ -283,16 +284,16 @@ pub struct UnprovenPostcondition {
     /// The position of the promise in [`BodyClauses::ensures`].
     pub clause: usize,
     /// The source of the completion, in a body that has source.
-    pub source: Option<BoundSourceAnchor>,
+    pub source: Option<SyntaxAnchor>,
     /// Where the evidence for a trusted condition ended on the way to the completion.
-    pub evidence_ends: Vec<BoundSourceAnchor>,
+    pub evidence_ends: Vec<SyntaxAnchor>,
 }
 
 /// Something that a body must prove at the end of a block and doesn't.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MissingProof {
     /// The source that requires the proof.
-    pub source: BoundSourceAnchor,
+    pub source: SyntaxAnchor,
     /// What the body has to prove.
     pub required: MirRequiredProof,
     /// What is known about how many elements the source of an array generator has, when that is what is missing.
@@ -303,13 +304,13 @@ pub struct MissingProof {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TypeRequirementPoint {
     /// The body uses the whole value or completes.
-    Use(BoundSourceAnchor),
+    Use(SyntaxAnchor),
     /// The body can panic or be cancelled while something can still use the value afterwards.
-    Failure(BoundSourceAnchor),
+    Failure(SyntaxAnchor),
 }
 
 impl TypeRequirementPoint {
-    pub(super) const fn source(self) -> BoundSourceAnchor {
+    pub(super) const fn source(self) -> SyntaxAnchor {
         match self {
             Self::Use(source) | Self::Failure(source) => source,
         }
@@ -321,7 +322,7 @@ impl TypeRequirementPoint {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UnprovenValue {
     /// The last change of the value that it depends on, in a body that has source.
-    pub change: Option<BoundSourceAnchor>,
+    pub change: Option<SyntaxAnchor>,
     pub required_at: Option<TypeRequirementPoint>,
     /// The declaration of the type.
     pub declaration: AnySymbolId,
@@ -380,7 +381,7 @@ pub struct UnprovenClauses {
 pub struct TransferredWitness {
     pub kind: DiagnosticWitnessTransferKind,
     /// The source of the copy or move, in a body that has source.
-    pub source: Option<BoundSourceAnchor>,
+    pub source: Option<SyntaxAnchor>,
     /// The guarantee that the value carries.
     pub guarantee: ExecutionCondition,
 }
@@ -791,7 +792,7 @@ impl<'body> Obligations<'body> {
     pub fn inexact_remaining(
         &self,
         remaining: &RemainingFunction,
-    ) -> Result<Option<BoundSourceAnchor>, SemanticValueStoreError> {
+    ) -> Result<Option<SyntaxAnchor>, SemanticValueStoreError> {
         Ok(self.premises.inexact_remaining(self.known()?, remaining))
     }
 }

@@ -1,4 +1,4 @@
-use bray_source::{LineIndex, SourceLocation, SourceSnapshot, SourceSpan, SourceStore};
+use bray_source::{LineIndex, SourceLocation, SourceSnapshot, SourceSpan, SourceStore, TextSpan};
 
 use crate::output::SourceOriginOutput;
 
@@ -31,6 +31,15 @@ impl<'source> DiagnosticSourceMap<'source> {
         let location = SourceLocation::resolve(snapshot, line_index, span)?;
 
         Some(ResolvedSourceSpan { snapshot, line_index, location })
+    }
+
+    /// Returns the text of a span. Only spans of text can be reported without their source.
+    pub(crate) fn text_span(&self, span: SourceSpan) -> TextSpan {
+        self.sources
+            .and_then(|sources| sources.get(span.source_id()))
+            .map(|snapshot| span.resolve(snapshot))
+            .or_else(|| span.text())
+            .unwrap_or_else(|| panic!("a diagnostic from a parsed source is reported with that source: {span:?}"))
     }
 
     pub(crate) fn source_origin(&self, span: SourceSpan) -> Option<SourceOriginOutput> {

@@ -456,7 +456,7 @@ impl<'compilation> FailedUseSearch<'compilation> {
 
         for constant in constants {
             let key = block_constant_key(bound, constant);
-            let written_at = span_of(key.source().syntax());
+            let written_at = span_of(key.source());
             let term = compilation.embedded_unit_term(key.clone(), self.cancellation)?;
             let ty = compilation.block_constant_type(bound, constant, self.cancellation)?;
             let values = self.checker.semantic_values();
@@ -495,7 +495,7 @@ impl<'compilation> FailedUseSearch<'compilation> {
         }
 
         for (expression, node) in bound.tree().expressions() {
-            let span = span_of(node.origin().source_anchor().syntax());
+            let span = span_of(node.origin().source_anchor());
 
             if let Some(ty) = semantics.types().expression(expression).filter(|ty| !ty.is_recovered())
                 && let Err(failed) = self.search_open_type(ty.ty(), Some(span), arguments)?
@@ -528,7 +528,7 @@ impl<'compilation> FailedUseSearch<'compilation> {
                 .expression(plan.expression())
                 .expect("an access plan names an expression of its unit");
 
-            let span = span_of(node.origin().source_anchor().syntax());
+            let span = span_of(node.origin().source_anchor());
 
             if let Err(failed) = self.search_value_type(taken.reached_type(), Some(span), arguments)? {
                 return Ok(Err(failed));
@@ -636,7 +636,7 @@ impl Compilation {
         }
 
         for (expression, node) in bound.tree().expressions() {
-            let span = span_of(node.origin().source_anchor().syntax());
+            let span = span_of(node.origin().source_anchor());
             let types = self.applied_expression_types(bound, semantics, expression, node, cancellation)?;
 
             if search.report_types(types, span, &mut diagnostics)? {

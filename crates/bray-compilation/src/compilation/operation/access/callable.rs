@@ -8,7 +8,6 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
     DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableParameterDefaultProviderSymbolId,
     CallableParameterDefaultTemplateQuery, CallableParameterSymbolId, CallableSignature,
@@ -61,7 +60,7 @@ pub(super) fn callable_member_value(
     };
 
     let diagnostic = if let Some(note) = note {
-        call_required_diagnostic(origin.source_anchor().syntax(), name, note)
+        call_required_diagnostic(origin.source_anchor(), name, note)
     } else if view.is_compile_time_qualifier(receiver, Some(semantics.selections())) {
         return Ok(Some(SemanticResolution::new(
             site.expression,
@@ -95,7 +94,7 @@ pub(in crate::compilation) fn call_required_diagnostic(
     name: &SymbolName,
     note: DiagnosticNoteKind,
 ) -> Diagnostic {
-    let span = SourceSpan::new(path.source_id(), path.range());
+    let span = path.span();
 
     Diagnostic::new(DiagnosticKind::CheckingCallRequired, SeverityKind::Error)
         .with_primary_span(span)

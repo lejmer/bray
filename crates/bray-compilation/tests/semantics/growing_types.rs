@@ -18,7 +18,9 @@ fn growing_sources(declarations: &str) -> Vec<String> {
                 "{declarations}: {diagnostic:?}"
             );
 
-            let range = diagnostic.primary_span().expect("a growing type has a source").range();
+            let range = application
+                .text_span(diagnostic.primary_span().expect("a growing type has a source"))
+                .range();
 
             let [start, end] = [range.start(), range.end()]
                 .map(|offset| usize::try_from(offset.bytes()).expect("a source offset fits in usize"));

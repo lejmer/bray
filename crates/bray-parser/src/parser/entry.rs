@@ -355,12 +355,102 @@ pub fn parse_type_expression_fragment(snapshot: &SourceSnapshot) -> TypeExpressi
 #[cfg(test)]
 mod tests {
     use bray_diagnostics::DiagnosticKind;
-    use bray_source::{SourceId, TextRange, TextSize};
-    use bray_syntax::{SyntaxKind, SyntaxText};
-    use bray_testing::test_source_store as source_store;
+    use bray_source::{SourceId, StableRange, TextRange, TextSize};
+    use bray_syntax::{SourceSyntaxNode, SyntaxKind, SyntaxText, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit};
+    use bray_testing::{test_source_at, test_source_store as source_store};
 
     use super::{parse_compilation_unit, parse_source_unit};
     use crate::test_support::{diagnostic_kinds, token_kinds};
+
+    const LAYOUT_SOURCE: &str = "module app;\n\nconst limit: i32 = 1 + 2;\n\nfunc first() -> i32\n{\n    // note\n    \
+        const scale: i32 = 3;\n    return scale;\n}\n\nfunc last() {}\n";
+
+    /// Returns the stable range of the declaration in `text` that starts with `declaration`.
+    fn stable_declaration(text: &str, declaration: &str, end: &str) -> StableRange {
+        let sources = source_store([text]);
+        let unit = parse_source_unit(test_source_at(&sources, 0));
+        let start = text.find(declaration).expect("the source holds the declaration");
+        let end = start + text[start..].find(end).expect("the declaration ends") + end.len();
+        let size = |offset| TextSize::try_from(offset).expect("a test source is short");
+
+        unit.source_unit()
+            .source()
+            .layout()
+            .stable_range(TextRange::new(size(start), size(end)))
+    }
+
+    #[test]
+    fn body_edits_keep_the_stable_range_of_every_declaration() {
+        let edited = LAYOUT_SOURCE.replace("return scale;", "let next = scale;\n    return next;");
+
+        for (declaration, end) in [
+            ("const limit", ";"),
+            ("func first", "\n}"),
+            ("func last", "}"),
+        ] {
+            assert_eq!(
+                stable_declaration(LAYOUT_SOURCE, declaration, end),
+                stable_declaration(&edited, declaration, end),
+                "{declaration}"
+            );
+        }
+    }
+
+    #[test]
+    fn initializer_edits_keep_the_stable_range_of_the_initializer() {
+        let edited = LAYOUT_SOURCE.replace("1 + 2", "40");
+
+        assert_eq!(
+            stable_declaration(LAYOUT_SOURCE, "1 + 2", "2"),
+            stable_declaration(&edited, "40", "0")
+        );
+    }
+
+    #[test]
+    fn comments_keep_the_stable_range_of_the_statement_behind_them() {
+        let edited = LAYOUT_SOURCE.replace("// note", "// a much longer note\n");
+
+        assert_eq!(
+            stable_declaration(LAYOUT_SOURCE, "return", ";"),
+            stable_declaration(&edited, "return", ";")
+        );
+    }
+
+    #[test]
+    fn a_lambda_in_a_default_value_belongs_to_the_signature() {
+        let source = "module app;\nfunc run(work: func() -> i32 = lambda() -> i32 { return 1; }) {}\n";
+
+        assert!(!stable_declaration(source, "return 1", "1").start().is_in_body());
+    }
+
+    #[test]
+    fn stable_positions_find_every_node_again() {
+        assert_nodes_survive_the_round_trip(LAYOUT_SOURCE);
+    }
+
+    #[test]
+    fn stable_positions_find_every_node_of_a_broken_source_again() {
+        assert_nodes_survive_the_round_trip(
+            "module app;\nconst limit: i32 = ;\nfunc first( {\n    let = 3\nfunc last() {",
+        );
+    }
+
+    fn assert_nodes_survive_the_round_trip(text: &str) {
+        let sources = source_store([text]);
+        let unit = parse_source_unit(test_source_at(&sources, 0));
+        let layout = unit.source_unit().source().layout();
+
+        walk_source_unit(unit.source_unit(), |event| {
+            if let SyntaxWalkEvent::EnterNode(node) = event {
+                let (full, text) = layout.stable_node_ranges(node.full_range(), node.range());
+
+                assert_eq!(layout.full_text_range(full), node.full_range(), "{:?}", node.kind());
+                assert_eq!(layout.text_range(text), node.range(), "{:?}", node.kind());
+            }
+
+            SyntaxWalkControl::Continue
+        });
+    }
 
     #[test]
     fn parser_builds_one_compilation_unit_root() {

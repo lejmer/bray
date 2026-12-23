@@ -102,7 +102,7 @@ impl Compilation {
             .map_err(|cause| ProductQueryFailure::SourceIndex { source: source.source_id(), cause })?;
 
         let position = index
-            .line_column(anchor.range().start())
+            .line_column(anchor.text_range(source).start())
             .expect("a declaration starts inside its source");
 
         Ok(Some((self.package_source_name(source), position.line())))

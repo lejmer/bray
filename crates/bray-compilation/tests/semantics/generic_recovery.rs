@@ -372,7 +372,9 @@ fn qualified_reference_diagnostics_cover_the_whole_expression() {
             .find(|diagnostic| diagnostic.kind() == kind)
             .unwrap_or_else(|| panic!("{source}\n{diagnostics:?}"));
 
-        let range = diagnostic.primary_span().expect("the diagnostic has a source span").range();
+        let range = application
+            .text_span(diagnostic.primary_span().expect("the diagnostic has a source span"))
+            .range();
 
         let start = usize::try_from(range.start().bytes()).expect("test offsets fit in usize");
         let end = usize::try_from(range.end().bytes()).expect("test offsets fit in usize");

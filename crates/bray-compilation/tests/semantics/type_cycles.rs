@@ -22,7 +22,9 @@ fn reported(declarations: &str) -> Vec<(DiagnosticKind, String)> {
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .map(|diagnostic| {
-            let range = diagnostic.primary_span().expect("an error points at the source").range();
+            let range = application
+                .text_span(diagnostic.primary_span().expect("an error points at the source"))
+                .range();
 
             let [start, end] = [range.start(), range.end()]
                 .map(|offset| usize::try_from(offset.bytes()).expect("a source offset fits"));

@@ -1152,7 +1152,7 @@ fn byte_address_preserves_only_the_supplied_allocation_authority() {
                 diagnostics
                     .by_kind(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven)
                     .any(|diagnostic| diagnostic.primary_span().is_some_and(|span| {
-                        crate::test_support::diagnostic_at_call(diagnostic, span.source_id(), &source, call)
+                        crate::test_support::diagnostic_at_call(&checked, diagnostic, span.source_id(), &source, call)
                     })),
                 "{argument}, repeated={repeated}: {diagnostics:?}"
             );
@@ -1217,6 +1217,7 @@ fn byte_address_cannot_hide_a_function_pointer_in_a_generic_wrapper() {
             .any(|diagnostic| {
                 diagnostic.primary_span().is_some_and(|span| {
                     crate::test_support::diagnostic_at_call(
+                        &checked,
                         diagnostic,
                         span.source_id(),
                         source,
@@ -1482,13 +1483,13 @@ fn compound_execution_requirements_do_not_emit_runtime_authority_queries() {
 
     let rejected = crate::test_support::compilation_with_dependencies(source, [dependency]);
     let key = crate::test_support::source_function_body_key(&rejected, "rejected");
-    let source_id = key.source().syntax().source_id();
+    let source_id = key.source().source_id();
     let diagnostics = rejected.check_diagnostics();
 
     assert!(
         diagnostics.iter().any(|diagnostic| {
             diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingExecutionRequirementNotProven
-                && crate::test_support::diagnostic_at_call(diagnostic, source_id, source, "selected(false)")
+                && crate::test_support::diagnostic_at_call(&rejected, diagnostic, source_id, source, "selected(false)")
         }),
         "{diagnostics:?}"
     );
@@ -2504,7 +2505,11 @@ fn imported_contracts_keep_the_elements_that_they_name() {
 
             (
                 diagnostic.kind(),
-                span.range().slice_str(source).expect("an error lies in the source"),
+                consumer
+                    .text_span(span)
+                    .range()
+                    .slice_str(source)
+                    .expect("an error lies in the source"),
             )
         })
         .collect::<Vec<_>>();

@@ -5,9 +5,8 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
     DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{StaticStorageDuration, StaticSymbolId, TypeCondition, TypeId, TypeWalk};
-use bray_syntax::StaticDeclarationSyntax;
+use bray_syntax::{SourceSyntaxNode, StaticDeclarationSyntax};
 
 use super::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -76,8 +75,7 @@ impl Compilation {
             }
         }
 
-        let written = syntax.type_expression().range();
-        let span = SourceSpan::new(anchor.source_id(), written);
+        let span = syntax.source().span(syntax.type_expression().range());
         let checker = self.checker_context(cancellation)?;
 
         if template.value().duration() == StaticStorageDuration::ExactThread

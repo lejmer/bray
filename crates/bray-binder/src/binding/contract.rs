@@ -18,10 +18,7 @@ pub(crate) fn push_contract_scope<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    let scope =
-        binder
-            .unit_mut()
-            .push_scope(parent, LocalScopeBoundary::Contract, syntax, syntax.full_range().start())?;
+    let scope = binder.unit_mut().push_scope(parent, LocalScopeBoundary::Contract, syntax)?;
 
     if has_result {
         binder

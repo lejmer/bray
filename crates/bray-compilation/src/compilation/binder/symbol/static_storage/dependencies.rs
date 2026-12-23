@@ -4,7 +4,6 @@ use bray_bound_tree::BoundUnitKey;
 use bray_diagnostics::{
     Diagnostic, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{
     DeclarationDirectivesQuery, DirectiveKind, StaticInstanceTemplateQuery, StaticStorageDuration, StaticSymbolId,
     SymbolQueryRequest,
@@ -30,8 +29,8 @@ pub(super) fn validate_static_dependency_duration(
         return Ok(Vec::new());
     }
 
-    let syntax = key.source().syntax();
-    let span = SourceSpan::new(syntax.source_id(), syntax.range());
+    let syntax = key.source();
+    let span = syntax.span();
 
     Ok(vec![
         Diagnostic::new(DiagnosticKind::CheckingStaticDependencyOutlivesOwner, SeverityKind::Error)

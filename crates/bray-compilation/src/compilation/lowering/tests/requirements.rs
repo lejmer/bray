@@ -116,7 +116,7 @@ fn unproven_ordinary_requirements_are_rejected() {
     let span = failure.primary_span().expect("the failure names the call");
 
     assert!(
-        crate::test_support::diagnostic_at_call(failure, span.source_id(), source, "positive(input)"),
+        crate::test_support::diagnostic_at_call(&compilation, failure, span.source_id(), source, "positive(input)"),
         "{failure:#?}"
     );
 
@@ -152,7 +152,7 @@ fn unproven_ordinary_requirements_are_rejected() {
     assert_eq!(origin.message(), "requirement introduced here");
 
     assert_eq!(
-        u32::from(origin.span().range().start()),
+        u32::from(compilation.text_span(origin.span()).start()),
         u32::try_from(declaration).expect("the fixture is small"),
         "{failure:#?}"
     );

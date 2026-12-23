@@ -254,7 +254,7 @@ fn infers_constant_parameter(
     let written = context
         .compilation()
         .syntax_source(syntax.source_id())
-        .and_then(|source| source.text_slice(syntax.range()));
+        .and_then(|source| source.text_slice(syntax.text_range(source)));
 
     parameter.inferred_name().is_some_and(|name| written == Some(name.as_str()))
 }
@@ -628,10 +628,7 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
             Some((kind, label, note)) => {
                 let syntax = declaration_child::<TraitApplicationSyntax>(context, owner.into_any())?;
 
-                let source = bray_source::SourceSpan::new(
-                    bray_syntax::SourceSyntaxNode::source(&syntax).source_id(),
-                    syntax.range(),
-                );
+                let source = bray_syntax::SourceSyntaxNode::source(&syntax).span(syntax.range());
 
                 diagnostics.add(
                     bray_diagnostics::Diagnostic::new(kind, bray_diagnostics::SeverityKind::Error)
@@ -1943,7 +1940,7 @@ func invalid(value: MissingType)
             panic!("constant expression source must remain loaded");
         };
 
-        let Some(actual_text) = source.text_slice(syntax.full_range()) else {
+        let Some(actual_text) = source.text_slice(syntax.full_text_range(source)) else {
             panic!("constant expression range must remain valid");
         };
 

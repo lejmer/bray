@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryErrorProvider, SymbolQueryProvider};
-use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
+use bray_bound_tree::BoundUnitKey;
 use bray_checker::{
     CheckerOutcome, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, DefaultTargetValidityChecker,
     TargetValidity, TargetValidityChecker, TargetValidityContext, TargetValidityRequest,
 };
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_source::SourceSnapshot;
 use bray_symbols::{
     CheckedConstraintKind, GenericOwnerId, ImplementationInstanceId, ImplementationRequirementKey, SymbolQueryContract,
     SymbolQueryRequest, TraitSymbolId, TypeId,
@@ -229,7 +229,7 @@ impl TargetValidityContext for CompilationTargetValidityContext<'_> {
         self.compilation.selected_target().target().profile()
     }
 
-    fn source(&self, anchor: BoundSourceAnchor) -> CheckerSource<'_> {
+    fn source(&self, anchor: SyntaxAnchor) -> CheckerSource<'_> {
         checker_source(self.compilation, anchor)
     }
 
@@ -238,39 +238,14 @@ impl TargetValidityContext for CompilationTargetValidityContext<'_> {
     }
 }
 
-fn checker_source_snapshot(compilation: &Compilation, anchor: BoundSourceAnchor) -> &SourceSnapshot {
-    let source_id = anchor.syntax().source_id();
-
-    let Some(source) = compilation.syntax_source(source_id) else {
-        panic!("bound source {source_id:?} must exist in the immutable compilation snapshot");
-    };
-
-    if source.version() != anchor.source_version() {
-        panic!(
-            "bound source {source_id:?} requires revision {:?}, but the immutable compilation has {:?}",
-            anchor.source_version(),
-            source.version(),
-        );
-    }
-
-    source
-}
-
-pub(super) fn checker_source(compilation: &Compilation, anchor: BoundSourceAnchor) -> CheckerSource<'_> {
-    CheckerSource::new(checker_source_snapshot(compilation, anchor), anchor.syntax().range())
-}
-
-pub(super) fn checker_syntax_source(
-    compilation: &Compilation,
-    anchor: bray_declarations::SyntaxAnchor,
-) -> CheckerSource<'_> {
+pub(super) fn checker_source(compilation: &Compilation, anchor: SyntaxAnchor) -> CheckerSource<'_> {
     let source_id = anchor.source_id();
 
-    let Some(source) = compilation.syntax_source(source_id) else {
-        panic!("bound source {source_id:?} must exist in the immutable compilation snapshot");
-    };
+    let source = compilation
+        .syntax_source(source_id)
+        .unwrap_or_else(|| panic!("bound source {source_id:?} must exist in the immutable compilation snapshot"));
 
-    CheckerSource::new(source, anchor.range())
+    CheckerSource::new(source, anchor.text_range(source))
 }
 
 pub(in crate::compilation) fn checker_binder_error(error: BindingQueryError<FactQueryError>) -> CheckerQueryError {
@@ -349,14 +324,12 @@ where
 
 #[cfg(test)]
 mod tests {
-    use bray_bound_tree::BoundSourceAnchor;
     use bray_checker::semantic_unit_context;
     use bray_checker::{
         CheckerRequestContext, CheckerUnitView, TargetValidity, TargetValidityRequest, TargetValidityRequirement,
     };
     use bray_compiler_known::RepresentationRole;
     use bray_diagnostics::DiagnosticKind;
-    use bray_source::SourceVersion;
     use bray_symbols::{CallableSignatureQuery, CallableSymbolId, SymbolOrigin, SymbolQueryRequest};
 
     use super::{Compilation, checker_query_error, checker_result};
@@ -394,33 +367,15 @@ mod tests {
 
         let span = source.span();
 
-        assert_eq!(span.source_id(), anchor.syntax().source_id());
-        assert_eq!(span.range(), anchor.syntax().range());
+        assert_eq!(span.source_id(), anchor.source_id());
+        assert_eq!(span, anchor.span());
 
         let Some(snapshot) = compilation.source(span.source_id()) else {
             panic!("test compilation must retain its source");
         };
 
-        assert_eq!(snapshot.text_slice(span.range()), Some(source.text()));
+        assert_eq!(snapshot.text_slice(span.resolve(snapshot).range()), Some(source.text()));
         assert_ne!(source.text(), snapshot.text());
-    }
-
-    #[test]
-    #[should_panic(expected = "requires revision")]
-    fn contexts_reject_bound_anchors_from_another_source_revision() {
-        let compilation = callable_compilation();
-        let key = source_callable_body_key(&compilation);
-
-        let context = match compilation.checker_context_for(&key, &compilation.state.cancellation) {
-            Ok(context) => context,
-            Err(error) => panic!("checker context must be available: {error:?}"),
-        };
-
-        let source = key.source();
-
-        let stale = BoundSourceAnchor::new(source.syntax(), SourceVersion::new(source.source_version().raw() + 1));
-
-        context.source(stale);
     }
 
     #[test]
@@ -467,14 +422,13 @@ mod tests {
 
     #[test]
     fn unconditional_target_validity_does_not_read_its_source() {
-        let compilation = callable_compilation();
-        let source = source_callable_body_key(&compilation).source();
+        let source = source_callable_body_key(&callable_compilation()).source();
 
-        let stale_source =
-            BoundSourceAnchor::new(source.syntax(), SourceVersion::new(source.source_version().raw() + 1));
+        // Reading the text of the function fails in a source without it.
+        let compilation = compilation("");
 
         let request = TargetValidityRequest::new(
-            stale_source,
+            source,
             TargetValidityRequirement::Representation(RepresentationRole::ScalarI32),
         );
 
@@ -508,10 +462,7 @@ mod tests {
 
         assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingTargetRepresentationUnavailable);
 
-        assert_eq!(
-            diagnostic.primary_span().map(|span| span.range()),
-            Some(source.syntax().range())
-        );
+        assert_eq!(diagnostic.primary_span(), Some(source.span()));
     }
 
     fn callable_compilation() -> Compilation {

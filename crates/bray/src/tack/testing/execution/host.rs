@@ -543,7 +543,7 @@ fn command_id(result_path: &Path, admission: &TestAdmission) -> TestHostCommandI
 mod tests {
     use std::num::NonZeroUsize;
 
-    use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
+    use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
     use bray_symbols::{CallableExecution, ModulePathKey, SymbolName, TestExecutionConstraint, TestResultShape};
     use bray_test_protocol::{
         CapturedStream, CapturedStreamPolicy, TestAdmission, TestAdmissionSchedule, TestCaptureLimits,
@@ -604,7 +604,7 @@ mod tests {
 
         let source = TestSourceAnchor::new(
             [0; 32],
-            SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::ZERO)),
+            TextSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::ZERO)),
             SourceVersion::new(0),
         );
 

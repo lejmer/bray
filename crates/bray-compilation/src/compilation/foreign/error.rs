@@ -1,7 +1,6 @@
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
 use bray_runtime_interface::{PlatformServiceRole, RuntimeAbiRole};
-use bray_source::SourceId;
 use bray_symbols::{AnySymbolId, FunctionSymbolId, GenericSubstitutionId, StaticSymbolId, TypeId};
 
 /// Exact failure retained by foreign-boundary compilation queries.
@@ -40,7 +39,6 @@ pub(crate) enum ForeignQueryContext {
     Function(FunctionSymbolId),
     Static(StaticSymbolId),
     Directive(SyntaxAnchor),
-    Source(SourceId),
     Substitution(GenericSubstitutionId),
     CompilerKnownRepresentation {
         role: RepresentationRole,
@@ -128,7 +126,6 @@ impl ForeignQueryFailure {
 #[cfg(test)]
 mod tests {
     use bray_runtime_interface::{PlatformServiceRole, RuntimeAbiRole};
-    use bray_source::SourceId;
     use bray_symbols::{FunctionSymbolId, SymbolId};
 
     use super::{ForeignIntegerWidth, ForeignQueryContext, ForeignQueryError, ForeignQueryFailure, ForeignSourceRole};
@@ -150,7 +147,7 @@ mod tests {
                 duplicate: ForeignSourceRole::Runtime(RuntimeAbiRole::SynchronousRootExecution),
             },
             ForeignQueryFailure::NumericOverflow {
-                context: ForeignQueryContext::Source(SourceId::new(3)),
+                context: ForeignQueryContext::Function(function),
                 value: usize::MAX,
                 target: ForeignIntegerWidth::U64,
             },

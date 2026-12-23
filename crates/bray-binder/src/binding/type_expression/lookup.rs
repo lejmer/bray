@@ -155,7 +155,12 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             MemberLookupResult::Found(ResolvedTypeName::Named(definition)) => {
                 let parameters = self.named_type_parameters(definition)?.len();
 
-                self.validate_generic_argument_count(path.source(), subject.range(), None, parameters)
+                self.validate_generic_argument_count(
+                    path.source(),
+                    subject.resolve(path.source()).range(),
+                    None,
+                    parameters,
+                )
             }
             _ => Ok(true),
         }

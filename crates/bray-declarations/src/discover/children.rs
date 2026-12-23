@@ -267,7 +267,7 @@ fn generic_parameter_children(
         )
         .collect::<Vec<_>>();
 
-    children.sort_by_key(DiscoveredDeclaration::range);
+    children.sort_by_key(DiscoveredDeclaration::span);
 
     children
 }

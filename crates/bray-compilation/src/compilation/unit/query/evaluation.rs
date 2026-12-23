@@ -17,22 +17,6 @@ use crate::compilation::state::Compilation;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult, QueryPriority};
 
 impl Compilation {
-    pub(in crate::compilation) fn bound_source(
-        &self,
-        anchor: bray_declarations::SyntaxAnchor,
-    ) -> Result<bray_bound_tree::BoundSourceAnchor, FactQueryError> {
-        let source = self.syntax_source(anchor.source_id()).ok_or_else(|| {
-            crate::compilation::SemanticQueryFailure::contract(
-                crate::compilation::SemanticQueryContext::Source(anchor.source_id()),
-                crate::compilation::SemanticQueryViolation::Missing(
-                    crate::compilation::SemanticDataKind::SourceSnapshot,
-                ),
-            )
-        })?;
-
-        Ok(bray_bound_tree::BoundSourceAnchor::new(anchor, source.version()))
-    }
-
     /// Returns one bound semantic unit and its diagnostics.
     pub fn bound_unit(&self, key: BoundUnitKey) -> Result<Arc<DiagnosticResult<BoundUnit>>, FactQueryError> {
         let published = self.bound_unit_with_cancellation(key, &self.state.cancellation)?;

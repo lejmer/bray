@@ -1787,7 +1787,11 @@ fn static_initializers_cannot_read_runtime_values_through_helpers() {
 
                 (
                     diagnostic.kind(),
-                    span.range().slice_str(&source).expect("the span lies in the source"),
+                    checked
+                        .text_span(span)
+                        .range()
+                        .slice_str(&source)
+                        .expect("the span lies in the source"),
                 )
             })
             .collect::<Vec<_>>();
@@ -1839,7 +1843,7 @@ fn source_and_imported_statics_can_hold_a_function() {
 
     let reference = u32::try_from(reference).expect("fixture source fits its offset");
 
-    let span = bray_source::SourceSpan::new(
+    let span = bray_source::SourceSpan::from_text(
         bray_source::SourceId::new(0),
         bray_source::TextRange::new(
             bray_source::TextSize::new(reference),
@@ -1988,7 +1992,7 @@ fn generic_static_preconditions_remain_deferred_until_the_demanded_instance() {
 
     let reference = u32::try_from(reference).expect("fixture source fits its offset");
 
-    let span = bray_source::SourceSpan::new(
+    let span = bray_source::SourceSpan::from_text(
         bray_source::SourceId::new(0),
         bray_source::TextRange::new(
             bray_source::TextSize::new(reference),

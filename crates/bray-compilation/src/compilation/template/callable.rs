@@ -73,7 +73,7 @@ impl Compilation {
                     let template = self.checked_source_template(
                         key.clone(),
                         CheckedTemplateKind::RuntimeDefault,
-                        key.source().syntax(),
+                        key.source(),
                         inputs,
                         cancellation,
                     )?;
@@ -97,7 +97,7 @@ impl Compilation {
                     let template = self.checked_source_template(
                         key.clone(),
                         CheckedTemplateKind::ConstantDefinition,
-                        key.source().syntax(),
+                        key.source(),
                         inputs,
                         cancellation,
                     )?;
@@ -139,8 +139,7 @@ impl Compilation {
                     CheckedTemplateKind::ConstantCallableBody
                 };
 
-                let template =
-                    self.checked_source_template(key.clone(), kind, key.source().syntax(), inputs, cancellation)?;
+                let template = self.checked_source_template(key.clone(), kind, key.source(), inputs, cancellation)?;
 
                 Ok((template, Box::new([])))
             },

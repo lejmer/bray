@@ -92,7 +92,7 @@ mod tests {
         let mut builder = builder(fixture, region);
         let root = builder.root_scope();
 
-        let block = push_scope(&mut builder, root, LocalScopeBoundary::Block, fixture.first, 2);
+        let block = push_scope(&mut builder, root, LocalScopeBoundary::Block, fixture.first);
 
         let binding = representative_binding(
             &mut builder,

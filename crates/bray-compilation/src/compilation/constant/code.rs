@@ -27,7 +27,7 @@ impl Compilation {
             .symbol_for_key(unit.declared_owner())
             .expect("code has a declaration around it");
 
-        let ordinal = self.syntax_ordinal(owner, unit.source().syntax())?;
+        let ordinal = self.syntax_ordinal(owner, unit.source())?;
 
         self.state
             .constant_code_units
@@ -120,7 +120,9 @@ impl Compilation {
                 return SyntaxWalkControl::Continue;
             };
 
-            if candidate.kind() == node.syntax_kind() && candidate.full_range() == node.full_range() {
+            if candidate.kind() == node.syntax_kind()
+                && SyntaxAnchor::from_node(&candidate).full_range() == node.full_range()
+            {
                 found = true;
 
                 return SyntaxWalkControl::Stop;

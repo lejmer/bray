@@ -280,7 +280,7 @@ fn vouched_condition(expression: &ExpressionSyntax) -> Option<ExpressionSyntax> 
 }
 
 fn misplaced_trust(condition: &ExpressionSyntax) -> Diagnostic {
-    let span = SourceSpan::new(condition.source().source_id(), condition.range());
+    let span = condition.source().span(condition.range());
 
     Diagnostic::new(DiagnosticKind::CheckingMisplacedTrustedIsolation, SeverityKind::Error)
         .with_primary_span(span)
@@ -349,10 +349,7 @@ fn bind_isolation(
         _ => {
             let range = expression.range();
 
-            diagnostics.add(unsupported(
-                SourceSpan::new(source.source_id(), range),
-                DiagnosticSnippet::from_source(source, range),
-            ));
+            diagnostics.add(unsupported(source.span(range), DiagnosticSnippet::from_source(source, range)));
 
             None
         }
@@ -394,7 +391,7 @@ fn bind_entry(
     diagnostics: &mut DiagnosticBag,
 ) -> Option<ClausePath> {
     let source = path.source();
-    let span = SourceSpan::new(source.source_id(), path.range());
+    let span = source.span(path.range());
     let spelling = DiagnosticSnippet::from_source(source, path.range());
 
     let Some((path, access)) = ungrouped(path) else {
@@ -507,7 +504,7 @@ fn clause_steps(
     let name = |token: bray_syntax::SyntaxToken| {
         Some(ClauseName {
             name: token.text(source.text())?.to_owned(),
-            span: SourceSpan::new(source.source_id(), token.range()),
+            span: source.span(token.range()),
             spelling: DiagnosticSnippet::from_source(source, token.range()),
         })
     };
@@ -525,9 +522,9 @@ fn clause_steps(
                     .and_then(|text| text.parse().ok())
                     .map(ClauseStep::TupleElement)
                     .ok_or(Unbound::NoForm),
-                (None, None) => Err(member.self_token().map_or(Unbound::NoForm, |token| {
-                    Unbound::SelfMember(SourceSpan::new(source.source_id(), token.range()))
-                })),
+                (None, None) => Err(member
+                    .self_token()
+                    .map_or(Unbound::NoForm, |token| Unbound::SelfMember(source.span(token.range())))),
             }
         } else if let Some(target) = child.cast::<TargetSelectionOperationSyntax>() {
             name(target.dot_star_token()).map(ClauseStep::Target).ok_or(Unbound::NoForm)

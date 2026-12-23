@@ -91,7 +91,7 @@ impl ExecutionDomain {
             .into_iter()
             .chain(self.static_guards.last())
             .copied()
-            .min_by_key(|group| group.range().len())
+            .max_by_key(|group| group.range().start())
     }
 
     /// Whether the domain promises something to a caller.

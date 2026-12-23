@@ -3,12 +3,14 @@ use std::hash::{Hash, Hasher};
 
 use bray_base::StableDigestHasher;
 use bray_bound_tree::BoundUnitKey;
+use bray_declarations::SyntaxAnchor;
 use bray_ir::{MirImportedExecutableKey, MirSourceAnchor, MirSourceOrigin, MirUnit, MirUnitKey, MirUnitKind};
 use bray_package_interface::{
     ExecutableTemplateEncodeContext, ExecutableTemplateEncodeError, InterfaceConstantTermId, InterfaceConstantValueId,
     InterfaceGenericSubstitutionId, InterfaceImplementationInstanceId, InterfaceSymbolReference,
     InterfaceTraitApplicationId, InterfaceTypeId, encode_codegen_mir,
 };
+use bray_source::{SourceVersion, TextSpan};
 use bray_symbols::{
     AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId, InterfaceSymbolId,
     SemanticValueStore, TraitApplicationId, TypeId,
@@ -27,7 +29,7 @@ pub(in crate::compilation) fn mir_content_identity(
 ) -> Result<[u8; 32], FactQueryError> {
     let values = compilation.semantic_value_store()?;
     let binding_context = compilation.binding_context(&compilation.state.cancellation)?;
-    let mut context = MirContentContext::new(values, &binding_context);
+    let mut context = MirContentContext::new(compilation, values, &binding_context);
 
     let payload = match encode_codegen_mir(mir, &mut context) {
         Ok(payload) => payload,
@@ -94,6 +96,7 @@ fn hash_source_origin(
         MirSourceOrigin::Source(anchor) => {
             digest.write_u8(1);
             anchor.hash(digest);
+            context.compilation.anchor_text(*anchor).hash(digest);
         }
         MirSourceOrigin::ExecutableHost(product) => {
             digest.write_u8(2);
@@ -129,6 +132,7 @@ fn hash_source_anchor(
         MirSourceAnchor::Source(anchor) => {
             digest.write_u8(1);
             anchor.hash(digest);
+            context.compilation.anchor_text(anchor.source_anchor()).hash(digest);
         }
         MirSourceAnchor::ExecutableHost(product) => {
             digest.write_u8(2);
@@ -178,6 +182,7 @@ fn hash_imported_key(
 }
 
 struct MirContentContext<'values, 'compilation> {
+    compilation: &'values Compilation,
     values: &'values SemanticValueStore,
     binding_context: &'values CompilationBindingContext<'compilation>,
     references: Vec<[u8; 32]>,
@@ -187,10 +192,12 @@ struct MirContentContext<'values, 'compilation> {
 
 impl<'values, 'compilation> MirContentContext<'values, 'compilation> {
     fn new(
+        compilation: &'values Compilation,
         values: &'values SemanticValueStore,
         binding_context: &'values CompilationBindingContext<'compilation>,
     ) -> Self {
         Self {
+            compilation,
             values,
             binding_context,
             references: Vec::new(),
@@ -220,6 +227,10 @@ impl<'values, 'compilation> MirContentContext<'values, 'compilation> {
 
 impl ExecutableTemplateEncodeContext for MirContentContext<'_, '_> {
     type Error = FactQueryError;
+
+    fn source_text(&self, source: SyntaxAnchor) -> (TextSpan, SourceVersion) {
+        self.compilation.anchor_text(source)
+    }
 
     fn type_id(&mut self, id: TypeId) -> Result<InterfaceTypeId, Self::Error> {
         Ok(InterfaceTypeId::new(self.intern_semantic(StructuralSemanticValue::Type(id))?))

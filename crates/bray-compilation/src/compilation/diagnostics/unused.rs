@@ -9,7 +9,6 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, ImplementationCoherenceDomainKey, ModuleSurfaceQuery, SymbolOrigin, SymbolQueryRequest,
 };
@@ -52,7 +51,7 @@ impl Compilation {
                 for reference in references {
                     cancellation.check()?;
 
-                    let syntax = reference.syntax();
+                    let syntax = *reference;
 
                     let Some(declaration) = declaration_for_syntax(declarations, syntax) else {
                         continue;
@@ -146,7 +145,7 @@ impl Compilation {
                 }
 
                 let anchor = declaration.syntax_anchor();
-                let span = SourceSpan::new(anchor.source_id(), anchor.range());
+                let span = anchor.span();
 
                 let name = declaration
                     .name()

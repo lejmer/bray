@@ -208,7 +208,7 @@ fn assert_contract_case(
 ) {
     use bray_diagnostics::{DiagnosticArgValue, DiagnosticContractObligationKind, DiagnosticWitnessTransferKind};
 
-    let source = key.source().syntax().source_id();
+    let source = key.source().source_id();
 
     let check_rejection = match expected {
         Some(DiagnosticKind::CheckingUseOfMovedStorage) => lowered_probe_diagnostics,
@@ -226,7 +226,7 @@ fn assert_contract_case(
     assert!(
         diagnostics.iter().any(|diagnostic| {
             diagnostic.kind() == expected
-                && diagnostic_at_call(diagnostic, source, caller, site)
+                && diagnostic_at_call(compilation, diagnostic, source, caller, site)
                 && (expected == DiagnosticKind::CheckingUseOfMovedStorage
                     || diagnostic.args().iter().any(|argument| match argument.value() {
                         DiagnosticArgValue::ContractObligation(obligation)
@@ -267,7 +267,7 @@ pub(super) fn assert_production_probes(
 
     let (first, _) = expected.first().expect("production probe test includes a callable");
 
-    let caller = source_function_body_key(compilation, first).source().syntax().source_id();
+    let caller = source_function_body_key(compilation, first).source().source_id();
     let source = compilation.sources().text(caller).expect("probe body retains its source");
 
     let symbols = compilation.symbol_graph().expect("production probe declarations");
@@ -276,7 +276,7 @@ pub(super) fn assert_production_probes(
         .declared_unit_keys_for_test()
         .expect("production probe units")
         .into_iter()
-        .filter(|key| key.kind() == BoundUnitKind::CallableBody && key.source().syntax().source_id() == caller)
+        .filter(|key| key.kind() == BoundUnitKind::CallableBody && key.source().source_id() == caller)
         .collect::<Vec<_>>();
 
     let mut expected = expected.iter().copied().collect::<BTreeMap<_, _>>();
@@ -299,7 +299,8 @@ pub(super) fn assert_production_probes(
         if let Some((_, site)) = expected_sites.iter().find(|(probe, _)| *probe == name) {
             assert!(
                 diagnostics.iter().any(|diagnostic| {
-                    Some(diagnostic.kind()) == expected && diagnostic_at_call(diagnostic, caller, source, site)
+                    Some(diagnostic.kind()) == expected
+                        && diagnostic_at_call(compilation, diagnostic, caller, source, site)
                 }),
                 "{name}, {site}: {diagnostics:?}"
             );

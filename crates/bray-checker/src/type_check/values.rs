@@ -114,7 +114,7 @@ pub(super) fn directly_given_values(view: BoundUnitView<'_>, expression: BoundEx
         .child_blocks()
         .map(|block| view.block(block).expect("a checked block is committed").origin())
         .chain([bound.origin()])
-        .map(|origin| origin.source_anchor().syntax())
+        .map(|origin| origin.source_anchor())
         .collect::<Vec<_>>();
 
     let mut values = Vec::new();

@@ -135,7 +135,7 @@ fn is_condition(key: &BoundUnitKey) -> bool {
     match key.kind() {
         BoundUnitKind::PredicateDefinition => true,
         BoundUnitKind::ContractClause => matches!(
-            key.source().syntax().syntax_kind(),
+            key.source().syntax_kind(),
             bray_syntax::SyntaxKind::RequiresClause | bray_syntax::SyntaxKind::EnsuresClause
         ),
         _ => false,
@@ -143,8 +143,7 @@ fn is_condition(key: &BoundUnitKey) -> bool {
 }
 
 fn is_guard(key: &BoundUnitKey) -> bool {
-    key.kind() == BoundUnitKind::ContractClause
-        && key.source().syntax().syntax_kind() == bray_syntax::SyntaxKind::WhenClause
+    key.kind() == BoundUnitKind::ContractClause && key.source().syntax_kind() == bray_syntax::SyntaxKind::WhenClause
 }
 
 /// Returns the units that lie on a cycle of `edges`: those in a strongly connected component with more than one unit,

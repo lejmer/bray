@@ -162,7 +162,7 @@ where
             AnyBoundNodeId::Block(block) => {
                 let block = view.block(block).expect("a visited block is committed");
 
-                inner_targets.insert(block.origin().source_anchor().syntax());
+                inner_targets.insert(block.origin().source_anchor());
             }
             AnyBoundNodeId::Expression(id) => {
                 variables.extend(pattern_binding_reference(request, id));
@@ -181,7 +181,7 @@ where
                         is_self_contained &= transfer.target().is_some_and(|target| inner_targets.contains(&target));
                     }
                     bound => {
-                        inner_targets.insert(bound.origin().source_anchor().syntax());
+                        inner_targets.insert(bound.origin().source_anchor());
                     }
                 }
             }

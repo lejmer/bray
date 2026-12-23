@@ -1,4 +1,4 @@
-use bray_bound_tree::{BoundNodeOrigin, BoundSourceAnchor};
+use bray_bound_tree::BoundNodeOrigin;
 use bray_declarations::SyntaxAnchor;
 use bray_syntax::SourceSyntaxNode;
 
@@ -36,8 +36,6 @@ where
     }
 
     fn anchor_origin(&self, syntax: SyntaxAnchor) -> BoundNodeOrigin {
-        let source = BoundSourceAnchor::new(syntax, self.unit().key().source().source_version());
-
-        BoundNodeOrigin::source(source)
+        BoundNodeOrigin::source(syntax)
     }
 }

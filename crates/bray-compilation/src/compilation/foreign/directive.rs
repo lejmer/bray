@@ -8,7 +8,6 @@ use bray_diagnostics::{
     DiagnosticNativeLinkDirectiveProblem, DiagnosticNativeLinkKind, DiagnosticNativeSymbolDirectiveProblem,
     DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableContractSet, ConstantExpressionExpectedType, ConstantExpressionOccurrence,
     ConstantExpressionOccurrenceKey, DirectiveArgumentName, DirectiveArgumentTemplate, DirectiveKind, DirectiveSurface,
@@ -474,29 +473,21 @@ fn directive_source_text(
     compilation: &Compilation,
     syntax: bray_declarations::SyntaxAnchor,
 ) -> Result<&str, FactQueryError> {
-    Ok(directive_source(compilation, syntax)?
-        .text_slice(syntax.range())
-        .expect("directive_source validates the directive range"))
+    let source = directive_source(compilation, syntax)?;
+
+    Ok(source
+        .text_slice(syntax.text_range(source))
+        .expect("a directive covers text of its source"))
 }
 
-/// Returns the snapshot that holds a directive, after checking that the directive range is valid
-/// text in it.
+/// Returns the snapshot that holds a directive.
 fn directive_source(
     compilation: &Compilation,
     syntax: bray_declarations::SyntaxAnchor,
 ) -> Result<&bray_source::SourceSnapshot, FactQueryError> {
-    let source = compilation
+    compilation
         .source(syntax.source_id())
-        .ok_or_else(|| missing_foreign_data(ForeignQueryContext::Directive(syntax), ForeignDataKind::SourceSnapshot))?;
-
-    if source.text_slice(syntax.range()).is_none() {
-        return Err(missing_foreign_data(
-            ForeignQueryContext::Directive(syntax),
-            ForeignDataKind::SourceText,
-        ));
-    }
-
-    Ok(source)
+        .ok_or_else(|| missing_foreign_data(ForeignQueryContext::Directive(syntax), ForeignDataKind::SourceSnapshot))
 }
 
 fn directive_source_snippet(
@@ -505,7 +496,10 @@ fn directive_source_snippet(
 ) -> Result<bray_diagnostics::DiagnosticSnippet, FactQueryError> {
     let source = directive_source(compilation, syntax)?;
 
-    Ok(bray_diagnostics::DiagnosticSnippet::from_source(source, syntax.range()))
+    Ok(bray_diagnostics::DiagnosticSnippet::from_source(
+        source,
+        syntax.text_range(source),
+    ))
 }
 
 fn missing_foreign_data(context: ForeignQueryContext, data: ForeignDataKind) -> FactQueryError {
@@ -647,7 +641,7 @@ fn invalid_native_directive(diagnostic: Diagnostic, previous: Option<bray_declar
     previous.map_or(diagnostic.clone(), |previous| {
         diagnostic.with_related_location(DiagnosticRelatedLocation::new(
             DiagnosticRelatedLocationKind::FirstDeclaration,
-            SourceSpan::new(previous.source_id(), previous.range()),
+            previous.span(),
         ))
     })
 }

@@ -70,13 +70,19 @@ fn caught_results_preserve_only_the_successful_owner() {
 
         if !valid {
             let caller = crate::test_support::source_function_body_key(&application, "caller");
-            let source_id = caller.source().syntax().source_id();
+            let source_id = caller.source().source_id();
 
             assert!(
                 diagnostics
                     .by_kind(DiagnosticKind::CheckingTrustedObligationNotProven)
                     .any(|diagnostic| {
-                        crate::test_support::diagnostic_at_call(diagnostic, source_id, &source, "trusted forward(fake)")
+                        crate::test_support::diagnostic_at_call(
+                            &application,
+                            diagnostic,
+                            source_id,
+                            &source,
+                            "trusted forward(fake)",
+                        )
                     }),
                 "{source}: {diagnostics:#?}"
             );

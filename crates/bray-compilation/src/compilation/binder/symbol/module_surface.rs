@@ -246,7 +246,7 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
                 continue;
             }
 
-            exported_names.insert(name.clone(), SourceSpan::new(declaration.source_id(), declaration.range()));
+            exported_names.insert(name.clone(), declaration.span());
 
             re_exports.push(ModuleReExport::new(declaration.id(), name, target, visibility));
         }
@@ -458,7 +458,7 @@ fn module_declared_child_spans(
         .module_parts()
         .iter()
         .filter_map(|id| declarations.module_part(*id))
-        .map(|part| SourceSpan::new(part.source_id(), part.range()))
+        .map(|part| part.span())
         .collect()
 }
 
@@ -478,7 +478,7 @@ fn member_lookup_spans(
     candidates
         .iter()
         .filter_map(|candidate| symbols.declaration_syntax_anchor(*candidate))
-        .map(|anchor| SourceSpan::new(anchor.source_id(), anchor.range()))
+        .map(|anchor| anchor.span())
         .collect()
 }
 
@@ -504,10 +504,10 @@ fn path_diagnostic(path: &PathSyntax, kind: DiagnosticKind) -> Diagnostic {
         .unwrap_or_else(|| path.range());
 
     let mut diagnostic = Diagnostic::new(kind, SeverityKind::Error)
-        .with_primary_span(SourceSpan::new(path.source().source_id(), range))
+        .with_primary_span(path.source().span(range))
         .with_label(DiagnosticLabel::primary(
             DiagnosticLabelKind::ModuleExport,
-            SourceSpan::new(path.source().source_id(), range),
+            path.source().span(range),
         ));
 
     if let Some(token) = token {
@@ -525,7 +525,7 @@ fn export_conflict_diagnostic(
     name: &SymbolName,
     prior_spans: impl IntoIterator<Item = SourceSpan>,
 ) -> Diagnostic {
-    let primary_span = SourceSpan::new(declaration.source_id(), declaration.range());
+    let primary_span = declaration.span();
 
     let mut diagnostic = Diagnostic::new(DiagnosticKind::BindingConflictingModuleExport, SeverityKind::Error)
         .with_primary_span(primary_span)

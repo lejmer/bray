@@ -383,7 +383,7 @@ mod tests {
         };
 
         assert_eq!(
-            diagnostic.primary_span().map(|span| span.range()),
+            diagnostic.primary_span().and_then(|span| span.text()).map(|span| span.range()),
             Some(TextRange::empty(TextSize::ZERO))
         );
 
@@ -413,7 +413,7 @@ mod tests {
         };
 
         assert_eq!(
-            diagnostic.primary_span().map(|span| span.range()),
+            diagnostic.primary_span().and_then(|span| span.text()).map(|span| span.range()),
             Some(TextRange::empty(TextSize::ZERO))
         );
 

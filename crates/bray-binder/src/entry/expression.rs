@@ -7,8 +7,8 @@ use bray_symbols::{
     SymbolQueryRequest,
 };
 use bray_syntax::{
-    ConstantDeclarationSyntax, EnsuresClauseSyntax, ExpressionSyntax, RequiresClauseSyntax, SyntaxKind,
-    SyntaxWalkControl, TypeExpressionSyntax, WithClauseSyntax, walk_direct_child_nodes,
+    ConstantDeclarationSyntax, EnsuresClauseSyntax, ExpressionSyntax, RequiresClauseSyntax, SourceSyntaxNode,
+    SyntaxKind, SyntaxWalkControl, TypeExpressionSyntax, WithClauseSyntax, walk_direct_child_nodes,
 };
 
 use super::BoundUnitBindingError;
@@ -110,7 +110,7 @@ where
     C: BindingQueryContext + ?Sized,
     C::SymbolSemantics: SymbolQueryProvider<CallableSignatureQuery>,
 {
-    let has_result = if key.source().syntax().syntax_kind() == SyntaxKind::EnsuresClause {
+    let has_result = if key.source().syntax_kind() == SyntaxKind::EnsuresClause {
         let owner = binding_context
             .symbols()
             .symbol_for_key(key.declared_owner())
@@ -145,7 +145,7 @@ fn bind_embedded_constant_unit<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    let position = key.source().syntax();
+    let position = key.source();
 
     let configure_scope = |binder: &mut Binder<'_, C>, scope: LocalScopeId| {
         binder
@@ -238,7 +238,7 @@ fn bind_expression_unit_with_scope<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    let syntax = anchored_descendant::<_, ExpressionSyntax>(binding_context, key.source().syntax())
+    let syntax = anchored_descendant::<_, ExpressionSyntax>(binding_context, key.source())
         .ok_or_else(|| missing_syntax(&key))?;
 
     bind_expression_root_unit(
@@ -373,8 +373,7 @@ fn bind_expression_sequence_unit<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    let source = key.source();
-    let syntax = source.syntax();
+    let syntax = key.source();
 
     let expressions = anchored_expression_sequence(binding_context, syntax).ok_or_else(|| missing_syntax(&key))?;
 
@@ -404,7 +403,7 @@ where
     C: BindingQueryContext + ?Sized,
     C::SymbolSemantics: SymbolQueryProvider<CallableSignatureQuery>,
 {
-    let has_result = if key.source().syntax().syntax_kind() == SyntaxKind::EnsuresClause {
+    let has_result = if key.source().syntax_kind() == SyntaxKind::EnsuresClause {
         let owner = binding_context
             .symbols()
             .symbol_for_key(key.declared_owner())
@@ -448,7 +447,7 @@ pub fn bind_callable_type_clause<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    let has_result = key.source().syntax().syntax_kind() == SyntaxKind::EnsuresClause;
+    let has_result = key.source().syntax_kind() == SyntaxKind::EnsuresClause;
     let mut references = Vec::with_capacity(parameters.len());
 
     let (output, root) = bind_expression_sequence(
@@ -490,10 +489,9 @@ fn bind_expression_sequence<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    let source = key.source();
-    let syntax = source.syntax();
+    let syntax = key.source();
 
-    let origin = BoundNodeOrigin::source(source);
+    let origin = BoundNodeOrigin::source(syntax);
     let is_recovered = syntax.is_recovered();
 
     let mut binder = create_binder(binding_context, unit, key)?;
@@ -515,8 +513,8 @@ where
 
     for expression in expressions {
         // The unit of a lambda's clause also has the `when` conditions around it. They already speak about the start.
-        let names_old =
-            syntax.syntax_kind() == SyntaxKind::EnsuresClause && syntax.range().contains_range(expression.range());
+        let names_old = syntax.syntax_kind() == SyntaxKind::EnsuresClause
+            && syntax.span().contains(expression.source().span(expression.range()));
 
         expression_binder.set_entry_scope(names_old.then(|| EntryScope {
             scope: expression_scope,

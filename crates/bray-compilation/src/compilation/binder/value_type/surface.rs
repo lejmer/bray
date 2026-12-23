@@ -210,7 +210,6 @@ impl DeclaredValueTypeBinding<'_> {
             .unit
             .key()
             .source()
-            .syntax()
             .find_descendant::<LambdaExpressionSyntax>(self.context.syntax())
             .ok_or_else(|| {
                 binding_contract(
@@ -367,7 +366,7 @@ impl DeclaredValueTypeBinding<'_> {
             ));
         };
 
-        let source = self.unit.key().source().syntax();
+        let source = self.unit.key().source();
 
         let template = if self.unit.key().is_block_constant() {
             self.block_constant_type(source)?

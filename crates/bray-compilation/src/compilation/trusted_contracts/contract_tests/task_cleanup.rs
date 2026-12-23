@@ -59,13 +59,19 @@ fn task_cleanup_revokes_preceding_guarantees() {
                 DiagnosticKind::CheckingTrustedObligationNotProven,
             );
 
-            let source_id = source_function_body_key(&compilation, "caller").source().syntax().source_id();
+            let source_id = source_function_body_key(&compilation, "caller").source().source_id();
 
             assert!(
                 diagnostics
                     .by_kind(DiagnosticKind::CheckingTrustedObligationNotProven)
                     .any(|diagnostic| {
-                        crate::test_support::diagnostic_at_call(diagnostic, source_id, &source, "observe(&state)")
+                        crate::test_support::diagnostic_at_call(
+                            &compilation,
+                            diagnostic,
+                            source_id,
+                            &source,
+                            "observe(&state)",
+                        )
                     }),
                 "cleanup of the reachable child must invalidate the later observation: {diagnostics:#?}"
             );
@@ -269,12 +275,18 @@ fn opaque_drivers_retain_the_borrows_held_by_deferred_values() {
             "{parameter}: {diagnostics:?}"
         );
 
-        let source_id = source_function_body_key(&application, "caller").source().syntax().source_id();
+        let source_id = source_function_body_key(&application, "caller").source().source_id();
 
         assert!(
             diagnostics.iter().any(|diagnostic| {
                 diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven
-                    && super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, "observe(&owner)")
+                    && super::fixtures::diagnostic_at_call(
+                        &application,
+                        diagnostic,
+                        source_id,
+                        &source,
+                        "observe(&owner)",
+                    )
             }),
             "{parameter}: {diagnostics:?}"
         );
@@ -403,12 +415,18 @@ fn task_cleanup_retains_loans_until_the_task_is_consumed() {
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingConflictingBorrow);
 
-            let source_id = source_function_body_key(&application, "caller").source().syntax().source_id();
+            let source_id = source_function_body_key(&application, "caller").source().source_id();
 
             assert!(
                 diagnostics.iter().all(|diagnostic| {
                     diagnostic.kind() != DiagnosticKind::CheckingConflictingBorrow
-                        || super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, "value = 1")
+                        || super::fixtures::diagnostic_at_call(
+                            &application,
+                            diagnostic,
+                            source_id,
+                            &source,
+                            "value = 1",
+                        )
                 }),
                 "{body}: {diagnostics:?}"
             );
@@ -527,12 +545,12 @@ fn task_observation_preserves_witnesses_frozen_by_the_task_loans() {
             DiagnosticKind::CheckingTrustedObligationNotProven,
         );
 
-        let source_id = source_function_body_key(&application, "caller").source().syntax().source_id();
+        let source_id = source_function_body_key(&application, "caller").source().source_id();
 
         assert!(
             diagnostics.iter().any(|diagnostic| {
                 diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven
-                    && super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, "observe(")
+                    && super::fixtures::diagnostic_at_call(&application, diagnostic, source_id, &source, "observe(")
             }),
             "{body}: {diagnostics:?}"
         );

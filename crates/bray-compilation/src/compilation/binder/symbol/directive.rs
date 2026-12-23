@@ -5,7 +5,7 @@ use bray_binder::{
     BindingError, BindingQueryError, SymbolQueryProvider,
     bind_callable_type_directives as bind_callable_type_directive_surface, bind_directive_template,
 };
-use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
+use bray_bound_tree::BoundUnitKey;
 use bray_declarations::{ModulePartRecord, SyntaxAnchor};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
@@ -280,20 +280,15 @@ fn bind_directive_argument_diagnostics(
         for argument in directive.arguments() {
             let syntax = argument.expression().syntax();
 
-            let Some(source) = context.compilation().source(syntax.source_id()) else {
-                continue;
-            };
-
             // Bare words such as `c` and `stable` are interpreted by the directive's checker.
             if directive_argument_is_bare_symbol(context, syntax)? {
                 continue;
             }
 
             // Each bound argument unit owns the stable Arc-backed declaration identity.
-            let source = BoundSourceAnchor::new(syntax, source.version());
-
-            let key = BoundUnitKey::embedded_constant(owner_key.clone(), source)
-                .ok_or(BindingQueryError::Binding(BindingError::InvalidUnitKey { source, owner }))?;
+            let key = BoundUnitKey::embedded_constant(owner_key.clone(), syntax).ok_or(BindingQueryError::Binding(
+                BindingError::InvalidUnitKey { source: syntax, owner },
+            ))?;
 
             let bound = context
                 .compilation()
@@ -742,7 +737,7 @@ mod tests {
             panic!("directive argument source must remain loaded");
         };
 
-        let Some(text) = source.text_slice(syntax.full_range()) else {
+        let Some(text) = source.text_slice(syntax.full_text_range(source)) else {
             panic!("directive argument range must remain valid");
         };
 

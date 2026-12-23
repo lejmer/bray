@@ -66,7 +66,7 @@ fn panic_arguments_reject_names_before_the_mapping_is_erased() {
             compilation
                 .source(span.source_id())
                 .expect("source exists")
-                .text_slice(span.range()),
+                .text_slice(compilation.text_span(span).range()),
             Some(name)
         );
 
@@ -204,7 +204,7 @@ trusted internal func handle_read(
         .source(span.source_id())
         .expect("fixture `source` call must succeed");
 
-    assert_eq!(source.text_slice(span.range()).map(str::trim), Some("handle"));
+    assert_eq!(source.text_slice(span.resolve(source).range()).map(str::trim), Some("handle"));
 
     let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
@@ -809,7 +809,10 @@ fn a_conditional_without_an_else_body_yields_only_where_its_condition_holds() {
         .check_diagnostics()
         .iter()
         .map(|diagnostic| {
-            let span = diagnostic.primary_span().expect("an error has a source").range();
+            let span = compilation
+                .text_span(diagnostic.primary_span().expect("an error has a source"))
+                .range();
+
             let notes = diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>();
 
             (

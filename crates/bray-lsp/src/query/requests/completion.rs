@@ -5,10 +5,11 @@ use crate::workspace::{DocumentSnapshot, offset_for_position};
 use bray_bound_tree::BoundBlockItem;
 use bray_compilation::{CancellationToken, CompletionCandidate, CompletionPosition, QueryPriority};
 use bray_declarations::DeclarationTable;
-use bray_source::{SourceIdentity, TextSize};
-use bray_symbols::{LocalScopeId, LocalSymbolSnapshot, SymbolGraph, SymbolKind};
-use bray_tooling::format_semantic_type;
+use bray_source::{SourceIdentity, SourceSnapshot, TextSize};
+use bray_symbols::{LocalScopeBoundary, LocalScopeId, LocalSymbolSnapshot, SymbolGraph, SymbolKind};
 use std::collections::{BTreeMap, BTreeSet};
+
+use bray_tooling::format_semantic_type;
 
 pub(super) fn completion(
     document: &DocumentSnapshot,
@@ -78,13 +79,13 @@ pub(super) fn completion(
     };
 
     let locals = unit.value().local_symbols();
-    let visible_scopes = visible_local_scopes(locals, offset);
+    let visible_scopes = visible_local_scopes(source, locals, offset);
     let depth = |scope| visible_scopes.iter().position(|visible| *visible == scope);
 
     let declared_before = |key: &bray_symbols::LocalSymbolKey| {
         key.anchors()
             .first()
-            .is_some_and(|anchor| anchor.full_range().start() <= offset)
+            .is_some_and(|anchor| anchor.full_text_range(source).start() <= offset)
     };
 
     let binding_types = compilation
@@ -107,7 +108,7 @@ pub(super) fn completion(
         })
         .filter(|binding| {
             tree.expression(binding.initializer()).is_some_and(|initializer| {
-                let range = initializer.origin().source_anchor().syntax().range();
+                let range = initializer.origin().source_anchor().text_range(source);
 
                 range.start() <= offset && offset <= range.end()
             })
@@ -225,7 +226,7 @@ impl<'a> Items<'a> {
                 declaration: declaration.map(|(source, record)| DeclarationReference {
                     source: source.identity().raw(),
                     version: source.version().raw(),
-                    offset: record.range().start().into(),
+                    offset: record.span().resolve(source).start().into(),
                 }),
             }
         });
@@ -292,16 +293,26 @@ const fn names_type(kind: SymbolKind) -> bool {
 }
 
 /// Returns the local scopes visible at `offset`, innermost first.
-fn visible_local_scopes(locals: &LocalSymbolSnapshot, offset: TextSize) -> Vec<LocalScopeId> {
+fn visible_local_scopes(source: &SourceSnapshot, locals: &LocalSymbolSnapshot, offset: TextSize) -> Vec<LocalScopeId> {
     let innermost = locals
         .scopes()
         .iter()
         .filter(|scope| {
-            let range = scope.syntax_anchor().full_range();
+            let anchor = scope.syntax_anchor();
+            let range = anchor.full_text_range(source);
 
-            range.start() <= offset && offset <= range.end() && scope.visibility_start() <= offset
+            // A block starts after its opening brace.
+            let started = match scope.boundary() {
+                LocalScopeBoundary::Block => anchor.text_range(source).start() < offset,
+                LocalScopeBoundary::Root
+                | LocalScopeBoundary::Callable
+                | LocalScopeBoundary::PatternArm
+                | LocalScopeBoundary::Contract => range.start() <= offset,
+            };
+
+            started && offset <= range.end()
         })
-        .min_by_key(|scope| scope.syntax_anchor().full_range().len())
+        .min_by_key(|scope| scope.syntax_anchor().full_text_range(source).len())
         .map(|scope| scope.id());
 
     let mut visible = Vec::new();

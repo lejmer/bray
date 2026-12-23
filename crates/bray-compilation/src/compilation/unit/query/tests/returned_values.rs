@@ -441,7 +441,7 @@ fn abandoned_propagated_errors_retain_only_the_error_dependencies() {
 
     assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingEscapingStorageDependency);
 
-    let span = diagnostic.primary_span().expect("an escape names its exit");
+    let span = escaping.text_span(diagnostic.primary_span().expect("an escape names its exit"));
     let range = span.range().start().bytes() as usize..span.range().end().bytes() as usize;
 
     assert_eq!(&source[range], "try reject(&valid[..], rejected = rejected)", "{diagnostic:#?}");

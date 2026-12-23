@@ -142,14 +142,10 @@ pub(super) fn export_callable_semantics(
             continue;
         }
 
-        let source = compilation
-            .bound_source(expression.unit_syntax())
-            .map_err(super::super::fact_query_export_error)?;
-
         // The unit key must own its Arc-backed symbol identity beyond this graph borrow.
         let owner = graph.symbol_key(symbol).cloned().ok_or_else(|| incomplete(symbol))?;
 
-        let key = BoundUnitKey::contract_clause(owner, source).ok_or_else(|| incomplete(symbol))?;
+        let key = BoundUnitKey::contract_clause(owner, expression.unit_syntax()).ok_or_else(|| incomplete(symbol))?;
 
         let inputs = callable_template_inputs(compilation, signature.value(), generic_parameters(binder, symbol)?)
             .map_err(super::super::fact_query_export_error)?;

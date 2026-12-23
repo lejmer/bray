@@ -105,7 +105,7 @@ pub use tree::{
     BoundWalkOutcome, walk_bound_tree, walk_bound_unit_view,
 };
 pub use typing::{CheckedExpressionTypes, ExpressionTypeEntry, ExpressionTypeResult, ExpressionTypeStatus};
-pub use unit::{BoundSourceAnchor, BoundUnitId, BoundUnitIdentity, BoundUnitKey, BoundUnitKeyData, BoundUnitKind};
+pub use unit::{BoundUnitId, BoundUnitIdentity, BoundUnitKey, BoundUnitKeyData, BoundUnitKind};
 pub use view::BoundUnitView;
 
 mod generator;

@@ -346,7 +346,7 @@ const fn capture_reservation(policy: TestCapturePolicy) -> u64 {
 mod tests {
     use std::num::NonZeroUsize;
 
-    use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
+    use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
     use bray_symbols::{
         CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint, TestResultShape,
     };
@@ -603,7 +603,7 @@ mod tests {
 
         let source = TestSourceAnchor::new(
             [0; 32],
-            SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::ZERO)),
+            TextSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::ZERO)),
             SourceVersion::new(0),
         );
 

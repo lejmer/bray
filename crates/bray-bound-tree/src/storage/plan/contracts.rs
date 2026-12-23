@@ -1,12 +1,14 @@
 use crate::{
-    AnyBoundNodeId, BorrowCapabilityId, BoundExpressionId, BoundPatternId, BoundSourceAnchor, BoundUnitId,
-    StorageAccessId, StorageIdentityId,
+    AnyBoundNodeId, BorrowCapabilityId, BoundExpressionId, BoundPatternId, BoundUnitId, StorageAccessId,
+    StorageIdentityId,
 };
+use bray_declarations::SyntaxAnchor;
+use std::sync::Arc;
+
 use bray_symbols::{
     AnonymousCallableParameterSymbolId, BorrowKind, CallableParameterSymbolId, LocalBindingSymbolId,
     PostconditionResultSymbolId, PredicateParameterSymbolId, ReceiverParameterSymbolId,
 };
-use std::sync::Arc;
 
 /// The checked boundary after which an evaluated operand handle is consumed.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -33,7 +35,7 @@ pub struct PlannedBorrowCapability {
     kind: BorrowKind,
     access: StorageAccessId,
     parent: Option<BorrowCapabilityId>,
-    source: BoundSourceAnchor,
+    source: SyntaxAnchor,
     is_recovered: bool,
 }
 
@@ -44,7 +46,7 @@ impl PlannedBorrowCapability {
         kind: BorrowKind,
         access: StorageAccessId,
         parent: Option<BorrowCapabilityId>,
-        source: BoundSourceAnchor,
+        source: SyntaxAnchor,
         is_recovered: bool,
     ) -> Self {
         Self { origin, kind, access, parent, source, is_recovered }
@@ -95,7 +97,7 @@ impl PlannedBorrowCapability {
     }
 
     /// Returns the construct that establishes the capability.
-    pub const fn source(self) -> BoundSourceAnchor {
+    pub const fn source(self) -> SyntaxAnchor {
         self.source
     }
 

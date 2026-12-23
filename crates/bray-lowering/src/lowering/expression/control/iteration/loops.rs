@@ -20,12 +20,7 @@ impl Lowerer<'_> {
 
         let (join, result, result_type) = self.push_result_join(id, expression.origin())?;
 
-        self.push_loop_target(
-            expression.origin().source_anchor().syntax(),
-            iteration.header,
-            join,
-            result_type,
-        );
+        self.push_loop_target(expression.origin().source_anchor(), iteration.header, join, result_type);
 
         let pattern_subject =
             self.pattern_place_operand(expression.pattern(), Self::retained_place(&iteration.element), iteration.item)?;

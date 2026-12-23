@@ -210,7 +210,7 @@ pub(super) fn contract_assertion(
             .expect("checked contract entry retains its expressions")
             .origin();
 
-        super::super::surface::syntax_node_for_anchor(context, origin.source_anchor().syntax())
+        super::super::surface::syntax_node_for_anchor(context, origin.source_anchor())
     };
 
     let Some(BoundExpression::Structured(structured)) = bound.view().expression(assertion) else {
@@ -263,7 +263,7 @@ pub(super) fn contract_assertion(
 
     if let Some((kind, label, expression, argument)) = failure {
         let node = source(expression)?;
-        let span = bray_source::SourceSpan::new(node.source().source_id(), node.range());
+        let span = node.source().span(node.range());
 
         let diagnostic = Diagnostic::new(kind, SeverityKind::Error).with_primary_span(span);
 
@@ -305,17 +305,23 @@ pub(super) fn syntax_diagnostics(
     context: &CompilationBindingContext<'_>,
     anchor: bray_declarations::SyntaxAnchor,
 ) -> DiagnosticBag {
+    let compilation = context.compilation();
     let mut diagnostics = DiagnosticBag::new();
 
+    let Some(source) = compilation.syntax_source(anchor.source_id()) else {
+        return diagnostics;
+    };
+
+    let declaration = anchor.full_text_range(source);
+
     diagnostics.add_range(
-        context
-            .compilation()
+        compilation
             .syntax_tree_result()
             .diagnostics()
             .iter()
             .filter(|diagnostic| {
                 diagnostic.primary_span().is_some_and(|span| {
-                    span.source_id() == anchor.source_id() && anchor.full_range().contains_range(span.range())
+                    span.source_id() == anchor.source_id() && declaration.contains_range(span.resolve(source).range())
                 })
             })
             .cloned(),

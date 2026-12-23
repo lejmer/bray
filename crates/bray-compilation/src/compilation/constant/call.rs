@@ -372,9 +372,9 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
             .static_initializer_key(declaration)
             .map_err(checker_call_query_error)?
             .map(|key| {
-                let source = key.source().syntax();
+                let source = key.source();
 
-                bray_source::SourceSpan::new(source.source_id(), source.range())
+                source.span()
             });
 
         let (selection, diagnostics) = self
@@ -603,13 +603,7 @@ impl Compilation {
                 if let Some(key) = self.callable_body_key(callable.definition())? {
                     let body = self.constant_body_template(key.clone(), cancellation)?;
 
-                    return Ok((
-                        template_result(body.result()),
-                        Some(bray_source::SourceSpan::new(
-                            key.source().syntax().source_id(),
-                            key.source().syntax().range(),
-                        )),
-                    ));
+                    return Ok((template_result(body.result()), Some(key.source().span())));
                 }
 
                 let address = binding

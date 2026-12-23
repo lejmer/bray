@@ -1,5 +1,5 @@
 use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundLiteralExpression, BoundLiteralKind};
-use bray_syntax::{LiteralExpressionSyntax, SyntaxKind};
+use bray_syntax::{LiteralExpressionSyntax, SourceSyntaxNode, SyntaxKind};
 
 use super::super::BindingResult;
 use super::ExpressionBinder;
@@ -27,7 +27,7 @@ impl ExpressionBinder {
             binder,
             BoundExpression::Literal(BoundLiteralExpression::new(
                 binder.source_origin(syntax),
-                token.range(),
+                syntax.source().layout().stable_range(token.range()),
                 kind,
                 None,
                 syntax.is_recovered(),

@@ -1,4 +1,4 @@
-use bray_bound_tree::BoundSourceAnchor;
+use bray_declarations::SyntaxAnchor;
 use bray_ir::{MirOperand, MirOperationId, MirOperationKind};
 use bray_symbols::{SemanticValueStoreError, TypeId};
 
@@ -16,9 +16,9 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct UnrestoredMove {
     /// The raw read, or the call that got the pointer.
-    pub moved: BoundSourceAnchor,
+    pub moved: SyntaxAnchor,
     /// Where the body needs the value again. A body that returns or fails without it has no source for that.
-    pub needed: Option<BoundSourceAnchor>,
+    pub needed: Option<SyntaxAnchor>,
     /// The type of the value.
     pub ty: TypeId,
 }

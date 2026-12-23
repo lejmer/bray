@@ -108,9 +108,7 @@ impl SemanticFragment {
     }
 
     pub(super) fn diagnostic_span(&self, graph: &bray_symbols::SymbolGraph) -> Option<bray_source::SourceSpan> {
-        graph
-            .declaration_syntax_anchor(self.symbol)
-            .map(|anchor| bray_source::SourceSpan::new(anchor.source_id(), anchor.range()))
+        graph.declaration_syntax_anchor(self.symbol).map(|anchor| anchor.span())
     }
 
     pub(super) fn commit(

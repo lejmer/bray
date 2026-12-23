@@ -105,7 +105,7 @@ fn production_channel_rejects_fabrication_and_protocol_access() {
         ),
     ] {
         let key = source_function_body_key(&application, name);
-        let source_id = key.source().syntax().source_id();
+        let source_id = key.source().source_id();
 
         let checked = application.lowered_unit(key).expect("fixture callable must lower successfully");
 
@@ -114,7 +114,7 @@ fn production_channel_rejects_fabrication_and_protocol_access() {
 
             assert!(
                 checked.diagnostics().by_kind(kind).any(|diagnostic| {
-                    crate::test_support::diagnostic_at_call(diagnostic, source_id, source.text(), site)
+                    crate::test_support::diagnostic_at_call(&application, diagnostic, source_id, source.text(), site)
                 }),
                 "{name}: {:?}",
                 checked.diagnostics()

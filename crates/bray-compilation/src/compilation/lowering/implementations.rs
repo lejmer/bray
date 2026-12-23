@@ -86,8 +86,7 @@ impl Compilation {
             .expect("a source implementation keeps its declaration syntax");
 
         let name = symbols.symbol_key(owner).expect("a declared implementation has a key").clone();
-        let source = self.bound_source(anchor)?;
-        let key = BoundUnitKey::contract_clause(name, source).expect("a source declaration can have clauses");
+        let key = BoundUnitKey::contract_clause(name, anchor).expect("a source declaration can have clauses");
 
         let mut own_clauses = OwnClauses {
             constraints: self.constraint_conditions(&key, cancellation)?,
@@ -132,7 +131,7 @@ impl Compilation {
 
                 // The error shows the condition as the trait states it.
                 UnprovenValue {
-                    change: Some(source),
+                    change: Some(anchor),
                     required_at: None,
                     declaration,
                     condition: requirement.condition(),

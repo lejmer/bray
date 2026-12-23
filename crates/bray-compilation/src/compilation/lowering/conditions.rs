@@ -182,7 +182,7 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<OwnClauses, FactQueryError> {
-        let clause = key.source().syntax();
+        let clause = key.source();
 
         let symbols = self.symbol_graph()?;
 
@@ -191,7 +191,7 @@ impl Compilation {
             .expect("a clause belongs to a declaration");
 
         let contract = match key.callable_type_header() {
-            Some(header) => header.syntax(),
+            Some(header) => header,
             None => symbols
                 .declaration_syntax_anchor(owner)
                 .expect("a clause in source belongs to a declaration in source"),
@@ -289,7 +289,7 @@ impl Compilation {
 
                 for constraint in template.value().constraints() {
                     if let GenericConstraintTemplate::Source { unit, .. } = constraint
-                        && unit.range().start() < key.source().syntax().range().start()
+                        && unit.range().start() < key.source().range().start()
                     {
                         conditions.extend(self.unit_conditions(self.constraint_unit_key(own, *unit)?, cancellation)?);
                     }
@@ -325,7 +325,7 @@ impl Compilation {
         clause: SyntaxAnchor,
         cancellation: &CancellationToken,
     ) -> Result<Vec<ConstantTermId>, FactQueryError> {
-        self.unit_conditions(self.clause_key(key, clause)?, cancellation)
+        self.unit_conditions(Self::clause_key(key, clause), cancellation)
     }
 
     /// Returns the conditions over values that a clause or a constraint states.
@@ -349,16 +349,14 @@ impl Compilation {
     }
 
     /// Returns the unit of a clause of the contract that `key` belongs to.
-    pub(super) fn clause_key(&self, key: &BoundUnitKey, clause: SyntaxAnchor) -> Result<BoundUnitKey, FactQueryError> {
+    pub(super) fn clause_key(key: &BoundUnitKey, clause: SyntaxAnchor) -> BoundUnitKey {
         // A lambda and a callable type bind their clauses over the parameters of their own header.
         if key.kind() == BoundUnitKind::AnonymousCallable || key.callable_type_header().is_some() {
-            return self.callable_clause_key(key, clause);
+            return Self::callable_clause_key(key, clause);
         }
 
-        Ok(
-            BoundUnitKey::contract_clause(key.declared_owner().clone(), self.bound_source(clause)?)
-                .expect("a clause of a declaration has a unit"),
-        )
+        BoundUnitKey::contract_clause(key.declared_owner().clone(), clause)
+            .expect("a clause of a declaration has a unit")
     }
 }
 

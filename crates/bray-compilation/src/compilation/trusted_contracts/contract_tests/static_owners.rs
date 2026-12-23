@@ -250,7 +250,7 @@ fn production_host_statics_require_mutation_authority() {
         let compilation = production_host_compilation(&caller);
 
         let key = source_function_body_key(&compilation, "production_probe");
-        let source_id = key.source().syntax().source_id();
+        let source_id = key.source().source_id();
 
         let checked = compilation
             .semantic_unit_diagnostics_with_cancellation(key, &compilation.state.cancellation)

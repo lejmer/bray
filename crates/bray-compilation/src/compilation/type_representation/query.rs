@@ -419,7 +419,7 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
             panic!("bound source {source_id:?} must exist in the immutable compilation snapshot");
         };
 
-        CheckerSource::new(source, syntax.range())
+        CheckerSource::new(source, syntax.text_range(source))
     }
 
     fn unsigned_integer(

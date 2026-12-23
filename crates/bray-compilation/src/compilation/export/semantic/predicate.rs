@@ -57,7 +57,7 @@ pub(super) fn export_predicate_semantics(
         .map_err(super::super::fact_query_export_error)?
         .ok_or_else(|| incomplete(symbol))?;
 
-    let expression = key.source().syntax();
+    let expression = key.source();
     let mut inputs = Vec::new();
 
     for (index, parameter) in signature.value().parameters().iter().enumerate() {

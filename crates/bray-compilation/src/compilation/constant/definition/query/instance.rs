@@ -5,7 +5,6 @@ use bray_checker::{
     ConstantEvaluationLimits, EvaluatedConstantCall, TemplateSource, evaluate_constant_definition_template,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_source::SourceSpan;
 use bray_symbols::{
     AnyConstantDefinitionId, ConstantDefinitionState, ConstantInstanceKey, ConstantValueId, ErrorConstantDefinition,
     GenericSubstitutionId, TypeId,
@@ -138,8 +137,8 @@ impl Compilation {
         let (template_diagnostics, evaluated) = match self.constant_template_key(instance.definition())? {
             Some(key) => {
                 let template = self.constant_body_template(key.clone(), cancellation)?;
-                let syntax = key.source().syntax();
-                let span = SourceSpan::new(syntax.source_id(), syntax.range());
+                let syntax = key.source();
+                let span = syntax.span();
 
                 let context = self
                     .checker_context_for(&key, cancellation)?

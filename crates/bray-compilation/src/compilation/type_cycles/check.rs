@@ -11,7 +11,6 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, NamedTypeSymbolId, SemanticValueStore, SymbolOrigin, SymbolQueryRequest, TraitTypeFulfillmentSymbolId,
     TraitTypeFulfillmentValueQuery, TypeData, TypeId, TypeWalk,
@@ -152,7 +151,7 @@ impl Compilation {
             .declaration_syntax_anchor(member)
             .expect("a source member keeps its declaration syntax");
 
-        let span = SourceSpan::new(anchor.source_id(), anchor.range());
+        let span = anchor.span();
 
         let (kind, label, note) = match cycle {
             TypeCycle::TotalFunction => (

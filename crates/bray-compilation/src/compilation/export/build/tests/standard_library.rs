@@ -145,14 +145,20 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
             bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
         );
 
-        let source = source_function_body_key(&application, "dispose").source().syntax().source_id();
+        let source = source_function_body_key(&application, "dispose").source().source_id();
 
         assert!(
             diagnostics
                 .iter()
                 .filter(|diagnostic| diagnostic.kind()
                     == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven)
-                .all(|diagnostic| crate::test_support::diagnostic_at_call(diagnostic, source, &invalid, rejected)),
+                .all(|diagnostic| crate::test_support::diagnostic_at_call(
+                    &application,
+                    diagnostic,
+                    source,
+                    &invalid,
+                    rejected
+                )),
             "{replacement}: {diagnostics:#?}"
         );
     }
@@ -218,7 +224,7 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
             );
 
             if let Some(rejected) = rejected {
-                let source = source_function_body_key(&application, "caller").source().syntax().source_id();
+                let source = source_function_body_key(&application, "caller").source().source_id();
 
                 assert!(
                     diagnostics
@@ -226,7 +232,11 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
                         .filter(|diagnostic| diagnostic.kind()
                             == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven)
                         .any(|diagnostic| crate::test_support::diagnostic_at_call(
-                            diagnostic, source, &caller, rejected
+                            &application,
+                            diagnostic,
+                            source,
+                            &caller,
+                            rejected
                         )),
                     "rejection must identify {rejected}: {diagnostics:#?}"
                 );
@@ -311,10 +321,11 @@ fn platform_allocation_origins_survive_nullable_forwarding_without_access_author
             bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
         );
 
-        let source = source_function_body_key(&application, "relay").source().syntax().source_id();
+        let source = source_function_body_key(&application, "relay").source().source_id();
 
         assert!(
             diagnostics.iter().any(|diagnostic| crate::test_support::diagnostic_at_call(
+                &application,
                 diagnostic,
                 source,
                 &invalid,
@@ -1844,13 +1855,14 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
             ]);
 
             let caller = source_function_body_key(&compilation, "consume_prefix");
-            let source_id = caller.source().syntax().source_id();
+            let source_id = caller.source().source_id();
             let diagnostics = compilation.check_diagnostics();
 
             assert!(
                 diagnostics.iter().any(|diagnostic| {
                     diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
                         && crate::test_support::diagnostic_at_call(
+                            &compilation,
                             diagnostic,
                             source_id,
                             &source,
@@ -2380,6 +2392,7 @@ fn raw_allocation_copied_fields_do_not_transfer_the_live_owner() {
                             .source(span.source_id())
                             .is_some_and(|document| document.text() == source)
                             && crate::test_support::diagnostic_at_call(
+                                &compilation,
                                 diagnostic,
                                 span.source_id(),
                                 &source,
@@ -3469,6 +3482,7 @@ fn thread_storage_load_only_initializes_successful_outputs() {
                                 .source(span.source_id())
                                 .is_some_and(|document| document.text() == caller)
                                 && crate::test_support::diagnostic_at_call(
+                                    &compilation,
                                     diagnostic,
                                     span.source_id(),
                                     &caller,
@@ -4090,6 +4104,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
                             return false;
                         };
                         let end = start + "inspect(&owner)".len();
+                        let span = span.resolve(document);
 
                         (span.start().bytes() as usize) < end && (span.end().bytes() as usize) > start
                     }),
