@@ -38,6 +38,8 @@ pub(in crate::body) struct ImpliedFacts {
     pub(super) live: OnceCell<BackwardResults<LivenessState>>,
     /// The storages of inputs that hold the same reference all through the body.
     pub(super) kept_inputs: OnceCell<HashSet<MirStorageId>>,
+    /// Whether each storage of the body can hold references.
+    pub(super) hold_references: OnceCell<Vec<bool>>,
     /// Which storage of the body may hold a value, at the entry of each block.
     initialized: OnceCell<ForwardResults<InitializationState>>,
 }

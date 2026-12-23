@@ -369,7 +369,9 @@ pub(super) fn join(alternatives: impl IntoIterator<Item = Vec<Fact>>, first: u32
 
     let all = usize::try_from(count).expect("the alternatives of a body fit in usize");
     let mut facts = Vec::with_capacity(held.len() + 1);
-    let mut guarded = false;
+
+    // Many conditions hold on the same paths.
+    let mut guards = HashMap::new();
 
     for ((condition, holds), holding) in held {
         if holding.len() == all {
@@ -384,12 +386,17 @@ pub(super) fn join(alternatives: impl IntoIterator<Item = Vec<Fact>>, first: u32
             not(condition)
         };
 
-        facts.push((on_paths(first, holding, condition), true));
+        let guard = guards
+            .entry(holding)
+            .or_insert_with_key(|paths| not(took_path(first, paths.iter().copied())));
 
-        guarded = true;
+        facts.push((
+            ExecutionCondition::operation(BoundOperator::LogicalOr, vec![guard.clone(), condition]),
+            true,
+        ));
     }
 
-    if !guarded {
+    if guards.is_empty() {
         return (facts, 0);
     }
 
