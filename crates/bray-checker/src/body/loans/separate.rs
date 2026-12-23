@@ -1,5 +1,6 @@
 use bray_ir::{
-    MirFieldReference, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirStorageKind, MirUnit,
+    MirFieldReference, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirStorageKind,
+    MirUnit,
 };
 use bray_symbols::{BorrowKind, SemanticValueStore, TypeData};
 
@@ -170,9 +171,12 @@ impl Loans<'_> {
         });
 
         for (storage, way) in ways {
-            let is_changed = changed.iter().any(|(input, changed)| *input == storage && way.starts_with(changed));
+            let is_changed = changed
+                .iter()
+                .any(|(input, changed)| *input == storage && way.starts_with(changed));
 
             let ty = way.last().expect("a way behind a reference has a projection").result_type();
+
             let (_, contents) = hidden.iter().find(|(input, _)| *input == storage).expect("the input is hidden");
 
             if !is_changed && !self.has_several_stores(ty) {
