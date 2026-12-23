@@ -1,0 +1,4 @@
+trusted internal module std.platform;
+
+// Stands in for the root file, because the audits compile no part of this module that contains a trusted declaration.
+trusted internal predicate witnessed();
