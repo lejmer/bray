@@ -18,15 +18,16 @@ struct Argument<Value>
     }
 
     /// Formats the value into a destination without constructing an intermediate buffer.
-    func write_to<Destination, Failure>(pos destination: &mut Destination) -> Result<unit, Failure>
-        with(Destination: Sink<Failure>, Value: Format<Destination, Failure>)
+    func write_to<Destination>(pos destination: &mut Destination) -> Result<unit, Destination(Sink).Failure>
+        with(Destination: Sink, Value: Format<Destination>)
     {
         return self.value.format(destination, &self.options);
     }
 }
 
 /// Formats a value into a selected destination and preserves its failure type.
-trait Format<Destination, Failure>
+trait Format<Destination>
+    with(Destination: Sink)
 {
-    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Failure>;
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>;
 }

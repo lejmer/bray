@@ -16,9 +16,11 @@ struct FormattingSink<Destination>
     }
 }
 
-impl WriterFormattingSink = FormattingSink<Destination>(std.format.Sink<std.io.IoError>)
+impl WriterFormattingSink = FormattingSink<Destination>(std.format.Sink)
     with(Destination: std.io.Writer)
 {
+    type Failure = std.io.IoError;
+
     mut func write(pos source: &[u8]) -> Result<unit, std.io.IoError>
     {
         return self.destination.write_all(source);

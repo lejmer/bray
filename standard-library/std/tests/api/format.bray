@@ -34,8 +34,10 @@ struct DefaultMemberSink
     mut write_count: usize;
 }
 
-impl DefaultMemberSinkFormatting = DefaultMemberSink(std.format.Sink<std.format.CountingSinkError>)
+impl DefaultMemberSinkFormatting = DefaultMemberSink(std.format.Sink)
 {
+    type Failure = std.format.CountingSinkError;
+
     mut func write(pos source: &[u8]) -> Result<unit, std.format.CountingSinkError>
     {
         self.length += source.length();
@@ -65,11 +67,11 @@ trusted func assert_default_integer_format<Value>(
     pos value: &Value,
     pos expected: string
 ) -> Result<unit, std.memory.MemoryLayoutError>
-    with(Value: std.format.Format<std.format.ByteSink, std.memory.MemoryLayoutError>)
+    with(Value: std.format.Format<std.format.ByteSink>)
 {
     let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 0);
 
-    try std.format.Argument<Value>(value).write_to<std.format.ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+    try std.format.Argument<Value>(value).write_to<std.format.ByteSink>(&mut sink);
 
     assert(std.bytes.equals(sink.as_bytes(), expected.as_bytes()));
 
@@ -101,19 +103,19 @@ trusted func scalar_formatting_is_deterministic() -> Result<unit, std.memory.Mem
     let integer: i32 = -42;
     let character: char = 'A';
 
-    try std.format.Argument<i32>(&integer).write_to<std.format.ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+    try std.format.Argument<i32>(&integer).write_to<std.format.ByteSink>(&mut sink);
 
     let expected_integer: bytes = b"-42";
 
     assert(std.bytes.equals(sink.as_bytes(), &expected_integer[..]));
 
-    try std.format.Argument<bool>(&true).write_to<std.format.ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+    try std.format.Argument<bool>(&true).write_to<std.format.ByteSink>(&mut sink);
 
     let expected_boolean: bytes = b"-42true";
 
     assert(std.bytes.equals(sink.as_bytes(), &expected_boolean[..]));
 
-    try std.format.Argument<char>(&character).write_to<std.format.ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+    try std.format.Argument<char>(&character).write_to<std.format.ByteSink>(&mut sink);
 
     let expected: bytes = b"-42trueA";
 
@@ -139,7 +141,7 @@ trusted func formatting_options_control_output() -> Result<unit, std.memory.Memo
     let argument: std.format.Argument<u32> = std.format.Argument<u32>(&42, options = options);
     let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 6);
 
-    try argument.write_to<std.format.ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+    try argument.write_to<std.format.ByteSink>(&mut sink);
 
     let expected: bytes = b" +002A";
 
@@ -154,9 +156,7 @@ trusted func wide_integer_formatting_is_total() -> Result<unit, std.memory.Memor
     let minimum: i128 = -170141183460469231731687303715884105727 - 1;
     let mut decimal_sink: std.format.ByteSink = try std.format.ByteSink(capacity = 40);
 
-    try std.format.Argument<i128>(&minimum).write_to<std.format.ByteSink, std.memory.MemoryLayoutError>(
-        &mut decimal_sink
-    );
+    try std.format.Argument<i128>(&minimum).write_to<std.format.ByteSink>(&mut decimal_sink);
 
     let expected_decimal: string = "-170141183460469231731687303715884105728";
 
@@ -175,10 +175,9 @@ trusted func wide_integer_formatting_is_total() -> Result<unit, std.memory.Memor
 
     let mut hexadecimal_sink: std.format.ByteSink = try std.format.ByteSink(capacity = 33);
 
-    try std.format.Argument<i128>(&minimum, options = hexadecimal_options).write_to<
-        std.format.ByteSink,
-        std.memory.MemoryLayoutError
-    >(&mut hexadecimal_sink);
+    try std.format.Argument<i128>(&minimum, options = hexadecimal_options).write_to<std.format.ByteSink>(
+        &mut hexadecimal_sink
+    );
 
     let expected_hexadecimal: string = "-80000000000000000000000000000000";
 
@@ -198,10 +197,9 @@ trusted func wide_integer_formatting_is_total() -> Result<unit, std.memory.Memor
         escaping = std.format.Escaping.Raw,
     );
 
-    try std.format.Argument<u128>(&maximum, options = maximum_hexadecimal_options).write_to<
-        std.format.ByteSink,
-        std.memory.MemoryLayoutError
-    >(&mut maximum_sink);
+    try std.format.Argument<u128>(&maximum, options = maximum_hexadecimal_options).write_to<std.format.ByteSink>(
+        &mut maximum_sink
+    );
 
     let expected_maximum: string = "ffffffffffffffffffffffffffffffff";
 
@@ -227,7 +225,7 @@ trusted func escaped_string_formatting() -> Result<unit, std.memory.MemoryLayout
     let argument: std.format.Argument<string> = std.format.Argument<string>(&"A\n", options = options);
     let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 0);
 
-    try argument.write_to<std.format.ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+    try argument.write_to<std.format.ByteSink>(&mut sink);
 
     let expected: bytes = b"\"A\\n\"";
 
@@ -254,10 +252,7 @@ trusted func counting_formatting_sizes_output_without_collecting_bytes()
     let value: u32 = 42;
 
     std.testing.assert_ok<unit, std.format.CountingSinkError>(
-        std.format.Argument<u32>(&value, options = options).write_to<
-            std.format.CountingSink,
-            std.format.CountingSinkError
-        >(&mut sink)
+        std.format.Argument<u32>(&value, options = options).write_to<std.format.CountingSink>(&mut sink)
     );
 
     assert(sink.length() == 8);
@@ -282,9 +277,7 @@ trusted func fixed_formatting_uses_borrowed_storage()
     let value: u32 = 255;
 
     std.testing.assert_ok<unit, std.format.FixedSinkError>(
-        std.format.Argument<u32>(&value, options = options).write_to<std.format.FixedSink, std.format.FixedSinkError>(
-            &mut sink
-        )
+        std.format.Argument<u32>(&value, options = options).write_to<std.format.FixedSink>(&mut sink)
     );
 
     let expected: bytes = b"   +00FF";
@@ -301,7 +294,7 @@ trusted func fixed_formatting_accepts_zero_length_output()
     let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
 
     std.testing.assert_ok<unit, std.format.FixedSinkError>(
-        std.format.Argument<string>(&"").write_to<std.format.FixedSink, std.format.FixedSinkError>(&mut sink)
+        std.format.Argument<string>(&"").write_to<std.format.FixedSink>(&mut sink)
     );
 
     let length: usize = sink.finish();
@@ -317,8 +310,7 @@ trusted func fixed_formatting_reports_capacity_without_partial_digit_output()
     let value: u32 = 1024;
 
     let result: Result<unit, std.format.FixedSinkError> = std.format.Argument<u32>(&value).write_to<
-        std.format.FixedSink,
-        std.format.FixedSinkError
+        std.format.FixedSink
     >(&mut sink);
 
     assert(
@@ -352,8 +344,7 @@ trusted func fixed_formatting_handles_maximum_width_without_arithmetic_overflow(
     let value: u32 = 0;
 
     let result: Result<unit, std.format.FixedSinkError> = std.format.Argument<u32>(&value, options = options).write_to<
-        std.format.FixedSink,
-        std.format.FixedSinkError
+        std.format.FixedSink
     >(&mut sink);
 
     assert(
@@ -430,9 +421,7 @@ trusted func native_integer_zero_preserves_space_sign_precision_and_padding(
     let value: u64 = 0;
     let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 4);
 
-    try std.format.Argument<u64>(&value, options = options).write_to<std.format.ByteSink, std.memory.MemoryLayoutError>(
-        &mut sink
-    );
+    try std.format.Argument<u64>(&value, options = options).write_to<std.format.ByteSink>(&mut sink);
 
     let expected: bytes = b" 00 ";
 
@@ -460,8 +449,7 @@ trusted func fixed_formatting_handles_maximum_precision_and_sign_without_arithme
     let value: u32 = 0;
 
     let result: Result<unit, std.format.FixedSinkError> = std.format.Argument<u32>(&value, options = options).write_to<
-        std.format.FixedSink,
-        std.format.FixedSinkError
+        std.format.FixedSink
     >(&mut sink);
 
     assert(
@@ -537,10 +525,7 @@ trusted func streaming_formatting_writes_without_collecting_an_intermediate_buff
     let value: u32 = 42;
 
     std.testing.assert_ok<unit, std.io.IoError>(
-        std.format.Argument<u32>(&value, options = options).write_to<
-            std.io.FormattingSink<RecordingWriter>,
-            std.io.IoError
-        >(&mut sink)
+        std.format.Argument<u32>(&value, options = options).write_to<std.io.FormattingSink<RecordingWriter>>(&mut sink)
     );
 
     assert(writer.length == 130);

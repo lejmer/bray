@@ -48,8 +48,8 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     let character: char = '\u{3bb}';
     let escaped_character: char = '\n';
 
-    try Argument<string>(&greeting).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
-    try Argument<string>(&separator).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+    try Argument<string>(&greeting).write_to<ByteSink>(&mut sink);
+    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
 
     let centered: Options = Options(
         radix = Decimal,
@@ -60,10 +60,10 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         escaping = Raw,
     );
 
-    try Argument<bool>(&truth, options = centered).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
-    try Argument<string>(&separator).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
-    try Argument<i32>(&decimal).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
-    try Argument<string>(&separator).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+    try Argument<bool>(&truth, options = centered).write_to<ByteSink>(&mut sink);
+    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
+    try Argument<i32>(&decimal).write_to<ByteSink>(&mut sink);
+    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
 
     let binary_options: Options = Options(
         radix = Binary,
@@ -74,8 +74,8 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         escaping = Raw,
     );
 
-    try Argument<u8>(&binary, options = binary_options).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
-    try Argument<string>(&separator).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+    try Argument<u8>(&binary, options = binary_options).write_to<ByteSink>(&mut sink);
+    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
 
     let octal_options: Options = Options(
         radix = Octal,
@@ -86,8 +86,8 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         escaping = Raw,
     );
 
-    try Argument<u8>(&octal, options = octal_options).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
-    try Argument<string>(&separator).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+    try Argument<u8>(&octal, options = octal_options).write_to<ByteSink>(&mut sink);
+    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
 
     let lowercase_options: Options = Options(
         radix = HexadecimalLowercase,
@@ -98,12 +98,9 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         escaping = Raw,
     );
 
-    try Argument<u8>(&hexadecimal_lowercase, options = lowercase_options).write_to<
-        ByteSink,
-        std.memory.MemoryLayoutError
-    >(&mut sink);
+    try Argument<u8>(&hexadecimal_lowercase, options = lowercase_options).write_to<ByteSink>(&mut sink);
 
-    try Argument<string>(&separator).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
 
     let uppercase_options: Options = Options(
         radix = HexadecimalUppercase,
@@ -114,12 +111,9 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         escaping = Raw,
     );
 
-    try Argument<u32>(&hexadecimal_uppercase, options = uppercase_options).write_to<
-        ByteSink,
-        std.memory.MemoryLayoutError
-    >(&mut sink);
+    try Argument<u32>(&hexadecimal_uppercase, options = uppercase_options).write_to<ByteSink>(&mut sink);
 
-    try Argument<string>(&separator).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
 
     let negative_options: Options = Options(
         radix = Binary,
@@ -130,11 +124,9 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         escaping = Raw,
     );
 
-    try Argument<i32>(&negative, options = negative_options).write_to<ByteSink, std.memory.MemoryLayoutError>(
-        &mut sink
-    );
+    try Argument<i32>(&negative, options = negative_options).write_to<ByteSink>(&mut sink);
 
-    try Argument<string>(&separator).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
 
     let spaced_options: Options = Options(
         radix = Decimal,
@@ -145,8 +137,8 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         escaping = Raw,
     );
 
-    try Argument<u8>(&spaced, options = spaced_options).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
-    try Argument<string>(&separator).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+    try Argument<u8>(&spaced, options = spaced_options).write_to<ByteSink>(&mut sink);
+    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
 
     let aligned_options: Options = Options(
         radix = Decimal,
@@ -157,11 +149,9 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         escaping = Raw,
     );
 
-    try Argument<string>(&aligned, options = aligned_options).write_to<ByteSink, std.memory.MemoryLayoutError>(
-        &mut sink
-    );
+    try Argument<string>(&aligned, options = aligned_options).write_to<ByteSink>(&mut sink);
 
-    try Argument<string>(&separator).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
 
     let escaped_text_options: Options = Options(
         radix = Decimal,
@@ -172,13 +162,11 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         escaping = Quoted,
     );
 
-    try Argument<string>(&escaped, options = escaped_text_options).write_to<ByteSink, std.memory.MemoryLayoutError>(
-        &mut sink
-    );
+    try Argument<string>(&escaped, options = escaped_text_options).write_to<ByteSink>(&mut sink);
 
-    try Argument<string>(&separator).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
-    try Argument<char>(&character).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
-    try Argument<string>(&separator).write_to<ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
+    try Argument<char>(&character).write_to<ByteSink>(&mut sink);
+    try Argument<string>(&separator).write_to<ByteSink>(&mut sink);
 
     let escaped_character_options: Options = Options(
         radix = Decimal,
@@ -189,10 +177,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         escaping = Quoted,
     );
 
-    try Argument<char>(&escaped_character, options = escaped_character_options).write_to<
-        ByteSink,
-        std.memory.MemoryLayoutError
-    >(&mut sink);
+    try Argument<char>(&escaped_character, options = escaped_character_options).write_to<ByteSink>(&mut sink);
 
     let formatted: &[u8] = sink.as_bytes();
 
