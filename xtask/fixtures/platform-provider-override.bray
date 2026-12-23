@@ -1,6 +1,8 @@
 @link(name = "bray_platform_fixture")
 trusted module platform_provider_override;
 
+using std.dynamic;
+using std.ffi;
 using std.fs;
 using std.io;
 using std.io.StandardOutputWriter;
@@ -199,9 +201,60 @@ async func exercise() -> i32
     // The finalizer's only attempt fails during the panic, and the destructor has nothing left to close.
     assert(directory_close_calls() == 1);
 
+    check_libraries();
     await check_standard_output();
 
     return 0;
+}
+
+const LIBRARY_CLOSE: u32 = 0;
+
+@abi(c)
+@symbol(name = "resource_calls_reset")
+extern trusted func resource_calls_reset()
+    uses(foreign_call);
+
+@abi(c)
+@symbol(name = "resource_call_count")
+extern trusted func resource_call_count(pos operation: u32) -> u32
+    requires(operation < 1)
+    uses(foreign_call);
+
+func library(policy: std.dynamic.LoadPolicy) -> std.dynamic.DynamicLibrary
+{
+    return std.testing.assert_ok<std.dynamic.DynamicLibrary, std.ffi.ForeignError>(
+        std.dynamic.DynamicLibrary.open(std.dynamic.SystemLibrary.CRuntime, policy = policy)
+    );
+}
+
+trusted func check_libraries()
+    uses(foreign_call)
+{
+    trusted resource_calls_reset();
+
+    let mut working = library(policy = PlatformDefault);
+
+    std.testing.assert_ok<unit, std.ffi.ForeignError>(working.close());
+
+    assert(trusted resource_call_count(LIBRARY_CLOSE) == 1);
+
+    let mut failing = library(policy = LocalImmediate);
+
+    _ = std.testing.assert_error<unit, std.ffi.ForeignError>(failing.close());
+
+    // A failed release is final, so nothing releases the handle a second time.
+    assert(trusted resource_call_count(LIBRARY_CLOSE) == 2);
+
+    let abandoned: Result<unit, PanicReport> = catch
+    {
+        let unfinished = library(policy = PlatformDefault);
+
+        panic("abandon an open library");
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(abandoned);
+
+    assert(trusted resource_call_count(LIBRARY_CLOSE) == 3);
 }
 
 @abi(c)

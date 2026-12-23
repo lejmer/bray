@@ -8,11 +8,17 @@ using std.memory;
 using std.path;
 using internal std.platform;
 
-trusted internal func open_dynamic_library_path(
+trusted internal func acquire_library_path(
     pos path: &std.path.Path,
     policy: LoadPolicy,
-) -> Result<u64, std.ffi.ForeignError>
+) -> Result<DynamicLibrary, std.ffi.ForeignError>
 {
+    // Admit the cleanup of the library before the platform hands over a handle.
+    let mut library: DynamicLibrary =
+    {
+        handle = none
+    };
+
     let mut handle: u64 = 0;
 
     let status: std.platform.PlatformStatus = trusted platform_dynamic_library_open_path(
@@ -23,14 +29,27 @@ trusted internal func open_dynamic_library_path(
 
     try internal std.ffi.checked_foreign_library_status(status);
 
-    return internal std.ffi.checked_foreign_resource_handle(handle, valid = handle != 0);
+    if handle == 0
+    {
+        return Error(internal std.ffi.foreign_error(kind = std.ffi.ForeignErrorKind.InvalidResource));
+    }
+
+    adopt_library_handle(&mut library, handle = handle);
+
+    return Ok(library);
 }
 
-trusted internal func open_dynamic_library_system(
+trusted internal func acquire_library_system(
     pos identity: SystemLibrary,
     policy: LoadPolicy,
-) -> Result<u64, std.ffi.ForeignError>
+) -> Result<DynamicLibrary, std.ffi.ForeignError>
 {
+    // Admit the cleanup of the library before the platform hands over a handle.
+    let mut library: DynamicLibrary =
+    {
+        handle = none
+    };
+
     let mut handle: u64 = 0;
 
     let status: std.platform.PlatformStatus = trusted platform_dynamic_library_open_system(
@@ -41,28 +60,73 @@ trusted internal func open_dynamic_library_system(
 
     try internal std.ffi.checked_foreign_library_status(status);
 
-    return internal std.ffi.checked_foreign_resource_handle(handle, valid = handle != 0);
+    if handle == 0
+    {
+        return Error(internal std.ffi.foreign_error(kind = std.ffi.ForeignErrorKind.InvalidResource));
+    }
+
+    adopt_library_handle(&mut library, handle = handle);
+
+    return Ok(library);
 }
 
+// The platform has just handed over this handle, so no other owner releases it.
+trusted internal func adopt_library_handle(pos library: &mut DynamicLibrary, handle: u64)
+    requires(DynamicLibrary.complete(value = &library.*))
+    ensures(trusted DynamicLibrary.owned(value = &library.*))
+{
+    library.handle = handle;
+}
+
+trusted internal func open_library_handle(pos library: &DynamicLibrary) -> Result<u64, std.ffi.ForeignError>
+    ensures(
+        result matches Error(_) || trusted library_handle_live(handle = obtained_library_handle(&result)),
+        result matches Ok(_) || DynamicLibrary.complete(value = library),
+    )
+{
+    match library.handle
+    {
+        case ?handle { return Ok(handle); }
+        case none { return Error(internal std.ffi.foreign_error(kind = std.ffi.ForeignErrorKind.InvalidResource)); }
+    }
+}
+
+/// Returns the handle that opening or handing over a library produced.
+const func obtained_library_handle(pos result: &Result<u64, std.ffi.ForeignError>) -> u64
+    requires(result matches Ok(_))
+    executes(pure, total)
+{
+    match result
+    {
+        case Ok(handle) { return handle; }
+        case Error(_) { panic("missing library handle"); }
+    }
+}
+
+/// Releases the handle of a library. The library has no handle left afterwards, also when the platform returns an
+/// error.
 trusted internal func release_dynamic_library(pos library: &mut DynamicLibrary) -> Result<unit, std.ffi.ForeignError>
-    ensures(result matches Error(_) || DynamicLibrary.complete(value = &library.*))
+    ensures(DynamicLibrary.complete(value = &library.*))
     when(DynamicLibrary.complete(value = &library.*))
     {
         executes(pure, total)
         ensures(result matches Ok(_))
     }
 {
-    if !library.is_owned_value
+    if library.handle matches none
     {
         return Ok(unit);
     }
 
-    let status: std.platform.PlatformStatus = platform_dynamic_library_close(library.handle_value);
+    let handle: u64 = match open_library_handle(&library.*)
+    {
+        case Ok(handle) { yield handle; }
+        case Error(_) { return Ok(unit); }
+    };
 
-    try internal std.ffi.checked_foreign_status(status);
-    library.is_owned_value = false;
+    library.handle = none;
 
-    return Ok(unit);
+    return internal std.ffi.checked_foreign_status(trusted platform_dynamic_library_close(handle));
 }
 
 internal func load_policy_value(pos policy: LoadPolicy) -> u32
@@ -132,6 +196,7 @@ trusted internal func platform_dynamic_library_symbol(
     pos address: DataPointer<DataPointer<u8>>,
 ) -> std.platform.PlatformStatus
     requires(
+        trusted library_handle_live(handle = handle),
         trusted core.memory.valid_read<u8>(pointer = name, count = length as usize),
         trusted core.memory.initialized_range_as<u8>(pointer = name, count = length as usize),
         trusted core.memory.valid_write<DataPointer<u8>>(pointer = address, count = 1),

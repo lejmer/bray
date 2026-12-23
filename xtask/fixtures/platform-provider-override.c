@@ -265,6 +265,50 @@ Status bray_platform_directory_close(uint64_t handle)
     return success();
 }
 
+// The operations that the fixture counts. The Bray source has the same numbers.
+enum
+{
+    LIBRARY_CLOSE,
+    RESOURCE_OPERATIONS
+};
+
+static uint32_t resource_calls[RESOURCE_OPERATIONS];
+
+void resource_calls_reset(void)
+{
+    memset(resource_calls, 0, sizeof(resource_calls));
+}
+
+uint32_t resource_call_count(uint32_t operation)
+{
+    return resource_calls[operation];
+}
+
+// Every odd handle belongs to a resource whose operations fail.
+static Status resource_call(uint32_t operation, uint64_t handle)
+{
+    resource_calls[operation]++;
+
+    if (handle % 2 != 0)
+        return (Status){6, 0, 0};
+
+    return success();
+}
+
+Status bray_platform_dynamic_library_open_system(uint32_t identity, uint32_t policy, uint64_t* opened)
+{
+    (void)identity;
+
+    *opened = policy == 0 ? 0x9000 : 0x9001;
+
+    return success();
+}
+
+Status bray_platform_dynamic_library_close(uint64_t handle)
+{
+    return resource_call(LIBRARY_CLOSE, handle);
+}
+
 static uint32_t output_writes;
 static uint32_t output_flushes;
 static uint32_t output_length;

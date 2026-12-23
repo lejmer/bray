@@ -13,6 +13,8 @@ const FILE: Owner = Owner { module: "std.fs", name: "File" };
 
 const DIRECTORY: Owner = Owner { module: "std.fs", name: "Directory" };
 
+const LIBRARY: Owner = Owner { module: "std.dynamic", name: "DynamicLibrary" };
+
 /// Returns the kinds of the errors in a trusted function of the standard library with these parameters and this body.
 fn errors(module: &str, parameters: &str, body: &str) -> Vec<DiagnosticKind> {
     let source = format!(
@@ -108,4 +110,22 @@ fn a_directory_cannot_be_built_around_another_handle() {
 fn a_directory_handle_without_an_owner_cannot_be_closed_or_read() {
     assert_requires_an_owner("std.fs", "_ = trusted internal std.fs.platform_directory_close(5);");
     assert_requires_an_owner("std.fs", "_ = trusted internal std.fs.directory_next(5);");
+}
+
+#[test]
+fn a_whole_dynamic_library_moves_with_its_ownership() {
+    assert_moves_with_its_ownership(&LIBRARY);
+}
+
+#[test]
+fn a_dynamic_library_cannot_be_built_around_another_handle() {
+    assert_rejects_other_handles(&LIBRARY);
+}
+
+#[test]
+fn a_library_handle_without_an_owner_cannot_be_released() {
+    assert_requires_an_owner(
+        "std.dynamic",
+        "_ = trusted internal std.dynamic.platform_dynamic_library_close(5);",
+    );
 }

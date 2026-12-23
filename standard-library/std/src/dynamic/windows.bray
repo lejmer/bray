@@ -151,6 +151,7 @@ trusted internal func prepare_dynamic_library_symbol(
 
 @abi(c)
 trusted internal func platform_dynamic_library_close(pos handle: u64) -> std.platform.PlatformStatus
+    requires(trusted library_handle_live(handle = handle))
     uses(foreign_call)
 {
     let library: DataPointer<u8> = internal std.platform.handle_pointer(handle);
