@@ -250,7 +250,7 @@ impl Compilation {
 
         let syntax = key
             .source()
-            .find_descendant::<bray_syntax::LambdaExpressionSyntax>(context.syntax())
+            .find_descendant::<bray_syntax::LambdaExpressionSyntax>(|anchor| context.syntax(anchor))
             .expect("a lambda's unit has its source syntax");
 
         PermittedCapabilities::of_lambda(context, owner, &syntax, callable.trust()).map_err(binding_query_error)

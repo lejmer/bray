@@ -8,7 +8,7 @@ use bray_binder::{
 };
 use bray_bound_tree::{BoundUnitKey, BoundUnitKeyData};
 use bray_checker::ImplementationHookResolution;
-use bray_declarations::DeclarationTable;
+use bray_declarations::{DeclarationTable, SyntaxAnchor};
 use bray_diagnostics::DiagnosticResult;
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -318,8 +318,8 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
     type SymbolSemantics = Self;
     type Cancellation = CancellationToken;
 
-    fn syntax(&self) -> &SyntaxTree {
-        self.compilation.syntax_tree()
+    fn syntax(&self, anchor: SyntaxAnchor) -> &SyntaxTree {
+        self.compilation.syntax(anchor)
     }
 
     fn declarations(&self) -> &DeclarationTable {

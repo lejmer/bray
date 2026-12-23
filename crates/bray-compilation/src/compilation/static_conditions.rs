@@ -39,7 +39,7 @@ impl Compilation {
             .expect("a source static keeps its declaration syntax");
 
         let syntax = anchor
-            .find_descendant::<StaticDeclarationSyntax>(self.syntax_tree())
+            .find_descendant::<StaticDeclarationSyntax>(|anchor| self.syntax(anchor))
             .expect("a source static anchors its declaration syntax");
 
         if syntax.static_declaration_modifiers().extern_token().is_some() {

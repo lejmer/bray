@@ -26,7 +26,7 @@ use super::binder::bind_module_part_directives_for_selection;
 use super::checker::checker_result;
 use super::constant::{CompilationConstantTemplateResolver, collect_constant_references};
 use super::diagnostics::source_diagnostic;
-use super::directive::{directive_source_snippet, first_directive};
+use super::directive::first_directive;
 use super::semantic_error::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use super::substitution::{empty_substitution, named_type};
 
@@ -276,7 +276,7 @@ impl Compilation {
         if let Some(directive) = test_directive
             && !directive.arguments().is_empty()
         {
-            let spelling = directive_source_snippet(self, directive)?;
+            let spelling = self.anchor_snippet(directive.syntax());
 
             diagnostics.add(
                 source_diagnostic(directive.syntax(), DiagnosticKind::CheckingInvalidTestModuleDirective)

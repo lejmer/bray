@@ -549,8 +549,9 @@ define_profile_query_kinds! {
     DeclaredTypeRequirements = 1092 => "declared_type_requirements",
     StorageCleanup = 1093 => "storage_cleanup",
     EmbeddedConstantValue = 1094 => "embedded_constant_value",
-    SemanticSyntaxIndex = 1095 => "semantic_syntax_index",
     SurfaceSyntax = 1096 => "surface_syntax",
+    BodySyntax = 1097 => "body_syntax",
+    BodyUnits = 1098 => "body_units",
 }
 
 impl ProfileQueryKind {
@@ -642,8 +643,7 @@ mod tests {
                 1_031, 1_032, 1_034, 1_035, 1_036, 1_037, 1_038, 1_039, 1_040, 1_041, 1_042, 1_043, 1_044, 1_045,
                 1_046, 1_047, 1_048, 1_049, 1_051, 1_052, 1_053, 1_054, 1_055, 1_056, 1_057, 1_058, 1_059, 1_060,
                 1_061, 1_062, 1_063, 1_064, 1_066, 1_067, 1_068, 1_069, 1_070, 1_071, 1_072, 1_076, 1_077, 1_078,
-                1_079, 1_080, 1_083, 1_086, 1_088, 1_089, 1_090, 1_091, 1_092, 1_093, 1_094, 1_095,
-                1_096,
+                1_079, 1_080, 1_083, 1_086, 1_088, 1_089, 1_090, 1_091, 1_092, 1_093, 1_094, 1_096, 1_097, 1_098,
             ]
         );
     }

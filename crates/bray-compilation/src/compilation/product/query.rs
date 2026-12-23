@@ -17,7 +17,7 @@ use super::visibility::{symbol_is_publicly_reachable, validate_public_surface};
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::diagnostics::{diagnostic_product_kind, labeled_source_diagnostic};
-use crate::compilation::directive::{bare_directive_argument_name, directive_source_snippet, first_directive};
+use crate::compilation::directive::{bare_directive_argument_name, first_directive};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 use super::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
@@ -256,14 +256,7 @@ impl Compilation {
             [argument] if matches!(argument.name(), DirectiveArgumentName::Positional) => {
                 let syntax = argument.expression().syntax();
 
-                let source = self.source(syntax.source_id()).ok_or_else(|| {
-                    missing_product_data(
-                        ProductQueryContext::Source(syntax.source_id()),
-                        ProductDataKind::SourceSnapshot,
-                    )
-                })?;
-
-                let name = bare_directive_argument_name(self.syntax_tree_result().syntax_tree(), source, syntax);
+                let name = bare_directive_argument_name(self, syntax);
 
                 (name.as_ref().map(bray_symbols::SymbolName::as_str) == Some("serial"))
                     .then_some(TestExecutionConstraint::Serial)
@@ -272,7 +265,7 @@ impl Compilation {
         };
 
         if constraint.is_none() {
-            let spelling = directive_source_snippet(self, directive)?;
+            let spelling = self.anchor_snippet(directive.syntax());
 
             diagnostics.add(
                 source_diagnostic(directive.syntax(), DiagnosticKind::CheckingInvalidTestEntryDirective)

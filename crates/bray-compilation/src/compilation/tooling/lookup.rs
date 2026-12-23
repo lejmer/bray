@@ -150,7 +150,7 @@ impl Compilation {
             return Ok(None);
         }
 
-        let keys = self.declared_unit_keys()?;
+        let keys = self.source_unit_keys(syntax.source_id())?;
 
         let Some(key) = keys
             .iter()

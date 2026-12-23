@@ -99,13 +99,8 @@ impl Compilation {
         &self,
         anchor: SyntaxAnchor,
     ) -> Result<bray_syntax::SyntaxNodeView<'_>, FactQueryError> {
-        self.syntax_tree()
-            .find_node(
-                anchor.source_id(),
-                anchor.syntax_kind(),
-                anchor.full_range(),
-                anchor.is_recovered(),
-            )
+        anchor
+            .find_node(|anchor| self.syntax(anchor))
             .ok_or_else(|| {
                 SemanticQueryFailure::contract(
                     SemanticQueryContext::Source(anchor.source_id()),

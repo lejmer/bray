@@ -1,6 +1,6 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticCondition, DiagnosticKind, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticNamedType, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticSnippet, DiagnosticType,
+    DiagnosticNamedType, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType,
     DiagnosticTypeArgument,
 };
 use bray_symbols::{
@@ -197,9 +197,5 @@ fn template_application(
 fn template_constant(compilation: &Compilation, occurrence: ConstantExpressionOccurrence) -> DiagnosticCondition {
     let syntax = occurrence.key().syntax();
 
-    let source = compilation
-        .source(syntax.source_id())
-        .unwrap_or_else(|| panic!("constant occurrence {occurrence:?} belongs to a loaded source"));
-
-    DiagnosticCondition::Source(DiagnosticSnippet::from_source(source, syntax.text_range(source)))
+    DiagnosticCondition::Source(compilation.anchor_snippet(syntax))
 }

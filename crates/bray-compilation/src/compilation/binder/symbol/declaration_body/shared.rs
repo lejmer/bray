@@ -301,28 +301,26 @@ fn execution_requirement(selection: Option<&SemanticSelection>) -> Option<Callab
     Some(CallableExecutionRequirement::new(instance.definition().into_any()))
 }
 
+/// Returns the syntax errors inside an anchored node.
 pub(super) fn syntax_diagnostics(
     context: &CompilationBindingContext<'_>,
     anchor: bray_declarations::SyntaxAnchor,
 ) -> DiagnosticBag {
-    let compilation = context.compilation();
+    let source = context.compilation().anchor_source(anchor);
+    let range = anchor.full_text_range(source);
+
     let mut diagnostics = DiagnosticBag::new();
 
-    let Some(source) = compilation.syntax_source(anchor.source_id()) else {
-        return diagnostics;
-    };
-
-    let declaration = anchor.full_text_range(source);
-
     diagnostics.add_range(
-        compilation
-            .syntax_tree_result()
-            .diagnostics()
-            .iter()
+        context
+            .compilation()
+            .anchor_syntax_diagnostics(anchor)
+            .into_iter()
+            .flat_map(DiagnosticBag::iter)
             .filter(|diagnostic| {
-                diagnostic.primary_span().is_some_and(|span| {
-                    span.source_id() == anchor.source_id() && declaration.contains_range(span.resolve(source).range())
-                })
+                diagnostic
+                    .primary_span()
+                    .is_some_and(|span| range.contains_range(span.resolve(source).range()))
             })
             .cloned(),
     );

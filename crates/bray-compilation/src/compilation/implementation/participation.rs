@@ -164,7 +164,7 @@ impl Compilation {
             let declaration_anchor = declaration.syntax_anchor();
 
             let using_declaration = declaration_anchor
-                .find_descendant::<UsingDeclarationSyntax>(self.syntax_tree())
+                .find_descendant::<UsingDeclarationSyntax>(|anchor| self.syntax(anchor))
                 .ok_or_else(|| {
                     crate::compilation::SemanticQueryFailure::located_contract(
                         crate::compilation::SemanticQueryContext::ImplementationDomain(domain.clone()),
@@ -536,7 +536,7 @@ impl First
         };
 
         let declaration = anchor
-            .find_descendant::<UsingDeclarationSyntax>(compilation.syntax_tree())
+            .find_descendant::<UsingDeclarationSyntax>(|anchor| compilation.syntax(anchor))
             .unwrap_or_else(|| panic!("using declaration anchor must remain resolvable"));
 
         assert!(declaration.internal_keyword().is_some());

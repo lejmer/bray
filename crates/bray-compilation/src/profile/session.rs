@@ -1174,7 +1174,9 @@ mod tests {
                 .unwrap_or_else(|| panic!("semantic diagnostics must publish scheduling waves"));
 
             assert!(semantic_waves.waves >= 1);
-            assert_eq!(semantic_waves.planned_items, 4);
+
+            // The query plans the four bodies and lists the units of the only source twice.
+            assert_eq!(semantic_waves.planned_items, 6);
             assert!(semantic_waves.ready_width.maximum >= 4);
 
             let bodies = report

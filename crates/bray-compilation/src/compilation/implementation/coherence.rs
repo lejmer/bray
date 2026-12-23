@@ -324,7 +324,7 @@ impl Compilation {
             })?;
 
             let declaration = family_anchor
-                .find_descendant::<ImplementationOverloadDeclarationSyntax>(self.syntax_tree())
+                .find_descendant::<ImplementationOverloadDeclarationSyntax>(|anchor| self.syntax(anchor))
                 .ok_or_else(|| {
                     crate::compilation::SemanticQueryFailure::located_contract(
                         crate::compilation::SemanticQueryContext::Symbol(family_symbol),
@@ -354,15 +354,17 @@ impl Compilation {
             )?;
 
             for arm_anchor in family.arm_syntax() {
-                let path = arm_anchor.find_descendant::<PathSyntax>(self.syntax_tree()).ok_or_else(|| {
-                    crate::compilation::SemanticQueryFailure::located_contract(
-                        crate::compilation::SemanticQueryContext::Symbol(family_symbol),
-                        crate::compilation::SemanticQueryViolation::Missing(
-                            crate::compilation::SemanticDataKind::Syntax,
-                        ),
-                        arm_anchor.span(),
-                    )
-                })?;
+                let path = arm_anchor
+                    .find_descendant::<PathSyntax>(|anchor| self.syntax(anchor))
+                    .ok_or_else(|| {
+                        crate::compilation::SemanticQueryFailure::located_contract(
+                            crate::compilation::SemanticQueryContext::Symbol(family_symbol),
+                            crate::compilation::SemanticQueryViolation::Missing(
+                                crate::compilation::SemanticDataKind::Syntax,
+                            ),
+                            arm_anchor.span(),
+                        )
+                    })?;
 
                 let Some(implementation) = bind_family_arm(
                     binding_context,

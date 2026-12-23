@@ -2409,7 +2409,7 @@ fn a_destructor_ends_its_locals_itself_and_leaves_its_receiver_to_the_tail() {
 
     // Select the destructor containing the local owner. The empty Child destructor has no such storage.
     let units = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("fixture declarations must resolve their units")
         .into_iter()
         .filter(|key| {
@@ -2917,7 +2917,7 @@ fn returned_error_owns_a_future_extracted_from_a_nullable_binding() {
     );
 
     let keys = application
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("fixture declarations must resolve their units");
 
     let finalizers = keys

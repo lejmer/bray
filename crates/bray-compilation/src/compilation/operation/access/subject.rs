@@ -59,13 +59,11 @@ impl Compilation {
 
         let anchor = name.origin().source_anchor();
 
-        let source = self
-            .syntax_source(anchor.source_id())
-            .expect("bound type qualifier belongs to a compilation source");
+        let source = self.anchor_source(anchor);
 
         let arguments = name.generic_argument_list().map(|anchor| {
             anchor
-                .find_descendant::<GenericArgumentListSyntax>(context.syntax())
+                .find_descendant::<GenericArgumentListSyntax>(|anchor| context.syntax(anchor))
                 .expect("bound generic argument list retains its syntax")
         });
 

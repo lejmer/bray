@@ -517,7 +517,7 @@ pub(super) fn bind_callable_clause_unit(
             }
             None => {
                 let guard = anchor
-                    .find_descendant::<bray_syntax::WhenClauseSyntax>(context.syntax())
+                    .find_descendant::<bray_syntax::WhenClauseSyntax>(|anchor| context.syntax(anchor))
                     .expect("guard retains its syntax");
 
                 vec![guard.condition()]

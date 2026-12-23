@@ -103,7 +103,7 @@ impl Compilation {
             .expect("the source of a declaration contains the code of the declaration");
 
         let root = self
-            .syntax_tree()
+            .syntax(node)
             .find_node(
                 declaration.source_id(),
                 declaration.syntax_kind(),

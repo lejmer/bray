@@ -259,7 +259,7 @@ impl Compilation {
         owner: AnySymbolId,
         anchor: SyntaxAnchor,
     ) -> Result<Option<DiagnosticResult<MemberLookupResult<AnySymbolId>>>, FactQueryError> {
-        let Some(path) = anchor.find_descendant::<PathSyntax>(self.syntax_tree()) else {
+        let Some(path) = anchor.find_descendant::<PathSyntax>(|anchor| self.syntax(anchor)) else {
             return Ok(None);
         };
 

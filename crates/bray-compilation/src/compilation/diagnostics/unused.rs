@@ -64,7 +64,7 @@ impl Compilation {
                     }
 
                     let module = self.source_module_for_declaration(symbols, declaration)?;
-                    let components = reference_path(syntax, self.syntax_tree());
+                    let components = self.reference_path(syntax);
 
                     references_by_module
                         .entry(module.id())
@@ -164,25 +164,25 @@ impl Compilation {
 
         Ok(diagnostics)
     }
-}
 
-fn reference_path(anchor: SyntaxAnchor, tree: &bray_syntax::SyntaxTree) -> Vec<String> {
-    if anchor.syntax_kind() == SyntaxKind::AccessExpression {
-        let Some(access) = anchor.find_descendant::<AccessExpressionSyntax>(tree) else {
+    fn reference_path(&self, anchor: SyntaxAnchor) -> Vec<String> {
+        if anchor.syntax_kind() == SyntaxKind::AccessExpression {
+            let Some(access) = anchor.find_descendant::<AccessExpressionSyntax>(|anchor| self.syntax(anchor)) else {
+                return Vec::new();
+            };
+
+            return access_path_tokens(&access)
+                .iter()
+                .filter_map(|token| token.text(access.source().text()).map(str::to_owned))
+                .collect();
+        }
+
+        let Some(path) = anchor.find_descendant::<PathSyntax>(|anchor| self.syntax(anchor)) else {
             return Vec::new();
         };
 
-        return access_path_tokens(&access)
-            .iter()
-            .filter_map(|token| token.text(access.source().text()).map(str::to_owned))
-            .collect();
+        path.identifier_tokens()
+            .filter_map(|token| token.text(path.source().text()).map(str::to_owned))
+            .collect()
     }
-
-    let Some(path) = anchor.find_descendant::<PathSyntax>(tree) else {
-        return Vec::new();
-    };
-
-    path.identifier_tokens()
-        .filter_map(|token| token.text(path.source().text()).map(str::to_owned))
-        .collect()
 }

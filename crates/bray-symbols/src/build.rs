@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bray_source::SourceId;
 use bray_declarations::{
     ContainerId, ContainerKind, DeclarationId, DeclarationKind, DeclarationRecord, DeclarationSurface, DeclarationTable,
 };
+use bray_source::SourceId;
 use bray_syntax::SyntaxKind;
 use bray_syntax::SyntaxTree;
 

@@ -134,12 +134,7 @@ impl Compilation {
             return Ok(SyntaxContainers::new([]));
         }
 
-        let keys = self.declared_unit_keys()?.iter().filter_map(|key| {
-            let syntax = key.source();
-
-            // The index retains Arc-backed unit identities after the query result is dropped.
-            (syntax.source_id() == source_id).then(|| (syntax, key.clone()))
-        });
+        let keys = self.source_unit_keys(source_id)?.into_iter().map(|key| (key.source(), key));
 
         Ok(SyntaxContainers::new(keys))
     }

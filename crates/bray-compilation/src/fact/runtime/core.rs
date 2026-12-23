@@ -14,12 +14,12 @@ use super::super::records::FactRecords;
 use super::super::scheduler::FactScheduler;
 use super::super::stack::evaluate_on_bounded_stack;
 use super::super::task::{
-    FactTaskContext, FactTaskIdentity, RuntimeIdentity, active_facts, capture_evaluations, check_request_cycle,
-    current_context, current_cycle, record_completed_request, record_frozen_fact, record_input, run_with_evaluations,
+    FactTaskContext, FactTaskIdentity, RuntimeIdentity, active_facts, capture_evaluations, current_context,
+    record_completed_request, record_frozen_fact, record_input, request_cycle, run_with_evaluations,
 };
 use super::super::{
-    CapacityResource, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCell, FactCycle, FactNumber,
-    SourceEdit, FactQueryError, FactRuntimeFailure, InputFingerprint, QueryPriority, QueryPriorityDemand, SynchronizationComponent,
+    CapacityResource, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCell, FactNumber, FactQueryError,
+    FactRuntimeFailure, InputFingerprint, QueryPriority, QueryPriorityDemand, SourceEdit, SynchronizationComponent,
 };
 
 #[derive(Debug)]
@@ -105,7 +105,7 @@ impl FactRuntime {
             .unwrap_or_else(|_| panic!("fact dependency state must remain available"));
 
         let identity_namespace_matches = self.inputs.has_same_identity_namespace(&inputs, |source| {
-            edits.iter().any(|edit| edit.source == source && edit.keeps_surface)
+            edits.iter().any(|edit| edit.source == source && edit.keeps_surface())
         });
 
         let (records, invalidated) = state.records.retained(&inputs, identity_namespace_matches, edits);
@@ -229,8 +229,20 @@ impl FactRuntime {
         results.into_iter().collect()
     }
 
+    /// Fails if the current task already evaluates the fact that `cycle_key` asks for.
+    ///
+    /// The requester depends on that fact, because it can recover from the failure. An edit that ends the cycle then
+    /// invalidates both.
     pub(crate) fn check_request_cycle(&self, cycle_key: &CompilationFactKey) -> Result<(), FactQueryError> {
-        check_request_cycle(self.identity(), cycle_key)
+        let Some((cycle, fact)) = request_cycle(self.identity(), cycle_key)? else {
+            return Ok(());
+        };
+
+        record_completed_request(self.identity(), || {
+            Ok(self.state_for(Some(&fact), None)?.records.reserve(&fact))
+        })?;
+
+        Err(FactQueryError::Cycle(cycle))
     }
 
     pub(crate) fn record_completed_request(&self, fact: FactNumber) -> Result<(), FactQueryError> {
@@ -337,10 +349,6 @@ impl FactRuntime {
         select: impl FnMut(&CompilationFactKey) -> Option<T>,
     ) -> Result<Vec<T>, FactQueryError> {
         active_facts(self.identity(), select)
-    }
-
-    pub(crate) fn same_task_cycle(&self, key: &CompilationFactKey) -> Result<FactCycle, FactQueryError> {
-        current_cycle(self.identity(), key)
     }
 
     /// Registers that the current thread waits for the evaluation of `key` by `observed_owner`.

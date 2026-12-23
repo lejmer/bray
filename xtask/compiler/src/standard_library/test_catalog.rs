@@ -272,7 +272,7 @@ impl SourceTestInventory {
 
 fn source_test_constraint(compilation: &Compilation, anchor: SyntaxAnchor) -> TestExecutionConstraint {
     let directive = anchor
-        .find_descendant::<TestDirectiveSyntax>(compilation.syntax_tree())
+        .find_descendant::<TestDirectiveSyntax>(|_| compilation.syntax_tree())
         .expect("test directive anchor must resolve in its source syntax");
 
     // The checked catalog owns directive validation. Its only nonempty valid

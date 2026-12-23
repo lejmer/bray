@@ -799,7 +799,7 @@ mod tests {
         ));
 
         let key = compilation
-            .declared_unit_keys_for_test()
+            .declared_unit_keys()
             .unwrap_or_else(|error| panic!("declared units must publish: {error:?}"))
             .into_iter()
             .find(|key| key.kind() == bray_bound_tree::BoundUnitKind::CallableBody)

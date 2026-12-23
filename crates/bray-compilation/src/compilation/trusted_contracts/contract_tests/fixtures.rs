@@ -273,7 +273,7 @@ pub(super) fn assert_production_probes(
     let symbols = compilation.symbol_graph().expect("production probe declarations");
 
     let probes = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("production probe units")
         .into_iter()
         .filter(|key| key.kind() == BoundUnitKind::CallableBody && key.source().source_id() == caller)

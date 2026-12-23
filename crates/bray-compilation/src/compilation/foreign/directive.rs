@@ -152,7 +152,7 @@ pub(super) fn foreign_link_requirements(
                 diagnostics.add(invalid_native_link_directive(
                     anchor,
                     DiagnosticNativeLinkDirectiveProblem::UnsupportedKind {
-                        provided: directive_source_snippet(compilation, anchor)?,
+                        provided: compilation.anchor_snippet(anchor),
                     },
                     None,
                 ));
@@ -388,7 +388,7 @@ fn directive_choice<T: Copy>(
     };
 
     let syntax = argument.expression().syntax();
-    let provided = directive_source_text(compilation, syntax)?;
+    let provided = compilation.anchor_slice(syntax);
 
     if let Some((_, value)) = choices.iter().find(|(choice, _)| *choice == provided) {
         return Ok(Some(*value));
@@ -398,7 +398,7 @@ fn directive_choice<T: Copy>(
         syntax,
         DiagnosticNativeSymbolDirectiveProblem::UnsupportedValue {
             name: directive_argument_name(name),
-            provided: directive_source_snippet(compilation, syntax)?,
+            provided: compilation.anchor_snippet(syntax),
         },
         None,
     ));
@@ -464,42 +464,9 @@ fn directive_link_kind(
     };
 
     let syntax = argument.expression().syntax();
-    let text = directive_source_text(compilation, syntax)?;
+    let text = compilation.anchor_slice(syntax);
 
     Ok(NativeLinkKind::for_name(text).map(Some).ok_or(syntax))
-}
-
-fn directive_source_text(
-    compilation: &Compilation,
-    syntax: bray_declarations::SyntaxAnchor,
-) -> Result<&str, FactQueryError> {
-    let source = directive_source(compilation, syntax)?;
-
-    Ok(source
-        .text_slice(syntax.text_range(source))
-        .expect("a directive covers text of its source"))
-}
-
-/// Returns the snapshot that holds a directive.
-fn directive_source(
-    compilation: &Compilation,
-    syntax: bray_declarations::SyntaxAnchor,
-) -> Result<&bray_source::SourceSnapshot, FactQueryError> {
-    compilation
-        .source(syntax.source_id())
-        .ok_or_else(|| missing_foreign_data(ForeignQueryContext::Directive(syntax), ForeignDataKind::SourceSnapshot))
-}
-
-fn directive_source_snippet(
-    compilation: &Compilation,
-    syntax: bray_declarations::SyntaxAnchor,
-) -> Result<bray_diagnostics::DiagnosticSnippet, FactQueryError> {
-    let source = directive_source(compilation, syntax)?;
-
-    Ok(bray_diagnostics::DiagnosticSnippet::from_source(
-        source,
-        syntax.text_range(source),
-    ))
 }
 
 fn missing_foreign_data(context: ForeignQueryContext, data: ForeignDataKind) -> FactQueryError {
@@ -528,7 +495,7 @@ fn native_link_requirement(
             source_diagnostic(directive.syntax(), DiagnosticKind::CheckingUnavailableNativeLinkInput).with_arg(
                 DiagnosticArg::spelling(
                     bray_diagnostics::DiagnosticArgName::ReferencedName,
-                    directive_source_snippet(compilation, name_syntax)?,
+                    compilation.anchor_snippet(name_syntax),
                 ),
             ),
         );
@@ -544,7 +511,7 @@ fn native_link_requirement(
         diagnostics.add(invalid_native_link_directive(
             directive.syntax(),
             DiagnosticNativeLinkDirectiveProblem::AmbiguousInput {
-                name: directive_source_snippet(compilation, name_syntax)?,
+                name: compilation.anchor_snippet(name_syntax),
                 kind: kind.map(diagnostic_native_link_kind),
                 matches,
             },

@@ -99,7 +99,7 @@ fn production_exit_completion_validates_its_producer_and_total_retirement() {
         .source_id();
 
     for key in compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("fixture declarations must resolve their units")
         .into_iter()
         .filter(|key| {
@@ -136,7 +136,7 @@ fn production_lease_destructor_checks_and_remains_total() {
     let access_source = source_function_body_key(&compilation, "host_access").source().source_id();
 
     let key = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("fixture declarations must resolve their units")
         .into_iter()
         .find(|key| {
@@ -169,7 +169,7 @@ fn production_selected_exit_destructor_checks_its_mandatory_cleanup() {
         .source_id();
 
     let key = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("fixture declarations must resolve their units")
         .into_iter()
         .find(|key| {

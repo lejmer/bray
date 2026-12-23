@@ -16,8 +16,10 @@ pub(super) fn profile_subject(query: ProfileQueryKind, key: &CompilationFactKey)
     let kind = match key {
         CompilationFactKey::SourceUnitSyntax(_)
         | CompilationFactKey::SurfaceSyntax(_)
+        | CompilationFactKey::BodySyntax(..)
+        | CompilationFactKey::DeclaredUnits(_)
+        | CompilationFactKey::BodyUnits(_)
         | CompilationFactKey::SourceReferenceIndex(_)
-        | CompilationFactKey::SemanticSyntaxIndex(_)
         | CompilationFactKey::DeclarationChunk(_) => CompilationProfileSubjectKind::SourceUnit,
         CompilationFactKey::CodegenArtifact(_) => CompilationProfileSubjectKind::CodegenUnit,
         CompilationFactKey::NativeProduct(_)
@@ -37,9 +39,14 @@ pub(super) fn profile_subject(query: ProfileQueryKind, key: &CompilationFactKey)
     match key {
         CompilationFactKey::SourceUnitSyntax(source)
         | CompilationFactKey::SurfaceSyntax(source)
+        | CompilationFactKey::DeclaredUnits(source)
+        | CompilationFactKey::BodyUnits(source)
         | CompilationFactKey::SourceReferenceIndex(source)
-        | CompilationFactKey::SemanticSyntaxIndex(source)
         | CompilationFactKey::DeclarationChunk(source) => encoder.write_u32(source.raw()),
+        CompilationFactKey::BodySyntax(source, region) => {
+            encoder.write_u32(source.raw());
+            encoder.write_u32(*region);
+        }
         CompilationFactKey::CodegenArtifact(key) => {
             encoder.write_bytes(&key.unit().content_identity());
         }

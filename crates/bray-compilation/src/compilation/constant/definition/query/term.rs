@@ -397,11 +397,7 @@ impl Compilation {
             return Ok(None);
         };
 
-        let fragment = self
-            .syntax_tree()
-            .generated_shared()
-            .fragment(declaration.surface().source_id())
-            .expect("the syntax tree resolves every built-in declaration");
+        let fragment = crate::compilation::state::catalog_fragment(declaration.surface().source_id());
 
         let mut initializer = None;
 

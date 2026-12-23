@@ -13,7 +13,7 @@ fn production_channel_declarations_check_their_own_bodies() {
     let mut selected = 0;
 
     for key in application
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("fixture declarations must resolve their units")
     {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody {

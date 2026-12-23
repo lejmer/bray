@@ -369,7 +369,10 @@ pub(in crate::compilation) fn type_guard_errors(
     context: &CompilationBindingContext<'_>,
     key: &BoundUnitKey,
 ) -> BindingQueryResult<Option<DiagnosticBag>> {
-    let Some(group) = key.source().find_descendant::<WhenClauseSyntax>(context.syntax()) else {
+    let Some(group) = key
+        .source()
+        .find_descendant::<WhenClauseSyntax>(|anchor| context.syntax(anchor))
+    else {
         return Ok(None);
     };
 

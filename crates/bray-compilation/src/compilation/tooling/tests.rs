@@ -71,7 +71,7 @@ fn source_unit_query_does_not_bind_units_from_other_sources() {
     );
 
     let keys = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .unwrap_or_else(|error| panic!("unit keys must be available: {error:?}"));
 
     let second_source_keys = keys.iter().filter(|key| key.source().source_id() == SourceId::new(1));
@@ -214,7 +214,7 @@ fn narrow_queries_do_not_bind_unrelated_bodies_or_request_package_diagnostics() 
     assert!(compilation.state.check_diagnostics.get().is_none());
 
     let keys = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .unwrap_or_else(|error| panic!("unit keys must be available: {error:?}"));
 
     let identity_position = position(SOURCE, "return copy");
@@ -263,7 +263,7 @@ fn cancelled_queries_return_without_publishing_semantic_bodies() {
     assert!(matches!(result, Err(crate::FactQueryError::Cancelled)));
 
     let keys = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .unwrap_or_else(|error| panic!("unit keys must be available: {error:?}"));
 
     assert!(keys.iter().all(|key| {
@@ -319,7 +319,7 @@ fn diagnostic_queries_preserve_source_unit_and_package_scope() {
     assert!(compilation.state.check_diagnostics.get().is_none());
 
     let key = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .unwrap_or_else(|error| panic!("unit keys must be available: {error:?}"))
         .iter()
         .find(|key| key.kind() == BoundUnitKind::CallableBody)

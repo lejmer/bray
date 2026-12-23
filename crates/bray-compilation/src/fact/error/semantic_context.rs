@@ -117,7 +117,6 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
             "bound_unit"
         }
         Fact::CheckDiagnostics => "check_diagnostics",
-        Fact::DeclaredUnits => "declared_units",
         Fact::ConstantInstance(key) => {
             let instance = key.instance();
 
@@ -428,6 +427,22 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "source_unit_syntax"
         }
+        Fact::BodySyntax(source, region) => {
+            fields.push(count_field("source", u64::from(source.raw())));
+            fields.push(count_field("region", u64::from(*region)));
+
+            "body_syntax"
+        }
+        Fact::DeclaredUnits(source) => {
+            fields.push(count_field("source", u64::from(source.raw())));
+
+            "declared_units"
+        }
+        Fact::BodyUnits(source) => {
+            fields.push(count_field("source", u64::from(source.raw())));
+
+            "body_units"
+        }
         Fact::SurfaceSyntax(source) => {
             fields.push(count_field("source", u64::from(source.raw())));
 
@@ -437,11 +452,6 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
             fields.push(count_field("source", u64::from(source.raw())));
 
             "source_reference_index"
-        }
-        Fact::SemanticSyntaxIndex(source) => {
-            fields.push(count_field("source", u64::from(source.raw())));
-
-            "semantic_syntax_index"
         }
         Fact::SymbolGraph => "symbol_graph",
         Fact::Symbol(query) => {
