@@ -507,6 +507,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         )
     }
 
+    /// Lets the owner of a new future take the `T` out of the `T?` that its frame completes with.
+    fn take_present_completion(&mut self, future: BasicValueEnum<'context>) -> Result<(), CodegenFailure> {
+        let frame = extract_value(&self.builder, future, 0)?.into_pointer_value();
+        let context = self.types.context();
+        let flag = crate::translation::frame::present_completion_flag(context, &self.builder, frame)?;
+
+        llvm(self.builder.build_store(flag, context.i8_type().const_int(1, false)))?;
+
+        Ok(())
+    }
+
     pub(super) fn translate_frame_creation(
         &mut self,
         operation_id: bray_ir::MirOperationId,
@@ -517,7 +528,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let mut helpers = helpers.iter();
 
         match initializer {
-            MirFrameInitializer::Callable(call) => self.translate_call(operation_id, call),
+            MirFrameInitializer::Callable(call) => {
+                let future = self.translate_call(operation_id, call)?;
+
+                if call.takes_present_completion() {
+                    self.take_present_completion(future.expect("a call of an async function returns its future"))?;
+                }
+
+                Ok(future)
+            }
             MirFrameInitializer::TaskObservation { task, result, variants, request_cancellation, .. } => {
                 let future_type = self.operation_result_type(
                     self.unit

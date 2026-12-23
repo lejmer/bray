@@ -1333,6 +1333,8 @@ mod tests {
                         wire.write_u16(0);
                     }
 
+                    // The result type 0, which is not a wrapped optional result.
+                    wire.write_u32(0);
                     wire.write_u32(0);
 
                     for state in frame.completion.iter().map(|state| [*state]) {

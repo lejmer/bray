@@ -31,6 +31,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
     pub(super) fn call(&mut self, call: &MirCall) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         write_bool(&mut self.wire, call.is_cleanup());
+        write_bool(&mut self.wire, call.takes_present_completion());
 
         call.invocation().visit(self)?;
 

@@ -200,16 +200,37 @@ fn translate_completion_move<'context>(
     let destination = integer_pointer(&builder, function, 1, types)?;
 
     let source = builder
-        .build_struct_gep(context_type, context, 1, "frame.completion")
+        .build_struct_gep(
+            context_type,
+            context,
+            super::support::FRAME_COMPLETION_FIELD,
+            "frame.completion",
+        )
         .map_err(CodegenFailure::backend_library)?;
 
-    let completion = builder
-        .build_load(types.map(descriptor.result_type())?, source, "frame.completion.value")
-        .map_err(CodegenFailure::backend_library)?;
+    let result_type = descriptor.result_type();
 
-    builder
-        .build_store(destination, completion)
-        .map_err(CodegenFailure::backend_library)?;
+    if descriptor.has_optional_result() {
+        translate_optional_completion_move(
+            request,
+            instance,
+            &builder,
+            function,
+            context,
+            source,
+            destination,
+            result_type,
+            types,
+        )?;
+    } else {
+        let completion = builder
+            .build_load(types.map(result_type)?, source, "frame.completion.value")
+            .map_err(CodegenFailure::backend_library)?;
+
+        builder
+            .build_store(destination, completion)
+            .map_err(CodegenFailure::backend_library)?;
+    }
 
     let state = builder
         .build_struct_gep(context_type, context, 0, "frame.consumed.state")
@@ -220,6 +241,74 @@ fn translate_completion_move<'context>(
     builder.build_store(state, terminal).map_err(CodegenFailure::backend_library)?;
 
     builder.build_return(None).map_err(CodegenFailure::backend_library)?;
+
+    Ok(())
+}
+
+/// Moves the completed `T?` at `source`, or only its `T` if the owner of the future knows that the value is present.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a move needs the builder, both addresses, the frame and the mappings of its result type"
+)]
+fn translate_optional_completion_move<'context>(
+    request: CodegenRequest<'_>,
+    instance: &CodegenInstance,
+    builder: &inkwell::builder::Builder<'context>,
+    function: inkwell::values::FunctionValue<'context>,
+    frame: inkwell::values::PointerValue<'context>,
+    source: inkwell::values::PointerValue<'context>,
+    destination: inkwell::values::PointerValue<'context>,
+    result_type: bray_symbols::TypeId,
+    types: &mut LlvmTypeMappings<'context, '_>,
+) -> Result<(), CodegenFailure> {
+    let context = types.context();
+
+    let mapping = request
+        .mappings()
+        .instance_ty(instance.key(), result_type)
+        .expect("a frame retains the representation of its result type");
+
+    let (payload_type, offset) = super::support::present_completion_value(mapping, result_type);
+
+    let present = context.append_basic_block(function, "frame.completion.present");
+    let optional = context.append_basic_block(function, "frame.completion.optional");
+    let moved = context.append_basic_block(function, "frame.completion.moved");
+
+    let flag = super::support::present_completion_flag(context, builder, frame)?;
+
+    let flag = builder
+        .build_load(context.i8_type(), flag, "frame.present")
+        .map_err(CodegenFailure::backend_library)?
+        .into_int_value();
+
+    let takes_present = crate::translation::unit::nonzero_integer(builder, flag, "frame.takes_present")?;
+
+    builder
+        .build_conditional_branch(takes_present, present, optional)
+        .map_err(CodegenFailure::backend_library)?;
+
+    for (block, ty, offset) in [(present, payload_type, offset), (optional, result_type, 0)] {
+        builder.position_at_end(block);
+
+        let offset = context.i64_type().const_int(offset, false);
+
+        let source = crate::pointer::build_offset_pointer(context, builder, source, offset, "frame.completion.value")
+            .map_err(CodegenFailure::backend_library)?;
+
+        let value = builder
+            .build_load(types.map(ty)?, source, "frame.completion.moved.value")
+            .map_err(CodegenFailure::backend_library)?;
+
+        builder
+            .build_store(destination, value)
+            .map_err(CodegenFailure::backend_library)?;
+
+        builder
+            .build_unconditional_branch(moved)
+            .map_err(CodegenFailure::backend_library)?;
+    }
+
+    builder.position_at_end(moved);
 
     Ok(())
 }

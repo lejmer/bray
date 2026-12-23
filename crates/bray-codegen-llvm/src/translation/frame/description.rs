@@ -29,7 +29,11 @@ pub(super) fn declare<'context>(
     let completion = types.map(descriptor.result_type())?;
     let word = crate::native::pointer_integer_type(context, request.target());
 
-    let offsets = [context_type.count_fields() - 1, 1].map(|field| {
+    let offsets = [
+        context_type.count_fields() - 1,
+        super::support::FRAME_COMPLETION_FIELD,
+    ]
+    .map(|field| {
         types
             .target_data()
             .offset_of_element(&context_type, field)

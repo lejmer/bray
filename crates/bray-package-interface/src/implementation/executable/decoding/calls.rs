@@ -12,6 +12,7 @@ use super::unit::{Decoder, ExecutableTemplateDecodeError};
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn call(&mut self) -> Result<MirCall, ExecutableTemplateDecodeError> {
         let cleanup = read_bool(&mut self.reader, ExecutableTemplateField::CallCleanup)?;
+        let takes_present = read_bool(&mut self.reader, ExecutableTemplateField::CallPresentCompletion)?;
 
         let invocation = SemanticValue::decode(self)?;
 
@@ -135,7 +136,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             ));
         }
 
-        Ok(MirCall::imported(
+        let call = MirCall::imported(
             target,
             result,
             arguments,
@@ -146,7 +147,13 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             witnesses,
         )
         .with_cleanup(cleanup)
-        .with_invocation(invocation))
+        .with_invocation(invocation);
+
+        Ok(if takes_present {
+            call.with_present_completion()
+        } else {
+            call
+        })
     }
 
     fn call_conversion(&mut self) -> Result<Option<bray_symbols::TypeId>, ExecutableTemplateDecodeError> {

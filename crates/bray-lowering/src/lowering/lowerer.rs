@@ -9,7 +9,7 @@ use bray_ir::{
     MirRequiredProof, MirSourceAnchor, MirStorageId, MirTerminatorKind, MirUnit, MirUnitBuilder,
 };
 use bray_runtime_interface::ProtectedFrameAbiVersions;
-use bray_symbols::TypeId;
+use bray_symbols::{TypeData, TypeId};
 
 use super::LoweringError;
 use crate::LoweringInput;
@@ -318,7 +318,6 @@ impl<'unit> Lowerer<'unit> {
                 });
 
                 let value = completion.value.unwrap_or_else(|| self.unit_operand(result_type));
-                let value = self.present_result(block, &completion.source, value)?;
 
                 self.publish_completion(block, &completion.source, value)?;
             } else {
@@ -362,8 +361,14 @@ impl<'unit> Lowerer<'unit> {
                 std::iter::once(initial).chain(self.frame_states),
             )?;
 
-            self.builder
-                .set_frame_descriptor(descriptor.with_capture_cleanup(self.capture_cleanup));
+            self.builder.set_frame_descriptor(
+                descriptor
+                    .with_optional_result(matches!(
+                        self.input.semantic_values().type_data(result_type),
+                        TypeData::Nullable(_)
+                    ))
+                    .with_capture_cleanup(self.capture_cleanup),
+            );
         }
 
         let unit = self.builder.finish(entry);
