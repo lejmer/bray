@@ -729,6 +729,9 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => {
                 Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
             }
+            Self::CheckingMissingViewImplementation => {
+                Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
+            }
             Self::CheckingDifferentValueTypes => Self::quality_source(
                 &[FirstValueType, ActualType],
                 related_components!(&[FirstValueType, ActualType], DiagnosticRelatedLocationKind::FirstValue),
@@ -939,9 +942,16 @@ impl DiagnosticKind {
             Self::CheckingRefinementImplemented => {
                 Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::ImplementRefinedTrait]))
             }
+            Self::CheckingCopyContractImplemented => {
+                Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::DeclareCopyDirective]))
+            }
             Self::CheckingMisalignedPackedBorrow => Self::quality_source(
                 &[ActualType],
                 note_components!(&[ActualType], [DiagnosticNoteKind::CopyPackedValueBeforeBorrow]),
+            ),
+            Self::CheckingDefaultChangesArgument => Self::quality_source(
+                &[ActualType],
+                note_components!(&[ActualType], [DiagnosticNoteKind::TakeDefaultSourceByBorrow]),
             ),
             Self::CheckingBorrowsEntryMutableThroughShared => Self::quality_source(
                 &[ReferencedName],
@@ -1201,6 +1211,20 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::StoreBorrowElsewhere
                 ),
             ),
+            Self::CheckingHiddenBorrowStore => Self::quality_source(
+                &[],
+                related_note_components!(
+                    &[],
+                    DiagnosticRelatedLocationKind::DependencyStorageOrigin,
+                    [
+                        DiagnosticNoteKind::StateSelfContainedOrOwnStorage,
+                        DiagnosticNoteKind::StoreCopyOrOwnStorage,
+                    ]
+                ),
+            ),
+            Self::CheckingHiddenCallableStore => {
+                Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::LimitCallableWrites]))
+            }
             Self::CheckingUnrestoredRawMove => Self::quality_source(
                 &[ActualType],
                 related_note_components!(

@@ -656,20 +656,8 @@ where
     fn add_invalid_stored_type_diagnostic(&mut self, span: SourceSpan, problem: DiagnosticStoredTypeProblem) {
         let id = u32::try_from(self.diagnostics.len()).unwrap_or(u32::MAX);
 
-        self.diagnostics.add(
-            Diagnostic::new(
-                DiagnosticId::new(id),
-                DiagnosticKind::CheckingInvalidStoredType,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(
-                DiagnosticLabelKind::InvalidTypeRepresentationContract,
-                span,
-            ))
-            .with_arg(DiagnosticArg::stored_type_problem(problem))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::StoredTypeRequiresIndirection)),
-        );
+        self.diagnostics
+            .add(super::invalid_stored_type_diagnostic(DiagnosticId::new(id), span, problem));
     }
 
     fn add_growing_type_diagnostic(&mut self, span: SourceSpan) {

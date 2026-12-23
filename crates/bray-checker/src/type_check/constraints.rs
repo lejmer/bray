@@ -439,7 +439,10 @@ where
 
             let present = contextual_variant
                 || names_callable(expression)
-                || matches!(expression, BoundExpression::StructConstruction(_))
+                || matches!(
+                    expression,
+                    BoundExpression::StructConstruction(_) | BoundExpression::BoxConstruction(_)
+                )
                 || matches!(expression, BoundExpression::Structured(expression)
                     if matches!(expression.kind(), BoundStructuredExpressionKind::Tuple
                         | BoundStructuredExpressionKind::Array | BoundStructuredExpressionKind::RepeatedArray
@@ -469,6 +472,10 @@ where
                     && borrow.borrow_kind() == Some(*kind)
                     && matches!(request.semantic_values().type_data(*target), TypeData::TraitView(_)) =>
             {
+                inference.replace_evidence(variable, expectation.ty(), expectation.expression());
+            }
+            // A box that takes its type from its operand until its context is known gets the type of the context.
+            (BoundExpression::BoxConstruction(_), TypeData::OwnedIndirection { .. }) => {
                 inference.replace_evidence(variable, expectation.ty(), expectation.expression());
             }
             (

@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::sync::Arc;
 
 use bray_base::{NonEmptySharedStr, shared_slice};
@@ -377,8 +378,25 @@ impl SymbolKeyData {
 }
 
 /// A stable deterministic semantic identity for a surface symbol.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct SymbolKey(Arc<SymbolKeyData>);
+
+impl Ord for SymbolKey {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // Most keys that are compared share the keys of their owners, which `Arc` checks only for equality.
+        if Arc::ptr_eq(&self.0, &other.0) {
+            Ordering::Equal
+        } else {
+            self.0.cmp(&other.0)
+        }
+    }
+}
+
+impl PartialOrd for SymbolKey {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
 
 impl SymbolKey {
     /// Creates the single compiler-known environment root key.

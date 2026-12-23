@@ -7,9 +7,9 @@ use bray_base::Cancellation;
 
 use super::{CancellationStateKind, CapacityResource, FactQueryError, FactRuntimeFailure, SynchronizationComponent};
 
-/// Advances whenever a request is cancelled or a shared interest ends. Only
-/// those events can cancel a shared evaluation, so a shared evaluation found
-/// live at one epoch stays live until the epoch advances.
+/// Advances whenever a request is cancelled, or an interest in a shared evaluation ends while something can still ask
+/// whether that evaluation is cancelled. Only those events can cancel a shared evaluation, so one that was live at an
+/// epoch stays live until the epoch advances.
 // rust-style: allow(global-mutable-state, reason = "evaluations are shared between requests, so a cancellation in one request must reach waits of the others")
 static CANCELLATION_EPOCH: AtomicU64 = AtomicU64::new(0);
 
@@ -124,6 +124,12 @@ impl CancellationToken {
             CancellationState::Shared(shared) => shared,
         };
 
+        let epoch = CANCELLATION_EPOCH.load(Ordering::Acquire);
+
+        if shared.live_epoch.load(Ordering::Acquire) == epoch.wrapping_add(1) {
+            return false;
+        }
+
         let identity = Arc::as_ptr(&self.state).addr();
 
         if active.contains(&identity) {
@@ -132,25 +138,13 @@ impl CancellationToken {
 
         active.push(identity);
 
-        let result = self.shared_is_cancelled(shared, active);
-
-        active.pop();
-
-        result
-    }
-
-    fn shared_is_cancelled(&self, shared: &SharedCancellationState, active: &mut Vec<usize>) -> bool {
-        let epoch = CANCELLATION_EPOCH.load(Ordering::Acquire);
-
-        if shared.live_epoch.load(Ordering::Acquire) == epoch.wrapping_add(1) {
-            return false;
-        }
-
         let cancelled = self.interests_cancelled(shared, active);
 
         if !cancelled {
             shared.live_epoch.store(epoch.wrapping_add(1), Ordering::Release);
         }
+
+        active.pop();
 
         cancelled
     }
@@ -285,7 +279,10 @@ impl Drop for CancellationInterest {
 
         drop(interests);
 
-        CANCELLATION_EPOCH.fetch_add(1, Ordering::AcqRel);
+        // Nothing can ask about an evaluation that only this interest still knows, so the other ones stay live.
+        if Arc::strong_count(&self.state) > 1 {
+            CANCELLATION_EPOCH.fetch_add(1, Ordering::AcqRel);
+        }
     }
 }
 

@@ -1,0 +1,19 @@
+trusted module std.sync;
+
+using core.atomic;
+
+/// The failure that is reported when a guard ends before the code finished its change to the protected value.
+@copy
+union LockError
+{
+    Interrupted;
+}
+
+/// Panics when the last change to the value behind a lock never finished.
+internal func require_uninterrupted(pos interrupted: &core.atomic.Atomic<u32>)
+{
+    if core.atomic.load<u32, 0>(interrupted) != 0
+    {
+        panic("the last change to the value behind this lock didn't finish");
+    }
+}

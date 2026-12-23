@@ -1,6 +1,6 @@
 use std::cell::RefCell;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use bray_profile::ProfileOperation;
 
@@ -169,6 +169,47 @@ impl ProfileWaveWorkers {
     }
 }
 
+/// What the current thread is measuring. Work that goes on on another thread takes it along, and it comes back when this
+/// value is dropped.
+#[derive(Debug)]
+pub(crate) struct ThreadMeasurements(Mutex<Vec<SessionThreadState>>);
+
+impl ThreadMeasurements {
+    pub(crate) fn take() -> Self {
+        Self(Mutex::new(THREAD_STATES.take()))
+    }
+
+    /// Runs the work that the measurements belong to on another thread, which has none of its own.
+    pub(crate) fn run<T>(&self, work: impl FnOnce() -> T) -> T {
+        /// Gives the measurements back even when the work panics, because the first thread still has to finish them.
+        struct GiveBack<'a>(&'a ThreadMeasurements);
+
+        impl Drop for GiveBack<'_> {
+            fn drop(&mut self) {
+                self.0.swap();
+            }
+        }
+
+        self.swap();
+
+        let _give_back = GiveBack(self);
+
+        work()
+    }
+
+    fn swap(&self) {
+        let mut measurements = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+
+        THREAD_STATES.with_borrow_mut(|states| std::mem::swap(states, &mut measurements));
+    }
+}
+
+impl Drop for ThreadMeasurements {
+    fn drop(&mut self) {
+        self.swap();
+    }
+}
+
 /// Profile state of one thread for one session.
 #[derive(Debug)]
 struct SessionThreadState {
@@ -217,7 +258,7 @@ enum DepthChange {
 mod tests {
     use std::sync::{Arc, Barrier};
 
-    use super::ProfileConcurrency;
+    use super::{ProfileConcurrency, ThreadMeasurements};
     use bray_profile::ProfileOperation;
 
     #[test]
@@ -231,6 +272,29 @@ mod tests {
 
         concurrency.finish_operation(ProfileOperation::QueryEvaluation);
         concurrency.finish_operation(ProfileOperation::QueryEvaluation);
+    }
+
+    #[test]
+    fn work_on_another_thread_goes_on_with_the_same_measurements() {
+        let concurrency = ProfileConcurrency::new();
+
+        concurrency.begin_worker();
+
+        let measurements = ThreadMeasurements::take();
+
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                measurements.run(|| {
+                    concurrency.finish_worker();
+                    concurrency.begin_worker();
+                });
+            });
+        });
+
+        drop(measurements);
+        concurrency.finish_worker();
+
+        assert_eq!(concurrency.maximum_workers(), 1);
     }
 
     #[test]

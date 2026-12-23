@@ -28,6 +28,8 @@ pub(super) struct BodyBorrowTypes {
     pub(super) stored_known: TypeContents,
     /// Which types can contain more than one borrow, without what lies behind their borrows.
     pub(super) several: HashSet<TypeId>,
+    /// Which types have a borrow that leads to further borrows that the body can store a borrow behind.
+    pub(super) deeper: TypeContents,
     /// Which types have guarded storage that can take in a borrow, in them or behind a borrow in them.
     pub(super) guarded: TypeContents,
     /// Which types code can change behind a shared borrow.
@@ -46,13 +48,15 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<BodyBorrowTypes, FactQueryError> {
         let values = self.semantic_value_store()?;
-        let mut any = TypeContents::borrows();
-        let mut references = TypeContents::references();
+        let premises = self.stated_type_conditions(key, cancellation)?.into();
+        let mut any = TypeContents::borrows().with_premises(&premises);
+        let mut references = TypeContents::references().with_premises(&premises);
         let mut named = TypeContents::places();
-        let mut stored = TypeContents::stored_borrows();
+        let mut stored = TypeContents::stored_borrows().with_premises(&premises);
         let mut stored_named = TypeContents::stored_places();
         let mut several = HashSet::new();
-        let mut guarded = TypeContents::guarded_borrows();
+        let mut deeper = TypeContents::deeper_stores().with_premises(&premises);
+        let mut guarded = TypeContents::guarded_borrows().with_premises(&premises);
         let mut shared = TypeContents::shared_changes();
 
         for ty in mir
@@ -68,6 +72,7 @@ impl Compilation {
             self.may_contain(ty, &mut named)?;
             self.may_contain(ty, &mut stored)?;
             self.may_contain(ty, &mut stored_named)?;
+            self.may_contain(ty, &mut deeper)?;
             self.may_contain(ty, &mut guarded)?;
             self.may_contain(ty, &mut shared)?;
 
@@ -81,7 +86,13 @@ impl Compilation {
                 self.may_contain(*target, &mut named)?;
                 self.may_contain(*target, &mut stored)?;
                 self.may_contain(*target, &mut stored_named)?;
+                self.may_contain(*target, &mut deeper)?;
                 self.may_contain(*target, &mut guarded)?;
+
+                if self.holds_several_borrows(*target, &mut BTreeSet::new(), &mut any)? {
+                    several.insert(*target);
+                }
+
                 self.may_contain(*target, &mut shared)?;
             }
 
@@ -109,6 +120,7 @@ impl Compilation {
             stored_named,
             stored_known,
             several,
+            deeper,
             guarded,
             shared,
             unknown_takes_borrows,
@@ -118,7 +130,7 @@ impl Compilation {
     /// Returns whether a value of a type can contain more than one borrow, without what lies behind its borrows. Code that
     /// doesn't know a type can't take its values apart, so such a value counts as one. `borrows` knows which types can
     /// contain a borrow, and `visiting` has the types around this one.
-    fn holds_several_borrows(
+    pub(super) fn holds_several_borrows(
         &self,
         ty: TypeId,
         visiting: &mut BTreeSet<NamedTypeSymbolId>,

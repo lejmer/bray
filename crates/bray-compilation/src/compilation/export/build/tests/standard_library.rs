@@ -1180,10 +1180,10 @@ fn byte_buffer_bulk_writes_publish_the_initialized_prefix() {
                 let bytes: [u8; 2] = [1, 2];
                 let mut buffer: std.bytes.Buffer = try std.bytes.Buffer.from_slice(&bytes[..]);
 
-                try std.bytes.append(&mut buffer, bytes = &bytes[..]);
-                try std.bytes.append(&mut buffer, value = 7, count = 2);
-                try std.bytes.resize(&mut buffer, new_length = 8, fill = 9);
-                std.bytes.truncate(&mut buffer, new_length = 3);
+                try buffer.append(&bytes[..]);
+                try buffer.append(7, count = 2);
+                try buffer.resize(new_length = 8, fill = 9);
+                buffer.truncate(new_length = 3);
 
                 return Ok(buffer.as_slice().length());
             }
@@ -2833,66 +2833,57 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
 
                 func as_slice() -> &[u8]
                 {
-                    return as_slice(&self);
+                    loop
+                    {
+                    }
                 }
-            }
 
-            func as_slice(pos buffer: &Buffer) -> &[u8]
-            {
-                loop
+                func length() -> usize
                 {
+                    loop
+                    {
+                    }
                 }
-            }
 
-            func length(pos buffer: &Buffer) -> usize
-            {
-                loop
+                mut func push(pos value: u8) -> Result<unit, std.memory.MemoryLayoutError>
                 {
+                    loop
+                    {
+                    }
                 }
-            }
 
-            func push(pos buffer: &mut Buffer, value: u8) -> Result<unit, std.memory.MemoryLayoutError>
-            {
-                loop
+                internal mut func append_slice(pos bytes: &[u8]) -> Result<unit, std.memory.MemoryLayoutError>
                 {
+                    loop
+                    {
+                    }
                 }
-            }
 
-            internal func append_slice(pos buffer: &mut Buffer, pos bytes: &[u8]) -> Result<unit, std.memory.MemoryLayoutError>
-            {
-                loop
+                internal mut func append_repeated(pos value: u8, count: usize) -> Result<unit, std.memory.MemoryLayoutError>
                 {
+                    loop
+                    {
+                    }
                 }
-            }
 
-            internal func append_repeated(
-                pos buffer: &mut Buffer,
-                pos value: u8,
-                pos count: usize
-            ) -> Result<unit, std.memory.MemoryLayoutError>
-            {
-                loop
+                overload append =
                 {
+                    append_slice,
+                    append_repeated,
                 }
-            }
 
-            overload append =
-            {
-                append_slice,
-                append_repeated,
-            }
-
-            func reserve(pos buffer: &mut Buffer, additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
-            {
-                loop
+                mut func reserve(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
                 {
+                    loop
+                    {
+                    }
                 }
-            }
 
-            func resize(pos buffer: &mut Buffer, new_length: usize, fill: u8 = 0) -> Result<unit, std.memory.MemoryLayoutError>
-            {
-                loop
+                mut func resize(new_length: usize, fill: u8 = 0) -> Result<unit, std.memory.MemoryLayoutError>
                 {
+                    loop
+                    {
+                    }
                 }
             }
         "#,

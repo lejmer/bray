@@ -17,6 +17,7 @@ pub use bray_profile::{
     CompilationProfileSchedulerStatistics, CompilationProfileSubject, CompilationProfileSubjectKind,
     CompilationProfileTimeBreakdown, CompilationProfileUnit,
 };
+pub(crate) use concurrency::ThreadMeasurements;
 pub(crate) use descriptor::{profile_query_kind, result_outcome};
 pub(crate) use operation::{merge_diagnostics, profile_operation};
 pub(crate) use session::{

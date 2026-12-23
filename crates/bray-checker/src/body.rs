@@ -69,6 +69,7 @@ pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
     BodyLoans, BorrowRules, DeclaredInputs, DefaultBorrow, EndChanges, InputBorrows, InputPart, KeptParts, Loan,
     LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans, PlacedPart, RequiredIsolation, SharedChanges, StoredBorrows,
+    is_behind_reference,
 };
 pub use moves::{IncompleteEnd, incomplete_ends};
 pub use obligations::{
@@ -83,7 +84,7 @@ pub use promises::{
 };
 pub use raw::{has_raw_accesses, raw_accesses};
 pub use recursion::{
-    CallSizes, CalledWith, CursorProgress, InputChanges, InputSize, RecursiveCall, endless_call, input_sizes,
+    CallSizes, CalledWith, InputChanges, InputSize, RecursiveCall, RemainingFunction, endless_call, input_sizes,
 };
 pub use suspension::{KeptValue, kept_values};
 pub use terminal::{TerminalBreach, TerminalTypes, terminal_breaches, written_value};

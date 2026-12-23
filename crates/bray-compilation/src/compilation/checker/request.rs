@@ -16,7 +16,6 @@ use super::context::{
     CheckerQueryResult, CompilationCheckerContext, checker_binder_error, checker_query_error, checker_result,
     checker_source, checker_syntax_source,
 };
-use super::recognition::is_public_standard_library_source;
 use crate::compilation::implementation::{
     TypeValuedMemberResolution, implementation_fulfillments, selected_type_valued_member,
 };
@@ -225,25 +224,13 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     ) -> CheckerQueryResult<Option<ImplementationHookResolution>> {
         let compilation = self.binding_context.compilation();
 
-        let source = if is_public_standard_library_source(compilation) {
-            // Source identities belong to this context's discovery or product graph.
-            Some(
-                self.source_standard_library_implementations
-                    .get_or_init(|| self.source_standard_library_implementations())
-                    .as_ref()
-                    .map_err(Clone::clone)?,
-            )
-        } else {
-            None
-        };
-
         let imported = compilation
             .imported_standard_library_recognition(self.binding_context.cancellation())
             .map_err(checker_query_error)?;
 
         Ok(imported
             .and_then(|imported| imported.implementation_hook(symbol))
-            .or_else(|| source.and_then(|source| source.get(&symbol).copied())))
+            .or_else(|| self.source_standard_library_hooks()?.get(&symbol).copied()))
     }
 
     fn recognized_standard_library_callable(
@@ -270,15 +257,9 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             return Ok(Some((callable, parameters)));
         }
 
-        if !is_public_standard_library_source(compilation) {
+        let Some(source) = self.source_standard_library_hooks() else {
             return Ok(None);
-        }
-
-        let source = self
-            .source_standard_library_implementations
-            .get_or_init(|| self.source_standard_library_implementations())
-            .as_ref()
-            .map_err(Clone::clone)?;
+        };
 
         let Some(callable) = source
             .iter()

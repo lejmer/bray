@@ -10,6 +10,7 @@ struct RwLock<T>
 {
     instance: std.sync.rw_lock.Marker;
     state: core.atomic.Atomic<u32>;
+    interrupted: core.atomic.Atomic<u32>;
     value: core.memory.Guarded<T>;
 
     trusted construct(pos value: T) -> Self
@@ -19,6 +20,7 @@ struct RwLock<T>
         {
             instance = std.sync.rw_lock.Marker {},
             state = core.atomic.initialize<u32>(0),
+            interrupted = core.atomic.initialize<u32>(0),
             value = core.memory.guarded<T>(value),
         };
     }
@@ -51,6 +53,13 @@ struct RwLock<T>
                         acquisition = std.sync.rw_lock.Marker {},
                     };
 
+                    let authorize = trusted lambda(pos marker: &std.sync.rw_lock.Marker)
+                        ensures(trusted std.sync.rw_lock.read.acquired(marker))
+                        executes(pure, total) {};
+
+                    authorize(&guard.acquisition);
+                    internal require_uninterrupted(&self.interrupted);
+
                     return guard;
                 }
             }
@@ -63,7 +72,33 @@ struct RwLock<T>
     }
 
     trusted func write() -> RwLockWriteGuard<T>
+        ensures(
+            trusted std.sync.rw_lock.write.acquired(&result.acquisition),
+            RwLockWriteGuard<T>.settled(guard = &result),
+        )
+    {
+        let guard = self.acquire_write();
+
+        internal require_uninterrupted(&self.interrupted);
+
+        return guard;
+    }
+
+    /// Acquires write access even when the last change never finished. The caller has to finish a change of its own.
+    trusted func write_for_repair() -> RwLockWriteGuard<T>
         ensures(trusted std.sync.rw_lock.write.acquired(&result.acquisition))
+    {
+        let mut guard = self.acquire_write();
+
+        core.atomic.store<u32, 0>(&self.interrupted, 0);
+
+        guard.changing = true;
+
+        return guard;
+    }
+
+    internal trusted func acquire_write() -> RwLockWriteGuard<T>
+        ensures(trusted std.sync.rw_lock.write.acquired(&result.acquisition), !result.changing)
     {
         internal std.sync.rw_lock.register_writer(&self.state);
 
@@ -85,7 +120,14 @@ struct RwLock<T>
                     {
                         lock = &self,
                         acquisition = std.sync.rw_lock.Marker {},
+                        changing = false,
                     };
+
+                    let authorize = trusted lambda(pos marker: &std.sync.rw_lock.Marker)
+                        ensures(trusted std.sync.rw_lock.write.acquired(marker))
+                        executes(pure, total) {};
+
+                    authorize(&guard.acquisition);
 
                     return guard;
                 }
@@ -122,12 +164,20 @@ struct RwLock<T>
             acquisition = std.sync.rw_lock.Marker {},
         };
 
+        let authorize = trusted lambda(pos marker: &std.sync.rw_lock.Marker)
+            ensures(trusted std.sync.rw_lock.read.acquired(marker))
+            executes(pure, total) {};
+
+        authorize(&guard.acquisition);
+        internal require_uninterrupted(&self.interrupted);
+
         return guard;
     }
 
     trusted func try_write() -> RwLockWriteGuard<T>?
         ensures(
             result matches none || trusted std.sync.rw_lock.write.acquired(std.sync.rw_lock.write.marker<T>(&result)),
+            result matches none | ?{ changing = false, .. },
         )
     {
         let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(
@@ -145,7 +195,15 @@ struct RwLock<T>
         {
             lock = &self,
             acquisition = std.sync.rw_lock.Marker {},
+            changing = false,
         };
+
+        let authorize = trusted lambda(pos marker: &std.sync.rw_lock.Marker)
+            ensures(trusted std.sync.rw_lock.write.acquired(marker))
+            executes(pure, total) {};
+
+        authorize(&guard.acquisition);
+        internal require_uninterrupted(&self.interrupted);
 
         return guard;
     }

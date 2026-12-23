@@ -61,7 +61,7 @@ impl InterfaceSemantics {
 
         for domains in std::iter::once(&execution.domains).chain(conditional) {
             for domain in domains.iter() {
-                validate_clause_roots(&domain.clauses, has_receiver, parameters, subject)?;
+                validate_clause_roots(self, &domain.clauses, has_receiver, parameters, subject)?;
             }
 
             self.validate_execution_domains(domains, signature.input_count(), surface)?;

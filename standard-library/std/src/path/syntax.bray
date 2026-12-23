@@ -268,7 +268,7 @@ internal func empty_segment_starts() -> Result<std.collection.List<usize>, PathE
 
 internal func push_segment_start(pos starts: &mut std.collection.List<usize>, value: usize) -> Result<unit, PathError>
 {
-    match std.collection.push<usize>(&mut starts.*, value = value)
+    match starts.push(value)
     {
         case Ok(_) { return Ok(unit); }
         case Error(_) { return Error(PathError.MemoryLayout); }

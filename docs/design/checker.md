@@ -201,6 +201,9 @@ clause says what the result can borrow from, and the language's defaults fill in
 facts about the result only from `ensures`, or by unfolding a `const` body. Calls through callable values use the
 contract of the callable type in the same way, and calls of a lambda that the body itself made use its declaration.
 
+In generic code, a call of a trait member also has the promises of every trait refinement that the constraints state for
+the type. They are added to the call once, before anything checks the body.
+
 A clause in a `when(...)` group with a runtime guard limits the calls that prove the guard. The body is checked once
 more for each such group, only along the paths that control can take when the guard holds.
 
@@ -393,8 +396,9 @@ A generic body doesn't know which implementations its constraints get, so it can
 through them lead back to it. It only says how the inputs of those calls compare to its own, and its package exports that.
 A caller that provides an implementation combines it with what the caller itself passes on.
 
-A loop over a cursor relies on `FiniteIterator`. The cursor's implementation of that trait carries the termination
-proof, so the loop itself needs none.
+A loop that takes elements from a cursor can use the number of elements that the cursor has left as its measure. The
+cursor's implementation of `FiniteIterator` carries the proof that this number exists. A `for` loop lowers to the same
+calls of `next` as a loop written by hand, so the check treats the two alike.
 
 ## Fixed points and bounded work
 

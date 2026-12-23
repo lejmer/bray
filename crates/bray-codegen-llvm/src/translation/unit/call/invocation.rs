@@ -129,7 +129,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(result)
     }
 
-    pub(super) fn invoke_indirect_with_panic_report_context(
+    pub(in crate::translation::unit) fn invoke_indirect_with_panic_report_context(
         &mut self,
         function_type: inkwell::types::FunctionType<'context>,
         function: PointerValue<'context>,

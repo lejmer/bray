@@ -46,6 +46,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 None
             }
+            MirOperationKind::Borrow { kind, place } if let Some(owner) = place.target_owner() => {
+                Some(self.translate_hidden_borrow(operation, *kind, &owner)?)
+            }
             MirOperationKind::Borrow { place, .. } => {
                 let PlacePointer { pointer, packed } = self.located_place(place)?;
                 let result = self.operation_result_type(operation);
@@ -78,8 +81,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Some(length.into())
             }
-            MirOperationKind::TraitView { operand, entries } => {
-                Some(self.translate_trait_view(id, operation, operand, entries)?)
+            MirOperationKind::TraitView { operand, owner, entries } => {
+                Some(self.translate_trait_view(id, operation, operand, owner.is_some(), entries)?)
             }
             MirOperationKind::TraitViewMethod { operand, slot } => {
                 Some(self.translate_trait_view_method(operation, operand, *slot)?)
@@ -507,7 +510,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "lifecycle mapping retains the selected MIR dependency"
         );
 
-        if helper.symbol().is_none() {
+        if helper.symbol().is_none() && !helper.is_hidden() {
             if self.checked_call_operations.contains(&operation) {
                 let context = self.checked_call_panic_report_context()?;
 
@@ -519,10 +522,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let mut arguments = vec![self.place(place)?.into()];
 
-        if matches!(
-            helper.reference(),
-            MirHelperReference::Destroy(_, bray_ir::MirDestructionDisposition::Dynamic)
-        ) {
+        // A box of a trait view keeps the destruction that learns at run time whether its owner was abandoned.
+        if helper.is_hidden()
+            || matches!(
+                helper.reference(),
+                MirHelperReference::Destroy(_, bray_ir::MirDestructionDisposition::Dynamic)
+            )
+        {
             arguments.push(match abandoned {
                 Some(value) => self.operand(value)?,
                 None => self.types.context().bool_type().const_zero().into(),
@@ -553,7 +559,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         arguments.extend(slots.map(BasicValueEnum::from));
 
-        let result = self.invoke_helper(helper, &arguments)?;
+        let result = if helper.is_hidden() {
+            let abandoned = abandoned.expect("the destruction of a hidden value knows whether its owner was abandoned");
+
+            self.invoke_hidden_destruction(place, self.operand_type(abandoned), &arguments)?;
+
+            None
+        } else {
+            self.invoke_helper(helper, &arguments)?
+        };
 
         if let Some(outcome) = owned {
             crate::mapping::cleanup::publish_collection(self.module, &self.builder, slots[0], self.types)?;

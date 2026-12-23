@@ -1,6 +1,7 @@
 use bray_source::SourceSpan;
 
 use crate::argument::DiagnosticArg;
+use crate::category::define_diagnostic_categories;
 
 /// Source label attached to a diagnostic.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -55,9 +56,9 @@ impl DiagnosticLabel {
     }
 }
 
-/// Stable category for a diagnostic source label.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DiagnosticLabelKind {
+define_diagnostic_categories! {
+    /// Stable category for a diagnostic source label.
+    DiagnosticLabelKind;
     /// The checked condition cannot be encoded for an imported consumer.
     ContractConditionNotPortable,
     /// A declared contract which has not been certified.
@@ -134,6 +135,10 @@ pub enum DiagnosticLabelKind {
     DifferentValueType,
     /// A borrow of a part of a packed value.
     MisalignedPackedBorrow,
+    /// A place in a default value where an earlier by-value argument can change.
+    ArgumentChange,
+    /// A place where generic code gets a function.
+    HiddenCallableStore,
     /// Label for an expression whose semantic selection has no unique visible candidate.
     SelectionFailure,
     /// Label for a trait member fulfillment rejected by conformance checking.
@@ -205,6 +210,8 @@ pub enum DiagnosticLabelKind {
     GrowingImplementationSearch,
     /// Label for a trait refinement that an implementation names.
     RefinementImplemented,
+    /// The trait of an implementation that only the language gives to types.
+    CopyContractImplemented,
     /// Label for a written type whose `with(...)` clauses don't hold.
     UnsatisfiedTypeConstraint,
     /// Label for a value that holds a borrow of another value that holds a borrow of it.
@@ -340,6 +347,8 @@ impl DiagnosticLabelKind {
             Self::IncompatibleExpressionType => "incompatible_expression_type",
             Self::DifferentValueType => "different_value_type",
             Self::MisalignedPackedBorrow => "misaligned_packed_borrow",
+            Self::ArgumentChange => "argument_change",
+            Self::HiddenCallableStore => "hidden_callable_store",
             Self::SelectionFailure => "selection_failure",
             Self::TraitFulfillment => "trait_fulfillment",
             Self::UnconstrainedExpression => "unconstrained_expression",
@@ -375,6 +384,7 @@ impl DiagnosticLabelKind {
             Self::FoldCursorNotFinite => "fold_cursor_not_finite",
             Self::GrowingImplementationSearch => "growing_implementation_search",
             Self::RefinementImplemented => "refinement_implemented",
+            Self::CopyContractImplemented => "copy_contract_implemented",
             Self::UnsatisfiedTypeConstraint => "unsatisfied_type_constraint",
             Self::MutuallyBorrowingOwner => "mutually_borrowing_owner",
             Self::KeptAcrossAwait => "kept_across_await",

@@ -403,7 +403,10 @@ impl Compilation {
         let (requirements, helper_requirements) =
             self.frame_execution_requirements(instances.iter().copied(), target, cancellation)?;
 
-        let cancellation_free = crate::compilation::product::realization::cancellation_free_lifecycles(instances);
+        let cancellation_free = crate::compilation::product::realization::cancellation_free_lifecycles(
+            instances,
+            self.semantic_value_store()?,
+        );
 
         for (_, evaluation) in &mut completed {
             if let ReachabilityEvaluation::Instance { instance, .. } = evaluation

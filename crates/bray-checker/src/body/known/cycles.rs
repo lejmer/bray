@@ -12,7 +12,7 @@ use super::find::{BodyPremises, Fact, KnownFacts};
 use super::merges::replace;
 use super::paths::MetValues;
 use super::promises::compare;
-use crate::body::promises::{Cycle, remaining_cycles};
+use crate::body::promises::{Cycle, cycles_among};
 use crate::execution_guarantees::Facts;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -30,6 +30,9 @@ enum Measure {
     Amount(ExecutionCondition),
     /// A value that contains the next one.
     Whole(ExecutionCondition),
+    /// How many elements a cursor that ends can still return. Only its own `next` changes the cursor in the cycle, so
+    /// the number never gets larger. Each condition says that a call of `next` returned an element.
+    Elements(Vec<ExecutionCondition>),
 }
 
 /// A way around a cycle, from its start back to it.
@@ -47,7 +50,8 @@ struct Turn {
 ///
 /// Every endless way through a cycle passes its start again and again, or leaves the start behind and stays in a smaller
 /// cycle. A measure that no turn makes larger can only get smaller a limited number of times. The edges where it always
-/// does can then be left out, and the cycles that remain need a measure of their own.
+/// does can then be left out, and the cycles that remain need a measure of their own. Only the turns that another one
+/// follows count, because a way that leaves the cycle isn't endless.
 pub(super) struct CycleSearch<'a, 'body> {
     premises: &'a BodyPremises<'body>,
     known: &'a KnownFacts,
@@ -85,7 +89,7 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
                     .retain(|target| *target != to);
             }
 
-            pending.extend(remaining_cycles(self.premises.unit, cycle));
+            pending.extend(cycles_among(&cycle));
         }
 
         None
@@ -248,6 +252,7 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
             return Vec::new();
         };
 
+        let follows = self.start_conditions(start, cycle);
         let mut turns = Vec::new();
 
         for (from, values) in &*met {
@@ -277,10 +282,55 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
             // What a later block meets with can speak of what an earlier one did.
             taken.sort_unstable_by_key(|(_, block)| std::cmp::Reverse(facts.position(*block)));
 
-            turns.push(self.turn((*from, start), values, &taken, through));
+            let mut turn = self.turn((*from, start), values, &taken, through);
+
+            for (condition, holds) in &follows {
+                let condition = at(condition, &turn.next);
+
+                if !condition.contains_unknown() {
+                    self.premises.add(&mut turn.facts, &(condition, *holds));
+                }
+            }
+
+            turns.push(turn);
         }
 
         turns
+    }
+
+    /// Returns what holds in the values at the start of a cycle when control goes on from there within the cycle.
+    fn start_conditions(&self, start: MirBlockId, cycle: &Cycle) -> Vec<Fact> {
+        let [inside] = cycle[&start][..] else {
+            return Vec::new();
+        };
+
+        let results = self.results(start, inside);
+
+        self.premises
+            .edge_facts(start, inside)
+            .into_iter()
+            .filter_map(|(condition, holds)| {
+                let condition = results.follow_to(condition, &|condition| self.exists_at(condition, start))?;
+
+                Some((condition, holds))
+            })
+            .collect()
+    }
+
+    /// Whether the values that a condition names exist where a cycle starts.
+    fn exists_at(&self, condition: &ExecutionCondition, start: MirBlockId) -> bool {
+        let met = self.premises.met_edges(start);
+
+        let is_met = |term: &ExecutionCondition| {
+            met.iter()
+                .flat_map(|edges| edges.iter())
+                .any(|(_, values)| values.iter().any(|(name, _)| name == term))
+        };
+
+        condition
+            .observations()
+            .filter(|term| matches!(term.kind(), ExecutionConditionKind::BodyValue(..)))
+            .all(|term| is_met(term) || self.premises.exists_before(term, start))
     }
 
     fn turn(&mut self, last: Edge, values: &MetValues, taken: &[Edge], through: Option<Edge>) -> Turn {
@@ -326,8 +376,8 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
         }
     }
 
-    /// Returns what could get smaller in some turns: what the conditions of the cycle compare, and the values that the
-    /// turns change.
+    /// Returns what could get smaller in some turns: the elements that cursors have left, what the conditions of the
+    /// cycle compare, and the values that the turns change.
     fn measures(&self, start: MirBlockId, cycle: &Cycle, turns: &[Turn]) -> Vec<Measure> {
         let premises = self.premises;
         let mut names = Vec::new();
@@ -338,17 +388,15 @@ impl<'a, 'body> CycleSearch<'a, 'body> {
             }
         }
 
-        let is_met =
-            |term: &ExecutionCondition| turns.iter().any(|turn| turn.next.iter().any(|(name, _)| name == term));
+        let exists = |condition: &ExecutionCondition| self.exists_at(condition, start);
 
-        let exists = |condition: &ExecutionCondition| {
-            condition
-                .observations()
-                .filter(|term| matches!(term.kind(), ExecutionConditionKind::BodyValue(..)))
-                .all(|term| is_met(term) || premises.exists_before(term, start))
-        };
+        let blocks = cycle.keys().copied().collect::<Vec<_>>();
 
-        let mut measures = Vec::new();
+        let mut measures = premises
+            .held_cursors(&blocks)
+            .iter()
+            .map(|cursor| Measure::Elements(premises.elements_taken(cursor)))
+            .collect::<Vec<_>>();
 
         for (from, targets) in cycle {
             for to in targets {
@@ -433,6 +481,7 @@ impl Measure {
 
                 (next == *value || is_part(&next, value)).then(Vec::new).into_iter().collect()
             }
+            Self::Elements(_) => vec![Vec::new()],
         }
     }
 
@@ -455,6 +504,7 @@ impl Measure {
                 value.clone(),
             )]],
             Self::Whole(value) => is_part(&at(value, &turn.next), value).then(Vec::new).into_iter().collect(),
+            Self::Elements(taken) => taken.iter().map(|taken| vec![taken.clone()]).collect(),
         }
     }
 }

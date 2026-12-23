@@ -1,9 +1,13 @@
 use bray_syntax::{
-    BlockExpressionSyntax, ConditionalElseSyntax, ConditionalExpressionSyntax, ExpressionSyntax, ForExpressionSyntax,
-    IterationSourceSyntax, LoopExpressionSyntax, SyntaxKind, WhileExpressionSyntax,
+    BlockExpressionSyntax, ConditionalElseSyntax, ConditionalElseSyntaxBuilder, ConditionalExpressionSyntax,
+    ExpressionSyntax, ForExpressionSyntax, IterationSourceSyntax, LoopExpressionSyntax, SyntaxKind,
+    WhileExpressionSyntax,
 };
 
+use crate::parser::delimiter::DelimiterDepth;
 use crate::parser::state::Parser;
+
+use super::grammar::at_primary_hard_boundary;
 
 impl Parser {
     pub(in crate::parser::expression) fn parse_conditional_expression(&mut self) -> ConditionalExpressionSyntax {
@@ -32,12 +36,34 @@ impl Parser {
         builder.push_else_keyword(self.expect(SyntaxKind::ElseKeyword));
 
         if self.at(SyntaxKind::IfKeyword) {
-            builder.push_conditional_expression(self.parse_conditional_expression());
+            if self.try_wrap_syntax() {
+                builder.push_conditional_expression(self.parse_conditional_expression());
+            } else {
+                self.recover_conditional_chain_limit(&mut builder);
+            }
         } else {
             builder.push_block_expression(self.parse_flow_block_expression());
         }
 
         builder.build()
+    }
+
+    /// Skips the rest of a chain of `else if`, because the tree would be too deep.
+    fn recover_conditional_chain_limit(&mut self, builder: &mut ConditionalElseSyntaxBuilder) {
+        let mut depth = DelimiterDepth::default();
+        let mut closed = false;
+
+        self.recover_until_predicate(builder, |parser| {
+            let kind = parser.peek().kind();
+
+            let is_end =
+                depth.is_at_root() && (at_primary_hard_boundary(kind) || (closed && kind != SyntaxKind::ElseKeyword));
+
+            depth.observe_grouping(kind);
+            closed = kind == SyntaxKind::CloseBraceToken && depth.is_at_root();
+
+            is_end
+        });
     }
 
     pub(in crate::parser::expression) fn parse_while_expression(&mut self) -> WhileExpressionSyntax {
@@ -81,6 +107,13 @@ impl Parser {
             builder.push_operator_token(self.consume());
             builder.push_expression(self.parse_condition_chain(false).0);
             condition = builder.build();
+
+            if !self.try_wrap_syntax() {
+                return self.recover_expression_chain_limit(
+                    condition,
+                    &mut Parser::at_expression_before_block_recovery_boundary,
+                );
+            }
         }
 
         condition
@@ -99,6 +132,13 @@ impl Parser {
             binds |= allow_binding && self.at(SyntaxKind::LetKeyword);
             builder.push_expression(self.parse_condition_operand(allow_binding));
             condition = builder.build();
+
+            if !self.try_wrap_syntax() {
+                condition = self.recover_expression_chain_limit(
+                    condition,
+                    &mut Parser::at_expression_before_block_recovery_boundary,
+                );
+            }
         }
 
         (condition, binds)

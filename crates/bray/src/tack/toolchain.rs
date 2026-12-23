@@ -10,6 +10,7 @@ use crate::tack::error::operation_diagnostics;
 
 const TOOLCHAIN_ROOT_ENVIRONMENT_VARIABLE: &str = "BRAY_TOOLCHAIN_ROOT";
 const STANDARD_LIBRARY_DIRECTORY: &str = "standard-library";
+const MESSAGE_CATALOG_DIRECTORY: &str = "messages";
 const RUNTIME_DIRECTORY: &str = "runtime";
 const RUNTIME_METADATA_FILE_NAME: &str = "bray-runtime.brayrt";
 
@@ -47,6 +48,10 @@ impl Toolchain {
             .join(RUNTIME_DIRECTORY)
             .join(target.as_str())
             .join(RUNTIME_METADATA_FILE_NAME)
+    }
+
+    pub(super) fn message_catalogs(&self) -> PathBuf {
+        self.root.join("share").join("bray").join(MESSAGE_CATALOG_DIRECTORY)
     }
 
     pub(super) fn library_root(&self) -> PathBuf {
@@ -112,5 +117,7 @@ mod tests {
                 .join("x86_64-unknown-linux-gnu")
                 .join("bray-runtime.brayrt")
         );
+
+        assert_eq!(toolchain.message_catalogs(), root.join("share").join("bray").join("messages"));
     }
 }

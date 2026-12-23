@@ -2,8 +2,10 @@
 
 mod chains;
 mod differences;
+mod heights;
 mod levels;
 mod limits;
+mod links;
 mod names;
 mod terms;
 

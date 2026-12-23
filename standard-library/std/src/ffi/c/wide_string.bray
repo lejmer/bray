@@ -98,14 +98,14 @@ struct OwnedWideString
 
         for code_unit in units.*
         {
-            match std.collection.push<WideChar>(&mut storage, code_unit.*)
+            match storage.push(code_unit.*)
             {
                 case Ok(_) {}
                 case Error(_) { return Error(StringError.Allocation); }
             }
         }
 
-        match std.collection.push<WideChar>(&mut storage, wide_char_exact(0))
+        match storage.push(wide_char_exact(0))
         {
             case Ok(_) {}
             case Error(_) { return Error(StringError.Allocation); }
@@ -159,7 +159,7 @@ trusted internal func append_wide_decoded_scalar(
 
     let encoding: std.character.Utf8Encoding = character.encode_utf8();
 
-    match std.bytes.append(&mut bytes.*, bytes = encoding.as_slice())
+    match bytes.append(encoding.as_slice())
     {
         case Ok(_) {}
         case Error(_) { return Error(StringError.Allocation); }

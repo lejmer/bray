@@ -56,20 +56,41 @@ struct RwLockWriteGuard<T>
 {
     lock: &RwLock<T>;
     acquisition: std.sync.rw_lock.Marker;
+    internal mut changing: bool;
+
+    /// Whether no change to the value is unfinished, so that the end of the guard can't return an error.
+    predicate settled(guard: &RwLockWriteGuard<T>) = !guard.changing;
+
+    trusted finalize() -> Result<unit, LockError>
+        when(RwLockWriteGuard<T>.settled(guard = &self))
+        {
+            executes(pure, total)
+            ensures(result matches Ok(_))
+        }
+    {
+        if !self.changing
+        {
+            return Ok(unit);
+        }
+
+        core.atomic.store<u32, 0>(&self.lock.interrupted, 1);
+
+        return Error(LockError.Interrupted);
+    }
 
     trusted destruct()
         executes(total)
     {
-        _ = core.atomic.fetch_and<u32, 2>(&self.lock.state, ~std.sync.rw_lock.WRITE_LOCKED);
-
-        core.atomic.notify_all<u32>(&self.lock.state);
+        internal std.sync.rw_lock.release_writer(&self.lock.state);
     }
 
     internal trusted func pointer() -> DataPointer<T>
         ensures(
+            trusted core.memory.valid_read<T>(pointer = result, count = 1),
             trusted core.memory.valid_write<T>(pointer = result, count = 1),
             trusted core.memory.aligned_for<T>(pointer = result),
             trusted core.memory.initialized_as<T>(pointer = result),
+            trusted core.memory.shared_alias_valid<T>(pointer = result, count = 1),
             trusted core.memory.exclusive_alias_valid<T>(pointer = result, count = 1),
             trusted core.memory.epoch_current<T>(pointer = result, count = 1),
             trusted core.memory.synchronized_access<T>(pointer = result, count = 1),
@@ -81,15 +102,39 @@ struct RwLockWriteGuard<T>
         return core.memory.guarded_address<T>(&self.lock.value);
     }
 
-    trusted mut func get() -> &mut T
+    trusted func get() -> &T
         executes(pure, total)
-        borrows(&mut self)
+        borrows(&self)
         uses(raw_memory, unchecked_alias)
     {
+        let value = self.pointer();
+
+        return trusted &value.*;
+    }
+
+    /// Starts a change to the value. The change is unfinished until `keep`.
+    trusted mut func get_mut() -> &mut T
+        executes(confined, total)
+        borrows(&mut self)
+        writes(self)
+        uses(raw_memory, unchecked_alias)
+    {
+        self.changing = true;
+
         let value = self.pointer();
 
         return trusted &mut value.*;
     }
 
-    consume func unlock() {}
+    /// Finishes the change to the value.
+    mut func keep()
+        ensures(RwLockWriteGuard<T>.settled(guard = &self))
+        executes(confined, total)
+        writes(self)
+    {
+        self.changing = false;
+    }
+
+    consume func unlock()
+        requires(RwLockWriteGuard<T>.settled(guard = &self)) {}
 }

@@ -181,7 +181,7 @@ pub(crate) fn collect_operation_behavior(
         | SelectedOperation::CompoundAssignment(_)
         | SelectedOperation::Index { .. }
         | SelectedOperation::Implementation(_)
-        | SelectedOperation::TraitView { .. } => {}
+        | SelectedOperation::TraitView(_) => {}
     }
 
     true

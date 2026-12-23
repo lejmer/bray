@@ -47,6 +47,9 @@ pub struct DeclaredInputs {
     /// For each input, whether the references in the result can lead to a borrow stored directly in the input. Otherwise
     /// they lead only to what such borrows reach.
     pub leads_to_stored: Box<[bool]>,
+    /// For each input, whether a call can store a borrow behind the borrows that are already inside the input. It can't
+    /// where the declaration hides those borrows behind a type that it doesn't know.
+    pub stores_behind: Box<[bool]>,
     /// Whether the result can contain a future or a task. Its completion value may then hold what the result keeps.
     pub completes_later: bool,
     /// Whether a clause of the declaration lists the lent borrows that the result depends on. Otherwise the type of the
@@ -136,6 +139,16 @@ impl DeclaredInputs {
             .unwrap_or(true)
     }
 
+    /// Returns whether a call can store a borrow behind the borrows that are already inside the input at a position.
+    pub(in crate::body) fn stores_behind(&self, position: u32) -> bool {
+        usize::try_from(position)
+            .ok()
+            .and_then(|position| self.stores_behind.get(position))
+            .copied()
+            // A variadic argument has no parameter.
+            .unwrap_or(true)
+    }
+
     /// Returns what the result can depend on among the borrows already inside the input at a position.
     pub(in crate::body) fn stored(&self, position: u32) -> StoredBorrows {
         usize::try_from(position)
@@ -196,6 +209,11 @@ pub struct BorrowRules<'body> {
     pub stores_known: &'body dyn Fn(TypeId) -> bool,
     /// Whether a value of a type can contain more than one borrow, without what lies behind its borrows.
     pub holds_several: &'body dyn Fn(TypeId) -> bool,
+    /// Whether the body can store a borrow behind a borrow that itself lies behind another borrow in a value of a type.
+    pub stores_deeper: &'body dyn Fn(TypeId) -> bool,
+    /// The positions of the inputs with borrows that the body can store behind and that its callers may not see, because
+    /// the body implements a trait member whose declaration hides them.
+    pub hidden_inputs: &'body [u32],
     /// Whether a value of a type has guarded storage that can take in a borrow, in it or behind a borrow in it. Code
     /// that gets only a shared borrow of the value can still store a borrow there.
     pub guards_borrows: &'body dyn Fn(TypeId) -> bool,
@@ -253,6 +271,8 @@ impl BorrowRules<'static> {
         stores_named: &|_| false,
         stores_known: &|_| false,
         holds_several: &|_| false,
+        stores_deeper: &|_| false,
+        hidden_inputs: &[],
         guards_borrows: &|_| false,
         changes_shared: &|_| false,
         raw_pointer_target: &|_| None,

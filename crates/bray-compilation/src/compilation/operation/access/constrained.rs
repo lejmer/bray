@@ -1,17 +1,18 @@
-use bray_binder::BindingQueryContext;
+use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_symbols::{
-    AnySymbolId, CheckedConstraintKind, ExactSymbolId, GenericOwnerId, ImplementationRequirementKey,
-    MemberLookupResult, SelfTypeContext, SymbolName, SymbolOrdinal, TraitApplicationId, TraitCallableMemberSymbolId,
-    TypeId,
+    AnySymbolId, CallableContractClauseKind, CallablePredicateContractsQuery, CallableSignatureQuery, CallableSymbolId,
+    CheckedConstraintKind, ExactSymbolId, GenericOwnerId, ImplementationRequirementKey, MemberLookupResult,
+    SelfTypeContext, SymbolName, SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId, TypeId,
 };
-use std::collections::BTreeSet;
 
 use bray_bound_tree::{BoundExpression, BoundExpressionId, MemberTarget, SelectedOperation};
 use bray_diagnostics::DiagnosticBag;
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, visible_generic_parameters};
+use crate::compilation::implementation::is_nullable_template;
 use crate::compilation::substitution::identity_substitution;
+use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::compilation::{SemanticQueryViolation, SemanticSymbolCategory};
 use crate::fact::FactQueryError;
 
@@ -138,7 +139,7 @@ impl Compilation {
                 }
                 _ => None,
             })
-            .collect::<BTreeSet<_>>();
+            .collect::<Vec<_>>();
 
         // A constant belongs to the type, so a value can't select it.
         let selects_constants = unit.view().is_compile_time_qualifier(receiver, Some(semantics.selections()));
@@ -182,27 +183,16 @@ impl Compilation {
             *diagnostics = diagnostics.merged(&inaccessible);
         }
 
-        // A refinement restates the member of the application it refines, and a call follows the restated contract.
-        let refined = matches
-            .iter()
-            .map(|(application, _)| {
-                crate::compilation::trait_refinement::applied_refined_trait_application(binding_context, *application)
-            })
-            .collect::<Result<BTreeSet<_>, _>>()
-            .map_err(binding_query_error)?;
-
-        matches.retain(|(application, _)| !refined.contains(&Some(*application)));
-
-        let [(application, member)] = matches.as_slice() else {
+        let Some((application, member)) = narrowest_match(binding_context, &matches)? else {
             return Ok(None);
         };
 
-        let member = match *member {
+        let member = match member {
             AnySymbolId::TraitConstantMember(member) => {
                 return self.resolve_trait_constant_member_operation(
                     site,
                     receiver_type,
-                    *application,
+                    application,
                     member,
                     name,
                     diagnostics,
@@ -215,77 +205,11 @@ impl Compilation {
         self.resolve_constrained_trait_member_operation(
             site,
             receiver_type,
-            *application,
+            application,
             member,
             &constraints,
             diagnostics,
         )
-    }
-
-    /// Returns what a call of `member`, a member of the trait refinement that `application` applies, promises for
-    /// `subject`, or nothing when its signature has errors. A call that sees a result of type `seen` gets a present one
-    /// where the restated member narrows `seen` from `T?` to `T`.
-    pub(in crate::compilation) fn restated_member_behaviors(
-        &self,
-        binding_context: &CompilationBindingContext<'_>,
-        (subject, application): (TypeId, TraitApplicationId),
-        member: TraitCallableMemberSymbolId,
-        seen: TypeId,
-    ) -> Result<Option<bray_symbols::CallablePhaseBehaviors>, FactQueryError> {
-        let values = binding_context.semantic_values();
-        let application = values.trait_application_data(application);
-        let mut diagnostics = DiagnosticBag::new();
-
-        let Some(callable) = self.resolve_callable_signature(
-            binding_context,
-            member.into(),
-            [application.substitution()],
-            &mut diagnostics,
-        )?
-        else {
-            return Ok(None);
-        };
-
-        let trait_context = SelfTypeContext::Trait(application.definition());
-        let signature = substitute_callable_self(binding_context, callable.signature, trait_context, subject)?;
-
-        let bray_symbols::TypeData::Callable(callable) = values.type_data(signature.callable_type()) else {
-            panic!("a checked callable signature has a callable type");
-        };
-
-        let behaviors = callable.phase_behaviors().clone();
-
-        if callable.result() == seen || values.type_data(seen) != &bray_symbols::TypeData::Nullable(callable.result()) {
-            return Ok(Some(behaviors));
-        }
-
-        // The result follows the receiver and the parameters.
-        let inputs = usize::from(signature.receiver().is_some()) + callable.parameters().len();
-        let inputs = u32::try_from(inputs).expect("the inputs of a callable fit in u32");
-        let absent = bray_symbols::ConstantValueData::new(seen, bray_symbols::ConstantValueKind::NullableAbsent);
-
-        let present = values.intern_constant_term(bray_symbols::ConstantTermData::Binary {
-            operation: bray_symbols::ConstantBinaryOperation::NotEqual,
-            left: values
-                .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(SymbolOrdinal::new(inputs)))?,
-            right: values
-                .intern_constant_term(bray_symbols::ConstantTermData::Value(values.intern_constant_value(absent)?))?,
-        })?;
-
-        let guarantee = bray_symbols::PredicateSemanticSummary::new()
-            .with_condition(Some(present), bray_symbols::PredicateDomain::Value);
-
-        let body = behaviors.body();
-        let requirements = body.predicate_requirements().to_vec();
-
-        let guarantees = body
-            .predicate_guarantees()
-            .iter()
-            .cloned()
-            .chain([guarantee])
-            .collect::<Vec<_>>();
-
-        Ok(Some(behaviors.with_predicates(requirements, guarantees)))
     }
 
     pub(in crate::compilation::operation) fn resolve_constrained_trait_member_operation(
@@ -339,6 +263,60 @@ impl Compilation {
             Some(SelectedOperation::Member(target)),
         )))
     }
+}
+
+/// Returns the member that a call selects among the members with its name that the constraints of its receiver provide,
+/// or nothing when they belong to different traits.
+///
+/// A trait refinement restates the member of the application that it refines. The call follows all of the refinements, so
+/// it selects the member whose result is present, when there is one, and then the one that requires the least. The check
+/// of the body adds what the others promise.
+fn narrowest_match(
+    context: &CompilationBindingContext<'_>,
+    matches: &[(TraitApplicationId, AnySymbolId)],
+) -> Result<Option<(TraitApplicationId, AnySymbolId)>, FactQueryError> {
+    let mut refined = None;
+    let mut narrowest = None;
+
+    for &(application, member) in matches {
+        let refinement = applied_refined_trait_application(context, application).map_err(binding_query_error)?;
+        let provided = refinement.unwrap_or(application);
+
+        if *refined.get_or_insert(provided) != provided {
+            return Ok(None);
+        }
+
+        let rank = match CallableSymbolId::try_from_any(member).filter(|_| matches.len() > 1) {
+            Some(callable) => {
+                let signature = context
+                    .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
+                    .map_err(binding_query_error)?;
+
+                let contract = context
+                    .resolve_symbol_query(SymbolQueryRequest::<CallablePredicateContractsQuery>::new(callable))
+                    .map_err(binding_query_error)?;
+
+                let requirements = contract
+                    .value()
+                    .iter()
+                    .filter(|clause| clause.kind() == CallableContractClauseKind::Requires)
+                    .count();
+
+                (
+                    is_nullable_template(context.semantic_values(), signature.value().result()),
+                    refinement.is_none(),
+                    requirements,
+                )
+            }
+            None => (false, false, 0),
+        };
+
+        if narrowest.as_ref().is_none_or(|(least, _)| rank < *least) {
+            narrowest = Some((rank, (application, member)));
+        }
+    }
+
+    Ok(narrowest.map(|(_, selected)| selected))
 }
 
 /// Whether a constraint states a requirement, so the generic arguments select its implementation.

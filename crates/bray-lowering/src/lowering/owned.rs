@@ -75,18 +75,30 @@ pub(crate) fn reach_owned_target(
         panic!("checked storage protocol retains its callable signature");
     };
 
-    let value = crate::lifecycle_call::lower_lifecycle_call(
-        MirCallableReference::new(call.callable(), CallableAbi::Bray),
-        call.dispatch(),
-        call.parameter(),
-        owner.project(MirProjectionKind::OwnedStorage, *storage),
-        Some(*kind),
-        BoundCallResult::Immediate(call.result()),
-        false,
-        None,
-        std::sync::Arc::new(signature.phase_behaviors().clone()),
-        |operation, result| builder.push_operation(block, source.clone(), operation, result),
-    )?;
+    let value = if values.is_owned_view(owner.ty()) {
+        let borrow = MirOperationKind::Borrow {
+            kind: *kind,
+            place: owner.project(MirProjectionKind::OwnedTarget, *target),
+        };
+
+        builder
+            .push_operation(block, source.clone(), borrow, Some(call.result()))?
+            .result()
+            .expect("a borrow produces its borrow value")
+    } else {
+        crate::lifecycle_call::lower_lifecycle_call(
+            MirCallableReference::new(call.callable(), CallableAbi::Bray),
+            call.dispatch(),
+            call.parameter(),
+            owner.project(MirProjectionKind::OwnedStorage, *storage),
+            Some(*kind),
+            BoundCallResult::Immediate(call.result()),
+            false,
+            None,
+            std::sync::Arc::new(signature.phase_behaviors().clone()),
+            |operation, result| builder.push_operation(block, source.clone(), operation, result),
+        )?
+    };
 
     let pointer = match addressed {
         Some(addressed) => builder.push_address_storage(source.clone(), call.result(), addressed)?,

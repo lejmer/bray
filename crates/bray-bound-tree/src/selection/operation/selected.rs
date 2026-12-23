@@ -102,16 +102,37 @@ pub enum SelectedOperation {
     /// A trait implementation witness selected for an exact requirement.
     Implementation(SelectedImplementationWitness),
     /// Borrowed view formation with its proven exact implementation requirement.
-    TraitView {
-        /// The concrete or constrained subject and exact trait application.
-        requirement: ImplementationRequirementKey,
-        /// The shared or mutable borrowed view type.
-        result_type: TypeId,
-        /// Callable fulfillments in the trait's declaration order.
-        methods: Arc<[Option<MemberTarget>]>,
-        /// Declaration-owned parameter providers in method and parameter order.
-        defaults: Arc<[Option<(MemberTarget, CallableParameterDefaultProviderSymbolId)>]>,
-    },
+    TraitView(SelectedTraitView),
+}
+
+/// What a value needs to be used through a trait view.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct SelectedTraitView {
+    /// The concrete or constrained subject and exact trait application.
+    pub requirement: ImplementationRequirementKey,
+    /// The type of the borrow or the box of the view.
+    pub result_type: TypeId,
+    /// Callable fulfillments in the trait's declaration order.
+    pub methods: Arc<[Option<MemberTarget>]>,
+    /// Declaration-owned parameter providers in method and parameter order.
+    pub defaults: Arc<[Option<(MemberTarget, CallableParameterDefaultProviderSymbolId)>]>,
+    /// The shared and the mutable borrow with which the storage policy of a box reaches the viewed value. A borrowed
+    /// view has none.
+    pub storage: Option<[CallableInstanceData; 2]>,
+}
+
+impl SelectedTraitView {
+    /// Returns the operation that calls a method of this view, and one of its defaults.
+    pub fn members(&self) -> impl Iterator<Item = &MemberTarget> {
+        self.methods
+            .iter()
+            .flatten()
+            .chain(self.defaults.iter().flatten().map(|(target, _)| target))
+    }
+
+    fn witnesses(&self) -> impl Iterator<Item = SelectedImplementationWitness> {
+        self.methods.iter().flatten().flat_map(MemberTarget::witnesses).copied()
+    }
 }
 
 impl SelectedOperation {
@@ -141,7 +162,7 @@ impl SelectedOperation {
                 | IndexTarget::RawElement
                 | IndexTarget::RawRange => None,
             },
-            Self::Member(_) | Self::Implementation(_) | Self::TraitView { .. } => None,
+            Self::Member(_) | Self::Implementation(_) | Self::TraitView(_) => None,
             Self::Operator { .. } | Self::CompoundAssignment(_) => {
                 unreachable!("operator selections retain their target")
             }
@@ -156,7 +177,7 @@ impl SelectedOperation {
             Self::Index { .. } => SelectionKind::Index,
             Self::Construction(_) => SelectionKind::Construction,
             Self::Conversion(_) => SelectionKind::Conversion,
-            Self::Implementation(_) | Self::TraitView { .. } => SelectionKind::Implementation,
+            Self::Implementation(_) | Self::TraitView(_) => SelectionKind::Implementation,
         }
     }
 
@@ -179,19 +200,21 @@ impl SelectedOperation {
                     || matches!(expression, BoundExpression::BoxConstruction(_))
             }
             Self::Member(_) => false,
-            Self::Implementation(_) | Self::TraitView { .. } => false,
+            Self::Implementation(_) | Self::TraitView(_) => false,
         }
     }
 
     /// Returns the selected operation's result type when it produces a value.
-    pub const fn result_type(&self) -> Option<TypeId> {
+    pub fn result_type(&self) -> Option<TypeId> {
         match self {
             Self::Member(target) => target.result_type(),
-            Self::Operator { result_type, .. }
-            | Self::Index { result_type, .. }
-            | Self::TraitView { result_type, .. } => Some(*result_type),
+            Self::Operator { result_type, .. } | Self::Index { result_type, .. } => Some(*result_type),
+            Self::TraitView(view) => Some(view.result_type),
             Self::CompoundAssignment(selection) => Some(selection.result_type()),
-            Self::Construction(construction) => Some(construction.result_type()),
+            Self::Construction(construction) => match construction.view() {
+                Some(view) => Some(view.result_type),
+                None => Some(construction.result_type()),
+            },
             Self::Conversion(conversion) => Some(conversion.target_type()),
             Self::Implementation(_) => None,
         }
@@ -248,7 +271,7 @@ impl SelectedOperation {
                 source.target_type().is_none_or(|target| target == conversion.target_type())
             }
             (Self::Implementation(_), _) => true,
-            (Self::TraitView { .. }, BoundExpression::Structured(source)) => {
+            (Self::TraitView(_), BoundExpression::Structured(source)) => {
                 source.kind() == BoundStructuredExpressionKind::Borrow
             }
             _ => false,
@@ -275,13 +298,13 @@ impl SelectedOperation {
             Self::Implementation(witness) => vec![*witness],
             Self::Construction(construction) => match construction.target() {
                 ConstructionTarget::TypeForm { requirement, witness, .. } => {
-                    vec![SelectedImplementationWitness::new(requirement, witness)]
+                    std::iter::once(SelectedImplementationWitness::new(requirement, witness))
+                        .chain(construction.view().into_iter().flat_map(SelectedTraitView::witnesses))
+                        .collect()
                 }
                 ConstructionTarget::Struct(_) | ConstructionTarget::UnionVariant(_) => Vec::new(),
             },
-            Self::TraitView { methods, .. } => {
-                methods.iter().flatten().flat_map(MemberTarget::witnesses).copied().collect()
-            }
+            Self::TraitView(view) => view.witnesses().collect(),
             Self::Operator { .. } | Self::CompoundAssignment(_) | Self::Index { .. } => Vec::new(),
         };
 

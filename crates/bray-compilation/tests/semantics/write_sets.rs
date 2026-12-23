@@ -599,7 +599,7 @@ fn a_write_set_with_an_unknown_or_wrong_static_name_is_rejected() {
         ("app.MISSING", DiagnosticKind::BindingUnresolvedName, "MISSING"),
         ("STATS.missing", DiagnosticKind::BindingUnresolvedName, "missing"),
         ("LIMIT", DiagnosticKind::BindingWrongNameKind, "LIMIT"),
-        ("TABLE", DiagnosticKind::CheckingAccessPathClauseUnsupported, "TABLE"),
+        ("TABLE", DiagnosticKind::BindingGenericArgumentCountMismatch, "TABLE"),
     ] {
         let body = format!(
             r#"

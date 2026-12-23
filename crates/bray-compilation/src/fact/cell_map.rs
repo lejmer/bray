@@ -16,6 +16,7 @@ pub(crate) struct FactCellMap<K, V> {
 #[derive(Debug)]
 struct FactCellMapState<K, V> {
     cells: BTreeMap<Arc<K>, FactCellMapEntry<V>>,
+    /// Every key at its last access or at an earlier one. Only reclaiming moves a key to its last access.
     accesses: BTreeMap<u64, Arc<K>>,
     next_access: u64,
 }
@@ -64,18 +65,10 @@ where
         })?;
 
         if let Some(entry) = state.cells.get_mut(&key) {
-            let previous_access = entry.last_access;
-
             entry.last_access = access;
 
             let cell = Arc::clone(&entry.cell);
 
-            let indexed_key = state
-                .accesses
-                .remove(&previous_access)
-                .expect("cached fact must have exactly one access identity");
-
-            state.accesses.insert(access, indexed_key);
             reclaim_entries(&mut state, self.retention_limit, Some(access));
 
             return Ok(cell);
@@ -194,38 +187,48 @@ where
     K: Ord,
 {
     while state.cells.len() > retained {
-        let oldest_access = state
-            .accesses
-            .iter()
-            .find(|(access, key)| {
-                if Some(**access) == protected_access {
-                    return false;
-                }
-
-                let entry = state
-                    .cells
-                    .get(key.as_ref())
-                    .expect("indexed access must identify a cached fact");
-
-                entry.cell.get().is_some() || (Arc::strong_count(&entry.cell) == 1 && entry.cell.is_vacant())
-            })
-            .map(|(access, _)| *access);
-
-        let Some(oldest_access) = oldest_access else {
+        let Some(key) = remove_oldest_access(state, protected_access) else {
             return;
         };
 
-        let key = state
-            .accesses
-            .remove(&oldest_access)
-            .expect("selected access must remain indexed until removal");
-
-        let entry = state
+        state
             .cells
             .remove(key.as_ref())
             .expect("selected access must retain its cached fact until removal");
+    }
+}
 
-        assert_eq!(entry.last_access, oldest_access, "fact access indexes must agree");
+/// Removes the key that was used least recently from the accesses, of the keys that may be reclaimed.
+fn remove_oldest_access<K, V>(state: &mut FactCellMapState<K, V>, protected_access: Option<u64>) -> Option<Arc<K>>
+where
+    K: Ord,
+{
+    let mut start = 0;
+
+    loop {
+        let (&access, key) = state.accesses.range(start..).next()?;
+
+        let entry = state
+            .cells
+            .get(key.as_ref())
+            .expect("indexed access must identify a cached fact");
+
+        let last_access = entry.last_access;
+
+        let is_reclaimable = Some(access) != protected_access
+            && (entry.cell.get().is_some() || (Arc::strong_count(&entry.cell) == 1 && entry.cell.is_vacant()));
+
+        if access == last_access && is_reclaimable {
+            return state.accesses.remove(&access);
+        }
+
+        if access != last_access {
+            let key = state.accesses.remove(&access).expect("the access was just found");
+
+            state.accesses.insert(last_access, key);
+        }
+
+        start = access + 1;
     }
 }
 
@@ -316,13 +319,14 @@ mod tests {
 
         assert_eq!(state.cells.len(), state.accesses.len());
 
-        for (key, entry) in &state.cells {
-            let indexed = state
-                .accesses
-                .get(&entry.last_access)
-                .expect("every cached key must have an access entry");
+        for (access, indexed) in &state.accesses {
+            let (key, entry) = state
+                .cells
+                .get_key_value(indexed)
+                .expect("every indexed key must have a cached fact");
 
             assert!(Arc::ptr_eq(key, indexed));
+            assert!(*access <= entry.last_access);
         }
     }
 

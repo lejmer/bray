@@ -1,16 +1,16 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
     BoundExpressionId, BoundMemberSelector, BoundStructuredExpression, BoundUnit, CheckedExpressionTypes, MemberTarget,
-    SelectedOperation, TraitViewDispatch,
+    SelectedOperation, SelectedTraitView, TraitViewDispatch,
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticSelectionKind, SeverityKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticSelectionKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
     ExactSymbolId, ImplementationRequirementKey, ImplementationSelection, MemberLookupResult, SelfTypeContext,
-    TraitApplicationId, TraitCallableMemberSymbolId, TypeData, TypeId,
+    SemanticValueStore, TraitApplicationId, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -20,6 +20,22 @@ use super::model::OperationSite;
 use super::model::{OperationSubject, SemanticResolution};
 use super::signature::{member_callable_signature, substitute_callable_self};
 use crate::fact::FactQueryError;
+
+/// Returns whether a type is unresolved, or a borrow or a box of an unresolved type. Another error already says why.
+pub(super) fn is_unresolved(values: &SemanticValueStore, ty: TypeId) -> bool {
+    let mut pending = vec![ty];
+
+    while let Some(ty) = pending.pop() {
+        match values.type_data(ty) {
+            TypeData::Error => return true,
+            TypeData::Borrow { target, .. } => pending.push(*target),
+            TypeData::OwnedIndirection { storage, target } => pending.extend([*storage, *target]),
+            _ => {}
+        }
+    }
+
+    false
+}
 
 impl Compilation {
     pub(super) fn resolve_trait_view_borrow(
@@ -45,9 +61,9 @@ impl Compilation {
 
         let view = *target;
 
-        let TypeData::TraitView(application) = values.type_data(view) else {
+        if !matches!(values.type_data(view), TypeData::TraitView(_)) {
             return Ok(None);
-        };
+        }
 
         let [operand] = borrow.operands() else {
             panic!("checked view formation retains one borrowed operand");
@@ -61,6 +77,36 @@ impl Compilation {
 
         // A borrow of what a view shows is the same view again.
         if subject == view {
+            return Ok(None);
+        }
+
+        let site = OperationSite::new(context, unit, key.expression());
+        let view = self.select_trait_view(&site, subject, view, result_type, diagnostics)?;
+
+        Ok(view.map(|view| {
+            SemanticResolution::new(key.expression(), result_type, [], Some(SelectedOperation::TraitView(view)))
+        }))
+    }
+
+    /// Selects what a value of type `subject` needs to be used through the trait view `view`, where `result_type` is
+    /// the type of the borrow or the box of the view.
+    pub(super) fn select_trait_view(
+        &self,
+        site: &OperationSite<'_, '_>,
+        subject: TypeId,
+        view: TypeId,
+        result_type: TypeId,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Option<SelectedTraitView>, FactQueryError> {
+        let context = site.binding_context;
+        let unit = site.unit;
+        let values = context.semantic_values();
+
+        let TypeData::TraitView(application) = values.type_data(view) else {
+            panic!("a trait view has the type of a view: {view:?}");
+        };
+
+        if is_unresolved(values, subject) {
             return Ok(None);
         }
 
@@ -83,11 +129,22 @@ impl Compilation {
         }
 
         if !matches!(selected.value(), ImplementationSelection::Selected(_)) && !constrained {
-            diagnostics.add(unavailable_view_operation(
-                unit,
-                key.expression(),
-                DiagnosticSelectionKind::Implementation,
-            ));
+            let checker = self.checker_context(context.cancellation())?;
+            let described = |ty| bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from);
+            let span = expression_span(unit, site.expression);
+
+            diagnostics.add(
+                Diagnostic::new(
+                    DiagnosticId::new(span.start().bytes()),
+                    DiagnosticKind::CheckingMissingViewImplementation,
+                    SeverityKind::Error,
+                )
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+                .with_arg(DiagnosticArg::expected_type(described(view)?))
+                .with_arg(DiagnosticArg::actual_type(described(subject)?))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementTraitOfView)),
+            );
 
             return Ok(None);
         }
@@ -96,7 +153,6 @@ impl Compilation {
 
         let members = trait_declaration(context, trait_data.definition())?.callable_members();
 
-        let site = OperationSite::new(context, unit, key.expression());
         let mut methods = Vec::new();
         let mut defaults = Vec::new();
 
@@ -114,7 +170,7 @@ impl Compilation {
 
             let resolution = match selected.value() {
                 ImplementationSelection::Selected(witness) => self.resolve_selected_trait_member_operation(
-                    &site,
+                    site,
                     subject,
                     *application,
                     member,
@@ -123,7 +179,7 @@ impl Compilation {
                     diagnostics,
                 )?,
                 _ => self.resolve_constrained_trait_member_operation(
-                    &site,
+                    site,
                     subject,
                     *application,
                     member,
@@ -177,17 +233,13 @@ impl Compilation {
             methods.push(Some(method.clone()));
         }
 
-        Ok(Some(SemanticResolution::new(
-            key.expression(),
+        Ok(Some(SelectedTraitView {
+            requirement,
             result_type,
-            [],
-            Some(SelectedOperation::TraitView {
-                requirement,
-                result_type,
-                methods: methods.into(),
-                defaults: defaults.into(),
-            }),
-        )))
+            methods: methods.into(),
+            defaults: defaults.into(),
+            storage: None,
+        }))
     }
 
     pub(super) fn resolve_trait_view_member(
@@ -285,7 +337,7 @@ impl Compilation {
         })()?;
 
         if resolution.is_none() && diagnostics.len() == before {
-            diagnostics.add(unavailable_view_operation(unit, expression, DiagnosticSelectionKind::Member));
+            diagnostics.add(unavailable_view_member(unit, expression));
         }
 
         Ok(resolution)
@@ -410,11 +462,7 @@ impl Compilation {
     }
 }
 
-pub(super) fn unavailable_view_operation(
-    unit: &BoundUnit,
-    expression: BoundExpressionId,
-    kind: DiagnosticSelectionKind,
-) -> Diagnostic {
+pub(super) fn expression_span(unit: &BoundUnit, expression: BoundExpressionId) -> SourceSpan {
     let anchor = unit
         .view()
         .expression(expression)
@@ -423,7 +471,11 @@ pub(super) fn unavailable_view_operation(
         .source_anchor()
         .syntax();
 
-    let span = SourceSpan::new(anchor.source_id(), anchor.range());
+    SourceSpan::new(anchor.source_id(), anchor.range())
+}
+
+fn unavailable_view_member(unit: &BoundUnit, expression: BoundExpressionId) -> Diagnostic {
+    let span = expression_span(unit, expression);
 
     Diagnostic::new(
         DiagnosticId::new(span.start().bytes()),
@@ -432,7 +484,7 @@ pub(super) fn unavailable_view_operation(
     )
     .with_primary_span(span)
     .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
-    .with_arg(DiagnosticArg::selection_kind(kind))
+    .with_arg(DiagnosticArg::selection_kind(DiagnosticSelectionKind::Member))
 }
 
 /// Returns the source or imported declaration of a trait.

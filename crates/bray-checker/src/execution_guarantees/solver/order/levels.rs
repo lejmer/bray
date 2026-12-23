@@ -1,6 +1,6 @@
 //! Everything that follows from comparisons and the ranges of operations.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::BoundOperator;
 use bray_symbols::{ConstantValueKind, RealConstantBits};
@@ -31,14 +31,16 @@ pub(in crate::execution_guarantees::solver) struct Limits {
     pairs: Vec<Vec<(usize, usize, usize)>>,
     /// The smallest limit of any pair of a group, and of any pair with the opposite difference.
     least: HashMap<usize, [LimitByLevel; 2]>,
-    /// The level, the group and the direction of the limits that all pairs of a group have to get.
-    unshared: BTreeSet<(usize, usize, bool)>,
+    /// The level, the group and the direction of the limits that pairs of a group have to get, with the first pair.
+    unshared: BTreeMap<(usize, usize, bool), usize>,
     /// The real numbers in order, with their sums.
     numbers: BTreeSet<(RealPosition, usize)>,
     /// How many pairs were looked at.
     joined: usize,
     /// The sums whose range got smaller since the last question about it.
     narrowed: BTreeSet<usize>,
+    /// The known links that are new since then.
+    linked: Vec<(usize, usize)>,
     /// Whether there are new links since then.
     is_linked: bool,
     changes: Vec<Change>,
@@ -46,6 +48,8 @@ pub(in crate::execution_guarantees::solver) struct Limits {
     ranges: HashMap<(BoundOperator, Vec<Range>), Option<Range>>,
     #[cfg(test)]
     calculations: usize,
+    #[cfg(test)]
+    comparisons: usize,
 }
 
 /// What new facts say together with the known ones.
@@ -90,15 +94,18 @@ impl Limits {
             outdated: BTreeSet::new(),
             pairs: Vec::new(),
             least: HashMap::new(),
-            unshared: BTreeSet::new(),
+            unshared: BTreeMap::new(),
             numbers: BTreeSet::new(),
             joined: 0,
             narrowed: BTreeSet::new(),
+            linked: Vec::new(),
             is_linked: false,
             changes: Vec::new(),
             ranges: HashMap::new(),
             #[cfg(test)]
             calculations: 0,
+            #[cfg(test)]
+            comparisons: 0,
         }
     }
 
@@ -106,6 +113,12 @@ impl Limits {
     #[cfg(test)]
     pub(in crate::execution_guarantees::solver) const fn calculations(&self) -> usize {
         self.calculations
+    }
+
+    /// Returns how often the links between a pair of sums were followed.
+    #[cfg(test)]
+    pub(in crate::execution_guarantees::solver) const fn comparisons(&self) -> usize {
+        self.comparisons
     }
 
     pub(in crate::execution_guarantees::solver) fn mark(&self) -> LimitsMark {
@@ -165,6 +178,7 @@ impl Limits {
         facts: impl Iterator<Item = (&'a Comparison, bool)>,
     ) -> Learned {
         self.narrowed.clear();
+        self.linked.clear();
         self.is_linked = false;
 
         for sum in self.users.len()..terms.sums.len() {
@@ -287,7 +301,10 @@ impl Limits {
     }
 
     fn link(&mut self, left: usize, right: usize, limit: &Limit) {
-        self.is_linked |= self.known.add(left, right, 0, limit);
+        if self.known.add(left, right, 0, limit) {
+            self.linked.push((left, right));
+            self.is_linked = true;
+        }
 
         if let Some(shifted) = &mut self.shifted {
             self.is_linked |= shifted.add(left, right, 0, limit);
@@ -332,11 +349,11 @@ impl Limits {
 
             // The new pairs also get what the older ones said.
             for is_opposite in [false, true] {
-                self.unshared.extend(
-                    self.least[group][usize::from(is_opposite)]
-                        .iter()
-                        .map(|(level, _)| (*level, *group, is_opposite)),
-                );
+                for (level, _) in self.least[group][usize::from(is_opposite)].iter() {
+                    let first = self.unshared.entry((*level, *group, is_opposite)).or_insert(known);
+
+                    *first = known.min(*first);
+                }
             }
         }
 
@@ -348,11 +365,17 @@ impl Limits {
             self.shifted = Some(Chains::after(&self.known));
         }
 
-        if self.is_linked {
-            for group in self.least.keys().copied().collect::<Vec<_>>() {
-                for (left, right) in terms.differences.pairs(group) {
-                    for is_opposite in [false, true] {
-                        self.compare_links((group, *left, *right), is_opposite);
+        // A new link only says something about pairs that a chain connects through it.
+        for (left, right) in std::mem::take(&mut self.linked) {
+            let (limited, limiting) = (self.known.connected(1, left), self.known.connected(0, right));
+
+            for sum in limited {
+                for index in 0..self.pairs[sum].len() {
+                    let pair = self.pairs[sum][index];
+                    let is_opposite = sum != pair.1;
+
+                    if limiting.contains(&directed((pair.1, pair.2), is_opposite).1) {
+                        self.compare_links(pair, is_opposite);
                     }
                 }
             }
@@ -365,6 +388,11 @@ impl Limits {
     }
 
     fn compare_links(&mut self, (group, left, right): (usize, usize, usize), is_opposite: bool) {
+        #[cfg(test)]
+        {
+            self.comparisons += 1;
+        }
+
         let (left, right) = directed((left, right), is_opposite);
 
         // Operations only get ranges, so the links between sums are the same on every level.
@@ -397,7 +425,7 @@ impl Limits {
         if !least.is_within(level, &limit) {
             self.changes.push(Change::Least(group, is_opposite, least.clone()));
             least.tighten(level, limit);
-            self.unshared.insert((level, group, is_opposite));
+            self.unshared.insert((level, group, is_opposite), 0);
         }
     }
 
@@ -407,7 +435,7 @@ impl Limits {
             let level = [
                 self.outdated.first().map(|(level, _)| *level),
                 self.known.next_level(),
-                self.unshared.first().map(|(level, ..)| *level),
+                self.unshared.first_key_value().map(|((level, ..), _)| *level),
                 self.shifted.as_ref().and_then(Chains::next_level),
             ];
 
@@ -479,12 +507,14 @@ impl Limits {
             shifted.tighten(*end, *sum, level, limit.expect("a range that got smaller has an end"));
         }
 
-        while let Some((_, group, is_opposite)) = pop_level(&mut self.unshared, |(first, ..)| *first == level) {
+        while let Some(entry) = self.unshared.first_entry().filter(|entry| entry.key().0 == level) {
+            let ((_, group, is_opposite), first) = entry.remove_entry();
+
             let limit = self.least[&group][usize::from(is_opposite)]
                 .at(level)
                 .expect("the group has a limit on this level");
 
-            for pair in terms.differences.pairs(group) {
+            for pair in &terms.differences.pairs(group)[first..] {
                 let (left, right) = directed(*pair, is_opposite);
 
                 self.is_linked |= shifted.add(left, right, level, limit);

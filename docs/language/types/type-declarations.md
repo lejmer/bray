@@ -92,6 +92,11 @@ whole value is used again. A whole value is used when it is moved, copied, borro
 replaced, and when its finalizer or destructor runs. A value that the code doesn't use again must still meet them when
 the body completes normally. A declaration that receives a value by `&mut` must also prove them before it completes.
 
+A panic or a cancellation can end a body early. A value that the body changes through a borrow, such as a `&mut`
+parameter or the value behind a lock guard, must therefore meet its requirements at every point where that can happen,
+because other code can still use it. A value that the body owns must meet them there when its finalizer or destructor
+runs. Otherwise nothing uses it again after the panic or the cancellation.
+
 Between those points, the requirements can be false:
 
 ```bray
@@ -101,6 +106,18 @@ func clear(pos range: &mut Range)
     range.start = 0;
 }
 ```
+
+This function is rejected. The addition can panic while `range.start` is greater than `range.end`:
+
+```bray
+func move_to(pos range: &mut Range, start: u32, length: u32)
+{
+    range.start = start;
+    range.end = start + length;
+}
+```
+
+It is accepted when it computes the sum before it changes `range`.
 
 A finalizer must leave the requirements true. A destructor doesn't have to.
 

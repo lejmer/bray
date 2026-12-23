@@ -88,7 +88,7 @@ impl Compilation {
     ) -> Result<bool, FactQueryError> {
         let mut search = ConditionSearch::new(self, premises, cancellation);
 
-        search.errors_only = can_wait;
+        search.obstacles = EndObstacles::for_body(can_wait);
 
         search.holds(TypeCondition::Disposable, ty)
     }
@@ -103,9 +103,23 @@ impl Compilation {
     ) -> Result<bool, FactQueryError> {
         let mut search = ConditionSearch::new(self, &[], cancellation);
 
-        search.errors_only = can_wait;
+        search.obstacles = EndObstacles::for_body(can_wait);
 
         search.ends_anywhere(ty)
+    }
+
+    /// Returns whether the end of a value may have to wait, whether or not it can return an error. An open type isn't
+    /// known to. A future or a task doesn't count, because its end finds out whether there is anything to wait for.
+    pub(in crate::compilation) fn end_may_wait(
+        &self,
+        ty: TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let mut search = ConditionSearch::new(self, &[], cancellation);
+
+        search.obstacles = EndObstacles::Waits;
+
+        Ok(!search.holds(TypeCondition::Disposable, ty)?)
     }
 
     /// Checks the type conditions that a struct or union states about itself against its parts.
@@ -287,8 +301,25 @@ struct ConditionSearch<'compilation> {
     compilation: &'compilation Compilation,
     premises: &'compilation [(TypeCondition, TypeId)],
     cancellation: &'compilation CancellationToken,
-    /// Whether `disposable` asks only that an end returns no error, so that an asynchronous end counts as one.
-    errors_only: bool,
+    obstacles: EndObstacles,
+}
+
+/// What `disposable` asks that an end doesn't do.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum EndObstacles {
+    ErrorsAndWaits,
+    Errors,
+    Waits,
+}
+
+impl EndObstacles {
+    const fn for_body(can_wait: bool) -> Self {
+        if can_wait {
+            Self::Errors
+        } else {
+            Self::ErrorsAndWaits
+        }
+    }
 }
 
 /// The types that must satisfy a condition for another type to satisfy it, or nothing when that type can't.
@@ -309,7 +340,7 @@ impl<'compilation> ConditionSearch<'compilation> {
             compilation,
             premises,
             cancellation,
-            errors_only: false,
+            obstacles: EndObstacles::ErrorsAndWaits,
         }
     }
 
@@ -378,7 +409,7 @@ impl<'compilation> ConditionSearch<'compilation> {
             // Only what the enclosing declarations state is known of an open type.
             TypeData::TypeParameter(_)
             | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
-            | TypeData::TypeValuedMemberProjection { .. } => Ok(None),
+            | TypeData::TypeValuedMemberProjection { .. } => Ok(holds_alone(self.obstacles == EndObstacles::Waits)),
         }
     }
 
@@ -409,7 +440,9 @@ impl<'compilation> ConditionSearch<'compilation> {
             Some(RepresentationRole::Future | RepresentationRole::Task)
                 if condition != TypeCondition::Transferable || role == Some(RepresentationRole::Future) =>
             {
-                return Ok(holds_alone(self.errors_only && condition == TypeCondition::Disposable));
+                return Ok(holds_alone(
+                    self.obstacles != EndObstacles::ErrorsAndWaits && condition == TypeCondition::Disposable,
+                ));
             }
             _ => {}
         }
@@ -475,7 +508,8 @@ impl<'compilation> ConditionSearch<'compilation> {
         Ok(Some(fields.into_iter().map(|part| part.ty).collect()))
     }
 
-    /// Whether the finalizer of a type, if it has one, can run anywhere: it is synchronous and returns no error.
+    /// Whether the finalizer of a type, if it has one, does nothing that keeps a value from ending: it returns no error
+    /// and doesn't have to wait, as far as the search asks for these.
     fn ends_anywhere(&self, ty: TypeId) -> Result<bool, FactQueryError> {
         let finalizer = self.compilation.selected_lifecycle_signature(
             ty,
@@ -499,11 +533,13 @@ impl<'compilation> ConditionSearch<'compilation> {
             .type_representation(values, callable.result())
             == Some(RepresentationRole::Result);
 
+        let waits = callable.execution() == CallableExecution::Asynchronous;
+
         if returns_error {
-            return Ok(false);
+            return Ok(self.obstacles == EndObstacles::Waits && !waits);
         }
 
-        if self.errors_only || callable.execution() == CallableExecution::Synchronous {
+        if self.obstacles == EndObstacles::Errors || !waits {
             return Ok(true);
         }
 

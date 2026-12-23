@@ -594,15 +594,37 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
             None => None,
         };
 
-        // Nothing implements a refinement. Without its trait the implementation takes no part in selection.
-        let trait_application = match trait_application {
-            Some(application)
-                if crate::compilation::trait_refinement::refined_trait_application(
-                    context,
-                    context.semantic_values().trait_application_data(application).definition(),
-                )?
-                .is_some() =>
-            {
+        // Nothing implements a refinement or the copy contract. Without its trait the implementation takes no part in
+        // selection.
+        let problem = match trait_application {
+            Some(application) => {
+                let definition = context.semantic_values().trait_application_data(application).definition();
+
+                if crate::compilation::trait_refinement::refined_trait_application(context, definition)?.is_some() {
+                    Some((
+                        bray_diagnostics::DiagnosticKind::CheckingRefinementImplemented,
+                        bray_diagnostics::DiagnosticLabelKind::RefinementImplemented,
+                        bray_diagnostics::DiagnosticNoteKind::ImplementRefinedTrait,
+                    ))
+                } else if context
+                    .compilation()
+                    .is_copyable_trait(definition)
+                    .map_err(bray_binder::BindingQueryError::Upstream)?
+                {
+                    Some((
+                        bray_diagnostics::DiagnosticKind::CheckingCopyContractImplemented,
+                        bray_diagnostics::DiagnosticLabelKind::CopyContractImplemented,
+                        bray_diagnostics::DiagnosticNoteKind::DeclareCopyDirective,
+                    ))
+                } else {
+                    None
+                }
+            }
+            None => None,
+        };
+
+        let trait_application = match problem {
+            Some((kind, label, note)) => {
                 let syntax = declaration_child::<TraitApplicationSyntax>(context, owner.into_any())?;
 
                 let source = bray_source::SourceSpan::new(
@@ -613,22 +635,17 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
                 diagnostics.add(
                     bray_diagnostics::Diagnostic::new(
                         bray_diagnostics::DiagnosticId::new(source.start().bytes()),
-                        bray_diagnostics::DiagnosticKind::CheckingRefinementImplemented,
+                        kind,
                         bray_diagnostics::SeverityKind::Error,
                     )
                     .with_primary_span(source)
-                    .with_label(bray_diagnostics::DiagnosticLabel::primary(
-                        bray_diagnostics::DiagnosticLabelKind::RefinementImplemented,
-                        source,
-                    ))
-                    .with_note(bray_diagnostics::DiagnosticNote::new(
-                        bray_diagnostics::DiagnosticNoteKind::ImplementRefinedTrait,
-                    )),
+                    .with_label(bray_diagnostics::DiagnosticLabel::primary(label, source))
+                    .with_note(bray_diagnostics::DiagnosticNote::new(note)),
                 );
 
                 None
             }
-            application => application,
+            None => trait_application,
         };
 
         Ok(DiagnosticResult::new(

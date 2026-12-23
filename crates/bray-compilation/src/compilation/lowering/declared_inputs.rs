@@ -2,10 +2,12 @@
 
 mod callable;
 mod equal_types;
+mod hidden;
 mod parts;
 mod stored;
 mod values;
 
-pub(super) use callable::{Callee, CalleeSource};
+pub(super) use callable::{Callee, CalleeSource, input_position};
+pub(super) use hidden::paired_parts;
 pub(super) use stored::raw_pointer_target;
-pub(super) use values::called_value;
+pub(super) use values::{called_value, produced_by};

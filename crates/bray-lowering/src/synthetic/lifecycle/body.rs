@@ -183,11 +183,12 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         }
 
         // Releasing the storage alone is the last action of an owner whose target moved out, so it discharges the owner
-        // like a destruction does.
+        // like a destruction does. The destruction that a box of a trait view hides discharges the hidden owner.
         if matches!(
             role,
             bray_ir::MirGeneratedLifecycleRole::Destroy(_) | bray_ir::MirGeneratedLifecycleRole::ReleaseOwnedStorage
-        ) {
+        ) && !self.context.semantic_values().is_owned_view(ty)
+        {
             super::outgoing::discharge_owner(&mut builder, ty).map_err(|cause| self.capacity_error(cause))?;
         }
 

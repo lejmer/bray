@@ -31,7 +31,7 @@ pub enum SemanticSelection {
 
 impl SemanticSelection {
     /// Returns the selected expression result type when the selection determines one.
-    pub const fn result_type(&self) -> Option<bray_symbols::TypeId> {
+    pub fn result_type(&self) -> Option<bray_symbols::TypeId> {
         match self {
             Self::Reference(_) | Self::CallableReference(_) | Self::StaticReference(_) => None,
             Self::Call(call) => Some(call.resolution().result().ty()),
@@ -214,11 +214,13 @@ fn retain_callable_value_sources(unit: &BoundUnit, entries: &mut [SemanticSelect
     let views = entries
         .iter()
         .filter_map(|entry| {
-            let SemanticSelection::Operation(SelectedOperation::TraitView { methods, .. }) = entry.selection() else {
-                return None;
+            let view = match entry.selection() {
+                SemanticSelection::Operation(SelectedOperation::TraitView(view)) => view,
+                SemanticSelection::Operation(SelectedOperation::Construction(construction)) => construction.view()?,
+                _ => return None,
             };
 
-            Some((entry.expression(), Arc::clone(methods)))
+            Some((entry.expression(), Arc::clone(&view.methods)))
         })
         .collect::<std::collections::BTreeMap<_, _>>();
 

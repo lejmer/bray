@@ -5,14 +5,18 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, SeverityKind};
+use bray_messages::DiagnosticRenderer;
 use bray_messages::command_help as help;
 use bray_standard_library::PackageSourceAuthority;
 use bray_target::TargetOutputKind;
 use bray_test_protocol::{TestCaptureLimits, TestCapturePolicy};
-use bray_tooling::{CommandLineText, OutputFormat, clap_styles, exit_code_from_diagnostics, render_styled_text};
+use bray_tooling::{
+    CommandLineText, OutputFormat, clap_styles, exit_code_from_diagnostics, message_locales, render_styled_text,
+};
 use clap::error::ErrorKind as ClapErrorKind;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
+use crate::tack::messages::select_messages;
 use crate::tack::model::{
     TackCommand, TackInspection, TackInvocation, TackProfileConfiguration, TackProfileMode, TackSelection,
 };
@@ -29,6 +33,7 @@ enum TackCliErrorKind {
     Diagnostics {
         diagnostics: DiagnosticBag,
         output_format: OutputFormat,
+        renderer: DiagnosticRenderer,
     },
 }
 
@@ -51,6 +56,14 @@ impl TackCliError {
         match &self.kind {
             TackCliErrorKind::Clap(_) => OutputFormat::Text,
             TackCliErrorKind::Diagnostics { output_format, .. } => *output_format,
+        }
+    }
+
+    /// Returns the renderer selected before this parse failure, or the English renderer.
+    pub(crate) const fn renderer(&self) -> DiagnosticRenderer {
+        match &self.kind {
+            TackCliErrorKind::Clap(_) => DiagnosticRenderer::english(),
+            TackCliErrorKind::Diagnostics { renderer, .. } => *renderer,
         }
     }
 
@@ -155,6 +168,8 @@ struct Cli {
         help = help::OUTPUT_FORMAT
     )]
     output_format: OutputFormat,
+    #[arg(long = "locale", global = true, value_name = "TAG", help = help::LOCALE)]
+    locales: Vec<CommandLineText>,
     #[arg(short, long, global = true, help = help::VERBOSE)]
     verbose: bool,
     #[arg(long, global = true, value_enum, value_name = "MODE", help = help::PROFILE)]
@@ -176,25 +191,25 @@ impl Cli {
     fn into_invocation(self) -> Result<TackInvocation, TackCliError> {
         let output_format = self.output_format;
 
-        let worker_count = match self.cpu_count {
-            Some(0) => {
-                return Err(TackCliError {
-                    kind: TackCliErrorKind::Diagnostics { diagnostics: invalid_worker_count(), output_format },
-                });
-            }
-            Some(worker_count) => worker_count,
-            None => std::thread::available_parallelism().map_or(1, NonZeroUsize::get),
+        let failure = |diagnostics, renderer| TackCliError {
+            kind: TackCliErrorKind::Diagnostics { diagnostics, output_format, renderer },
         };
 
         let command = self.command.into_command();
 
+        // The language comes first, so that a problem with another option is reported in it.
+        let (messages, renderer) = message_locales(&self.locales)
+            .and_then(|locales| select_messages(self.toolchain_root.as_deref(), locales, command.kind()))
+            .map_err(|diagnostics| failure(diagnostics, DiagnosticRenderer::english()))?;
+
+        let worker_count = match self.cpu_count {
+            Some(0) => return Err(failure(invalid_worker_count(), renderer)),
+            Some(worker_count) => worker_count,
+            None => std::thread::available_parallelism().map_or(1, NonZeroUsize::get),
+        };
+
         if self.profile.is_some() && !command.invokes_compiler() {
-            return Err(TackCliError {
-                kind: TackCliErrorKind::Diagnostics {
-                    diagnostics: invalid_profile_command(),
-                    output_format,
-                },
-            });
+            return Err(failure(invalid_profile_command(), renderer));
         }
 
         Ok(TackInvocation::new(
@@ -211,7 +226,8 @@ impl Cli {
             self.profile
                 .map(|mode| TackProfileConfiguration::new(mode.into(), self.profile_output)),
             command,
-        ))
+        )
+        .with_messages(messages, renderer))
     }
 }
 

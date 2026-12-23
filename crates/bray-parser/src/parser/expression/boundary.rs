@@ -23,27 +23,29 @@ impl Parser {
             return None;
         }
 
-        let mut follower = None;
+        self.decide_generic_list(|parser| {
+            let mut follower = None;
 
-        self.scan_ahead(|scan| {
-            let list = scan.parse_generic_argument_list();
-            let next = scan.peek();
-            let kind = next.kind();
+            parser.scan_ahead(|scan| {
+                let list = scan.parse_generic_argument_list();
+                let next = scan.peek();
+                let kind = next.kind();
 
-            let ends_in_comparison =
-                kind == SyntaxKind::EqualsToken && next.range().start() == list.greater_token().range().end();
+                let ends_in_comparison =
+                    kind == SyntaxKind::EqualsToken && next.range().start() == list.greater_token().range().end();
 
-            let closed =
-                !list.greater_token().is_missing() && list.skipped_syntax().next().is_none() && !ends_in_comparison;
+                let closed =
+                    !list.greater_token().is_missing() && list.skipped_syntax().next().is_none() && !ends_in_comparison;
 
-            if closed && GENERIC_ARGUMENT_LIST_FOLLOWERS.contains(&kind) {
-                follower = Some(kind);
-            }
+                if closed && GENERIC_ARGUMENT_LIST_FOLLOWERS.contains(&kind) {
+                    follower = Some(kind);
+                }
 
-            follower.is_some()
-        });
+                follower.is_some()
+            });
 
-        follower
+            follower
+        })
     }
 
     pub(in crate::parser::expression) fn should_parse_slice_index_operation(&mut self) -> bool {

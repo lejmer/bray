@@ -866,3 +866,31 @@ fn a_module_has_only_its_declarations_as_members() {
         );
     }
 }
+
+#[test]
+fn expressions_as_deep_as_the_parser_allows_are_checked_and_lowered() {
+    let chain = |operand: &str, operator: &str| [operand; 1000].join(operator);
+
+    let source = format!(
+        r#"
+            module app;
+
+            const TOTAL: u32 = {};
+
+            func mixed(pos value: u32) -> u32 {{ return {}; }}
+            func scaled(pos value: r64) -> r64 {{ return {}; }}
+            func all(pos value: bool) -> bool {{ return {}; }}
+
+            func chosen(pos value: u32) -> u32 {{
+                {} else {{ return TOTAL; }}
+            }}
+        "#,
+        chain("1", " + "),
+        chain("value", " ^ "),
+        chain("value", " * "),
+        chain("value", " && "),
+        chain("if value == 3 { return 1; }", " else "),
+    );
+
+    assert_eq!(source_errors(&source), []);
+}

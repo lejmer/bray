@@ -52,6 +52,10 @@ impl Parser {
                 PostfixOperationStart::NullablePropagation => self.parse_nullable_propagation_postfix(expression),
                 PostfixOperationStart::Conversion => self.parse_conversion_postfix(expression, at_boundary),
             };
+
+            if !self.try_wrap_syntax() {
+                return self.recover_expression_chain_limit(expression, at_boundary);
+            }
         }
 
         expression

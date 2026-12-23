@@ -74,10 +74,13 @@ fn production_spin_lock_nullable_acquisition_retains_storage() {
 #[test]
 #[ignore = "tier:proof"]
 fn production_rw_lock_requires_distinct_acquisition_authority() {
-    for (kind, method) in [("Read", "read"), ("Write", "write")] {
+    for (kind, method, state) in [
+        ("Read", "read", ""),
+        ("Write", "write", ", changing = false"),
+    ] {
         for (guard, nullable, valid) in [
             (
-                "{ lock = &lock, acquisition = internal std.sync.rw_lock.Marker {} }".to_owned(),
+                format!("{{ lock = &lock, acquisition = internal std.sync.rw_lock.Marker {{}}{state} }}"),
                 false,
                 false,
             ),
@@ -117,6 +120,77 @@ fn production_rw_lock_requires_distinct_acquisition_authority() {
                 &source,
             );
         }
+    }
+}
+
+#[test]
+#[ignore = "tier:proof"]
+fn production_locks_require_the_end_of_every_change() {
+    let unfinished = Some(DiagnosticKind::CheckingUnresolvedFinalization);
+    let unproven = Some(DiagnosticKind::CheckingRequirementNotProven);
+
+    for (body, expected) in [
+        ("let guard = mutex.lock(); let value = guard.get().*;", None),
+        ("let mut guard = mutex.lock(); guard.get_mut().* = 9; guard.keep();", None),
+        (
+            "let mut guard = mutex.lock(); guard.get_mut().* = 9; guard.keep(); guard.unlock();",
+            None,
+        ),
+        ("let mut guard = mutex.lock(); guard.get_mut().* = 9;", unfinished),
+        (
+            "let mut guard = mutex.lock(); guard.get_mut().* = 9; if stop { return; } guard.keep();",
+            unfinished,
+        ),
+        ("let mut guard = mutex.lock(); guard.get_mut().* = 9; guard.unlock();", unproven),
+        (
+            "let mut guard = mutex.lock(); guard.get_mut().* = 9; guard = condition.wait(guard);",
+            unproven,
+        ),
+        ("let mut guard = condition.wait(mutex.lock());", None),
+        (
+            "let mut guard = mutex.lock(); while guard.get().* < 9 { guard.get_mut().* += 1; guard.keep(); }",
+            None,
+        ),
+        (
+            "let mut guard = mutex.lock(); while guard.get().* < 9 { guard.get_mut().* += 1; }",
+            unfinished,
+        ),
+        ("_ = mutex.try_lock();", None),
+        ("let free = mutex.try_lock() matches ?_;", None),
+        ("let guard = lock.try_write();", None),
+        (
+            "if let ?held = mutex.try_lock() { let mut guard = held; guard.get_mut().* = 9; }",
+            unfinished,
+        ),
+        ("let guard = mutex.lock_for_repair();", unfinished),
+        ("let mut guard = mutex.lock_for_repair(); guard.keep();", None),
+        ("let mut guard = lock.write(); guard.get_mut().* = 9;", unfinished),
+        ("let mut guard = lock.write(); guard.get_mut().* = 9; guard.keep();", None),
+        ("let guard = lock.write_for_repair();", unfinished),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            using std.sync;
+
+            func production_probe(
+                pos mutex: &std.sync.Mutex<u32>,
+                pos lock: &std.sync.RwLock<u32>,
+                pos condition: &std.sync.ConditionVariable,
+                pos stop: bool,
+            )
+            {{
+                {body}
+            }}
+            "#
+        );
+
+        let compilation = production_sync_compilation(&source);
+
+        let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
+
+        bray_testing::assert_goal_state_diagnostic_outcome(checked.diagnostics(), expected, &source);
     }
 }
 
@@ -316,7 +390,10 @@ fn production_guard_reacquisition_retains_original_lock_dependency() {
         trusted module app;
         using internal std.sync;
         func production_probe<T>(pos guard: std.sync.MutexGuard<T>) -> std.sync.MutexGuard<T>
-            requires(trusted std.sync.mutex.acquired(&guard.acquisition))
+            requires(
+                trusted std.sync.mutex.acquired(&guard.acquisition),
+                std.sync.MutexGuard<T>.settled(guard = &guard),
+            )
             ensures(trusted std.sync.mutex.acquired(&result.acquisition))
         {
             let mutex = guard.owner();

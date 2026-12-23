@@ -8,6 +8,7 @@ use bray_compilation::{Compilation, CompilationLoadError, CompilationProfileRepo
 use bray_diagnostics::{
     Diagnostic, DiagnosticArtifactKind, DiagnosticBag, DiagnosticId, DiagnosticProjectCommandFailure,
 };
+use bray_messages::DiagnosticRenderer;
 use bray_tooling::{
     InspectionError, InspectionOutput, OutputFormat, ProductCompilationInputs, SourceInputError,
     exit_code_from_diagnostics, load_compilation, render_bound_inspection, render_declaration_inspection,
@@ -26,12 +27,14 @@ pub struct DriverRunResult {
     diagnostics: DiagnosticBag,
     compilation: Option<Compilation>,
     output_format: OutputFormat,
+    renderer: DiagnosticRenderer,
     stdout: String,
     stderr: String,
     report_file: Option<PathBuf>,
     profile: Option<CompilationProfileReport>,
     profile_output: Option<PathBuf>,
     published_artifacts: Vec<PathBuf>,
+    has_only_memory: bool,
 }
 
 impl DriverRunResult {
@@ -51,12 +54,14 @@ impl DriverRunResult {
             diagnostics,
             compilation: None,
             output_format,
+            renderer: DiagnosticRenderer::english(),
             stdout,
             stderr,
             report_file: None,
             profile: None,
             profile_output: None,
             published_artifacts: Vec::new(),
+            has_only_memory: false,
         }
     }
 
@@ -73,12 +78,14 @@ impl DriverRunResult {
             diagnostics,
             compilation: Some(compilation),
             output_format,
+            renderer: DiagnosticRenderer::english(),
             stdout: String::new(),
             stderr: String::new(),
             report_file: None,
             profile,
             profile_output: None,
             published_artifacts: Vec::new(),
+            has_only_memory: false,
         }
     }
 
@@ -116,6 +123,11 @@ impl DriverRunResult {
         self.output_format
     }
 
+    /// Returns the renderer for diagnostics in text output.
+    pub const fn renderer(&self) -> DiagnosticRenderer {
+        self.renderer
+    }
+
     /// Returns driver-owned stdout text, such as help or version output.
     pub fn stdout(&self) -> &str {
         &self.stdout
@@ -151,6 +163,12 @@ impl DriverRunResult {
         !self.stdout.is_empty() || !self.stderr.is_empty()
     }
 
+    const fn with_renderer(mut self, renderer: DiagnosticRenderer) -> Self {
+        self.renderer = renderer;
+
+        self
+    }
+
     fn with_report_file(mut self, report_file: Option<PathBuf>) -> Self {
         self.report_file = report_file;
 
@@ -168,6 +186,13 @@ impl DriverRunResult {
 
         self
     }
+
+    /// States that this result holds memory, and nothing that outlives the process, such as a temporary file.
+    fn with_only_memory(mut self) -> Self {
+        self.has_only_memory = true;
+
+        self
+    }
 }
 
 /// Runs the Bray compiler driver for the provided process arguments. A lone compiler request
@@ -177,7 +202,14 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>) -> ExitCode {
     let mut stdout = io::stdout().lock();
     let mut stderr = io::stderr().lock();
 
-    write_run_result(&result, &mut stdout, &mut stderr)
+    let exit_code = write_run_result(&result, &mut stdout, &mut stderr);
+
+    // The process ends now, and freeing every part of a large compilation first takes noticeable time.
+    if result.has_only_memory {
+        std::mem::forget(result);
+    }
+
+    exit_code
 }
 
 fn run_request(arguments: impl IntoIterator<Item = OsString>, input: impl io::Read) -> DriverRunResult {
@@ -189,11 +221,23 @@ fn run_request(arguments: impl IntoIterator<Item = OsString>, input: impl io::Re
 
 /// Runs the Bray compiler driver and returns its structured outcome.
 pub fn run_result(arguments: impl IntoIterator<Item = OsString>) -> DriverRunResult {
+    let arguments = arguments.into_iter().collect::<Vec<_>>();
+
+    bray_compilation::with_large_stack(|| run_command(arguments))
+}
+
+fn run_command(arguments: Vec<OsString>) -> DriverRunResult {
     let invocation = match DriverInvocation::try_from_arguments(arguments) {
         Ok(invocation) => invocation,
         Err(error) => return invalid_invocation(error),
     };
 
+    let renderer = invocation.options().renderer();
+
+    run_invocation(invocation).with_renderer(renderer)
+}
+
+fn run_invocation(invocation: DriverInvocation) -> DriverRunResult {
     let (options, command, report_file) = invocation.into_parts();
 
     let output_format = options.output_format();
@@ -320,9 +364,11 @@ fn run_check_command(
 
     let mut diagnostics = compilation.check_diagnostics().clone();
 
-    if !diagnostics.has_errors()
-        && let Some(path) = interface_output
-    {
+    let Some(path) = interface_output else {
+        return diagnostic_result_from_compilation(compilation, diagnostics, output_format).with_only_memory();
+    };
+
+    if !diagnostics.has_errors() {
         let diagnostic_id = DiagnosticId::from_index(diagnostics.len());
 
         if let Err(error) = publish_package_interface(&compilation, &path, diagnostic_id, product) {
@@ -550,10 +596,11 @@ fn publish_artifact(
 fn invalid_invocation(error: crate::command::DriverCliError) -> DriverRunResult {
     let exit_code = error.exit_code();
     let output_format = error.output_format();
+    let renderer = error.renderer();
 
     let (diagnostics, stdout, stderr) = error.into_diagnostics_and_output();
 
-    DriverRunResult::with_output(exit_code, diagnostics, output_format, stdout, stderr)
+    DriverRunResult::with_output(exit_code, diagnostics, output_format, stdout, stderr).with_renderer(renderer)
 }
 
 #[cfg(test)]
@@ -571,7 +618,7 @@ fn write_run_result(result: &DriverRunResult, stdout: &mut impl Write, stderr: &
     match write_driver_output(result, stdout, stderr) {
         Ok(()) => result.exit_code(),
         Err(error) => {
-            let _ = write_driver_output_error(error, result.output_format(), stdout, stderr);
+            let _ = write_driver_output_error(error, result.renderer(), result.output_format(), stdout, stderr);
 
             ExitCode::FAILURE
         }

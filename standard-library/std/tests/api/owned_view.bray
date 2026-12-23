@@ -1,0 +1,323 @@
+trusted module bray.standard_library_tests.owned_view;
+
+using core.atomic;
+using std.hash;
+using std.task;
+
+trait Counter
+    with(transferable<Self>())
+{
+    func total() -> u32;
+
+    mut func add(pos amount: u32 = self.total());
+}
+
+struct Endings
+{
+    order: core.atomic.Atomic<usize>;
+}
+
+func new_endings() -> Endings
+{
+    return
+    {
+        order = core.atomic.initialize<usize>(0),
+    };
+}
+
+func record(pos endings: &Endings, pos digit: usize)
+{
+    let previous = core.atomic.load<usize, 1>(&endings.order);
+
+    core.atomic.store<usize, 4>(&endings.order, previous * 10 + digit);
+}
+
+func order_of(pos endings: &Endings) -> usize
+{
+    return core.atomic.load<usize, 1>(&endings.order);
+}
+
+struct Single
+{
+    mut value: u32;
+}
+
+struct Tracked
+{
+    endings: &Endings;
+    digit: usize;
+    padding: [u64; 4];
+    mut value: u32;
+
+    finalize()
+    {
+        record(self.endings, self.digit);
+    }
+
+    destruct()
+    {
+        record(self.endings, self.digit + 1);
+    }
+}
+
+impl SingleCounter = Single(Counter)
+{
+    func total() -> u32
+    {
+        return self.value;
+    }
+
+    mut func add(pos amount: u32 = 0)
+    {
+        self.value += amount;
+    }
+}
+
+impl TrackedCounter = Tracked(Counter)
+{
+    func total() -> u32
+    {
+        return self.value * 100;
+    }
+
+    mut func add(pos amount: u32 = 0)
+    {
+        self.value += amount + 1;
+    }
+}
+
+struct Digest
+{
+    endings: &Endings;
+    mut sum: u128;
+
+    destruct()
+    {
+        if self.sum == 7
+        {
+            record(self.endings, 7);
+        }
+    }
+}
+
+impl DigestSink = Digest(std.hash.HashSink)
+{
+    mut func write(pos value: u128) -> unit
+    {
+        self.sum += value;
+    }
+}
+
+func tracked(pos endings: &Endings, pos digit: usize, pos value: u32) -> Tracked
+{
+    return
+    {
+        endings = endings,
+        digit = digit,
+        padding = [0; 4],
+        value = value,
+    };
+}
+
+func boxed(pos endings: &Endings, pos digit: usize) -> box view Counter
+{
+    return box(tracked(endings, digit, 2));
+}
+
+func total(pos counter: &view Counter) -> u32
+{
+    return counter.total();
+}
+
+@test
+func an_owned_view_calls_the_implementation_of_its_value()
+{
+    let endings = new_endings();
+
+    let mut first: box view Counter = box(
+        Single
+        {
+            value = 3
+        }
+    );
+
+    let mut second: box[Heap] view Counter = box[Heap](tracked(&endings, 1, 2));
+
+    assert(first.total() == 3);
+    assert(second.total() == 200);
+
+    first.add(4);
+    second.add(4);
+
+    assert(total(&first.*) == 7);
+    assert(total(&second.*) == 700);
+
+    first.add();
+
+    assert(first.total() == 14);
+}
+
+@test
+func ending_an_owned_view_ends_its_value()
+{
+    let endings = new_endings();
+
+    {
+        let first: box view Counter = boxed(&endings, 1);
+        let second: box view Counter = boxed(&endings, 3);
+
+        assert(order_of(&endings) == 0);
+    }
+
+    assert(order_of(&endings) == 3412);
+}
+
+struct Pair
+{
+    left: box view Counter;
+    right: (box view Counter)?;
+}
+
+@test
+func owned_views_end_with_what_holds_them()
+{
+    let endings = new_endings();
+
+    {
+        let pair = Pair
+        {
+            left = boxed(&endings, 1),
+            right = boxed(&endings, 3),
+        };
+
+        let views: [box view Counter; 2] = [
+            boxed(&endings, 5),
+            box(
+                Single
+                {
+                    value = 1
+                }
+            )
+        ];
+
+        assert(views[1].total() == 1);
+    }
+
+    assert(order_of(&endings) == 563412);
+}
+
+@test
+func replacing_an_owned_view_ends_the_value_it_held()
+{
+    let endings = new_endings();
+    let mut counter: box view Counter = boxed(&endings, 1);
+
+    counter = box(
+        Single
+        {
+            value = 8
+        }
+    );
+
+    assert(order_of(&endings) == 12);
+    assert(counter.total() == 8);
+}
+
+@test
+async func an_async_function_ends_an_owned_view_after_it_waited()
+{
+    let endings = new_endings();
+
+    {
+        let counter: box view Counter = boxed(&endings, 1);
+
+        await std.task.yield_now();
+
+        assert(counter.total() == 200);
+    }
+
+    assert(order_of(&endings) == 12);
+}
+
+@test
+func an_owned_view_of_an_imported_trait_calls_and_ends_its_value()
+{
+    let endings = new_endings();
+
+    {
+        let mut sink: box view std.hash.HashSink = box(
+            Digest
+            {
+                endings = &endings,
+                sum = 2
+            }
+        );
+
+        sink.write(5);
+    }
+
+    assert(order_of(&endings) == 7);
+
+    let mut stable: box view std.hash.HashSink = box(std.hash.StableHasher());
+
+    stable.write(1);
+}
+
+struct CounterHolder
+{
+    mut counter: box view Counter;
+    mut other: (box view Counter)?;
+}
+
+@test
+func an_owned_view_in_a_field_is_called_and_replaced()
+{
+    let endings = new_endings();
+
+    {
+        let mut holder = CounterHolder
+        {
+            counter = boxed(&endings, 1),
+            other = none
+        };
+
+        assert(holder.counter.total() == 200);
+
+        holder.counter = box(
+            Single
+            {
+                value = 6
+            }
+        );
+
+        holder.other = box(tracked(&endings, 3, 1));
+
+        assert(order_of(&endings) == 12);
+
+        holder.counter.add(1);
+
+        assert(holder.counter.total() == 7);
+    }
+
+    assert(order_of(&endings) == 1234);
+}
+
+func keep<T>(pos value: T) -> box T
+{
+    return box(value);
+}
+
+@test
+func generic_code_stores_an_owned_view()
+{
+    let endings = new_endings();
+
+    {
+        let kept: box box view Counter = keep(boxed(&endings, 1));
+
+        assert(kept.total() == 200);
+        assert(order_of(&endings) == 0);
+    }
+
+    assert(order_of(&endings) == 12);
+}

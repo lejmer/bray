@@ -144,6 +144,15 @@ impl MirTraitViewEntry {
     }
 }
 
+/// What a box of a trait view keeps from the box of the stored value, whose type the view hides.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct MirHiddenOwner {
+    /// The type of the box of the stored value. The view ends its value by destroying a box of this type.
+    pub ty: bray_symbols::TypeId,
+    /// The shared and the mutable borrow with which the storage policy reaches the stored value.
+    pub borrows: [MirCallableSelection; 2],
+}
+
 /// One exact private runtime ABI requirement selected during lowering.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct MirRuntimeReference {
@@ -285,7 +294,6 @@ pub struct MirCall {
     trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
     conversion: Option<bray_symbols::TypeId>,
     witnesses: Arc<[SelectedImplementationWitness]>,
-    is_finite_step: bool,
 }
 
 /// Which `const` function a call selected. Two such calls with equal arguments have equal results.
@@ -476,7 +484,6 @@ impl MirCall {
             trait_dispatch,
             conversion,
             witnesses: sorted_unique_shared_slice(witnesses),
-            is_finite_step: false,
         }
     }
 
@@ -519,7 +526,6 @@ impl MirCall {
             trait_dispatch: None,
             conversion: None,
             witnesses: sorted_unique_shared_slice(witnesses),
-            is_finite_step: false,
         }
     }
 
@@ -528,19 +534,6 @@ impl MirCall {
         self.trait_dispatch = Some(dispatch);
 
         self
-    }
-
-    /// Returns a call that takes the next element of a cursor that implements `FiniteIterator`.
-    pub const fn with_finite_step(mut self) -> Self {
-        self.is_finite_step = true;
-
-        self
-    }
-
-    /// Whether the call takes the next element of a cursor that implements `FiniteIterator`. Such a cursor returns an
-    /// element only a limited number of times.
-    pub const fn is_finite_step(&self) -> bool {
-        self.is_finite_step
     }
 
     /// Returns a protocol call that a built-in conversion to `target` realizes after specialization.
@@ -578,7 +571,6 @@ impl MirCall {
             trait_dispatch,
             conversion: None,
             witnesses: sorted_unique_shared_slice(witnesses),
-            is_finite_step: false,
         }
     }
 

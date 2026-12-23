@@ -14,6 +14,23 @@ impl MessageTemplate {
         self.parts
     }
 
+    /// Returns the name of every argument that this template shows, sorted and without duplicates.
+    pub(crate) fn argument_names(self) -> Vec<DiagnosticArgName> {
+        let mut names = self
+            .parts
+            .iter()
+            .filter_map(|part| match part {
+                MessageTemplatePart::Text(_) => None,
+                MessageTemplatePart::Arg(name) => Some(*name),
+            })
+            .collect::<Vec<_>>();
+
+        names.sort_unstable();
+        names.dedup();
+
+        names
+    }
+
     pub(crate) fn contains_recovery_instruction(self) -> bool {
         self.parts.iter().any(|part| match part {
             MessageTemplatePart::Text(text) => text_contains_recovery_instruction(text),

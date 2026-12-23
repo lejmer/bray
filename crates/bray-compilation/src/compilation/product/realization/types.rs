@@ -647,7 +647,22 @@ impl Compilation {
             TypeData::OwnedIndirection { storage, target: pointee } => {
                 let pointee_data = values.type_data(*pointee);
 
-                if matches!(pointee_data, TypeData::Slice(_) | TypeData::TraitView(_)) {
+                if matches!(pointee_data, TypeData::TraitView(_)) {
+                    self.codegen_type(*pointee, realization)?;
+
+                    // The box of the value that the view hides is its storage policy, whatever type the value has.
+                    let metadata = self.compiler_known_type(bray_compiler_known::RepresentationRole::ScalarUsize)?;
+                    let witnesses = self.indirection_metadata_pointer(metadata, bray_symbols::BorrowKind::Shared)?;
+
+                    self.codegen_aggregate_type(
+                        ty,
+                        [(None, *storage), (None, witnesses)],
+                        TargetLayoutContract::Default,
+                        None,
+                        None,
+                        realization,
+                    )?
+                } else if matches!(pointee_data, TypeData::Slice(_)) {
                     self.codegen_indirection_type(ty, *pointee, None, realization)?
                 } else {
                     self.codegen_type(*storage, realization)?;

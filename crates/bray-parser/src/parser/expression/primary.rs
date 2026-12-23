@@ -5,6 +5,7 @@ use bray_syntax::{
 };
 
 use crate::diagnostic;
+use crate::parser::delimiter::DelimiterDepth;
 use crate::parser::state::Parser;
 
 use super::grammar::{
@@ -492,18 +493,55 @@ impl Parser {
         self.primary_to_expression(primary)
     }
 
-    pub(in crate::parser) fn parse_access_expression(
+    /// Keeps an expression and skips the rest of its chain, because the tree would be too deep.
+    pub(in crate::parser::expression) fn recover_expression_chain_limit(
+        &mut self,
+        expression: ExpressionSyntax,
+        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
+    ) -> ExpressionSyntax {
+        let start = expression.full_range().start();
+        let mut builder = ExpressionSyntax::builder(self.syntax_source(), start);
+        let mut depth = DelimiterDepth::default();
+
+        builder.push_expression(expression);
+
+        self.recover_until_predicate(&mut builder, |parser| {
+            let kind = parser.peek().kind();
+            let is_end = depth.is_at_root() && (at_primary_hard_boundary(kind) || at_boundary(parser));
+
+            depth.observe_grouping(kind);
+
+            is_end
+        });
+
+        builder.build()
+    }
+
+    fn parse_access_expression(&mut self, at_boundary: &mut dyn FnMut(&mut Parser) -> bool) -> AccessExpressionSyntax {
+        self.parse_access_path(at_boundary, false)
+    }
+
+    /// Parses an entry of a contract clause. A `<` in it can't compare anything, so it starts generic arguments.
+    pub(in crate::parser) fn parse_clause_access_path(
         &mut self,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
     ) -> AccessExpressionSyntax {
-        if !self.try_enter_syntax_nesting() {
+        self.parse_access_path(at_boundary, true)
+    }
+
+    fn parse_access_path(
+        &mut self,
+        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
+        in_clause: bool,
+    ) -> AccessExpressionSyntax {
+        let Some(outer) = self.try_enter_syntax_nesting() else {
             let start = self.peek().full_range().start();
             let mut builder = AccessExpressionSyntax::builder(self.syntax_source(), start);
 
             self.recover_until_predicate(&mut builder, |parser| parser.at_primary_tail_boundary(at_boundary));
 
             return builder.build();
-        }
+        };
 
         let start = self.peek().full_range().start();
         let mut builder = AccessExpressionSyntax::builder(self.syntax_source(), start);
@@ -521,11 +559,11 @@ impl Parser {
             }
             SyntaxKind::InternalKeyword => {
                 builder.push_internal_token(self.expect(SyntaxKind::InternalKeyword));
-                builder.push_access_expression(self.parse_access_expression(at_boundary));
+                builder.push_access_expression(self.parse_access_path(at_boundary, in_clause));
             }
             SyntaxKind::OpenParenToken => {
                 builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
-                builder.push_access_expression(self.parse_access_expression(at_boundary));
+                builder.push_access_expression(self.parse_access_path(at_boundary, in_clause));
                 builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
             }
             _ => {
@@ -537,11 +575,11 @@ impl Parser {
             }
         }
 
-        self.parse_access_expression_postfixes(&mut builder, at_boundary);
+        self.parse_access_expression_postfixes(&mut builder, at_boundary, in_clause);
 
         let expression = builder.build();
 
-        self.leave_syntax_nesting();
+        self.leave_syntax_nesting(outer);
 
         expression
     }
@@ -550,6 +588,7 @@ impl Parser {
         &mut self,
         builder: &mut bray_syntax::AccessExpressionSyntaxBuilder,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
+        in_clause: bool,
     ) {
         loop {
             if at_boundary(self) {
@@ -569,7 +608,15 @@ impl Parser {
                 SyntaxKind::OpenBracketToken => {
                     builder.push_element_index_operation(self.parse_element_index_operation(at_boundary));
                 }
+                SyntaxKind::LessToken if in_clause => {
+                    builder.push_generic_argument_list(self.parse_generic_argument_list());
+                }
                 _ => break,
+            }
+
+            if !self.try_wrap_syntax() {
+                self.recover_until_predicate(builder, |parser| parser.at_primary_tail_boundary(at_boundary));
+                break;
             }
         }
     }

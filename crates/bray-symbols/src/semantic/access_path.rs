@@ -16,9 +16,10 @@ pub enum AccessPathRoot<I: SemanticIds = SymbolIds> {
     /// `external`, the storage outside the program.
     #[semantic(tag = 3)]
     External,
-    /// A static, or the raw pointer that a reference to native storage gives.
+    /// A static, or the raw pointer that a reference to native storage gives. A static with generic parameters has its
+    /// arguments, because each list of arguments names storage of its own.
     #[semantic(tag = 4)]
-    Static(I::Symbol<StaticSymbolId>),
+    Static(I::Symbol<StaticSymbolId>, Option<I::Substitution>),
 }
 
 /// A step of an access path in a `borrows(...)` or `writes(...)` entry, after its root.
@@ -210,6 +211,61 @@ impl<I: SemanticIds> AccessClauses<I> {
             writes: both(&self.writes, &other.writes),
             required: Arc::clone(&self.required),
             isolated: Arc::clone(&self.isolated),
+        }
+    }
+
+    /// Whether an entry names a static with generic parameters. What it names then depends on the arguments of a call.
+    pub fn names_generic_static(&self) -> bool {
+        [self.borrows(), self.writes()]
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|path| matches!(path.root(), AccessPathRoot::Static(_, Some(_))))
+    }
+
+    /// Returns the clauses with other arguments for the statics that `borrows(...)` and `writes(...)` name.
+    pub fn try_map_static_arguments<E>(
+        &self,
+        mut map: impl FnMut(&I::Substitution) -> Result<I::Substitution, E>,
+    ) -> Result<Self, E> {
+        let mut mapped = |paths: &Option<Arc<[AccessPath<I>]>>| {
+            let Some(paths) = paths else {
+                return Ok(None);
+            };
+
+            let paths = paths
+                .iter()
+                .map(|path| {
+                    let mut path = path.clone();
+
+                    if let AccessPathRoot::Static(_, Some(arguments)) = &mut path.root {
+                        *arguments = map(arguments)?;
+                    }
+
+                    Ok(path)
+                })
+                .collect::<Result<_, E>>()?;
+
+            Ok(Some(paths))
+        };
+
+        Ok(Self {
+            borrows: mapped(&self.borrows)?,
+            writes: mapped(&self.writes)?,
+            required: Arc::clone(&self.required),
+            isolated: Arc::clone(&self.isolated),
+        })
+    }
+
+    /// Returns the clauses of a call that follows both these and `other`, with the `isolated(...)` postconditions of both.
+    /// The call requires only the conditions of these.
+    #[must_use]
+    pub fn joined_with(&self, other: &Self) -> Self {
+        let added = other.isolated.iter().filter(|isolation| !self.isolated.contains(isolation));
+
+        Self {
+            isolated: self.isolated.iter().chain(added).cloned().collect(),
+            ..self.narrowed_by(other)
         }
     }
 

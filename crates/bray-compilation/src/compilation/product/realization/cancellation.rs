@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_codegen::{CodegenInstance, CodegenInstanceKey};
 use bray_ir::{MirCallTarget, MirOperationKind, MirTerminatorKind, MirUnit};
 use bray_runtime_interface::RuntimeAbiRole;
+use bray_symbols::SemanticValueStore;
 
 use super::super::specialization::ConcreteCodegenInstance;
 
@@ -13,16 +14,19 @@ use super::super::specialization::ConcreteCodegenInstance;
 /// every lifecycle it depends on stays in the set, so mutual recursion cannot invent a source.
 pub(in crate::compilation::product) fn cancellation_free_lifecycles<'a>(
     instances: impl IntoIterator<Item = (&'a CodegenInstance, &'a ConcreteCodegenInstance)>,
+    values: &SemanticValueStore,
 ) -> BTreeSet<CodegenInstanceKey> {
     let lifecycles = instances
         .into_iter()
         .filter(|(_, owner)| owner.generated_lifecycle_reference().is_some())
-        .map(|(instance, _)| (instance.key().clone(), instance))
+        .map(|(instance, owner)| (instance.key().clone(), (instance, owner)))
         .collect::<BTreeMap<_, _>>();
 
     let mut free = lifecycles
         .iter()
-        .filter(|(_, instance)| !enters_cancellation_locally(instance.mir()))
+        .filter(|(_, (instance, owner))| {
+            !enters_cancellation_locally(instance.mir()) && !selects_hidden_value(instance.mir(), owner, values)
+        })
         .map(|(key, _)| key.clone())
         .collect::<BTreeSet<_>>();
 
@@ -30,7 +34,7 @@ pub(in crate::compilation::product) fn cancellation_free_lifecycles<'a>(
         let lost = free
             .iter()
             .filter(|key| {
-                lifecycles[*key].dependencies().iter().any(|dependency| {
+                lifecycles[*key].0.dependencies().iter().any(|dependency| {
                     lifecycles.contains_key(dependency.instance()) && !free.contains(dependency.instance())
                 })
             })
@@ -45,6 +49,14 @@ pub(in crate::compilation::product) fn cancellation_free_lifecycles<'a>(
             free.remove(&key);
         }
     }
+}
+
+/// Returns whether a lifecycle destroys the value that a box of a trait view hides, about which nothing is known here.
+fn selects_hidden_value(mir: &MirUnit, owner: &ConcreteCodegenInstance, values: &SemanticValueStore) -> bool {
+    mir.operations()
+        .iter()
+        .flat_map(|operation| operation.kind().helper_references())
+        .any(|helper| owner.destroys_hidden_value(&helper, values))
 }
 
 /// Returns whether a unit may observe or propagate current-run cancellation by itself,

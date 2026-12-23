@@ -68,7 +68,7 @@ impl Compilation {
 
         self.state.fact_runtime.check_request_cycle(&fact)?;
         cancellation.check()?;
-        self.state.fact_runtime.record_completed_request(&fact)?;
+        self.state.fact_runtime.record_answered_request(&fact)?;
 
         Ok(Some(Arc::clone(lowered)))
     }
@@ -292,6 +292,8 @@ impl Compilation {
 
         let mir =
             self.remove_empty_admissions(result.map_err(lowering_error)?, cleanup.result().value(), cancellation)?;
+
+        let mir = self.with_stated_refinements(mir, unit.result().value(), cancellation)?;
 
         Ok(Ok((mir, diagnostics)))
     }

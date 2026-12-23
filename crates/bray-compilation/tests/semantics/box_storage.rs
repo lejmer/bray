@@ -312,3 +312,81 @@ fn releasing_a_box_whose_target_holds_a_loan_is_accepted() {
 
     assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
 }
+
+const HOLDER: &str = r#"
+    module app;
+
+    trait Counter { func total() -> u32; }
+
+    struct Single { value: u32; }
+
+    impl SingleCounter = Single(Counter) { func total() -> u32 { return self.value; } }
+
+    struct Holder { mut small: box u8; mut counter: box view Counter; mut other: (box view Counter)?; }
+"#;
+
+#[test]
+fn a_box_takes_the_type_that_its_context_expects() {
+    for body in [
+        "holder.small = box(4);",
+        "holder.*.small = box(4);",
+        "holder.counter = box(Single { value = 1 });",
+        "holder.*.counter = box(Single { value = 1 });",
+        "holder.other = box(Single { value = 1 });",
+        "let small: (box u8)? = box(3);",
+        "let views: [box view Counter; 1] = [box(Single { value = 1 })];",
+    ] {
+        let source = format!("{HOLDER} func change(pos holder: &mut Holder) {{ {body} }}");
+        let compilation = compilation(&source);
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(!diagnostics.has_errors(), "{body}: {diagnostics:#?}");
+    }
+}
+
+#[test]
+fn a_wrong_box_has_one_error() {
+    for (body, expected) in [
+        ("holder.small = box(\"x\");", DiagnosticKind::CheckingIncompatibleExpressionType),
+        ("holder.other = box(3);", DiagnosticKind::CheckingMissingViewImplementation),
+        (
+            "let empty: box view Counter = box();",
+            DiagnosticKind::CheckingIncompatibleCandidate,
+        ),
+        ("let unknown: box Missing = box(3);", DiagnosticKind::BindingUnresolvedName),
+        ("let unknown: box view Missing = box(3);", DiagnosticKind::BindingUnresolvedName),
+        (
+            "let policy: box[Missing] view Counter = box(3);",
+            DiagnosticKind::BindingUnresolvedName,
+        ),
+    ] {
+        let source = format!("{HOLDER} func change(pos holder: &mut Holder) {{ {body} }}");
+        let compilation = compilation(&source);
+
+        let errors = compilation
+            .check_diagnostics()
+            .errors()
+            .map(|error| error.kind())
+            .collect::<Vec<_>>();
+
+        assert_eq!(errors, [expected], "{body}");
+    }
+}
+
+#[test]
+fn a_box_of_an_unresolved_type_adds_no_error() {
+    for declaration in [
+        "func wrap(pos value: &Missing) { let boxed = box(value); }",
+        "func wrap(pos value: &Missing) -> box view Counter { return box(value); }",
+        "func wrap() -> box Missing { return box(3); }",
+    ] {
+        let compilation = compilation(&format!("{HOLDER} {declaration}"));
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            compilation.check_diagnostics(),
+            DiagnosticKind::BindingUnresolvedName,
+        );
+
+        assert_eq!(compilation.check_diagnostics().errors().count(), 1, "{declaration}");
+    }
+}

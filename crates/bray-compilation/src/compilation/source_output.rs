@@ -189,7 +189,7 @@ impl Compilation {
 
         self.state.fact_runtime.check_request_cycle(&fact)?;
         cancellation.check()?;
-        self.state.fact_runtime.record_completed_request(&fact)?;
+        self.state.fact_runtime.record_answered_request(&fact)?;
 
         Ok(Some(output))
     }

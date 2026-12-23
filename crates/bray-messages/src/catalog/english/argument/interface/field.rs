@@ -195,6 +195,7 @@ const fn format_english_executable_template_field(field: DiagnosticExecutableTem
         Field::NullableQueryKind => "nullable test kind",
         Field::TraitViewEntry => "trait view entry",
         Field::TraitViewEntryPresence => "trait view entry presence",
+        Field::TraitViewOwner => "owner of the value of a trait view",
         Field::TraitViewEntryCount => "trait view entry count",
         Field::TraitViewSlot => "trait view method slot",
         Field::AnonymousCallable => "anonymous callable",

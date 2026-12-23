@@ -98,7 +98,7 @@ trusted internal func push_utf16_unit(
     scalar: u32,
 ) -> Result<unit, StringError>
 {
-    match std.collection.push<WideChar>(units, wide_char_wrapping(scalar as u128))
+    match units.push(wide_char_wrapping(scalar as u128))
     {
         case Ok(_) { return Ok(unit); }
         case Error(_) { return Error(StringError.Allocation); }

@@ -3,7 +3,7 @@ use bray_symbols::BorrowKind;
 
 use super::super::dense::{DenseRows, DenseSet};
 use super::held::{Held, HeldValue};
-use super::model::{Holder, Loan, LoanId};
+use super::model::{Holder, Loan, LoanId, LoanOrigin};
 use super::places::Loans;
 use super::rows::{Part, PlaceRows};
 
@@ -17,12 +17,21 @@ pub struct LoanState {
     pub(super) inside: DenseRows<LoanId>,
     /// The loans that the body, or a callee for it, may have stored in storage of a caller or of the program.
     pub(super) stored_outside: DenseSet<LoanId>,
-    /// The borrows that got into storage outside the body that they reach themselves, when an analysis asks for them. A
-    /// borrow that came in with an input counts when a callee stored a part of it in another part.
-    pub(super) circular: Option<DenseSet<LoanId>>,
+    /// The borrows that got where the callers of the body can't see them, when an analysis asks for them.
+    pub(super) unseen: Option<UnseenStores>,
     /// The loans of which one value may hold several borrows: those that other code may have split into borrows of
     /// several parts, and those that the body put into more than one place of a value.
     pub(super) split: DenseSet<LoanId>,
+}
+
+/// The borrows that got into storage outside the body where its callers can't see them.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(in crate::body) struct UnseenStores {
+    /// The borrows in storage that they reach themselves. A borrow that came in with an input counts when a callee stored
+    /// a part of it in another part.
+    pub(in crate::body) circular: DenseSet<LoanId>,
+    /// The borrows in storage behind another borrow that the declaration of the body hides.
+    pub(in crate::body) hidden: DenseSet<LoanId>,
 }
 
 impl LoanState {
@@ -33,7 +42,7 @@ impl LoanState {
             own: DenseRows::empty(rows, loans.len()),
             inside: DenseRows::empty(inside, loans.len()),
             stored_outside: DenseSet::empty(loans.len()),
-            circular: None,
+            unseen: None,
             split: DenseSet::empty(loans.len()),
         }
     }
@@ -102,28 +111,44 @@ impl LoanState {
         state
     }
 
-    /// Returns the same state before any borrow was stored in storage that it reaches itself.
-    pub(super) fn with_nothing_circular(&self, loans: &Loans<'_>) -> Self {
+    /// Returns the same state before any borrow was stored where the callers of the body can't see it.
+    pub(super) fn with_nothing_unseen(&self, loans: &Loans<'_>) -> Self {
         Self {
-            circular: Some(DenseSet::empty(loans.len())),
+            unseen: Some(UnseenStores {
+                circular: DenseSet::empty(loans.len()),
+                hidden: DenseSet::empty(loans.len()),
+            }),
             ..self.clone()
         }
     }
 
-    /// Returns the body's borrows that got into storage outside the body that they reach themselves.
-    pub(super) fn into_circular(self) -> DenseSet<LoanId> {
-        self.circular.expect("the analysis asked for circular borrows")
+    /// Returns the borrows that got where the callers of the body can't see them.
+    pub(super) fn into_unseen(self) -> UnseenStores {
+        self.unseen.expect("the analysis asked for the stores that callers can't see")
     }
 
-    /// Records which of the body's borrows in `stored` reach what a loan from outside the body borrows. They are stored
-    /// there. The storage behind a borrow that came in with an input belongs to the caller, so the search ends there.
-    pub(super) fn note_circular(&mut self, loans: &Loans<'_>, stored: &DenseSet<LoanId>, target: LoanId) {
-        if self.circular.is_none() || !loans.is_outside(target) {
+    /// Records which of the borrows in `stored` get where the callers of the body can't see them when they are stored in
+    /// what the loan `target` borrows: those of the body that reach that storage, and those that came in with an input
+    /// when the declaration of the body hides the borrow that leads there. The storage behind a borrow that came in with
+    /// an input belongs to the caller, so the search ends there.
+    pub(super) fn note_unseen(&mut self, loans: &Loans<'_>, stored: &DenseSet<LoanId>, target: LoanId) {
+        if self.unseen.is_none() || !loans.is_outside(target) {
             return;
         }
 
+        let is_hidden = loans.is_hidden(target);
+
         for loan in stored.iter() {
             let made = loans.loan(loan);
+
+            // Within the storage behind one borrow, what is stored there can move and be copied.
+            if is_hidden
+                && matches!(made.origin(), LoanOrigin::Contents(_))
+                && (loan != target || loans.leads_to_several_stores(target))
+                && let Some(unseen) = &mut self.unseen
+            {
+                unseen.hidden.insert(loan);
+            }
 
             if !made.is_made_by_body() || !made.is_behind_reference() {
                 continue;
@@ -140,8 +165,12 @@ impl LoanState {
                 referents.contains(target)
             });
 
-            if reaches_target && let Some(circular) = &mut self.circular {
-                circular.insert(loan);
+            if reaches_target && let Some(unseen) = &mut self.unseen {
+                unseen.circular.insert(loan);
+
+                if is_hidden {
+                    unseen.hidden.insert(loan);
+                }
             }
         }
     }
@@ -527,7 +556,7 @@ impl LoanState {
                 continue;
             }
 
-            self.note_circular(loans, &written.own, loan);
+            self.note_unseen(loans, &written.own, loan);
 
             if loans.is_outside(loan) {
                 self.stored_outside
@@ -628,7 +657,7 @@ fn is_changeable(loans: &Loans<'_>, loan: &Loan) -> bool {
 }
 
 /// Returns whether projections step through a reference.
-pub(in crate::body) fn is_behind_reference(projections: &[MirProjection]) -> bool {
+pub fn is_behind_reference(projections: &[MirProjection]) -> bool {
     reference_depth(projections) > 0
 }
 

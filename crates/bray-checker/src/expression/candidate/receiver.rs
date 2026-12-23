@@ -1,9 +1,12 @@
 use std::collections::BTreeMap;
 
-use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget};
+use bray_bound_tree::{
+    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundPatternMode, BoundReferenceTarget,
+    BoundStructuredExpressionKind,
+};
 use bray_symbols::{
-    AnySymbolId, CallableParameterMode, CallableSignatureQuery, ReceiverMode, SymbolQueryRequest, TypeData,
-    TypeExpressionTemplate,
+    AnySymbolId, CallableParameterMode, CallableSignatureQuery, ReceiverMode, SemanticValueStore, SymbolQueryRequest,
+    TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
@@ -50,12 +53,49 @@ where
 
                 return Ok(projected_receiver_capability(capability, mutable_projection));
             }
-            Some(_) => return Ok(crate::ReceiverCapability::Owned),
+            // A part of an array or a slice can change when the array or the slice can. The index of another type
+            // selects a method that gives its own access.
+            Some(BoundExpression::Structured(index))
+                if matches!(
+                    index.kind(),
+                    BoundStructuredExpressionKind::ElementIndex | BoundStructuredExpressionKind::SliceIndex
+                ) =>
+            {
+                let &[subject, ..] = index.operands() else {
+                    return Err(invalid_selection_input());
+                };
+
+                let subject_type = types.expression(subject).ok_or_else(invalid_selection_input)?.ty();
+
+                if !is_sequence(request.semantic_values(), subject_type) {
+                    return Ok(crate::ReceiverCapability::Owned);
+                }
+
+                expression = subject;
+            }
+            // The call owns the temporary value of any other expression.
+            Some(_) => {
+                return Ok(projected_receiver_capability(
+                    crate::ReceiverCapability::OwnedMutable,
+                    mutable_projection,
+                ));
+            }
             None => {
                 panic!(
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in receiver_capability"
                 );
             }
+        }
+    }
+}
+
+/// Returns whether a type is an array or a slice, or reaches one through borrows and boxes.
+fn is_sequence(values: &SemanticValueStore, mut ty: TypeId) -> bool {
+    loop {
+        match values.type_data(ty) {
+            TypeData::Array { .. } | TypeData::Slice(_) => return true,
+            TypeData::Borrow { target, .. } | TypeData::OwnedIndirection { target, .. } => ty = *target,
+            _ => return false,
         }
     }
 }
@@ -80,11 +120,12 @@ where
 {
     match target.declared() {
         BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) => {
-            let is_mutable = request
-                .unit()
-                .tree()
-                .patterns()
-                .any(|(_, pattern)| pattern.bindings().contains(&binding) && pattern.is_mutable());
+            // An observing pattern binds a part of the storage that it matches. Whether the program can change that
+            // storage is checked with the access to it, as for an assignment through the binding.
+            let is_mutable = request.unit().tree().patterns().any(|(_, pattern)| {
+                pattern.bindings().contains(&binding)
+                    && (pattern.is_mutable() || pattern.mode() == BoundPatternMode::MatchObserve)
+            });
 
             Ok(if is_mutable {
                 crate::ReceiverCapability::OwnedMutable

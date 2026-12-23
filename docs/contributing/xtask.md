@@ -17,6 +17,7 @@ user-facing commands.
 | Set up VS Code with the language server            | `cargo xtask editor vscode install`           |
 | Build the VS Code extension                        | `cargo xtask editor vscode build`             |
 | Package the VS Code extension                      | `cargo xtask editor vscode package`           |
+| Measure how fast the language server answers       | `cargo xtask language-server benchmark`       |
 | Check a pull request event against the PR rules    | `cargo xtask pull-request check <event.json>` |
 
 Run the mutating `cargo xtask style` once before you commit a Rust change, not after each edit. Style runs rustfmt on
@@ -28,9 +29,10 @@ fails formatting. See [coding conventions](coding-conventions.md) for the enforc
 
 ## Tasks with and without the compiler
 
-Repository tasks live in two packages. The `xtask` package runs `style`, `format`, `test`, and `editor`. Of the
-compiler crates, it uses only the target model, the parser, declaration discovery and the formatter. It does not depend
-on the checker, code generation, or LLVM bindings, so these tasks start in seconds after an edit to those crates.
+Repository tasks live in two packages. The `xtask` package runs `style`, `format`, `test`, `editor`, and
+`language-server`. Of the compiler crates, it uses only the target model, the parser, declaration discovery and the
+formatter. It does not depend on the checker, code generation, or LLVM bindings, so these tasks start in seconds after
+an edit to those crates. `language-server` builds and starts `bray-lsp` as a separate program.
 
 The `xtask-compiler` package runs every task that links the compiler, such as `readiness`, `runtime-artifact`,
 `standard-library`, and `performance`. `cargo xtask` hands these tasks to the `xtask-compiler` executable, which Cargo
@@ -137,6 +139,28 @@ retained task executable from another checkout.
 | Diagnose where compilation time goes                            | [Compiler profiling](profiling.md)                                        |
 
 [runtime-checks]: runtime-artifacts.md#verify-packaging-and-native-linking
+
+## Measure the language server
+
+```text
+cargo xtask language-server benchmark [--output <file.json>] [--samples <count>]
+```
+
+The benchmark builds `bray-lsp`, serves the standard library workspace and replays keystrokes in a small, a medium and
+a large document. It edits only the text that the server holds in memory. It prints a table with the median and the
+maximum of each measurement, and `--output` also writes them as JSON. The default is ten samples for each document.
+
+| Measurement     | Time from                                                                     | To                                               |
+|-----------------|-------------------------------------------------------------------------------|--------------------------------------------------|
+| Diagnostics     | A keystroke                                                                   | The diagnostics of the resulting text            |
+| Completion      | A completion request right after a keystroke                                  | The list                                         |
+| Semantic tokens | A request for a version of the document that the server has checked           | The tokens                                       |
+| Repeated tokens | Another request for the same version                                          | The tokens                                       |
+| Event-loop wait | A message right after a keystroke that the server can answer without any work | The answer                                       |
+
+The server and the benchmark share the machine, so close other programs that use it and compare only reports from the
+same machine and profile. Run `cargo run --release --bin xtask -- language-server benchmark` to measure a release
+build.
 
 ## Inspect a package interface
 

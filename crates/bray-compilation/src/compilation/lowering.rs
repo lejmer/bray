@@ -1,6 +1,7 @@
 mod borrow_types;
 mod borrows;
 mod bounds;
+mod callable_stores;
 mod callees;
 mod clauses;
 mod cleanup;
@@ -23,6 +24,7 @@ mod query;
 mod raw_moves;
 mod receiver;
 mod recursion;
+mod refinements;
 mod reports;
 mod requirements;
 mod terminal;

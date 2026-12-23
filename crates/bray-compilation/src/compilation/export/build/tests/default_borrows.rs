@@ -92,7 +92,7 @@ fn runtime_default_storage_cannot_escape_source_or_imported_calls() {
         }
 
         func choose_generic<T>(pos first: T, second: &T = &first) -> &T
-            with(disposable<T>())
+            with(T: Copyable)
         {
             return second;
         }

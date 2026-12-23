@@ -164,6 +164,48 @@ fn every_configuration_failure_preserves_its_structured_diagnostic_contract() {
     }
 }
 
+#[test]
+fn text_diagnostics_use_the_requested_locale() {
+    let bundle = bray_testing::temporary_directory();
+
+    bray_messages::write_translated_bundle(bundle.path(), &["de"]);
+
+    let output = check_with_locale(bundle.path());
+
+    assert!(!output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("de E"), "{output:?}");
+}
+
+#[test]
+fn a_broken_message_bundle_stops_formatting() {
+    let bundle = bray_testing::temporary_directory();
+
+    std::fs::write(bundle.path().join("bundle.json"), "{").expect("manifest must be written");
+
+    let output = check_with_locale(bundle.path());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert!(!output.status.success(), "{output:?}");
+    assert!(stderr.contains("could not load translated messages"), "{stderr}");
+    assert!(!stderr.contains("source needs formatting"), "{stderr}");
+}
+
+fn check_with_locale(bundle: &std::path::Path) -> Output {
+    let source = TemporaryFile::write("main.bray", UNFORMATTED);
+
+    run(
+        [
+            "--message-catalogs".as_ref(),
+            bundle.as_os_str(),
+            "--locale".as_ref(),
+            "de".as_ref(),
+            "--check".as_ref(),
+            source.path().as_os_str(),
+        ],
+        &[],
+    )
+}
+
 fn run<I, S>(arguments: I, stdin: &[u8]) -> Output
 where
     I: IntoIterator<Item = S>,

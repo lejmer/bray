@@ -51,6 +51,9 @@ When `bray.path` is empty, the extension starts the `bray` that `cargo xtask edi
 on `PATH` if the package names none. Turn on `bray.standardLibrarySource` only in the `standard-library` folder of the
 repository. The server restarts when a Bray setting changes.
 
+Diagnostics use the display language of VS Code when the toolchain has [translations](bray.md#message-language) for it.
+Otherwise they are in English.
+
 ## Syntax highlighting
 
 `editors/vscode/syntaxes/bray.tmLanguage.json` is generated from the

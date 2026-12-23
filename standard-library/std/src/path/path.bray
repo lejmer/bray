@@ -67,7 +67,7 @@ struct Path
         {
             let prefix_length: usize = path_prefix_length(own_bytes);
 
-            std.bytes.truncate(&mut joined, new_length = prefix_length);
+            joined.truncate(new_length = prefix_length);
 
             try append_bytes(&mut joined, child_bytes);
         }
@@ -126,13 +126,13 @@ struct Path
 
             else if segment_is_dot_dot(source, start = index, end = end)
             {
-                let previous: usize? = std.collection.pop<usize>(&mut segment_starts);
+                let previous: usize? = segment_starts.pop();
 
                 match previous
                 {
                     case ?start
                     {
-                        std.bytes.truncate(&mut output, new_length = start);
+                        output.truncate(new_length = start);
                         output_length = start;
                     }
                     case none

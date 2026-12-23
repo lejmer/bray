@@ -664,6 +664,69 @@ fn using_path_completion_lists_what_the_module_path_can_name() {
     assert!(member_completion_names(&compilation, position_after(main, "using app")).is_none());
 }
 
+#[test]
+fn using_path_completion_does_not_need_another_using_declaration() {
+    let main = "module app;\nusing app.sh;\nfunc main() {}\n";
+    let compilation = compilation_with_sources_and_worker_budget(&[main, SHAPES_SOURCE], WorkerBudget::serial());
+
+    assert_eq!(
+        member_completion_names(&compilation, position_after(main, "using app.sh")),
+        Some(vec!["main".to_owned(), "shapes".to_owned()])
+    );
+}
+
+/// A module that a library product leaves out, so its declarations shift the numbering of the discovered ones.
+const UNSELECTED_SOURCE: &str = "@test\nmodule app.tests;\nusing app.shapes;\nfunc unselected(other: i32) {}\n";
+
+#[test]
+fn completion_offers_the_parameters_of_the_enclosing_function_after_an_unselected_module() {
+    let main = "module app;\nfunc earlier(left: i32) {}\nfunc main(count: i32)\n{\n    count;\n}\n";
+    let compilation = compilation_with_sources_and_worker_budget(&[UNSELECTED_SOURCE, main], WorkerBudget::serial());
+
+    let candidates = compilation
+        .completion_candidates_at(
+            SourceId::new(1),
+            position(main, "count;"),
+            &CancellationToken::new(),
+            QueryPriority::Interactive,
+        )
+        .unwrap_or_else(|error| panic!("completion must complete: {error:?}"));
+
+    let names = candidate_names(&candidates);
+
+    assert!(names.contains(&"count"), "{names:?}");
+    assert!(!names.contains(&"left"), "{names:?}");
+}
+
+#[test]
+fn using_path_completion_works_after_an_unselected_module() {
+    let main = "module app;\nusing app.shapes.ar;\nfunc main() {}\n";
+    let sources = [UNSELECTED_SOURCE, main, SHAPES_SOURCE];
+    let compilation = compilation_with_sources_and_worker_budget(&sources, WorkerBudget::serial());
+
+    let candidates = compilation
+        .member_completion_candidates_at(
+            SourceId::new(1),
+            position_after(main, "using app.shapes.ar"),
+            &CancellationToken::new(),
+            QueryPriority::Interactive,
+        )
+        .unwrap_or_else(|error| panic!("completion must complete: {error:?}"))
+        .unwrap_or_default();
+
+    assert_eq!(candidate_names(&candidates), ["area", "hidden"]);
+}
+
+#[test]
+fn using_path_completion_in_an_unselected_module_offers_nothing() {
+    let compilation = compilation_with_sources_and_worker_budget(&[UNSELECTED_SOURCE], WorkerBudget::serial());
+
+    assert_eq!(
+        member_completion_names(&compilation, position_after(UNSELECTED_SOURCE, "using app.sh")),
+        Some(Vec::new())
+    );
+}
+
 const POSITION_SOURCE: &str = "module app;\nunion Shape\n{\n    Circle(radius: i32);\n    Empty;\n}\nfunc area(shape: Shape, scale: i32) -> i32\n{\n    return 0;\n}\nfunc typed(shape: Shape)\n{\n    let t: Sh = shape;\n}\nfunc qualified(shape: Shape)\n{\n    match shape\n    {\n        case Shape.Ci { }\n    }\n}\nfunc dotted(shape: Shape)\n{\n    match shape\n    {\n        case .Em { }\n    }\n}\nfunc bare(shape: Shape)\n{\n    match shape\n    {\n        case Ci { }\n        case Circle(radius = r) { }\n    }\n}\nfunc named(shape: Shape)\n{\n    area(shape = shape, sc);\n}\nfunc first(shape: Shape)\n{\n    area(sca);\n}\nfunc expression(shape: Shape, scale: i32)\n{\n    area(shape, scale + s);\n}\nfunc returned() -> i32\n{\n    return 0;\n}\n";
 
 fn completion_position(source: &str, text: &str) -> crate::CompletionPosition {

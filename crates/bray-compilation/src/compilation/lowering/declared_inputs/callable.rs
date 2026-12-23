@@ -9,15 +9,14 @@ use bray_diagnostics::DiagnosticResult;
 use bray_ir::{MirOperationKind, MirUnit};
 use bray_symbols::{
     AccessClauses, AccessPath, AccessPathRoot, AccessPathStep, AnySymbolId, BorrowKind, CallableSignatureQuery,
-    CallableSignatureTemplate, CallableSymbolId, ReceiverMode, SymbolKind, SymbolOrdinal, SymbolQueryRequest, TypeData,
-    TypeId,
+    CallableSignatureTemplate, CallableSymbolId, SymbolKind, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
-use super::super::borrows::{TypeContents, called, declared_operation};
+use super::super::borrows::{TypeContents, called};
 use super::stored::raw_pointer_target;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{ClauseInputs, binding_query_error};
-use crate::compilation::implementation::fulfilled_callable;
+use crate::compilation::implementation::{FulfilledMember, fulfilled_callable};
 use crate::fact::{CancellationToken, FactQueryError};
 
 type DeclaredSignature = Arc<DiagnosticResult<CallableSignatureTemplate>>;
@@ -61,6 +60,8 @@ pub(super) struct CallTerms<'terms> {
     /// The type of the result, or none when it has an invalid constant.
     pub(super) result: Option<TypeId>,
     pub(super) clauses: &'terms AccessClauses,
+    /// Whether the clauses are those of one call, with its generic arguments.
+    pub(super) is_call: bool,
     /// Whether the value that the receiver borrows ends after the call. The result then keeps a borrow of it only when a
     /// clause says so.
     pub(super) ends_receiver: bool,
@@ -79,23 +80,18 @@ impl Compilation {
         let mut completions = TypeContents::completions();
         let mut declared = HashMap::new();
 
-        // A call that a static guard lets follow a trait refinement still selects the member that it calls.
-        let callees = mir
-            .operations()
-            .iter()
-            .flat_map(|operation| {
-                [
-                    declared_operation(operation.kind()).map(Callee::declared),
-                    callee(operation.kind()),
-                ]
-            })
-            .flatten();
+        let gets_unchecked_callables = match own {
+            Some(own) => self.gets_unchecked_callables(own, cancellation)?,
+            None => false,
+        };
+
+        let callees = mir.operations().iter().filter_map(|operation| callee(operation.kind()));
 
         for callee in own.into_iter().map(Callee::declared).chain(callees) {
             if let Entry::Vacant(entry) = declared.entry(callee) {
                 let limit = entry.key().clauses.as_ref();
 
-                let inputs = match &entry.key().source {
+                let mut inputs = match &entry.key().source {
                     CalleeSource::Declared(callable) => {
                         self.callable_inputs(*callable, limit, &mut places, &mut completions, cancellation)?
                     }
@@ -104,6 +100,11 @@ impl Compilation {
                     }
                     CalleeSource::Value(ty) => self.value_inputs(*ty, limit, cancellation)?,
                 };
+
+                // A callee can get such a callable from the body.
+                if gets_unchecked_callables {
+                    inputs.stores_behind.fill(true);
+                }
 
                 entry.insert(Arc::new(inputs));
             }
@@ -150,6 +151,7 @@ impl Compilation {
             inputs,
             result,
             clauses: limit.unwrap_or(signature.value().clauses()),
+            is_call: limit.is_some(),
             ends_receiver,
         };
 
@@ -161,6 +163,7 @@ impl Compilation {
             inputs,
             result,
             clauses: contract.value().clauses(),
+            is_call: false,
             ends_receiver,
         };
 
@@ -180,6 +183,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<DeclaredInputs, FactQueryError> {
         let values = self.semantic_value_store()?;
+        let own_reach = self.own_reach(&own.inputs, &contract.inputs, cancellation)?;
 
         let (has_place, completes_later) = match contract.result {
             Some(result) => (
@@ -189,8 +193,8 @@ impl Compilation {
             None => (true, true),
         };
 
-        let kept_paths = named_paths(contract.clauses.borrows(), own.clauses.borrows());
-        let written_paths = named_paths(contract.clauses.writes(), own.clauses.writes());
+        let kept_paths = named_paths(contract.clauses.borrows(), own.clauses.borrows(), own.is_call);
+        let written_paths = named_paths(contract.clauses.writes(), own.clauses.writes(), own.is_call);
 
         let named_by = if own.clauses.borrows().is_some() {
             &own.inputs
@@ -256,7 +260,7 @@ impl Compilation {
         let leads_to_lent = match own.result {
             _ if !has_place_behind => None,
             Some(result) if !hides_type(result) => Some(
-                self.input_reach(&own.inputs, cancellation)?
+                own_reach
                     .iter()
                     .map(|input| match input.lent {
                         Some((kind, target)) => self.may_contain(result, &mut TypeContents::place_behind(kind, target)),
@@ -294,28 +298,8 @@ impl Compilation {
             None => has_place && !(contract.ends_receiver && root == AccessPathRoot::Receiver),
         };
 
-        let receiver = own.inputs.receiver().map(|receiver| match receiver.mode() {
-            ReceiverMode::Shared => Some((AccessPathRoot::Receiver, BorrowKind::Shared)),
-            ReceiverMode::Mutable => Some((AccessPathRoot::Receiver, BorrowKind::Mutable)),
-            ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => None,
-        });
-
-        let parameters = own
-            .inputs
-            .parameters()
-            .iter()
-            .zip(0..)
-            .map(|(parameter, position)| {
-                let ty = self.resolve_declared_type(parameter, cancellation)?;
-
-                Ok(match ty.map(|ty| values.type_data(ty)) {
-                    Some(TypeData::Borrow { kind, .. }) => {
-                        Some((AccessPathRoot::Parameter(SymbolOrdinal::new(position)), *kind))
-                    }
-                    _ => None,
-                })
-            })
-            .collect::<Result<Vec<_>, FactQueryError>>()?;
+        let receiver = own.inputs.receiver().map(|_| AccessPathRoot::Receiver);
+        let parameters = (0..).map(|position| AccessPathRoot::Parameter(SymbolOrdinal::new(position)));
 
         let writes = declared_writes(written_paths.as_deref(), first);
 
@@ -324,8 +308,8 @@ impl Compilation {
         let mut inputs = Vec::with_capacity(reach.len());
         let mut parts = Vec::new();
 
-        for (position, root) in (0..).zip(receiver.into_iter().chain(parameters)) {
-            let Some((root, lent)) = root else {
+        for ((position, root), own) in (0..).zip(receiver.into_iter().chain(parameters)).zip(&own_reach) {
+            let Some((lent, _)) = own.lent else {
                 inputs.push(InputBorrows::Owned);
 
                 continue;
@@ -392,6 +376,7 @@ impl Compilation {
             stored,
             leads_to_lent,
             leads_to_stored: leads_to_stored.into(),
+            stores_behind: self.stores_behind(&contract.inputs, cancellation)?,
             completes_later,
             lists_borrows: contract.clauses.borrows().is_some() || own.clauses.borrows().is_some(),
             parts: parts.into(),
@@ -455,7 +440,9 @@ impl Compilation {
         let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
 
         let first = u32::from(signature.value().receiver().is_some());
-        let written_paths = named_paths(contract.value().clauses().writes(), signature.value().clauses().writes());
+
+        let written_paths =
+            named_paths(contract.value().clauses().writes(), signature.value().clauses().writes(), false);
 
         Ok(declared_writes(written_paths.as_deref(), first))
     }
@@ -522,8 +509,8 @@ impl Compilation {
     }
 
     /// Returns the signature of a callable, and the one that states what its callers rely on. A fulfillment keeps what
-    /// the trait says.
-    pub(in crate::compilation::lowering) fn signature_and_contract(
+    /// the trait says, whose clauses are written for the fulfillment.
+    pub(in crate::compilation) fn signature_and_contract(
         &self,
         callable: CallableSymbolId,
         cancellation: &CancellationToken,
@@ -536,15 +523,32 @@ impl Compilation {
                 .map_err(binding_query_error)
         };
 
-        Ok((
-            signature(callable)?,
-            signature(self.contract_callable(callable, cancellation)?)?,
-        ))
+        let own = signature(callable)?;
+        let contract = signature(self.contract_callable(callable, cancellation)?)?;
+
+        // Only a generic static depends on the arguments of the trait.
+        if !contract.value().clauses().names_generic_static() {
+            return Ok((own, contract));
+        }
+
+        let Some(fulfilled) = FulfilledMember::of(&context, callable).map_err(binding_query_error)? else {
+            return Ok((own, contract));
+        };
+
+        let clauses = fulfilled
+            .apply(&context, contract.value().clauses())
+            .map_err(binding_query_error)?;
+
+        let clauses = self.normalized_clauses(&clauses, cancellation)?;
+
+        let written = contract.value().clone().with_clauses(clauses);
+
+        Ok((own, Arc::new(DiagnosticResult::new(written, contract.diagnostics().clone()))))
     }
 
     /// Returns the callable whose declaration states what the callers of a callable rely on: the trait's member for a
     /// fulfillment, and otherwise the callable itself.
-    fn contract_callable(
+    pub(in crate::compilation::lowering) fn contract_callable(
         &self,
         callable: CallableSymbolId,
         cancellation: &CancellationToken,
@@ -561,11 +565,11 @@ impl Compilation {
 
 /// Returns the position of the input that a clause entry starts from, where the position of the first parameter is
 /// `first`.
-pub(super) fn input_position(root: AccessPathRoot, first: u32) -> Option<u32> {
+pub(in crate::compilation::lowering) fn input_position(root: AccessPathRoot, first: u32) -> Option<u32> {
     match root {
         AccessPathRoot::Receiver => Some(0),
         AccessPathRoot::Parameter(position) => Some(first + position.raw()),
-        AccessPathRoot::External | AccessPathRoot::Static(_) => None,
+        AccessPathRoot::External | AccessPathRoot::Static(..) => None,
     }
 }
 
@@ -605,10 +609,19 @@ pub(super) fn entries(paths: Option<&[AccessPath]>, root: AccessPathRoot) -> Vec
 /// Returns the storage that a kind of clause of a callable names.
 ///
 /// The clause of a fulfillment can only narrow what the trait says, so only its entries within what the trait names
-/// are left.
-pub(super) fn named_paths(contract: Option<&[AccessPath]>, own: Option<&[AccessPath]>) -> Option<Vec<AccessPath>> {
+/// are left. The clauses of one call have its generic arguments, and those of the trait don't. The check of the
+/// fulfillment compares them, so every generic static that `is_call` clauses name counts.
+pub(super) fn named_paths(
+    contract: Option<&[AccessPath]>,
+    own: Option<&[AccessPath]>,
+    is_call: bool,
+) -> Option<Vec<AccessPath>> {
     let named = own.or(contract)?;
-    let allowed = |path: &&AccessPath| contract.is_none_or(|contract| contract.iter().any(|entry| entry.covers(path)));
+
+    let allowed = |path: &&AccessPath| {
+        is_call && matches!(path.root(), AccessPathRoot::Static(_, Some(_)))
+            || contract.is_none_or(|contract| contract.iter().any(|entry| entry.covers(path)))
+    };
 
     Some(named.iter().filter(allowed).cloned().collect())
 }
@@ -621,7 +634,7 @@ pub(super) fn declared_writes(named: Option<&[AccessPath]>, first: u32) -> Optio
     let inputs = named.iter().filter_map(|path| input_position(*path.root(), first));
 
     let external = named.iter().any(|path| *path.root() == AccessPathRoot::External);
-    let statics = named.iter().filter(|path| matches!(path.root(), AccessPathRoot::Static(_)));
+    let statics = named.iter().filter(|path| matches!(path.root(), AccessPathRoot::Static(..)));
 
     Some(WriteSet::listed(inputs, external, statics.cloned()))
 }

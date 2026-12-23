@@ -408,19 +408,17 @@ fn operation_target(
     semantic_values: &SemanticValueStore,
 ) -> Result<InspectionSelectionTarget, TypeInspectionError> {
     match operation {
-        SelectedOperation::TraitView { requirement, result_type, .. } => {
-            Ok(InspectionSelectionTarget::TraitViewFormation {
-                subject: InspectionType::from_type(semantic_values, symbols, requirement.subject())?,
-                view: InspectionType::from_type(semantic_values, symbols, *result_type)?,
-                witnesses: operation
-                    .witnesses()
-                    .into_iter()
-                    .map(|witness| {
-                        implementation_evidence(witness.requirement(), witness.witness(), symbols, semantic_values)
-                    })
-                    .collect::<Result<_, _>>()?,
-            })
-        }
+        SelectedOperation::TraitView(view) => Ok(InspectionSelectionTarget::TraitViewFormation {
+            subject: InspectionType::from_type(semantic_values, symbols, view.requirement.subject())?,
+            view: InspectionType::from_type(semantic_values, symbols, view.result_type)?,
+            witnesses: operation
+                .witnesses()
+                .into_iter()
+                .map(|witness| {
+                    implementation_evidence(witness.requirement(), witness.witness(), symbols, semantic_values)
+                })
+                .collect::<Result<_, _>>()?,
+        }),
         SelectedOperation::Member(target) => Ok(InspectionSelectionTarget::Surface {
             symbol: InspectionSymbolIdentity::from_symbol(symbols, target.member()),
         }),

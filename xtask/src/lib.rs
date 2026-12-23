@@ -14,6 +14,7 @@ pub mod command;
 mod editor;
 mod formatter_reference;
 pub mod json;
+mod language_server;
 mod manifests;
 pub mod progress;
 mod pull_request;

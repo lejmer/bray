@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::StorageProjection;
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirOperand, MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
+use bray_ir::{MirOperand, MirOperationId, MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
 use bray_symbols::{CallableInstanceData, PredicateInstanceData, TypeData, TypeId};
 
 use super::callees::{KnownCallees, conditions_read, over_inputs};
@@ -28,6 +28,8 @@ pub struct BodyTypes {
     pub(super) trusted: TrustedTypes,
     /// The types whose values hold no references. Only a body whose cleanups promise something needs them.
     pub(super) reference_free: BTreeSet<TypeId>,
+    /// The calls that take an element from a cursor that ends.
+    pub(super) finite_steps: BTreeSet<MirOperationId>,
 }
 
 /// What the proofs of trusted conditions know about types.
@@ -187,12 +189,18 @@ impl BodyTypes {
             described,
             trusted: TrustedTypes::default(),
             reference_free: BTreeSet::new(),
+            finite_steps: BTreeSet::new(),
         })
     }
 
     /// Adds which types hold no references.
     pub fn with_reference_free(self, reference_free: BTreeSet<TypeId>) -> Self {
         Self { reference_free, ..self }
+    }
+
+    /// Adds the calls of `next` whose cursor implements `FiniteIterator`.
+    pub fn with_finite_steps(self, finite_steps: BTreeSet<MirOperationId>) -> Self {
+        Self { finite_steps, ..self }
     }
 
     /// Adds what the proofs of trusted conditions know: which types lead to no raw memory, which types code can't

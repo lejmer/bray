@@ -1,6 +1,7 @@
 use bray_source::SourceSpan;
 
 use crate::DiagnosticArg;
+use crate::category::define_diagnostic_categories;
 
 /// Supporting source location involved in one diagnostic.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -39,9 +40,9 @@ impl DiagnosticRelatedLocation {
     }
 }
 
-/// Stable relationship between a diagnostic and another source location.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum DiagnosticRelatedLocationKind {
+define_diagnostic_categories! {
+    /// Stable relationship between a diagnostic and another source location.
+    DiagnosticRelatedLocationKind;
     /// The location that established a declaration or contract first.
     FirstDeclaration,
     /// The directive that selected a value before a duplicate directive.

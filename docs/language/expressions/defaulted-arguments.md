@@ -45,10 +45,11 @@ call. Its finalization obligations attach to the call result or local temporarie
 [Call argument evaluation order](expression-evaluation-order.md#call-arguments-and-defaults) defines the ordering of
 explicit arguments and omitted defaults.
 
-A default may borrow an earlier by-value argument for use during the call. The callable cannot return a value that
-retains that borrow. A borrow supplied by the caller keeps its original lifetime. Values created by defaults follow
-ordinary [borrow lifetime rules](../ownership-and-borrowing/borrow-rules.md), including borrows carried inside
-aggregates or passed through later defaults.
+A default may borrow an earlier by-value argument for use during the call. It may borrow the argument only by a shared
+borrow, and only when the type of the argument has no storage that can change behind a shared borrow. The callable
+cannot return a value that retains that borrow. A borrow supplied by the caller keeps its original lifetime. Values
+created by defaults follow ordinary [borrow lifetime rules](../ownership-and-borrowing/borrow-rules.md), including
+borrows carried inside aggregates or passed through later defaults.
 
 Struct field defaults and union variant payload defaults follow their own construction-field default rules. They use
 the same principle that omitted fields evaluate their defaults as part of construction.

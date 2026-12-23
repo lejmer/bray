@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::sync::Arc;
 
 use bray_declarations::SyntaxAnchor;
@@ -65,7 +66,11 @@ impl BoundUnitKind {
             Self::ConstantTemplate => {
                 CheckedTemplateKind::ConstantDefinition.accepts_owner(owner) || matches!(owner, SymbolKind::Static)
             }
-            Self::EmbeddedConstant => owner.can_be_source_declared() || matches!(owner, SymbolKind::Module),
+            Self::EmbeddedConstant => {
+                owner.can_be_source_declared()
+                    || matches!(owner, SymbolKind::Module)
+                    || Self::RuntimeDefault.accepts_owner(owner)
+            }
             Self::PredicateDefinition => CheckedTemplateKind::PredicateDefinition.accepts_owner(owner),
             Self::Constraint => CheckedTemplateKind::GenericConstraint.accepts_owner(owner),
             Self::ContractClause => owner.can_be_source_declared(),
@@ -268,8 +273,25 @@ impl BoundUnitKeyData {
 }
 
 /// A stable deterministic semantic identity for a bound unit.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct BoundUnitKey(Arc<BoundUnitKeyData>);
+
+impl Ord for BoundUnitKey {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // Most keys that are compared share the keys of their owners, which `Arc` checks only for equality.
+        if Arc::ptr_eq(&self.0, &other.0) {
+            Ordering::Equal
+        } else {
+            self.0.cmp(&other.0)
+        }
+    }
+}
+
+impl PartialOrd for BoundUnitKey {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
 
 impl BoundUnitKey {
     /// Creates a key for a declared callable or lifecycle body.

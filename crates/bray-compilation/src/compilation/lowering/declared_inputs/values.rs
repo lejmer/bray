@@ -6,9 +6,9 @@ use bray_bound_tree::BoundUnitKey;
 use bray_checker::body::DeclaredInputs;
 use bray_ir::{
     MirAnonymousCallableReference, MirCallTarget, MirOperand, MirOperationKind, MirPlaceEffect, MirStorageId,
-    MirStorageKind, MirUnit, MirValueId, MirValueOrigin,
+    MirStorageKind, MirUnit, MirValueOrigin,
 };
-use bray_symbols::{AccessClauses, BorrowKind, CallablePhaseBehavior, CallableTypeData, TypeData, TypeId};
+use bray_symbols::{AccessClauses, BorrowKind, CallableTypeData, TypeData, TypeId};
 
 use super::super::borrows::{TypeContents, called};
 use super::callable::{CallTerms, CalleeSource};
@@ -18,12 +18,8 @@ use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     /// Returns what the calls of callable values in a body rely on. A call of a lambda that the body names itself relies
-    /// on the lambda, and any other call on the clauses in the type of the value when there are some.
-    pub(in crate::compilation::lowering) fn called_values(
-        &self,
-        mir: &MirUnit,
-    ) -> Result<HashMap<MirOperand, CalleeSource>, FactQueryError> {
-        let values = self.semantic_value_store()?;
+    /// on the lambda, and any other call on the type of the value.
+    pub(in crate::compilation::lowering) fn called_values(&self, mir: &MirUnit) -> HashMap<MirOperand, CalleeSource> {
         let mut called_values = HashMap::new();
 
         for operation in mir.operations() {
@@ -31,22 +27,17 @@ impl Compilation {
                 continue;
             };
 
-            if let Some(lambda) = called_lambda(mir, value) {
-                called_values.insert(value.clone(), CalleeSource::Lambda(lambda.clone()));
+            let source = match produced_by(mir, value) {
+                Some(MirOperationKind::AnonymousCallable(MirAnonymousCallableReference::Bound(key))) => {
+                    CalleeSource::Lambda(key.clone())
+                }
+                _ => CalleeSource::Value(mir.operand_type(value).expect("a called value belongs to its body")),
+            };
 
-                continue;
-            }
-
-            let ty = mir.operand_type(value).expect("a called value belongs to its body");
-
-            if let TypeData::Callable(callable) = values.type_data(ty)
-                && has_clauses(callable.phase_behaviors().body())
-            {
-                called_values.insert(value.clone(), CalleeSource::Value(ty));
-            }
+            called_values.insert(value.clone(), source);
         }
 
-        Ok(called_values)
+        called_values
     }
 
     /// Returns what a lambda says about the borrows it gets, like a function with the same declaration, where the clauses
@@ -66,8 +57,8 @@ impl Compilation {
         self.inputs_of_terms(&terms, &terms, false, places, completions, cancellation)
     }
 
-    /// Returns what the clauses in the type of a callable value say about the borrows that a call gets, where the clauses
-    /// `limit` limit it more.
+    /// Returns what the type of a callable value says about the borrows that a call gets, where the clauses `limit` limit it
+    /// more.
     pub(super) fn value_inputs(
         &self,
         ty: TypeId,
@@ -105,6 +96,7 @@ impl Compilation {
             inputs: ClauseInputs::of_type(callable),
             result: Some(callable.result()),
             clauses,
+            is_call: false,
             ends_receiver: false,
         })
     }
@@ -127,11 +119,6 @@ pub(in crate::compilation::lowering) fn called_value(
     called_values.get(indirect_callee(operation)?).cloned()
 }
 
-/// Whether a callable type states what a call can keep or change, for every call or where some entry predicates hold.
-fn has_clauses(body: &CallablePhaseBehavior) -> bool {
-    !body.clauses().is_empty() || body.execution_promises().iter().any(|promise| !promise.clauses().is_empty())
-}
-
 /// Returns the callable value that an operation calls, when it calls one.
 fn indirect_callee(operation: &MirOperationKind) -> Option<&MirOperand> {
     match called(operation)?.target() {
@@ -140,9 +127,11 @@ fn indirect_callee(operation: &MirOperationKind) -> Option<&MirOperand> {
     }
 }
 
-/// Returns the lambda that a value always is: one that is called where it is written, or one in a local that gets no
-/// other value.
-fn called_lambda<'mir>(mir: &'mir MirUnit, value: &'mir MirOperand) -> Option<&'mir BoundUnitKey> {
+/// Returns the operation that makes a value, also when the value is in a local that gets no other one.
+pub(in crate::compilation::lowering) fn produced_by<'mir>(
+    mir: &'mir MirUnit,
+    value: &'mir MirOperand,
+) -> Option<&'mir MirOperationKind> {
     let mut value = value;
     let mut seen = HashSet::new();
 
@@ -153,7 +142,13 @@ fn called_lambda<'mir>(mir: &'mir MirUnit, value: &'mir MirOperand) -> Option<&'
             {
                 value = only_value(mir, place.storage())?;
             }
-            MirOperand::Value(value) => return lambda(mir, *value),
+            MirOperand::Value(value) => {
+                let MirValueOrigin::Operation(operation) = mir.value(*value)?.origin() else {
+                    return None;
+                };
+
+                return Some(mir.operation(operation)?.kind());
+            }
             _ => return None,
         }
     }
@@ -216,16 +211,4 @@ const fn is_change(effect: MirPlaceEffect) -> bool {
             | MirPlaceEffect::Update
             | MirPlaceEffect::Borrow(BorrowKind::Mutable)
     )
-}
-
-/// Returns the lambda of this package that a computed value is.
-fn lambda(mir: &MirUnit, value: MirValueId) -> Option<&BoundUnitKey> {
-    let MirValueOrigin::Operation(operation) = mir.value(value)?.origin() else {
-        return None;
-    };
-
-    match mir.operation(operation)?.kind() {
-        MirOperationKind::AnonymousCallable(MirAnonymousCallableReference::Bound(key)) => Some(key),
-        _ => None,
-    }
 }

@@ -51,6 +51,12 @@ Recovery always makes progress or returns to its caller. A common nesting budget
 type, and pattern parsing, including speculative paths. Exhaustion follows ordinary structured recovery rather than
 relying on the host stack.
 
+A chain such as `a + b + c` also makes the tree deeper, although the parser reads it in a loop. A second limit bounds how
+deep a tree goes, so later phases can follow it recursively. They run on threads whose stack has room for that depth.
+
+A `<` in an expression can begin type arguments or be a comparison. The parser reads ahead to decide, and it remembers
+the decision for each one. It decides the last one in a statement first, so reading ahead never has to decide again.
+
 ## Diagnostics and ownership
 
 Parsing owns syntax diagnostics and incorporates demanded lexical diagnostics into its result. Compilation collects

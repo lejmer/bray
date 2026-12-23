@@ -1,5 +1,7 @@
 use std::borrow::Cow;
 
+use bray_source::SourceId;
+
 use super::CompilerKnownCatalogRoleRegistry;
 use super::{
     CatalogDeclarationSurface, CatalogDeclarationSurfaceSyntax, CatalogTypeSurface, CatalogTypeSurfaceSyntax,
@@ -68,6 +70,15 @@ impl CompilerKnownCatalog {
     pub fn declaration_surface(&self, surface: CatalogDeclarationSurface) -> Option<&CatalogDeclarationSurfaceSyntax> {
         self.declaration_surfaces
             .binary_search_by_key(&surface.anchor(), |syntax| syntax.surface().anchor())
+            .ok()
+            .and_then(|index| self.declaration_surfaces.get(index))
+    }
+
+    /// Finds the declaration surface whose syntax has one generated source ID.
+    pub fn declaration_surface_with_source(&self, source_id: SourceId) -> Option<&CatalogDeclarationSurfaceSyntax> {
+        // Source IDs have the order of the anchors that they come from.
+        self.declaration_surfaces
+            .binary_search_by_key(&source_id, CatalogDeclarationSurfaceSyntax::source_id)
             .ok()
             .and_then(|index| self.declaration_surfaces.get(index))
     }

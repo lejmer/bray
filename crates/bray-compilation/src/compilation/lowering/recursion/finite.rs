@@ -3,7 +3,8 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_checker::body::{ConstantCallee, CursorProgress, input_sizes};
+use bray_checker::SemanticUnitContext;
+use bray_checker::body::{ConstantCallee, RemainingFunction, input_sizes};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
@@ -12,8 +13,8 @@ use bray_ir::{MirCallTarget, MirOperationId, MirOperationKind, MirUnit};
 use bray_lowering::EndCalls;
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallImplementation, CallableInstanceData, CheckedConstraintKind, GenericOwnerId,
-    GenericSubstitutionId, ImplementationInstanceData, ImplementationInstanceId, ImplementationSelection, TypeId,
+    AnySymbolId, CallImplementation, CheckedConstraintKind, GenericOwnerId, GenericSubstitutionId,
+    ImplementationInstanceData, ImplementationSelection, TypeId,
 };
 
 use super::super::super::Compilation;
@@ -152,15 +153,14 @@ impl Compilation {
         let constants = self.semantic_value_store()?;
         let sizes = input_sizes(&mir, constants, &|ty| self.integer_representation(constants, ty));
 
-        let progress = CursorProgress {
-            steps: self.finite_steps(&mir, promise, cancellation)?,
-            remaining: self.declared_remaining(promise.header, cancellation)?,
-        };
+        let remaining = self.declared_remaining(promise.header, cancellation)?;
+        let steps = self.finite_steps_of_promise(&mir, promise, cancellation)?;
 
         let used = ProofUse::Cursor {
-            remaining: progress.remaining.map(|(callable, implementation, _)| {
+            remaining: remaining.map(|RemainingFunction { callable, implementation, .. }| {
                 ConstantCallee::Function(callable, Some(CallImplementation::Selected(implementation)))
             }),
+            steps: &steps,
         };
 
         let (_, endless) =
@@ -168,7 +168,7 @@ impl Compilation {
                 self.with_proofs_when(analysis, key, used, cancellation, |proofs| {
                     proofs
                         .obligations
-                        .endless_element(&sizes, &progress)
+                        .endless_element(&sizes, remaining.as_ref())
                         .map_err(FactQueryError::SemanticValueStore)
                 })
             })?;
@@ -178,8 +178,9 @@ impl Compilation {
             .map(|call| source_span(call.source().map_or_else(|| key.source().syntax(), |source| source.syntax()))))
     }
 
-    /// Returns the calls of a body that take an element from a cursor whose type implements `FiniteIterator`.
-    fn finite_steps(
+    /// Returns the calls of a cursor's `next` that take an element from another cursor whose type implements
+    /// `FiniteIterator`.
+    fn finite_steps_of_promise(
         &self,
         unit: &MirUnit,
         promise: CursorPromise<'_>,
@@ -187,8 +188,60 @@ impl Compilation {
     ) -> Result<BTreeSet<MirOperationId>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let context = self.binding_context(cancellation)?;
-        let next = self.iteration_protocol()?.iterator_next();
         let mut steps = BTreeSet::new();
+
+        for (id, cursor) in self.cursor_steps(unit, cancellation)? {
+            // The body speaks of the parameters of its own implementation, and the constraints of those of the promise.
+            let cursor = values
+                .substitute_type(cursor, promise.iterator)
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            if self.is_finite_cursor(&context, cursor, promise.evidence, cancellation)? {
+                steps.insert(id);
+            }
+        }
+
+        Ok(steps)
+    }
+
+    /// Returns the calls of a body that take an element from a cursor whose type implements `FiniteIterator`, as far as
+    /// the constraints around the body show.
+    pub(in crate::compilation::lowering) fn finite_steps(
+        &self,
+        unit: &MirUnit,
+        declaration: &SemanticUnitContext,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeSet<MirOperationId>, FactQueryError> {
+        let calls = self.cursor_steps(unit, cancellation)?;
+        let mut steps = BTreeSet::new();
+
+        if calls.is_empty() {
+            return Ok(steps);
+        }
+
+        let context = self.binding_context(cancellation)?;
+        let checker = self.checker_context_for(declaration.key(), cancellation)?;
+        let evidence = bray_checker::active_constraint_evidence(&checker, declaration, &mut DiagnosticBag::new())?;
+
+        for (id, cursor) in calls {
+            if self.is_finite_cursor(&context, cursor, &evidence, cancellation)? {
+                steps.insert(id);
+            }
+        }
+
+        Ok(steps)
+    }
+
+    /// Returns the calls of a body that take an element from a cursor, with the type of the cursor.
+    fn cursor_steps(
+        &self,
+        unit: &MirUnit,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<(MirOperationId, TypeId)>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let context = self.binding_context(cancellation)?;
+        let next = self.iteration_protocol()?.iterator_next();
+        let mut steps = Vec::new();
 
         for (id, operation) in unit.operations_with_ids() {
             let MirOperationKind::Call(call) = operation.kind() else {
@@ -215,26 +268,18 @@ impl Compilation {
 
             let receiver = unit.operand_type(receiver.value()).expect("an argument belongs to its body");
 
-            // The body speaks of the parameters of its own implementation, and the constraints of those of the promise.
-            let cursor = values
-                .substitute_type(values.unborrowed_type(receiver), promise.iterator)
-                .map_err(FactQueryError::SemanticValueStore)?;
-
-            if self.is_finite_cursor(&context, cursor, promise.evidence, cancellation)? {
-                steps.insert(id);
-            }
+            steps.push((id, values.unborrowed_type(receiver)));
         }
 
         Ok(steps)
     }
 
-    /// Returns the `remaining` function that an implementation of `FiniteIterator` declares, with the type of its result.
-    /// The default one returns `none`, so it shows nothing.
+    /// Returns the `remaining` function that an implementation of `FiniteIterator` declares. The default one returns `none`, so it shows nothing.
     fn declared_remaining(
         &self,
         header: &ImplementationHeader,
         cancellation: &CancellationToken,
-    ) -> Result<Option<(CallableInstanceData, ImplementationInstanceId, TypeId)>, FactQueryError> {
+    ) -> Result<Option<RemainingFunction>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let context = self.binding_context(cancellation)?;
         let fulfillments = implementation_fulfillments(&context, header.implementation())?;
@@ -261,6 +306,6 @@ impl Compilation {
 
         let (_, result) = self.declared_inputs(declared.into(), cancellation)?;
 
-        Ok(Some((callable, implementation, result)))
+        Ok(Some(RemainingFunction { callable, implementation, result }))
     }
 }

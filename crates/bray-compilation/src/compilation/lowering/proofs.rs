@@ -1,11 +1,14 @@
 //! What the check of a body can prove, prepared only when something in the body needs a proof.
 
+use std::collections::BTreeSet;
+
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::body::{
     BodyOwnership, BodyTypes, ConstantCallee, ContainedParts, KnownCallees, Obligations,
     calls_with_evident_requirements, calls_with_requirements, calls_with_trusted_guarantees, changed_types,
     cleanups_promise, evaluates_trusted, gets_trusted_evidence, limits_writes, transfers_values, uses_raw_memory,
 };
+use bray_ir::MirOperationId;
 
 use super::super::Compilation;
 use super::borrows::TypeContents;
@@ -30,7 +33,7 @@ pub(super) struct BodyProofs<'a> {
 
 /// What needs the proofs of a body.
 #[derive(Clone, Copy)]
-pub(super) enum ProofUse {
+pub(super) enum ProofUse<'a> {
     /// The body itself, when something in it needs a proof.
     Body,
     /// The clauses that hold for the body only where a guard does.
@@ -38,14 +41,16 @@ pub(super) enum ProofUse {
     /// The check that a cursor ends, which also speaks of the cursor's `remaining` function when it has its own.
     Cursor {
         remaining: Option<ConstantCallee>,
+        /// The calls that take an element from another cursor that ends.
+        steps: &'a BTreeSet<MirOperationId>,
     },
 }
 
-impl ProofUse {
+impl ProofUse<'_> {
     const fn named(self) -> Option<ConstantCallee> {
         match self {
             Self::Body | Self::Guards => None,
-            Self::Cursor { remaining } => remaining,
+            Self::Cursor { remaining, .. } => remaining,
         }
     }
 }
@@ -67,7 +72,7 @@ impl Compilation {
         &self,
         analysis: &BodyAnalysis<'_>,
         key: &BoundUnitKey,
-        used: ProofUse,
+        used: ProofUse<'_>,
         cancellation: &CancellationToken,
         check: impl FnOnce(&BodyProofs<'_>) -> Result<T, FactQueryError>,
     ) -> Result<T, FactQueryError> {
@@ -123,6 +128,14 @@ impl Compilation {
             self.proof_types(analysis, &mut own_clauses, compile_time, used.named(), cancellation)?
         } else {
             Default::default()
+        };
+
+        let types = match used {
+            ProofUse::Cursor { steps, .. } => types.with_finite_steps(steps.clone()),
+            _ if !own_clauses.promises.promises.is_empty() => {
+                types.with_finite_steps(self.finite_steps(mir, analysis.context, cancellation)?)
+            }
+            _ => types,
         };
 
         let clauses = own_clauses.as_body_clauses(compile_time);

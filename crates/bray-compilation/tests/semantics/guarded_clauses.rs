@@ -209,6 +209,36 @@ fn an_implementation_keeps_the_groups_of_its_trait_member() {
 }
 
 #[test]
+fn a_call_of_an_implementation_relies_on_the_groups_of_its_trait_member() {
+    let caller = |use_left: bool| {
+        format!(
+            r#"
+                struct Picker {{ id: i32; }}
+
+                impl Picker(Chooser)
+                {{
+                    func choose(pos left: &Item, pos right: &Item, use_left: bool) -> &Item {{ return left; }}
+                }}
+
+                func caller(pos picker: &Picker) -> i32
+                {{
+                    let left: Item = {{ id = 1 }};
+                    let mut right: Item = {{ id = 2 }};
+                    let chosen = picker.choose(&left, &right, use_left = {use_left});
+
+                    right.id = 3;
+
+                    return chosen.id;
+                }}
+            "#
+        )
+    };
+
+    assert_valid(&caller(true));
+    assert_rejected(&caller(false), DiagnosticKind::CheckingConflictingBorrow);
+}
+
+#[test]
 fn nested_groups_limit_a_call_together() {
     let source = |second: &str| {
         format!(

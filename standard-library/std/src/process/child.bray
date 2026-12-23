@@ -86,7 +86,7 @@ struct ChildCommand
 
     mut func environment_policy(policy: EnvironmentPolicy) -> Result<unit, ChildError>
     {
-        std.collection.clear<EnvironmentEntry>(&mut self.state.environment_values);
+        self.state.environment_values.clear();
 
         match policy
         {
@@ -285,7 +285,7 @@ trusted internal func push_value<T>(
     kind: ChildErrorKind,
 ) -> Result<unit, ChildError>
 {
-    let pushed: Result<unit, std.memory.MemoryLayoutError> = std.collection.push<T>(&mut values.*, value);
+    let pushed: Result<unit, std.memory.MemoryLayoutError> = values.push(value);
 
     match consume pushed
     {
@@ -303,7 +303,7 @@ trusted internal func remove_environment_entry(
     {
         case ?index
         {
-            _ = std.collection.remove<EnvironmentEntry>(&mut values.*, index = index);
+            _ = values.remove(index = index);
         }
         case none {}
     }
@@ -314,7 +314,7 @@ internal func environment_entry_index(
     pos key: &std.path.NativeText,
 ) -> usize?
 {
-    for index in 0..std.collection.length<EnvironmentEntry>(values)
+    for index in 0..values.length()
     {
         let entries: &[EnvironmentEntry] = values.as_slice();
 

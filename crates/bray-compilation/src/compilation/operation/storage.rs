@@ -5,7 +5,7 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableInstanceData, CallableSignature, CallableSignatureQuery, GenericArgument,
     GenericParameterSymbolId, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
-    SymbolQueryRequest, TraitCallableMemberSymbolId, TypeId,
+    SymbolQueryRequest, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -139,7 +139,8 @@ pub(in crate::compilation) fn selected_storage_callable(
 }
 
 /// Selects the `Storage<T>` trait member that an enclosing generic constraint of `owner` supplies
-/// for `storage`. Specialization realizes the member through the returned dispatch.
+/// for `storage`, or that a box of a trait view supplies. Specialization or the view realizes the member through the
+/// returned dispatch.
 pub(in crate::compilation) fn constrained_storage_callable(
     compilation: &Compilation,
     binding_context: &CompilationBindingContext<'_>,
@@ -181,7 +182,10 @@ pub(in crate::compilation) fn constrained_storage_callable(
     let mut diagnostics = DiagnosticBag::new();
     let constraints = super::constraint::enclosing_generic_constraints(binding_context, owner, &mut diagnostics)?;
 
-    if !super::access::is_constrained(&constraints, requirement) {
+    // The value that a view shows has a type of its own, for which the view itself retains the storage policy.
+    let is_view = matches!(binding_context.semantic_values().type_data(target), TypeData::TraitView(_));
+
+    if !is_view && !super::access::is_constrained(&constraints, requirement) {
         return Ok(None);
     }
 
