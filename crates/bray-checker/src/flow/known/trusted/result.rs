@@ -5,11 +5,11 @@ use bray_symbols::{ConstantTermId, SemanticValueStoreError, TypeId};
 
 use super::completions::Completions;
 use super::model::TrustedConditions;
+use crate::execution_guarantees::parts::{follow, part_within};
+use crate::execution_guarantees::{ConditionEncoder, ValueOrigin};
 use crate::flow::callees::visit_parts;
 use crate::flow::known::established::argument;
 use crate::flow::known::find::{BodyPremises, KnownFacts};
-use crate::execution_guarantees::parts::{follow, part_within};
-use crate::execution_guarantees::{ConditionEncoder, ValueOrigin};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl BodyPremises<'_> {

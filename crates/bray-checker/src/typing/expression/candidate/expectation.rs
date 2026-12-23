@@ -248,9 +248,11 @@ where
             );
         };
 
-        let Some(mapping) =
-            crate::typing::selection::map_argument_parameter_indices(arguments, callable.parameters(), callable.is_variadic())
-        else {
+        let Some(mapping) = crate::typing::selection::map_argument_parameter_indices(
+            arguments,
+            callable.parameters(),
+            callable.is_variadic(),
+        ) else {
             return Ok(None);
         };
 

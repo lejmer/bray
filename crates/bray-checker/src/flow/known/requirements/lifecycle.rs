@@ -6,9 +6,9 @@ use bray_symbols::{ConstantTermId, SemanticValueStoreError, SymbolKind};
 
 use super::super::find::BodyPremises;
 use crate::ExecutionCondition;
+use crate::execution_guarantees::{Facts, OwnerInputs, TrustedArguments, decode_condition, decode_trusted};
 use crate::flow::known::inputs::BodyInput;
 use crate::flow::values::TypeRequirement;
-use crate::execution_guarantees::{Facts, OwnerInputs, TrustedArguments, decode_condition, decode_trusted};
 
 impl BodyPremises<'_> {
     /// Returns the positions of the requirements of a type's own finalizer or destructor that don't follow from what the

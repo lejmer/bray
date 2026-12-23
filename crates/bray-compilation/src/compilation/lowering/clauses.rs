@@ -3,11 +3,11 @@ use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundExpression, BoundNodeOrigin, BoundUnitKey, BoundUnitKind};
+use bray_checker::contract_argument_names;
 use bray_checker::flow::{
     BodyClauses, Postcondition, PredicateCondition, TypeRequirement, TypeRequirements, UnprovenPostcondition, WriteSet,
     changed_input_diagnostic, unfollowed_requirement_diagnostics, unproven_postcondition_diagnostics,
 };
-use bray_checker::contract_argument_names;
 use bray_compiler_known::ImplementationHook;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticName, DiagnosticOwnedInputChange};

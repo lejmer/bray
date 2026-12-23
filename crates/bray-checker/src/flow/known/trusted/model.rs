@@ -7,6 +7,7 @@ use bray_ir::{MirBlockId, MirOperationId};
 use bray_symbols::TypeId;
 
 use crate::ExecutionCondition;
+use crate::execution_guarantees::Dependence;
 use crate::flow::dataflow::{BodyLocation, ForwardResults};
 use crate::flow::dense::{DenseIndex, DenseSet};
 use crate::flow::known::changes::MemoryChange;
@@ -17,7 +18,6 @@ use crate::flow::known::origins::{Extent, Origin, Origins};
 use crate::flow::known::pointed::MemoryOwner;
 use crate::flow::terms::{MetEdge, NamePoint};
 use crate::flow::unproven::UnprovenRequirement;
-use crate::execution_guarantees::Dependence;
 
 /// A trusted condition that one place in the body establishes.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

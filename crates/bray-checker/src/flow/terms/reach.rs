@@ -16,6 +16,7 @@ use super::solved::BodyTerms;
 use super::supports::is_mutable_input;
 use super::written::{GivenLoans, Giver, WrittenLoan, find_routes};
 use crate::ExecutionCondition;
+use crate::execution_guarantees::decode_condition;
 use crate::flow::dataflow::{BodyLocation, body_operation, solve_backward};
 use crate::flow::dense::DenseSet;
 use crate::flow::facts::BodyFacts;
@@ -24,7 +25,6 @@ use crate::flow::liveness::{LivenessAnalysis, LivenessState};
 use crate::flow::loans::{BodyLoans, EndChanges, LoanAnalysis, LoanId, LoanState, Loans};
 use crate::flow::paths::MovePathId;
 use crate::flow::writes::WriteSet;
-use crate::execution_guarantees::decode_condition;
 
 /// What the locations of a body can change besides the places that they name.
 ///

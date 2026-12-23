@@ -19,8 +19,8 @@ use super::pattern_reference::{
 };
 use super::variable::{VariableSource, VariableTypes};
 use crate::typing::expression::check_literal_values;
-use crate::typing::pattern::check_source_patterns;
 use crate::typing::inference::{ExpressionTypeSession, SessionProgress, finish_expression_types_with_deferred};
+use crate::typing::pattern::check_source_patterns;
 use crate::unit::assert_unit_inputs;
 use crate::{
     CheckerOutcome, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,

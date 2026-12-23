@@ -7,10 +7,10 @@ use super::find::{BlockFacts, BodyPremises, Fact, KnownFacts, OperationFacts};
 use super::operations::{ContractCall, StartedCall, call_operands};
 use super::paths::join;
 use crate::ExecutionCondition;
+use crate::execution_guarantees::OwnerInputs;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::facts::block_index;
 use crate::flow::terms::{BodyTerms, MetEdge};
-use crate::execution_guarantees::OwnerInputs;
 
 /// Whose values the inputs of a contract are at one call.
 pub(super) struct CallInputs {

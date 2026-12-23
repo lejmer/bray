@@ -3,10 +3,10 @@ use bray_symbols::{BorrowKind, ConstantTermData, ConstantTermId, SemanticValueSt
 
 use super::find::{BodyPremises, Fact};
 use super::operations::{ContractCall, StartedCall, call_operands, is_trusted};
+use crate::execution_guarantees::decode_condition;
 use crate::flow::loans::{DeclaredInputs, InputBorrows};
 use crate::flow::terms::{BodyTerms, TermsAt};
 use crate::flow::values::TypeRequirement;
-use crate::execution_guarantees::decode_condition;
 
 /// Returns the arguments of a call that are borrows which end when the call returns, and that `is_selected` accepts, given
 /// the declaration and whether the result can keep the borrow.

@@ -5,11 +5,11 @@ use bray_ir::MirBlockId;
 use bray_symbols::{TypeData, TypeId};
 
 use super::model::{Carrier, HeldValue, HeldValues, TrustedConditions};
+use crate::execution_guarantees::parts::{follow, overlay, part_within};
 use crate::flow::dataflow::{BodyLocation, solve_backward};
 use crate::flow::dense::DenseIndex;
 use crate::flow::liveness::LivenessAnalysis;
 use crate::flow::terms::{BodyTerms, Holder};
-use crate::execution_guarantees::parts::{follow, overlay, part_within};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl Carrier {

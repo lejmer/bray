@@ -9,6 +9,8 @@ use num_bigint::BigInt;
 
 use super::collect::{ConditionPart, without_trusted};
 use super::model::{Assumption, AssumptionId, ByType, Carrier, Claim, EvidenceId, Goal, GoalValue, TrustedConditions};
+use crate::execution_guarantees::Facts;
+use crate::execution_guarantees::parts::{original, part_of};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::dense::DenseIndex;
 use crate::flow::known::changes::{MemoryChange, MemoryChangeKind};
@@ -18,8 +20,6 @@ use crate::flow::known::origins::{Extent, Origin, Origins};
 use crate::flow::known::promises::{compare, integer};
 use crate::flow::known::requirements::{MayBreak, OtherChanges, UnprovenGoal, ValuePoint};
 use crate::flow::terms::{BodyTerms, BodyValueName, NamePoint, value_name};
-use crate::execution_guarantees::Facts;
-use crate::execution_guarantees::parts::{original, part_of};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl TrustedConditions<'_, '_> {

@@ -7,13 +7,13 @@ use bray_ir::{
 use bray_symbols::{BorrowKind, TypeData};
 
 use super::model::TrustedConditions;
+use crate::execution_guarantees::parts::{follow, overlay};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::known::changes::makes_pointer;
 use crate::flow::known::origins::Extent;
 use crate::flow::known::pointed::{MemoryOwner, OwnPart, PointedMemory};
 use crate::flow::promises::only_value;
 use crate::flow::terms::BodyValueName;
-use crate::execution_guarantees::parts::{follow, overlay};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl TrustedConditions<'_, '_> {

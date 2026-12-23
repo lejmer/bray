@@ -4,13 +4,13 @@ use bray_symbols::{AccessPathStep, CallableInstanceData};
 
 use super::evidence::IsolatedStorage;
 use super::storage::Isolations;
+use crate::execution_guarantees::parts::overlay;
 use crate::flow::accesses::source;
 use crate::flow::apart::{Overlap, overlap_by_shape};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::known::find::BodyPremises;
 use crate::flow::known::operations::ContractCall;
 use crate::flow::loans::{DeclaredIsolation, EndChanges, InputPath, LoanId, Loans};
-use crate::execution_guarantees::parts::overlay;
 
 /// An `isolated(...)` condition of a call that the body doesn't establish.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

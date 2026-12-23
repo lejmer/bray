@@ -4,8 +4,8 @@ use bray_bound_tree::{BoundBoxConstructionExpression, BoundExpressionId};
 use bray_symbols::TypeData;
 
 use super::super::constraints::add_operand_expectation;
-use super::super::dependencies::ExpressionTypeDependencies;
 use super::super::context::{InferenceTypeId, TypeInferenceContext};
+use super::super::dependencies::ExpressionTypeDependencies;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 pub(super) fn infer_box<C>(

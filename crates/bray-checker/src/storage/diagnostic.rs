@@ -12,8 +12,8 @@ use bray_diagnostics::{
 use bray_ir::MirPlaceEffect;
 use bray_symbols::{AnySymbolId, BorrowKind};
 
-use crate::flow::{AccessRejection, RejectedAccess, RejectionOrigin, UnrestoredMove};
 use crate::diagnostic::diagnostic_type;
+use crate::flow::{AccessRejection, RejectedAccess, RejectionOrigin, UnrestoredMove};
 use crate::{CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// Creates the error for one access that the program may not make, at the source of that access.

@@ -8,10 +8,10 @@ use hashbrown::HashMap;
 
 use super::find::{BlockFacts, BodyPremises, Fact};
 use super::inputs::BodyInput;
+use crate::execution_guarantees::{decode_completion, decode_condition};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::facts::block_index;
 use crate::flow::terms::{MetEdge, absent, constant_term};
-use crate::execution_guarantees::{decode_completion, decode_condition};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What each name that paths meet with at a block stands for on one edge into it.

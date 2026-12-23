@@ -14,8 +14,8 @@ use bray_symbols::{
     TypeExpressionTemplate, TypeId,
 };
 
-use super::model::{DeclaredStorageMember, DeclaredTypeDefinition, DeclaredUnionVariant, StoredParts};
 use super::member::named_representation_role;
+use super::model::{DeclaredStorageMember, DeclaredTypeDefinition, DeclaredUnionVariant, StoredParts};
 use super::{TypeRepresentationContext, check::RepresentationQueryResult};
 use crate::CheckerQueryError;
 

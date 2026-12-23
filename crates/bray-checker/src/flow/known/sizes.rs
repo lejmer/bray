@@ -9,6 +9,7 @@ use super::find::{BodyPremises, KnownFacts};
 use super::operations::StartedCall;
 use super::promises::compare;
 use crate::ExecutionCondition;
+use crate::execution_guarantees::Facts;
 use crate::flow::accesses::source;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::promises::PromisedEffect;
@@ -16,7 +17,6 @@ use crate::flow::recursion::{
     CallSizes, CalledWith, InputChanges, InputNumber, InputPart, InputSize, NumberValue, RecursiveCall,
 };
 use crate::flow::terms::constant_term;
-use crate::execution_guarantees::Facts;
 
 impl BodyPremises<'_> {
     /// Returns how the sizes of the inputs change in some calls that can lead back to the body, without those calls that

@@ -5,9 +5,9 @@ use bray_symbols::{GenericSubstitutionId, PredicateDefinitionSymbolId};
 
 use super::flow::EvidenceFlow;
 use super::model::{Assumptions, ByType, EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions, TrustedFact};
+use crate::execution_guarantees::{Facts, Reach};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::dense::DenseIndex;
-use crate::execution_guarantees::{Facts, Reach};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What a condition says about a number of values from a pointer on.

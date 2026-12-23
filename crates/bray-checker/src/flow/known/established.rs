@@ -8,11 +8,11 @@ use bray_symbols::{ConstantTermId, SemanticValueStoreError, SymbolOrdinal};
 use super::find::{BodyPremises, Fact, KnownFacts};
 use super::inputs::BodyInput;
 use super::paths::join;
+use crate::execution_guarantees::{ConditionEncoder, ValueName};
 use crate::flow::callees::visit_parts;
 use crate::flow::completion::completion_at;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::facts::block_index;
-use crate::execution_guarantees::{ConditionEncoder, ValueName};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What a body establishes wherever it completes normally.

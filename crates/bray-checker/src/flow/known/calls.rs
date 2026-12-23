@@ -8,8 +8,8 @@ use bray_symbols::{CallFacts, PredicateInstanceData, SemanticValueStore, Semanti
 
 use super::find::Fact;
 use super::operations::ContractCall;
-use crate::flow::callees::{CalledBody, ConstantCallee, KnownCallees, ViewedTypes, visit_calls};
 use crate::execution_guarantees::{OwnerInputs, ValueTypes, decode_body_facts};
+use crate::flow::callees::{CalledBody, ConstantCallee, KnownCallees, ViewedTypes, visit_calls};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What the bodies of `const` functions and the values of constants say about the conditions that name them.

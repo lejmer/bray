@@ -11,12 +11,12 @@ use super::changed::{ChangedValue, OtherChanges, ValueTerms};
 use super::implied::or;
 use super::points::{ValuePoint, ValuePoints};
 use crate::ExecutionCondition;
+use crate::execution_guarantees::Facts;
+use crate::execution_guarantees::parts::overlay;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::facts::BodyFacts;
 use crate::flow::terms::{BodyTerms, NamePoint, NamedValue, TermsAt};
 use crate::flow::unproven::UnprovenValue;
-use crate::execution_guarantees::Facts;
-use crate::execution_guarantees::parts::overlay;
 
 /// Which changed values a body has decided.
 #[derive(Clone, Debug, Default)]

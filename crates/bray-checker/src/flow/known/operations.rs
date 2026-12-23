@@ -15,6 +15,8 @@ use super::promises::{all_of, integer};
 use super::requirements::{DecidedValues, ValueChecks};
 use super::results::declared_call_result;
 use crate::ExecutionCondition;
+use crate::execution_guarantees::parts::{follow, part_of, part_within};
+use crate::execution_guarantees::{Facts, Range, decode_completion, decode_condition};
 use crate::flow::accesses::source;
 use crate::flow::completion::{Completion, completion_at};
 use crate::flow::dataflow::BodyLocation;
@@ -23,8 +25,6 @@ use crate::flow::obligations::needs_proof;
 use crate::flow::suspension::ObservedTask;
 use crate::flow::terms::{ArgumentTerm, TermsAt, calculates_exactly};
 use crate::flow::unproven::{UnprovenPostcondition, UnprovenRequirement};
-use crate::execution_guarantees::parts::{follow, part_of, part_within};
-use crate::execution_guarantees::{Facts, Range, decode_completion, decode_condition};
 
 /// What one block says and leaves unproven.
 pub(super) struct FoundInBlock {

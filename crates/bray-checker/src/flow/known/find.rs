@@ -10,6 +10,7 @@ use super::merges::KeptFacts;
 use super::operations::{BlockPass, StartedCall};
 use super::requirements::{DecidedValues, ImpliedFacts};
 use crate::ExecutionCondition;
+use crate::execution_guarantees::{ExecutionCallResult, FactGroups, Facts};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::facts::{BodyFacts, block_index};
 use crate::flow::filled_arrays::SourceCount;
@@ -18,7 +19,6 @@ use crate::flow::suspension::ObservedTask;
 use crate::flow::terms::BodyTerms;
 use crate::flow::types::TrustedTypes;
 use crate::flow::unproven::{UnprovenPostcondition, UnprovenRequirement};
-use crate::execution_guarantees::{ExecutionCallResult, FactGroups, Facts};
 
 /// A condition and whether it holds or fails.
 pub(in crate::flow) type Fact = (ExecutionCondition, bool);

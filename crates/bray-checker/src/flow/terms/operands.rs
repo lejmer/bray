@@ -4,9 +4,9 @@ use bray_symbols::{ConstantValueData, ConstantValueKind, TypeData};
 use super::analysis::{Reading, TermAnalysis, TermState};
 use super::borrowing::Followed;
 use super::names::{constant_term, slot};
-use crate::flow::parts::component;
 use crate::execution_guarantees::decode_condition;
 use crate::execution_guarantees::parts::part_of;
+use crate::flow::parts::component;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl TermAnalysis<'_> {

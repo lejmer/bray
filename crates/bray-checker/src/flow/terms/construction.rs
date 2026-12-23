@@ -9,8 +9,8 @@ use bray_symbols::{SymbolOrdinal, TypeData, TypeId};
 
 use super::analysis::{Reading, TermAnalysis, TermState};
 use super::names::BodyValueName;
-use crate::flow::loans::is_behind_reference;
 use crate::execution_guarantees::parts::{ELEMENTS, with_elements};
+use crate::flow::loans::is_behind_reference;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Returns the parts of the value that an operation creates.

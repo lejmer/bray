@@ -14,6 +14,8 @@ use super::operations::ContractCall;
 use super::owners::CallInputs;
 use super::requirements::{OtherChanges, UnprovenGoal, ValuePoint, or};
 use super::trusted::{Completions, conjuncts};
+use crate::execution_guarantees::parts::overlay;
+use crate::execution_guarantees::{Facts, OwnerInputs, TrustedArguments, decode_trusted, only_type_argument};
 use crate::flow::accesses::source;
 use crate::flow::callees::visit_parts;
 use crate::flow::dataflow::BodyLocation;
@@ -21,8 +23,6 @@ use crate::flow::facts::block_index;
 use crate::flow::terms::BodyTerms;
 use crate::flow::unproven::{UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
 use crate::flow::values::TypeRequirement;
-use crate::execution_guarantees::parts::overlay;
-use crate::execution_guarantees::{Facts, OwnerInputs, TrustedArguments, decode_trusted, only_type_argument};
 use crate::{ExecutionCondition, ExecutionConditionKind as K};
 
 /// The conditions about storage that a body has to prove and doesn't.

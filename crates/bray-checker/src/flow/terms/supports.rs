@@ -8,11 +8,11 @@ use super::borrowing::map_borrows;
 use super::indices::indices;
 use super::names::BodyValueName;
 use super::renaming::is_dereference;
+use crate::execution_guarantees::parts::TermStep;
 use crate::flow::facts::BodyFacts;
 use crate::flow::loans::{is_behind_reference, reference_depth};
 use crate::flow::paths::MovePathId;
 use crate::flow::shared::SharedList;
-use crate::execution_guarantees::parts::TermStep;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Whether an operand is a constant, a value of the body, or all of a storage, so that terms notice each change of it.

@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use bray_ir::MirValueId;
 use bray_symbols::ConstantValueKind;
 
-use crate::flow::paths::MovePathId;
 use crate::constant::integer_to_usize;
+use crate::flow::paths::MovePathId;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Where a body got a pointer to raw memory, which says what can reach the memory besides the pointer.

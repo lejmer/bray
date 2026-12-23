@@ -6,8 +6,8 @@ use bray_source::SourceSpan;
 use bray_symbols::StaticSymbolId;
 
 use super::diagnostic::diagnostic_symbol_name;
-use crate::flow::{BorrowExit, BorrowLimit, EscapingBorrow};
 use crate::diagnostic::escaping_storage_dependency_diagnostic;
+use crate::flow::{BorrowExit, BorrowLimit, EscapingBorrow};
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// Creates the errors for the borrows that a body lets last longer than they may.

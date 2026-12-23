@@ -12,8 +12,8 @@ use super::find::{BodyPremises, Fact, KnownFacts};
 use super::merges::replace;
 use super::paths::MetValues;
 use super::promises::compare;
-use crate::flow::promises::{Cycle, cycles_among};
 use crate::execution_guarantees::Facts;
+use crate::flow::promises::{Cycle, cycles_among};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// An edge between two blocks.

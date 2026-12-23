@@ -11,6 +11,10 @@ use bray_symbols::{
 
 use super::guards::guarded;
 use super::model::{Carrier, Claim, Evidence, EvidenceId, Goal, HeldValues, OwnedMemory, TrustedConditions};
+use crate::execution_guarantees::parts::part_within;
+use crate::execution_guarantees::{
+    Dependence, Facts, OwnerInputs, Reach, TrustedArguments, decode_trusted, only_type_argument,
+};
 use crate::flow::accesses::source;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::dense::DenseIndex;
@@ -25,10 +29,6 @@ use crate::flow::known::owners::CallInputs;
 use crate::flow::known::pointed::PointedMemory;
 use crate::flow::terms::{BodyTerms, TermsAt};
 use crate::flow::unproven::UnprovenRequirement;
-use crate::execution_guarantees::parts::part_within;
-use crate::execution_guarantees::{
-    Dependence, Facts, OwnerInputs, Reach, TrustedArguments, decode_trusted, only_type_argument,
-};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// A part of a condition, and whose values its trusted predicates speak of besides those that it names itself.

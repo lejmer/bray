@@ -18,8 +18,8 @@ use super::constraints::{
     add_expectations, add_intrinsic_constraints, add_relationship_constraints, add_semantic_context_constraints,
     contained_type, is_callable_name,
 };
-use super::dependencies::ExpressionTypeDependencies;
 use super::context::{InferenceTypeId, SourcedType, TypeConflicts, TypeInferenceContext};
+use super::dependencies::ExpressionTypeDependencies;
 use super::literal::{adapt_contextual_literals, apply_defaults, takes_default};
 use super::open_call::innermost_open_call_contents;
 use super::propagation::propagate_dynamic_constraints;

@@ -9,9 +9,9 @@ use bray_symbols::{ConstantValueId, ConstantValueKind, ExecutionProperty, Semant
 use super::find::{CheckedOutcome, Fact};
 use super::operations::ContractCall;
 use super::paths::{not, on_paths, took_path};
+use crate::constant::integer_to_usize;
 use crate::flow::dataflow::{ForwardAnalysis, solve_forward};
 use crate::flow::facts::BodyFacts;
-use crate::constant::integer_to_usize;
 
 /// The states of a collection that say that one of its calls didn't complete.
 const FAILURES: [MirCleanupState; 2] = [MirCleanupState::Cancelled, MirCleanupState::Panicked];

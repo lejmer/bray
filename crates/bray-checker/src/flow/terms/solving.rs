@@ -7,12 +7,12 @@ use bray_symbols::TypeData;
 use super::analysis::{TermAnalysis, TermState};
 use super::names::{BodyValueName, slot, value_id};
 use crate::ExecutionCondition;
+use crate::execution_guarantees::parts::{ELEMENTS, overlay, part_of, with_part};
 use crate::flow::dataflow::{ForwardAnalysis, ForwardResults, leave_block};
 use crate::flow::dense::DenseIndex;
 use crate::flow::facts::block_index;
 use crate::flow::parts::step_component;
 use crate::flow::paths::MovePathId;
-use crate::execution_guarantees::parts::{ELEMENTS, overlay, part_of, with_part};
 
 /// What a loop changes between its start and the paths back to it.
 #[derive(Default)]

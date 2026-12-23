@@ -14,10 +14,10 @@ use bray_symbols::{
 };
 
 use crate::ExecutionCondition;
+use crate::execution_guarantees::ExecutionCallResult;
 use crate::flow::callees::ConstantCallee;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::parts::component;
-use crate::execution_guarantees::ExecutionCallResult;
 
 /// Something about the inputs of a declaration that can't get smaller forever.
 #[derive(Clone, Debug, Eq, PartialEq)]

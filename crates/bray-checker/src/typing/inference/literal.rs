@@ -8,11 +8,11 @@ use bray_symbols::{NamedTypeSymbolId, TypeData, TypeId};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-use crate::typing::expression::is_boolean_result_operator;
 use crate::representation::{representation_type, type_representation};
+use crate::typing::expression::is_boolean_result_operator;
 
-use super::dependencies::{ExpressionTypeDependencies, numeric_kind};
 use super::context::{InferenceTypeId, TypeInferenceContext};
+use super::dependencies::{ExpressionTypeDependencies, numeric_kind};
 
 pub(crate) fn numeric_literal_accepts_type<C>(
     request: CheckerUnitView<'_, C>,

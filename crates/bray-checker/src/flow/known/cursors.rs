@@ -13,6 +13,7 @@ use super::find::{BodyPremises, KnownFacts};
 use super::promises::{compare, integer};
 use super::sizes::PassedInputs;
 use crate::ExecutionCondition;
+use crate::execution_guarantees::Facts;
 use crate::flow::accesses::source;
 use crate::flow::apart::{Overlap, overlap_by_shape};
 use crate::flow::dataflow::BodyLocation;
@@ -20,7 +21,6 @@ use crate::flow::parts::component;
 use crate::flow::promises::stepped_cursor;
 use crate::flow::recursion::{CallSizes, InputSize, RemainingFunction};
 use crate::flow::terms::{absent, changes};
-use crate::execution_guarantees::Facts;
 
 /// A cursor that ends. In the blocks that it was looked for in, only its own `next` changes it.
 pub(super) struct HeldCursor<'body> {

@@ -15,6 +15,8 @@ use super::names::{BodyValueName, absent, body_value, slot, value_id};
 use super::reach::{Reach, changes, stops_the_body};
 use super::supports::{ChangedPlace, all_supports, borrows_behind_references};
 use crate::ExecutionCondition;
+use crate::execution_guarantees::parts::{TermStep, overlay, part_of, with_elements, with_part};
+use crate::execution_guarantees::{ValueTypes, decode_condition, is_arithmetic};
 use crate::flow::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::flow::dense::DenseIndex;
 use crate::flow::facts::BodyFacts;
@@ -24,8 +26,6 @@ use crate::flow::operators::{binary_operator, unary_operator};
 use crate::flow::parts::{pattern_component, step_component};
 use crate::flow::paths::{MovePathId, PathReach};
 use crate::flow::shared::SharedList;
-use crate::execution_guarantees::parts::{TermStep, overlay, part_of, with_elements, with_part};
-use crate::execution_guarantees::{ValueTypes, decode_condition, is_arithmetic};
 
 /// What a predicate helper evaluates, over the arguments of its call.
 #[derive(Clone, Debug)]

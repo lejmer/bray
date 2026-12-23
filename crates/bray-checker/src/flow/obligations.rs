@@ -697,13 +697,13 @@ mod tests {
 
     use super::{BodyClauses, Obligations};
     use crate::ExecutionCondition;
+    use crate::execution_guarantees::{Range, ScalarType, ValueTypes};
     use crate::flow::dataflow::BodyLocation;
     use crate::flow::facts::BodyFacts;
     use crate::flow::loans::BodyLoans;
     use crate::flow::terms::{BodyTerms, PredicateCondition};
     use crate::flow::test_support::{Body, NO_CALLEES, NO_CLAUSES, NO_CONDITIONS, RETURN, branch_on, goto, rules};
     use crate::flow::types::BodyTypes;
-    use crate::execution_guarantees::{Range, ScalarType, ValueTypes};
 
     /// Returns types that make the values of `ty` integers from zero to `maximum`.
     fn integers_up_to(ty: TypeId, maximum: u32) -> BodyTypes {

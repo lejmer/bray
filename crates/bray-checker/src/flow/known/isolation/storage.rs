@@ -5,13 +5,13 @@ use bray_bound_tree::StorageProjection;
 use bray_ir::{MirBlockId, MirOperand, MirPlaceEffect, MirProjection, MirStorageId, MirStorageKind};
 use bray_symbols::{AccessPathStep, TypeData, TypeId};
 
+use crate::execution_guarantees::parts::overlay;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::escapes::EntryPaths;
 use crate::flow::known::find::BodyPremises;
 use crate::flow::loans::{LoanId, LoanOrigin, Loans};
 use crate::flow::parts::typed_component;
 use crate::flow::terms::{BodyTerms, BodyValueName};
-use crate::execution_guarantees::parts::overlay;
 use crate::{ExecutionCondition, ExecutionConditionKind as K};
 
 /// A place that an input of a call names, by the storage of the body that the way to it starts from.

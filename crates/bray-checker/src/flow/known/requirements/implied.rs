@@ -10,14 +10,14 @@ use num_bigint::BigInt;
 use super::super::find::{BodyPremises, Fact};
 use super::super::paths::not;
 use super::super::promises::{compare, integer};
+use crate::execution_guarantees::decode_condition;
+use crate::execution_guarantees::parts::{ElementChoice, part_of};
 use crate::flow::callees::visit_parts;
 use crate::flow::dataflow::{BackwardResults, ForwardResults, solve_forward};
 use crate::flow::dense::DenseIndex;
 use crate::flow::initialization::{InitializationAnalysis, InitializationState, starts_initialized};
 use crate::flow::liveness::LivenessState;
 use crate::flow::terms::{BodyValueName, NamePoint, NamedValue, indices_by_location, value_name};
-use crate::execution_guarantees::decode_condition;
-use crate::execution_guarantees::parts::{ElementChoice, part_of};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What the proofs of one body found out about the values that conditions name.

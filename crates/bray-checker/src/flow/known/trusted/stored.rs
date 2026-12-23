@@ -6,13 +6,13 @@ use bray_symbols::{SemanticValueStoreError, TypeId};
 
 use super::model::TrustedConditions;
 use crate::ExecutionCondition;
+use crate::execution_guarantees::Dependence;
+use crate::execution_guarantees::parts::follow;
 use crate::flow::accesses::source;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::known::changes::{MemoryChange, MemoryChangeKind};
 use crate::flow::known::origins::{Origin, Origins};
 use crate::flow::unproven::UnprovenValue;
-use crate::execution_guarantees::Dependence;
-use crate::execution_guarantees::parts::follow;
 
 impl TrustedConditions<'_, '_> {
     /// Returns what the types of values require of memory that no value in there needs cleanup, where the body stores the

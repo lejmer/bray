@@ -3,8 +3,8 @@ use bray_symbols::{PredicateSemanticSummary, SemanticValueStoreError};
 
 use super::find::BodyPremises;
 use super::operations::{ContractCall, is_trusted};
-use crate::flow::terms::BodyTerms;
 use crate::execution_guarantees::{Dependence, Reach};
+use crate::flow::terms::BodyTerms;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What the contract of a call says about the values that the raw pointers among its inputs address, by the position of

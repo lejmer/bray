@@ -8,12 +8,12 @@ use super::borrowing::leads_to_borrow;
 use super::names::{BodyValueName, borrow_name, slot};
 use super::supports::ChangedPlace;
 use super::written::WrittenLoan;
+use crate::execution_guarantees::parts::{TermStep, part_of, with_elements, with_part, with_step};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::known::integer;
 use crate::flow::loans::{LoanId, LoanOrigin, is_behind_reference, reference_depth};
 use crate::flow::parts::component;
 use crate::flow::paths::MovePathId;
-use crate::execution_guarantees::parts::{TermStep, part_of, with_elements, with_part, with_step};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Where the terms say what a place holds.

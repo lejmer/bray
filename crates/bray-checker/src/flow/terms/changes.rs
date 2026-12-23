@@ -11,11 +11,11 @@ use super::reach::{changes, stops_the_body};
 use super::renaming::Route;
 use super::solved::{BodyTerms, TermsAt};
 use crate::ExecutionCondition;
+use crate::execution_guarantees::parts::with_step;
 use crate::flow::dataflow::{BodyLocation, body_operation};
 use crate::flow::dense::DenseIndex;
 use crate::flow::liveness::LivenessState;
 use crate::flow::loans::{Holder, LoanAnalysis, LoanId, LoanOrigin, is_behind_reference};
-use crate::execution_guarantees::parts::with_step;
 
 /// A borrow that goes through a reference, and what holds it.
 enum Through {

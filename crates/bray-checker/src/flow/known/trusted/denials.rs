@@ -5,10 +5,10 @@ use bray_symbols::PredicateDefinitionSymbolId;
 use super::copies::{as_value, is_borrowed, is_field};
 use super::flow::EvidenceFlow;
 use super::model::{AssumptionId, HeldValue, Standing, TrustedConditions};
-use crate::flow::dataflow::BodyLocation;
-use crate::flow::dense::DenseIndex;
 use crate::execution_guarantees::Reach;
 use crate::execution_guarantees::parts::part_within;
+use crate::flow::dataflow::BodyLocation;
+use crate::flow::dense::DenseIndex;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What a condition says about one application of a trusted predicate.

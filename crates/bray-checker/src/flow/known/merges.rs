@@ -10,9 +10,9 @@ use super::cycles::CalculatedFrom;
 use super::find::{BodyPremises, Fact, KnownFacts};
 use super::paths::{MetValues, equal_names, not};
 use super::promises::compare;
+use crate::execution_guarantees::Facts;
 use crate::flow::facts::block_index;
 use crate::flow::terms::{BodyValueName, MetEdge};
-use crate::execution_guarantees::Facts;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What holds at each block where paths meet, because every path establishes it.

@@ -14,8 +14,8 @@ use crate::typing::selection::callable_shapes_match;
 
 use super::ExpressionTypeExpectation;
 use super::box_view::{expects_view, view_box};
-use super::dependencies::ExpressionTypeDependencies;
 use super::context::{ExpectedType, InferenceTypeId, TypeInferenceContext};
+use super::dependencies::ExpressionTypeDependencies;
 use super::literal::contextual_numeric_kind;
 use super::region::{ExpressionTypeRegions, ResultRegionKind};
 use super::values::{behind_trust, directly_given_values};

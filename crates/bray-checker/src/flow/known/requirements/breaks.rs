@@ -8,12 +8,12 @@ use bray_symbols::{ConstantTermId, SemanticValueStoreError, TypeId};
 use super::super::find::BodyPremises;
 use super::super::merges::replace;
 use super::changed::{ChangedValue, ChangedValues, OtherChanges, Seen, ValueTerms, Where};
+use crate::execution_guarantees::decode_condition;
 use crate::flow::accesses::{locations, source};
 use crate::flow::completion::completion_at;
 use crate::flow::dataflow::{BodyLocation, body_block};
 use crate::flow::terms::TermsAt;
 use crate::flow::unproven::{TypeRequirementPoint, UnprovenValue};
-use crate::execution_guarantees::decode_condition;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// A condition that the type of a changed value requires, where a body has to prove it and doesn't.

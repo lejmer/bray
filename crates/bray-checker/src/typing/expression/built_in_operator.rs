@@ -6,8 +6,8 @@ use bray_compiler_known::RepresentationRole;
 use bray_symbols::{TypeData, TypeId};
 
 use crate::representation::{representation_type, type_representation};
-use crate::typing::selection::representation_supports_operator;
 use crate::typing::inference::ExpressionTypeSession;
+use crate::typing::selection::representation_supports_operator;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 #[derive(Clone, Copy)]

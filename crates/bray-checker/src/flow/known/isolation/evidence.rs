@@ -8,12 +8,12 @@ use bray_ir::{
 use bray_symbols::{AccessPathStep, BorrowKind, ConstantValueKind, TypeData, TypeId};
 
 use super::storage::{Isolations, leads_behind};
+use crate::execution_guarantees::parts::overlay;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::known::operations::ContractCall;
 use crate::flow::loans::{EndChanges, InputPath, LoanId};
 use crate::flow::paths::MovePathId;
 use crate::flow::terms::{BodyTerms, BodyValueName, created_from, value_name};
-use crate::execution_guarantees::parts::overlay;
 use crate::{ExecutionCondition, ExecutionConditionKind as K};
 
 /// Storage that an input of the body names, by the steps from the input.

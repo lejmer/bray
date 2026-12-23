@@ -12,10 +12,10 @@ use crate::{CheckerRequestContext, CheckerUnitView};
 
 use super::super::box_view::{expect_of_join, expects_view, view_box};
 use super::super::constraints::{add_operand_expectation, contained_type};
-use super::super::dependencies::ExpressionTypeDependencies;
 use super::super::context::{
     ExpectationOrigin, ExpectedType, InferenceTypeId, SourcedType, TypeInferenceContext, TypeSite,
 };
+use super::super::dependencies::ExpressionTypeDependencies;
 use super::super::literal::numeric_literal_accepts_type;
 use super::super::region::ExpressionTypeRegions;
 use super::aggregate::{

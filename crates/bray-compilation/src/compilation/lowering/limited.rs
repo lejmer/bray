@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::flow::escaping_borrows_on;
 use bray_checker::escaping_borrow_diagnostics;
+use bray_checker::flow::escaping_borrows_on;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirOperationKind, MirUnit};

@@ -12,6 +12,7 @@ use bray_symbols::{TypeData, TypeId};
 use super::collect::with_trusted;
 use super::flow::EvidenceFlow;
 use super::model::{FoundEvidence, Standing, TrustedConditions};
+use crate::execution_guarantees::parts::{part_of, part_within};
 use crate::flow::accesses::source;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::dense::DenseIndex;
@@ -19,7 +20,6 @@ use crate::flow::obligations::{handed_on, moved_part, moves_a_part};
 use crate::flow::parts::pattern_component;
 use crate::flow::terms::{BodyTerms, BodyValueName};
 use crate::flow::unproven::TransferredWitness;
-use crate::execution_guarantees::parts::{part_of, part_within};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl TrustedConditions<'_, '_> {

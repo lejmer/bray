@@ -15,15 +15,15 @@ use super::find::{BodyPremises, Fact, KnownFacts};
 use super::memory::MemoryOrigins;
 use super::operations::StartedCall;
 use super::paths::not;
+use crate::execution_guarantees::{
+    ExecutionDescriptorKind, Facts, Range, array_length, decode_condition, is_arithmetic,
+};
 use crate::flow::accesses::{for_each_planned_place, locations, source};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::promises::{
     Breach, BrokenPromise, EndingGuard, Excuse, MissingElement, PromisedEffect, selects, selects_element,
 };
 use crate::flow::terms::{TermsAt, calculates_exactly};
-use crate::execution_guarantees::{
-    ExecutionDescriptorKind, Facts, Range, array_length, decode_condition, is_arithmetic,
-};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// Conditions that show a promise together. Each group is enough on its own.

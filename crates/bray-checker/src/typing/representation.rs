@@ -1,8 +1,8 @@
 mod check;
 mod directive;
 mod growth;
-mod model;
 mod member;
+mod model;
 mod stored;
 
 pub use check::check_declared_type_representation;

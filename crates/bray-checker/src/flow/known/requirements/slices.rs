@@ -6,9 +6,9 @@ use super::super::find::BodyPremises;
 use super::super::paths::not;
 use super::super::promises::{compare, integer};
 use super::implied::or;
+use crate::execution_guarantees::{ExecutionCallee, array_length};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::terms::{BodyTerms, BodyValueName, TermsAt};
-use crate::execution_guarantees::{ExecutionCallee, array_length};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl BodyPremises<'_> {

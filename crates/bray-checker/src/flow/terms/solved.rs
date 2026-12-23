@@ -12,13 +12,13 @@ use bray_symbols::{SemanticValueStore, TypeData, TypeId};
 use super::analysis::{PredicateCondition, TermAnalysis, TermState};
 use super::names::{BodyValueName, body_value, borrow_name, value_id};
 use super::written::WrittenLoan;
+use crate::execution_guarantees::{ValueTypes, is_arithmetic};
 use crate::flow::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults};
 use crate::flow::facts::BodyFacts;
 use crate::flow::initialization::InitializationAnalysis;
 use crate::flow::loans::{BodyLoans, LoanAnalysis, Loans};
 use crate::flow::paths::MovePathId;
 use crate::flow::writes::WriteSet;
-use crate::execution_guarantees::{ValueTypes, is_arithmetic};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// A block that an edge leaves, and what each name that paths meet with at its target stands for on it, as pairs of the
