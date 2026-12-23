@@ -3928,7 +3928,7 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             "add `trusted` to every header of this module",
         )]),
         DiagnosticNoteKind::RemoveTrustedFromModule => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "remove `trusted` from every header of this module",
+            "mark the declaration that needs a trusted capability with `trusted`, or remove `trusted` from every header of this module",
         )]),
         _ => panic!("only a note about modules has a template here"),
     }
