@@ -3,7 +3,7 @@
 `RawAllocation` is the standard-library linear owner for one untyped raw allocation.
 
 ```bray
-module std.memory;
+trusted module std.memory;
 
 using core.memory;
 
@@ -76,7 +76,7 @@ Copying the address in the pointer field does not copy allocation ownership.
 `RawBuffer<T>` is the standard-library linear owner for contiguous raw storage intended to hold values of `T`.
 
 ```bray
-module std.memory;
+trusted module std.memory;
 
 using core.memory;
 

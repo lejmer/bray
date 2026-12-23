@@ -16,7 +16,8 @@ Declarations inside a disabled module contribution are not semantically checked 
 
 Only enabled module contributions participate in split module merging, module visibility agreement, trusted-module
 agreement, name resolution, overload declarations, implementation coherence, entrypoint resolution, test entry
-formation, public API construction, and compiled interface metadata for that product.
+formation, public API construction, and compiled interface metadata for that product. The search for a trusted
+declaration in a [trusted module](trusted-modules.md) also covers disabled contributions.
 
 When multiple contribution gates apply to the same module declaration, the contribution is enabled only when every gate
 enables it.

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_declarations::{DeclarationKind, DeclarationRecord};
+use bray_declarations::{DeclarationKind, DeclarationRecord, SyntaxAnchor};
 use bray_source::{SourceId, SourceSnapshot};
 use bray_symbols::{AnySymbolId, PredicateDefinitionSymbolId, SymbolGraph, SymbolKey};
 use bray_syntax::SyntaxKind;
@@ -54,6 +54,15 @@ impl DeclaredUnitIndex {
     }
 }
 
+/// The parts of one source that an edit inside a body can change.
+#[derive(Hash)]
+pub(in crate::compilation) struct SourceBodies {
+    /// The units of the clauses in the bodies. A lambda there can have clauses of its own.
+    units: Box<[BoundUnitKey]>,
+    /// The trusted lambdas of the whole source, also of contributions that the product leaves out.
+    trusted_lambdas: Box<[SyntaxAnchor]>,
+}
+
 impl Compilation {
     /// Returns every unit of the product in source order.
     pub(in crate::compilation) fn declared_unit_keys(&self) -> Result<Vec<BoundUnitKey>, FactQueryError> {
@@ -80,7 +89,7 @@ impl Compilation {
         // The list shares the Arc-backed keys of the lists that it joins.
         Ok([
             &*self.declared_units(source_id)?.keys,
-            self.body_units(source_id)?,
+            &*self.source_bodies(source_id)?.units,
         ]
         .concat())
     }
@@ -95,11 +104,18 @@ impl Compilation {
         .map_err(Clone::clone)
     }
 
-    /// Returns the units of the clauses in the bodies of one source. A lambda there can have clauses of its own.
-    fn body_units(&self, source_id: SourceId) -> Result<&[BoundUnitKey], FactQueryError> {
-        let cell = source_cell(&self.state.body_units, source_id);
+    /// Returns the trusted lambdas of one source in source order.
+    pub(in crate::compilation) fn trusted_lambdas(
+        &self,
+        source_id: SourceId,
+    ) -> Result<&[SyntaxAnchor], FactQueryError> {
+        Ok(&self.source_bodies(source_id)?.trusted_lambdas)
+    }
 
-        self.evaluate_query(CompilationFactKey::BodyUnits(source_id), cell, || {
+    fn source_bodies(&self, source_id: SourceId) -> Result<&SourceBodies, FactQueryError> {
+        let cell = source_cell(&self.state.source_bodies, source_id);
+
+        self.evaluate_query(CompilationFactKey::SourceBodies(source_id), cell, || {
             let symbols = self.symbol_graph()?;
             let declarations = self.product_source_graph()?.declarations().source_declarations(source_id);
             let source = self.source_unit_syntax(source_id).expect("a loaded source has syntax");
@@ -128,10 +144,12 @@ impl Compilation {
                 self.push_clause_keys(&mut keys, owner, clauses, &syntax)?;
             }
 
-            Ok(keys.into_boxed_slice())
+            Ok(SourceBodies {
+                units: keys.into_boxed_slice(),
+                trusted_lambdas: syntax.into_trusted_lambdas(),
+            })
         })
         .as_ref()
-        .map(Box::as_ref)
         .map_err(Clone::clone)
     }
 

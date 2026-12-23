@@ -64,7 +64,7 @@ The raw pointer helper family mirrors the pointer-producing, pointer-observing, 
 access, copy, allocation, and deallocation operations of `core.memory`.
 
 ```bray
-module std.memory;
+trusted module std.memory;
 
 using core.memory;
 

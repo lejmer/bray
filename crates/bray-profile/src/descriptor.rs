@@ -551,7 +551,7 @@ define_profile_query_kinds! {
     EmbeddedConstantValue = 1094 => "embedded_constant_value",
     SurfaceSyntax = 1096 => "surface_syntax",
     BodySyntax = 1097 => "body_syntax",
-    BodyUnits = 1098 => "body_units",
+    SourceBodies = 1098 => "source_bodies",
 }
 
 impl ProfileQueryKind {

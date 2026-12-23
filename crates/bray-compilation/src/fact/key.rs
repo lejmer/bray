@@ -653,8 +653,8 @@ pub(crate) enum CompilationFactKey {
     SurfaceSyntax(SourceId),
     /// The units that the surface of one source unit declares.
     DeclaredUnits(SourceId),
-    /// The units in the bodies of one source unit.
-    BodyUnits(SourceId),
+    /// The units and the trusted lambdas in the bodies of one source unit.
+    SourceBodies(SourceId),
     /// Syntax of the body in one region of a source unit.
     BodySyntax(SourceId, u32),
     /// Semantic source references grouped by target for one source unit.
@@ -777,7 +777,7 @@ impl CompilationFactKey {
             | Self::SurfaceSyntax(_)
             | Self::BodySyntax(..)
             | Self::DeclaredUnits(_)
-            | Self::BodyUnits(_)
+            | Self::SourceBodies(_)
             | Self::SourceReferenceIndex(_)
             | Self::SymbolGraph
             | Self::Symbol(_)

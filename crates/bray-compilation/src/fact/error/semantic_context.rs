@@ -438,10 +438,10 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "declared_units"
         }
-        Fact::BodyUnits(source) => {
+        Fact::SourceBodies(source) => {
             fields.push(count_field("source", u64::from(source.raw())));
 
-            "body_units"
+            "source_bodies"
         }
         Fact::SurfaceSyntax(source) => {
             fields.push(count_field("source", u64::from(source.raw())));

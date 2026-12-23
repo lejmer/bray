@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_declarations::{
-    DeclarationId, DeclarationKind, DeclarationTable, ModulePartId, SyntaxAnchor, merge_selected_declaration_chunks,
+    DeclarationChunkResult, DeclarationId, DeclarationKind, DeclarationTable, ModulePartId, SyntaxAnchor,
+    merge_selected_declaration_chunks, trusted_module_diagnostics,
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{AnySymbolId, ModuleContributionGate, ProductKind, SymbolGraph, SymbolKey};
@@ -106,22 +107,8 @@ impl Compilation {
             contribution_gates.insert(part.syntax_anchor(), gate.value().clone());
         }
 
-        let mut chunks = Vec::with_capacity(self.source_count());
-
-        for source in self.sources().iter() {
-            let Some(chunk) = self.declaration_chunk(source.source_id()) else {
-                return Err(ProductQueryFailure::missing(
-                    ProductQueryContext::Source(source.source_id()),
-                    ProductDataKind::DeclarationChunk,
-                )
-                .into());
-            };
-
-            chunks.push(chunk);
-        }
-
         let selected = merge_selected_declaration_chunks(
-            chunks,
+            self.declaration_chunks()?,
             |part| {
                 contribution_gates
                     .get(&part.syntax_anchor())
@@ -149,6 +136,46 @@ impl Compilation {
             diagnostics,
         ))
     }
+
+    /// Reports each module whose headers and trusted code disagree about `trusted`.
+    ///
+    /// This reads the bodies, because a lambda can be trusted. The source graph depends only on the surface.
+    pub(super) fn trusted_module_diagnostics(&self) -> Result<DiagnosticBag, FactQueryError> {
+        // A syntax error can hide trusted code or change the name of a module.
+        if self.syntax_tree_result().diagnostics().has_errors() {
+            return Ok(DiagnosticBag::new());
+        }
+
+        let source_graph = self.product_source_graph()?;
+        let mut sources = Vec::with_capacity(self.source_count());
+
+        for chunk in self.declaration_chunks()? {
+            let chunk = chunk.chunk();
+
+            sources.push((chunk, self.trusted_lambdas(chunk.source_id())?));
+        }
+
+        Ok(trusted_module_diagnostics(sources, |part| {
+            source_graph
+                .contribution_gate(part.syntax_anchor())
+                .is_some_and(ModuleContributionGate::is_enabled)
+        }))
+    }
+
+    fn declaration_chunks(&self) -> Result<Vec<&DeclarationChunkResult>, FactQueryError> {
+        self.sources()
+            .iter()
+            .map(|source| {
+                self.declaration_chunk(source.source_id()).ok_or_else(|| {
+                    ProductQueryFailure::missing(
+                        ProductQueryContext::Source(source.source_id()),
+                        ProductDataKind::DeclarationChunk,
+                    )
+                    .into()
+                })
+            })
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -157,6 +184,7 @@ mod tests {
 
     use bray_declarations::DeclarationName;
     use bray_diagnostics::{DiagnosticArg, DiagnosticKind};
+    use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_symbols::{ProductKind, SymbolOrigin};
     use bray_syntax::SyntaxKind;
 
@@ -423,6 +451,136 @@ mod tests {
 
         assert!(graph.diagnostics().is_empty(), "{:?}", graph.diagnostics());
         assert_eq!(graph.declarations().module_parts().len(), 1);
+    }
+
+    const TRUSTED_LAMBDA: &str = "func main() { let check = trusted lambda() {}; _ = check; }";
+
+    #[test]
+    fn a_trusted_lambda_counts_as_a_trusted_declaration() {
+        assert_eq!(
+            trusted_module_errors(&[&format!("module app; {TRUSTED_LAMBDA}")], ProductKind::Library),
+            [(
+                DiagnosticKind::DeclarationTrustedOutsideTrustedModule,
+                "trusted lambda() {}".to_owned()
+            )]
+        );
+
+        assert_eq!(
+            trusted_module_errors(&[&format!("trusted module app; {TRUSTED_LAMBDA}")], ProductKind::Library),
+            []
+        );
+
+        // A default value is part of the surface and not of a body.
+        assert_eq!(
+            trusted_module_errors(
+                &["module app; func run(entry: func() -> u32 = trusted lambda() -> u32 { return 1; }) {}"],
+                ProductKind::Library
+            )
+            .len(),
+            1
+        );
+
+        // Each lambda belongs to the module around it.
+        assert_eq!(
+            trusted_module_errors(
+                &[&format!(
+                    "trusted module app {{ func main() {{}} }} trusted module raw {{ {TRUSTED_LAMBDA} }}"
+                )],
+                ProductKind::Library
+            ),
+            [(
+                DiagnosticKind::DeclarationTrustedModuleWithoutTrusted,
+                "trusted module app { func main() {} }".to_owned()
+            )]
+        );
+    }
+
+    #[test]
+    fn a_part_that_the_product_leaves_out_can_hold_the_trusted_code() {
+        for trusted in ["trusted func check() {}", TRUSTED_LAMBDA] {
+            let sources = [
+                "trusted module app; func ordinary() {}",
+                &format!("@test trusted module app; {trusted}"),
+            ];
+
+            for product in [ProductKind::Library, ProductKind::Test] {
+                assert_eq!(trusted_module_errors(&sources, product), [], "{trusted}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_syntax_error_can_hide_trusted_code() {
+        for source in [
+            "trusted module app; trusted func hello( {}",
+            "trusted module app; trusted hello() {}",
+            "trusted module app { trusted func }",
+            "trusted module app; func hello() { let check = trusted lambda( {}; }",
+        ] {
+            assert_eq!(trusted_module_errors(&[source], ProductKind::Library), [], "{source}");
+        }
+
+        // The broken header gives the second source another module name.
+        assert_eq!(
+            trusted_module_errors(
+                &[
+                    "trusted module app; func main() {}",
+                    "trusted modul app; trusted func hello() {}"
+                ],
+                ProductKind::Library
+            ),
+            []
+        );
+    }
+
+    #[test]
+    fn an_edit_in_a_body_can_add_the_trusted_lambda_and_keeps_the_source_graph() {
+        let source = |version, body: &str| {
+            SourceInput::virtual_text(
+                SourceIdentity::new(1),
+                "app",
+                SourceVersion::new(version),
+                format!("trusted module app; func main() {{ {body} }}"),
+            )
+        };
+
+        let previous = compilation(&[], ProductKind::Library).updated_sources(vec![source(0, "")]);
+
+        assert_eq!(errors_of(&previous).len(), 1);
+
+        let updated = previous.updated_sources(vec![source(1, "_ = trusted lambda() {};")]);
+
+        assert_eq!(errors_of(&updated), []);
+
+        assert!(
+            previous
+                .state
+                .product_source_graph
+                .shares_storage_with(&updated.state.product_source_graph)
+        );
+    }
+
+    fn trusted_module_errors(sources: &[&str], product_kind: ProductKind) -> Vec<(DiagnosticKind, String)> {
+        errors_of(&compilation(sources, product_kind))
+    }
+
+    fn errors_of(compilation: &crate::Compilation) -> Vec<(DiagnosticKind, String)> {
+        compilation
+            .trusted_module_diagnostics()
+            .unwrap_or_else(|error| panic!("the sources must have a source graph: {error:?}"))
+            .iter()
+            .map(|diagnostic| {
+                let span = diagnostic.primary_span().expect("the error has a place");
+
+                let source = compilation.source(span.source_id()).expect("the error lies in a source");
+
+                let text = source
+                    .text_slice(span.resolve(source).range())
+                    .expect("the error lies in the text");
+
+                (diagnostic.kind(), text.to_owned())
+            })
+            .collect()
     }
 
     fn compilation(sources: &[&str], product_kind: ProductKind) -> crate::Compilation {

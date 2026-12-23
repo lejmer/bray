@@ -12,7 +12,6 @@ use crate::record::{
 };
 use crate::result::{DeclarationChunkResult, DeclarationTableResult};
 use crate::table::DeclarationTable;
-use crate::trusted::trusted_module_diagnostics;
 
 /// Merges borrowed source-unit declaration results into one deterministic table result.
 pub fn merge_declaration_chunks<'chunk>(
@@ -47,28 +46,17 @@ fn merge_declaration_chunks_with_selection<'chunk>(
     let mut builder = TableBuilder::new();
     let ordered_chunks = source_order_chunks(chunks);
 
-    let parts = ordered_chunks
-        .iter()
-        .flat_map(|result| result.chunk().module_parts())
-        .filter(|part| include_module_part(part))
-        .collect::<Vec<_>>();
-
-    for part in &parts {
-        builder.push_module_part(part, &mut include_declaration);
+    for part in ordered_chunks.iter().flat_map(|result| result.chunk().module_parts()) {
+        if include_module_part(part) {
+            builder.push_module_part(part, &mut include_declaration);
+        }
     }
 
     let chunk_diagnostics = DiagnosticBag::merged_all(ordered_chunks.iter().map(|result| result.diagnostics()));
 
     let table = builder.finish();
 
-    // A syntax error in one source can hide the part that decides about a module of another source.
-    let trusted_modules = if ordered_chunks.iter().any(|result| result.chunk().is_recovered()) {
-        Vec::new()
-    } else {
-        trusted_module_diagnostics(&parts, directives)
-    };
-
-    let table_diagnostics = declaration_diagnostics(&table, trusted_modules, directives);
+    let table_diagnostics = declaration_diagnostics(&table, directives);
     let diagnostics = chunk_diagnostics.merged(&table_diagnostics);
 
     DeclarationTableResult::new(table, diagnostics)
