@@ -15,31 +15,36 @@ const JOBS: &str = r#"
     impl ScanJob = Scan(Job) { func pages() -> u32 { return self.value; } }
 
     func show_job(pos job: &view Job) {}
-    func show_number(pos number: bool) {}
-    overload show = { show_job, show_number }
+    func show_flag(pos flag: bool) {}
+    overload show = { show_job, show_flag }
 
     func change_job(pos job: &mut view Job) {}
-    overload change = { change_job, show_number }
+    func change_flag(pos flag: bool) {}
+    overload change = { change_job, change_flag }
 
     func keep_job(pos job: box view Job) {}
-    overload keep = { keep_job, show_number }
+    func keep_flag(pos flag: bool) {}
+    overload keep = { keep_job, keep_flag }
 
     func maybe_job(pos job: (&view Job)?) {}
-    overload maybe = { maybe_job, show_number }
+    func maybe_flag(pos flag: bool) {}
+    overload maybe = { maybe_job, maybe_flag }
 
-    func show_print(pos job: &Print) {}
-    overload show_either = { show_job, show_print }
+    func look_job(pos job: &view Job) {}
+    func look_print(pos job: &Print) {}
+    overload look = { look_job, look_print }
 
-    func keep_print(pos job: box Print) {}
-    overload keep_either = { keep_job, keep_print }
+    func store_job(pos job: box view Job) {}
+    func store_print(pos job: box Print) {}
+    overload store = { store_job, store_print }
 
     struct Desk { value: u32; }
 
     impl Desk
     {
         func put_job(pos job: box view Job) {}
-        func put_number(pos number: bool) {}
-        overload put = { put_job, put_number }
+        func put_flag(pos flag: bool) {}
+        overload put = { put_job, put_flag }
     }
 
     func print() -> box Print { return box(Print { value = 1 }); }
@@ -114,15 +119,15 @@ fn an_overload_rejects_an_argument_whose_type_does_not_implement_the_trait() {
 fn an_overload_with_an_exact_type_and_a_view_that_both_match_is_ambiguous() {
     assert_errors(
         &[
-            "show_either(&a.*);",
-            "keep_either(box(Print { value = 1 }));",
-            "keep_either(print());",
-            "keep_either(if first { yield print(); } else { yield print(); });",
+            "look(&a.*);",
+            "store(box(Print { value = 1 }));",
+            "store(print());",
+            "store(if first { yield print(); } else { yield print(); });",
         ],
         &[DiagnosticKind::CheckingAmbiguousCandidate],
     );
 
-    assert_errors(&["show_either(&b.*);", "keep_either(scan());"], &[]);
+    assert_errors(&["look(&b.*);", "store(scan());"], &[]);
 }
 
 #[test]

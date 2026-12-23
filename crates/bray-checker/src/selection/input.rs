@@ -49,7 +49,7 @@ where
     let values = possible_values(request, types, expression);
 
     // A typed value gives its type to the input at once, so the input then has values that contradict each other. That is
-    // reported by itself, unless each value becomes a view on its own.
+    // reported by itself, unless the values can become views, which gives them one type.
     if actual.is_recovered()
         && formed_views.is_empty()
         && values

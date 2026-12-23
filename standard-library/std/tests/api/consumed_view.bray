@@ -657,6 +657,29 @@ func an_existing_box_becomes_a_view_in_its_own_storage()
     assert(storages_of(&endings) == 1);
 }
 
+func run_nothing(pos runs: bool, pos copies: usize) -> usize
+{
+    return copies;
+}
+
+overload run_either =
+{
+    run_job,
+    run_nothing,
+}
+
+@test
+func an_overloaded_call_takes_an_existing_box_as_a_view_once()
+{
+    let endings = new_endings();
+    let boxed = boxed_scan(&endings, 4);
+
+    assert(run_either(boxed, 7) == 407);
+    assert(run_either(true, 7) == 7);
+    assert(order_of(&endings) == 5129);
+    assert(storages_of(&endings) == 1);
+}
+
 @test
 func a_view_of_an_existing_box_ends_with_its_value_when_nothing_consumes_it()
 {
