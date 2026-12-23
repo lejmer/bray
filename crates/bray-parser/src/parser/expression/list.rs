@@ -76,7 +76,14 @@ impl Parser {
                 break;
             }
 
-            if self.at(SyntaxKind::CommaToken) || self.at_array_element_missing_separator() {
+            let at_separator = self.at(SyntaxKind::CommaToken);
+
+            // The body after a condition starts like an element, so the boundary of the whole array decides first.
+            if !at_separator && at_boundary(self) {
+                break;
+            }
+
+            if at_separator || self.at_array_element_missing_separator() {
                 builder.push_separator_token(self.expect(SyntaxKind::CommaToken));
 
                 if self.at(SyntaxKind::CloseBracketToken) || self.at(SyntaxKind::EndOfFileToken) {
@@ -88,10 +95,6 @@ impl Parser {
 
                 builder.push_expression(self.parse_expression_until(&mut at_element_boundary));
                 continue;
-            }
-
-            if at_boundary(self) {
-                break;
             }
 
             if self.recover_until(builder, &recovery_kinds) {
@@ -209,6 +212,28 @@ mod tests {
 
     use crate::parser::state::Parser;
     use crate::test_support::{diagnostic_kinds, source};
+
+    #[test]
+    fn an_unclosed_array_ends_where_the_code_around_it_goes_on() {
+        for (text, missing) in [("[{ }", 2), ("[first { }", 1), ("[first, { }", 2)] {
+            let sources = source_store([text]);
+            let mut parser = Parser::new(source(&sources, 0));
+            let mut boundary = |parser: &mut Parser| parser.at(SyntaxKind::OpenBraceToken);
+
+            let expression = parser.parse_expression_until(&mut boundary);
+
+            assert!(!expression.full_text().contains('{'), "{text}");
+            assert!(parser.at(SyntaxKind::OpenBraceToken), "{text}");
+
+            let diagnostics = parser.finish();
+
+            assert_eq!(
+                diagnostic_kinds(&diagnostics),
+                vec![DiagnosticKind::SyntaxExpectedToken; missing],
+                "{text}"
+            );
+        }
+    }
 
     #[test]
     fn parser_represents_missing_argument_separators_and_skipped_argument_tokens() {

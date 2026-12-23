@@ -126,10 +126,14 @@ impl BindingQueryContext for TestContext<'_> {
         Ok(self.imported_symbols)
     }
 
+    fn is_cycle(error: &Self::UpstreamError) -> bool {
+        match *error {}
+    }
+
     fn type_definition_value(
         &self,
         _: AnySymbolId,
-    ) -> BindingQueryResult<Option<Arc<DiagnosticResult<TypeExpressionTemplate>>>> {
+    ) -> BindingQueryResult<Arc<DiagnosticResult<TypeExpressionTemplate>>> {
         Err(BindingQueryError::DependencyUnavailable)
     }
 
@@ -138,7 +142,7 @@ impl BindingQueryContext for TestContext<'_> {
         _: &TypeExpressionTemplate,
         _: &str,
         _: bray_source::SourceSpan,
-    ) -> BindingQueryResult<Option<crate::InherentTypeMemberLookup>> {
+    ) -> BindingQueryResult<crate::InherentTypeMemberLookup> {
         Err(BindingQueryError::DependencyUnavailable)
     }
 

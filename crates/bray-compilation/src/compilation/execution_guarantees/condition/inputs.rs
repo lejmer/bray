@@ -198,7 +198,13 @@ impl Compilation {
             ))) = semantics.selections().expression(expression)
                 && let Some(term) = member.constant_reference()
             {
-                let resolution = self.resolve_constant_term_reference(term, None, cancellation, diagnostics)?;
+                let resolution = self.resolve_constant_term_reference(
+                    term,
+                    None,
+                    bray_checker::ConstantEvaluationLimits::default().call_depth(),
+                    cancellation,
+                    diagnostics,
+                )?;
 
                 let place = bray_checker::ExecutionPlace::constant_reference(term);
 

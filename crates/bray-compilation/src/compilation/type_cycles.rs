@@ -3,5 +3,6 @@
 mod check;
 mod shared_owners;
 mod total_functions;
+mod type_members;
 
 pub(in crate::compilation) use check::TELLING_VERSIONS;

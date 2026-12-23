@@ -37,9 +37,17 @@ impl Compilation {
 
         let subject = values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(refinement)))?;
         let type_bindings = BTreeMap::new();
+        let constant_names = BTreeMap::new();
 
-        let compatibility =
-            CompatibilityContext::new(symbols, None, values, &binding_context, subject, refined, &type_bindings);
+        let compatibility = CompatibilityContext::new(
+            symbols,
+            None,
+            &binding_context,
+            subject,
+            refined,
+            &type_bindings,
+            &constant_names,
+        );
 
         let refined_trait = values.trait_application_data(refined).definition();
 
@@ -51,6 +59,11 @@ impl Compilation {
 
         for restated in restated_members {
             cancellation.check()?;
+
+            // A member without a name is a syntax error already.
+            if symbols.member_name(restated.into()).is_none() {
+                continue;
+            }
 
             let slot = member_slot(symbols, None, restated.into(), MemberKind::Callable)?;
 

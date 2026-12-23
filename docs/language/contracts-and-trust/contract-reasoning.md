@@ -141,7 +141,9 @@ A condition satisfies a requirement exactly when the rules below establish it.
      the requirement.
    - **Levels.** Everything else goes level by level. A value without an operation has level 0. An operation is one
      level above its highest operand, so `a * b` has level 1 and `(a * b) * c` has level 2. A variable that was given
-     the result of an operation counts as that operation. Adding or subtracting a constant isn't an operation. Each
+     the result of an operation counts as that operation. When different paths give it different results, for example
+     the branches of an `if`, it counts as the one with the highest level. At the start of a loop, a variable that the
+     loop changes counts as a value without an operation. Adding or subtracting a constant isn't an operation. Each
      level has four steps:
      1. **Chains.** The known comparisons and the ranges combine in chains, as in rule 4.
      2. **Both sides.** The same sum or value can be added to both sides of a comparison from step 1, or subtracted from

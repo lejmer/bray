@@ -4,13 +4,14 @@ use crate::{SemanticValue, SymbolIds};
 use crate::value::{GenericSubstitutionId, SemanticValueStore, SemanticValueStoreError};
 
 impl SemanticValueStore {
-    /// Rewrites type identities throughout a type.
-    pub fn replace_types(
+    /// Replaces types and constants throughout a type. What replaces them stays as it is.
+    pub fn replace_members(
         &self,
         ty: crate::TypeId,
         types: &std::collections::BTreeMap<crate::TypeId, crate::TypeId>,
+        constants: &std::collections::BTreeMap<crate::ConstantTermId, crate::ConstantTermId>,
     ) -> Result<crate::TypeId, SemanticValueStoreError> {
-        self.substitute_type_data(ty, &Substitution::Types(types))
+        self.substitute_type_data(ty, &Substitution::Members { types, constants })
     }
 
     /// Rewrites type identities throughout a constant term without evaluating it.

@@ -121,7 +121,7 @@ where
         });
 
         match input.kind() {
-            CheckedTemplateInputKind::Parameter(ordinal) => Ok(ordinal
+            CheckedTemplateInputKind::Parameter(ordinal) => ordinal
                 .to_index()
                 .and_then(|index| {
                     self.arguments.get(
@@ -135,9 +135,8 @@ where
                     )
                 })
                 .copied()
-                .unwrap_or_else(|| {
-                    panic!("checked constant parameter ordinal {ordinal:?} must exist in the application")
-                })),
+                // The check of an implementation reports a member that takes more parameters than its trait declares.
+                .ok_or(TemplateEvaluationFailure::Diagnosed),
             CheckedTemplateInputKind::GenericConstant(parameter) => {
                 let AnySymbolId::GenericConstParameter(parameter) = *parameter else {
                     panic!("constant template parameter must name a generic constant, actual: {parameter:?}");
@@ -434,6 +433,11 @@ where
 
         if let ConstantValueKind::Callable(callable) = data.kind() {
             return Ok(self.intern_value(target, ConstantValueKind::Callable(callable.clone())));
+        }
+
+        // The declaration that gives the target its type reports the error.
+        if matches!(target_data, bray_symbols::TypeData::Error) {
+            return Err(TemplateEvaluationFailure::Diagnosed);
         }
 
         let Some(representation) = type_representation_for_context(self.context, target) else {

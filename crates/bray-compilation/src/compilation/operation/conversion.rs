@@ -31,6 +31,11 @@ impl Compilation {
             ));
         };
 
+        // The type after `as` reports its own error.
+        if types.expression(key.expression()).is_some_and(|result| result.is_recovered()) {
+            return Ok(None);
+        }
+
         let source_type = expression_type(types, conversion.operand())?;
         let target_type = expression_type(types, key.expression())?;
 

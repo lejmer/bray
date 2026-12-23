@@ -96,6 +96,7 @@ impl Compilation {
         &self,
         term: ConstantTermId,
         hint: Option<bray_symbols::ImplementationInstanceId>,
+        call_depth: u32,
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<ConstantReferenceResolution, FactQueryError> {
@@ -111,6 +112,7 @@ impl Compilation {
 
                 self.resolve_constant_instance_reference(
                     ConstantInstanceKey::new(*definition, *substitution, witness),
+                    call_depth,
                     cancellation,
                     diagnostics,
                 )
@@ -160,7 +162,7 @@ impl Compilation {
                     return Ok(ConstantReferenceResolution::Invalid);
                 };
 
-                self.resolve_constant_instance_reference(instance, cancellation, diagnostics)
+                self.resolve_constant_instance_reference(instance, call_depth, cancellation, diagnostics)
             }
             _ => panic!("selected constant reference {term:?} must retain its definition or trait requirement"),
         }
@@ -169,6 +171,7 @@ impl Compilation {
     pub(in crate::compilation) fn resolve_constant_instance_reference(
         &self,
         instance: ConstantInstanceKey,
+        call_depth: u32,
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<ConstantReferenceResolution, FactQueryError> {
@@ -225,7 +228,7 @@ impl Compilation {
             return Ok(ConstantReferenceResolution::Term(term));
         }
 
-        match self.constant_instance_with_cancellation(instance, cancellation) {
+        match self.constant_instance_with_call_depth(instance, call_depth, cancellation) {
             Ok(result) => {
                 *diagnostics = diagnostics.merged(result.diagnostics());
 

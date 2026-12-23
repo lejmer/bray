@@ -1,10 +1,17 @@
 use std::collections::BTreeMap;
 
-use crate::{GenericArgument, GenericParameterSymbolId, GenericSubstitutionData, SemanticValue, TypeId};
+use crate::{
+    ConstantTermId, GenericArgument, GenericParameterSymbolId, GenericSubstitutionData, SemanticValue, TypeId,
+};
 
 pub(in crate::value) enum Substitution<'a> {
     Generic(&'a GenericSubstitutionData),
     Types(&'a BTreeMap<TypeId, TypeId>),
+    /// Replaces the type members and constants of a trait by what they stand for in an implementation.
+    Members {
+        types: &'a BTreeMap<TypeId, TypeId>,
+        constants: &'a BTreeMap<ConstantTermId, ConstantTermId>,
+    },
     /// Replaces each target-sized integer literal with a value of the selected target's `isize` or `usize` type.
     TargetIntegers {
         isize: TypeId,
@@ -16,21 +23,28 @@ impl Substitution<'_> {
     pub(super) fn argument_for(&self, parameter: GenericParameterSymbolId) -> Option<GenericArgument> {
         match self {
             Self::Generic(generic) => generic.argument_for(parameter),
-            Self::Types(_) | Self::TargetIntegers { .. } => None,
+            Self::Types(_) | Self::Members { .. } | Self::TargetIntegers { .. } => None,
         }
     }
 
     pub(super) fn type_replacement(&self, ty: TypeId) -> Option<TypeId> {
         match self {
             Self::Generic(_) | Self::TargetIntegers { .. } => None,
-            Self::Types(types) => types.get(&ty).copied(),
+            Self::Types(types) | Self::Members { types, .. } => types.get(&ty).copied(),
+        }
+    }
+
+    pub(super) fn constant_replacement(&self, term: ConstantTermId) -> Option<ConstantTermId> {
+        match self {
+            Self::Members { constants, .. } => constants.get(&term).copied(),
+            Self::Generic(_) | Self::Types(_) | Self::TargetIntegers { .. } => None,
         }
     }
 
     pub(super) fn generic(&self) -> Option<&GenericSubstitutionData> {
         match self {
             Self::Generic(generic) => Some(generic),
-            Self::Types(_) | Self::TargetIntegers { .. } => None,
+            Self::Types(_) | Self::Members { .. } | Self::TargetIntegers { .. } => None,
         }
     }
 }
