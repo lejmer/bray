@@ -402,15 +402,7 @@ fn validate_root_contract(
     runtime: Option<&RuntimeContract>,
     host_role_bindings: &[RuntimeRoleBinding],
 ) -> Result<(), ExecutableHostContractBuildError> {
-    let root_role = if root == RootExecution::Synchronous
-        && requirements.roles().contains(&RuntimeAbiRole::SynchronousRootExecution)
-    {
-        RuntimeAbiRole::SynchronousRootExecution
-    } else {
-        RuntimeAbiRole::RootExecution
-    };
-
-    for role in std::iter::once(root_role).chain(RuntimeAbiRole::host_controls()) {
+    for role in std::iter::once(requirements.root_role(root)).chain(RuntimeAbiRole::host_controls()) {
         if !has_role_binding(role, runtime, host_role_bindings) {
             return Err(ExecutableHostContractBuildError::MissingRole(role));
         }

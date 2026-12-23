@@ -1,0 +1,82 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.host.product;
+
+using core.memory;
+using std.memory;
+using internal bray.runtime.bootstrap.pool;
+
+// Admits or cleans the statics of a program that forms no host. Its only thread
+// enters the product once, so the descriptor alone says what cleanup is due.
+@abi(c)
+trusted internal func unattached_statics(pos key: usize, pos close: u32) -> u32
+    requires(trusted native_host())
+{
+    let permit = trusted lambda()
+        requires(trusted native_host())
+        ensures(trusted bray.runtime.bootstrap.pool.protocol_access())
+        executes(pure, total) {};
+
+    trusted permit();
+
+    let selected = trusted descriptor(key);
+
+    if close == 0
+    {
+        return trusted admit_unattached(&selected);
+    }
+
+    return if (trusted clean_unattached(&selected, selected.static_count)) == 0
+    {
+        yield 0;
+    }
+    else
+    {
+        yield 4;
+    };
+}
+
+trusted internal func admit_unattached(pos selected: &Descriptor) -> u32
+    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
+    uses(foreign_call)
+{
+    if selected.version != bray.runtime.bootstrap.host.product.ABI_VERSION
+    {
+        return 3;
+    }
+
+    for ordinal in 0..selected.static_count
+    {
+        let entry = trusted selected.static_entry(ordinal);
+
+        if !(trusted reserve_static_cleanup(entry.finalizer.admission))
+        {
+            // The program doesn't start, so the number of failures doesn't matter.
+            _ = trusted clean_unattached(selected, ordinal);
+
+            return 7;
+        }
+    }
+
+    return 0;
+}
+
+// Cleans the first statics of the descriptor and returns how many cleanup steps failed. No value holds
+// an admitted static here, because such a value would need memory for its own reports.
+trusted internal func clean_unattached(pos selected: &Descriptor, pos count: usize) -> usize
+    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
+    uses(foreign_call)
+{
+    let mut incidents: usize = 0;
+
+    for ordinal in 0..count
+    {
+        let entry = trusted selected.static_entry(ordinal);
+
+        incidents = add_count(
+            incidents,
+            trusted run_static_cleanup(entry.prepare, entry.finalizer.run, entry.destroy, entry.detach)
+        );
+    }
+
+    return incidents;
+}

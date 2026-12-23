@@ -4,8 +4,8 @@ use bray_base::sorted_unique_shared_slice;
 use bray_target::TargetIdentity;
 
 use crate::{
-    ExecutionLaneRequirement, PanicAbiIdentity, ProtectedFrameAbiOperation, ProtectedFrameAbiVersions, RuntimeAbiRole,
-    RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity,
+    ExecutionLaneRequirement, PanicAbiIdentity, ProtectedFrameAbiOperation, ProtectedFrameAbiVersions, RootExecution,
+    RuntimeAbiRole, RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity,
 };
 
 /// Runtime facilities and compatibility requirements for reachable code.
@@ -110,6 +110,29 @@ impl RuntimeRequirements {
     /// Returns whether the product requires one private runtime ABI role.
     pub fn requires_role(&self, role: RuntimeAbiRole) -> bool {
         self.roles.contains(&role)
+    }
+
+    /// Returns the role that executes a product entry with this kind of root.
+    pub fn root_role(&self, root: RootExecution) -> RuntimeAbiRole {
+        let synchronous = [
+            RuntimeAbiRole::SynchronousRootExecution,
+            RuntimeAbiRole::UnattachedRootExecution,
+        ];
+
+        match root {
+            RootExecution::Synchronous => synchronous.into_iter().find(|role| self.requires_role(*role)),
+            RootExecution::Asynchronous { .. } => None,
+        }
+        .unwrap_or(RuntimeAbiRole::RootExecution)
+    }
+
+    /// Returns the role that ends the product after its entries and static cleanup.
+    pub fn shutdown_role(&self) -> RuntimeAbiRole {
+        if self.requires_role(RuntimeAbiRole::ReportShutdown) {
+            RuntimeAbiRole::ReportShutdown
+        } else {
+            RuntimeAbiRole::StructuredShutdown
+        }
     }
 
     /// Returns required runtime capabilities in canonical order.

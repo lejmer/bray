@@ -90,6 +90,10 @@ impl Compilation {
                     let mut roles =
                         native_host_runtime_roles(source_reachability.as_ref(), &host_statics, &native_statics);
 
+                    if !host_statics.is_empty() || !native_statics.is_empty() {
+                        roles.insert(bray_runtime_interface::RuntimeAbiRole::ProductHostControl);
+                    }
+
                     super::host::retain_report_host_control(&mut roles);
 
                     if kind == ProductKind::Library

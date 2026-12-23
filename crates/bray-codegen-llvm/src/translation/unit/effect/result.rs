@@ -2,7 +2,7 @@ use super::super::core::UnitTranslator;
 use super::super::support::{int_value, llvm, native_run_outcome, native_run_state_is};
 use bray_codegen::CodegenFailure;
 use bray_runtime_abi::NativeRunState;
-use bray_runtime_interface::{ExecutableEntryResult, RootExecution, RuntimeRoleImplementation};
+use bray_runtime_interface::{ExecutableEntryResult, RootExecution, RuntimeAbiRole, RuntimeRoleImplementation};
 use inkwell::IntPredicate;
 use inkwell::values::BasicValueEnum;
 
@@ -55,10 +55,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let entry_result = entry.result();
         let asynchronous = matches!(entry.root(), RootExecution::Asynchronous { .. });
 
-        let native_boundary = asynchronous
-            || host
-                .requirements()
-                .requires_role(bray_runtime_interface::RuntimeAbiRole::SynchronousRootExecution);
+        let native_boundary =
+            asynchronous || host.requirements().root_role(entry.root()) != RuntimeAbiRole::RootExecution;
 
         let (completed, result) = self.take_host_result(entry_result, native_boundary, panic, entry_failure)?;
 

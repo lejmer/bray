@@ -371,8 +371,8 @@ trusted internal func scalar_width(pos data: DataPointer<u8>, pos length: usize,
 
         let second: u8 = trusted byte(data, length = length, index = offset + 1);
 
-        if !continuation_value(second) || !trusted continuation(data, length = length, index = offset + 2) ||
-            !trusted continuation(data, length = length, index = offset + 3)
+        if !continuation_value(second) || !(trusted continuation(data, length = length, index = offset + 2)) ||
+            !(trusted continuation(data, length = length, index = offset + 3))
         {
             return 0;
         }

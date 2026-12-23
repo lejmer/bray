@@ -31,7 +31,6 @@ trusted internal func admit_static(
     pos detach: Transition
 ) -> AdmittedStatic?
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(foreign_call)
 {
     let mut owner: AdmittedStatic =
     {
@@ -44,16 +43,7 @@ trusted internal func admit_static(
         source = false
     };
 
-    let mut outcome = completed_outcome();
-    let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
-
-    trusted finalizer.admission(0, output);
-
-    let value = trusted bray.runtime.bootstrap.report.incident.prepare(output);
-
-    owner.source = value.state == bray.runtime.bootstrap.RUN_COMPLETED;
-
-    _ = trusted bray.runtime.bootstrap.consume_primary(value.primary, value.remaining, value.reserved, 1);
+    owner.source = trusted reserve_static_cleanup(finalizer.admission);
 
     // Rejected outgoing admission leaves no owner to publish.
     if !owner.source
@@ -62,6 +52,19 @@ trusted internal func admit_static(
     }
 
     return owner;
+}
+
+// Reserves what the cleanup of one static needs. A refusal is reported.
+trusted internal func reserve_static_cleanup(pos admission: Admission) -> bool
+    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
+    uses(foreign_call)
+{
+    let mut outcome = completed_outcome();
+    let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
+
+    trusted admission(0, output);
+
+    return (trusted drain_outcome(output)) == 0;
 }
 
 trusted internal func acquire_execution(pos descriptor: &Descriptor) -> Result<(Execution?), u32>

@@ -176,11 +176,17 @@ impl Compilation {
         let statics = order_product_statics(statics, &order_keys, &runtime_dependencies)
             .map_err(NativeProductPlanningError::NativeResolution)?;
 
+        let unattached = executable_host.is_some_and(|host| {
+            host.requirements()
+                .requires_role(bray_runtime_interface::RuntimeAbiRole::UnattachedStaticControl)
+        });
+
         // The product mapping owns the Arc-backed unit identity after preparation returns.
         Ok(Some(
             CodegenProductHostMapping::try_new(owner.clone(), identity, descriptor_symbol, control_symbol, statics)
                 .expect("ordered static host contributions must form a valid product mapping")
-                .with_execution(execution),
+                .with_execution(execution)
+                .with_unattached_statics(unattached),
         ))
     }
 }

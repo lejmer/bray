@@ -43,7 +43,6 @@ pub(in super::super) fn native_host_runtime_roles(
 
     if !statics.is_empty() || !native_statics.is_empty() {
         roles.extend([
-            RuntimeAbiRole::ProductHostControl,
             RuntimeAbiRole::CleanupShieldEnter,
             RuntimeAbiRole::CleanupShieldLeave,
         ]);

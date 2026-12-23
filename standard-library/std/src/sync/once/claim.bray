@@ -1,10 +1,10 @@
 trusted module std.sync;
 
-using core.target;
 using core.atomic;
 using core.memory;
 using std.memory;
 using std.run;
+using std.thread;
 using internal std.sync.once;
 
 impl Once<T>
@@ -14,14 +14,8 @@ impl Once<T>
             result matches none || trusted std.sync.once.acquired(std.sync.once.marker<T>(&result)),
             !(result matches none) || trusted std.sync.once.ready(&self.instance),
         )
-        uses(intrinsic)
     {
         let state = &self.state;
-
-        // The address of the thread's own static tells the threads apart.
-        let owner = trusted core.target.expose_address<core.atomic.Atomic<u8>>(
-            std.memory.address_of<core.atomic.Atomic<u8>>(&std.sync.once.CURRENT)
-        );
 
         while true
         {
@@ -32,9 +26,11 @@ impl Once<T>
                 return none;
             }
 
+            let owner = std.thread.current_platform_identity();
+
             if observed == std.sync.once.INITIALIZING || observed == std.sync.once.REENTERED
             {
-                if core.atomic.load<usize, 0>(&state.owner) == owner
+                if core.atomic.load<u64, 0>(&state.owner) == owner
                 {
                     core.atomic.store<u32, 0>(&state.phase, std.sync.once.REENTERED);
                     panic("Once initialization reentered");
@@ -56,7 +52,7 @@ impl Once<T>
 
             if acquired
             {
-                core.atomic.store<usize, 0>(&state.owner, owner);
+                core.atomic.store<u64, 0>(&state.owner, owner);
 
                 let attempt: std.sync.once.Attempt<T> =
                 {

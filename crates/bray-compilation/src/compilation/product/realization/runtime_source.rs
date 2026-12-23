@@ -161,6 +161,7 @@ pub(super) fn runtime_source_contract_matches(
         role,
         RuntimeAbiRole::EntryContextRegistration
             | RuntimeAbiRole::SynchronousRootExecution
+            | RuntimeAbiRole::UnattachedRootExecution
             | RuntimeAbiRole::ForeignCallbackExecution
             | RuntimeAbiRole::EntryContinuation
             | RuntimeAbiRole::RealPower
@@ -179,6 +180,7 @@ pub(super) fn runtime_source_contract_matches(
             | RuntimeAbiRole::ThreadAttachmentIdentity
             | RuntimeAbiRole::ThreadStaticCleanupRegistration
             | RuntimeAbiRole::ProductHostControl
+            | RuntimeAbiRole::UnattachedStaticControl
             | RuntimeAbiRole::ProductCleanupContinuation
     ) {
         return Ok(true);
@@ -373,6 +375,7 @@ mod tests {
         for (role, function) in [
             (RuntimeAbiRole::EntryContextRegistration, "install"),
             (RuntimeAbiRole::SynchronousRootExecution, "root"),
+            (RuntimeAbiRole::UnattachedRootExecution, "unattached_root"),
             (RuntimeAbiRole::ForeignCallbackExecution, "foreign"),
             (RuntimeAbiRole::EntryContinuation, "invoke"),
             (RuntimeAbiRole::ThreadAttachmentMarkMain, "thread_attachment_mark_main"),

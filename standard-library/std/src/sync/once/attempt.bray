@@ -26,7 +26,7 @@ struct Attempt<T>
 
         if core.atomic.load<u32, 0>(&state.phase) != INITIALIZED
         {
-            core.atomic.store<usize, 0>(&state.owner, 0);
+            core.atomic.store<u64, 0>(&state.owner, 0);
             core.atomic.store<u32, 2>(&state.phase, EMPTY);
             core.atomic.notify_all<u32>(&state.phase);
         }
@@ -59,7 +59,7 @@ struct Attempt<T>
 
         authorize(pointer);
         trusted std.memory.write<Uninit<T>>(pointer, internal std.memory.store_without_cleanup<T>(value));
-        core.atomic.store<usize, 0>(&state.owner, 0);
+        core.atomic.store<u64, 0>(&state.owner, 0);
         core.atomic.store<u32, 2>(&state.phase, INITIALIZED);
         core.atomic.notify_all<u32>(&state.phase);
 

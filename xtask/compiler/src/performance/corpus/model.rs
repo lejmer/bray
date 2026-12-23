@@ -104,6 +104,17 @@ pub(in crate::performance) const NO_RETENTION_CONTRACT: RetentionContract = Rete
     forbidden_provenance: &[],
 };
 
+// A program whose statics need cleanup, such as one that keeps its process context, still needs no host.
+pub(in crate::performance) const NO_HOST_RETENTION_CONTRACT: RetentionContract = RetentionContract {
+    required_symbols: &[],
+    forbidden_symbols: &[
+        "bray_runtime_product_host_control",
+        "bray_runtime_synchronous_root_execution",
+        "bray_runtime_structured_shutdown",
+    ],
+    forbidden_provenance: &[],
+};
+
 pub(in crate::performance) const NO_CALLBACK_RETENTION_CONTRACT: RetentionContract = RetentionContract {
     required_symbols: &[],
     forbidden_symbols: &["bray_runtime_foreign_callback_execution"],
