@@ -249,8 +249,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     pub(super) fn mapped_type_size(&self, ty: bray_symbols::TypeId) -> u64 {
+        self.mapped_type_layout(ty).size()
+    }
+
+    fn mapped_type_layout(&self, ty: bray_symbols::TypeId) -> bray_target::TargetValueLayout {
         self.type_mapping(ty)
-            .and_then(|mapping| mapping.layout().map(|layout| layout.size()))
+            .and_then(bray_codegen::CodegenTypeMapping::layout)
             .unwrap_or_else(|| {
                 panic!(
                     "codegen instance {:?} has no realized layout for type {ty:?}",
@@ -264,7 +268,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         fields: &[CodegenFieldLayout],
         semantic_index: usize,
     ) -> Result<u32, CodegenFailure> {
-        physical_aggregate_element(fields, semantic_index, |field| Ok(self.mapped_type_size(field.ty())))
+        physical_aggregate_element(fields, semantic_index, |field| self.mapped_type_layout(field.ty()))
     }
 
     pub(super) fn aggregate_value_element(

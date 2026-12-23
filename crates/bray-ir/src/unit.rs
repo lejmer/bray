@@ -5,6 +5,7 @@ mod kind;
 pub(crate) mod local_id_remap;
 mod model;
 pub(crate) mod reconstruction;
+mod replacement;
 mod reverse_loop;
 mod scope;
 mod shields;

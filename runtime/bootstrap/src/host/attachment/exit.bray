@@ -324,9 +324,9 @@ trusted internal func select_attachment_exit(
                         bray.runtime.bootstrap.host.product.ThreadDomain
                     >(&mut domains);
 
-                    for index in 0..rows.length()
+                    for row in rows.*
                     {
-                        if rows[index].busy
+                        if row.busy
                         {
                             return AttachmentExitSelection.Finished(4);
                         }

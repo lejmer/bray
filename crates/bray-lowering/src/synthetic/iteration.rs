@@ -17,6 +17,53 @@ pub(crate) struct IterationLowerer<'a> {
 }
 
 impl IterationLowerer<'_> {
+    /// Lowers a built-in operation that makes a cursor from `input` or advances the cursor that `input` borrows. Returns
+    /// where the operation ends and its result.
+    pub(super) fn cursor_operation(
+        &mut self,
+        block: MirBlockId,
+        input: MirPlace,
+        hook: ImplementationHook,
+        result: TypeId,
+    ) -> Result<(MirBlockId, MirOperand), LoweringError> {
+        let values = self.values;
+
+        let cursor = || {
+            let TypeData::Borrow { kind: BorrowKind::Mutable, target } = *values.type_data(input.ty()) else {
+                panic!("the step of a cursor borrows the cursor mutably");
+            };
+
+            input.project(MirProjectionKind::Dereference, target)
+        };
+
+        match hook {
+            ImplementationHook::RangeSharedIterate => {
+                Ok((block, MirOperand::Copy(input.project(MirProjectionKind::Dereference, result))))
+            }
+            ImplementationHook::RangeMoveIterate => Ok((block, MirOperand::Move(input))),
+            ImplementationHook::RangeNext => self.range_next(block, &cursor(), result),
+            ImplementationHook::GeneratorSharedIterate | ImplementationHook::GeneratorMoveIterate => {
+                let generator = values.unborrowed_type(input.ty());
+
+                let value = if hook == ImplementationHook::GeneratorMoveIterate {
+                    MirOperand::Move(input)
+                } else {
+                    MirOperand::Copy(input)
+                };
+
+                self.generator_cursor(block, value, generator, result, hook)
+            }
+            ImplementationHook::GeneratorSharedNext | ImplementationHook::GeneratorMoveNext => {
+                self.generator_next(block, cursor(), result, hook)
+            }
+            ImplementationHook::SequenceIterate => Ok((block, self.sequence_cursor(block, input, result)?)),
+            ImplementationHook::SequenceNext => self.sequence_next(block, &cursor(), result),
+            ImplementationHook::ArrayMoveIterate => self.array_cursor(block, &input, result),
+            ImplementationHook::ArrayMoveNext => self.array_next(block, &cursor(), result),
+            _ => panic!("only the operations of built-in cursors have an iteration body, not {hook:?}"),
+        }
+    }
+
     pub(super) fn cursor_field(&self, name: &str) -> StructFieldSymbolId {
         let key = CompilerKnownDeclarationKey::try_new(name).expect("a cursor field uses a catalog key");
 
@@ -278,41 +325,7 @@ pub fn lower_iteration_callable(
             source: source.clone(),
         };
 
-        // The cursor that a step advances.
-        let cursor = || {
-            let TypeData::Borrow { kind: BorrowKind::Mutable, target } = *values.type_data(*parameter) else {
-                panic!("the step of a cursor borrows the cursor mutably");
-            };
-
-            input.project(MirProjectionKind::Dereference, target)
-        };
-
-        let (completed, value) = match hook {
-            ImplementationHook::RangeSharedIterate => {
-                (entry, MirOperand::Copy(input.project(MirProjectionKind::Dereference, result)))
-            }
-            ImplementationHook::RangeMoveIterate => (entry, MirOperand::Move(input)),
-            ImplementationHook::RangeNext => lowering.range_next(entry, &cursor(), result)?,
-            ImplementationHook::GeneratorSharedIterate | ImplementationHook::GeneratorMoveIterate => {
-                let generator = values.unborrowed_type(*parameter);
-
-                let value = if hook == ImplementationHook::GeneratorMoveIterate {
-                    MirOperand::Move(input)
-                } else {
-                    MirOperand::Copy(input)
-                };
-
-                lowering.generator_cursor(entry, value, generator, result, hook)?
-            }
-            ImplementationHook::GeneratorSharedNext | ImplementationHook::GeneratorMoveNext => {
-                lowering.generator_next(entry, cursor(), result, hook)?
-            }
-            ImplementationHook::SequenceIterate => (entry, lowering.sequence_cursor(entry, input, result)?),
-            ImplementationHook::SequenceNext => lowering.sequence_next(entry, &cursor(), result)?,
-            ImplementationHook::ArrayMoveIterate => lowering.array_cursor(entry, &input, result)?,
-            ImplementationHook::ArrayMoveNext => lowering.array_next(entry, &cursor(), result)?,
-            _ => panic!("only the operations of built-in cursors have an iteration body, not {hook:?}"),
-        };
+        let (completed, value) = lowering.cursor_operation(entry, input, hook, result)?;
 
         builder.set_terminator(completed, source, MirTerminatorKind::Return { value: Some(value) });
 

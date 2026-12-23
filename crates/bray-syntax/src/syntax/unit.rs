@@ -16,7 +16,7 @@ use super::{
 use crate::builder::{GreenNodeBuilder, RequiredSyntaxSlot, SyntaxListSlot, require_token_kind};
 use crate::green::GreenNode;
 use crate::node::{GreenSourceSyntaxNode, GreenSyntaxNode, child_nodes};
-use crate::{SyntaxKind, SyntaxNode, SyntaxText, SyntaxToken, SyntaxTokenPresence};
+use crate::{SyntaxKind, SyntaxNode, SyntaxText, SyntaxToken, SyntaxTokenPresence, SyntaxTokenView};
 
 /// Root syntax node for one compiler compilation unit.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -173,7 +173,7 @@ impl SourceUnitSyntax {
     /// Grammar-aware code should prefer named slots and child lists on concrete
     /// syntax nodes.
     pub fn tokens(&self) -> impl Iterator<Item = SyntaxToken> + '_ {
-        self.node.syntax_tokens(TextSize::ZERO)
+        self.node.syntax_tokens(TextSize::ZERO).map(SyntaxTokenView::to_token)
     }
 
     /// Returns skipped-syntax recovery nodes in source order.
@@ -391,7 +391,7 @@ impl SourceUnitSyntax {
     /// Returns the required EOF token for this source unit.
     pub fn eof_token(&self) -> SyntaxToken {
         match self.node.syntax_tokens(TextSize::ZERO).last() {
-            Some(token) => token,
+            Some(token) => token.to_token(),
             None => panic!("source unit token stream must end with EOF"),
         }
     }

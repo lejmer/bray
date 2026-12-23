@@ -362,10 +362,8 @@ trusted internal func insert_attachment(
     {
         let entries: &mut [Attachment] = trusted std.memory.initialized_slice_mut<Attachment>(&mut host.attachments);
 
-        for index in 0..entries.length()
+        for entry in mut entries.*
         {
-            let entry = &mut entries[index];
-
             if entry.identity == 0
             {
                 entry.identity = identity;
@@ -463,12 +461,11 @@ trusted internal func shutdown_host() -> u32
             {
                 let rows = trusted std.memory.initialized_slice<bray.runtime.bootstrap.host.product.Product>(&products);
 
-                for index in 0..rows.length()
+                for row in rows.*
                 {
                     // Independent bindings retire through epoch invalidation and
                     // resident release, including every outstanding callback pin.
-                    if rows[index].provider matches ?_ || rows[index].callers != 0 || !(rows[index].state.phase matches
-                        Closed | Failed)
+                    if row.provider matches ?_ || row.callers != 0 || !(row.state.phase matches Closed | Failed)
                     {
                         return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
                     }

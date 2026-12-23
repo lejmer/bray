@@ -4,7 +4,7 @@ use bray_source::{SourceSnapshot, TextRange, TextSize};
 
 use crate::green::GreenNode;
 use crate::text::text_from_writer;
-use crate::{SyntaxKind, SyntaxToken};
+use crate::{SyntaxKind, SyntaxToken, SyntaxTokenView};
 
 /// Common contract implemented by typed syntax tree nodes.
 pub trait SyntaxNode: Send + Sync {
@@ -63,6 +63,7 @@ impl<T: GreenSeparatedSyntaxNode> SeparatedSyntaxNode for T {
         self.green_node()
             .child_tokens(self.start())
             .filter(|token| token.kind() == Self::SEPARATOR_KIND)
+            .map(SyntaxTokenView::to_token)
     }
 }
 

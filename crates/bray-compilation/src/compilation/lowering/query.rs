@@ -116,6 +116,13 @@ impl Compilation {
             }
         };
 
+        let mir = bray_lowering::expand_sequence_calls(
+            mir,
+            self.semantic_value_store()?,
+            self.available_compiler_known_symbols(),
+        )
+        .map_err(lowering_error)?;
+
         let mir = self.prune_lowered_cleanup(mir, cleanup.result().value(), cancellation)?;
         let mir = self.lay_out_receiver_record(mir)?;
         let mir = bray_lowering::record_assumed_targets(mir, targets);
@@ -212,10 +219,11 @@ impl Compilation {
         ]);
 
         // A body with a syntax error has no errors of its own here, but also no complete tree to lower. The same goes for
-        // a body that uses a type with an error.
+        // a body that uses a type with an error, even if only its declaration names the type.
         if diagnostics.has_errors()
             || unit.result().value().tree().is_recovered()
             || storage.result().value().is_recovered()
+            || cleanup.result().value().is_recovered()
         {
             return Ok(Err(diagnostics));
         }

@@ -4,7 +4,7 @@ use bray_source::{SourceSnapshot, TextRange, TextSize};
 
 use crate::green::GreenNode;
 use crate::node::{GreenSourceSyntaxNode, GreenSyntaxNode};
-use crate::{SyntaxKind, SyntaxToken};
+use crate::{SyntaxKind, SyntaxToken, SyntaxTokenView};
 
 /// Recovery node containing present tokens skipped by the parser.
 ///
@@ -41,7 +41,7 @@ impl SkippedSyntax {
 
     /// Returns the skipped syntax tokens in source order.
     pub fn tokens(&self) -> impl Iterator<Item = SyntaxToken> + '_ {
-        self.node.syntax_tokens(self.start)
+        self.node.syntax_tokens(self.start).map(SyntaxTokenView::to_token)
     }
 }
 

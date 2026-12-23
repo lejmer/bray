@@ -6,7 +6,7 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 use bray_source::{TextRange, TextSize};
 
-use crate::{SyntaxKind, SyntaxToken, SyntaxTokenPresence, SyntaxTrivia};
+use crate::{SyntaxKind, SyntaxToken, SyntaxTokenPresence, SyntaxTokenView, SyntaxTrivia};
 
 /// Canonical immutable syntax tree node.
 ///
@@ -23,6 +23,9 @@ struct GreenNodeData {
     full_width: TextSize,
     /// Whether the children contain missing tokens or skipped syntax. Each anchor of a node asks for it.
     contains_recovery: bool,
+    /// The width of the trivia before the first and after the last token text. Each anchor of a node asks for them.
+    leading_trivia_width: TextSize,
+    trailing_trivia_width: TextSize,
     children: Box<[GreenElement]>,
 }
 
@@ -39,8 +42,20 @@ impl GreenNode {
             GreenElement::Node(node) => node.kind() == SyntaxKind::SkippedSyntax || node.contains_recovery(),
         });
 
+        // A child without width, such as a missing token, doesn't move the text of its node.
+        let has_width = |child: &&GreenElement| child.full_width() != TextSize::ZERO;
+        let first = children.iter().find(has_width);
+        let last = children.iter().rfind(has_width);
+
         Self {
-            data: Arc::new(GreenNodeData { kind, full_width, contains_recovery, children }),
+            data: Arc::new(GreenNodeData {
+                kind,
+                full_width,
+                contains_recovery,
+                leading_trivia_width: first.map_or(TextSize::ZERO, GreenElement::leading_trivia_width),
+                trailing_trivia_width: last.map_or(TextSize::ZERO, GreenElement::trailing_trivia_width),
+                children,
+            }),
         }
     }
 
@@ -75,11 +90,13 @@ impl GreenNode {
         start: TextSize,
         predicate: impl Fn(SyntaxKind) -> bool,
     ) -> Option<SyntaxToken> {
-        self.child_tokens(start).find(|token| predicate(token.kind()))
+        self.child_tokens(start)
+            .find(|token| predicate(token.kind()))
+            .map(SyntaxTokenView::to_token)
     }
 
     /// Returns direct child tokens without descending into nested syntax nodes.
-    pub(crate) fn child_tokens(&self, start: TextSize) -> impl Iterator<Item = SyntaxToken> + '_ {
+    pub(crate) fn child_tokens(&self, start: TextSize) -> impl Iterator<Item = SyntaxTokenView<'_>> {
         let mut offset = start;
 
         self.children().iter().filter_map(move |child| {
@@ -88,7 +105,7 @@ impl GreenNode {
             offset = checked_add(child_start, child.full_width(), "next child token start");
 
             match child {
-                GreenElement::Token(token) => Some(token.syntax_token(child_start)),
+                GreenElement::Token(token) => Some(SyntaxTokenView::new(token, child_start)),
                 GreenElement::Node(_) => None,
             }
         })
@@ -100,16 +117,11 @@ impl GreenNode {
     /// A node without source text or trivia, such as one holding only missing tokens, returns an
     /// empty range at `start`.
     pub(crate) fn range(&self, start: TextSize) -> TextRange {
-        let (Some(first), Some(last)) = (outer_token(self.children(), false), outer_token(self.children(), true))
-        else {
-            return TextRange::empty(start);
-        };
-
         let end = checked_add(start, self.full_width(), "green node end");
 
         TextRange::new(
-            checked_add(start, first.leading_trivia_width(), "green node text start"),
-            checked_sub(end, last.trailing_trivia_width(), "green node text end"),
+            checked_add(start, self.data.leading_trivia_width, "green node text start"),
+            checked_sub(end, self.data.trailing_trivia_width, "green node text end"),
         )
     }
 
@@ -136,7 +148,7 @@ impl GreenNode {
     /// Appends this node's exact source text.
     pub(crate) fn write_source_text(&self, source_text: &str, start: TextSize, writer: &mut dyn Write) -> fmt::Result {
         for token in self.syntax_tokens(start) {
-            token.write_full_text(source_text, writer)?;
+            token.to_token().write_full_text(source_text, writer)?;
         }
 
         Ok(())
@@ -176,6 +188,20 @@ impl GreenElement {
         match self {
             Self::Token(token) => token.full_width(),
             Self::Node(node) => node.full_width(),
+        }
+    }
+
+    fn leading_trivia_width(&self) -> TextSize {
+        match self {
+            Self::Token(token) => token.leading_trivia_width(),
+            Self::Node(node) => node.data.leading_trivia_width,
+        }
+    }
+
+    fn trailing_trivia_width(&self) -> TextSize {
+        match self {
+            Self::Token(token) => token.trailing_trivia_width(),
+            Self::Node(node) => node.data.trailing_trivia_width,
         }
     }
 }
@@ -231,6 +257,13 @@ impl GreenToken {
 
     fn full_width(&self) -> TextSize {
         self.full_width
+    }
+
+    /// Returns the range of the token text, without trivia, for a token whose trivia begins at `start`.
+    pub(crate) fn range(&self, start: TextSize) -> TextRange {
+        let token_start = checked_add(start, self.leading_trivia_width(), "green token start");
+
+        TextRange::new(token_start, checked_add(token_start, self.width, "green token end"))
     }
 
     fn leading_trivia_width(&self) -> TextSize {
@@ -295,8 +328,8 @@ impl<'green> GreenSyntaxTokenIter<'green> {
     }
 }
 
-impl Iterator for GreenSyntaxTokenIter<'_> {
-    type Item = SyntaxToken;
+impl<'green> Iterator for GreenSyntaxTokenIter<'green> {
+    type Item = SyntaxTokenView<'green>;
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {
@@ -308,7 +341,7 @@ impl Iterator for GreenSyntaxTokenIter<'_> {
 
                     current.offset = checked_add(start, token.full_width(), "next token start");
 
-                    return Some(token.syntax_token(start));
+                    return Some(SyntaxTokenView::new(token, start));
                 }
                 Some(GreenElement::Node(node)) => {
                     let start = current.offset;
@@ -426,28 +459,6 @@ fn last_token(children: &[GreenElement]) -> Option<(SyntaxKind, SyntaxTokenPrese
     }
 }
 
-/// Descends to the first or last token that covers source text or trivia.
-///
-/// Zero-width children, such as missing tokens, never shift that token's offset, so the descent
-/// needs no backtracking or offset bookkeeping.
-fn outer_token(children: &[GreenElement], from_end: bool) -> Option<&GreenToken> {
-    let has_width = |child: &&GreenElement| child.full_width() != TextSize::ZERO;
-    let mut children = children;
-
-    loop {
-        let child = if from_end {
-            children.iter().rfind(has_width)
-        } else {
-            children.iter().find(has_width)
-        }?;
-
-        match child {
-            GreenElement::Token(token) => return Some(token),
-            GreenElement::Node(node) => children = node.children(),
-        }
-    }
-}
-
 fn trivia_width(trivia: &[GreenTrivia]) -> TextSize {
     let mut width = TextSize::ZERO;
 
@@ -508,7 +519,7 @@ mod tests {
 
     use super::{GreenElement, GreenNode};
     use crate::test_support::func_keyword_with_trailing_space;
-    use crate::{SyntaxKind, SyntaxToken, SyntaxTrivia};
+    use crate::{SyntaxKind, SyntaxToken, SyntaxTokenView, SyntaxTrivia};
 
     #[test]
     fn green_nodes_store_tokens_and_nodes_in_source_order() {
@@ -528,7 +539,10 @@ mod tests {
             ],
         );
 
-        let tokens = parent.syntax_tokens(TextSize::ZERO).collect::<Vec<_>>();
+        let tokens = parent
+            .syntax_tokens(TextSize::ZERO)
+            .map(SyntaxTokenView::to_token)
+            .collect::<Vec<_>>();
 
         let mut written_text = String::new();
 
@@ -557,7 +571,11 @@ mod tests {
             ))]);
 
         let node = GreenNode::new(SyntaxKind::SourceUnit, [GreenElement::from(token)]);
-        let shifted = node.syntax_tokens(TextSize::new(20)).collect::<Vec<_>>();
+
+        let shifted = node
+            .syntax_tokens(TextSize::new(20))
+            .map(SyntaxTokenView::to_token)
+            .collect::<Vec<_>>();
 
         assert_eq!(shifted.len(), 1);
 
@@ -570,7 +588,11 @@ mod tests {
     fn green_nodes_preserve_missing_token_presence() {
         let token = SyntaxToken::missing(SyntaxKind::SemicolonToken, TextSize::new(4));
         let node = GreenNode::new(SyntaxKind::SourceUnit, [GreenElement::from(token.clone())]);
-        let tokens = node.syntax_tokens(TextSize::new(4)).collect::<Vec<_>>();
+
+        let tokens = node
+            .syntax_tokens(TextSize::new(4))
+            .map(SyntaxTokenView::to_token)
+            .collect::<Vec<_>>();
 
         assert_eq!(tokens, [token]);
     }

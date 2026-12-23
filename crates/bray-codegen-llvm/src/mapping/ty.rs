@@ -364,7 +364,19 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
                 panic!("LLVM type realization violated an established compiler contract");
             }
 
-            push_padding(self.context, &mut elements, field.offset_bytes() - current_offset)?;
+            let Some(field_mapping) = self.mappings.ty(field.ty()) else {
+                panic!("LLVM type realization violated an established compiler contract");
+            };
+
+            let field_layout = field_mapping
+                .layout()
+                .expect("LLVM type realization requires an established mapping or value");
+
+            push_padding(
+                self.context,
+                &mut elements,
+                explicit_padding(current_offset, field, field_layout),
+            )?;
 
             let field_type = self.map(field.ty())?;
 
@@ -383,14 +395,6 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             elements.push(field_type);
             field_elements.push((element, field.offset_bytes()));
 
-            let Some(field_mapping) = self.mappings.ty(field.ty()) else {
-                panic!("LLVM type realization violated an established compiler contract");
-            };
-
-            let field_layout = field_mapping
-                .layout()
-                .expect("LLVM type realization requires an established mapping or value");
-
             current_offset = field
                 .offset_bytes()
                 .checked_add(field_layout.size())
@@ -401,7 +405,10 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             panic!("LLVM type realization violated an established compiler contract");
         }
 
-        push_padding(self.context, &mut elements, layout.size() - current_offset)?;
+        // LLVM rounds the size of a structure up to its alignment.
+        if current_offset.next_multiple_of(layout.alignment().get()) != layout.size() {
+            push_padding(self.context, &mut elements, layout.size() - current_offset)?;
+        }
 
         push_alignment_carrier(self.context, &mut elements, mapping)?;
         structure.set_body(&elements, false);
@@ -450,6 +457,29 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         })?;
 
         Ok(format!("{prefix}.{ordinal}"))
+    }
+}
+
+/// Returns how many bytes of padding an aggregate has to spell out in front of a field when what comes before it ends at
+/// `end`.
+///
+/// LLVM aligns the fields of a structure by itself. It never copies the padding that this adds, while it copies spelled
+/// out padding byte by byte.
+pub(crate) fn explicit_padding(
+    end: u64,
+    field: &bray_codegen::CodegenFieldLayout,
+    layout: bray_target::TargetValueLayout,
+) -> u64 {
+    let alignment = if field.is_packed() {
+        1
+    } else {
+        layout.alignment().get()
+    };
+
+    if end.next_multiple_of(alignment) == field.offset_bytes() {
+        0
+    } else {
+        field.offset_bytes() - end
     }
 }
 
@@ -667,6 +697,56 @@ mod tests {
             assert_eq!(target_data.get_store_size(&mapped), alignment.get());
 
             assert_eq!(u64::from(target_data.get_abi_alignment(&mapped)), alignment.get());
+        }
+    }
+
+    #[test]
+    fn aggregates_spell_out_only_the_padding_that_llvm_does_not_add() {
+        let fixture = codegen_request();
+        let request = fixture.request();
+
+        let machine = LlvmTargetMachine::create(request.target())
+            .unwrap_or_else(|error| panic!("test target must construct an LLVM machine: {error:?}"));
+
+        let target_data = machine.target_data();
+        let context = Context::create();
+        let four = NonZeroU64::new(4).expect("the alignment is not zero");
+
+        // The offsets of a byte and a four-byte field, the size that they give, and the elements in front of the
+        // alignment carrier.
+        for (byte, scalar, size, expected) in [
+            (0, 4, 8, "{ i8, i32,"),
+            (4, 0, 8, "{ i32, i8,"),
+            (0, 8, 12, "{ i8, [7 x i8], i32,"),
+            (4, 0, 12, "{ i32, i8, [7 x i8],"),
+        ] {
+            let mut types = mapped_type_fixture();
+
+            let mut fields = [
+                CodegenFieldLayout::new(None, types.byte, byte),
+                CodegenFieldLayout::new(None, types.scalar, scalar),
+            ];
+
+            fields.sort_by_key(CodegenFieldLayout::offset_bytes);
+
+            types.mappings.push(CodegenTypeMapping::new(
+                types.invalid_aggregate,
+                layout(size, four),
+                CodegenTypeKind::aggregate(fields),
+            ));
+
+            let mappings = combined_mappings(request, &types);
+            let mut llvm = LlvmTypeMappings::new(&context, &mappings, request.target(), &target_data);
+
+            let mapped = llvm
+                .map(types.invalid_aggregate)
+                .unwrap_or_else(|error| panic!("{expected}: {error:?}"));
+
+            assert_eq!(target_data.get_store_size(&mapped), size);
+
+            let text = mapped.print_to_string().to_string();
+
+            assert!(text.contains(expected), "{expected}: {text}");
         }
     }
 

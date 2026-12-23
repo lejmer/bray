@@ -156,6 +156,13 @@ impl CheckedStorageCleanup {
         self.kind
     }
 
+    /// Returns whether the cleanup of a type that lowering ends is unknown because of an error in the type.
+    pub fn is_recovered(&self) -> bool {
+        self.types
+            .iter()
+            .any(|ty| matches!(ty.cleanup(), AsyncStorageCleanupRequirement::Recovered(_)))
+    }
+
     /// Returns the requirements of the storage identities in identity order.
     pub fn requirements(&self) -> &[crate::AsyncStorageRequirement] {
         &self.requirements

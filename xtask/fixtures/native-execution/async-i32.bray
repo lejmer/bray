@@ -16,6 +16,14 @@ async func main() -> i32
 
     let recursive = await recurse(128);
 
+    let mut counts: [i32; 3] = [1, 2, 3];
+    let walked = await walk(&mut counts);
+
+    if walked != 234 || counts[2] != 4
+    {
+        return 2;
+    }
+
     if first != 21 || second != 21 || borrowed.value != 21 || recursive != 42
     {
         return 1;
@@ -37,6 +45,24 @@ async func increment(pos value: i32) -> i32
 async func increment_twice(pos value: i32) -> i32
 {
     return value + 2;
+}
+
+// The cursors of both loops outlive each wait.
+async func walk(pos counts: &mut [i32; 3]) -> i32
+{
+    for count in mut counts.*
+    {
+        count.* = await increment(count.*);
+    }
+
+    let mut total: i32 = 0;
+
+    for count in counts.*
+    {
+        total = await increment(total * 10 + count.* - 1);
+    }
+
+    return total;
 }
 
 struct Cell

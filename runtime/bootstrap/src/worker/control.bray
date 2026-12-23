@@ -72,9 +72,9 @@ trusted internal func notify_reference(pos reference: &Reference)
         {
             let rows = trusted std.memory.initialized_slice<std.memory.RawBuffer<Worker>>(&entries);
 
-            for index in 0..rows.length()
+            for row in rows.*
             {
-                let workers = trusted std.memory.initialized_slice<Worker>(&rows[index]);
+                let workers = trusted std.memory.initialized_slice<Worker>(row);
 
                 core.atomic.store<u32, 2>(&workers[0].detach, 1);
             }
@@ -133,9 +133,9 @@ trusted internal func stop_reference(pos reference: &Reference, pos defer: bool 
 
             count = rows.length();
 
-            for index in 0..count
+            for row in rows.*
             {
-                let workers = trusted std.memory.initialized_slice<Worker>(&rows[index]);
+                let workers = trusted std.memory.initialized_slice<Worker>(row);
 
                 if core.atomic.load<u64, 1>(&workers[0].identity) == native && core.atomic.load<u32, 1>(
                     &workers[0].terminal

@@ -104,16 +104,17 @@ fn library_cursor_steps_coalesce_with_consumer_generated_bodies() {
     assert_library_body_coalesces_with_consumer_bodies(
         "module app;
 
-        func sum(pos values: &[i32]) -> i32
+        func is_finished<I>(pos mut cursor: I) -> bool
+            with(I: Iterator, disposable<I>(), disposable<I(Iterator).Element>())
         {
-            let mut total: i32 = 0;
+            let element = cursor(Iterator).next();
 
-            for value in values.*
-            {
-                total += value.*;
-            }
+            return element matches none;
+        }
 
-            return total;
+        func is_empty(pos values: &[i32]) -> bool
+        {
+            return is_finished(values.iterate());
         }",
         |template| matches!(template, MirUnitKey::CompilerProvidedCallable(_)),
     );

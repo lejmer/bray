@@ -5,7 +5,7 @@ use bray_source::{SourceSnapshot, TextRange, TextSize};
 
 use crate::green::{GreenElement, GreenNode, checked_add};
 use crate::node::{GreenSourceSyntaxNode, GreenSyntaxNode, full_range_from_width};
-use crate::{SourceSyntaxNode, SourceUnitSyntax, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
+use crate::{SourceSyntaxNode, SourceUnitSyntax, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTokenView, SyntaxTree};
 
 /// Opaque view of a source syntax node during traversal.
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -52,7 +52,7 @@ impl<'syntax> SyntaxNodeView<'syntax> {
 
     /// Returns descendant syntax tokens in source order.
     pub fn tokens(&self) -> impl Iterator<Item = SyntaxToken> + 'syntax {
-        self.node.syntax_tokens(self.start)
+        self.node.syntax_tokens(self.start).map(SyntaxTokenView::to_token)
     }
 
     /// Casts this generic node view to a concrete typed syntax node.
@@ -179,7 +179,7 @@ pub enum SyntaxWalkEvent<'syntax> {
     /// Traversal is entering a syntax node.
     EnterNode(SyntaxNodeView<'syntax>),
     /// Traversal reached a syntax token.
-    Token(SyntaxToken),
+    Token(SyntaxTokenView<'syntax>),
     /// Traversal is exiting a syntax node.
     ExitNode(SyntaxNodeView<'syntax>),
 }
@@ -310,7 +310,7 @@ fn walk_child<'syntax>(
     match child {
         GreenElement::Token(token) => {
             matches!(
-                visitor(SyntaxWalkEvent::Token(token.syntax_token(start))),
+                visitor(SyntaxWalkEvent::Token(SyntaxTokenView::new(token, start))),
                 SyntaxWalkControl::Stop
             )
         }

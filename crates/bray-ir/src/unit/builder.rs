@@ -14,11 +14,11 @@ use super::MirCapacityError;
 
 #[derive(Debug)]
 pub(super) struct MirBlockBuilder {
-    source: MirSourceAnchor,
-    kind: MirBlockKind,
-    parameters: Vec<MirValueId>,
-    operations: Vec<MirOperationId>,
-    terminator: Option<MirTerminator>,
+    pub(super) source: MirSourceAnchor,
+    pub(super) kind: MirBlockKind,
+    pub(super) parameters: Vec<MirValueId>,
+    pub(super) operations: Vec<MirOperationId>,
+    pub(super) terminator: Option<MirTerminator>,
 }
 
 /// Builder for one immutable MIR unit.
@@ -34,13 +34,13 @@ pub struct MirUnitBuilder {
     cleanup_continuation: Option<crate::MirCleanupContinuation>,
     cleanup_candidates: Vec<(MirOperationId, crate::MirCleanupExit)>,
     asserted_checks: Vec<MirBlockId>,
-    required_proofs: Vec<(MirBlockId, crate::MirRequiredProof)>,
+    pub(super) required_proofs: Vec<(MirBlockId, crate::MirRequiredProof)>,
     scope_ends: Vec<MirScopeEnd>,
-    blocks: Vec<MirBlockBuilder>,
-    operations: Vec<MirOperation>,
-    removed_operations: Vec<MirOperationId>,
+    pub(super) blocks: Vec<MirBlockBuilder>,
+    pub(super) operations: Vec<MirOperation>,
+    pub(super) removed_operations: Vec<MirOperationId>,
     storages: Vec<MirStorage>,
-    values: Vec<MirValue>,
+    pub(super) values: Vec<MirValue>,
 }
 
 impl MirUnitBuilder {
@@ -771,7 +771,7 @@ impl MirUnitBuilder {
         );
     }
 
-    fn block_index(&self, block: MirBlockId) -> usize {
+    pub(super) fn block_index(&self, block: MirBlockId) -> usize {
         assert_eq!(block.unit(), self.unit, "MIR block belongs to another unit");
 
         let index = block.to_index().expect("MIR block has no valid slot");

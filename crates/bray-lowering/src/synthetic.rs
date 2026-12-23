@@ -1,6 +1,7 @@
 mod comparison;
 mod context;
 mod error;
+mod expansion;
 mod generator;
 mod heap;
 mod integer;
@@ -21,4 +22,5 @@ pub use lifecycle::{expand_lifecycle_continuations, lower_lifecycle};
 
 pub(crate) use context::SyntheticLowerer;
 
+pub use expansion::expand_sequence_calls;
 pub use numeric::lower_numeric_callable;

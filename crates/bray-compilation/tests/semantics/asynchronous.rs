@@ -4,7 +4,7 @@ use crate::test_support::{
 };
 use bray_bound_tree::{BoundCallResult, SemanticSelection};
 use bray_compiler_known::RepresentationRole;
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{DiagnosticKind, SeverityKind};
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
@@ -34,6 +34,93 @@ fn unresolved_async_inputs_retain_name_resolution_diagnostics() {
         "{:?}",
         checked.check_diagnostics()
     );
+}
+
+/// Returns the kind and the source text of each error of a program.
+fn errors(source: &str) -> Vec<(DiagnosticKind, &str)> {
+    compilation(source)
+        .check_diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .map(|diagnostic| {
+            let range = diagnostic.primary_span().expect("the diagnostic has a source span").range();
+
+            let start = usize::try_from(range.start().bytes()).expect("test offsets fit in usize");
+            let end = usize::try_from(range.end().bytes()).expect("test offsets fit in usize");
+
+            (diagnostic.kind(), &source[start..end])
+        })
+        .collect()
+}
+
+#[test]
+fn async_results_with_unresolved_names_are_reported_once() {
+    for declarations in [
+        "async func load() -> Missing { return 1; }",
+        "async func load() -> Result<unit, Missing> { return Ok(unit); }",
+        "struct Page {} impl Page { async func load() -> Missing { return 1; } }",
+    ] {
+        let source = format!("module app; {declarations}");
+
+        assert_eq!(
+            errors(&source),
+            [(DiagnosticKind::BindingUnresolvedName, "Missing")],
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn async_methods_of_unresolved_traits_report_unresolved_results() {
+    let source = r#"
+        module app;
+
+        struct Writer
+        {
+            mut flushes: usize;
+        }
+
+        impl WriterAsyncWriter = Writer(missing.io.AsyncWriter)
+        {
+            mut async func flush_async() -> Result<unit, missing.io.IoError>
+            {
+                self.flushes += 1;
+
+                return Ok(unit);
+            }
+        }
+    "#;
+
+    assert_eq!(
+        errors(source),
+        [
+            (DiagnosticKind::BindingUnresolvedName, "AsyncWriter"),
+            (DiagnosticKind::BindingUnresolvedName, "IoError"),
+        ]
+    );
+}
+
+#[test]
+fn an_async_result_with_a_malformed_type_is_reported() {
+    let checked = compilation(
+        r#"
+        module app;
+
+        struct Page
+        {
+            id: u32;
+
+            destruct {}
+        }
+
+        async func load() -> Page?
+        {
+            return none;
+        }
+    "#,
+    );
+
+    assert_goal_state_diagnostic_kind(checked.check_diagnostics(), DiagnosticKind::BindingMalformedName);
 }
 
 #[test]
