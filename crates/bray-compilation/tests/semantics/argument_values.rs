@@ -59,6 +59,10 @@ const DECLARATIONS: &str = r#"
     func pair<T>(pos first: T, pos second: T) with(disposable<T>()) {}
     func wrap<T>(pos value: T) -> T? { return value; }
     func present<T>(pos value: T?) with(disposable<T>()) {}
+    func increase(pos value: i32) -> i32 { return value; }
+    func number(pos value: i32) -> i32 { return value; }
+    func number_of_text(pos value: string) -> i32 { return 1; }
+    overload either_number = { number, number_of_text }
     func visitor() -> Visit { return loud; }
 
     func nested(pos value: i32??) {}
@@ -235,7 +239,7 @@ fn a_generic_call_takes_an_argument_that_never_returns() {
 }
 
 #[test]
-fn an_error_in_a_value_is_not_reported_for_the_generic_call_too() {
+fn an_error_in_a_value_is_not_reported_for_the_call_too() {
     for value in [
         "known.missing",
         "missing",
@@ -253,6 +257,17 @@ fn an_error_in_a_value_is_not_reported_for_the_generic_call_too() {
 
             assert_eq!(alone.len(), 1, "{argument}: {alone:?}");
             assert_eq!(errors(&format!("echo({argument});")), alone, "{argument}");
+        }
+
+        // The call keeps its result type, so the uses of its result have no errors either.
+        for argument in [choice("known", value), choice(value, "known")] {
+            let alone = errors(&format!("let value = {argument};"));
+
+            for call in ["echo", "increase", "either_number"] {
+                let body = format!("let result = {call}({argument}); small(result);");
+
+                assert_eq!(errors(&body), alone, "{body}");
+            }
         }
     }
 }

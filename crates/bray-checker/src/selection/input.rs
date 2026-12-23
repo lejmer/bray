@@ -21,13 +21,15 @@ pub(super) enum InputMatch {
 
 /// Checks each value that an input can have against the type of its place.
 ///
-/// With `is_overload`, a literal without a type of its own already rules out a type that can't hold it.
+/// With `is_overload`, a literal without a type of its own already rules out a type that can't hold it. With `is_final`, a
+/// value without a type never gets one, so the type of the input is enough.
 pub(super) fn match_input<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
     expression: BoundExpressionId,
     expected: TypeId,
     is_overload: bool,
+    is_final: bool,
 ) -> InputMatch
 where
     C: CheckerRequestContext + ?Sized,
@@ -54,7 +56,7 @@ where
     for (value, ty) in values {
         if let Some(accepted) = accepting_conversion(request, value, ty, expected) {
             target.get_or_insert(accepted);
-            is_known &= !ty.is_recovered();
+            is_known &= is_final || !ty.is_recovered();
 
             continue;
         }
@@ -63,7 +65,7 @@ where
             return InputMatch::Rejected(ty.ty());
         }
 
-        is_known = false;
+        is_known &= is_final;
     }
 
     match target {

@@ -10,6 +10,7 @@ use crate::{CheckerRequestContext, CheckerUnitView};
 use super::super::input::{InputMatch, match_input};
 use super::super::{CallableCandidate, SelectionCallableArgumentRejection};
 
+use super::applicability::CandidateInput;
 use super::select::CallableSelectionMode;
 
 pub(super) enum ArgumentMapping {
@@ -21,13 +22,12 @@ pub(super) enum ArgumentMapping {
 
 pub(super) fn map_arguments(
     request: CheckerUnitView<'_, impl CheckerRequestContext + ?Sized>,
-    types: &CheckedExpressionTypes,
-    mode: CallableSelectionMode,
-    arguments: &[BoundArgument],
+    input: CandidateInput<'_>,
     callable: &CallableTypeData,
     candidate: &CallableCandidate,
     on_argument: &mut impl FnMut(SelectedArgument),
 ) -> ArgumentMapping {
+    let CandidateInput { types, mode, arguments, is_final, .. } = input;
     let parameters = callable.parameters();
 
     let signatures = candidate.declaration_signature().map(CallableSignature::parameters);
@@ -69,7 +69,7 @@ pub(super) fn map_arguments(
 
         let is_overload = mode == CallableSelectionMode::Overload;
 
-        let conversion = match match_input(request, types, argument.expression(), expected, is_overload) {
+        let conversion = match match_input(request, types, argument.expression(), expected, is_overload, is_final) {
             InputMatch::Accepted(conversion) => conversion,
             InputMatch::Rejected(actual) => {
                 let ordinal = super::super::capacity::selection_ordinal_u64(source_ordinal);

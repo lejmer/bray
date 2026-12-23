@@ -100,7 +100,14 @@ where
 
         let candidates = &materialized.candidates;
 
-        let outcome = select_prepared_call(request, types, prepared_call, &prepared.member_targets, candidates);
+        let outcome = select_prepared_call(
+            request,
+            types,
+            prepared_call,
+            &prepared.member_targets,
+            candidates,
+            session.is_final(),
+        );
 
         match outcome {
             CheckerOutcome::Complete(result) => {
@@ -233,6 +240,7 @@ where
             prepared_call,
             &prepared.member_targets,
             &materialized.candidates,
+            true,
         ) {
             CheckerOutcome::Complete(result) => {
                 let (selection, selection_diagnostics) = result.into_parts();
@@ -401,12 +409,13 @@ fn select_prepared_call<C>(
     prepared: &PreparedCall,
     member_targets: &BTreeMap<BoundExpressionId, bray_bound_tree::MemberTarget>,
     candidates: &[CallableCandidate],
+    is_final: bool,
 ) -> CheckerOutcome<CandidateSelection<bray_bound_tree::SelectedCall>, C::UpstreamError>
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
     let input = match call_selection_request(request, types, prepared, member_targets, []) {
-        Ok(input) => input,
+        Ok(input) => input.with_final_types(is_final),
         Err(CheckerQueryError::Cancelled) => return CheckerOutcome::Cancelled,
         Err(CheckerQueryError::Upstream(error)) => {
             return CheckerOutcome::UpstreamFailure(error);

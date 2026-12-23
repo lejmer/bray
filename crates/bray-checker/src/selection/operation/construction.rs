@@ -108,7 +108,7 @@ where
 
         let surface = surfaces[surface_index];
 
-        let conversion = match match_input(request, types, input.expression, surface.ty(), false) {
+        let conversion = match match_input(request, types, input.expression, surface.ty(), false, true) {
             InputMatch::Accepted(conversion) => conversion,
             InputMatch::Rejected(actual) => {
                 return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::Type {
