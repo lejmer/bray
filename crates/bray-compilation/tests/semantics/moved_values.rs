@@ -7,6 +7,8 @@ const DECLARATIONS: &str = r"
 
     struct Item { mut id: i32; }
 
+    struct At { mut index: usize; }
+
     struct Slot { mut item: Item; mut id: i32; }
 
     func make() -> Item { return { id = 1 }; }
@@ -14,9 +16,11 @@ const DECLARATIONS: &str = r"
     func eat(pos item: Item) {}
 
     func observe<T>(pos value: &T) {}
+
+    func advance(pos at: &mut At) { at.index = 1; }
 ";
 
-/// Checks bodies that get `items`, `slots`, `rows` and `index`.
+/// Checks bodies that get `items`, `slots`, `rows`, `index` and `other`.
 fn assert_moves(cases: &[(&str, bool)]) {
     for (body, valid) in cases {
         let source = format!(
@@ -26,9 +30,10 @@ fn assert_moves(cases: &[(&str, bool)]) {
                 mut pos slots: [Slot; 2],
                 mut pos rows: [[Item; 2]; 2],
                 index: usize,
+                other: usize,
                 flag: bool
             )
-                requires(index < 2)
+                requires(index < 2, other < 2)
             {{
                 {body}
             }}"
@@ -68,5 +73,61 @@ fn an_element_put_back_at_a_fixed_position_does_not_replace_one_moved_at_a_run_t
         ("eat(rows[index][0]); rows[0][0] = make(); observe(&rows);", false),
         ("eat(rows[0][index]); rows[0][0] = make(); observe(&rows);", false),
         ("eat(items[index]); items = [make(), make(), make()]; observe(&items);", true),
+    ]);
+}
+
+#[test]
+fn an_element_put_back_at_the_index_it_was_moved_from_makes_the_array_whole() {
+    assert_moves(&[
+        ("eat(items[index]); items[index] = make(); observe(&items);", true),
+        ("eat(items[index]); items[index] = make(); eat(items[0]);", true),
+        ("eat(slots[index].item); slots[index].item = make(); observe(&slots);", true),
+        (
+            "eat(slots[index].item); slots[index] = { item = make(), id = 1 }; observe(&slots);",
+            true,
+        ),
+        ("eat(rows[index][other]); rows[index][other] = make(); observe(&rows);", true),
+        (
+            "let at: At = { index = other }; if at.index < 2 { eat(items[at.index]); items[at.index] = make(); } observe(&items);",
+            true,
+        ),
+        // Every way to the write puts back the element that this way moved.
+        ("if flag { eat(items[index]); } items[index] = make(); observe(&items);", true),
+        (
+            "for at in 0..index { if flag { eat(items[at]); } items[at] = make(); } observe(&items);",
+            true,
+        ),
+    ]);
+}
+
+#[test]
+fn an_element_put_back_at_an_index_that_may_be_another_one_leaves_the_array_incomplete() {
+    assert_moves(&[
+        ("eat(items[index]); items[other] = make(); observe(&items);", false),
+        ("eat(items[0]); items[index] = make(); observe(&items);", false),
+        ("eat(rows[index][other]); rows[other][index] = make(); observe(&rows);", false),
+        ("eat(slots[index].item); slots[index].id = 3; observe(&slots);", false),
+        ("eat(items[index]); if flag { items[index] = make(); } observe(&items);", false),
+        (
+            "let mut at = index; eat(items[at]); at = other; items[at] = make(); observe(&items);",
+            false,
+        ),
+        (
+            "let mut at: At = { index = 0 }; eat(items[at.index]); at.index = 1; items[at.index] = make(); observe(&items);",
+            false,
+        ),
+        (
+            "let mut at: At = { index = 0 }; eat(items[at.index]); advance(&mut at); if at.index < 2 { items[at.index] = make(); } observe(&items);",
+            false,
+        ),
+        (
+            "let order: [usize; 2] = [0, 1]; let mut at = index; if order[at] < 2 { eat(items[order[at]]); at = other; if order[at] < 2 { items[order[at]] = make(); } } observe(&items);",
+            false,
+        ),
+        // The loop variable is not known to be the index that the element comes back at.
+        (
+            "for at in 0..other { if at == index { eat(items[at]); break; } } items[index] = make(); observe(&items);",
+            false,
+        ),
     ]);
 }
