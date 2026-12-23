@@ -5,8 +5,8 @@ use bray_ir::{
     MirValueId,
 };
 use bray_symbols::{
-    BorrowKind, CallableInstanceData, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary,
-    SemanticValueStoreError, SymbolOrdinal, TypeData,
+    BorrowKind, CallableInstanceData, CallablePhaseBehaviors, ConstantTermId, PredicateDomain,
+    PredicateSemanticSummary, SemanticValueStoreError, SymbolOrdinal, TypeData,
 };
 use num_bigint::BigInt;
 
@@ -21,9 +21,9 @@ use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
 use crate::body::obligations::needs_proof;
 use crate::body::suspension::ObservedTask;
-use crate::body::values::TypeRequirement;
 use crate::body::terms::{ArgumentTerm, TermsAt, calculates_exactly};
 use crate::body::unproven::{UnprovenPostcondition, UnprovenRequirement};
+use crate::body::values::TypeRequirement;
 use crate::execution_guarantees::parts::{follow, part_of, part_within};
 use crate::execution_guarantees::{Facts, Range, decode_completion, decode_condition};
 
@@ -353,7 +353,11 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
 
         let promises = call.constant().is_some()
             || !call.behaviors.body().predicate_guarantees().is_empty()
-            || self.premises.lent_requirements(self.premises.operation(operation)).next().is_some();
+            || self
+                .premises
+                .lent_requirements(self.premises.operation(operation))
+                .next()
+                .is_some();
 
         if requirements.is_empty() && !promises {
             return Ok(());

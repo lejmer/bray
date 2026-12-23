@@ -150,7 +150,9 @@ fn the_order_of_facts_does_not_matter() {
 #[test]
 fn equal_values_have_quotients_that_differ_by_the_steps_between_them() {
     let [before, after] = [value(LARGE), value(LARGE + 1)];
+
     let [whole, rest] = [value(LARGE + 2), value(LARGE + 3)];
+
     let two = integer(2);
 
     let facts = [

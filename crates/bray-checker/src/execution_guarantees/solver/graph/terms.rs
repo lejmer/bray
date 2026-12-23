@@ -320,7 +320,12 @@ impl Graph {
         }
 
         let step = &divisor.constant;
-        let reduced = Term { sum: value.sum, constant: (&value.constant % step + step) % step };
+
+        let reduced = Term {
+            sum: value.sum,
+            constant: (&value.constant % step + step) % step,
+        };
+
         let steps = (&value.constant - &reduced.constant) / step;
 
         if steps == zero.constant {

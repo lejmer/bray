@@ -198,9 +198,7 @@ pub(super) fn format_proof_failure(cause: bray_diagnostics::DiagnosticExecutionP
             "cannot prove that this recursive call terminates".to_owned()
         }
         DiagnosticExecutionProofFailure::Panic => "this operation can panic".to_owned(),
-        DiagnosticExecutionProofFailure::MissingElement => {
-            "this can select an element that doesn't exist".to_owned()
-        }
+        DiagnosticExecutionProofFailure::MissingElement => "this can select an element that doesn't exist".to_owned(),
         DiagnosticExecutionProofFailure::Cancellation => "this operation can cancel the current run".to_owned(),
         DiagnosticExecutionProofFailure::NonReturningPath => "this path does not return normally".to_owned(),
         DiagnosticExecutionProofFailure::Recovery => "this source contains errors".to_owned(),

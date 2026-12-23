@@ -169,7 +169,9 @@ impl<'body> BodyPremises<'body> {
 
             let is_checked = |projection: &MirProjection| match projection.kind() {
                 MirProjectionKind::Index(index) => index == left,
-                MirProjectionKind::Slice { start, end } => [start, end].into_iter().flatten().any(|limit| limit == left),
+                MirProjectionKind::Slice { start, end } => {
+                    [start, end].into_iter().flatten().any(|limit| limit == left)
+                }
                 _ => false,
             };
 
@@ -281,7 +283,10 @@ impl<'body> BodyPremises<'body> {
                         !conditions.iter().all(|condition| self.prove(facts, condition))
                     })?;
 
-                    Some(MissingElement { access, selected_inside: selected.count() - failed - 1 })
+                    Some(MissingElement {
+                        access,
+                        selected_inside: selected.count() - failed - 1,
+                    })
                 });
             });
 

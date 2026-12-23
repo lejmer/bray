@@ -8,12 +8,12 @@ use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticBag, DiagnosticCondition,
     DiagnosticConstantOperation, DiagnosticContractObligation, DiagnosticContractObligationKind,
-    DiagnosticExecutionProofFailure, DiagnosticExpressionCategory, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticOwnedInputChange, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, DiagnosticType, DiagnosticWitnessTransfer, SeverityKind,
+    DiagnosticExecutionProofFailure, DiagnosticExpressionCategory, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticOwnedInputChange,
+    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType, DiagnosticWitnessTransfer, SeverityKind,
 };
 use bray_ir::MirRequiredProof;
-use bray_source::{SourceSpan, TextRange, TextSize};
+use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, CallableInstanceData, ConstantTermId, PredicateDomain, SymbolName, TypeId};
 use bray_syntax::SyntaxKind;
 
@@ -92,15 +92,13 @@ pub fn element_obligation<C: CheckerRequestContext + ?Sized>(
 
                 let access = request.source(index.origin().source_anchor());
                 let index = *index.operands().get(1)?;
+                let index_anchor = request.view().expression(index)?.origin().source_anchor();
 
                 // The access starts with the sequence. A name alone doesn't know its own range, because its source is
                 // the whole access.
-                let before_index = expression_span(request, index).range().start().bytes()
-                    - access.span().range().start().bytes();
+                let (sequence, _) = access.text_before(request.source(index_anchor)).rsplit_once('[')?;
 
-                let before_index = usize::try_from(before_index).expect("source offsets fit in memory");
-                let sequence_end = access.text()[..before_index].rfind('[')?;
-                let sequence = access.part(0, access.text()[..sequence_end].trim_end().len());
+                let sequence = access.part(0, sequence.trim_end().len());
 
                 let name = SymbolName::try_new("length").expect("`length` is a name");
 
@@ -113,7 +111,10 @@ pub fn element_obligation<C: CheckerRequestContext + ?Sized>(
 
                 let condition = DiagnosticCondition::Operation {
                     operation: DiagnosticConstantOperation::Less,
-                    operands: vec![DiagnosticCondition::Source(expression_snippet(request, index)), length],
+                    operands: vec![
+                        DiagnosticCondition::Source(expression_snippet(request, index)),
+                        length,
+                    ],
                 };
 
                 return Some(DiagnosticContractObligation {

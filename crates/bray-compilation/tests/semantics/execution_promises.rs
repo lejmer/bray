@@ -862,7 +862,11 @@ fn missing_elements(source: &str) -> Vec<(String, Option<String>)> {
         .check_diagnostics()
         .iter()
         .map(|diagnostic| {
-            assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingExecutionGuaranteeNotProven, "{diagnostic:?}");
+            assert_eq!(
+                diagnostic.kind(),
+                DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+                "{diagnostic:?}"
+            );
 
             assert_eq!(
                 diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>(),
