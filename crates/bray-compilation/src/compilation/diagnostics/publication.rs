@@ -326,8 +326,10 @@ impl Compilation {
         let callable_overloads = self.callable_overload_diagnostics(cancellation)?;
         let foreign_callables = self.foreign_callable_diagnostics(cancellation)?;
         let product = self.product_semantics_with_cancellation(cancellation)?;
+        let trusted_modules = self.trusted_module_diagnostics()?;
 
-        let mut bags = std::iter::once(source_graph.diagnostics())
+        let mut bags = [source_graph.diagnostics(), &trusted_modules]
+            .into_iter()
             .chain(sources.iter())
             .chain([
                 coherence,

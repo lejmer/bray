@@ -216,6 +216,8 @@ trusted internal func decode_valid_packet(pos source: &[u8]) -> Packet
 
 All split contributions to one logical module agree on public or internal visibility and on trusted-module state. `trusted` precedes `internal` in a module header.
 
+A `trusted lambda` also needs a trusted module. Mark a module `trusted` only when one of its contributions contains a trusted declaration or a trusted lambda. A contribution that the current build leaves out, such as an `@test` block, counts too.
+
 Module bodies contain declarations and have no runtime initialization phase. Runtime work belongs in functions, constructors, lifecycle declarations, tasks, tests, and other executable bodies.
 
 ## Conditional module contributions

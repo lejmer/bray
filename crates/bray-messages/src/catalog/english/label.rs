@@ -225,7 +225,7 @@ const UNESTABLISHED_CONDITION: &[MessageTemplatePart] = &[MessageTemplatePart::T
     "the required condition is not established here",
 )];
 
-const TRUSTED_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this declaration is trusted")];
+const TRUSTED_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this needs a trusted module")];
 
 const MODULE_WITHOUT_TRUSTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this module is declared `trusted`",

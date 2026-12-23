@@ -25,17 +25,15 @@ impl DirectiveDiagnostics {
     }
 }
 
-/// Checks the merged declarations and returns the errors together with `trusted_modules` in source order.
+/// Checks the merged declarations and returns the errors in source order.
 pub(crate) fn declaration_diagnostics(
     table: &DeclarationTable,
-    trusted_modules: Vec<PendingDiagnostic>,
     directives: DirectiveDiagnostics,
 ) -> DiagnosticBag {
     let mut diagnostics = duplicate_name_diagnostics(table, directives);
 
     diagnostics.extend(module_surface_diagnostics(table, directives));
     diagnostics.extend(declaration_form_diagnostics(table, directives));
-    diagnostics.extend(trusted_modules);
 
     diagnostics.sort_by_key(|pending| (pending.span, pending.diagnostic.kind()));
 
@@ -404,12 +402,6 @@ pub(crate) struct PendingDiagnostic {
 impl PendingDiagnostic {
     pub(crate) const fn new(span: SourceSpan, diagnostic: Diagnostic) -> Self {
         Self { span, diagnostic }
-    }
-
-    pub(crate) fn with_related_location(mut self, location: DiagnosticRelatedLocation) -> Self {
-        self.diagnostic = self.diagnostic.with_related_location(location);
-
-        self
     }
 }
 

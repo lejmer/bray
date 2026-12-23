@@ -24,7 +24,6 @@ pub fn discover_source_unit_declarations(source_unit: &SourceUnitSyntax) -> Decl
 
 struct SourceUnitDiscoverer {
     source_id: SourceId,
-    is_recovered: bool,
     module_parts: Vec<ModulePartBuilder>,
     source_unit_module_part: Option<usize>,
     module_part_stack: Vec<usize>,
@@ -35,7 +34,6 @@ impl SourceUnitDiscoverer {
     fn new(source_unit: &SourceUnitSyntax) -> Self {
         Self {
             source_id: source_unit.source().source_id(),
-            is_recovered: source_unit.is_recovered(),
             module_parts: Vec::new(),
             source_unit_module_part: None,
             module_part_stack: Vec::new(),
@@ -195,7 +193,6 @@ impl SourceUnitDiscoverer {
     fn finish(self) -> DeclarationChunk {
         DeclarationChunk::new(
             self.source_id,
-            self.is_recovered,
             self.module_parts
                 .into_iter()
                 .map(ModulePartBuilder::finish)
