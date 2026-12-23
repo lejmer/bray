@@ -32,40 +32,91 @@ pub(super) struct CallStatic {
 
 impl Loans<'_> {
     /// Returns the static that a loan leads to when code can change what it finds there, also with only a shared borrow.
-    fn changeable_static(&self, loan: LoanId) -> Option<&StaticReferenceSelection> {
-        let loan = self.loan(loan);
+    pub(super) fn changeable_static(&self, loan: LoanId) -> Option<&StaticReferenceSelection> {
+        let reference = self.static_of(loan)?;
 
-        let storage = self
-            .unit
-            .storage(loan.place().storage())
-            .expect("a borrowed storage belongs to its body");
-
-        let MirStorageKind::Static(reference) = storage.kind() else {
-            return None;
-        };
-
-        (self.rules.changes_shared)(loan.place().ty()).then_some(reference)
+        (self.rules.changes_shared)(self.loan(loan).place().ty()).then_some(reference)
     }
 
-    /// Returns whether a result of a type can lead to a loan only when the body's declaration names a static that it
-    /// doesn't name: one that code can change through the result.
-    pub(in crate::body) fn leads_to_unnamed_static(&self, loan: LoanId, result: TypeId) -> bool {
+    /// Returns whether what a loan borrows is a part of a static, or is stored in one.
+    pub(super) fn is_in_static(&self, loan: LoanId) -> bool {
+        self.static_of(loan).is_some()
+    }
+
+    /// Returns whether a loan leads to storage outside the program because a declaration says so.
+    pub(super) fn is_external(&self, loan: LoanId) -> bool {
+        matches!(self.loan(loan).origin(), LoanOrigin::Outside { is_named: true })
+    }
+
+    /// Returns whether a declaration says that some result in the body leads outside the program.
+    pub(in crate::body) fn names_external(&self) -> bool {
+        self.outside.values().any(|loan| self.is_external(*loan))
+    }
+
+    /// Returns whether a loan leads to a static or outside the program, where callers count on it that a call stores no
+    /// borrow through which code can change that in what the loan `target` borrows.
+    pub(super) fn stays_out_of(&self, loan: LoanId, target: LoanId) -> bool {
+        let taker = self.loan(target);
+
+        if self.is_in_static(target) {
+            return false;
+        }
+
+        let leads_there = if self.is_external(loan) {
+            !matches!(taker.origin(), LoanOrigin::Outside { .. })
+        } else {
+            self.changeable_static(loan).is_some()
+        };
+
+        leads_there && taker.takes_named() && self.can_change(loan, taker.place().ty())
+    }
+
+    /// Returns whether a value of a type has a place for a borrow through which code can change what a loan leads to. For a
+    /// static, a raw pointer counts too.
+    pub(in crate::body) fn can_change(&self, loan: LoanId, ty: TypeId) -> bool {
+        if self.is_external(loan) {
+            (self.rules.changes_borrowed)(ty)
+        } else {
+            (self.rules.leads_to_changes)(ty)
+        }
+    }
+
+    fn static_of(&self, loan: LoanId) -> Option<&StaticReferenceSelection> {
+        let storage = self
+            .unit
+            .storage(self.loan(loan).place().storage())
+            .expect("a borrowed storage belongs to its body");
+
+        match storage.kind() {
+            MirStorageKind::Static(reference) => Some(reference),
+            _ => None,
+        }
+    }
+
+    /// Returns whether a result of a type can lead to a loan only when the body's declaration has an entry that it doesn't
+    /// have: for a static, or for the storage outside the program, that code can change through the result.
+    pub(in crate::body) fn leads_to_unnamed_storage(&self, loan: LoanId, result: TypeId) -> bool {
         let Some(declared) = self.rules.body else {
             return false;
         };
+
+        if self.is_external(loan) {
+            return self.can_change(loan, result)
+                && declared.outside.iter().all(|entry| *entry.root() != AccessPathRoot::External);
+        }
 
         let Some(reference) = self.changeable_static(loan) else {
             return false;
         };
 
-        if !(self.rules.changes_shared)(result) && !(self.rules.changes_target)(result) {
+        if !self.can_change(loan, result) {
             return false;
         }
 
         let borrow = self.loan(loan);
         let part = borrow.place().projections();
 
-        !declared.statics.iter().any(|entry| {
+        !declared.outside.iter().any(|entry| {
             names_static(entry, reference, part)
                 // The value of a part stands for the borrows in it, not for a borrow of it.
                 && (entry.borrow().is_some()
@@ -74,9 +125,13 @@ impl Loans<'_> {
         })
     }
 
-    /// Returns the entry of a `borrows(...)` clause that names the static that a loan leads to, when code can change what it
-    /// finds there.
-    pub(in crate::body) fn static_entry(&self, loan: LoanId) -> Option<AccessPath> {
+    /// Returns the entry of a `borrows(...)` clause that names what a loan leads to: storage outside the program, or a
+    /// static when code can change what it finds there.
+    pub(in crate::body) fn outside_entry(&self, loan: LoanId) -> Option<AccessPath> {
+        if self.is_external(loan) {
+            return Some(AccessPath::new(AccessPathRoot::External, []));
+        }
+
         let reference = self.changeable_static(loan)?;
         let loan = self.loan(loan);
 
@@ -101,7 +156,7 @@ impl Loans<'_> {
 }
 
 impl LoanAnalysis<'_> {
-    /// Adds what the result of an operation holds because it leads to statics or to other storage outside the body.
+    /// Adds what the result of an operation holds because it leads to statics or outside the program.
     pub(super) fn add_statics(&self, state: &LoanState, operation: MirOperationId, given: &mut Given) {
         let mut held = self.nothing();
         let mut behind = self.nothing().own;
@@ -125,8 +180,8 @@ impl LoanAnalysis<'_> {
         }
 
         // A raw pointer that the operation got can have led to something in the body.
-        if given.result.is_empty()
-            && let Some(loan) = self.loans.outside.get(&operation)
+        if let Some(loan) = self.loans.outside.get(&operation)
+            && (self.loans.is_external(*loan) || given.result.is_empty())
         {
             held.own.insert(*loan);
             held.inside.insert(*loan);
@@ -191,7 +246,7 @@ pub(super) fn add_call_statics(
         .collect()
 }
 
-/// Adds a loan for each operation whose result can lead to storage outside the body that no declaration names.
+/// Adds a loan for each operation whose result can lead to storage outside the program.
 pub(super) fn add_outside(
     unit: &MirUnit,
     values: &SemanticValueStore,
@@ -200,17 +255,17 @@ pub(super) fn add_outside(
 ) -> BTreeMap<MirOperationId, LoanId> {
     let mut outside = BTreeMap::new();
 
-    for (operation, storage) in rules.outside {
+    for (operation, result) in rules.outside {
         let ty = unit
-            .storage(*storage)
+            .storage(result.storage)
             .expect("a body has the storage that its calls reach")
             .ty();
 
         outside.insert(*operation, LoanId::from_index(loans.len()));
 
         loans.push(Loan {
-            origin: LoanOrigin::Outside,
-            place: MirPlace::new(*storage, [], ty),
+            origin: LoanOrigin::Outside { is_named: result.is_named },
+            place: MirPlace::new(result.storage, [], ty),
             kind: BorrowKind::Mutable,
             carries_borrows: true,
             takes_named: (rules.names_borrows)(match values.type_data(ty) {

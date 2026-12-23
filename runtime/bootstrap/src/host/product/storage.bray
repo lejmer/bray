@@ -49,28 +49,16 @@ trusted internal func find_product(pos products: &mut std.memory.RawBuffer<Produ
 }
 
 trusted internal func reserve_product_locked(
-    pos lease: &bray.runtime.bootstrap.host.HostLease,
-    pos anchor: &mut bray.runtime.bootstrap.host.HostAnchor,
+    pos host: &mut bray.runtime.bootstrap.host.HostOwner,
     pos key: usize,
     pos descriptor: Descriptor,
     pos prepared: &mut(std.memory.RawBuffer<Product>?),
     pos provider: &mut(LoadedProvider?)
 ) -> ProductReservation
-    requires(
-        trusted native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        lease.active,
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition),
-        trusted bray.runtime.bootstrap.host.host_anchor_matches(
-            anchor = &anchor.acquisition,
-            lease = &lease.acquisition
-        )
-    )
-    ensures(trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition))
+    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
+    ensures(trusted isolated(storage = host.*, from = provider))
     uses(raw_memory, unchecked_init, intrinsic)
 {
-    let host = trusted bray.runtime.bootstrap.host.host_value(lease, anchor);
-
     // Initialization released its lease before preparing this reservation.
     // Common-host shutdown may have closed admission in the meantime.
     let host_ready = if let ?storage = host.storage

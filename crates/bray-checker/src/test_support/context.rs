@@ -83,7 +83,11 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(true)
     }
 
-    fn names_changeable_static(&self, _: &bray_symbols::AccessPath) -> CheckerQueryResult<bool, Self::UpstreamError> {
+    fn changes_outside(
+        &self,
+        _: &bray_symbols::AccessPath,
+        _: TypeId,
+    ) -> CheckerQueryResult<bool, Self::UpstreamError> {
         Ok(true)
     }
 

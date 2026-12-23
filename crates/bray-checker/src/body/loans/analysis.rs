@@ -86,6 +86,11 @@ impl<'body> LoanAnalysis<'body> {
         Self { unit, paths: facts.move_paths(), loans }
     }
 
+    /// Returns the loans that the analysis follows.
+    pub(in crate::body) const fn loans(&self) -> &'body Loans<'body> {
+        self.loans
+    }
+
     pub(super) fn nothing(&self) -> Held {
         Held::nothing(self.loans)
     }

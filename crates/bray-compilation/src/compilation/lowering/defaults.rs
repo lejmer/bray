@@ -116,7 +116,7 @@ impl Compilation {
                 .map_conditions(|condition| constants.substitute_constant_term(condition, substitution))
                 .map_err(FactQueryError::SemanticValueStore)?;
 
-            let named = AccessClauses::new(Some(facts.statics().into()), None, [], []);
+            let named = AccessClauses::new(Some(facts.outside_borrows().into()), None, [], []);
 
             let named = constants
                 .substitute_value(&named, substitution)
@@ -124,7 +124,7 @@ impl Compilation {
 
             let named = self.normalized_clauses(&named, cancellation)?;
 
-            defaults.insert(id, facts.with_statics(named.borrows().unwrap_or_default()));
+            defaults.insert(id, facts.with_outside_borrows(named.borrows().unwrap_or_default()));
         }
 
         Ok(defaults)

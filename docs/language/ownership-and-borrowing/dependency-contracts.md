@@ -216,6 +216,10 @@ A result can depend on product-static storage without naming it when nothing can
 Otherwise a `borrows(...)` entry names the static or the part of it. A result can't depend on thread-local static
 storage.
 
+Code can change storage outside the program through a borrow in a result only when a `borrows(...)` entry names
+`external`. This isn't about raw pointers. A foreign declaration without a `borrows(...)` clause has this entry in
+addition to the rules above.
+
 The kind of each dependency follows from the parameter's mode, or from the borrow that an entry writes. A dependency
 through a borrow requires the reached storage to stay alive and the borrow to stay active. An owned value moved into the
 call carries its own dependency contract to the result.
@@ -280,6 +284,12 @@ func tie(pos holder: Holder)
     holder.node.link = &holder.node.value; // invalid
 }
 ```
+
+A call can't store a borrow of static storage in storage of its inputs when something can change the static storage
+through it. It can return such a borrow instead, because a `borrows(...)` entry then names the static.
+
+A borrow of a local variable, or one from an input, can't be stored in storage outside the program. A borrow through
+which code can change that storage can't be stored in an input.
 
 The declaration behind a callable value can know the type that a type parameter stands for. A call through a callable
 value can therefore store every borrow in its inputs in any part of its write set whose type can contain a borrow.

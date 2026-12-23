@@ -575,6 +575,14 @@ define_diagnostic_categories! {
     CheckingUndeclaredResultBorrow,
     /// Code can change a static through a result whose declaration doesn't name the static.
     CheckingUnnamedStaticInResult,
+    /// A borrow through which code can change a static is stored in an input.
+    CheckingStoredStaticBorrow,
+    /// Code can change storage outside the program through a result whose declaration doesn't name `external`.
+    CheckingUnnamedExternalInResult,
+    /// A borrow through which code can change storage outside the program is stored in an input.
+    CheckingStoredExternalBorrow,
+    /// A borrow from an input is stored outside the program.
+    CheckingInputBorrowStoredOutside,
     /// A borrow that is only lent to a call is stored where it outlives the call.
     CheckingStoredLentBorrow,
     /// A trait implementation omits a required member fulfillment.
@@ -1040,6 +1048,10 @@ impl DiagnosticKind {
             Self::CheckingMisalignedPackedBorrow => 7173,
             Self::CheckingDefaultChangesArgument => 7192,
             Self::CheckingUnnamedStaticInResult => 7300,
+            Self::CheckingStoredStaticBorrow => 7301,
+            Self::CheckingUnnamedExternalInResult => 7302,
+            Self::CheckingStoredExternalBorrow => 7303,
+            Self::CheckingInputBorrowStoredOutside => 7304,
             Self::CheckingBorrowsEntryMutableThroughShared => 7174,
             Self::CheckingBorrowsEntryOwnedInput => 7175,
             Self::CheckingBrokenIsolation => 7176,
@@ -1559,6 +1571,10 @@ impl DiagnosticKind {
             Self::CheckingEscapingStorageDependency => "checking_escaping_storage_dependency",
             Self::CheckingUndeclaredResultBorrow => "checking_undeclared_result_borrow",
             Self::CheckingUnnamedStaticInResult => "checking_unnamed_static_in_result",
+            Self::CheckingStoredStaticBorrow => "checking_stored_static_borrow",
+            Self::CheckingUnnamedExternalInResult => "checking_unnamed_external_in_result",
+            Self::CheckingStoredExternalBorrow => "checking_stored_external_borrow",
+            Self::CheckingInputBorrowStoredOutside => "checking_input_borrow_stored_outside",
             Self::CheckingStoredLentBorrow => "checking_stored_lent_borrow",
             Self::CheckingMissingTraitFulfillment => "checking_missing_trait_fulfillment",
             Self::CheckingExtraTraitFulfillment => "checking_extra_trait_fulfillment",

@@ -578,6 +578,17 @@ fn storing_a_number_does_not_change_where_a_raw_pointer_leads() {
 }
 
 #[test]
+fn a_change_of_a_field_beside_a_raw_pointer_leaves_the_isolation() {
+    assert_accepted(
+        "struct Raw { mut address: DataPointer<Number>; mut count: usize; }
+
+        func keep(pos raw: &mut Raw, pos holder: &Holder)
+            requires(isolated(storage = raw.*, from = holder))
+            ensures(isolated(storage = raw.*, from = holder)) { raw.count = 1; }",
+    );
+}
+
+#[test]
 fn a_trusted_declaration_vouches_for_the_isolation_that_it_marks() {
     let keep = |modifier: &str, condition: &str| {
         format!(

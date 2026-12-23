@@ -19,7 +19,7 @@ pub struct CallFacts<I: SemanticIds = SymbolIds> {
     properties: Arc<[ExecutionProperty]>,
     lent: Option<Arc<[u32]>>,
     handed_on: Option<Arc<[u32]>>,
-    statics: Arc<[AccessPath<I>]>,
+    outside: Arc<[AccessPath<I>]>,
 }
 
 impl<I: SemanticIds> CallFacts<I> {
@@ -36,7 +36,7 @@ impl<I: SemanticIds> CallFacts<I> {
             properties: Arc::default(),
             lent: None,
             handed_on: None,
-            statics: Arc::default(),
+            outside: Arc::default(),
         }
     }
 
@@ -58,10 +58,10 @@ impl<I: SemanticIds> CallFacts<I> {
         }
     }
 
-    /// Records the parts of statics that code can change through the result of a default value, as entries of a
-    /// `borrows(...)` clause.
-    pub fn with_statics(self, statics: impl Into<Arc<[AccessPath<I>]>>) -> Self {
-        Self { statics: statics.into(), ..self }
+    /// Records the storage that no input leads to and that code can change through the result of a default value, as the
+    /// entries of a `borrows(...)` clause that name it: parts of statics, and `external`.
+    pub fn with_outside_borrows(self, outside: impl Into<Arc<[AccessPath<I>]>>) -> Self {
+        Self { outside: outside.into(), ..self }
     }
 
     /// Records whether the compiler can evaluate the body.
@@ -133,9 +133,9 @@ impl<I: SemanticIds> CallFacts<I> {
         self.handed_on.as_deref()
     }
 
-    /// Returns the parts of statics that code can change through the result of a default value.
-    pub fn statics(&self) -> &[AccessPath<I>] {
-        &self.statics
+    /// Returns the storage that no input leads to and that code can change through the result of a default value.
+    pub fn outside_borrows(&self) -> &[AccessPath<I>] {
+        &self.outside
     }
 
     /// Whether the result of a default value can borrow the storage of the input at a position.
