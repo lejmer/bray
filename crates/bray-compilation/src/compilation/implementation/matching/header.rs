@@ -49,8 +49,9 @@ pub(super) fn match_header(
     pattern: HeaderTypes,
     actual: HeaderTypes,
     values: &SemanticValueStore,
+    usize: TypeId,
 ) -> Result<HeaderMatch, ImplementationMatchError> {
-    let mut matcher = HeaderMatcher::new(parameters, values);
+    let mut matcher = HeaderMatcher::new(parameters, values, usize);
 
     let is_match = matcher.match_type(pattern.subject, actual.subject)?
         && match (pattern.trait_application, actual.trait_application) {
@@ -76,16 +77,23 @@ pub(super) struct HeaderMatcher<'values> {
     pub(super) parameters: BTreeSet<GenericParameterSymbolId>,
     pub(super) arguments: BTreeMap<GenericParameterSymbolId, GenericArgument>,
     pub(super) values: &'values SemanticValueStore,
+    /// The type of an argument that comes from the length of an array.
+    pub(super) usize: TypeId,
     /// Whether constants differ that only their values can compare. They count as equal until then.
     needs_values: bool,
 }
 
 impl<'values> HeaderMatcher<'values> {
-    pub(super) fn new(parameters: &[GenericParameterSymbolId], values: &'values SemanticValueStore) -> Self {
+    pub(super) fn new(
+        parameters: &[GenericParameterSymbolId],
+        values: &'values SemanticValueStore,
+        usize: TypeId,
+    ) -> Self {
         Self {
             parameters: parameters.iter().copied().collect(),
             arguments: BTreeMap::new(),
             values,
+            usize,
             needs_values: false,
         }
     }
@@ -379,14 +387,21 @@ impl<'values> HeaderMatcher<'values> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use bray_symbols::{
         ConstantTermData, GenericArgument, GenericConstParameterSymbolId, GenericParameterSymbolId,
         GenericTypeParameterSymbolId, ImplementationSymbolId, InherentImplementationSymbolId, SemanticValueStore,
-        SymbolId, TypeData,
+        SymbolId, TypeData, TypeId,
     };
 
     use super::{HeaderMatcher, HeaderTypes, match_header};
+
+    /// Returns a type that stands for `usize`. The matcher only gives it to arguments that come from an array length.
+    pub(in crate::compilation::implementation::matching) fn usize_type(values: &SemanticValueStore) -> TypeId {
+        values
+            .intern_type(TypeData::tuple([]))
+            .unwrap_or_else(|error| panic!("the fixture type must intern: {error:?}"))
+    }
 
     #[test]
     fn equal_generic_parameters_are_recorded_as_substitution_arguments() {
@@ -400,7 +415,7 @@ mod tests {
             .intern_type(TypeData::TypeParameter(type_parameter))
             .unwrap_or_else(|error| panic!("parameter type must be valid: {error:?}"));
 
-        let mut type_matcher = HeaderMatcher::new(&[type_parameter_id], &values);
+        let mut type_matcher = HeaderMatcher::new(&[type_parameter_id], &values, usize_type(&values));
 
         assert_eq!(type_matcher.match_type(ty, ty), Ok(true));
 
@@ -413,7 +428,7 @@ mod tests {
             .intern_constant_term(ConstantTermData::Parameter(const_parameter))
             .unwrap_or_else(|error| panic!("parameter term must be valid: {error:?}"));
 
-        let mut const_matcher = HeaderMatcher::new(&[const_parameter_id], &values);
+        let mut const_matcher = HeaderMatcher::new(&[const_parameter_id], &values, usize_type(&values));
 
         assert_eq!(const_matcher.match_constant(term, term), Ok(true));
 
@@ -438,7 +453,7 @@ mod tests {
             .intern_generic_parameter_argument(parameter)
             .unwrap_or_else(|error| panic!("parameter argument must be valid: {error:?}"));
 
-        let matcher = HeaderMatcher::new(&[parameter], &values);
+        let matcher = HeaderMatcher::new(&[parameter], &values, usize_type(&values));
 
         assert_eq!(matcher.arguments.get(&parameter), None);
 
@@ -471,7 +486,7 @@ mod tests {
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let types = HeaderTypes { subject: pattern, trait_application: None };
 
-                match_header(implementation, &[], types, types, &second)
+                match_header(implementation, &[], types, types, &second, usize_type(&second))
             }))
             .is_err()
         );
