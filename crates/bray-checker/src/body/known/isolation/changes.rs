@@ -55,6 +55,12 @@ impl Isolations<'_, '_> {
             let kind = self.premises.operation(operation).kind();
             let mut gives = false;
 
+            // The end of a value can run a destructor.
+            if let Some(ended) = kind.ended_place().filter(|_| !self.premises.terms.is_idle(operation)) {
+                gives = self.loans().carries_borrows(ended.ty())
+                    && leads_there(operation, &MirOperand::Move(ended.clone()));
+            }
+
             if self.hands_operands_over(operation) || self.changes_behind(operation, |_, _| true) {
                 kind.for_each_operand(|operand| {
                     gives =
@@ -71,20 +77,43 @@ impl Isolations<'_, '_> {
     pub(super) fn publishes_pointers(&self, location: BodyLocation) -> bool {
         let leads_to_pointers = self.loans().rules.leads_to_pointers;
 
+        self.publishes(location, leads_to_pointers, leads_to_pointers)
+    }
+
+    /// Whether the body may have put a borrow that it got from elsewhere where code outside the program can find it, up to
+    /// a location. The loans don't tell where such a borrow leads. Code that is only lent a borrow can't keep it outside.
+    pub(super) fn publishes_borrows(&self, location: BodyLocation) -> bool {
+        let carries_borrows = |ty| self.loans().carries_borrows(ty);
+
+        self.publishes(location, carries_borrows, |ty| {
+            carries_borrows(self.target_type(ty).unwrap_or(ty))
+        })
+    }
+
+    /// Whether the body may have stored a value whose type `is_stored` accepts behind a reference, which can lead outside,
+    /// or given one whose type `is_given` accepts to code that can change what lies outside.
+    fn publishes(
+        &self,
+        location: BodyLocation,
+        is_stored: impl Fn(TypeId) -> bool,
+        is_given: impl Fn(TypeId) -> bool,
+    ) -> bool {
         self.may_run(location, |operation| {
-            self.changes_behind(operation, |_, ty| leads_to_pointers(ty))
+            self.changes_behind(operation, |_, ty| is_stored(ty))
                 || self.premises.terms.other_code(operation).includes_external()
-                    && self.given_types(operation).any(leads_to_pointers)
+                    && self.given_types(operation).any(&is_given)
         })
     }
 
     /// Whether the body may have stored a borrow in memory that a raw pointer addresses when it gets to a location, itself
-    /// or through a call.
+    /// or through a call. Code outside the program can own such memory, so it needs nothing from the body for that.
     fn stores_raw_borrows(&self, location: BodyLocation) -> bool {
         self.may_run(location, |operation| {
             self.changes_behind(operation, |projections, ty| {
                 self.is_raw(projections) && self.loans().carries_borrows(ty)
             })
+        }) || self.may_run(location, |operation| {
+            self.premises.terms.other_code(operation).includes_external()
         }) || self.hands_over(location, self.loans().rules.leads_to_raw_borrows)
     }
 

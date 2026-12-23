@@ -410,12 +410,11 @@ fn an_address_stored_in_storage_from_elsewhere_can_lead_outside() {
     assert_not_isolated(
         "extern trusted func shared() -> &mut Raw borrows();
 
-        func pass()
+        func pass(pos item: &Bytes, pos pointer: DataPointer<Bytes>)
+            requires(isolated(storage = item.*, from = external))
         {
-            let item: Bytes = { count = 1 };
-
-            shared().address = core.memory.address_of<Bytes>(&item);
-            only_here(&item);
+            shared().address = pointer;
+            only_here(item);
         }",
     );
 }
@@ -462,4 +461,67 @@ fn a_slice_is_isolated_like_the_sequence_that_it_is_a_part_of() {
     assert_accepted(&pass("", "let bytes: [u8; 4] = [0; 4]; apart_slice(&bytes[..2], slot);"));
     assert_accepted(&pass("pos bytes: &mut [u8; 4], ", "apart_slice(&bytes[..2], slot);"));
     assert_not_isolated(&pass("pos bytes: &[u8; 4], ", "apart_slice(&bytes[..2], slot);"));
+}
+
+#[test]
+fn an_isolation_behind_a_reference_ends_when_the_body_replaces_that_reference() {
+    let replace = |body: &str| {
+        format!(
+            "func link(pos slot: &Slot, pos other: &Slot) requires(isolated(storage = slot.item.*, from = other)) {{}}
+
+            func replace(pos slot: &mut Slot, pos other: &Slot, pos given: Slot)
+                requires(isolated(storage = slot.item.*, from = other))
+            {{ {body} link(&slot.*, other); }}"
+        )
+    };
+
+    assert_accepted(&replace(""));
+    assert_not_isolated(&replace("slot.item = given.item;"));
+
+    assert_not_isolated(
+        "struct Outer { mut slot: &mut Slot; }
+
+        func link(pos outer: &Outer, pos other: &Slot) requires(isolated(storage = outer.slot.item.*, from = other)) {}
+
+        func replace(pos outer: &mut Outer, pos other: &Slot, pos given: Slot)
+            requires(isolated(storage = outer.slot.item.*, from = other))
+        { outer.slot.item = given.item; link(&outer.*, other); }",
+    );
+}
+
+#[test]
+fn a_destructor_can_give_an_address_away() {
+    let publish = |body: &str| {
+        format!(
+            "using core.atomic;
+
+            struct Publisher
+            {{
+                slot: &core.atomic.Atomic<DataPointer<Bytes>>;
+                pointer: DataPointer<Bytes>;
+
+                destruct() {{ core.atomic.store<DataPointer<Bytes>, 0>(self.slot, self.pointer); }}
+            }}
+
+            func apart_atomic(pos item: &Bytes, pos slot: &core.atomic.Atomic<DataPointer<Bytes>>)
+                requires(isolated(storage = item.*, from = slot)) {{}}
+
+            func pass(pos slot: &core.atomic.Atomic<DataPointer<Bytes>>)
+            {{
+                let item: Bytes = {{ count = 1 }};
+
+                {body}
+
+                apart_atomic(&item, slot);
+            }}"
+        )
+    };
+
+    assert_not_isolated(&publish(
+        "{ let publisher: Publisher = { slot = slot, pointer = core.memory.address_of<Bytes>(&item) }; }",
+    ));
+
+    assert_accepted(&publish(
+        "{ let publisher: Publisher = { slot = slot, pointer = core.memory.null<Bytes>() }; }",
+    ));
 }

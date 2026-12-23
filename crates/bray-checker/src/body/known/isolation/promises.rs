@@ -114,7 +114,10 @@ impl Isolations<'_, '_> {
         }
 
         let Some((from, leads)) = leads else {
-            return reached.is_empty() && self.is_declared(storage, None) && !self.publishes_pointers(location);
+            return reached.is_empty()
+                && self.is_declared(storage, None)
+                && !self.publishes_pointers(location)
+                && !self.publishes_borrows(location);
         };
 
         // A condition about a part of an input says nothing about what the body moves there from the rest of the input.

@@ -518,3 +518,59 @@ fn an_isolation_postcondition_about_a_lent_receiver_is_about_the_storage_that_th
         DiagnosticKind::CheckingBrokenIsolation,
     );
 }
+
+#[test]
+fn a_borrow_from_elsewhere_that_the_body_stores_outside_ends_the_isolation_from_there() {
+    let keep = |body: &str| {
+        format!(
+            "extern trusted func shared() -> &mut Holder borrows();
+            extern trusted func publish(pos given: Holder) writes(external);
+            extern trusted func look(pos item: &Number) writes(external);
+
+            func keep(pos item: &Number, pos given: Holder)
+                requires(isolated(storage = item.*, from = external))
+                ensures(isolated(storage = item.*, from = external)) {{ {body} }}"
+        )
+    };
+
+    assert_unproven(&keep("shared().item = given.item;"));
+    assert_unproven(&keep("publish(given);"));
+
+    // A function can't keep a borrow that it is only lent.
+    assert_accepted(&keep("look(item);"));
+}
+
+#[test]
+fn code_outside_the_program_can_change_raw_memory_that_it_owns() {
+    let keep = |body: &str| {
+        format!(
+            "struct Table {{ mut first: DataPointer<Holder>; }}
+
+            extern trusted func link_all() writes(external);
+            extern trusted func count_all() -> usize executes(pure);
+
+            func keep(pos item: &Number, pos table: &Table)
+                requires(isolated(storage = item.*, from = table))
+                ensures(isolated(storage = item.*, from = table)) {{ {body} }}"
+        )
+    };
+
+    assert_unproven(&keep("link_all();"));
+    assert_accepted(&keep("count_all();"));
+}
+
+#[test]
+fn storing_a_number_does_not_change_where_a_raw_pointer_leads() {
+    let keep = |body: &str| {
+        format!(
+            "struct Raw {{ mut address: DataPointer<Number>; }}
+
+            func keep(pos raw: &mut Raw, pos holder: &Holder, pos count: &mut usize, pos other: DataPointer<Number>)
+                requires(isolated(storage = raw.address.*, from = holder))
+                ensures(isolated(storage = raw.address.*, from = holder)) {{ {body} }}"
+        )
+    };
+
+    assert_accepted(&keep("count.* = 1;"));
+    assert_unproven(&keep("raw.address = other;"));
+}

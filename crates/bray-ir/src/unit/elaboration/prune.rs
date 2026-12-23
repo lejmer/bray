@@ -8,8 +8,9 @@ use super::merge::merge_blocks;
 use crate::unit::reconstruction::reaches_every_block;
 use crate::walk::{for_each_operation_storage, for_each_terminator_storage};
 use crate::{
-    MirBlockId, MirBlockKind, MirCapacityError, MirEdge, MirOperand, MirOperationId, MirOperationKind, MirStorageId,
-    MirStorageKind, MirSwitchCase, MirTerminatorKind, MirUnit, reconstruct_with_edits, unobservable_shields,
+    MirBlockId, MirBlockKind, MirCapacityError, MirEdge, MirOperand, MirOperationId, MirOperationKind, MirPlace,
+    MirStorageId, MirStorageKind, MirSwitchCase, MirTerminatorKind, MirUnit, reconstruct_with_edits,
+    unobservable_shields,
 };
 
 /// What ending a value may report to the code that ends it, from the least to the most.
@@ -156,11 +157,19 @@ fn collected(operation: &MirOperationKind) -> BTreeSet<MirStorageId> {
 impl MirOperationKind {
     /// Returns the type of the value that an operation ends, whose end decides what the operation reports.
     pub const fn ended_type(&self) -> Option<TypeId> {
+        match self.ended_place() {
+            Some(place) => Some(place.ty()),
+            None => None,
+        }
+    }
+
+    /// Returns the place whose value an operation ends.
+    pub const fn ended_place(&self) -> Option<&MirPlace> {
         match self {
             Self::Cleanup { place, .. }
             | Self::Quiesce { place, .. }
             | Self::ReleaseBuffer { place, .. }
-            | Self::Destroy { place, .. } => Some(place.ty()),
+            | Self::Destroy { place, .. } => Some(place),
             _ => None,
         }
     }

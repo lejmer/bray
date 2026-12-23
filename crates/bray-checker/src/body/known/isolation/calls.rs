@@ -10,6 +10,7 @@ use crate::body::dataflow::BodyLocation;
 use crate::body::known::find::BodyPremises;
 use crate::body::known::operations::ContractCall;
 use crate::body::loans::{DeclaredIsolation, EndChanges, LoanId, Loans};
+use crate::execution_guarantees::parts::overlay;
 
 /// An `isolated(...)` condition of a call that the body doesn't establish.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -153,7 +154,10 @@ impl Isolations<'_, '_> {
 
             let is_address = nested.is_none() && self.loans().is_raw_pointer(self.type_of(storage));
 
-            !contents.contains_unknown() && (is_address || contents == name)
+            // Both terms show what the body wrote there itself, and an earlier condition says nothing about that.
+            let is_written = nested.is_some() && !overlay(&contents).1.is_empty();
+
+            !contents.contains_unknown() && !is_written && (is_address || contents == name)
         };
 
         if !self.keeps_storage(location, isolated, owns_memory, is_unchanged) {
@@ -162,7 +166,12 @@ impl Isolations<'_, '_> {
 
         match from {
             Some(from) => self.leads_apart(location, isolated, &self.leads_of(location, from), &reached),
-            None => self.is_declared(isolated, None) && reached.is_empty() && !is_published(),
+            None => {
+                self.is_declared(isolated, None)
+                    && reached.is_empty()
+                    && !is_published()
+                    && !self.publishes_borrows(location)
+            }
         }
     }
 

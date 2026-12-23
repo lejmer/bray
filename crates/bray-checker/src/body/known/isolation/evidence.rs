@@ -10,7 +10,7 @@ use bray_symbols::{AccessPathStep, BorrowKind, ConstantValueKind, TypeData, Type
 use super::storage::{Isolations, leads_behind};
 use crate::body::dataflow::BodyLocation;
 use crate::body::known::operations::ContractCall;
-use crate::body::loans::{InputPath, LoanId};
+use crate::body::loans::{EndChanges, InputPath, LoanId};
 use crate::body::paths::MovePathId;
 use crate::body::terms::{BodyTerms, BodyValueName, created_from, value_name};
 use crate::execution_guarantees::parts::overlay;
@@ -149,7 +149,14 @@ impl<'body> Isolations<'_, 'body> {
             return false;
         }
 
-        if (is_open || !is_reference || (rules.leads_to_pointers)(ty)) && self.changes_targets(location, &|_| true) {
+        // Only a borrow, a raw pointer or something that owns memory can lead the path elsewhere.
+        let leads_on = |ty| {
+            self.loans().carries_borrows(ty)
+                || (rules.leads_to_pointers)(ty)
+                || (rules.end_changes)(ty) != EndChanges::Nothing
+        };
+
+        if (is_open || !is_reference || (rules.leads_to_pointers)(ty)) && self.changes_targets(location, &leads_on) {
             return false;
         }
 
