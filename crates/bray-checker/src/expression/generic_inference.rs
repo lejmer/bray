@@ -6,6 +6,7 @@ use bray_symbols::{
     TypeId,
 };
 
+use crate::type_check::{is_never, possible_values};
 use crate::{CallableCandidate, CheckerRequestContext, CheckerUnitView};
 
 pub(super) fn infer_call_generic_arguments<C>(
@@ -50,31 +51,25 @@ where
             continue;
         };
 
-        let Some(actual) = types.expression(argument.expression()) else {
-            continue;
-        };
-
-        if actual.is_recovered() {
-            continue;
-        }
-
         let Some(parameter) = callable.parameters().get(parameter_index) else {
             panic!(
                 "Semantic-selection inputs do not describe the requested bound unit or operation category. in infer_call_generic_arguments"
             );
         };
 
-        let expected = match request.semantic_values().type_data(parameter.ty()) {
-            TypeData::Nullable(contained)
-                if !matches!(request.semantic_values().type_data(actual.ty()), TypeData::Nullable(_)) =>
-            {
-                *contained
-            }
-            _ => parameter.ty(),
-        };
+        for actual in argument_types(request, types, argument.expression()) {
+            let expected = match request.semantic_values().type_data(parameter.ty()) {
+                TypeData::Nullable(contained)
+                    if !matches!(request.semantic_values().type_data(actual), TypeData::Nullable(_)) =>
+                {
+                    *contained
+                }
+                _ => parameter.ty(),
+            };
 
-        if !inference.infer_type(expected, actual.ty()) {
-            return None;
+            if !inference.infer_type(expected, actual) {
+                return None;
+            }
         }
     }
 
@@ -82,6 +77,26 @@ where
         .iter()
         .map(|parameter| inference.arguments.get(parameter).copied())
         .collect::<Option<Vec<_>>>()
+}
+
+/// Returns the type of an argument, or the types of the values that it can have while it has no type itself.
+fn argument_types<C>(
+    request: CheckerUnitView<'_, C>,
+    types: &CheckedExpressionTypes,
+    argument: BoundExpressionId,
+) -> Vec<TypeId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    match types.expression(argument) {
+        None => Vec::new(),
+        Some(actual) if !actual.is_recovered() && !is_never(request, actual) => vec![actual.ty()],
+        Some(_) => possible_values(request, types, argument)
+            .into_iter()
+            .filter(|(_, ty)| !ty.is_recovered())
+            .map(|(_, ty)| ty.ty())
+            .collect(),
+    }
 }
 
 struct GenericArgumentInference<'request, C>

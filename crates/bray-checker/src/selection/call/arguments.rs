@@ -7,6 +7,7 @@ use bray_symbols::{CallablePosition, CallableSignature, CallableTypeData, TypeDa
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
+use super::super::input::{InputMatch, match_input};
 use super::super::{CallableCandidate, SelectionCallableArgumentRejection};
 
 use super::select::CallableSelectionMode;
@@ -66,23 +67,26 @@ pub(super) fn map_arguments(
 
         let expected = parameters[parameter_index].ty();
 
-        let conversion =
-            super::super::operation::implicit_input_conversion(request, argument.expression(), actual.ty(), expected);
+        let is_overload = mode == CallableSelectionMode::Overload;
 
-        // A literal without a type of its own already rules out the arms whose parameter can't hold it.
-        let rejects_literal = mode == CallableSelectionMode::Overload
-            && crate::type_check::numeric_literal_rejects_type(request, argument.expression(), expected);
+        let conversion = match match_input(request, types, argument.expression(), expected, is_overload) {
+            InputMatch::Accepted(conversion) => conversion,
+            InputMatch::Rejected(actual) => {
+                let ordinal = super::super::capacity::selection_ordinal_u64(source_ordinal);
 
-        if conversion.is_none() && (!actual.is_recovered() || rejects_literal) {
-            let ordinal = super::super::capacity::selection_ordinal_u64(source_ordinal);
+                return ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Type {
+                    name: argument.name().map(bray_diagnostics::DiagnosticName::of),
+                    ordinal,
+                    expected,
+                    actual,
+                });
+            }
+            InputMatch::Unknown => {
+                recovered = true;
 
-            return ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Type {
-                name: argument.name().map(bray_diagnostics::DiagnosticName::of),
-                ordinal,
-                expected,
-                actual: actual.ty(),
-            });
-        }
+                SelectedConversion::new(actual.ty(), expected, ConversionTarget::Identity)
+            }
+        };
 
         supplied[parameter_index] = Some(argument.expression());
 
@@ -98,8 +102,7 @@ pub(super) fn map_arguments(
             expression: argument.expression(),
             parameter,
             ordinal,
-            conversion: conversion
-                .unwrap_or_else(|| SelectedConversion::new(actual.ty(), expected, ConversionTarget::Identity)),
+            conversion,
             reborrow: parameter_borrows.map_or_else(
                 || match request.semantic_values().type_data(expected) {
                     TypeData::Borrow { kind, .. } => Some(*kind),

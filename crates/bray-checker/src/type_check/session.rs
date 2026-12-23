@@ -14,6 +14,7 @@ use crate::{CheckerRequestContext, CheckerUnitView};
 use super::array::array_length;
 use super::constraints::{
     add_expectations, add_intrinsic_constraints, add_relationship_constraints, add_semantic_context_constraints,
+    is_callable_name,
 };
 use super::dependencies::ExpressionTypeDependencies;
 use super::inference::{InferenceTypeId, SourcedType, TypeConflicts, TypeInferenceContext};
@@ -21,6 +22,7 @@ use super::literal::{adapt_contextual_literals, apply_defaults, takes_default};
 use super::open_call::innermost_open_call_contents;
 use super::propagation::propagate_dynamic_constraints;
 use super::region::{ExpressionTypeRegions, initialize_expression_type_regions};
+use super::values::given_values;
 use super::{ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput};
 
 pub(crate) enum SessionProgress<T> {
@@ -161,8 +163,8 @@ where
             );
         }
 
-        for &(lambda, ty) in input.lambda_types() {
-            self.inference.set_own_type(lambda, ty);
+        for &(expression, ty) in input.own_types() {
+            self.inference.set_own_type(expression, ty);
         }
 
         self.types
@@ -250,6 +252,11 @@ where
                 .get(expression)
                 .copied()
                 .and_then(|variable| self.inference.result(variable))
+                .or_else(|| {
+                    let own = self.inference.shown_own_type(*expression)?;
+
+                    Some(ExpressionTypeResult::new(own, ExpressionTypeStatus::Valid))
+                })
                 .unwrap_or_else(|| ExpressionTypeResult::new(self.types.error, ExpressionTypeStatus::Recovered));
 
             ExpressionTypeEntry::new(*expression, result)
@@ -307,8 +314,9 @@ where
     ///
     /// The caller propagates the new types and asks again until the revision stays the same.
     pub(crate) fn apply_next_defaults(&mut self) -> SessionProgress<()> {
-        // A generic call reads its arguments from the parameter types of a lambda, and they can give a literal its type.
-        if self.apply_own_types() {
+        // A call can choose its candidate and its generic arguments from what its arguments are by themselves. It then
+        // gives them their types, which can differ from their own, and can give a literal its type.
+        if self.inference.show_own_types() || self.apply_own_lambda_types() {
             return SessionProgress::Complete(());
         }
 
@@ -327,6 +335,8 @@ where
         }
 
         if defaults.is_empty() {
+            self.apply_own_argument_types();
+
             return SessionProgress::Complete(());
         }
 
@@ -354,13 +364,37 @@ where
         }
     }
 
-    /// Gives each expression that still has no type its own type, and returns whether there was one.
-    fn apply_own_types(&mut self) -> bool {
+    fn apply_own_lambda_types(&mut self) -> bool {
+        let request = self.request;
+
+        self.apply_own_types(|expression| !is_callable_name(request, expression))
+    }
+
+    /// Gives each function name among the arguments of calls its own type when no parameter gave it one, so that an error
+    /// is about the call. Elsewhere a function name needs an expected type.
+    fn apply_own_argument_types(&mut self) {
+        let arguments = self
+            .expressions
+            .iter()
+            .filter_map(|expression| match self.request.view().expression(*expression) {
+                Some(BoundExpression::Call(call)) => Some(call.arguments()),
+                _ => None,
+            })
+            .flatten()
+            .flat_map(|argument| given_values(self.request.view(), argument.expression()))
+            .collect::<BTreeSet<_>>();
+
+        self.apply_own_types(|expression| arguments.contains(&expression));
+    }
+
+    /// Gives each selected expression that still has no type its own type, and returns whether there was one.
+    fn apply_own_types(&mut self, is_selected: impl Fn(BoundExpressionId) -> bool) -> bool {
         let before = self.inference.revision();
 
         for (expression, variable) in &self.variables {
             if let Some(own) = self.inference.own_type(*expression)
                 && self.inference.evidence(*variable).is_none()
+                && is_selected(*expression)
             {
                 self.inference.add_evidence(*variable, own, *expression);
             }
@@ -376,7 +410,10 @@ where
             .filter_map(|expression| self.variables.get(expression).copied().map(|variable| (*expression, variable)))
             .collect::<Vec<_>>();
 
-        let lambda_types = self.inference.take_own_types();
+        // The check of a reference to a function compares the contract of the function.
+        let mut lambda_types = self.inference.take_own_types();
+
+        lambda_types.retain(|expression, _| !is_callable_name(self.request, *expression));
 
         let (results, conflicts, unresolved) = self.inference.finish(&ordered_variables);
 

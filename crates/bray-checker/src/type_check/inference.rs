@@ -106,6 +106,8 @@ pub(super) struct TypeInferenceContext {
     place_conflicts: BTreeSet<PlaceConflict>,
     /// Each is the type of an expression that can take another type from its context.
     own_types: BTreeMap<BoundExpressionId, TypeId>,
+    /// Whether calls already see the own types of their arguments.
+    shows_own_types: bool,
     /// Each with the variable that needs one type, when that is not one of the values.
     value_conflicts: BTreeSet<(ValueConflict, Option<InferenceTypeId>)>,
     revision: u64,
@@ -120,6 +122,7 @@ impl TypeInferenceContext {
             implicit_compatibilities: BTreeSet::new(),
             place_conflicts: BTreeSet::new(),
             own_types: BTreeMap::new(),
+            shows_own_types: false,
             value_conflicts: BTreeSet::new(),
             revision: 0,
         }
@@ -218,6 +221,22 @@ impl TypeInferenceContext {
 
     pub(super) fn own_type(&self, expression: BoundExpressionId) -> Option<TypeId> {
         self.own_types.get(&expression).copied()
+    }
+
+    /// Lets calls see the own types of arguments that nothing gave a type, and returns whether that is new.
+    pub(super) fn show_own_types(&mut self) -> bool {
+        if self.shows_own_types || self.own_types.is_empty() {
+            return false;
+        }
+
+        self.shows_own_types = true;
+        self.revision = self.revision.saturating_add(1);
+
+        true
+    }
+
+    pub(super) fn shown_own_type(&self, expression: BoundExpressionId) -> Option<TypeId> {
+        self.own_type(expression).filter(|_| self.shows_own_types)
     }
 
     pub(super) fn take_own_types(&mut self) -> BTreeMap<BoundExpressionId, TypeId> {

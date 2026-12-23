@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use bray_bound_tree::{BoundExpression, ConversionTarget, SelectedConversion, SelectedOperation};
+use bray_bound_tree::{ConversionTarget, SelectedConversion, SelectedOperation};
 use bray_compiler_known::{RepresentationRole, ScalarShape};
 use bray_symbols::{
     AccessClauses, AccessPath, AccessPathRoot, CallableConstness, CallableExecutionPromise, CallableTypeData,
@@ -10,35 +10,6 @@ use bray_symbols::{
 
 use crate::execution_guarantees::ExecutionCondition;
 use crate::{CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
-
-pub(in crate::selection) fn implicit_input_conversion<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    expression: bray_bound_tree::BoundExpressionId,
-    source: TypeId,
-    target: TypeId,
-) -> Option<SelectedConversion> {
-    let values = request.semantic_values();
-
-    let is_lambda = matches!(
-        request.view().expression(expression),
-        Some(BoundExpression::AnonymousCallable(_))
-    );
-
-    // A lambda takes the type of its place. Its own contract is compared with that type once all types are known.
-    let has_type = |ty| source == ty || is_lambda && callable_shapes_match(values, source, ty);
-
-    let kind = if has_type(target) || crate::type_check::empty_braces_accept_type(request, expression, target) {
-        ConversionTarget::Identity
-    } else if matches!(values.type_data(target), TypeData::Nullable(contained) if has_type(*contained)) {
-        ConversionTarget::NullablePresent
-    } else if crate::type_check::numeric_literal_accepts_type(request, expression, target) {
-        ConversionTarget::BuiltInScalar
-    } else {
-        return None;
-    };
-
-    Some(SelectedConversion::new(source, target, kind))
-}
 
 /// Resolves the complete compiler-defined conversion plan when one applies.
 pub fn built_in_conversion_plan<C>(

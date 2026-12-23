@@ -1,5 +1,8 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_bound_tree::{BoundExpression, SemanticSelection, SemanticSelectionEntry};
+use bray_bound_tree::{
+    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnitKey, BoundWalkControl,
+    BoundWalkEvent, BoundWalkOutcome, SemanticSelection, SemanticSelectionEntry, walk_bound_unit_view,
+};
 use bray_checker::check_generic_arguments;
 use bray_diagnostics::DiagnosticBag;
 use bray_source::SourceSpan;
@@ -10,7 +13,7 @@ use bray_symbols::{
 };
 use bray_syntax::GenericArgumentListSyntax;
 
-use super::support::unit_contract_failure;
+use super::support::{unit_contract_failure, unit_walk_failure};
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, type_binder};
 use crate::compilation::checker::{CompilationCheckerContext, checker_result};
 use crate::compilation::generic_constraint::KnownConditions;
@@ -34,12 +37,7 @@ impl Compilation {
         let key = bound.key();
         let checker_context = unit.context();
 
-        let owner = binding_context.symbols().symbol_for_key(key.declared_owner()).ok_or_else(|| {
-            unit_contract_failure(
-                key,
-                crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::Symbol),
-            )
-        })?;
+        let owner = declared_owner(binding_context, key)?;
 
         let mut entries = Vec::new();
         let mut diagnostics = DiagnosticBag::new();
@@ -53,7 +51,7 @@ impl Compilation {
                 continue;
             };
 
-            let bray_bound_tree::BoundReferenceTarget::Surface(symbol) = name.target() else {
+            let BoundReferenceTarget::Surface(symbol) = name.target() else {
                 continue;
             };
 
@@ -228,6 +226,54 @@ impl Compilation {
         Ok((entries, diagnostics))
     }
 
+    /// Returns the declared type of each function that a unit names as a value. A name with an error has none, because the
+    /// selection of the reference reports it.
+    pub(super) fn function_value_types(
+        &self,
+        unit: bray_checker::CheckerUnitView<'_, CompilationCheckerContext<'_>>,
+        binding_context: &CompilationBindingContext<'_>,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<(BoundExpressionId, TypeId)>, FactQueryError> {
+        let view = unit.view();
+        let mut names = Vec::new();
+
+        let outcome = walk_bound_unit_view(view, unit.unit().root(), |event| {
+            if let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) = event
+                && let Some(BoundExpression::Name(name)) = view.expression(expression)
+                && let BoundReferenceTarget::Surface(symbol) = name.target()
+                && let Some(definition) = CallableDefinitionId::try_new(symbol)
+                && !view.is_callee(expression)
+            {
+                names.push((expression, *name, symbol, definition));
+            }
+
+            BoundWalkControl::Continue
+        });
+
+        if outcome != BoundWalkOutcome::Completed {
+            return Err(unit_walk_failure(unit.unit().key(), outcome));
+        }
+
+        let mut types = Vec::with_capacity(names.len());
+
+        for (expression, name, symbol, definition) in names {
+            let owner = declared_owner(binding_context, unit.unit().key())?;
+            let mut reported = DiagnosticBag::new();
+
+            let Some(substitution) =
+                self.named_reference_substitution(binding_context, owner, symbol, name, unit, &mut reported)?
+            else {
+                continue;
+            };
+
+            let function = CallableInstanceData::new(definition, substitution);
+
+            types.extend(self.function_type(function, cancellation)?.map(|ty| (expression, ty)));
+        }
+
+        Ok(types)
+    }
+
     /// Returns the type of a function as a value, with what its declaration says about every call, or nothing when the
     /// declaration has an error.
     pub(in crate::compilation) fn function_type(
@@ -391,6 +437,18 @@ impl Compilation {
             .map(Some)
             .map_err(FactQueryError::SemanticValueStore)
     }
+}
+
+fn declared_owner(
+    binding_context: &CompilationBindingContext<'_>,
+    key: &BoundUnitKey,
+) -> Result<AnySymbolId, FactQueryError> {
+    binding_context.symbols().symbol_for_key(key.declared_owner()).ok_or_else(|| {
+        unit_contract_failure(
+            key,
+            crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::Symbol),
+        )
+    })
 }
 
 pub(super) fn static_constraint_diagnostic(source: Option<SourceSpan>) -> bray_diagnostics::Diagnostic {

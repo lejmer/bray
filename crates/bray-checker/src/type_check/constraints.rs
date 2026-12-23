@@ -397,8 +397,22 @@ pub(super) fn add_operand_expectation<C>(
     );
 }
 
-fn names_callable(expression: &BoundExpression) -> bool {
-    matches!(expression, BoundExpression::Name(name)
+/// Whether an expression is a function name or a lambda, which takes the callable type that its place expects.
+pub(crate) fn takes_callable_type<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    matches!(
+        request.view().expression(expression),
+        Some(BoundExpression::AnonymousCallable(_))
+    ) || is_callable_name(request, expression)
+}
+
+pub(super) fn is_callable_name<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    matches!(request.view().expression(expression), Some(BoundExpression::Name(name))
         if matches!(name.target(), BoundReferenceTarget::Surface(symbol)
             if bray_symbols::CallableDefinitionId::try_new(symbol).is_some()))
 }
@@ -435,12 +449,13 @@ where
         let data = request.semantic_values().type_data(expectation.ty());
         let contextual_variant = is_contextual_variant(request, expectation.expression());
         let own_type = inference.own_type(expectation.expression());
+        let names_callable = is_callable_name(request, expectation.expression());
 
         if let TypeData::Nullable(contained) = data {
             inference.add_implicit_compatibility(expectation.ty(), *contained);
 
             let present = contextual_variant
-                || names_callable(expression)
+                || names_callable
                 || own_type.is_some()
                 || matches!(
                     expression,
@@ -465,12 +480,14 @@ where
         inference.add_expectation(variable, expectation.expected());
 
         // A function takes the type that its context expects. The check of the reference compares its signature with that.
-        if contextual_variant || names_callable(expression) {
+        if contextual_variant {
             inference.add_evidence(variable, expectation.ty(), expectation.expression());
         }
 
         // A lambda does too when only the contracts can differ. They are compared once all types are known.
-        if own_type.is_some_and(|own| callable_shapes_match(request.semantic_values(), own, expectation.ty())) {
+        if names_callable
+            || own_type.is_some_and(|own| callable_shapes_match(request.semantic_values(), own, expectation.ty()))
+        {
             inference.replace_own_type(variable, expectation.ty(), expectation.expression());
         }
 
