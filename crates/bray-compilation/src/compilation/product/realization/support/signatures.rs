@@ -8,6 +8,17 @@ use crate::compilation::{
 };
 use crate::fact::FactQueryError;
 
+/// Returns the types of the parameters of a signature that no ABI has classified yet.
+pub(in crate::compilation::product::realization) fn parameter_types(
+    signature: &CodegenCallableSignature,
+) -> impl Iterator<Item = TypeId> + '_ {
+    signature.parameters().iter().map(|parameter| match parameter {
+        CodegenParameterMapping::Direct { ty, .. } => *ty,
+        CodegenParameterMapping::Indirect { pointee, .. } => *pointee,
+        CodegenParameterMapping::Ignore => panic!("only the classification of an ABI leaves out a parameter"),
+    })
+}
+
 pub(in crate::compilation::product::realization) fn signature_types(
     signature: &CodegenCallableSignature,
 ) -> impl Iterator<Item = TypeId> + '_ {
