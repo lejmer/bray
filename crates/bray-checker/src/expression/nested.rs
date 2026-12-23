@@ -1,4 +1,4 @@
-use bray_bound_tree::{BoundExpressionId, DeclaredValueTypeEvidence, DeclaredValueTypeTerm};
+use bray_bound_tree::BoundExpressionId;
 use bray_symbols::{AnonymousCallableSymbolId, TypeExpressionTemplate};
 
 /// Type and identity evidence supplied by one independently checked nested callable unit.
@@ -6,7 +6,7 @@ use bray_symbols::{AnonymousCallableSymbolId, TypeExpressionTemplate};
 pub struct NestedCallableEvidence {
     expression: BoundExpressionId,
     callable: AnonymousCallableSymbolId,
-    value_type: DeclaredValueTypeEvidence,
+    callable_type: TypeExpressionTemplate,
 }
 
 impl NestedCallableEvidence {
@@ -16,11 +16,7 @@ impl NestedCallableEvidence {
         callable: AnonymousCallableSymbolId,
         callable_type: TypeExpressionTemplate,
     ) -> Self {
-        Self {
-            expression,
-            callable,
-            value_type: DeclaredValueTypeEvidence::new(DeclaredValueTypeTerm::Expression(expression), callable_type),
-        }
+        Self { expression, callable, callable_type }
     }
 
     /// Returns the outer anonymous-callable expression.
@@ -33,7 +29,7 @@ impl NestedCallableEvidence {
         self.callable
     }
 
-    pub(super) const fn value_type(&self) -> &DeclaredValueTypeEvidence {
-        &self.value_type
+    pub(super) const fn callable_type(&self) -> &TypeExpressionTemplate {
+        &self.callable_type
     }
 }

@@ -52,13 +52,7 @@ impl ExpressionCheckInput {
             [("declared value types", (declared_types.unit(), declared_types.kind()))],
         );
 
-        let supplemental_types = nested_callables
-            .iter()
-            .map(NestedCallableEvidence::value_type)
-            .cloned()
-            .collect::<Vec<_>>();
-
-        let declared = prepare_declared_types(request, declared_types, &supplemental_types)?
+        let declared = prepare_declared_types(request, declared_types, nested_callables)?
             .into_value()
             .ok_or(CheckerQueryError::Cancelled)?;
 

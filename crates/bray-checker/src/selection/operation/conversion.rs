@@ -1,4 +1,4 @@
-use bray_bound_tree::{ConversionTarget, SelectedConversion, SelectedOperation};
+use bray_bound_tree::{BoundExpression, ConversionTarget, SelectedConversion, SelectedOperation};
 use bray_compiler_known::{RepresentationRole, ScalarShape};
 use bray_symbols::{
     AccessClauses, AccessPath, AccessPathRoot, CallableConstness, CallableExecutionPromise, CallableTypeData,
@@ -14,11 +14,19 @@ pub(in crate::selection) fn implicit_input_conversion<C: CheckerRequestContext +
     source: TypeId,
     target: TypeId,
 ) -> Option<SelectedConversion> {
-    let kind = if source == target || crate::type_check::empty_braces_accept_type(request, expression, target) {
+    let values = request.semantic_values();
+
+    let is_lambda = matches!(
+        request.view().expression(expression),
+        Some(BoundExpression::AnonymousCallable(_))
+    );
+
+    // A lambda takes the type of its place. Its own contract is compared with that type once all types are known.
+    let has_type = |ty| source == ty || is_lambda && callable_shapes_match(values, source, ty);
+
+    let kind = if has_type(target) || crate::type_check::empty_braces_accept_type(request, expression, target) {
         ConversionTarget::Identity
-    } else if matches!(request.semantic_values().type_data(target),
-        TypeData::Nullable(contained) if *contained == source)
-    {
+    } else if matches!(values.type_data(target), TypeData::Nullable(contained) if has_type(*contained)) {
         ConversionTarget::NullablePresent
     } else if crate::type_check::numeric_literal_accepts_type(request, expression, target) {
         ConversionTarget::BuiltInScalar
@@ -150,7 +158,35 @@ where
         return Ok(false);
     };
 
-    let has_same_shape = source.parameters().len() == target.parameters().len()
+    let phases = source.phase_behaviors();
+    let target_phases = target.phase_behaviors();
+
+    let has_compatible_contracts = has_same_shape(source, target)
+        && phase_contract_is_compatible(
+            values,
+            source.parameters().len(),
+            phases.invocation(),
+            target_phases.invocation(),
+        )
+        && phases.deferred_execution().zip(target_phases.deferred_execution()).is_none_or(
+            |(source_phase, target_phase)| {
+                phase_contract_is_compatible(values, source.parameters().len(), source_phase, target_phase)
+            },
+        );
+
+    Ok(has_compatible_contracts && access_clauses_are_compatible(request, source, target)?)
+}
+
+/// Whether two types are callable types that differ in nothing but their contracts.
+pub(crate) fn callable_shapes_match(values: &bray_symbols::SemanticValueStore, source: TypeId, target: TypeId) -> bool {
+    matches!(
+        (values.type_data(source), values.type_data(target)),
+        (TypeData::Callable(source), TypeData::Callable(target)) if has_same_shape(source, target)
+    )
+}
+
+fn has_same_shape(source: &CallableTypeData, target: &CallableTypeData) -> bool {
+    source.parameters().len() == target.parameters().len()
         // Owned binding mutation is local to each implementation. Borrow
         // authority remains part of the parameter type and must still match.
         && source
@@ -167,9 +203,7 @@ where
         && source.constness() == target.constness()
         && source.trust() == target.trust()
         && source.abi() == target.abi()
-        && phase_contract_is_compatible(
-            values,
-            source.parameters().len(),
+        && phases_have_same_structure(
             source.phase_behaviors().invocation(),
             target.phase_behaviors().invocation(),
         )
@@ -177,17 +211,10 @@ where
             source.phase_behaviors().deferred_execution(),
             target.phase_behaviors().deferred_execution(),
         ) {
-            (Some(source_phase), Some(target_phase)) => phase_contract_is_compatible(
-                values,
-                source.parameters().len(),
-                source_phase,
-                target_phase,
-            ),
+            (Some(source), Some(target)) => phases_have_same_structure(source, target),
             (None, None) => true,
             _ => false,
-        };
-
-    Ok(has_same_shape && access_clauses_are_compatible(request, source, target)?)
+        }
 }
 
 /// Checks that what the source's result can depend on and what a call of it can change stay within the target's clauses,
@@ -324,24 +351,13 @@ where
     Ok(inputs)
 }
 
-fn phase_contract_is_compatible(
-    values: &bray_symbols::SemanticValueStore,
-    parameter_count: usize,
+/// Whether two phases of callable types differ in nothing but what their contracts state.
+fn phases_have_same_structure(
     source: &bray_symbols::CallablePhaseBehavior,
     target: &bray_symbols::CallablePhaseBehavior,
 ) -> bool {
-    // Implementation authority is non-transitive. Callable conversion compares caller
-    // obligations and promises independently of the authority used inside either body.
-    // The clauses of the body phase are compared separately, because the source can narrow them.
-    source
-        .clone()
-        .with_may_unwind(true)
-        .with_execution_properties([])
-        .with_execution_promises([])
-        .with_predicates([], [])
-        .with_trusted_capabilities([])
-        .with_clauses(AccessClauses::default())
-        == target
+    let without_contract = |phase: &bray_symbols::CallablePhaseBehavior| {
+        phase
             .clone()
             .with_may_unwind(true)
             .with_execution_properties([])
@@ -349,7 +365,20 @@ fn phase_contract_is_compatible(
             .with_predicates([], [])
             .with_trusted_capabilities([])
             .with_clauses(AccessClauses::default())
-        && (target.may_unwind() || !source.may_unwind())
+    };
+
+    without_contract(source) == without_contract(target)
+}
+
+/// Compares what a caller meets and gets in one phase. Trusted capabilities are authority of the body, which no caller
+/// sees. The access clauses are compared separately, because the promises of the source can narrow them.
+fn phase_contract_is_compatible(
+    values: &bray_symbols::SemanticValueStore,
+    parameter_count: usize,
+    source: &bray_symbols::CallablePhaseBehavior,
+    target: &bray_symbols::CallablePhaseBehavior,
+) -> bool {
+    (target.may_unwind() || !source.may_unwind())
         && phase_guarantees_are_compatible(values, parameter_count, source, target)
 }
 

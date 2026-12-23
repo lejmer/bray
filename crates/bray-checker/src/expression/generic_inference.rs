@@ -158,10 +158,10 @@ where
                     && expected.trust() == actual.trust()
                     && expected.abi() == actual.abi() =>
             {
+                // Whether a parameter is `mut` matters only to the body, as in a conversion of the callable.
                 for (expected, actual) in expected.parameters().iter().zip(actual.parameters()) {
                     if expected.name() != actual.name()
                         || expected.position() != actual.position()
-                        || expected.mode() != actual.mode()
                         || !self.infer_type(expected.ty(), actual.ty())
                     {
                         return false;
