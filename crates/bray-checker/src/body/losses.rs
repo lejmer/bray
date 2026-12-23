@@ -1,13 +1,12 @@
+mod sources;
+
 use hashbrown::{HashMap, HashSet};
 
-use bray_ir::{
-    MirOperand, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId,
-    MirStorageKind, MirUnit,
-};
-use bray_symbols::BorrowKind;
+use bray_ir::{MirOperand, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirUnit};
 
 use super::dense::{DenseIndex, DenseSet};
 use super::paths::{MovePathId, MovePaths, PathStep};
+use sources::{IndexSource, index_sources};
 
 /// Identifies one place that a body takes a value out of.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -26,14 +25,14 @@ impl DenseIndex for LossId {
 /// The places that a body takes values out of, for each storage that loses elements of an array.
 ///
 /// A move path stands for any element, so it can't tell whether a write gives back the element that is gone. These places
-/// keep the index. Lowering copies an index for each use, so two copies of one variable select the same element for as
-/// long as the variable keeps its value.
+/// keep the index. Lowering copies an index for each use, so two indexes that were calculated in the same way select the same
+/// element for as long as everything that they were calculated from keeps its value.
 #[derive(Clone, Debug)]
 pub(super) struct Losses {
     places: Vec<Box<[MirProjection]>>,
     ids: HashMap<MirStorageId, HashMap<Box<[MirProjection]>, LossId>>,
-    /// The place that each index was copied from, or the index itself.
-    sources: HashMap<MirStorageId, MirPlace>,
+    /// How each index was calculated.
+    sources: HashMap<MirStorageId, IndexSource>,
 }
 
 /// The places that may be without a value at one point of a body.
@@ -172,7 +171,7 @@ impl LossState {
     /// Records that a storage has another value, which can be an index or the source of one.
     pub(super) fn change(&mut self, losses: &Losses, paths: &MovePaths, storage: MirStorageId) {
         for (index, source) in &losses.sources {
-            if *index != storage && source.storage() != storage {
+            if *index != storage && !source.reads(storage) {
                 continue;
             }
 
@@ -240,61 +239,6 @@ fn may_overlap(first: &[MirProjection], second: &[MirProjection]) -> bool {
                 _ => true,
             }
     })
-}
-
-/// Returns the place that each index into the given storages was copied from. An index that isn't a copy, or that gets
-/// more than one, stands for itself. So does a copy of a static, which other code can change, and a copy of an element at
-/// a run-time index, because that index can change too. An index that something can change through a borrow has no
-/// place.
-fn index_sources(unit: &MirUnit, paths: &MovePaths, losing: &HashSet<MirStorageId>) -> HashMap<MirStorageId, MirPlace> {
-    let mut used = HashSet::new();
-    let mut borrowed = HashSet::new();
-    let mut writes = HashMap::<_, usize>::new();
-
-    for_each_effect(unit, |storage, projections, effect| {
-        let (storage, projections) = paths.named(storage, projections);
-
-        if losing.contains(&storage) {
-            used.extend(indexes(&projections));
-        }
-
-        match effect {
-            MirPlaceEffect::Borrow(BorrowKind::Mutable) => {
-                borrowed.insert(storage);
-            }
-            MirPlaceEffect::Initialize | MirPlaceEffect::Assign => *writes.entry(storage).or_default() += 1,
-            _ => {}
-        }
-    });
-
-    let mut copies = HashMap::new();
-
-    for operation in unit.operations() {
-        if let MirOperationKind::Store { destination, value: MirOperand::Copy(value), .. } = operation.kind()
-            && destination.projections().is_empty()
-            && writes.get(&destination.storage()) == Some(&1)
-            && steps(value.projections()).is_some_and(|steps| !steps.contains(&PathStep::Elements))
-            && !unit.storage(value.storage()).is_some_and(|source| is_static(source.kind()))
-        {
-            copies.insert(
-                destination.storage(),
-                MirPlace::new(value.storage(), value.projections().to_vec(), value.ty()),
-            );
-        }
-    }
-
-    used.into_iter()
-        .filter_map(|index| {
-            let ty = unit.storage(index).expect("an index is a storage of its body").ty();
-            let source = copies.remove(&index).unwrap_or_else(|| MirPlace::new(index, [], ty));
-
-            (!borrowed.contains(&index) && !borrowed.contains(&source.storage())).then_some((index, source))
-        })
-        .collect()
-}
-
-const fn is_static(kind: &MirStorageKind) -> bool {
-    matches!(kind, MirStorageKind::Static(_) | MirStorageKind::NativeStatic(_))
 }
 
 fn for_each_effect(unit: &MirUnit, mut visit: impl FnMut(MirStorageId, &[MirProjection], MirPlaceEffect)) {
