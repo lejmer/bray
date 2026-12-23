@@ -370,6 +370,9 @@ where
         ConstantTermData::TraitConstant { .. } | ConstantTermData::DefinitionApplication { .. } => {
             evaluate_constant_reference(evaluator, term, ty)
         }
+        ConstantTermData::Code(code) => {
+            evaluator.evaluate_invocation(crate::ConstantCallTarget::Code(*code), None, &[], &[], ty)
+        }
         ConstantTermData::Call {
             callable,
             implementation,

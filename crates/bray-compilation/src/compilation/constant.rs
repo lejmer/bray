@@ -1,5 +1,6 @@
 mod block;
 mod call;
+mod code;
 mod contract;
 mod definition;
 mod embedded;
@@ -12,4 +13,5 @@ mod type_form;
 
 pub(in crate::compilation) use block::block_constant_key;
 pub(in crate::compilation) use call::{CompilationConstantCallResolver, CompilationConstantTemplateResolver};
+pub(in crate::compilation) use code::imported_code;
 pub(in crate::compilation) use definition::collect_constant_references;

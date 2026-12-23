@@ -442,9 +442,13 @@ impl Compilation {
             .into());
         };
 
-        self.semantic_value_store()?
+        let ty = self
+            .semantic_value_store()?
             .substitute_type(ty, substitution)
-            .map_err(FactQueryError::SemanticValueStore)
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        // The generic arguments can decide the members of traits and the constant expressions that the type names.
+        self.with_selected_type_members(ty, cancellation)
     }
 
     /// Returns a declared type with its type parameters left open. A type with an invalid constant has none.

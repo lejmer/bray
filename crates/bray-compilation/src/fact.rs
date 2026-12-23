@@ -41,8 +41,8 @@ pub(crate) use diagnostic::{DiagnosticPublicationOrder, OrderedDiagnosticCollect
 pub(crate) use fingerprint::{CompilationInputKey, CompilationInputs, InputFingerprint};
 pub(crate) use key::{
     CodegenArtifactQueryKey, CompilationFactKey, ConstantCallQueryKey, ConstantInstanceQueryKey,
-    ImportedExecutableTemplateAddress, IterationSourceQueryKey, NativeProductQueryKey, OptimizedMirQueryKey,
-    RuntimeNativeIndexQueryIdentity, SymbolQueryKey,
+    ImportedConstantCodeAddress, ImportedExecutableTemplateAddress, IterationSourceQueryKey, NativeProductQueryKey,
+    OptimizedMirQueryKey, RuntimeNativeIndexQueryIdentity, SymbolQueryKey,
 };
 pub(crate) use priority::QueryPriorityDemand;
 pub(crate) use records::FactNumber;

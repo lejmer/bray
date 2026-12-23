@@ -6,9 +6,9 @@ use bray_symbols::InterfaceSymbolId;
 
 use crate::implementation::{
     CURRENT_MIR_SCHEMA_REVISION, CURRENT_TEMPLATE_SCHEMA_REVISION, InterfaceConstantCallableBody,
-    InterfaceExecutableTemplate, InterfaceNativeBinding, InterfaceNativeBoundary, InterfaceNativeBoundaryKind,
-    InterfacePreSpecializedMir, PackageImplementationArtifactBuildError, PackageImplementationConfiguration,
-    PackageImplementationIdentity, invalid_executable_template_family,
+    InterfaceConstantCode, InterfaceExecutableTemplate, InterfaceNativeBinding, InterfaceNativeBoundary,
+    InterfaceNativeBoundaryKind, InterfacePreSpecializedMir, PackageImplementationArtifactBuildError,
+    PackageImplementationConfiguration, PackageImplementationIdentity, invalid_executable_template_family,
 };
 use crate::{
     InterfaceArtifact, InterfaceCheckedTemplate, InterfaceSemantics, InterfaceValidationLimits,
@@ -152,16 +152,16 @@ impl PackageImplementationArtifact {
     ) -> Result<Self, PackageImplementationArtifactBuildError> {
         let mut bodies = constant_callable_bodies.into_iter().collect::<Vec<_>>();
 
-        bodies.sort_by_key(InterfaceConstantCallableBody::owner);
+        bodies.sort_by_key(|body| (body.owner(), body.code()));
 
         for pair in bodies.windows(2) {
-            if pair[0].owner() == pair[1].owner() {
+            if (pair[0].owner(), pair[0].code()) == (pair[1].owner(), pair[1].code()) {
                 return Err(PackageImplementationArtifactBuildError::DuplicateCallableBody(pair[0].owner()));
             }
         }
 
         for body in &bodies {
-            check_body_owner(surface, body.owner(), body.template())
+            check_body_owner(surface, body.owner(), body.code(), body.template())
                 .map_err(|cause| PackageImplementationArtifactBuildError::InvalidCallableOwner(body.owner(), cause))?;
 
             semantics
@@ -324,6 +324,9 @@ fn validate_executable_owner(
         && !matches!(
             owner_symbol.kind(),
             bray_symbols::SymbolKind::Static
+                | bray_symbols::SymbolKind::Constant
+                | bray_symbols::SymbolKind::TraitConstantMember
+                | bray_symbols::SymbolKind::TraitConstantFulfillment
                 | bray_symbols::SymbolKind::CallableParameterDefaultProvider
                 | bray_symbols::SymbolKind::StructFieldDefaultProvider
                 | bray_symbols::SymbolKind::UnionPayloadDefaultProvider
@@ -357,11 +360,12 @@ fn validate_native_boundary_owner(
     Ok(())
 }
 
-/// Returns whether the owner is a callable symbol of the surface and the template is a constant callable body.
+/// Returns whether the owner is a symbol of the surface that can have the code, and the template has the right kind.
 /// Checks that a constant callable body belongs to a callable and holds a constant callable body template.
 pub(super) fn check_body_owner(
     surface: &PackageInterfaceSurface,
     owner: InterfaceSymbolId,
+    code: InterfaceConstantCode,
     template: &InterfaceCheckedTemplate,
 ) -> Result<(), crate::InterfaceMalformedCause> {
     let symbols = surface.symbols().symbols();
@@ -374,14 +378,24 @@ pub(super) fn check_body_owner(
         });
     };
 
-    if !symbol.kind().is_callable() {
+    // Nested code can stand in any declaration.
+    if code == InterfaceConstantCode::Body && !symbol.kind().is_callable() {
         return Err(crate::InterfaceMalformedCause::DeclarationRule {
             rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::ConstantBodyOwnerNotCallable,
             subject: Some(bray_diagnostics::DiagnosticInterfaceSemanticSubject::Declaration(owner.raw())),
         });
     }
 
-    if template.kind() != CheckedTemplateKind::ConstantCallableBody {
+    let has_expected_kind = match code {
+        InterfaceConstantCode::Body => template.kind() == CheckedTemplateKind::ConstantCallableBody,
+        InterfaceConstantCode::Nested(_) => matches!(
+            template.kind(),
+            CheckedTemplateKind::ConstantCallableBody | CheckedTemplateKind::ConstantDefinition
+        ),
+        InterfaceConstantCode::NestedRequirement { .. } => template.kind() == CheckedTemplateKind::CallableContract,
+    };
+
+    if !has_expected_kind {
         return Err(crate::InterfaceMalformedCause::TemplateRule {
             rule: bray_diagnostics::DiagnosticInterfaceTemplateRule::ConstantBodyTemplateKind,
             subject: None,

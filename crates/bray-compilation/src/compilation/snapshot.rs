@@ -134,6 +134,15 @@ fn reuse_resolved_queries(previous: &super::state::CompilationState, updated: &m
         imported_semantic_graph_key,
     );
 
+    // A reused constant can have code in it. A template that is built again records its own.
+    let code = previous
+        .constant_code_units
+        .lock()
+        .expect("no thread panics while it holds the source of the constant code")
+        .clone();
+
+    updated.constant_code_units = std::sync::Mutex::new(code);
+
     reuse_fixed_cells(previous, updated, &reusable);
     reuse_mapped_cells(previous, updated, &reusable);
 }

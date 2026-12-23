@@ -189,9 +189,9 @@ pub enum PackageInterfaceExportBuildError {
     Validation(InterfaceValidationError),
     /// Two executable templates claim the same callable owner and artifact-local identity.
     DuplicateExecutableTemplate(bray_symbols::InterfaceSymbolId),
-    /// Two constant-callable bodies claim the same callable owner.
+    /// Two constant-callable bodies claim to be the same code of one owner.
     DuplicateConstantCallableBody(bray_symbols::InterfaceSymbolId),
-    /// Executable templates for one owner do not form one contiguous root-first family.
+    /// Executable templates for one owner do not form one complete family.
     InvalidExecutableTemplateFamily(bray_symbols::InterfaceSymbolId),
     /// Two native boundaries claim the same function owner.
     DuplicateNativeBoundary(bray_symbols::InterfaceSymbolId),
@@ -246,10 +246,10 @@ impl PackageInterfaceExportBundle {
     ) -> Result<Self, PackageInterfaceExportBuildError> {
         let mut bodies = bodies.into_iter().collect::<Vec<_>>();
 
-        bodies.sort_by_key(crate::InterfaceConstantCallableBody::owner);
+        bodies.sort_by_key(|body| (body.owner(), body.code()));
 
         for pair in bodies.windows(2) {
-            if pair[0].owner() == pair[1].owner() {
+            if (pair[0].owner(), pair[0].code()) == (pair[1].owner(), pair[1].code()) {
                 return Err(PackageInterfaceExportBuildError::DuplicateConstantCallableBody(pair[0].owner()));
             }
         }

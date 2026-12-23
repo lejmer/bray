@@ -7,22 +7,49 @@ use bray_symbols::{
 
 use crate::{InterfaceCheckedTemplate, InterfaceValidationError};
 
-/// One checked const-callable body addressed by its public interface identity.
+/// Tells the code apart that constant evaluation can run in one declaration.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum InterfaceConstantCode {
+    /// The body of the declaration, which is a callable.
+    #[default]
+    Body,
+    /// A lambda expression or a constant expression in the declaration, by its number there.
+    Nested(u32),
+    /// A condition that a lambda expression requires from its callers.
+    NestedRequirement {
+        /// The number of the lambda expression in the declaration.
+        code: u32,
+        /// The position among the conditions of the lambda expression.
+        index: u32,
+    },
+}
+
+/// One checked const-callable body, or a requirement of one, addressed by its public interface identity.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct InterfaceConstantCallableBody {
     owner: InterfaceSymbolId,
+    code: InterfaceConstantCode,
     template: InterfaceCheckedTemplate,
 }
 
 impl InterfaceConstantCallableBody {
-    /// Creates one source-independent const-callable body payload.
-    pub const fn new(owner: InterfaceSymbolId, template: InterfaceCheckedTemplate) -> Self {
-        Self { owner, template }
+    /// Creates one source-independent payload for some constant code of a declaration.
+    pub const fn new(
+        owner: InterfaceSymbolId,
+        code: InterfaceConstantCode,
+        template: InterfaceCheckedTemplate,
+    ) -> Self {
+        Self { owner, code, template }
     }
 
-    /// Returns the callable declaration that owns this body.
+    /// Returns the declaration that contains this code.
     pub const fn owner(&self) -> InterfaceSymbolId {
         self.owner
+    }
+
+    /// Returns which code of the declaration this is.
+    pub const fn code(&self) -> InterfaceConstantCode {
+        self.code
     }
 
     /// Returns the checked body template.
@@ -51,7 +78,7 @@ impl InterfaceExecutableTemplate {
     ) -> Option<Self> {
         let payload = payload.into();
 
-        (!payload.is_empty() && family_size > 0 && identity.raw() < family_size).then_some(Self {
+        (!payload.is_empty() && family_size > 0).then_some(Self {
             owner,
             identity,
             family_size,

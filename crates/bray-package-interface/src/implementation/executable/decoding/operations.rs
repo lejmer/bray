@@ -172,14 +172,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     }));
                 }
 
-                if identity.raw() >= self.family_size {
-                    return Err(malformed(InterfaceMalformedCause::InvalidReference {
-                        field: ExecutableTemplateField::AnonymousCallable.into(),
-                        index: u64::from(identity.raw()),
-                        available: u64::from(self.family_size),
-                    }));
-                }
-
                 Ok(MirOperationKind::AnonymousCallable(MirAnonymousCallableReference::imported(
                     MirImportedExecutableKey::new(self.owner, identity),
                 )))

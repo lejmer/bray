@@ -138,7 +138,8 @@ where
             | ConstantTermData::Projection(_)
             | ConstantTermData::Unnamed { .. }
             | ConstantTermData::Every { .. }
-            | ConstantTermData::Position { .. } => None,
+            | ConstantTermData::Position { .. }
+            | ConstantTermData::Code(_) => None,
         }
     }
 

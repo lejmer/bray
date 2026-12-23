@@ -108,28 +108,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(None);
         };
 
-        let symbol = self
-            .request
-            .mappings()
-            .symbol(key)
-            .expect("checked MIR call translation requires an established mapping or value");
-
-        if matches!(key, CodegenSymbolKey::FrameFactory(_)) {
-            return Ok(Some(
-                self.module
-                    .get_global(symbol.name().as_str())
-                    .expect("callable value retains its declared factory record")
-                    .as_pointer_value()
-                    .into(),
-            ));
-        }
-
-        let function = self
-            .module
-            .get_function(symbol.callable_address_name().as_str())
-            .expect("checked MIR call translation requires an established mapping or value");
-
-        Ok(Some(function.as_global_value().as_pointer_value().into()))
+        Ok(Some(
+            crate::mapping::callable_address(self.module, self.request.mappings(), key).into(),
+        ))
     }
 
     fn runtime_parameter_type(&self, runtime: bray_ir::MirRuntimeReference, parameter: usize) -> bray_symbols::TypeId {

@@ -330,6 +330,27 @@ fn validate_operation(
     validate_operation_type(context.semantics, context.template, node, node_index)
 }
 
+/// Checks that the arguments of a call have each parameter ordinal once.
+fn validate_call_ordinals(ordinals: &[u32], arguments: usize) -> Result<(), InterfaceValidationError> {
+    let mut ordered = ordinals.to_vec();
+
+    ordered.sort_unstable();
+
+    if ordered.len() != arguments {
+        return Err(broken(Rule::CallOrdinalCount, None));
+    }
+
+    if ordered
+        .iter()
+        .enumerate()
+        .any(|(index, ordinal)| usize::try_from(*ordinal).ok() != Some(index))
+    {
+        return Err(broken(Rule::CallOrdinalGap, None));
+    }
+
+    Ok(())
+}
+
 fn validate_operation_references(
     context: TemplateValidationContext<'_>,
     operation: &InterfaceCheckedTemplateOperation,
@@ -360,6 +381,22 @@ fn validate_operation_references(
                 validate_index(Field::Substitution, substitution.raw(), context.semantics.substitutions.len())?;
             }
         }
+        InterfaceCheckedTemplateOperation::Lambda(lambda) => {
+            validate_reference(context, &lambda.owner)?;
+
+            for ty in std::iter::once(lambda.ty).chain(lambda.subject) {
+                validate_index(Field::Type, ty.raw(), context.semantics.types.len())?;
+            }
+
+            validate_index(
+                Field::Substitution,
+                lambda.substitution.raw(),
+                context.semantics.substitutions.len(),
+            )?;
+        }
+        InterfaceCheckedTemplateOperation::CallValue { arguments, ordinals, .. } => {
+            validate_call_ordinals(ordinals, arguments.len())?;
+        }
         InterfaceCheckedTemplateOperation::Call {
             callable,
             substitution,
@@ -370,21 +407,7 @@ fn validate_operation_references(
             state_inputs,
             memory: _,
         } => {
-            let mut ordered = ordinals.to_vec();
-
-            ordered.sort_unstable();
-
-            if ordered.len() != arguments.len() {
-                return Err(broken(Rule::CallOrdinalCount, None));
-            }
-
-            if ordered
-                .iter()
-                .enumerate()
-                .any(|(index, ordinal)| usize::try_from(*ordinal).ok() != Some(index))
-            {
-                return Err(broken(Rule::CallOrdinalGap, None));
-            }
+            validate_call_ordinals(ordinals, arguments.len())?;
 
             if let Some(inputs) = state_inputs {
                 if !is_strictly_sorted(inputs) {

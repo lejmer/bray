@@ -364,7 +364,37 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok(nodes)
     }
 
-    /// Rejects an expression that needs a callable as a value. A callable has no constant value.
+    /// Calls the function that a callable value stands for.
+    fn value_call(
+        &mut self,
+        expression: BoundExpressionId,
+        call: &bray_bound_tree::SelectedCall,
+    ) -> Result<CheckedTemplateOperation, FactQueryError> {
+        let Some(bray_bound_tree::BoundExpression::Call(source)) = self.unit.view().expression(expression) else {
+            panic!("a call of a callable value has a callee: {expression:?}");
+        };
+
+        let callee = self.operand(source.callee())?;
+        let CallInputs { arguments, ordinals } = self.call_inputs(call)?;
+
+        let result = self
+            .types
+            .expression(expression)
+            .expect("a checked call has a result type")
+            .ty();
+
+        self.called(
+            CheckedTemplateOperation::CallValue {
+                callee,
+                arguments: arguments.into(),
+                ordinals: ordinals.into(),
+                memory: None,
+            },
+            result,
+        )
+    }
+
+    /// Rejects an expression that needs a callable as a value where a condition only observes values.
     pub(super) fn callable_value(&mut self, expression: BoundExpressionId) -> CheckedTemplateOperation {
         let source = self
             .unit
@@ -389,6 +419,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         expression: BoundExpressionId,
         call: &bray_bound_tree::SelectedCall,
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
+        if self.kind.runs_code() {
+            return self.value_call(expression, call);
+        }
+
         let Some((body, _)) = call.resolution().anonymous_body() else {
             return Ok(self.callable_value(expression));
         };
