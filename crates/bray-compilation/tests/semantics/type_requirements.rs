@@ -17,13 +17,15 @@ fn trusted_errors(declarations: &str) -> Vec<(DiagnosticKind, usize)> {
 }
 
 fn errors_in(source: &str) -> Vec<(DiagnosticKind, usize)> {
-    compilation(source)
+    let compilation = compilation(source);
+
+    compilation
         .check_diagnostics()
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .map(|diagnostic| {
             let span = diagnostic.primary_span().expect("an error points at the source");
-            let start = usize::try_from(span.range().start().bytes()).expect("a source offset fits");
+            let start = usize::try_from(compilation.text_span(span).start().bytes()).expect("a source offset fits");
 
             (diagnostic.kind(), source[..start].matches('\n').count() + 1)
         })
@@ -459,7 +461,7 @@ fn an_unproven_requirement_names_the_condition_and_the_type() {
         "cannot establish type requirement `(self.start <= self.end)`"
     );
 
-    let origin = diagnostic.related_locations()[0].span().range();
+    let origin = compilation.text_span(diagnostic.related_locations()[0].span()).range();
 
     // Like a call requirement, it points at the declaration that states it.
     let declared = origin.slice_str(&source).expect("the origin lies in the source");

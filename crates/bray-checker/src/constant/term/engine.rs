@@ -286,7 +286,7 @@ where
         let Some(spelling) = source.text_for_range(literal.spelling_range()) else {
             panic!(
                 "A bound anchor does not cover a valid UTF-8 range in its source revision. in build_literal, span: {:?}",
-                bray_source::SourceSpan::new(source.span().source_id(), literal.spelling_range(),)
+                literal.spelling_range()
             );
         };
 
@@ -819,7 +819,7 @@ mod tests {
                     BoundExpression::Conversion(BoundConversionExpression::new(
                         origin,
                         value,
-                        origin.source_anchor().syntax(),
+                        origin.source_anchor(),
                         Some(target_type),
                         Some(target_type),
                         false,
@@ -1501,7 +1501,7 @@ mod tests {
                     BoundExpression::Conversion(BoundConversionExpression::new(
                         origin,
                         reference,
-                        origin.source_anchor().syntax(),
+                        origin.source_anchor(),
                         Some(target_type),
                         Some(target_type),
                         false,
@@ -1672,20 +1672,20 @@ mod tests {
         let origins = literals
             .iter()
             .map(|literal| {
-                let origin = BoundNodeOrigin::source(bray_bound_tree::BoundSourceAnchor::new(
-                    SyntaxAnchor::from_node(literal),
-                    source.version(),
-                ));
+                let origin = BoundNodeOrigin::source(SyntaxAnchor::from_node(literal));
 
                 let Some(token) = literal.literal_token() else {
                     panic!("parsed literal expression must contain its token");
                 };
 
-                LiteralSource { origin, spelling_range: token.range() }
+                LiteralSource {
+                    origin,
+                    spelling_range: source.layout().stable_range(token.range()),
+                }
             })
             .collect::<Vec<_>>();
 
-        let key = constant_key(&source, parsed.source_unit());
+        let key = constant_key(parsed.source_unit());
 
         let mut tree = BoundTreeBuilder::new(unit);
 
@@ -1712,7 +1712,7 @@ mod tests {
         }
     }
 
-    fn constant_key(source: &SourceSnapshot, source_unit: &bray_syntax::SourceUnitSyntax) -> BoundUnitKey {
+    fn constant_key(source_unit: &bray_syntax::SourceUnitSyntax) -> BoundUnitKey {
         let declarations = discover_source_unit_declarations(source_unit);
 
         assert!(declarations.diagnostics().is_empty());
@@ -1721,7 +1721,7 @@ mod tests {
             panic!("test source must contain one module part");
         };
 
-        let source_anchor = bray_bound_tree::BoundSourceAnchor::new(part.syntax_anchor(), source.version());
+        let source_anchor = part.syntax_anchor();
 
         let Some(package) = PackageIdentity::try_new("example.package") else {
             panic!("test package identity must be non-empty");
@@ -1750,7 +1750,7 @@ mod tests {
         let region_key = LocalSymbolRegionKey::try_new(
             key.declared_owner().clone(),
             LocalSymbolRegionRole::DeclarationQuery(SymbolQueryKind::ConstantDefinition),
-            [key.source().syntax()],
+            [key.source()],
             None,
         );
 
@@ -1760,12 +1760,7 @@ mod tests {
 
         let mut symbols = LocalSymbolSnapshotBuilder::new(region, region_key);
 
-        if let Err(error) = symbols.push_scope(
-            None,
-            LocalScopeBoundary::Root,
-            key.source().syntax(),
-            key.source().syntax().full_range().start(),
-        ) {
+        if let Err(error) = symbols.push_scope(None, LocalScopeBoundary::Root, key.source()) {
             panic!("constant test root scope must validate: {error:?}");
         }
 
@@ -2088,6 +2083,6 @@ mod tests {
     #[derive(Clone, Copy)]
     struct LiteralSource {
         origin: BoundNodeOrigin,
-        spelling_range: bray_source::TextRange,
+        spelling_range: bray_source::StableRange,
     }
 }

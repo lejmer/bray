@@ -57,21 +57,19 @@ impl Compilation {
                 .map_err(FactQueryError::SemanticValueStore);
         }
 
-        let anchor = name.origin().source_anchor().syntax();
+        let anchor = name.origin().source_anchor();
 
-        let source = self
-            .syntax_source(anchor.source_id())
-            .expect("bound type qualifier belongs to a compilation source");
+        let source = self.anchor_source(anchor);
 
         let arguments = name.generic_argument_list().map(|anchor| {
             anchor
-                .find_descendant::<GenericArgumentListSyntax>(context.syntax())
+                .find_descendant::<GenericArgumentListSyntax>(|anchor| context.syntax(anchor))
                 .expect("bound generic argument list retains its syntax")
         });
 
         let bound = type_binder(context, owner)
             .map_err(binding_query_error)?
-            .bind_type_reference(symbol, source, anchor.range(), arguments.as_ref())
+            .bind_type_reference(symbol, source, anchor.text_range(source), arguments.as_ref())
             .map_err(binding_query_error)?;
 
         *diagnostics = diagnostics.merged(bound.diagnostics());

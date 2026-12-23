@@ -8,7 +8,6 @@ use bray_diagnostics::{
     DiagnosticCallableOverloadProblem, DiagnosticKind, DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind,
     DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableOverloadSymbolId, CallableOverloadTemplateQuery, CallableSignatureQuery,
     CallableSignatureTemplate, CallableSymbolId, GenericDeclarationTemplate, GenericDeclarationTemplateQuery,
@@ -260,7 +259,7 @@ impl Compilation {
         owner: AnySymbolId,
         anchor: SyntaxAnchor,
     ) -> Result<Option<DiagnosticResult<MemberLookupResult<AnySymbolId>>>, FactQueryError> {
-        let Some(path) = anchor.find_descendant::<PathSyntax>(self.syntax_tree()) else {
+        let Some(path) = anchor.find_descendant::<PathSyntax>(|anchor| self.syntax(anchor)) else {
             return Ok(None);
         };
 
@@ -483,10 +482,7 @@ fn problem_diagnostic(
     };
 
     related.iter().copied().fold(diagnostic, |diagnostic, related| {
-        diagnostic.with_related_location(DiagnosticRelatedLocation::new(
-            relationship,
-            SourceSpan::new(related.source_id(), related.range()),
-        ))
+        diagnostic.with_related_location(DiagnosticRelatedLocation::new(relationship, related.span()))
     })
 }
 

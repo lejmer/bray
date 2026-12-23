@@ -6,7 +6,7 @@ use bray_binder::BinderDependency;
 use bray_bound_tree::BoundUnitKey;
 use bray_codegen::CodegenConfiguration;
 use bray_declarations::{
-    DeclarationChunkResult, DeclarationTable, DeclarationTableResult, discover_source_unit_declarations,
+    DeclarationChunkResult, DeclarationTable, DeclarationTableResult, SyntaxAnchor, discover_source_unit_declarations,
     merge_declaration_chunks,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -192,10 +192,11 @@ impl Compilation {
                 fact_runtime,
                 cancellation: CancellationToken::new(),
                 source_unit_syntax: empty_query_caches(source_count),
+                surface_syntax: empty_query_caches(source_count),
+                body_syntax: (0..source_count).map(|_| OnceLock::new()).collect(),
                 syntax_tree_result: FactCell::new(),
                 declaration_chunks: empty_query_caches(source_count),
                 source_reference_indexes: empty_query_caches(source_count),
-                semantic_syntax_indexes: empty_query_caches(source_count),
                 declaration_table_result: FactCell::new(),
                 product_source_graph: FactCell::new(),
                 product_semantics: FactCell::new(),
@@ -258,7 +259,8 @@ impl Compilation {
                 destruction_bodies: FactCellMap::new(),
                 optimized_mir: FactCellMap::new(),
                 native_products: FactCellMap::new(),
-                declared_units: FactCell::new(),
+                declared_units: empty_query_caches(source_count),
+                body_units: empty_query_caches(source_count),
                 symbolic_constant_terms: UnitQueryCache::new(),
                 embedded_constant_values: UnitQueryCache::new(),
                 embedded_constant_expectations: Mutex::new(BTreeMap::new()),
@@ -278,6 +280,10 @@ impl Compilation {
 
     /// Returns the syntax result for one source unit.
     pub fn source_unit_syntax(&self, source_id: SourceId) -> Option<&SourceUnitSyntaxResult> {
+        self.parsed_source(source_id).map(ParsedSource::result)
+    }
+
+    fn parsed_source(&self, source_id: SourceId) -> Option<&ParsedSource> {
         self.state.sources.get(source_id)?;
 
         let cache = self.state.source_unit_syntax.get(source_id.to_index()?)?;
@@ -287,24 +293,72 @@ impl Compilation {
                 .source(source_id)
                 .unwrap_or_else(|| panic!("source query cache should match source store"));
 
-            let result = parse_source_unit(snapshot);
-
-            if let Some(profile) = self.state.fact_runtime.profile() {
-                let mut tokens = 0_u64;
-
-                bray_syntax::walk_source_unit(result.source_unit(), |event| {
-                    if matches!(event, bray_syntax::SyntaxWalkEvent::Token(_)) {
-                        tokens = tokens.saturating_add(1);
-                    }
-
-                    bray_syntax::SyntaxWalkControl::Continue
-                });
-
-                profile.record_metric(bray_profile::ProfileMetricKind::SyntaxTokens, tokens);
-            }
-
-            result
+            ParsedSource::new(snapshot, self.state.fact_runtime.profile())
         }))
+    }
+
+    /// Returns the syntax of one source unit with every body hidden.
+    ///
+    /// An edit inside a body does not change it, so what reads nothing else of the source survives such an edit.
+    pub(in crate::compilation) fn surface_syntax(&self, source_id: SourceId) -> Option<&SyntaxTree> {
+        let cache = self.state.surface_syntax.get(source_id.to_index()?)?;
+
+        Some(self.evaluate_query(CompilationFactKey::SurfaceSyntax(source_id), cache, || {
+            let syntax = self
+                .source_unit_syntax(source_id)
+                .unwrap_or_else(|| panic!("surface cache should match source syntax cache"));
+
+            surface_tree(syntax.source_unit())
+        }))
+    }
+
+    /// Returns the syntax that holds the node of `anchor`.
+    ///
+    /// A result that reads it depends on the body around the node or on the surface of the source, not on the rest of the
+    /// text.
+    pub(in crate::compilation) fn syntax(&self, anchor: SyntaxAnchor) -> &SyntaxTree {
+        let source_id = anchor.source_id();
+
+        if source_id.is_generated() {
+            return super::inputs::shared_catalog_tree();
+        }
+
+        match anchor.body_region() {
+            Some(region) => self.body_syntax(source_id, region),
+            None => self.expect_surface_syntax(source_id),
+        }
+    }
+
+    fn expect_surface_syntax(&self, source_id: SourceId) -> &SyntaxTree {
+        self.surface_syntax(source_id)
+            .unwrap_or_else(|| panic!("declarations come from loaded sources, not {source_id:?}"))
+    }
+
+    fn body_syntax(&self, source_id: SourceId, region: u32) -> &SyntaxTree {
+        let (Some(source), Some(cells)) = (
+            source_id.to_index().and_then(|index| self.state.source_unit_syntax.get(index)),
+            source_id.to_index().and_then(|index| self.state.body_syntax.get(index)),
+        ) else {
+            panic!("bodies belong to loaded sources, not {source_id:?}");
+        };
+
+        let cells = cells.get_or_init(|| {
+            // Reading the layout is no dependency. A body fact that is missing here panics below.
+            let source = self.state.sources.get(source_id).expect("the caches match the sources");
+
+            empty_query_caches(source.layout().body_count()).into_boxed_slice()
+        });
+
+        let cell = cells
+            .get((region / 2) as usize)
+            .unwrap_or_else(|| panic!("{source_id:?} has no body in region {region}"));
+
+        self.evaluate_query(CompilationFactKey::BodySyntax(source_id, region), cell, || {
+            self.parsed_source(source_id);
+        });
+
+        // The tree also holds the other bodies. The fact above records the only one that `region` allows to read.
+        source.get().expect("a body is recorded after its source is parsed").tree()
     }
 
     /// Returns the syntax tree result for all loaded source units.
@@ -336,11 +390,11 @@ impl Compilation {
         let cache = self.state.declaration_chunks.get(source_id.to_index()?)?;
 
         Some(self.evaluate_query(CompilationFactKey::DeclarationChunk(source_id), cache, || {
-            let Some(syntax) = self.source_unit_syntax(source_id) else {
-                panic!("declaration chunk cache should match source syntax cache");
+            let Some([surface]) = self.surface_syntax(source_id).map(SyntaxTree::source_units) else {
+                panic!("declaration chunk cache should match surface cache");
             };
 
-            discover_source_unit_declarations(syntax.source_unit())
+            discover_source_unit_declarations(surface)
         }))
     }
 
@@ -407,7 +461,7 @@ impl Compilation {
             SymbolGraph::build_source_with_provider(
                 self.package_identity().clone(),
                 self.product_source_graph()?.declarations(),
-                self.syntax_tree(),
+                |source| self.expect_surface_syntax(source),
                 provider,
             )
             .map_err(FactQueryError::from)
@@ -426,7 +480,7 @@ impl Compilation {
                 SymbolGraph::build_source_with_provider(
                     self.package_identity().clone(),
                     self.declaration_table(),
-                    self.syntax_tree(),
+                    |source| self.expect_surface_syntax(source),
                     provider,
                 )
                 .map_err(FactQueryError::from)
@@ -449,7 +503,21 @@ impl Compilation {
         &self,
         key: &BoundUnitKey,
     ) -> Result<bray_bound_tree::BoundUnitId, FactQueryError> {
-        self.state.bound_unit_identities.unit_id(self.syntax_tree(), key)
+        self.state.bound_unit_identities.unit_id(
+            &super::inputs::shared_catalog_syntax(),
+            || {
+                // A unit keeps its number, so it does not depend on the sources that decide the number at first.
+                SyntaxTree::compilation_unit(self.state.source_unit_syntax.iter().map(|source| {
+                    source
+                        .get()
+                        .expect("the declarations of all sources are known before any unit")
+                        .result()
+                        .source_unit()
+                        .clone()
+                }))
+            },
+            key,
+        )
     }
 
     pub(in crate::compilation) fn evaluate_query<'a, T>(
@@ -594,6 +662,65 @@ impl fmt::Debug for Compilation {
     }
 }
 
+/// One parsed source with the tree that resolves its nodes.
+#[derive(Debug)]
+pub(in crate::compilation) struct ParsedSource {
+    result: SourceUnitSyntaxResult,
+    tree: SyntaxTree,
+}
+
+impl ParsedSource {
+    pub(in crate::compilation) fn new(
+        source: &SourceSnapshot,
+        profile: Option<&crate::profile::ProfileSession>,
+    ) -> Self {
+        let result = parse_profiled_source(source, profile);
+
+        // The tree shares the immutable nodes of the result.
+        let tree = SyntaxTree::compilation_unit([result.source_unit().clone()])
+            .with_generated(super::inputs::shared_catalog_syntax());
+
+        Self { result, tree }
+    }
+
+    pub(in crate::compilation) const fn result(&self) -> &SourceUnitSyntaxResult {
+        &self.result
+    }
+
+    const fn tree(&self) -> &SyntaxTree {
+        &self.tree
+    }
+}
+
+/// Parses one source and reports its size to the profile.
+fn parse_profiled_source(
+    source: &SourceSnapshot,
+    profile: Option<&crate::profile::ProfileSession>,
+) -> SourceUnitSyntaxResult {
+    let result = parse_source_unit(source);
+
+    if let Some(profile) = profile {
+        let mut tokens = 0_u64;
+
+        bray_syntax::walk_source_unit(result.source_unit(), |event| {
+            if matches!(event, bray_syntax::SyntaxWalkEvent::Token(_)) {
+                tokens = tokens.saturating_add(1);
+            }
+
+            bray_syntax::SyntaxWalkControl::Continue
+        });
+
+        profile.record_metric(bray_profile::ProfileMetricKind::SyntaxTokens, tokens);
+    }
+
+    result
+}
+
+/// Returns the tree that resolves syntax outside the bodies of one source unit.
+pub(in crate::compilation) fn surface_tree(source_unit: &bray_syntax::SourceUnitSyntax) -> SyntaxTree {
+    SyntaxTree::compilation_unit([source_unit.surface()]).with_generated(super::inputs::shared_catalog_syntax())
+}
+
 fn empty_query_caches<T>(len: usize) -> Vec<FactCell<T>> {
     (0..len).map(|_| FactCell::new()).collect()
 }
@@ -613,7 +740,7 @@ fn record_source_metrics(profile: &crate::profile::ProfileSession, sources: &Sou
 
 #[cfg(test)]
 mod tests {
-    use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey, BoundUnitKind};
+    use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
     use bray_compiler_known::CompilerKnownDeclarationKey;
     use bray_declarations::{DeclarationKind, ModulePath};
     use bray_diagnostics::{
@@ -624,7 +751,6 @@ mod tests {
         SourceId, SourceIdentity, SourceInput, SourceInputKind, SourceOriginKind, SourceVersion, TextSize,
     };
     use bray_symbols::{FunctionSymbolId, PackageIdentity, StructSymbolId, SymbolGraph, SymbolOrigin};
-    use bray_syntax::SourceSyntaxNode;
 
     use crate::fact::CompilationFactKey;
     use crate::request::{CompilationOptions, CompilationRequest};
@@ -1059,7 +1185,7 @@ mod tests {
                 .fact_runtime
                 .dependencies(&CompilationFactKey::DeclarationChunk(SourceId::new(0))),
             Ok(Some(
-                vec![CompilationFactKey::SourceUnitSyntax(SourceId::new(0))].into_boxed_slice()
+                vec![CompilationFactKey::SurfaceSyntax(SourceId::new(0))].into_boxed_slice()
             ))
         );
 
@@ -1176,7 +1302,7 @@ mod tests {
             Err(error) => panic!("foreign test symbol graph must build: {error:?}"),
         };
 
-        let foreign_key = source_callable_body_key_from_symbols(&compilation, &foreign_symbols);
+        let foreign_key = source_callable_body_key_from_symbols(&foreign_symbols);
 
         let panic =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compilation.bound_unit(foreign_key.clone())))
@@ -1330,10 +1456,7 @@ mod tests {
             panic!("constant declaration must contain an expression");
         };
 
-        let source = BoundSourceAnchor::new(
-            bray_declarations::SyntaxAnchor::from_node(&expression),
-            expression.source().version(),
-        );
+        let source = bray_declarations::SyntaxAnchor::from_node(&expression);
 
         match BoundUnitKey::constant_template(constant.key().clone(), source) {
             Some(key) => key,

@@ -1109,12 +1109,14 @@ fn a_contract_about_a_view_holds_until_a_method_can_change_the_value() {
 
 /// Returns the functions of `source` with an error, one per line of the source, with what is wrong there.
 fn errors_by_function(source: &str) -> Vec<(&str, DiagnosticKind)> {
-    compilation(source)
+    let compilation = compilation(source);
+
+    compilation
         .check_diagnostics()
         .iter()
         .map(|diagnostic| {
             let span = diagnostic.primary_span().expect("an error points at the source");
-            let start = usize::try_from(span.range().start().bytes()).expect("a source offset fits");
+            let start = usize::try_from(compilation.text_span(span).start().bytes()).expect("a source offset fits");
             let line = source[..start].rsplit("func ").next().expect("each error lies in a function");
 
             (line.split(['(', '<']).next().unwrap_or(line), diagnostic.kind())

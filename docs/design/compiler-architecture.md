@@ -109,9 +109,9 @@ the program. A new snapshot keeps only the earlier results that are still valid.
 [Snapshot reuse](snapshot-reuse.md) describes the identities and dependencies that keep results valid across source
 edits.
 
-Language tooling requests the narrowest relevant result through the same compiler APIs. Source-position access goes
-through the source snapshot that owns the position and exposes available, recovered, or unavailable results without
-adding protocol concerns to compiler representations.
+Language tooling requests the narrowest relevant result through the same compiler APIs. Source-position access resolves
+to identities that hold no text offsets and exposes available, recovered, or unavailable results without adding protocol
+concerns to compiler representations.
 
 ## Target and runtime inputs
 

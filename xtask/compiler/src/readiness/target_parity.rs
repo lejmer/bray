@@ -372,7 +372,7 @@ fn location(root: &Path, view: &TargetView, contract: &Contract) -> String {
 
     let start = LineIndex::new(source.text())
         .expect("a loaded source fits text offsets")
-        .line_column(contract.anchor.range().start())
+        .line_column(contract.anchor.text_range(source).start())
         .expect("a declaration is inside its source");
 
     let path = source.origin().file_path().map_or_else(String::new, |path| {

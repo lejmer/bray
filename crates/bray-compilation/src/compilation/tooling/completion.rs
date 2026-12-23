@@ -80,7 +80,7 @@ impl Compilation {
 
             let declaration = self
                 .syntax_at(source_id, position, cancellation, priority)?
-                .and_then(|syntax| declaration_for_syntax(declarations, syntax.syntax()));
+                .and_then(|syntax| declaration_for_syntax(declarations, syntax));
 
             let graph = self.symbol_graph()?;
             let mut owners = Vec::new();
@@ -158,7 +158,7 @@ impl Compilation {
         };
 
         self.run_semantic_query(cancellation, priority, || {
-            let Some((key, _)) = self.bound_unit_for_syntax(source.syntax(), cancellation)? else {
+            let Some((key, _)) = self.bound_unit_for_syntax(source, cancellation)? else {
                 return Ok(Vec::new());
             };
 
@@ -202,7 +202,7 @@ impl Compilation {
             };
 
             let expression = bound.value().tree().expressions().find_map(|(id, expression)| {
-                let anchor = expression.origin().source_anchor().syntax();
+                let anchor = expression.origin().source_anchor();
 
                 (matches!(expression, BoundExpression::MemberAccess(_))
                     && anchor.syntax_kind() == access.operation.syntax_kind()
@@ -327,7 +327,7 @@ impl Compilation {
                 using = Some(UsingPathSyntax {
                     declaration: SyntaxAnchor::from_node(&node),
                     prefix,
-                    span: SourceSpan::new(source_id, path.range()),
+                    span: path.source().span(path.range()),
                     access: if declaration.internal_keyword().is_some() {
                         NameAccess::Internal
                     } else {
@@ -425,7 +425,7 @@ fn module_path_receiver(unit: &BoundUnit, access: &MemberAccessSyntax) -> Option
                 return None;
             };
 
-            let anchor = bound.origin().source_anchor().syntax();
+            let anchor = bound.origin().source_anchor();
 
             let names_path = (anchor.syntax_kind() == access.expression.syntax_kind()
                 && anchor.full_range() == expression)

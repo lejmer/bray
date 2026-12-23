@@ -635,10 +635,13 @@ mod tests {
             .check_diagnostics()
             .iter()
             .filter_map(|diagnostic| {
-                let span = diagnostic.primary_span()?;
-                let range = lines.range(source, span.range())?;
+                let span = diagnostic
+                    .primary_span()
+                    .filter(|span| span.source_id() == document.source_id)?;
 
-                (span.source_id() == document.source_id).then_some((diagnostic.kind().code().raw(), range))
+                let range = lines.range(source, span.resolve(source).range())?;
+
+                Some((diagnostic.kind().code().raw(), range))
             })
             .collect::<Vec<_>>();
 

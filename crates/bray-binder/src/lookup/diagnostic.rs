@@ -34,7 +34,7 @@ impl NameReference {
     pub(crate) fn new(text: impl Into<String>, source: &SourceSnapshot, range: TextRange) -> Self {
         Self {
             text: text.into(),
-            span: SourceSpan::new(source.source_id(), range),
+            span: source.span(range),
             spelling: ReferenceSpelling::Source { snapshot: source.clone(), range },
         }
     }
@@ -60,7 +60,7 @@ impl NameReference {
                 .filter_map(|token| token.text(source.text()))
                 .collect::<Vec<_>>()
                 .join("."),
-            span: SourceSpan::new(source.source_id(), range),
+            span: source.span(range),
             spelling: ReferenceSpelling::Source { snapshot: source.clone(), range: spelling },
         }
     }

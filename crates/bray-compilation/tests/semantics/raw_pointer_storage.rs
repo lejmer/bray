@@ -74,9 +74,9 @@ trusted func main() -> DataPointer<u8> uses(layout_reinterpret) {
     assert!(
         diagnostics.by_kind(DiagnosticKind::BindingUnresolvedName).any(|diagnostic| {
             diagnostic.primary_span().is_some_and(|span| {
-                ["Missing = {}", "Missing>(std.memory"]
-                    .into_iter()
-                    .any(|site| crate::test_support::diagnostic_at_call(diagnostic, span.source_id(), source, site))
+                ["Missing = {}", "Missing>(std.memory"].into_iter().any(|site| {
+                    crate::test_support::diagnostic_at_call(&compilation, diagnostic, span.source_id(), source, site)
+                })
             })
         }),
         "{diagnostics:?}"

@@ -36,14 +36,15 @@ const SESSION: &str = "
 fn errors(body: &str) -> Vec<(DiagnosticKind, isize)> {
     let source = format!("trusted module app;\nusing core.memory;\ntrusted predicate witnessed();{SESSION}\n{body}");
     let first = isize::try_from(source.matches('\n').count() - body.matches('\n').count()).expect("fits");
+    let compilation = compilation(&source);
 
     let line = |span: bray_source::SourceSpan| {
-        let start = usize::try_from(span.range().start().bytes()).expect("a source offset fits");
+        let start = usize::try_from(compilation.text_span(span).start().bytes()).expect("a source offset fits");
 
         isize::try_from(source[..start].matches('\n').count()).expect("fits") + 1 - first
     };
 
-    compilation(&source)
+    compilation
         .check_diagnostics()
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)

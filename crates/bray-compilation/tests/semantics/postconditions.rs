@@ -44,10 +44,18 @@ fn assert_unproven_as(kind: DiagnosticKind, body: &str, expected: &[(&str, &[&st
                 .labels()
                 .iter()
                 .filter(|label| label.kind() == DiagnosticLabelKind::UnprovenContractCondition)
-                .map(|label| label.span().range().slice_str(&source).expect("a label names source"))
+                .map(|label| {
+                    application
+                        .text_span(label.span())
+                        .range()
+                        .slice_str(&source)
+                        .expect("a label names source")
+                })
                 .collect::<Vec<_>>();
 
-            let range = diagnostic.primary_span().expect("the error names a clause").range();
+            let range = application
+                .text_span(diagnostic.primary_span().expect("the error names a clause"))
+                .range();
 
             (
                 range.start().bytes(),

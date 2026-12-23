@@ -1,7 +1,7 @@
-use bray_source::{SourceId, TextRange};
+use bray_source::{SourceId, SourceLayout, SourceSnapshot, SourceSpan, StableRange, TextRange};
 use bray_syntax::{
-    SourceSyntaxNode, SyntaxCast, SyntaxKind, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent, walk_direct_child_nodes,
-    walk_syntax_node,
+    SourceSyntaxNode, SyntaxCast, SyntaxKind, SyntaxNodeView, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent,
+    walk_direct_child_nodes, walk_syntax_node,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -16,23 +16,28 @@ pub(crate) enum DeclarationBodyKind {
 /// The source ID, syntax kind, and full range correlate a declaration with parsed syntax. The
 /// trivia-free range locates the anchored construct in diagnostics and other reported positions.
 /// For a postfix operation, that construct is the whole expression the operation completes.
+///
+/// Both ranges are stable, so an anchor stays equal when an edit changes only trivia or another body.
+/// [`SyntaxAnchor::text_range`] and [`SyntaxAnchor::full_text_range`] find the text of the anchor.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SyntaxAnchor {
     source_id: SourceId,
     syntax_kind: SyntaxKind,
-    full_range: TextRange,
-    range: TextRange,
+    full_range: StableRange,
+    range: StableRange,
     is_recovered: bool,
 }
 
 impl SyntaxAnchor {
     /// Creates a stable source-backed reference to one typed syntax node.
     pub fn from_node(node: &impl SourceSyntaxNode) -> Self {
+        let (full_range, range) = node.source().layout().stable_node_ranges(node.full_range(), node.range());
+
         Self {
             source_id: node.source().source_id(),
             syntax_kind: node.kind(),
-            full_range: node.full_range(),
-            range: node.range(),
+            full_range,
+            range,
             is_recovered: node.is_recovered(),
         }
     }
@@ -44,16 +49,15 @@ impl SyntaxAnchor {
     /// covers its callee and a member access covers its qualifier.
     pub fn from_postfix_operation(expression: &impl SourceSyntaxNode, operation: &impl SourceSyntaxNode) -> Self {
         let operation = Self::from_node(operation);
-        let start = expression.range().start();
+        let expression = Self::from_node(expression);
 
         assert!(
-            start <= operation.range.start(),
-            "postfix chain {:?} starts after its operation {operation:?}",
-            expression.range(),
+            expression.range.start() <= operation.range.start(),
+            "postfix chain {expression:?} starts after its operation {operation:?}",
         );
 
         Self {
-            range: TextRange::new(start, operation.range.end()),
+            range: StableRange::new(expression.range.start(), operation.range.end()),
             ..operation
         }
     }
@@ -75,8 +79,19 @@ impl SyntaxAnchor {
         );
 
         Self {
-            range: TextRange::new(self.range.start(), operation.range.end()),
+            range: StableRange::new(self.range.start(), operation.range.end()),
             ..self
+        }
+    }
+
+    /// Returns the region of the body that holds the anchored syntax node, none for a node of the surface.
+    pub const fn body_region(self) -> Option<u32> {
+        let start = self.full_range.start();
+
+        if start.is_in_body() {
+            Some(start.region())
+        } else {
+            None
         }
     }
 
@@ -94,7 +109,7 @@ impl SyntaxAnchor {
     /// attached to its first and last tokens.
     ///
     /// Use it to correlate syntax by position. Use [`SyntaxAnchor::range`] for source locations.
-    pub const fn full_range(self) -> TextRange {
+    pub const fn full_range(self) -> StableRange {
         self.full_range
     }
 
@@ -102,8 +117,29 @@ impl SyntaxAnchor {
     ///
     /// It spans the anchored node's first token text to its last token text. A postfix operation
     /// anchor created by [`SyntaxAnchor::from_postfix_operation`] starts at its expression instead.
-    pub const fn range(self) -> TextRange {
+    pub const fn range(self) -> StableRange {
         self.range
+    }
+
+    /// Returns the span that reports the anchored construct.
+    pub const fn span(self) -> SourceSpan {
+        SourceSpan::new(self.source_id, self.range)
+    }
+
+    /// Returns the trivia-free text range of the anchored construct in `source`.
+    pub fn text_range(self, source: &SourceSnapshot) -> TextRange {
+        self.layout(source).text_range(self.range)
+    }
+
+    /// Returns the full text range of the anchored syntax node in `source`.
+    pub fn full_text_range(self, source: &SourceSnapshot) -> TextRange {
+        self.layout(source).full_text_range(self.full_range)
+    }
+
+    fn layout(self, source: &SourceSnapshot) -> &SourceLayout {
+        assert_eq!(self.source_id, source.source_id(), "an anchor belongs to its own source");
+
+        source.layout()
     }
 
     /// Returns whether the anchored syntax node contains parser recovery.
@@ -111,36 +147,39 @@ impl SyntaxAnchor {
         self.is_recovered
     }
 
-    /// Resolves the first direct child of `T` within this exact anchored syntax node.
-    pub fn find_child<T: SyntaxCast>(self, syntax: &SyntaxTree) -> Option<T> {
-        let root = syntax.find_node(self.source_id, self.syntax_kind, self.full_range, self.is_recovered)?;
+    /// Resolves this exact anchored syntax node in the tree that `syntax` returns for it.
+    pub fn find_node<'syntax>(self, syntax: impl Fn(Self) -> &'syntax SyntaxTree) -> Option<SyntaxNodeView<'syntax>> {
+        syntax(self).find_node(self.source_id, self.syntax_kind, self.full_range, self.is_recovered)
+    }
 
+    /// Resolves the first direct child of `T` within this exact anchored syntax node.
+    pub fn find_child<'syntax, T: SyntaxCast>(self, syntax: impl Fn(Self) -> &'syntax SyntaxTree) -> Option<T> {
         let mut result = None;
 
-        walk_direct_child_nodes(&root, |child| {
-            result = child.cast();
-
-            if result.is_some() {
-                SyntaxWalkControl::Stop
-            } else {
-                SyntaxWalkControl::Continue
+        walk_direct_child_nodes(&self.find_node(&syntax)?, |child| {
+            if child.kind() != T::KIND {
+                return SyntaxWalkControl::Continue;
             }
+
+            result = self.resolve(child, &syntax);
+
+            SyntaxWalkControl::Stop
         });
 
         result
     }
 
     /// Resolves the first descendant of `T` within this exact anchored syntax node.
-    pub fn find_descendant<T: SyntaxCast>(self, syntax: &SyntaxTree) -> Option<T> {
-        let root = syntax.find_node(self.source_id, self.syntax_kind, self.full_range, self.is_recovered)?;
-
+    ///
+    /// The search does not enter a body from the surface around it.
+    pub fn find_descendant<'syntax, T: SyntaxCast>(self, syntax: impl Fn(Self) -> &'syntax SyntaxTree) -> Option<T> {
         let mut result = None;
 
-        walk_syntax_node(&root, |event| {
+        walk_syntax_node(&self.find_node(&syntax)?, |event| {
             if let SyntaxWalkEvent::EnterNode(node) = event
                 && node.kind() == T::KIND
             {
-                result = node.cast();
+                result = self.resolve(node, &syntax);
 
                 return SyntaxWalkControl::Stop;
             }
@@ -149,6 +188,21 @@ impl SyntaxAnchor {
         });
 
         result
+    }
+
+    /// Returns `node`, which lies within this one. The surface hides what a body holds, so a body comes from its own tree.
+    fn resolve<'syntax, T: SyntaxCast>(
+        self,
+        node: SyntaxNodeView<'_>,
+        syntax: impl Fn(Self) -> &'syntax SyntaxTree,
+    ) -> Option<T> {
+        let found = Self::from_node(&node);
+
+        if found.body_region() == self.body_region() {
+            node.cast()
+        } else {
+            found.find_node(syntax)?.cast()
+        }
     }
 }
 
@@ -279,7 +333,10 @@ impl DeclarationSurface {
 
 #[cfg(test)]
 mod tests {
-    use bray_syntax::{CallableBodyBlockExpressionSyntax, SyntaxTree};
+    use bray_syntax::{
+        CallableBodyBlockExpressionSyntax, SourceUnitSyntax, SyntaxKind, SyntaxTree, SyntaxWalkControl,
+        SyntaxWalkEvent, walk_syntax_node,
+    };
     use bray_testing::{test_source_at, test_source_store};
 
     use super::SyntaxAnchor;
@@ -306,9 +363,17 @@ mod tests {
         let second = SyntaxAnchor::from_node(second);
         let syntax = SyntaxTree::compilation_unit([source_unit]);
 
-        assert!(first.find_descendant::<CallableBodyBlockExpressionSyntax>(&syntax).is_some());
+        assert!(
+            first
+                .find_descendant::<CallableBodyBlockExpressionSyntax>(|_| &syntax)
+                .is_some()
+        );
 
-        assert!(second.find_descendant::<CallableBodyBlockExpressionSyntax>(&syntax).is_none());
+        assert!(
+            second
+                .find_descendant::<CallableBodyBlockExpressionSyntax>(|_| &syntax)
+                .is_none()
+        );
     }
 
     #[test]
@@ -322,7 +387,8 @@ mod tests {
         );
 
         let sources = test_source_store([text]);
-        let parsed = bray_parser::parse_source_unit(test_source_at(&sources, 0));
+        let source = test_source_at(&sources, 0);
+        let parsed = bray_parser::parse_source_unit(source);
         let source_unit = parsed.source_unit().clone();
 
         let Some(function) = source_unit.function_declarations().next() else {
@@ -337,11 +403,88 @@ mod tests {
                 .unwrap_or_else(|| panic!("anchor range {range:?} must slice the source"))
         };
 
-        assert_eq!(slice(anchor.range()), "func main() {}");
+        assert_eq!(slice(anchor.text_range(source)), "func main() {}");
 
         assert_eq!(
-            slice(anchor.full_range()),
+            slice(anchor.full_text_range(source)),
             "\n// documents the function\nfunc main() {} // trailing note\n"
         );
+    }
+    #[test]
+    fn anchors_tell_bodies_from_the_surface_in_broken_sources() {
+        let text = concat!(
+            "module app;\n",
+            "const LIMIT: i32 = 1 + 2;\n",
+            "static shared: i32 = LIMIT;\n",
+            "predicate small(value: i32) = value < LIMIT;\n",
+            "struct Page { id: i32; destruct() {} finalize() { return; } }\n",
+            "trait Sized { const SIZE: i32 = 1; func size() -> i32 { return Self.SIZE; } }\n",
+            "func first<T>(value: i32 = LIMIT) -> i32 requires(value > 0)\n",
+            "{\n",
+            "    let apply = lambda(inner: i32) -> i32 { return inner; };\n",
+            "    return apply(value);\n",
+            "}\n",
+            "func second() { if LIMIT > 1 { return; } else {} }\n",
+        );
+
+        let tokens = parse(text).tokens().map(|token| token.range()).collect::<Vec<_>>();
+
+        for token in tokens {
+            let (start, end) = (token.start().bytes() as usize, token.end().bytes() as usize);
+
+            for broken in [
+                text[..start].to_owned(),
+                [&text[..start], &text[end..]].concat(),
+            ] {
+                assert_bodies_have_their_own_regions(&broken);
+            }
+        }
+    }
+
+    /// Asserts that an anchor lies in a body if and only if the surface tree hides the node that it names.
+    ///
+    /// A surface node without text may count as a part of the body that it touches. A body only holds together with the
+    /// surface around it, so whoever reads it there depends on the surface too.
+    fn assert_bodies_have_their_own_regions(text: &str) {
+        let source_unit = parse(text);
+        let visible = visible_nodes(&source_unit.surface());
+
+        for node in visible_nodes(&source_unit) {
+            let is_visible = visible.contains(&node);
+            let may_count_as_body = is_visible && node.full_range().start() == node.full_range().end();
+
+            assert!(
+                node.body_region().is_none() == is_visible || may_count_as_body,
+                "{node:?} in\n{text}"
+            );
+        }
+    }
+
+    /// Returns the nodes of a source unit whose content its tree holds.
+    fn visible_nodes(source_unit: &SourceUnitSyntax) -> Vec<SyntaxAnchor> {
+        let mut nodes = Vec::new();
+
+        walk_syntax_node(source_unit, |event| {
+            match event {
+                SyntaxWalkEvent::EnterNode(node) => nodes.push(SyntaxAnchor::from_node(&node)),
+                SyntaxWalkEvent::Token(token) if token.kind() == SyntaxKind::HiddenBodyToken => {
+                    nodes.pop();
+                }
+                _ => {}
+            }
+
+            SyntaxWalkControl::Continue
+        });
+
+        nodes
+    }
+
+    fn parse(text: &str) -> SourceUnitSyntax {
+        let sources = test_source_store([text]);
+
+        // The syntax keeps its immutable source text alive.
+        bray_parser::parse_source_unit(test_source_at(&sources, 0))
+            .source_unit()
+            .clone()
     }
 }

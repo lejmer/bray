@@ -19,7 +19,7 @@ pub fn unproven_isolation_promise_diagnostics<C: CheckerRequestContext + ?Sized>
     let mut diagnostics = DiagnosticBag::new();
 
     for promise in promises {
-        let source = request.source_syntax(*promise);
+        let source = request.source(*promise);
         let span = source.span();
 
         diagnostics.add(
@@ -75,7 +75,7 @@ pub fn unproven_isolation_diagnostics<C: CheckerRequestContext + ?Sized>(
         if let Some(anchor) = origin {
             diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
                 DiagnosticRelatedLocationKind::RequirementOrigin,
-                request.source_syntax(anchor).span(),
+                request.source(anchor).span(),
             ));
         }
 

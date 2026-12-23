@@ -56,7 +56,7 @@ fn native_atomic_word_declarations_check_for_every_target() {
         let mut checked_bodies = 0;
 
         for key in compilation
-            .declared_unit_keys_for_test()
+            .declared_unit_keys()
             .expect("fixture declarations must resolve their units")
         {
             if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody

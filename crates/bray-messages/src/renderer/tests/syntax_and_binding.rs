@@ -11,7 +11,7 @@ use crate::renderer::DiagnosticRenderer;
 
 #[test]
 fn unused_using_warning_names_the_dependency_and_correction() {
-    let span = SourceSpan::empty(SourceId::new(0), TextSize::new(5));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::new(5)));
 
     let diagnostic = Diagnostic::new(DiagnosticKind::BindingUnusedUsing, SeverityKind::Warning)
         .with_primary_span(span)
@@ -29,7 +29,7 @@ fn unused_using_warning_names_the_dependency_and_correction() {
 
 #[test]
 fn self_outside_a_type_names_the_keyword_and_where_it_belongs() {
-    let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(23), TextSize::new(27)));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::new(23), TextSize::new(27)));
 
     let diagnostic = Diagnostic::new(DiagnosticKind::BindingSelfOutsideType, SeverityKind::Error)
         .with_primary_span(span)
@@ -52,7 +52,7 @@ fn self_outside_a_type_names_the_keyword_and_where_it_belongs() {
 
 #[test]
 fn panic_argument_errors_identify_the_message_and_correction() {
-    let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(25), TextSize::new(27)));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::new(25), TextSize::new(27)));
 
     for (kind, argument, note, message, help) in [
         (
@@ -98,7 +98,7 @@ fn panic_argument_errors_identify_the_message_and_correction() {
 
 #[test]
 fn generic_application_errors_identify_the_source_and_required_correction() {
-    let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(10), TextSize::new(16)));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::new(10), TextSize::new(16)));
 
     for (kind, args, note, message, help) in [
         (
@@ -164,7 +164,7 @@ fn generic_application_errors_identify_the_source_and_required_correction() {
 
 #[test]
 fn renderer_renders_syntax_diagnostics_from_catalog() {
-    let span = SourceSpan::empty(SourceId::new(0), TextSize::new(5));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::new(5)));
     let expected = DiagnosticArg::expected_syntax_kind(SyntaxKind::FuncKeyword);
 
     let diagnostic = Diagnostic::new(DiagnosticKind::SyntaxExpectedToken, SeverityKind::Error)
@@ -188,7 +188,7 @@ fn renderer_renders_syntax_diagnostics_from_catalog() {
 
 #[test]
 fn renderer_renders_declaration_diagnostics_from_catalog() {
-    let duplicate_span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(6), TextSize::new(11)));
+    let duplicate_span = SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::new(6), TextSize::new(11)));
 
     let duplicate = Diagnostic::new(DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
         .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("Point")))
@@ -198,7 +198,7 @@ fn renderer_renders_declaration_diagnostics_from_catalog() {
         ))
         .with_related_location(DiagnosticRelatedLocation::new(
             DiagnosticRelatedLocationKind::FirstDeclaration,
-            SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(0), TextSize::new(5))),
+            SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::new(0), TextSize::new(5))),
         ));
 
     let visibility = Diagnostic::new(DiagnosticKind::DeclarationConflictingModuleVisibility, SeverityKind::Error)
@@ -258,7 +258,7 @@ fn renderer_renders_declaration_diagnostics_from_catalog() {
 
 #[test]
 fn renderer_renders_expected_expression_diagnostics_from_catalog() {
-    let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::new(1)));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::new(1)));
 
     let diagnostic = Diagnostic::new(DiagnosticKind::SyntaxExpectedExpression, SeverityKind::Error)
         .with_primary_span(span)
@@ -319,7 +319,7 @@ fn renderer_renders_binding_diagnostics_from_structured_arguments() {
 
 #[test]
 fn renderer_identifies_an_undeclared_module_dependency_and_its_correction() {
-    let span = SourceSpan::empty(SourceId::new(0), TextSize::new(5));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::new(5)));
 
     let diagnostic = Diagnostic::new(DiagnosticKind::BindingUndeclaredDependency, SeverityKind::Error)
         .with_primary_span(span)

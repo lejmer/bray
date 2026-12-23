@@ -204,3 +204,105 @@ fn a_write_through_a_slice_changes_the_element_of_the_whole_sequence() {
         &["values[at] == 0", "values[3] == 0"],
     );
 }
+
+#[test]
+fn a_write_through_several_references_changes_what_the_last_one_reaches() {
+    const NESTED: &str = r#"
+        struct Outer { mut holder: &mut Holder; }
+
+        func clear_held(pos holder: &mut Holder) writes(holder.value.*) ensures(holder.value.* == 0) { holder.value.* = 0; }
+        func clear_outer(pos outer: &mut Outer) writes(outer.holder.value.*) ensures(outer.holder.value.* == 0) { outer.holder.value.* = 0; }
+    "#;
+
+    assert_unproven(
+        &format!(
+            r#"{NESTED}
+                func borrowed(pos holder: &mut Holder) ensures(holder.value.* == 0) {{ let value = &mut holder.value.*; value.* = 0; }}
+                func lent(pos holder: &mut Holder) ensures(holder.value.* == 0) {{ clear(&mut holder.value.*); }}
+                func lent_twice(pos outer: &mut Outer) ensures(outer.holder.value.* == 0) {{ clear(&mut outer.holder.value.*); }}
+                func lent_holder(pos outer: &mut Outer) ensures(outer.holder.value.* == 0) {{ clear_held(&mut outer.holder.*); }}
+
+                func own() -> u32 ensures(result == 0) {{ let mut cell: u32 = 1; {{ let mut holder = Holder {{ value = &mut cell }}; let way = &mut holder; way.value.* = 0; }} return cell; }}
+                func own_lent() -> u32 ensures(result == 0) {{ let mut cell: u32 = 1; {{ let mut holder = Holder {{ value = &mut cell }}; let way = &mut holder; clear(&mut way.value.*); }} return cell; }}
+                func own_nested() -> u32 ensures(result == 0) {{ let mut cell: u32 = 1; {{ let mut holder = Holder {{ value = &mut cell }}; let mut outer = Outer {{ holder = &mut holder }}; outer.holder.value.* = 0; }} return cell; }}
+                func own_nested_lent() -> u32 ensures(result == 0) {{ let mut cell: u32 = 1; {{ let mut holder = Holder {{ value = &mut cell }}; let mut outer = Outer {{ holder = &mut holder }}; clear_outer(&mut outer); }} return cell; }}
+
+                func moved(pos value: &mut u32) ensures(value.* == 0) {{ let mut holder = Holder {{ value = value }}; let way = &mut holder; way.value.* = 0; }}
+                func moved_lent(pos value: &mut u32) ensures(value.* == 0) {{ let mut holder = Holder {{ value = value }}; let way = &mut holder; clear(&mut way.value.*); }}
+                func reborrowed(pos value: &mut u32) ensures(value.* == 0) {{ let mut holder = Holder {{ value = &mut value.* }}; let way = &mut holder; way.value.* = 0; }}
+                func part(pos pair: &mut Pair) requires(pair.second == 3) ensures(pair.first == 0, pair.second == 3) {{ let mut holder = Holder {{ value = &mut pair.first }}; let way = &mut holder; way.value.* = 0; }}
+            "#
+        ),
+        &[],
+    );
+
+    assert_unproven(
+        &format!(
+            r#"{NESTED}
+                func borrowed(pos holder: &mut Holder) requires(holder.value.* == 1) ensures(holder.value.* == 1) {{ clear(&mut holder.value.*); }}
+                func own() -> u32 ensures(result == 1) {{ let mut cell: u32 = 1; {{ let mut holder = Holder {{ value = &mut cell }}; let way = &mut holder; way.value.* = 0; }} return cell; }}
+                func own_lent() -> u32 ensures(result == 1) {{ let mut cell: u32 = 1; {{ let mut holder = Holder {{ value = &mut cell }}; let way = &mut holder; clear(&mut way.value.*); }} return cell; }}
+                func own_nested() -> u32 ensures(result == 1) {{ let mut cell: u32 = 1; {{ let mut holder = Holder {{ value = &mut cell }}; let mut outer = Outer {{ holder = &mut holder }}; clear_outer(&mut outer); }} return cell; }}
+                func moved(pos value: &mut u32) requires(value.* == 1) ensures(value.* == 1) {{ let mut holder = Holder {{ value = value }}; let way = &mut holder; way.value.* = 0; }}
+            "#
+        ),
+        &[
+            "holder.value.* == 1",
+            "result == 1",
+            "result == 1",
+            "result == 1",
+            "value.* == 1",
+        ],
+    );
+}
+
+#[test]
+fn a_borrow_still_leads_to_the_same_place_once_a_reference_on_the_way_leads_elsewhere() {
+    const TWO: &str = "let mut left: u32 = 1; let mut right: u32 = 1; {";
+
+    const HELD: &str =
+        "let mut holder = Holder { value = &mut left }; let way = &mut holder; let value = &mut way.value.*;";
+
+    for replacement in [
+        "way.value = &mut right;",
+        "way.* = Holder { value = &mut right };",
+        "if flag { way.value = &mut right; }",
+        "if flag { way.* = Holder { value = &mut right }; } else { way.value = &mut right; }",
+    ] {
+        let source = |condition: &str, returned: &str| {
+            format!(
+                "func f(pos flag: bool) -> u32 ensures({condition}) {{ {TWO} {HELD} {replacement} value.* = 0; }} return {returned}; }}"
+            )
+        };
+
+        assert_unproven(&source("result == 1", "right"), &[]);
+        assert_unproven(&source("result == 1", "left"), &["result == 1"]);
+        assert_unproven(&source("result == 0", "right"), &["result == 0"]);
+    }
+
+    // The place that an input leads to has no other name once the reference in the input leads elsewhere.
+    for replacement in [
+        "holder.value = other;",
+        "holder.* = Holder { value = other };",
+    ] {
+        let source = |requires: &str, ensures: &str| {
+            format!(
+                r#"
+                    func f(pos holder: &mut Holder, pos other: &mut u32)
+                        borrows(holder.value, other)
+                        requires({requires})
+                        ensures({ensures})
+                    {{
+                        let value = &mut holder.value.*;
+
+                        {replacement}
+                        value.* = 0;
+                    }}
+                "#
+            )
+        };
+
+        assert_unproven(&source("true", "other.* == 0"), &["other.* == 0"]);
+        assert_unproven(&source("true", "holder.value.* == 0"), &["holder.value.* == 0"]);
+    }
+}

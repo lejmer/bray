@@ -179,7 +179,7 @@ mod tests {
                         tree,
                         BoundExpression::Literal(BoundLiteralExpression::new(
                             origin,
-                            origin.source_anchor().syntax().full_range(),
+                            origin.source_anchor().full_range(),
                             BoundLiteralKind::Boolean,
                             Some(ty),
                             false,
@@ -257,7 +257,7 @@ mod tests {
                 tree,
                 BoundExpression::Literal(BoundLiteralExpression::new(
                     origin,
-                    origin.source_anchor().syntax().full_range(),
+                    origin.source_anchor().full_range(),
                     BoundLiteralKind::Boolean,
                     Some(ty),
                     false,

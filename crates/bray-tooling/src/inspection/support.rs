@@ -1,6 +1,6 @@
-use bray_declarations::SyntaxAnchor;
 use std::borrow::Cow;
 
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
 use bray_source::{LineIndex, SourceLocation, SourceSnapshot, SourceSpan, SourceStore, TextRange, TextSizeOverflow};
 use bray_symbols::{AnySymbolId, SymbolGraph};
@@ -141,7 +141,9 @@ impl InspectionSyntaxAnchor {
     pub(crate) fn from_anchor(sources: &InspectionSources<'_>, anchor: SyntaxAnchor) -> Self {
         let (snapshot, line_index) = sources.snapshot_and_index(anchor.source_id());
 
-        let location = location_for_range(snapshot, line_index, anchor.full_range())
+        let range = anchor.full_text_range(snapshot);
+
+        let location = location_for_range(snapshot, line_index, range)
             .expect("retained source range must have a line index and location");
 
         let origin = SourceOriginOutput::from_origin(snapshot.origin());
@@ -150,7 +152,7 @@ impl InspectionSyntaxAnchor {
             source_id: anchor.source_id().raw(),
             display_name: origin.display_name().to_owned(),
             syntax_kind: anchor.syntax_kind().as_str(),
-            span: TextRangeOutput::from_range(anchor.full_range()),
+            span: TextRangeOutput::from_range(range),
             location,
             recovered: anchor.is_recovered(),
         }
@@ -312,7 +314,7 @@ pub(crate) fn location_for_range(
     line_index: &LineIndex,
     range: TextRange,
 ) -> Option<SourceLocationOutput> {
-    let span = SourceSpan::new(snapshot.source_id(), range);
+    let span = SourceSpan::from_text(snapshot.source_id(), range);
     let location = SourceLocation::resolve(snapshot, line_index, span)?;
 
     Some(SourceLocationOutput::from_location(location))

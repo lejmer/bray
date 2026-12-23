@@ -15,10 +15,11 @@ pub(crate) fn source_errors(source: &str) -> Vec<(DiagnosticKind, String)> {
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .map(|diagnostic| {
-            let range = diagnostic
+            let span = diagnostic
                 .primary_span()
-                .unwrap_or_else(|| panic!("an error has a source: {diagnostic:?}"))
-                .range();
+                .unwrap_or_else(|| panic!("an error has a source: {diagnostic:?}"));
+
+            let range = compilation.text_span(span).range();
 
             let text = range.slice_str(source).expect("an error lies in the source");
 

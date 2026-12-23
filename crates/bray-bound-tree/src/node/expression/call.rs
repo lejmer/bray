@@ -477,7 +477,7 @@ mod tests {
         let unit = BoundUnitId::new(3);
         let callee = BoundExpressionId::from_slot(unit, 0);
 
-        let generic_argument = BoundGenericArgument::new(crate::test_support::source_anchor().syntax());
+        let generic_argument = BoundGenericArgument::new(crate::test_support::source_anchor());
 
         let expression = BoundCallExpression::resolved(
             crate::BoundNodeOrigin::source(crate::test_support::source_anchor()),

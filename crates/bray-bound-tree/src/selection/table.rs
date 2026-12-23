@@ -788,7 +788,7 @@ mod tests {
                 BoundExpression::Conversion(BoundConversionExpression::new(
                     origin,
                     operand,
-                    origin.source_anchor().syntax(),
+                    origin.source_anchor(),
                     Some(target_type),
                     Some(target_type),
                     false,

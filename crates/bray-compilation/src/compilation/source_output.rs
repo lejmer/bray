@@ -276,9 +276,8 @@ mod tests {
         let keys = compilation
             .declared_unit_keys()
             .expect("source-output inventory must resolve")
-            .iter()
+            .into_iter()
             .filter(|key| key.kind() == BoundUnitKind::CallableBody)
-            .cloned()
             .collect::<Vec<_>>();
 
         assert_eq!(keys.len(), count);

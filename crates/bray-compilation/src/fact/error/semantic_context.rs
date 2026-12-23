@@ -2,7 +2,7 @@ use bray_diagnostics::{DiagnosticFailureField, DiagnosticFailureValue};
 
 use super::diagnostic_context::{
     boolean_field, count_field, identity_field, identity_list_field, key_field, key_list_field, name_field,
-    name_list_field, path_field, push_symbol,
+    name_list_field, path_field, push_symbol, range_field,
 };
 use crate::compilation::SemanticQueryContext;
 
@@ -117,7 +117,6 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
             "bound_unit"
         }
         Fact::CheckDiagnostics => "check_diagnostics",
-        Fact::DeclaredUnits => "declared_units",
         Fact::ConstantInstance(key) => {
             let instance = key.instance();
 
@@ -428,15 +427,31 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "source_unit_syntax"
         }
+        Fact::BodySyntax(source, region) => {
+            fields.push(count_field("source", u64::from(source.raw())));
+            fields.push(count_field("region", u64::from(*region)));
+
+            "body_syntax"
+        }
+        Fact::DeclaredUnits(source) => {
+            fields.push(count_field("source", u64::from(source.raw())));
+
+            "declared_units"
+        }
+        Fact::BodyUnits(source) => {
+            fields.push(count_field("source", u64::from(source.raw())));
+
+            "body_units"
+        }
+        Fact::SurfaceSyntax(source) => {
+            fields.push(count_field("source", u64::from(source.raw())));
+
+            "surface_syntax"
+        }
         Fact::SourceReferenceIndex(source) => {
             fields.push(count_field("source", u64::from(source.raw())));
 
             "source_reference_index"
-        }
-        Fact::SemanticSyntaxIndex(source) => {
-            fields.push(count_field("source", u64::from(source.raw())));
-
-            "semantic_syntax_index"
         }
         Fact::SymbolGraph => "symbol_graph",
         Fact::Symbol(query) => {
@@ -452,16 +467,13 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 }
 
 fn push_bound_unit_key(fields: &mut Vec<DiagnosticFailureField>, unit: &bray_bound_tree::BoundUnitKey) {
-    let source = unit.source();
-    let syntax = source.syntax();
+    let syntax = unit.source();
 
     fields.extend([
         key_field("unit_kind", unit.kind().as_str()),
         identity_field("unit", unit),
         count_field("unit_source", u64::from(syntax.source_id().raw())),
-        count_field("unit_source_start", u64::from(syntax.full_range().start().bytes())),
-        count_field("unit_source_end", u64::from(syntax.full_range().end().bytes())),
-        count_field("unit_source_version", source.source_version().raw()),
+        range_field("unit_source_range", syntax.full_range()),
         boolean_field("unit_source_recovered", syntax.is_recovered()),
     ]);
 }
@@ -548,8 +560,7 @@ fn push_syntax_anchor(fields: &mut Vec<DiagnosticFailureField>, syntax: bray_dec
     fields.extend([
         count_field("source", u64::from(syntax.source_id().raw())),
         key_field("syntax_kind", syntax.syntax_kind().as_str()),
-        count_field("source_start", u64::from(syntax.full_range().start().bytes())),
-        count_field("source_end", u64::from(syntax.full_range().end().bytes())),
+        range_field("source_range", syntax.full_range()),
         boolean_field("source_recovered", syntax.is_recovered()),
     ]);
 }

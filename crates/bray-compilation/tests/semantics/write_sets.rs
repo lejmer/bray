@@ -39,7 +39,10 @@ fn errors(body: &str) -> Vec<(DiagnosticKind, String)> {
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .map(|diagnostic| {
-            let range = diagnostic.primary_span().expect("an error has a source").range();
+            let range = compilation
+                .text_span(diagnostic.primary_span().expect("an error has a source"))
+                .range();
+
             let text = range.slice_str(&source).expect("an error lies in the source");
 
             if matches!(

@@ -173,7 +173,7 @@ fn storage_plans_cover_receiver_predicate_and_anonymous_parameters() {
         "}\n",
     ));
 
-    let keys = match compilation.declared_unit_keys_for_test() {
+    let keys = match compilation.declared_unit_keys() {
         Ok(keys) => keys,
         Err(error) => panic!("declared unit keys must be available: {error:?}"),
     };

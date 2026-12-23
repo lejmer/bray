@@ -218,7 +218,7 @@ fn decode_product(decoder: &mut Decoder<'_>) -> Result<ProductIdentity, TestProt
 
 #[cfg(test)]
 mod tests {
-    use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
+    use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
     use bray_symbols::{
         CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint, TestResultShape,
     };
@@ -260,7 +260,7 @@ mod tests {
 
         let source = TestSourceAnchor::new(
             [7; 32],
-            SourceSpan::new(SourceId::new(2), TextRange::new(TextSize::new(3), TextSize::new(9))),
+            TextSpan::new(SourceId::new(2), TextRange::new(TextSize::new(3), TextSize::new(9))),
             SourceVersion::new(4),
         );
 

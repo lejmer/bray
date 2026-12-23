@@ -5,7 +5,6 @@ use bray_diagnostics::{
     SeverityKind,
 };
 use bray_package_interface::InterfaceSymbolReference;
-use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, ImportedSymbolSkeleton, ProductKind, SymbolGraph, diagnostic_external_symbol_identity,
     diagnostic_symbol_identity, diagnostic_symbol_kind,
@@ -15,7 +14,7 @@ use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFa
 use crate::fact::FactQueryError;
 
 pub(in crate::compilation) fn source_diagnostic(anchor: SyntaxAnchor, kind: DiagnosticKind) -> Diagnostic {
-    Diagnostic::new(kind, SeverityKind::Error).with_primary_span(SourceSpan::new(anchor.source_id(), anchor.range()))
+    Diagnostic::new(kind, SeverityKind::Error).with_primary_span(anchor.span())
 }
 
 pub(in crate::compilation) fn labeled_source_diagnostic(
@@ -23,7 +22,7 @@ pub(in crate::compilation) fn labeled_source_diagnostic(
     kind: DiagnosticKind,
     label: DiagnosticLabelKind,
 ) -> Diagnostic {
-    let span = SourceSpan::new(anchor.source_id(), anchor.range());
+    let span = anchor.span();
 
     source_diagnostic(anchor, kind).with_label(DiagnosticLabel::primary(label, span))
 }

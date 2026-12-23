@@ -321,7 +321,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let block = self.unit.view().block(block).expect("checked template block exists");
 
         let boundary = ExitTarget::Boundary(bray_bound_tree::SelectedPropagationBoundary::YieldRegion(
-            block.origin().source_anchor().syntax(),
+            block.origin().source_anchor(),
         ));
 
         assert!(

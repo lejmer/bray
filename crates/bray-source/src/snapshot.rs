@@ -1,10 +1,13 @@
-use std::sync::Arc;
+use std::hash::{Hash, Hasher};
+use std::sync::{Arc, OnceLock};
 
 use bray_base::shared_str;
 
 use crate::id::SourceId;
 use crate::identity::SourceIdentity;
 use crate::origin::SourceOrigin;
+use crate::span::SourceSpan;
+use crate::stable::SourceLayout;
 use crate::text::{TextRange, TextSize, TextSizeOverflow};
 use crate::version::SourceVersion;
 
@@ -60,6 +63,25 @@ pub struct SourceSnapshot {
     checksum: SourceChecksum,
     text_len: TextSize,
     text: Arc<str>,
+    layout: SharedLayout,
+}
+
+/// The stable position table of a snapshot, which all clones share.
+///
+/// The table follows from the text, so it takes no part in the identity of a snapshot.
+#[derive(Clone, Debug, Default)]
+struct SharedLayout(Arc<OnceLock<SourceLayout>>);
+
+impl PartialEq for SharedLayout {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for SharedLayout {}
+
+impl Hash for SharedLayout {
+    fn hash<H: Hasher>(&self, _state: &mut H) {}
 }
 
 impl SourceSnapshot {
@@ -83,7 +105,32 @@ impl SourceSnapshot {
             checksum,
             text_len,
             text,
+            layout: SharedLayout::default(),
         })
+    }
+
+    /// Returns the table that maps between text offsets and stable positions.
+    ///
+    /// # Panics
+    ///
+    /// Panics before the source is parsed, because the table follows from the syntax.
+    pub fn layout(&self) -> &SourceLayout {
+        self.layout
+            .0
+            .get()
+            .unwrap_or_else(|| panic!("source {:?} has no layout before it is parsed", self.source_id))
+    }
+
+    /// Returns the span that reports `range`, which starts and ends in or at the text of tokens.
+    pub fn span(&self, range: TextRange) -> SourceSpan {
+        SourceSpan::new(self.source_id, self.layout().stable_range(range))
+    }
+
+    /// Publishes the stable position table that the parser built for this text.
+    ///
+    /// A source can be parsed more than once. The text determines the table, so the first one stays.
+    pub fn publish_layout(&self, layout: impl FnOnce() -> SourceLayout) {
+        self.layout.0.get_or_init(layout);
     }
 
     /// Returns the source snapshot identity.

@@ -288,7 +288,7 @@ mod tests {
         assert_eq!(part.syntax_kind(), SyntaxKind::SourceUnitModuleDeclaration);
 
         assert_eq!(
-            part.syntax_anchor().full_range(),
+            part.syntax_anchor().full_text_range(snapshot),
             TextRange::new(TextSize::ZERO, TextSize::new(12))
         );
 
@@ -301,7 +301,7 @@ mod tests {
         assert_eq!(using_declaration.kind(), DeclarationKind::Using);
 
         assert_eq!(
-            using_declaration.syntax_anchor().full_range(),
+            using_declaration.syntax_anchor().full_text_range(snapshot),
             TextRange::new(TextSize::new(12), TextSize::new(25))
         );
 

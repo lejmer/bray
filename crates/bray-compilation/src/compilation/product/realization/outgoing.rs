@@ -377,7 +377,7 @@ async func abandon(pos owner: Owner) { panic("body"); }
             let compilation = crate::test_support::compilation(&source);
 
             let key = compilation
-                .declared_unit_keys_for_test()
+                .declared_unit_keys()
                 .expect("fixture declarations must resolve their units")
                 .into_iter()
                 .find(|key| {

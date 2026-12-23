@@ -19,7 +19,8 @@ mod temporary;
 
 #[cfg(feature = "bound-unit")]
 pub use bound_unit::{
-    test_bound_unit, test_bound_unit_with_declaration, test_constant_template_unit, test_runtime_default_unit,
+    test_bound_unit, test_bound_unit_with_declaration, test_constant_template_unit, test_foreign_source_anchor,
+    test_runtime_default_unit,
 };
 pub use command_help::assert_complete_command_help;
 pub use diagnostic::{

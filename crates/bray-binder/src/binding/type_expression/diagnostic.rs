@@ -27,7 +27,7 @@ pub fn generic_argument_count_diagnostic(
 }
 
 pub(super) fn callable_abi_diagnostic(syntax: &impl SourceSyntaxNode, kind: DiagnosticKind) -> Diagnostic {
-    let span = SourceSpan::new(syntax.source().source_id(), syntax.range());
+    let span = syntax.source().span(syntax.range());
 
     Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(span)
@@ -40,7 +40,7 @@ pub(super) fn callable_abi_diagnostic(syntax: &impl SourceSyntaxNode, kind: Diag
 
 /// Reports `Self` where no enclosing type, trait or implementation supplies it.
 pub(super) fn self_outside_type_diagnostic(syntax: &impl SourceSyntaxNode) -> Diagnostic {
-    let span = SourceSpan::new(syntax.source().source_id(), syntax.range());
+    let span = syntax.source().span(syntax.range());
 
     span_diagnostic(span, DiagnosticKind::BindingSelfOutsideType)
         .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::from_source(
@@ -55,7 +55,7 @@ pub(super) fn self_outside_type_diagnostic(syntax: &impl SourceSyntaxNode) -> Di
 
 /// Reports a type definition that names itself in `reference`.
 pub fn cyclic_type_definition_diagnostic(source: &SourceSnapshot, reference: TextRange) -> Diagnostic {
-    let span = SourceSpan::new(source.source_id(), reference);
+    let span = source.span(reference);
 
     span_diagnostic(span, DiagnosticKind::BindingCyclicTypeDefinition)
         .with_arg(DiagnosticArg::spelling(
@@ -66,7 +66,7 @@ pub fn cyclic_type_definition_diagnostic(source: &SourceSnapshot, reference: Tex
 }
 
 pub(super) fn source_diagnostic(syntax: &impl SourceSyntaxNode, kind: DiagnosticKind) -> Diagnostic {
-    span_diagnostic(SourceSpan::new(syntax.source().source_id(), syntax.range()), kind)
+    span_diagnostic(syntax.source().span(syntax.range()), kind)
 }
 
 fn span_diagnostic(span: SourceSpan, kind: DiagnosticKind) -> Diagnostic {
@@ -84,7 +84,7 @@ pub(in crate::binding) fn constant_argument_diagnostic(syntax: &TypeExpressionSy
 }
 
 pub(super) fn generic_diagnostic(source: &SourceSnapshot, reference: TextRange, kind: DiagnosticKind) -> Diagnostic {
-    let span = SourceSpan::new(source.source_id(), reference);
+    let span = source.span(reference);
 
     span_diagnostic(span, kind)
         .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::from_source(

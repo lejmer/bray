@@ -509,7 +509,7 @@ fn conditional_end_diagnostics(table: &DeclarationTable) -> Vec<PendingDiagnosti
                 .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, span))
                 .with_related_location(DiagnosticRelatedLocation::new(
                     DiagnosticRelatedLocationKind::RequirementOrigin,
-                    SourceSpan::new(clause.source_id(), clause.range()),
+                    clause.span(),
                 ))
                 .with_note(DiagnosticNote::new(DiagnosticNoteKind::MoveConditionToType));
 

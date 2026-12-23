@@ -119,7 +119,7 @@ fn export_executable_template_family(
                 bray_ir::MirExecutableTemplateId::ROOT
             } else {
                 let ordinal = compilation
-                    .syntax_ordinal(symbol, key.source().syntax())
+                    .syntax_ordinal(symbol, key.source())
                     .map_err(super::super::fact_query_export_error)?;
 
                 bray_ir::MirExecutableTemplateId::new(ordinal)

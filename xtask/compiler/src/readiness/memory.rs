@@ -201,6 +201,8 @@ fn fixture_reports(
 
     Ok(compilation.check_diagnostics().by_kind(expected).any(|diagnostic| {
         diagnostic.primary_span().is_some_and(|span| {
+            let span = compilation.text_span(span);
+
             span.source_id() == bray_source::SourceId::new(0)
                 && (span.start().bytes() as usize) < end
                 && (span.end().bytes() as usize) > start

@@ -3,7 +3,8 @@ use bray_codegen::{
     CodegenTarget, CodegenUnit, frame_creation_runtime_role,
 };
 use bray_ir::{
-    MirAsyncOperation, MirHelperReference, MirOperationId, MirOperationKind, MirUnit, MirUnitId, MirUnitKey,
+    MirAsyncOperation, MirHelperReference, MirOperationId, MirOperationKind, MirSourceAnchor, MirUnit, MirUnitId,
+    MirUnitKey,
 };
 use bray_symbols::TypeId;
 
@@ -46,7 +47,14 @@ impl Compilation {
                     _ => None,
                 };
 
-                if references.is_empty() && outgoing.is_none() && reported.is_none() {
+                let source = match data.source() {
+                    MirSourceAnchor::Source(origin) if matches!(data.kind(), MirOperationKind::PanicReport(_)) => {
+                        Some(self.anchor_text(origin.source_anchor()))
+                    }
+                    _ => None,
+                };
+
+                if references.is_empty() && outgoing.is_none() && reported.is_none() && source.is_none() {
                     continue;
                 }
 
@@ -95,7 +103,8 @@ impl Compilation {
                 mappings.push(
                     CodegenOperationMapping::new(instance.key().clone(), operation, helpers)
                         .with_outgoing_requirements(outgoing)
-                        .with_cleanup_report_format(report_format),
+                        .with_cleanup_report_format(report_format)
+                        .with_source(source),
                 );
             }
         }

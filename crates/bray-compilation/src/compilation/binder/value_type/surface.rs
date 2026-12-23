@@ -210,8 +210,7 @@ impl DeclaredValueTypeBinding<'_> {
             .unit
             .key()
             .source()
-            .syntax()
-            .find_descendant::<LambdaExpressionSyntax>(self.context.syntax())
+            .find_descendant::<LambdaExpressionSyntax>(|anchor| self.context.syntax(anchor))
             .ok_or_else(|| {
                 binding_contract(
                     SemanticQueryContext::Unit(self.unit.key().clone()),
@@ -367,7 +366,7 @@ impl DeclaredValueTypeBinding<'_> {
             ));
         };
 
-        let source = self.unit.key().source().syntax();
+        let source = self.unit.key().source();
 
         let template = if self.unit.key().is_block_constant() {
             self.block_constant_type(source)?
@@ -607,7 +606,7 @@ impl DeclaredValueTypeBinding<'_> {
         declaration: bray_declarations::SyntaxAnchor,
     ) -> BindingQueryResult<TypeExpressionTemplate> {
         let declaration = declaration
-            .find_descendant::<ConstantDeclarationSyntax>(self.context.syntax())
+            .find_descendant::<ConstantDeclarationSyntax>(|anchor| self.context.syntax(anchor))
             .expect("a block constant retains its declaration syntax");
 
         let result = type_binder(self.context, self.owner)?.bind_type_expression(&declaration.type_expression())?;
@@ -658,7 +657,7 @@ pub(in crate::compilation::binder) fn static_reference_type(
     let exposes_address = match record.syntax_anchor() {
         Some(anchor) => {
             let syntax = anchor
-                .find_descendant::<StaticDeclarationSyntax>(context.compilation().syntax_tree())
+                .find_descendant::<StaticDeclarationSyntax>(|anchor| context.compilation().syntax(anchor))
                 .ok_or_else(|| {
                     binding_contract(
                         SemanticQueryContext::Symbol(declaration.into()),

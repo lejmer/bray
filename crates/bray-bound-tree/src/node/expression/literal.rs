@@ -1,4 +1,4 @@
-use bray_source::TextRange;
+use bray_source::StableRange;
 use bray_symbols::TypeId;
 
 use crate::BoundNodeOrigin;
@@ -26,7 +26,7 @@ pub enum BoundLiteralKind {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct BoundLiteralExpression {
     origin: BoundNodeOrigin,
-    spelling_range: TextRange,
+    spelling_range: StableRange,
     kind: BoundLiteralKind,
     ty: Option<TypeId>,
     is_recovered: bool,
@@ -36,7 +36,7 @@ impl BoundLiteralExpression {
     /// Creates a literal with its source category and available checked type.
     pub const fn new(
         origin: BoundNodeOrigin,
-        spelling_range: TextRange,
+        spelling_range: StableRange,
         kind: BoundLiteralKind,
         ty: Option<TypeId>,
         is_recovered: bool,
@@ -50,7 +50,7 @@ impl BoundLiteralExpression {
     }
 
     /// Returns the exact source range of the literal token without trivia.
-    pub const fn spelling_range(self) -> TextRange {
+    pub const fn spelling_range(self) -> StableRange {
         self.spelling_range
     }
 
@@ -80,13 +80,8 @@ mod tests {
     fn literals_retain_their_source_category_without_preselecting_a_type() {
         let origin = BoundNodeOrigin::source(source_anchor());
 
-        let literal = BoundLiteralExpression::new(
-            origin,
-            source_anchor().syntax().full_range(),
-            BoundLiteralKind::Integer,
-            None,
-            false,
-        );
+        let literal =
+            BoundLiteralExpression::new(origin, source_anchor().full_range(), BoundLiteralKind::Integer, None, false);
 
         assert_eq!(literal.origin(), origin);
         assert_eq!(literal.kind(), BoundLiteralKind::Integer);

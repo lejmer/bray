@@ -383,11 +383,13 @@ impl SourceSpanJson {
         span: SourceSpan,
         source_map: &DiagnosticSourceMap<'_>,
     ) -> Self {
+        let text = source_map.text_span(span);
+
         Self {
             source_id: span.source_id().raw(),
             source_origin: source_map.source_origin(span),
-            start: span.start().bytes(),
-            end: span.end().bytes(),
+            start: text.start().bytes(),
+            end: text.end().bytes(),
             location: source_map.resolve(span).map(SourceLocationOutput::from_location),
         }
     }

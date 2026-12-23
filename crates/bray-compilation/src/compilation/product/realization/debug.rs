@@ -3,7 +3,7 @@ use std::num::NonZeroU32;
 
 use bray_codegen::{CodegenDebugLocation, CodegenSourceFile, CodegenUnit, demanded_debug_sources};
 use bray_ir::MirSourceAnchor;
-use bray_source::{LineIndex, SourceSnapshot};
+use bray_source::{LineIndex, SourceId, SourceSnapshot, TextSize};
 
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
@@ -27,16 +27,12 @@ impl Compilation {
         for anchor in demanded_debug_sources(unit) {
             let debug_location = match &anchor {
                 MirSourceAnchor::Source(origin) => {
-                    let source_anchor = origin.source_anchor();
-                    let syntax = source_anchor.syntax();
+                    let syntax = origin.source_anchor();
 
                     if let std::collections::btree_map::Entry::Vacant(e) = sources.entry(syntax.source_id()) {
-                        let source = self.source(syntax.source_id());
-                        let actual_version = source.as_ref().map(|source| source.version());
-
-                        let source = source
-                            .filter(|source| source.version() == source_anchor.source_version())
-                            .unwrap_or_else(|| panic!("product SourceSnapshotMismatch construction failed: source={:?}, expected={:?}, actual={:?}", syntax.source_id(), source_anchor.source_version(), actual_version));
+                        let source = self
+                            .source(syntax.source_id())
+                            .unwrap_or_else(|| panic!("source of {syntax:?} must belong to the compilation"));
 
                         let index = LineIndex::new(source.text())
                             .map_err(|cause| ProductQueryFailure::SourceIndex { source: source.source_id(), cause })?;
@@ -53,13 +49,17 @@ impl Compilation {
                         )
                     })?;
 
+                    let start = self.text_span(syntax.span()).start();
+
                     let location = index
-                        .line_column(syntax.range().start())
-                        .ok_or_else(|| missing_source_location(&syntax))?;
+                        .line_column(start)
+                        .ok_or_else(|| missing_source_location(syntax.source_id(), start))?;
 
-                    let line = NonZeroU32::new(location.line()).ok_or_else(|| missing_source_location(&syntax))?;
+                    let line = NonZeroU32::new(location.line())
+                        .ok_or_else(|| missing_source_location(syntax.source_id(), start))?;
 
-                    let column = NonZeroU32::new(location.column()).ok_or_else(|| missing_source_location(&syntax))?;
+                    let column = NonZeroU32::new(location.column())
+                        .ok_or_else(|| missing_source_location(syntax.source_id(), start))?;
 
                     // The clone retains the shared immutable normalized path.
                     CodegenDebugLocation::new(anchor, file.clone(), line, column)
@@ -81,12 +81,9 @@ impl Compilation {
     }
 }
 
-fn missing_source_location(syntax: &bray_declarations::SyntaxAnchor) -> ProductQueryFailure {
+fn missing_source_location(source: SourceId, offset: TextSize) -> ProductQueryFailure {
     ProductQueryFailure::missing(
-        ProductQueryContext::SourceLocation {
-            source: syntax.source_id(),
-            offset: syntax.range().start(),
-        },
+        ProductQueryContext::SourceLocation { source, offset },
         ProductDataKind::SourceLocation,
     )
 }

@@ -42,8 +42,7 @@ impl Lowerer<'_> {
                 .expression(producer)
                 .expect("observed producer belongs to its unit")
                 .origin()
-                .source_anchor()
-                .syntax(),
+                .source_anchor(),
             folds,
         });
 

@@ -147,7 +147,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         self.introduce_state(root, initial);
 
-        let syntax = generator.origin().source_anchor().syntax();
+        let syntax = generator.origin().source_anchor();
 
         assert!(
             self.generator_targets.insert(syntax, target(root)).is_none(),

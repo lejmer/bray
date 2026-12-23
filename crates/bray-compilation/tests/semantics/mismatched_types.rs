@@ -32,7 +32,9 @@ fn assert_messages(declarations: &str, expected: &[(&str, &str)]) {
         .check_diagnostics()
         .errors()
         .map(|diagnostic| {
-            let range = diagnostic.primary_span().expect("a source error has a span").range();
+            let range = compilation
+                .text_span(diagnostic.primary_span().expect("a source error has a span"))
+                .range();
 
             (
                 range.start(),
@@ -257,7 +259,13 @@ fn different_values_point_at_the_first_one_and_explain_blocks_without_a_value() 
         panic!("the branches have one mismatch: {diagnostics:#?}");
     };
 
-    let text = |span: bray_source::SourceSpan| span.range().slice_str(&source).expect("a span lies in its source");
+    let text = |span: bray_source::SourceSpan| {
+        compilation
+            .text_span(span)
+            .range()
+            .slice_str(&source)
+            .expect("a span lies in its source")
+    };
 
     assert_eq!(diagnostic.primary_span().map(text), Some("{}"));
 

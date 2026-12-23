@@ -368,7 +368,7 @@ mod tests {
         DependencyInterfaceId, ImportedSymbolConstructionError, InterfaceContentHash, InterfaceSemanticInternError,
         InterfaceSymbolReference,
     };
-    use bray_source::{SourceId, SourceSpan, TextSize};
+    use bray_source::{SourceId, SourceSpan, TextRange, TextSize};
     use bray_symbols::{
         ExternalSymbolKey, GenericArgumentKind, GenericSubstitutionShapeError, ImportedInterfaceId,
         ImportedSymbolSkeletonBuildError, InterfaceSymbolId, SemanticValueKind, SemanticValueStoreError, SymbolId,
@@ -433,10 +433,10 @@ mod tests {
     #[test]
     fn imported_symbol_construction_failures_preserve_owners_and_exact_causes() {
         let alpha = dependency("example.alpha", "main")
-            .with_dependency_span(SourceSpan::empty(SourceId::new(1), TextSize::new(1)));
+            .with_dependency_span(SourceSpan::from_text(SourceId::new(1), TextRange::empty(TextSize::new(1))));
 
         let beta = dependency("example.beta", "main")
-            .with_dependency_span(SourceSpan::empty(SourceId::new(1), TextSize::new(2)));
+            .with_dependency_span(SourceSpan::from_text(SourceId::new(1), TextRange::empty(TextSize::new(2))));
 
         let compilation = compilation([alpha, beta]);
         let first = ImportedInterfaceId::new(0);
@@ -573,7 +573,7 @@ mod tests {
     #[test]
     fn imported_semantic_failures_preserve_artifact_owner_and_nested_cause() {
         let input = dependency("example.alpha", "main")
-            .with_dependency_span(SourceSpan::empty(SourceId::new(1), TextSize::new(3)));
+            .with_dependency_span(SourceSpan::from_text(SourceId::new(1), TextRange::empty(TextSize::new(3))));
 
         let unresolved = super::semantic_content_diagnostics(
             InterfaceSemanticInternError::UnresolvedSymbol(InterfaceSymbolReference::Local(InterfaceSymbolId::new(7))),

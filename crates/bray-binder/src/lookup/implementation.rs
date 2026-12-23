@@ -379,7 +379,7 @@ mod tests {
         C: BindingQueryContext + ?Sized,
     {
         binding_context
-            .syntax()
+            .syntax(crate::query::test_support::root_anchor(binding_context))
             .source_units()
             .first()
             .and_then(|unit| unit.using_declarations().next())

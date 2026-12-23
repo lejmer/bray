@@ -759,6 +759,7 @@ fn check_cases(provider: &crate::Compilation, imported: bool, cases: &[(&str, &s
                     .source(span.source_id())
                     .expect("diagnostic source belongs to the consumer");
 
+                let span = span.resolve(document);
                 let start = usize::try_from(span.start().bytes()).expect("fixture offset fits the host");
                 let end = usize::try_from(span.end().bytes()).expect("fixture offset fits the host");
 

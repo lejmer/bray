@@ -1,7 +1,6 @@
 use bray_bound_tree::{BoundUnit, BoundUnitKey};
 use bray_checker::ConstantReferenceResolution;
 use bray_diagnostics::DiagnosticBag;
-use bray_source::SourceSpan;
 use bray_symbols::{ConstantTermId, GenericSubstitutionId, LocalConstantSymbolId, SelfTypeContext, TypeId};
 
 use super::CompilationConstantTemplateResolver;
@@ -63,11 +62,9 @@ impl Compilation {
 
         match resolved {
             Err(FactQueryError::Cycle(_)) => {
-                let syntax = key.source().syntax();
+                let syntax = key.source();
 
-                Ok(ConstantReferenceResolution::Cycle {
-                    definition: Some(SourceSpan::new(syntax.source_id(), syntax.range())),
-                })
+                Ok(ConstantReferenceResolution::Cycle { definition: Some(syntax.span()) })
             }
             resolved => resolved,
         }
@@ -90,7 +87,7 @@ impl Compilation {
         };
 
         let values = self.semantic_value_store()?;
-        let syntax = block_constant_key(unit, constant).source().syntax();
+        let syntax = block_constant_key(unit, constant).source();
         let ty = self.block_constant_type(unit, constant, cancellation)?;
 
         let mut term = values
@@ -128,7 +125,7 @@ impl Compilation {
             term,
             ty,
             &resolver,
-            Some(SourceSpan::new(syntax.source_id(), syntax.range())),
+            Some(syntax.span()),
         ))?;
 
         diagnostics.extend(evaluated.diagnostics().iter().cloned());

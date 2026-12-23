@@ -34,7 +34,7 @@ fn assert_bootstrap_contracts(target: NativeTarget) {
     let symbols = compilation.symbol_graph().expect("the runtime has a symbol graph");
 
     let bodies = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("runtime declarations resolve their units")
         .into_iter()
         .filter(|key| key.kind() == BoundUnitKind::CallableBody)

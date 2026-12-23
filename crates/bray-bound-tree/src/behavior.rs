@@ -1,10 +1,11 @@
-use bray_symbols::DefaultValueProvider;
+use bray_declarations::SyntaxAnchor;
 use std::sync::Arc;
 
 use bray_base::{shared_slice, sorted_unique_shared_slice};
+use bray_symbols::DefaultValueProvider;
 use bray_symbols::StaticSymbolId;
 
-use crate::{BoundCallableTarget, BoundSourceAnchor, BoundUnitId, BoundUnitKey, BoundUnitKind};
+use crate::{BoundCallableTarget, BoundUnitId, BoundUnitKey, BoundUnitKind};
 
 /// Whether one selected callable contributes invocation or deferred body behavior.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -22,7 +23,7 @@ pub enum BodyBehaviorPhase {
 pub struct BodyBehaviorCall {
     target: BoundCallableTarget,
     phase: BodyBehaviorPhase,
-    source: Option<BoundSourceAnchor>,
+    source: Option<SyntaxAnchor>,
     anonymous_unit: Option<BoundUnitKey>,
 }
 
@@ -33,7 +34,7 @@ impl BodyBehaviorCall {
     }
 
     /// Retains the source expression that selected this callable contribution.
-    pub const fn with_source(mut self, source: BoundSourceAnchor) -> Self {
+    pub const fn with_source(mut self, source: SyntaxAnchor) -> Self {
         self.source = Some(source);
 
         self
@@ -57,7 +58,7 @@ impl BodyBehaviorCall {
     }
 
     /// Returns the source expression that selected this contribution, when source-backed.
-    pub const fn source(&self) -> Option<BoundSourceAnchor> {
+    pub const fn source(&self) -> Option<SyntaxAnchor> {
         self.source
     }
 

@@ -412,10 +412,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .expression(expression)
             .expect("checked callable value exists")
             .origin()
-            .source_anchor()
-            .syntax();
+            .source_anchor();
 
-        let span = bray_source::SourceSpan::new(source.source_id(), source.range());
+        let span = source.span();
 
         self.diagnostics
             .add(bray_checker::constant_eligibility_diagnostic(self.unit, span));

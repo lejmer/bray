@@ -145,7 +145,7 @@ where
         let Some(spelling) = source.text_for_range(literal.range()) else {
             panic!(
                 "A bound anchor does not cover a valid UTF-8 range in its source revision. in literal_predicate, span: {:?}",
-                bray_source::SourceSpan::new(source.span().source_id(), literal.range())
+                literal.range()
             );
         };
 
@@ -296,17 +296,10 @@ where
     pub(super) fn report_binding_in_test(
         &mut self,
         id: BoundPatternId,
-        pattern: &BoundPattern,
         binding: Option<bray_symbols::LocalBindingSymbolId>,
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
         let span = match binding.and_then(|binding| self.request.unit().local_symbols().syntax_anchor(binding.into())) {
-            Some(syntax) => self
-                .request
-                .source(bray_bound_tree::BoundSourceAnchor::new(
-                    syntax,
-                    pattern.origin().source_anchor().source_version(),
-                ))
-                .span(),
+            Some(syntax) => self.request.source(syntax).span(),
             None => pattern_span(self.request, id),
         };
 

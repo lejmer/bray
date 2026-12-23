@@ -387,17 +387,15 @@ impl Compilation {
             ));
         };
 
-        let anchor = reference.origin().source_anchor().syntax();
+        let anchor = reference.origin().source_anchor();
 
-        let source = self
-            .syntax_source(anchor.source_id())
-            .expect("bound trait qualifier belongs to a compilation source");
+        let source = self.anchor_source(anchor);
 
         let arguments = reference
             .generic_argument_list()
             .map(|anchor| {
                 anchor
-                    .find_descendant::<GenericArgumentListSyntax>(binding_context.syntax())
+                    .find_descendant::<GenericArgumentListSyntax>(|anchor| binding_context.syntax(anchor))
                     .ok_or_else(|| {
                         expression_contract_failure(
                             unit.key(),
@@ -410,7 +408,7 @@ impl Compilation {
 
         let bound = type_binder(binding_context, owner)
             .map_err(binding_query_error)?
-            .bind_trait_reference(definition, source, anchor.range(), arguments.as_ref())
+            .bind_trait_reference(definition, source, anchor.text_range(source), arguments.as_ref())
             .map_err(binding_query_error)?;
 
         *diagnostics = diagnostics.merged(bound.diagnostics());

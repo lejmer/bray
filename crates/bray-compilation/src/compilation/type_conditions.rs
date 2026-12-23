@@ -9,7 +9,6 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
     DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableExecution, CheckedConstraintKind, GenericConstraintTemplate, GenericDeclarationTemplateQuery,
     GenericOwnerId, GenericSubstitutionId, GenericTypeConstraintsQuery, ImplementationSymbolId, NamedTypeSymbolId,
@@ -206,7 +205,7 @@ impl Compilation {
                 continue;
             }
 
-            let span = SourceSpan::new(unit.source_id(), unit.range());
+            let span = unit.span();
             let checker = self.checker_context(cancellation)?;
 
             let diagnostic = match self.blocking_field(*condition, definition, &premises, cancellation)? {
@@ -279,7 +278,7 @@ impl Compilation {
                 .declaration_syntax_anchor(implementation.into_any())
                 .expect("a source implementation keeps its declaration syntax");
 
-            let span = SourceSpan::new(anchor.source_id(), anchor.range());
+            let span = anchor.span();
             let checker = self.checker_context(cancellation)?;
 
             diagnostics.add(

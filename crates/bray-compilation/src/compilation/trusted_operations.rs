@@ -12,7 +12,6 @@ use bray_bound_tree::{
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNoteKind};
-use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableAbi, CallableContractsQuery, CallableParameterDefaultTemplateQuery, CallablePhaseBehaviors,
     CallableSignatureQuery, CallableSymbolId, CallableTrust, PredicateDomain, SymbolQueryRequest,
@@ -118,7 +117,7 @@ impl Compilation {
 
         for (id, access) in storage.access_entries() {
             for declaration in storage.raw_place_declarations(id) {
-                accesses.push((access.source().syntax(), declared(declaration)?.unwrap_or_default()));
+                accesses.push((access.source(), declared(declaration)?.unwrap_or_default()));
             }
         }
 
@@ -251,8 +250,7 @@ impl Compilation {
 
         let syntax = key
             .source()
-            .syntax()
-            .find_descendant::<bray_syntax::LambdaExpressionSyntax>(context.syntax())
+            .find_descendant::<bray_syntax::LambdaExpressionSyntax>(|anchor| context.syntax(anchor))
             .expect("a lambda's unit has its source syntax");
 
         PermittedCapabilities::of_lambda(context, owner, &syntax, callable.trust()).map_err(binding_query_error)
@@ -419,7 +417,7 @@ fn boundary_diagnostic(
     label: DiagnosticLabelKind,
     note: DiagnosticNoteKind,
 ) -> bray_diagnostics::Diagnostic {
-    let span = SourceSpan::new(source.source_id(), source.range());
+    let span = source.span();
 
     source_diagnostic(source, kind)
         .with_label(DiagnosticLabel::primary(label, span))
@@ -432,7 +430,6 @@ fn expression_source(unit: &BoundUnit, expression: BoundExpressionId) -> SyntaxA
         .expect("a selection belongs to an expression of its unit")
         .origin()
         .source_anchor()
-        .syntax()
 }
 
 fn used_capabilities(operations: &[TrustedOperation]) -> UsedCapabilities {

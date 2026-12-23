@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use bray_platform::{RunOutputContext, RunOutputStream};
 use bray_runtime_abi::{NativePanicCause, NativeRunOutcome, NativeRunState, NativeRuntimeStatus, NativeSourceAnchor};
-use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
+use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
 use bray_test_protocol::{
     AssertionFailure, CapturedStream, ExplicitTestFailure, TEST_HOST_COMMAND_REJECTED_EXIT_CODE,
     TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE, TEST_HOST_CONTROL_REJECTED_EXIT_CODE,
@@ -604,7 +604,7 @@ fn test_source(source: NativeSourceAnchor) -> Option<TestSourceAnchor> {
     source.is_available().then(|| {
         TestSourceAnchor::new(
             source.namespace(),
-            SourceSpan::new(
+            TextSpan::new(
                 SourceId::new(source.source()),
                 TextRange::new(TextSize::new(source.start()), TextSize::new(source.end())),
             ),

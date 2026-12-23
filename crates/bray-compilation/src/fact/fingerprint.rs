@@ -46,11 +46,19 @@ impl CompilationInputs {
         self.0.get(key).copied()
     }
 
-    pub(crate) fn has_same_identity_namespace(&self, other: &Self) -> bool {
+    /// Returns whether the numbers of symbols and declarations mean the same with both inputs.
+    ///
+    /// They follow from the surfaces of the sources, so a source that keeps its surface keeps them.
+    pub(super) fn has_same_identity_namespace(&self, other: &Self, keeps_surface: impl Fn(SourceId) -> bool) -> bool {
+        let affects = |key: &CompilationInputKey| match key {
+            CompilationInputKey::Source(source) => !keeps_surface(*source),
+            key => key.affects_identity_namespace(),
+        };
+
         self.0
             .iter()
-            .filter(|(key, _)| key.affects_identity_namespace())
-            .eq(other.0.iter().filter(|(key, _)| key.affects_identity_namespace()))
+            .filter(|(key, _)| affects(key))
+            .eq(other.0.iter().filter(|(key, _)| affects(key)))
     }
 }
 
@@ -101,7 +109,6 @@ impl CompilationInputKey {
             self,
             Self::PackageIdentity
                 | Self::SourceSet
-                | Self::Source(_)
                 | Self::DependencySet
                 | Self::DependencyInterface(_)
                 | Self::DependencyImplementation(_)
@@ -125,6 +132,8 @@ where
 
 #[cfg(test)]
 mod tests {
+    use bray_source::SourceId;
+
     use super::{CompilationInputKey, CompilationInputs};
 
     #[test]
@@ -137,12 +146,28 @@ mod tests {
 
         second.insert(CompilationInputKey::NativeImplementations, &"providers-b");
 
-        assert!(first.has_same_identity_namespace(&second));
+        assert!(first.has_same_identity_namespace(&second, |_| false));
 
         first.insert(CompilationInputKey::StandardLibrary, &"semantics-a");
         second.insert(CompilationInputKey::StandardLibrary, &"semantics-b");
 
-        assert!(!first.has_same_identity_namespace(&second));
+        assert!(!first.has_same_identity_namespace(&second, |_| false));
+    }
+
+    #[test]
+    fn only_a_kept_surface_keeps_the_identity_namespace_of_an_edited_source() {
+        let source = SourceId::new(0);
+
+        let [first, second] = ["before", "after"].map(|text| {
+            let mut inputs = CompilationInputs::default();
+
+            inputs.insert(CompilationInputKey::Source(source), text);
+
+            inputs
+        });
+
+        assert!(first.has_same_identity_namespace(&second, |edited| edited == source));
+        assert!(!first.has_same_identity_namespace(&second, |_| false));
     }
 
     #[test]

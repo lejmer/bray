@@ -6,6 +6,7 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 use bray_source::{TextRange, TextSize};
 
+use crate::layout::is_body;
 use crate::{SyntaxKind, SyntaxToken, SyntaxTokenPresence, SyntaxTokenView, SyntaxTrivia};
 
 /// Canonical immutable syntax tree node.
@@ -21,7 +22,7 @@ pub(crate) struct GreenNode {
 struct GreenNodeData {
     kind: SyntaxKind,
     full_width: TextSize,
-    /// Whether the children contain missing tokens or skipped syntax. Each anchor of a node asks for it.
+    /// Whether the children contain missing tokens or skipped syntax outside bodies. Each anchor of a node asks for it.
     contains_recovery: bool,
     /// The width of the trivia before the first and after the last token text. Each anchor of a node asks for them.
     leading_trivia_width: TextSize,
@@ -34,13 +35,19 @@ impl GreenNode {
     pub(crate) fn new(kind: SyntaxKind, children: impl IntoIterator<Item = GreenElement>) -> Self {
         assert!(kind.is_node(), "green node kind must be a node");
 
-        let children = children.into_iter().collect::<Vec<_>>().into_boxed_slice();
+        let mut children = children.into_iter().collect::<Vec<_>>().into_boxed_slice();
         let full_width = full_width_for_children(&children);
 
-        let contains_recovery = children.iter().any(|child| match child {
-            GreenElement::Token(token) => token.presence.is_missing(),
-            GreenElement::Node(node) => node.kind() == SyntaxKind::SkippedSyntax || node.contains_recovery(),
-        });
+        for child in &mut children {
+            if let GreenElement::Node(node) = child
+                && node.contains_recovery()
+                && is_body(kind, node)
+            {
+                *node = node.with_contained_recovery();
+            }
+        }
+
+        let contains_recovery = contains_recovery(&children);
 
         // A child without width, such as a missing token, doesn't move the text of its node.
         let has_width = |child: &&GreenElement| child.full_width() != TextSize::ZERO;
@@ -55,6 +62,21 @@ impl GreenNode {
                 leading_trivia_width: first.map_or(TextSize::ZERO, GreenElement::leading_trivia_width),
                 trailing_trivia_width: last.map_or(TextSize::ZERO, GreenElement::trailing_trivia_width),
                 children,
+            }),
+        }
+    }
+
+    /// Returns this body without the mark of a syntax error, so an error in it does not damage the declaration around it.
+    /// The nodes in the body keep their marks.
+    fn with_contained_recovery(&self) -> Self {
+        let data = &*self.data;
+
+        Self {
+            data: Arc::new(GreenNodeData {
+                contains_recovery: false,
+                // The copy shares the immutable subtrees.
+                children: data.children.clone(),
+                ..*data
             }),
         }
     }
@@ -135,7 +157,9 @@ impl GreenNode {
         GreenSkippedSyntaxIter::new(self.children(), start)
     }
 
-    /// Returns whether this node contains missing tokens or skipped syntax.
+    /// Returns whether this node contains missing tokens or skipped syntax outside of the bodies in it.
+    ///
+    /// A body itself never does. The nodes in it do.
     pub(crate) fn contains_recovery(&self) -> bool {
         self.data.contains_recovery
     }
@@ -153,6 +177,33 @@ impl GreenNode {
 
         Ok(())
     }
+}
+
+/// Returns the token that stands for the text of `children` in a tree that hides it.
+///
+/// It covers the same text and starts and ends with the same trivia.
+pub(crate) fn hidden_token(children: &[GreenElement]) -> Option<GreenElement> {
+    let first = outer_token(children, false)?;
+    let last = outer_token(children, true)?;
+    let full_width = full_width_for_children(children);
+    let width = checked_sub(full_width, first.leading_trivia_width(), "hidden body text start");
+
+    Some(GreenElement::Token(GreenToken {
+        kind: SyntaxKind::HiddenBodyToken,
+        width: checked_sub(width, last.trailing_trivia_width(), "hidden body text end"),
+        presence: SyntaxTokenPresence::Present,
+        full_width,
+        // The hidden text shares the trivia of its outer tokens.
+        leading_trivia: Arc::clone(&first.leading_trivia),
+        trailing_trivia: Arc::clone(&last.trailing_trivia),
+    }))
+}
+
+fn contains_recovery(children: &[GreenElement]) -> bool {
+    children.iter().any(|child| match child {
+        GreenElement::Token(token) => token.presence.is_missing(),
+        GreenElement::Node(node) => node.kind() == SyntaxKind::SkippedSyntax || node.contains_recovery(),
+    })
 }
 
 impl Drop for GreenNodeData {
@@ -255,7 +306,11 @@ impl GreenToken {
         self.presence
     }
 
-    fn full_width(&self) -> TextSize {
+    pub(crate) fn width(&self) -> TextSize {
+        self.width
+    }
+
+    pub(crate) fn full_width(&self) -> TextSize {
         self.full_width
     }
 
@@ -266,11 +321,11 @@ impl GreenToken {
         TextRange::new(token_start, checked_add(token_start, self.width, "green token end"))
     }
 
-    fn leading_trivia_width(&self) -> TextSize {
+    pub(crate) fn leading_trivia_width(&self) -> TextSize {
         trivia_width(&self.leading_trivia)
     }
 
-    fn trailing_trivia_width(&self) -> TextSize {
+    pub(crate) fn trailing_trivia_width(&self) -> TextSize {
         trivia_width(&self.trailing_trivia)
     }
 
@@ -459,6 +514,24 @@ fn last_token(children: &[GreenElement]) -> Option<(SyntaxKind, SyntaxTokenPrese
     }
 }
 
+/// Returns the first or last descendant token that covers text.
+fn outer_token(mut children: &[GreenElement], from_end: bool) -> Option<&GreenToken> {
+    let has_width = |child: &&GreenElement| child.full_width() != TextSize::ZERO;
+
+    loop {
+        let child = if from_end {
+            children.iter().rfind(has_width)
+        } else {
+            children.iter().find(has_width)
+        }?;
+
+        match child {
+            GreenElement::Token(token) => return Some(token),
+            GreenElement::Node(node) => children = node.children(),
+        }
+    }
+}
+
 fn trivia_width(trivia: &[GreenTrivia]) -> TextSize {
     let mut width = TextSize::ZERO;
 
@@ -501,7 +574,7 @@ pub(crate) fn checked_add(lhs: TextSize, rhs: TextSize, message: &'static str) -
     }
 }
 
-fn checked_sub(lhs: TextSize, rhs: TextSize, message: &'static str) -> TextSize {
+pub(crate) fn checked_sub(lhs: TextSize, rhs: TextSize, message: &'static str) -> TextSize {
     match lhs.checked_sub(rhs) {
         Some(value) => value,
         None => panic!("{message} underflow"),

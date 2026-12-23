@@ -454,9 +454,9 @@ mod tests {
 
     #[test]
     fn bags_preserve_similarly_rendered_distinct_source_diagnostics() {
-        let first_span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(1), TextSize::new(2)));
+        let first_span = SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::new(1), TextSize::new(2)));
 
-        let second_span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(3), TextSize::new(4)));
+        let second_span = SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::new(3), TextSize::new(4)));
 
         let first =
             diagnostic(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error).with_primary_span(first_span);

@@ -194,7 +194,9 @@ pub(super) fn group_access_path_clauses(
         chain: &mut Vec<DiagnosticResult<AccessPathClauses>>,
     ) {
         walk_direct_child_nodes(node, |child| {
-            if child.kind() == SyntaxKind::WhenClause && child.range().contains_range(guard.range()) {
+            if child.kind() == SyntaxKind::WhenClause
+                && SyntaxAnchor::from_node(&child).range().contains_range(guard.range())
+            {
                 chain.push(bind(child));
 
                 if SyntaxAnchor::from_node(&child) != guard {
@@ -395,21 +397,12 @@ pub(super) fn syntax_node_for_anchor<'syntax>(
     context: &'syntax CompilationBindingContext<'_>,
     anchor: SyntaxAnchor,
 ) -> BindingQueryResult<SyntaxNodeView<'syntax>> {
-    context
-        .compilation
-        .syntax_tree()
-        .find_node(
-            anchor.source_id(),
-            anchor.syntax_kind(),
-            anchor.full_range(),
-            anchor.is_recovered(),
+    anchor.find_node(|anchor| context.compilation.syntax(anchor)).ok_or_else(|| {
+        binding_contract(
+            SemanticQueryContext::Source(anchor.source_id()),
+            SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
         )
-        .ok_or_else(|| {
-            binding_contract(
-                SemanticQueryContext::Source(anchor.source_id()),
-                SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
-            )
-        })
+    })
 }
 
 #[cfg(test)]

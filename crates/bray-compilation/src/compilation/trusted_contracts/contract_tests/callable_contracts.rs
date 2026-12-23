@@ -291,7 +291,13 @@ fn a_trust_boundary_does_not_hide_wrapper_requirements() {
 
         assert!(
             diagnostic.primary_span().is_some_and(|span| {
-                crate::test_support::diagnostic_at_call(diagnostic, span.source_id(), &source, "observe(&value)")
+                crate::test_support::diagnostic_at_call(
+                    &compilation,
+                    diagnostic,
+                    span.source_id(),
+                    &source,
+                    "observe(&value)",
+                )
             }),
             "{diagnostic:?}"
         );

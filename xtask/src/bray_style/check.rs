@@ -102,7 +102,13 @@ fn inspect(path: String, text: String) -> Result<SourceFile, String> {
         modules.insert(part.path().dotted());
 
         for segment in part.path().segments() {
-            check_name(segment, Case::Snake, "module", part.range().start(), &mut violations);
+            check_name(
+                segment,
+                Case::Snake,
+                "module",
+                part.span().resolve(&snapshot).start(),
+                &mut violations,
+            );
         }
 
         let mut has_item = false;
@@ -112,7 +118,7 @@ fn inspect(path: String, text: String) -> Result<SourceFile, String> {
                 if has_item {
                     violations.push(Violation {
                         rule: Rule::ImportOrder,
-                        offset: Some(declaration.range().start()),
+                        offset: Some(declaration.span().resolve(&snapshot).start()),
                         message: "`using` and `export` declarations come before the other declarations of a module"
                             .to_owned(),
                     });
@@ -120,7 +126,7 @@ fn inspect(path: String, text: String) -> Result<SourceFile, String> {
             } else {
                 has_item = true;
 
-                check_declaration(declaration, &mut violations);
+                check_declaration(&snapshot, declaration, &mut violations);
             }
         }
 
@@ -149,8 +155,8 @@ fn inspect(path: String, text: String) -> Result<SourceFile, String> {
     Ok(SourceFile { path, text, modules, has_declarations, violations })
 }
 
-fn check_declaration(declaration: &DiscoveredDeclaration, violations: &mut Vec<Violation>) {
-    let offset = declaration.range().start();
+fn check_declaration(source: &SourceSnapshot, declaration: &DiscoveredDeclaration, violations: &mut Vec<Violation>) {
+    let offset = declaration.span().resolve(source).start();
 
     if let Some(name) = declaration.name().and_then(|name| name.as_identifier()) {
         let kind = declaration.kind();
@@ -188,7 +194,7 @@ fn check_declaration(declaration: &DiscoveredDeclaration, violations: &mut Vec<V
     }
 
     for child in declaration.children() {
-        check_declaration(child, violations);
+        check_declaration(source, child, violations);
     }
 }
 

@@ -3,7 +3,7 @@ use std::fmt::{self, Write};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, OnceLock};
 
-use bray_source::{SourceId, TextRange, TextSize};
+use bray_source::{SourceId, StableRange, TextRange, TextSize};
 
 use crate::green::GreenNode;
 use crate::{
@@ -83,7 +83,7 @@ impl GeneratedSyntax {
         &self,
         source_id: SourceId,
         kind: SyntaxKind,
-        full_range: TextRange,
+        full_range: StableRange,
         is_recovered: bool,
     ) -> Option<usize> {
         let (_, offset) = self.numbered_node(source_id, kind, full_range, is_recovered)?;
@@ -95,7 +95,7 @@ impl GeneratedSyntax {
         &self,
         source_id: SourceId,
         kind: SyntaxKind,
-        full_range: TextRange,
+        full_range: StableRange,
         is_recovered: bool,
     ) -> Option<SyntaxNodeView<'_>> {
         self.numbered_node(source_id, kind, full_range, is_recovered)
@@ -107,14 +107,17 @@ impl GeneratedSyntax {
         &self,
         source_id: SourceId,
         kind: SyntaxKind,
-        full_range: TextRange,
+        full_range: StableRange,
         is_recovered: bool,
     ) -> Option<(SyntaxNodeView<'_>, usize)> {
+        let fragment = self.fragment(source_id)?;
+        let full_range = fragment.source().layout().full_text_range(full_range);
+
         let mut found = None;
         let mut offset = 0;
 
         // Fragments are small, so this walks the one fragment instead of indexing views.
-        crate::walk::walk_node(self.fragment(source_id)?.root(), &mut |event| {
+        crate::walk::walk_node(fragment.root(), &mut |event| {
             let SyntaxWalkEvent::EnterNode(node) = event else {
                 return SyntaxWalkControl::Continue;
             };
@@ -149,7 +152,7 @@ impl Eq for GeneratedSyntax {}
 pub struct SyntaxTree {
     root: CompilationUnitSyntax,
     generated: Arc<GeneratedSyntax>,
-    nodes: OnceLock<Arc<HashMap<SyntaxNodeKey, IndexedSyntaxNode>>>,
+    index: OnceLock<Arc<SyntaxIndex>>,
 }
 
 impl SyntaxTree {
@@ -158,7 +161,7 @@ impl SyntaxTree {
         Self {
             root,
             generated: Arc::default(),
-            nodes: OnceLock::new(),
+            index: OnceLock::new(),
         }
     }
 
@@ -195,14 +198,14 @@ impl SyntaxTree {
         &self,
         source_id: SourceId,
         kind: SyntaxKind,
-        full_range: TextRange,
+        full_range: StableRange,
         is_recovered: bool,
     ) -> Option<SyntaxNodeView<'_>> {
         if source_id.is_generated() {
             return self.generated.find_node(source_id, kind, full_range, is_recovered);
         }
 
-        self.indexed_node(SyntaxNodeKey { source_id, kind, full_range, is_recovered })
+        self.indexed_node(source_id, kind, full_range, is_recovered)
             .map(|node| node.view(self.root.source_units()))
     }
 
@@ -213,15 +216,25 @@ impl SyntaxTree {
         &self,
         source_id: SourceId,
         kind: SyntaxKind,
-        full_range: TextRange,
+        full_range: StableRange,
         is_recovered: bool,
     ) -> Option<usize> {
-        self.indexed_node(SyntaxNodeKey { source_id, kind, full_range, is_recovered })
+        self.indexed_node(source_id, kind, full_range, is_recovered)
             .map(|node| node.ordinal)
     }
 
-    fn indexed_node(&self, key: SyntaxNodeKey) -> Option<&IndexedSyntaxNode> {
-        self.nodes.get_or_init(|| Arc::new(indexed_nodes(&self.root))).get(&key)
+    fn indexed_node(
+        &self,
+        source_id: SourceId,
+        kind: SyntaxKind,
+        full_range: StableRange,
+        is_recovered: bool,
+    ) -> Option<&IndexedSyntaxNode> {
+        let index = self.index.get_or_init(|| Arc::new(SyntaxIndex::new(&self.root)));
+        let source = self.root.source_units()[*index.source_units.get(&source_id)?].source();
+        let full_range = source.layout().full_text_range(full_range);
+
+        index.nodes.get(&SyntaxNodeKey { source_id, kind, full_range, is_recovered })
     }
 }
 
@@ -274,37 +287,48 @@ impl IndexedSyntaxNode {
     }
 }
 
-fn indexed_nodes(root: &CompilationUnitSyntax) -> HashMap<SyntaxNodeKey, IndexedSyntaxNode> {
-    let mut nodes = HashMap::new();
+/// The nodes of every source unit by their positions.
+struct SyntaxIndex {
+    source_units: HashMap<SourceId, usize>,
+    nodes: HashMap<SyntaxNodeKey, IndexedSyntaxNode>,
+}
 
-    for (source_index, source_unit) in root.source_units().iter().enumerate() {
-        walk_syntax_node(source_unit, |event| {
-            let SyntaxWalkEvent::EnterNode(node) = event else {
-                return SyntaxWalkControl::Continue;
-            };
+impl SyntaxIndex {
+    fn new(root: &CompilationUnitSyntax) -> Self {
+        let mut source_units = HashMap::new();
+        let mut nodes = HashMap::new();
 
-            let key = SyntaxNodeKey {
-                source_id: node.source().source_id(),
-                kind: node.kind(),
-                full_range: node.full_range(),
-                is_recovered: node.is_recovered(),
-            };
+        for (source_index, source_unit) in root.source_units().iter().enumerate() {
+            source_units.insert(source_unit.source().source_id(), source_index);
 
-            let ordinal = nodes.len();
+            walk_syntax_node(source_unit, |event| {
+                let SyntaxWalkEvent::EnterNode(node) = event else {
+                    return SyntaxWalkControl::Continue;
+                };
 
-            // The root already owns each immutable source snapshot and its provenance.
-            nodes.entry(key).or_insert_with(|| IndexedSyntaxNode {
-                source_unit: source_index,
-                node: node.green_node().clone(),
-                start: node.start(),
-                ordinal,
+                let key = SyntaxNodeKey {
+                    source_id: node.source().source_id(),
+                    kind: node.kind(),
+                    full_range: node.full_range(),
+                    is_recovered: node.is_recovered(),
+                };
+
+                let ordinal = nodes.len();
+
+                // The root already owns each immutable source snapshot and its provenance.
+                nodes.entry(key).or_insert_with(|| IndexedSyntaxNode {
+                    source_unit: source_index,
+                    node: node.green_node().clone(),
+                    start: node.start(),
+                    ordinal,
+                });
+
+                SyntaxWalkControl::Continue
             });
+        }
 
-            SyntaxWalkControl::Continue
-        });
+        Self { source_units, nodes }
     }
-
-    nodes
 }
 
 #[cfg(test)]
@@ -338,7 +362,7 @@ mod tests {
             .build();
 
         let source_id = source_unit.source().source_id();
-        let full_range = source_unit.full_range();
+        let full_range = source_unit.source().layout().stable_full_range(source_unit.full_range());
         let is_recovered = source_unit.is_recovered();
 
         let tree = SyntaxTree::compilation_unit([source_unit]);
@@ -376,7 +400,7 @@ mod tests {
                 .find_node(
                     source.source_id(),
                     SyntaxKind::SourceUnit,
-                    source_unit.full_range(),
+                    source.layout().stable_full_range(source_unit.full_range()),
                     source_unit.is_recovered(),
                 )
                 .expect("indexed source unit must resolve exactly");

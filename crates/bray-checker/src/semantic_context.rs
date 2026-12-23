@@ -1,4 +1,5 @@
-use bray_bound_tree::{BoundSourceAnchor, BoundUnit, BoundUnitKey, BoundUnitKeyData, BoundUnitKind, BoundUnitRoot};
+use bray_bound_tree::{BoundUnit, BoundUnitKey, BoundUnitKeyData, BoundUnitKind, BoundUnitRoot};
+use bray_declarations::SyntaxAnchor;
 use bray_symbols::{
     AnonymousCallableParameterSymbolId, AnonymousCallableSymbolId, AnySymbolId, CallableContractClauseKind,
     CallableExecution, PostconditionResultSymbolId, SymbolGraph, SymbolKey, SymbolKind,
@@ -40,7 +41,7 @@ impl DeclaredUnitContext {
     }
 
     /// Returns the source construct that establishes this semantic context.
-    pub fn source(&self) -> BoundSourceAnchor {
+    pub fn source(&self) -> SyntaxAnchor {
         self.key.source()
     }
 }
@@ -240,7 +241,7 @@ pub fn semantic_unit_context(symbols: &SymbolGraph, unit: &BoundUnit) -> Semanti
 }
 
 fn contract_clause_kind(unit: &BoundUnit) -> CallableContractClauseKind {
-    let actual = unit.key().source().syntax().syntax_kind();
+    let actual = unit.key().source().syntax_kind();
 
     match actual {
         SyntaxKind::RequiresClause | SyntaxKind::WhenClause => CallableContractClauseKind::Requires,

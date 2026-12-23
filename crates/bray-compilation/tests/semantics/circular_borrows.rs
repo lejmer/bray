@@ -77,7 +77,7 @@ fn a_circular_borrow_is_reported_with_the_storage_that_it_borrows() {
         .next()
         .expect("the error was just found");
 
-    let origin = diagnostic.related_locations()[0].span().range();
+    let origin = application.text_span(diagnostic.related_locations()[0].span()).range();
 
     assert_eq!(
         source.get(origin.start().bytes() as usize..origin.end().bytes() as usize),

@@ -80,7 +80,7 @@ impl Compilation {
         })?;
 
         let syntax = anchor
-            .find_descendant::<StaticDeclarationSyntax>(self.syntax_tree())
+            .find_descendant::<StaticDeclarationSyntax>(|anchor| self.syntax(anchor))
             .ok_or_else(|| {
                 ForeignQueryFailure::missing(
                     ForeignQueryContext::Static(declaration),

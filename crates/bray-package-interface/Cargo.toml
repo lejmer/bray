@@ -15,6 +15,7 @@ bray-base = { path = "../bray-base" }
 bray-bound-tree = { path = "../bray-bound-tree" }
 bray-compiler-known = { path = "../bray-compiler-known" }
 bray-codegen = { path = "../bray-codegen" }
+bray-declarations = { path = "../bray-declarations" }
 bray-diagnostics = { path = "../bray-diagnostics" }
 bray-ir = { path = "../bray-ir" }
 bray-mir-construction = { path = "../bray-mir-construction" }

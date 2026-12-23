@@ -606,8 +606,8 @@ pub(crate) fn report_endless_type<C: crate::CheckerRequestContext + ?Sized>(
     ty: TypeId,
     diagnostics: &mut bray_diagnostics::DiagnosticBag,
 ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
-    let source = request.unit().key().source().syntax();
-    let span = SourceSpan::new(source.source_id(), source.range());
+    let source = request.unit().key().source();
+    let span = source.span();
 
     diagnostics.add(
         Diagnostic::new(DiagnosticKind::CheckingEndlessType, SeverityKind::Error)

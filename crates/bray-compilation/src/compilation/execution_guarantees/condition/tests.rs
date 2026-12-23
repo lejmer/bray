@@ -502,7 +502,7 @@ fn changed_owned_inputs(source: &str) -> Vec<(usize, String, bray_diagnostics::D
         .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingPostconditionChangedOwnedInput)
         .map(|diagnostic| {
             let span = diagnostic.primary_span().expect("owned input error names its mention");
-            let range = span.range();
+            let range = compilation.text_span(span).range();
 
             let change = diagnostic.args().iter().find_map(|argument| match argument.value() {
                 bray_diagnostics::DiagnosticArgValue::OwnedInputChange(change) => Some(*change),
@@ -1456,7 +1456,7 @@ fn callers_require_proven_callee_entry_guards() {
                 )
             )));
 
-            let span = label.span();
+            let span = compilation.text_span(label.span());
 
             assert_eq!(
                 &source[usize::try_from(span.start().bytes()).expect("label start fits usize")
@@ -1907,7 +1907,14 @@ fn contract_failure(
         .related_locations()
         .iter()
         .filter(|location| location.kind() == origin)
-        .map(|location| source[location.span().range().to_usize_range().expect("source range fits host")].to_owned())
+        .map(|location| {
+            source[compilation
+                .text_span(location.span())
+                .range()
+                .to_usize_range()
+                .expect("source range fits host")]
+            .to_owned()
+        })
         .collect();
 
     let rendered = bray_messages::DiagnosticRenderer::english().render(failure);

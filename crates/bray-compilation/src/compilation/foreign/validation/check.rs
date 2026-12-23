@@ -1,4 +1,3 @@
-use bray_bound_tree::BoundSourceAnchor;
 use bray_checker::{TargetCallableAbiRequirement, TargetValidityRequest, TargetValidityRequirement};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticArg, DiagnosticBag};
@@ -163,10 +162,6 @@ pub(in crate::compilation::foreign) fn validate_callable_surface(
         validate_foreign_type(compilation, &callable.result, abi, anchor, cancellation, diagnostics)?;
     }
 
-    let source = compilation.source(anchor.source_id()).ok_or_else(|| {
-        ForeignQueryFailure::missing(ForeignQueryContext::Source(anchor.source_id()), ForeignDataKind::SourceSnapshot)
-    })?;
-
     let mut parameters = callable
         .parameters
         .iter()
@@ -189,7 +184,7 @@ pub(in crate::compilation::foreign) fn validate_callable_surface(
     };
 
     let request = TargetValidityRequest::new(
-        BoundSourceAnchor::new(anchor, source.version()),
+        anchor,
         TargetValidityRequirement::CallableAbi(
             TargetCallableAbiRequirement::new(abi, parameters, result).with_variadic(callable.variadic),
         ),

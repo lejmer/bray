@@ -207,7 +207,7 @@ using core.target;
     let mut failures = Vec::new();
 
     for key in compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("fixture declarations must resolve their units")
     {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody
@@ -283,10 +283,7 @@ fn production_condition_variable_preserves_its_borrowed_queue_authority() {
     let mut failures = Vec::new();
     let mut bodies = 0;
 
-    for key in compilation
-        .declared_unit_keys_for_test()
-        .expect("production bodies are declared")
-    {
+    for key in compilation.declared_unit_keys().expect("production bodies are declared") {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody
             || !body_belongs_to(&compilation, &key, &[], &["ConditionVariable"])
         {

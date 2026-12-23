@@ -60,7 +60,10 @@ pub(crate) fn assert_missing_semicolon_diagnostic(
     assert_eq!(expected_diagnostic.severity(), SeverityKind::Error);
 
     assert_eq!(
-        expected_diagnostic.primary_span().map(|span| span.range()),
+        expected_diagnostic
+            .primary_span()
+            .and_then(|span| span.text())
+            .map(|span| span.range()),
         Some(TextRange::empty(insertion))
     );
 

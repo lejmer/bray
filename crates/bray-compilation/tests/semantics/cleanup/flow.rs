@@ -504,7 +504,9 @@ fn partial_move_errors(body: &str) -> Vec<(DiagnosticKind, String)> {
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .map(|diagnostic| {
-            let range = diagnostic.primary_span().expect("the error names a place").range();
+            let range = application
+                .text_span(diagnostic.primary_span().expect("the error names a place"))
+                .range();
 
             (
                 diagnostic.kind(),

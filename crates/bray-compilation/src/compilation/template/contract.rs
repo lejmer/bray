@@ -223,7 +223,7 @@ impl Compilation {
             .expect("source requirement owner retains its stable key")
             .clone();
 
-        let key = BoundUnitKey::contract_clause(owner, self.bound_source(expression.unit_syntax())?)
+        let key = BoundUnitKey::contract_clause(owner, expression.unit_syntax())
             .expect("callable owns its selected contract clause");
 
         let built = self.checked_source_template(
@@ -279,7 +279,7 @@ impl Compilation {
                     return Ok(self.imported_constant_code(address, cancellation)?.0);
                 };
 
-                let syntax = self.execution_declaration_node(owner.source().syntax())?;
+                let syntax = self.execution_declaration_node(owner.source())?;
 
                 let (clause, expression) = crate::compilation::binder::callable_requirement_source(syntax, index);
 
@@ -300,7 +300,7 @@ impl Compilation {
         expression: bray_declarations::SyntaxAnchor,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Option<CheckedTemplate>>, FactQueryError> {
-        let key = self.callable_clause_key(owner, clause)?;
+        let key = Self::callable_clause_key(owner, clause);
         let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
         if declared.result().diagnostics().has_errors() {

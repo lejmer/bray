@@ -15,8 +15,11 @@ pub(super) struct ProfileSubjectRecord {
 pub(super) fn profile_subject(query: ProfileQueryKind, key: &CompilationFactKey) -> ProfileSubjectRecord {
     let kind = match key {
         CompilationFactKey::SourceUnitSyntax(_)
+        | CompilationFactKey::SurfaceSyntax(_)
+        | CompilationFactKey::BodySyntax(..)
+        | CompilationFactKey::DeclaredUnits(_)
+        | CompilationFactKey::BodyUnits(_)
         | CompilationFactKey::SourceReferenceIndex(_)
-        | CompilationFactKey::SemanticSyntaxIndex(_)
         | CompilationFactKey::DeclarationChunk(_) => CompilationProfileSubjectKind::SourceUnit,
         CompilationFactKey::CodegenArtifact(_) => CompilationProfileSubjectKind::CodegenUnit,
         CompilationFactKey::NativeProduct(_)
@@ -35,9 +38,15 @@ pub(super) fn profile_subject(query: ProfileQueryKind, key: &CompilationFactKey)
 
     match key {
         CompilationFactKey::SourceUnitSyntax(source)
+        | CompilationFactKey::SurfaceSyntax(source)
+        | CompilationFactKey::DeclaredUnits(source)
+        | CompilationFactKey::BodyUnits(source)
         | CompilationFactKey::SourceReferenceIndex(source)
-        | CompilationFactKey::SemanticSyntaxIndex(source)
         | CompilationFactKey::DeclarationChunk(source) => encoder.write_u32(source.raw()),
+        CompilationFactKey::BodySyntax(source, region) => {
+            encoder.write_u32(source.raw());
+            encoder.write_u32(*region);
+        }
         CompilationFactKey::CodegenArtifact(key) => {
             encoder.write_bytes(&key.unit().content_identity());
         }
@@ -45,17 +54,19 @@ pub(super) fn profile_subject(query: ProfileQueryKind, key: &CompilationFactKey)
         CompilationFactKey::TestDiscovery(product) => encode_product(&mut encoder, product),
         key => {
             if let Some(unit) = key.bound_unit_key() {
-                let source = unit.source();
-                let syntax = source.syntax();
+                let syntax = unit.source();
                 let range = syntax.full_range();
 
                 encoder.write_str(unit.kind().as_str());
                 encoder.write_u32(syntax.source_id().raw());
                 encoder.write_str(syntax.syntax_kind().as_str());
-                encoder.write_u32(range.start().bytes());
-                encoder.write_u32(range.end().bytes());
+
+                for position in [range.start(), range.end()] {
+                    encoder.write_u32(position.region());
+                    encoder.write_u32(position.offset());
+                }
+
                 encoder.write_u8(u8::from(syntax.is_recovered()));
-                encoder.write_u64(source.source_version().raw());
             }
         }
     }

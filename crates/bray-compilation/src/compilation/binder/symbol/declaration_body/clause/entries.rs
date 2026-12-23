@@ -3,7 +3,7 @@ use std::sync::Arc;
 use bray_binder::{
     BindingQueryContext, BindingQueryError, PredicateClauseBindingContext, bind_predicate_clause_expressions,
 };
-use bray_bound_tree::{BoundExpressionId, BoundReferenceTarget, BoundSourceAnchor, BoundUnitId, BoundUnitKey};
+use bray_bound_tree::{BoundExpressionId, BoundReferenceTarget, BoundUnitId, BoundUnitKey};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{AnySymbolId, ConstantValueId, PredicateDomain, PredicateSemanticSummary};
@@ -42,8 +42,7 @@ pub(in crate::compilation) struct ContractClauseEntry {
 impl ContractClauseEntry {
     /// Returns where the source states the assertion that forms the whole entry, if it is one.
     pub(in crate::compilation) fn assertion_span(&self) -> Option<bray_source::SourceSpan> {
-        self.assertion
-            .map(|assertion| bray_source::SourceSpan::new(assertion.source_id(), assertion.range()))
+        self.assertion.map(|assertion| assertion.span())
     }
 }
 
@@ -67,16 +66,12 @@ impl Compilation {
 
     /// Returns the unit of the clause `clause` of the anonymous callable or callable type that
     /// `owner` names. A callable-type clause unit names its callable type.
-    pub(in crate::compilation) fn callable_clause_key(
-        &self,
-        owner: &BoundUnitKey,
-        clause: SyntaxAnchor,
-    ) -> Result<BoundUnitKey, FactQueryError> {
-        Ok(BoundUnitKey::callable_type_clause(
+    pub(in crate::compilation) fn callable_clause_key(owner: &BoundUnitKey, clause: SyntaxAnchor) -> BoundUnitKey {
+        BoundUnitKey::callable_type_clause(
             owner.declared_owner().clone(),
             owner.callable_type_header().unwrap_or_else(|| owner.source()),
-            self.bound_source(clause)?,
-        ))
+            clause,
+        )
     }
 
     fn normalized_contract_clause(
@@ -131,15 +126,10 @@ impl Compilation {
         // The clause of a callable type binds the guards of its `when` groups first.
         let guards = match key.callable_type_header() {
             Some(header) => {
-                let syntax = self.execution_declaration_node(header.syntax())?;
+                let syntax = self.execution_declaration_node(header)?;
 
-                super::super::callable_type::callable_clause_guards(
-                    &context,
-                    syntax,
-                    bound.value(),
-                    key.source().syntax(),
-                )
-                .map_err(crate::compilation::binder::binding_query_error)?
+                super::super::callable_type::callable_clause_guards(&context, syntax, bound.value(), key.source())
+                    .map_err(crate::compilation::binder::binding_query_error)?
             }
             None => std::collections::BTreeSet::new(),
         };
@@ -175,7 +165,6 @@ impl Compilation {
                     .expect("normalized contract assertion retains its expression")
                     .origin()
                     .source_anchor()
-                    .syntax()
             });
 
             entries.push(ContractClauseEntry {
@@ -261,7 +250,7 @@ fn unmarked_trusted_predicates(
             .expect("a walked expression belongs to its unit")
             .origin();
 
-        super::super::super::surface::syntax_node_for_anchor(context, origin.source_anchor().syntax())
+        super::super::super::surface::syntax_node_for_anchor(context, origin.source_anchor())
     };
 
     for (expression, predicate) in unmarked {
@@ -293,10 +282,7 @@ fn unmarked_trusted_predicates(
 
         let start = node(first)?.range().start();
 
-        let span = bray_source::SourceSpan::new(
-            call.source().source_id(),
-            bray_source::TextRange::new(start, call.range().end()),
-        );
+        let span = call.source().span(bray_source::TextRange::new(start, call.range().end()));
 
         let name = context
             .member_name(predicate.definition().into_any())?
@@ -329,7 +315,7 @@ pub(in crate::compilation::binder::symbol) fn checked_bound_predicates(
         .symbol_key(owner)
         .expect("checked predicate owner has a semantic identity");
 
-    let source = BoundSourceAnchor::new(bray_declarations::SyntaxAnchor::from_node(&clause), clause.source().version());
+    let source = bray_declarations::SyntaxAnchor::from_node(&clause);
 
     // The bound unit retains its immutable declaration identity independently.
     let key = match kind {

@@ -89,7 +89,7 @@ where
         };
 
         results.insert(
-            bound.origin().source_anchor().syntax(),
+            bound.origin().source_anchor(),
             ResultRegion {
                 owner,
                 variable,
@@ -116,7 +116,7 @@ where
         };
 
         results.insert(
-            bound.origin().source_anchor().syntax(),
+            bound.origin().source_anchor(),
             ResultRegion { owner: *expression, variable, kind },
         );
     }
@@ -155,9 +155,9 @@ where
                     BoundStructuredExpressionKind::Loop | BoundStructuredExpressionKind::While
                 ) =>
             {
-                Some(bound.origin().source_anchor().syntax())
+                Some(bound.origin().source_anchor())
             }
-            BoundExpression::For(bound) => Some(bound.origin().source_anchor().syntax()),
+            BoundExpression::For(bound) => Some(bound.origin().source_anchor()),
             BoundExpression::Generator(bound) => Some(bound.region()),
             _ => None,
         };

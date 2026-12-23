@@ -92,7 +92,7 @@ fn predicate_definition(
         ));
     }
 
-    let parser_diagnostics = syntax_diagnostics(context, key.source().syntax());
+    let parser_diagnostics = syntax_diagnostics(context, key.source());
     let checked = checked_source_predicate_sequence(context, key)?;
 
     let diagnostics = bray_diagnostics::DiagnosticBag::merged_all([

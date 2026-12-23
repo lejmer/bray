@@ -103,8 +103,7 @@ impl BoundUnit {
                     .expression(*id)
                     .expect("bound expression sequence retains each expression")
                     .origin()
-                    .source_anchor()
-                    .syntax();
+                    .source_anchor();
 
                 source.source_id() == syntax.source_id() && syntax.full_range().contains_range(source.full_range())
             })
@@ -184,14 +183,13 @@ fn assert_root(kind: BoundUnitKind, tree: &BoundTree, local_symbols: &LocalSymbo
 
 #[cfg(test)]
 mod tests {
-    use bray_source::TextSize;
     use bray_symbols::{
         LocalScopeBoundary, LocalSymbolRegionId, LocalSymbolRegionKey, LocalSymbolRegionRole, LocalSymbolSnapshot,
         LocalSymbolSnapshotBuilder, SymbolKind,
     };
 
     use super::{BoundUnit, BoundUnitRoot};
-    use crate::test_support::{source_anchor, source_anchor_with_version, symbol_key};
+    use crate::test_support::{source_anchor, symbol_key};
     use crate::{
         BoundCallableBody, BoundCallableBodyId, BoundNodeOrigin, BoundTree, BoundTreeBuilder, BoundUnitId, BoundUnitKey,
     };
@@ -200,10 +198,7 @@ mod tests {
     fn bound_units_publish_one_tree_root_and_local_snapshot() {
         let (key, tree, locals, root) = callable_parts(20);
 
-        let nested = BoundUnitKey::anonymous_callable(
-            key.clone(),
-            source_anchor_with_version(key.source().source_version().raw() + 1),
-        );
+        let nested = BoundUnitKey::anonymous_callable(key.clone(), key.source());
 
         let unit = BoundUnit::new(
             key.clone(),
@@ -302,7 +297,7 @@ mod tests {
     }
 
     fn local_snapshot(unit: u32, owner: bray_symbols::SymbolKey) -> LocalSymbolSnapshot {
-        let anchor = source_anchor().syntax();
+        let anchor = source_anchor();
 
         let Some(key) = LocalSymbolRegionKey::try_new(owner, LocalSymbolRegionRole::CallableBody, [anchor], None)
         else {
@@ -311,7 +306,7 @@ mod tests {
 
         let mut builder = LocalSymbolSnapshotBuilder::new(LocalSymbolRegionId::new(unit), key);
 
-        if let Err(error) = builder.push_scope(None, LocalScopeBoundary::Root, anchor, TextSize::ZERO) {
+        if let Err(error) = builder.push_scope(None, LocalScopeBoundary::Root, anchor) {
             panic!("test root scope must be valid: {error:?}");
         }
 

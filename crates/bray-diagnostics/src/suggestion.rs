@@ -100,11 +100,9 @@ impl DiagnosticSuggestion {
 }
 
 fn edits_overlap(left: &DiagnosticSourceEdit, right: &DiagnosticSourceEdit) -> bool {
-    let left_span = left.span();
-    let right_span = right.span();
+    let (left, right) = (left.span(), right.span());
 
-    left_span.source_id() == right_span.source_id()
-        && (left_span.start() == right_span.start() || left_span.end() > right_span.start())
+    left.source_id() == right.source_id() && (left.at_start() == right.at_start() || !left.precedes(right))
 }
 
 /// Invalid construction of a diagnostic suggestion.
@@ -272,7 +270,7 @@ mod tests {
 
     fn edit(source: SourceId, start: u32, end: u32, replacement: &str) -> DiagnosticSourceEdit {
         DiagnosticSourceEdit::new(
-            SourceSpan::new(source, TextRange::new(TextSize::new(start), TextSize::new(end))),
+            SourceSpan::from_text(source, TextRange::new(TextSize::new(start), TextSize::new(end))),
             replacement,
         )
     }

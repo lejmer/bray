@@ -3,11 +3,13 @@ use std::collections::BTreeMap;
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::semantic_unit_context;
 use bray_checker::{CheckerUnitView, ConstantChecker, ConstantForm, ConstantTermInput, DefaultConstantChecker};
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
 use bray_package_interface::{
     InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,
     InterfaceImplementationInstanceId, InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId,
 };
+use bray_source::{SourceVersion, TextSpan};
 use bray_symbols::{
     AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId, TraitApplicationId,
     TypeId,
@@ -35,6 +37,10 @@ impl<'export, 'compilation> ExecutableTemplateExporter<'export, 'compilation> {
 
 impl bray_package_interface::ExecutableTemplateEncodeContext for ExecutableTemplateExporter<'_, '_> {
     type Error = PackageInterfaceExportError;
+
+    fn source_text(&self, source: SyntaxAnchor) -> (TextSpan, SourceVersion) {
+        self.semantic.compilation.anchor_text(source)
+    }
 
     fn type_id(&mut self, id: TypeId) -> Result<InterfaceTypeId, Self::Error> {
         self.semantic.type_id(id)

@@ -339,7 +339,7 @@ where
         return Ok(DeclarationCandidateOutcome::Ignored);
     };
 
-    let Some(path) = anchor.find_descendant::<PathSyntax>(context.syntax()) else {
+    let Some(path) = anchor.find_descendant::<PathSyntax>(|anchor| context.syntax(anchor)) else {
         return Ok(DeclarationCandidateOutcome::Ignored);
     };
 

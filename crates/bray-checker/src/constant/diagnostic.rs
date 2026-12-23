@@ -316,28 +316,24 @@ pub fn constant_eligibility_diagnostic(unit: &bray_bound_tree::BoundUnit, cause:
         if let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(id)) = event {
             let value = unit.view().expression(id).expect("walked constant expression exists");
 
-            let anchor = value.origin().source_anchor().syntax();
+            let anchor = value.origin().source_anchor();
 
-            if anchor.source_id() == cause.source_id()
-                && anchor.range().contains_range(cause.range())
+            if anchor.span().contains(cause)
                 && expression
                     .as_ref()
-                    .is_none_or(|(range, _): &(bray_source::TextRange, _)| anchor.range().len() < range.len())
+                    .is_none_or(|(span, _): &(SourceSpan, _)| anchor.span() != *span && span.contains(anchor.span()))
             {
-                expression = Some((anchor.range(), crate::diagnostic::expression_category(value)));
+                expression = Some((anchor.span(), crate::diagnostic::expression_category(value)));
             }
         }
 
         BoundWalkControl::Continue
     });
 
-    let root = unit.key().source().syntax();
+    let root = unit.key().source();
 
     let (span, category) = expression.map_or(
-        (
-            SourceSpan::new(root.source_id(), root.range()),
-            bray_diagnostics::DiagnosticExpressionCategory::Block,
-        ),
+        (root.span(), bray_diagnostics::DiagnosticExpressionCategory::Block),
         |(_, category)| (cause, category),
     );
 

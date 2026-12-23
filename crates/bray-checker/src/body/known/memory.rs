@@ -16,7 +16,7 @@ use super::operations::ContractCall;
 use super::origins::{Origin, Origins};
 use super::stored::HeldPointers;
 use crate::body::dataflow::BodyLocation;
-use crate::body::loans::is_behind_reference;
+use crate::body::loans::{is_behind_reference, reference_depth};
 use crate::body::paths::MovePathId;
 use crate::body::terms::{BodyTerms, BodyValueName, MetEdge, TermsAt, created_parts};
 use crate::body::writes::{WriteSet, changed_operands};
@@ -320,6 +320,8 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
 
                 into.insert(match self.reached(paths.root(storage)) {
                     Origin::Reached(root) if !is_behind_reference(&projections) => Origin::Storage(root),
+                    // The storage only says where the first reference leads, and another one behind it can lead elsewhere.
+                    _ if reference_depth(&projections) > 1 => Origin::Anywhere,
                     reached => reached,
                 });
             }

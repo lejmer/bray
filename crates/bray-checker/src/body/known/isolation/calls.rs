@@ -1,4 +1,4 @@
-use bray_bound_tree::BoundSourceAnchor;
+use bray_declarations::SyntaxAnchor;
 use bray_ir::{MirOperand, MirOperationId, MirStorageId};
 use bray_symbols::{AccessPathStep, CallableInstanceData};
 
@@ -16,7 +16,7 @@ use crate::execution_guarantees::parts::overlay;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct UnprovenIsolation {
     /// Where the body calls.
-    pub source: Option<BoundSourceAnchor>,
+    pub source: Option<SyntaxAnchor>,
     /// The declaration that requires the condition.
     pub callable: Option<CallableInstanceData>,
     /// The position of the input whose storage may be reached.

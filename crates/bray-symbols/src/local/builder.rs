@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_declarations::SyntaxAnchor;
-use bray_source::TextSize;
 
 use super::{
     AnonymousCallableParameterSymbol, AnonymousCallableParameterSymbolId, AnonymousCallableSymbol,
@@ -18,7 +17,6 @@ struct PendingScope {
     parent: Option<LocalScopeId>,
     boundary: LocalScopeBoundary,
     syntax: SyntaxAnchor,
-    visibility_start: TextSize,
     local_names: BTreeMap<SymbolName, Vec<AnyLocalSymbolId>>,
     surface_names: BTreeMap<SymbolName, Vec<AnySymbolId>>,
     postcondition_result: Option<PostconditionResultSymbolId>,
@@ -31,7 +29,6 @@ impl PendingScope {
             parent: self.parent,
             boundary: self.boundary,
             syntax: self.syntax,
-            visibility_start: self.visibility_start,
             local_names: freeze_name_index(self.local_names),
             surface_names: freeze_name_index(self.surface_names),
             postcondition_result: self.postcondition_result,
@@ -115,7 +112,6 @@ impl LocalSymbolSnapshotBuilder {
         parent: Option<LocalScopeId>,
         boundary: LocalScopeBoundary,
         syntax: SyntaxAnchor,
-        visibility_start: TextSize,
     ) -> Result<LocalScopeId, LocalSymbolBuildError> {
         match (boundary, parent) {
             (LocalScopeBoundary::Root, Some(_)) => {
@@ -138,7 +134,6 @@ impl LocalSymbolSnapshotBuilder {
             parent,
             boundary,
             syntax,
-            visibility_start,
             local_names: BTreeMap::new(),
             surface_names: BTreeMap::new(),
             postcondition_result: None,
@@ -679,7 +674,6 @@ fn rollback_name_entry<I>(index: &mut BTreeMap<SymbolName, Vec<I>>, name: &Symbo
 #[cfg(test)]
 mod tests {
     use bray_declarations::{SyntaxAnchor, discover_source_unit_declarations, merge_declaration_chunks};
-    use bray_source::TextSize;
     use bray_testing::{test_source_at, test_source_store};
 
     use super::LocalSymbolSnapshotBuilder;
@@ -931,7 +925,7 @@ mod tests {
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let _ = builder.push_scope(None, LocalScopeBoundary::Block, syntax, TextSize::ZERO);
+                let _ = builder.push_scope(None, LocalScopeBoundary::Block, syntax);
             }))
             .is_err()
         );
@@ -947,7 +941,7 @@ mod tests {
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let _ = builder.push_scope(None, LocalScopeBoundary::Root, syntax, TextSize::ZERO);
+                let _ = builder.push_scope(None, LocalScopeBoundary::Root, syntax);
             }))
             .is_err()
         );
@@ -1148,7 +1142,7 @@ mod tests {
         boundary: LocalScopeBoundary,
         syntax: SyntaxAnchor,
     ) -> LocalScopeId {
-        match builder.push_scope(parent, boundary, syntax, syntax.full_range().start()) {
+        match builder.push_scope(parent, boundary, syntax) {
             Ok(scope) => scope,
             Err(error) => panic!("test scope must build: {error:?}"),
         }

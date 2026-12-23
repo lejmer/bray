@@ -374,7 +374,9 @@ fn assert_generator_problem(source: &str, place: &str, expected: impl Fn(&Proble
         "{source}\n{error:#?}"
     );
 
-    let range = error.primary_span().expect("a generator diagnostic has a place").range();
+    let range = compilation
+        .text_span(error.primary_span().expect("a generator diagnostic has a place"))
+        .range();
 
     let marked = range.slice_str(source).expect("the place is in the source");
 

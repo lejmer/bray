@@ -255,7 +255,7 @@ fn assert_rejected(source: &str, kind: DiagnosticKind, input: Option<&str>) {
 
     if let Some(input) = input {
         let diagnostic = diagnostics.by_kind(kind).next().expect("the error was just found");
-        let range = diagnostic.related_locations()[0].span().range();
+        let range = application.text_span(diagnostic.related_locations()[0].span()).range();
 
         assert_eq!(
             source.get(range.start().bytes() as usize..range.end().bytes() as usize),

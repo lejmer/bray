@@ -789,7 +789,7 @@ mod tests {
                     ordinals.extend(syntax.node_ordinal(
                         node.source().source_id(),
                         node.kind(),
-                        node.full_range(),
+                        node.source().layout().stable_full_range(node.full_range()),
                         node.is_recovered(),
                     ));
                 }

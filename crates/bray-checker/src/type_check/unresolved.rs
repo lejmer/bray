@@ -166,9 +166,7 @@ where
 {
     let whole = expression_span(request, expression);
 
-    let is_part = |span: bray_source::SourceSpan| {
-        span.source_id() == whole.source_id() && whole.range().contains_range(span.range())
-    };
+    let is_part = |span: bray_source::SourceSpan| whole.contains(span);
 
     errors.into_iter().filter_map(Diagnostic::primary_span).any(is_part)
         || request

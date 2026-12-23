@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bray_bound_tree::BoundSourceAnchor;
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticExecutionProofFailure as Cause;
 use bray_ir::{MirBlockId, MirOperationId, MirPatternPredicate, MirPlace, MirProjection};
 use bray_symbols::{CallFacts, ConstantTermId, ExecutionProperty};
@@ -136,7 +136,7 @@ pub struct BrokenPromise {
     /// The position of the promise.
     pub promise: usize,
     /// The source of what breaks it, in a body that has source.
-    pub source: Option<BoundSourceAnchor>,
+    pub source: Option<SyntaxAnchor>,
     /// Why it isn't kept.
     pub cause: Cause,
     /// The asserted requirement of a call, when what breaks the promise is the check of that requirement.

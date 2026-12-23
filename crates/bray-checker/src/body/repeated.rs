@@ -13,7 +13,7 @@ pub(super) fn without_repeated_cleanups(
     mut requirements: Vec<UnprovenRequirement>,
 ) -> Vec<UnprovenRequirement> {
     requirements.sort_by_key(|requirement| {
-        let range = requirement.source.map(|source| source.syntax().range());
+        let range = requirement.source.map(|source| source.range());
 
         range.map(|range| (range.start(), Reverse(range.end())))
     });

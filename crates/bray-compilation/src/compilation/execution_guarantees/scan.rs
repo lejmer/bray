@@ -43,7 +43,7 @@ impl Compilation {
             diagnostics.add_range(root?);
         }
 
-        diagnostics.add_range(self.recursion_errors(roots, cancellation)?);
+        diagnostics.add_range(self.recursion_errors(&roots, cancellation)?);
         diagnostics.add_range(self.finite_iterator_errors(cancellation)?);
         diagnostics.add_range(self.iterable_cursor_errors(cancellation)?);
 
@@ -107,7 +107,7 @@ impl Compilation {
                     .is_none()
                 && !declaration
                     .syntax_anchor()
-                    .find_descendant::<bray_syntax::FunctionDeclarationSyntax>(self.syntax_tree())
+                    .find_descendant::<bray_syntax::FunctionDeclarationSyntax>(|anchor| self.syntax(anchor))
                     .is_some_and(|syntax| syntax.function_modifiers().trusted_token().is_some())
             {
                 for domain in declared.value().domains().iter().chain(declared.value().static_domains()) {
@@ -379,7 +379,7 @@ mod tests {
         );
 
         let test = source_function_body_key(&tests, "test_only");
-        let source_id = test.source().syntax().source_id();
+        let source_id = test.source().source_id();
         let diagnostics = tests.check_diagnostics();
 
         assert!(

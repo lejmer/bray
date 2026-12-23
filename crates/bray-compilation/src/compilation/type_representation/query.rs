@@ -413,13 +413,9 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
     }
 
     fn source(&self, syntax: SyntaxAnchor) -> CheckerSource<'_> {
-        let source_id = syntax.source_id();
+        let source = self.compilation.anchor_source(syntax);
 
-        let Some(source) = self.compilation.syntax_source(source_id) else {
-            panic!("bound source {source_id:?} must exist in the immutable compilation snapshot");
-        };
-
-        CheckerSource::new(source, syntax.range())
+        CheckerSource::new(source, syntax.text_range(source))
     }
 
     fn unsigned_integer(

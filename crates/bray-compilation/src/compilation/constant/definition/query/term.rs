@@ -397,11 +397,7 @@ impl Compilation {
             return Ok(None);
         };
 
-        let fragment = self
-            .syntax_tree()
-            .generated_shared()
-            .fragment(declaration.surface().source_id())
-            .expect("the syntax tree resolves every built-in declaration");
+        let fragment = crate::compilation::state::catalog_fragment(declaration.surface().source_id());
 
         let mut initializer = None;
 
@@ -424,10 +420,7 @@ impl Compilation {
             .expect("a built-in constant has a symbol key")
             .clone();
 
-        Ok(BoundUnitKey::constant_template(
-            owner,
-            bray_bound_tree::BoundSourceAnchor::new(initializer, fragment.source().version()),
-        ))
+        Ok(BoundUnitKey::constant_template(owner, initializer))
     }
 
     pub(in crate::compilation) fn constant_definition_span(
@@ -454,7 +447,7 @@ impl Compilation {
 
         let anchor = record.syntax_anchor();
 
-        Ok(Some(SourceSpan::new(anchor.source_id(), anchor.range())))
+        Ok(Some(anchor.span()))
     }
 
     pub(in crate::compilation) fn callable_body_key(

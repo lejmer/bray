@@ -232,7 +232,7 @@ fn token_diagnostic(
 }
 
 fn span(snapshot: &SourceSnapshot, range: TextRange) -> SourceSpan {
-    SourceSpan::new(snapshot.source_id(), range)
+    SourceSpan::from_text(snapshot.source_id(), range)
 }
 
 fn character_arg(character: char) -> DiagnosticArg {
@@ -241,7 +241,7 @@ fn character_arg(character: char) -> DiagnosticArg {
 
 fn terminator_suggestion(snapshot: &SourceSnapshot, range: TextRange, terminator: &str) -> DiagnosticSuggestion {
     replacement_suggestion(
-        SourceSpan::empty(snapshot.source_id(), range.end()),
+        SourceSpan::from_text(snapshot.source_id(), TextRange::empty(range.end())),
         DiagnosticSuggestionKind::AddTerminator,
         terminator,
     )

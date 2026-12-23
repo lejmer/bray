@@ -53,7 +53,7 @@ fn execution_domains_use_live_witnesses_without_accepting_fabricated_or_stale_on
         let compilation = crate::test_support::compilation(&source);
 
         let key = source_function_body_key(&compilation, "production_probe");
-        let source_id = key.source().syntax().source_id();
+        let source_id = key.source().source_id();
 
         let checked = crate::test_support::declaration_diagnostics(&compilation, &key);
 
@@ -62,7 +62,13 @@ fn execution_domains_use_live_witnesses_without_accepting_fabricated_or_stale_on
         assert_eq!(
             checked.iter().any(|diagnostic| {
                 diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven
-                    && super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, "observe(&owner)")
+                    && super::fixtures::diagnostic_at_call(
+                        &compilation,
+                        diagnostic,
+                        source_id,
+                        &source,
+                        "observe(&owner)",
+                    )
             }),
             missing_witness,
             "{body}: {checked:#?}",

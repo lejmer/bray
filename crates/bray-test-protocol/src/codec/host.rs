@@ -705,7 +705,7 @@ mod tests {
         DiagnosticTestProtocolContext as Context, DiagnosticTestProtocolField as Field,
         DiagnosticTestProtocolMalformedCause as Cause,
     };
-    use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
+    use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
 
     #[test]
     fn infrastructure_failures_preserve_causes_and_native_termination() {
@@ -798,7 +798,7 @@ mod tests {
 
         let source = TestSourceAnchor::new(
             [0; 32],
-            SourceSpan::new(SourceId::new(3), TextRange::new(TextSize::new(4), TextSize::new(9))),
+            TextSpan::new(SourceId::new(3), TextRange::new(TextSize::new(4), TextSize::new(9))),
             SourceVersion::new(2),
         );
 
@@ -882,7 +882,7 @@ mod tests {
     fn suppression_preserves_every_cause_in_encounter_order() {
         let source = TestSourceAnchor::new(
             [9; 32],
-            SourceSpan::new(SourceId::new(2), TextRange::new(TextSize::new(3), TextSize::new(7))),
+            TextSpan::new(SourceId::new(2), TextRange::new(TextSize::new(3), TextSize::new(7))),
             SourceVersion::new(11),
         );
 

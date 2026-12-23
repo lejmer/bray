@@ -3,7 +3,6 @@ use super::presentation::{range_covers_cursor, source};
 use crate::model::Position;
 use crate::model::{ParameterInformation, SignatureHelp, SignatureInformation};
 use crate::workspace::{DocumentSnapshot, offset_for_position};
-use bray_bound_tree::BoundSourceAnchor;
 use bray_compilation::{CancellationToken, QueryPriority, SemanticAvailability};
 use bray_declarations::SyntaxAnchor;
 use bray_source::TextSize;
@@ -25,7 +24,7 @@ pub(super) fn signature_help(
     };
 
     let selection = document.compilation.selected_call_for_syntax(
-        BoundSourceAnchor::new(SyntaxAnchor::from_node(&call_syntax), source.version()),
+        SyntaxAnchor::from_node(&call_syntax),
         cancellation,
         QueryPriority::Interactive,
     )?;
@@ -133,7 +132,7 @@ fn callable_definition_before_call(
         .declarations()
         .declarations()
         .iter()
-        .find(|declaration| declaration.syntax_anchor() == anchor.syntax())
+        .find(|declaration| declaration.syntax_anchor() == anchor)
     else {
         return Ok(None);
     };

@@ -193,7 +193,7 @@ impl InspectionBoundUnit {
         semantic_values: &SemanticValueStore,
         sources: &InspectionSources<'_>,
     ) -> Result<Self, BoundInspectionRenderError> {
-        let source = InspectionSyntaxAnchor::from_anchor(sources, unit.key().source().syntax());
+        let source = InspectionSyntaxAnchor::from_anchor(sources, unit.key().source());
 
         let owner = unit_owner(unit.key(), symbols)?;
 
@@ -206,7 +206,7 @@ impl InspectionBoundUnit {
                 Ok(InspectionNestedUnit {
                     unit_kind: key.kind().as_str(),
                     owner: unit_owner(key, symbols)?,
-                    source: InspectionSyntaxAnchor::from_anchor(sources, key.source().syntax()),
+                    source: InspectionSyntaxAnchor::from_anchor(sources, key.source()),
                 })
             })
             .collect::<Result<_, BoundInspectionRenderError>>()?;
@@ -409,7 +409,7 @@ fn inspection_node(
         }
     };
 
-    let source = InspectionSyntaxAnchor::from_anchor(sources, origin.source_anchor().syntax());
+    let source = InspectionSyntaxAnchor::from_anchor(sources, origin.source_anchor());
 
     let synthesis = origin.synthesized_origin().map(|origin| InspectionSynthesis {
         role: origin.role().as_str(),
