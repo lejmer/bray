@@ -343,6 +343,8 @@ define_diagnostic_categories! {
     KeepMainThreadStateOwned,
     /// Make a cursor's `next` get closer to its end before it returns an element.
     ShrinkCursorBeforeElement,
+    /// Make a cursor's `remaining` return the exact number of elements that are left, or `none`.
+    KeepRemainingExact,
     /// Implement `FiniteIterator` for a cursor so that `all` and `any` can iterate it.
     ImplementFiniteIterator,
     /// Make an implementation's `with(...)` clause need its trait only for smaller types than its own.
@@ -534,6 +536,7 @@ impl DiagnosticNoteKind {
             Self::ShareProductStatic => "share_product_static",
             Self::KeepMainThreadStateOwned => "keep_main_thread_state_owned",
             Self::ShrinkCursorBeforeElement => "shrink_cursor_before_element",
+            Self::KeepRemainingExact => "keep_remaining_exact",
             Self::ImplementFiniteIterator => "implement_finite_iterator",
             Self::NeedTraitForSmallerTypes => "need_trait_for_smaller_types",
             Self::ImplementRefinedTrait => "implement_refined_trait",

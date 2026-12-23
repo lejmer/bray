@@ -155,3 +155,29 @@ fn values_from_before_a_step_in_place_are_kept_for_what_follows_it() {
         );
     });
 }
+
+#[test]
+fn counting_what_a_cursor_over_an_array_or_a_slice_still_gives_makes_no_call() {
+    for source in [
+        "func visit(pos values: &[i32]) -> usize
+        {
+            let cursor = values.iterate();
+
+            return cursor.remaining();
+        }",
+        "func visit(pos values: &mut [i32]) -> usize
+        {
+            let cursor = values.iterate();
+
+            return cursor.remaining();
+        }",
+        "func visit(pos values: [i32; 4]) -> usize
+        {
+            let cursor = values.iterate();
+
+            return cursor.remaining();
+        }",
+    ] {
+        assert_lowered(source, |mir| assert_eq!(calls(mir), 0, "{source}\n{mir:#?}"));
+    }
+}

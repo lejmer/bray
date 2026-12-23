@@ -7,7 +7,7 @@ use crate::{
     MirScopeEnd, MirStorageId, MirTerminatorKind, MirUnit, MirUnitBuilder, MirValueId,
 };
 
-use super::local_id_remap::{MirLocalIdMapping, remap_operand_ids, remap_operation, remap_terminator};
+use super::local_id_remap::{MirLocalIdMapping, remap_operation, remap_terminator};
 use crate::walk::{for_each_operation_storage, for_each_terminator_storage, visit_place_operands};
 
 /// Explicit old-to-new identities produced by immutable MIR reconstruction.
@@ -165,19 +165,13 @@ fn keep_marks(
         .collect::<BTreeSet<_>>();
 
     let proof = |proof: &MirRequiredProof| match proof {
-        MirRequiredProof::RangeFillsArray { range, array } => MirRequiredProof::RangeFillsArray {
-            range: mappings
-                .storage(*range)
-                .expect("a reconstruction keeps the storage of an iterated range"),
+        MirRequiredProof::SourceFillsArray { cursor, source, array } => MirRequiredProof::SourceFillsArray {
+            cursor: mappings
+                .storage(*cursor)
+                .expect("a reconstruction keeps the storage of an iterated cursor"),
+            source: *source,
             array: *array,
         },
-        MirRequiredProof::ElementsFillArray { count, array } => {
-            let mut count = count.clone();
-
-            remap_operand_ids(&mut count, mappings);
-
-            MirRequiredProof::ElementsFillArray { count, array: *array }
-        }
         MirRequiredProof::OneYield { yields, array } => MirRequiredProof::OneYield {
             yields: mappings
                 .storage(*yields)

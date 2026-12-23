@@ -2379,6 +2379,11 @@ const NOTE_SHRINK_CURSOR_BEFORE_ELEMENT: &[MessageTemplatePart] = &[MessageTempl
      `FiniteIterator`. When the fields don't show how many elements are left, implement `remaining` as a `const` \
      function that returns that number.",
 )];
+const NOTE_KEEP_REMAINING_EXACT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "When `remaining` returns a number, it must be exact. At zero, `next` must return `none`. Above zero, `next` must \
+     return an element, and `remaining` must be one lower afterwards. Return `none` from `remaining` when the exact \
+     number isn't known.",
+)];
 const NOTE_IMPLEMENT_FINITE_ITERATOR: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Implement `FiniteIterator` for the cursor type when its `next` returns `none` after a limited number of elements.",
 )];
@@ -2543,6 +2548,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::StoreRecursiveFieldIndirectly
         | DiagnosticNoteKind::EndValueBeforeAwait
         | DiagnosticNoteKind::ShrinkCursorBeforeElement
+        | DiagnosticNoteKind::KeepRemainingExact
         | DiagnosticNoteKind::ImplementFiniteIterator
         | DiagnosticNoteKind::NeedTraitForSmallerTypes
         | DiagnosticNoteKind::ImplementRefinedTrait
@@ -2864,6 +2870,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         ]),
         DiagnosticKind::CheckingUnendingFiniteIterator => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this cursor implements `FiniteIterator`, but its `next` can return elements forever",
+        )]),
+        DiagnosticKind::CheckingInexactRemainingCount => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "`next` of this cursor doesn't follow the number of elements that `remaining` returns",
         )]),
         DiagnosticKind::CheckingFiniteIteratorWithoutIterator => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -3726,6 +3735,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::LimitDestructorCallEffects => MessageTemplate::new(NOTE_LIMIT_DESTRUCTOR_CALL_EFFECTS),
         DiagnosticNoteKind::EndValueBeforeAwait => MessageTemplate::new(NOTE_END_VALUE_BEFORE_AWAIT),
         DiagnosticNoteKind::ShrinkCursorBeforeElement => MessageTemplate::new(NOTE_SHRINK_CURSOR_BEFORE_ELEMENT),
+        DiagnosticNoteKind::KeepRemainingExact => MessageTemplate::new(NOTE_KEEP_REMAINING_EXACT),
         DiagnosticNoteKind::MarkTrustedPredicate => MessageTemplate::new(NOTE_MARK_TRUSTED_PREDICATE),
         DiagnosticNoteKind::GenericArgumentCountMustMatch
         | DiagnosticNoteKind::GenericApplicationRequiresDeclaredName
@@ -3849,7 +3859,7 @@ const fn array_generator_note_template(kind: DiagnosticNoteKind) -> MessageTempl
             "Remove the `break` and yield a value for each remaining element. To stop early, use a generator that doesn't fill an array.",
         )]),
         DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Iterate over a range, an array or a slice with as many elements as the array.",
+            "Iterate over a range, an array or a slice with as many elements as the array. Another source works too when its cursor implements `FiniteIterator` with a `remaining` that returns `usize`.",
         )]),
         DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Use a source with as many elements as the array, or establish the number before the generator. For an array of length `N`, `assert(count == N)` does that for the range `0..count` and `assert(values.length() == N)` for the slice `values`.",

@@ -21,21 +21,21 @@ union SystemLibrary
     CRuntime;
 }
 
+/// Evidence that the handle belongs to a loaded library that outlives the operation.
+trusted predicate library_handle_live(handle: u64);
+
 struct DynamicLibrary
+    requires(DynamicLibrary.complete(value = &self) || trusted DynamicLibrary.owned(value = &self))
 {
-    internal handle_value: u64;
-    internal mut is_owned_value: bool;
+    /// The native handle, or `none` when nothing is left to release.
+    internal mut handle: u64?;
+
+    /// Evidence that this library alone releases its handle.
+    trusted predicate owned(value: &DynamicLibrary);
 
     internal construct open_path(pos path: &std.path.Path, pos policy: LoadPolicy) -> Result<Self, std.ffi.ForeignError>
     {
-        let handle: u64 = try open_dynamic_library_path(path, policy = policy);
-
-        return Ok(
-            {
-                handle_value = handle,
-                is_owned_value = true,
-            }
-        );
+        return acquire_library_path(path, policy = policy);
     }
 
     internal construct open_system(
@@ -43,14 +43,7 @@ struct DynamicLibrary
         pos policy: LoadPolicy
     ) -> Result<Self, std.ffi.ForeignError>
     {
-        let handle: u64 = try open_dynamic_library_system(identity, policy = policy);
-
-        return Ok(
-            {
-                handle_value = handle,
-                is_owned_value = true,
-            }
-        );
+        return acquire_library_system(identity, policy = policy);
     }
 
     /// Opens a dynamic library by path or platform system-library identity.
@@ -61,18 +54,10 @@ struct DynamicLibrary
     }
 
     /// Whether this owner has no unresolved resource obligation.
-    predicate complete(value: &DynamicLibrary) = !value.is_owned_value;
-
-    /// Reports whether the resource obligation has been resolved, including after an error.
-    func is_complete() -> bool
-        executes(pure, total)
-        ensures(result == DynamicLibrary.complete(value = &self))
-    {
-        return !self.is_owned_value;
-    }
+    predicate complete(value: &DynamicLibrary) = value.handle matches none;
 
     trusted finalize() -> Result<unit, std.ffi.ForeignError>
-        ensures(result matches Error(_) || DynamicLibrary.complete(value = &self))
+        ensures(DynamicLibrary.complete(value = &self))
         when(DynamicLibrary.complete(value = &self))
         {
             executes(pure, total)
@@ -82,19 +67,18 @@ struct DynamicLibrary
         return release_dynamic_library(&mut self);
     }
 
+    // Releases the handle of a library whose finalizer didn't complete.
     trusted destruct()
     {
-        if self.is_owned_value
+        if let Ok(handle) = open_library_handle(&self)
         {
-            _ = platform_dynamic_library_close(self.handle_value);
+            _ = trusted platform_dynamic_library_close(handle);
         }
     }
 
     consume mut func close() -> Result<unit, std.ffi.ForeignError>
     {
-        try release_dynamic_library(&mut self);
-
-        return Ok(unit);
+        return release_dynamic_library(&mut self);
     }
 
     /// Resolves an exact native symbol name as the caller-supplied ABI type.
@@ -115,15 +99,13 @@ struct DynamicLibrary
     /// Success disables this owner's destruction and makes the caller responsible for closing the handle. Failure
     /// returns no handle.
     trusted consume mut func into_handle() -> Result<u64, std.ffi.ForeignError>
+        ensures(result matches Error(_) || trusted library_handle_live(handle = obtained_library_handle(&result)))
     {
-        if !self.is_owned_value
-        {
-            return Error(internal std.ffi.foreign_error(kind = std.ffi.ForeignErrorKind.InvalidResource));
-        }
+        let handle: u64 = try open_library_handle(&self);
 
-        self.is_owned_value = false;
+        self.handle = none;
 
-        return Ok(self.handle_value);
+        return Ok(handle);
     }
 }
 

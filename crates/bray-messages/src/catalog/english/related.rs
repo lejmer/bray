@@ -20,6 +20,9 @@ const SUSPENSION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
 const FINITE_ITERATOR_PROMISE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this implementation promises that the cursor ends",
 )];
+const REMAINING_COUNT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this says how many elements are left",
+)];
 const CONSTANT_WITHOUT_VALUE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "the generic declaration computes a constant here that has no value for these arguments",
 )];
@@ -63,6 +66,7 @@ pub(crate) const fn template(kind: DiagnosticRelatedLocationKind) -> MessageTemp
         DiagnosticRelatedLocationKind::LentInput => LENT_INPUT,
         DiagnosticRelatedLocationKind::Suspension => SUSPENSION,
         DiagnosticRelatedLocationKind::FiniteIteratorPromise => FINITE_ITERATOR_PROMISE,
+        DiagnosticRelatedLocationKind::RemainingCount => REMAINING_COUNT,
         DiagnosticRelatedLocationKind::ConstantWithoutValue => CONSTANT_WITHOUT_VALUE,
         DiagnosticRelatedLocationKind::MoveOrigin => MOVE_ORIGIN,
         DiagnosticRelatedLocationKind::MovedValueNeeded => MOVED_VALUE_NEEDED,

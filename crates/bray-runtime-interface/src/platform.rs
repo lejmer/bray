@@ -249,25 +249,19 @@ mod tests {
     }
 
     #[test]
-    fn filesystem_close_roles_report_release_with_expected_symbols() {
+    fn filesystem_close_roles_take_only_the_handle_that_they_consume() {
         for (role, symbol) in [
             (PlatformServiceRole::FileClose, "bray_platform_file_close"),
             (PlatformServiceRole::DirectoryClose, "bray_platform_directory_close"),
         ] {
             assert_eq!(role.native_symbol(), symbol);
-
-            assert_eq!(
-                role.signature().parameters(),
-                [
-                    PlatformAbiType::U64,
-                    PlatformAbiType::U32,
-                    PlatformAbiType::PointerU32
-                ]
-            );
-
+            assert_eq!(role.signature().parameters(), [PlatformAbiType::U64]);
             assert_eq!(role.signature().result(), PlatformAbiType::Status);
         }
+    }
 
+    #[test]
+    fn directory_next_role_has_its_expected_symbol() {
         assert_eq!(
             PlatformServiceRole::DirectoryNext.native_symbol(),
             "bray_platform_directory_next"

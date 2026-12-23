@@ -81,7 +81,7 @@ trusted func dynamic_library_handle_transfer_disables_owner_cleanup() -> Result<
     );
 
     let handle: u64 = try library.into_handle();
-    let status = internal std.dynamic.platform_dynamic_library_close(handle);
+    let status = trusted internal std.dynamic.platform_dynamic_library_close(handle);
 
     return internal std.ffi.checked_foreign_status(status);
 }

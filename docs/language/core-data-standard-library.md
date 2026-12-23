@@ -49,8 +49,8 @@ borrows, and owned values in order. A consuming cursor resolves elements it has 
 
 `Deque<T>` uses logical positions and preserves sequence order across storage wrapping. Front and back observations
 return `none` when empty. Indexed access is constant time, and traversal is linear. `Stack<T>` exposes last-in-first-out
-operations and `Queue<T>` exposes first-in-first-out operations. Construction creates an empty adapter, while
-`from_deque` explicitly adopts existing storage.
+operations and `Queue<T>` exposes first-in-first-out operations. A queue yields its values from front to back, and a
+stack from top to bottom. Construction creates an empty adapter, while `from_deque` explicitly adopts existing storage.
 
 ## Iteration
 

@@ -3,10 +3,10 @@ use std::rc::Rc;
 
 use bray_ir::{MirOperationId, MirOperationKind, MirStorageId, MirUnit};
 use bray_symbols::{
-    AnySymbolId, CallFacts, CallImplementation, CallableInstanceData, ConstantBinaryOperation, ConstantTermData,
-    ConstantTermId, ConstantUnaryOperation, DefaultValueProvider, GenericSubstitutionId, ImplementationInstanceId,
-    ImplementationRequirementKey, PredicateInstanceData, SemanticValueStore, SemanticValueStoreError, SymbolOrdinal,
-    TypeData, TypeId,
+    AnySymbolId, CallFacts, CallImplementation, CallableInstanceData, ConstantBinaryOperation, ConstantProjection,
+    ConstantProjectionKind, ConstantTermData, ConstantTermId, ConstantUnaryOperation, DefaultValueProvider,
+    GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey, PredicateInstanceData,
+    SemanticValueStore, SemanticValueStoreError, SymbolOrdinal, TypeData, TypeId,
 };
 
 use super::known::{ContractCall, Established};
@@ -158,13 +158,24 @@ pub fn declared_facts(
     )
 }
 
+/// How the result of a trait's function compares to the result of the function that an implementation has for it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SelectedResult {
+    /// Both have the same type.
+    Same,
+    /// The trait's function returns `T?` and the implementation's function `T`.
+    Presented,
+    /// The trait's function returns `T` and the implementation's function a `T?` that always has a value.
+    Unwrapped,
+}
+
 /// Returns that a call with a number of inputs is one to the function of an implementation, besides what is `declared`
-/// about the function that the call names.
+/// about the function that the call names. `result` is the type of what the implementation's function returns.
 pub fn selection_facts(
     values: &SemanticValueStore,
     (function, implementation): (CallableInstanceData, ImplementationInstanceId),
     inputs: usize,
-    result: TypeId,
+    (result, compared): (TypeId, SelectedResult),
     declared: Option<&CallFacts>,
 ) -> Result<CallFacts, SemanticValueStoreError> {
     let count = u32::try_from(inputs).expect("the inputs of a callable fit in u32");
@@ -181,10 +192,20 @@ pub fn selection_facts(
         arguments,
     ))?;
 
+    let returned = values.intern_constant_term(ConstantTermData::typed(call, result))?;
+
+    let returned = match compared {
+        SelectedResult::Same => returned,
+        SelectedResult::Presented => values.intern_constant_term(ConstantTermData::NullablePresent(returned))?,
+        SelectedResult::Unwrapped => values.intern_constant_term(ConstantTermData::Projection(
+            ConstantProjection::new(returned, ConstantProjectionKind::NullableValue),
+        ))?,
+    };
+
     let is_same = values.intern_constant_term(ConstantTermData::Binary {
         operation: ConstantBinaryOperation::Same,
         left: value(count)?,
-        right: values.intern_constant_term(ConstantTermData::typed(call, result))?,
+        right: returned,
     })?;
 
     let conditions = declared.map(CallFacts::conditions).unwrap_or_default();

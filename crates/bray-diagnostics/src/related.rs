@@ -63,6 +63,8 @@ define_diagnostic_categories! {
     Suspension,
     /// The implementation of `FiniteIterator` that promises that a cursor ends.
     FiniteIteratorPromise,
+    /// The function that says how many elements a cursor has left.
+    RemainingCount,
     /// The constant expression of a generic declaration that has no value for the generic arguments of the reported use.
     ConstantWithoutValue,
     /// The expression that moved storage before the reported use.
@@ -103,6 +105,7 @@ impl DiagnosticRelatedLocationKind {
             Self::LentInput => "lent_input",
             Self::Suspension => "suspension",
             Self::FiniteIteratorPromise => "finite_iterator_promise",
+            Self::RemainingCount => "remaining_count",
             Self::ConstantWithoutValue => "constant_without_value",
             Self::MoveOrigin => "move_origin",
             Self::MovedValueNeeded => "moved_value_needed",

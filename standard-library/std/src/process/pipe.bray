@@ -5,28 +5,23 @@ using std.io;
 using std.memory;
 using std.run;
 
-internal struct ChildInputState
-{
-    mut handle: u64;
-    mut is_open: bool;
-}
+/// Evidence that the handle belongs to an open pipe that outlives the operation.
+trusted internal predicate pipe_handle_live(handle: u64);
 
 struct ChildInput
+    requires(ChildInput.complete(value = &self) || trusted ChildInput.owned(value = &self))
 {
-    internal mut state: ChildInputState;
-    /// Whether this owner has no unresolved resource obligation.
-    predicate complete(value: &ChildInput) = !value.state.is_open;
+    /// The open handle, or `none` when nothing is left to close.
+    internal mut handle: u64?;
 
-    /// Reports whether the resource obligation has been resolved, including after an error.
-    func is_complete() -> bool
-        executes(pure, total)
-        ensures(result == ChildInput.complete(value = &self))
-    {
-        return !self.state.is_open;
-    }
+    /// Evidence that this pipe alone closes its handle.
+    trusted predicate owned(value: &ChildInput);
+
+    /// Whether this owner has no unresolved resource obligation.
+    predicate complete(value: &ChildInput) = value.handle matches none;
 
     trusted finalize() -> Result<unit, std.io.IoError>
-        ensures(result matches Error(_) || ChildInput.complete(value = &self))
+        ensures(ChildInput.complete(value = &self))
         when(ChildInput.complete(value = &self))
         {
             executes(pure, total)
@@ -36,44 +31,35 @@ struct ChildInput
         return close_child_input(&mut self);
     }
 
+    // Releases the handle of a pipe whose finalizer didn't complete.
     trusted destruct()
     {
-        if self.state.is_open
+        if let Ok(handle) = open_input_handle(&self)
         {
-            _ = internal platform_process_pipe_close(handle = self.state.handle);
+            _ = trusted platform_process_pipe_close(handle);
         }
     }
 
     consume mut func close() -> Result<unit, std.io.IoError>
     {
-        try close_child_input(&mut self);
-
-        return Ok(unit);
+        return close_child_input(&mut self);
     }
-}
-
-internal struct ChildOutputState
-{
-    mut handle: u64;
-    mut is_open: bool;
 }
 
 struct ChildOutput
+    requires(ChildOutput.complete(value = &self) || trusted ChildOutput.owned(value = &self))
 {
-    internal mut state: ChildOutputState;
-    /// Whether this owner has no unresolved resource obligation.
-    predicate complete(value: &ChildOutput) = !value.state.is_open;
+    /// The open handle, or `none` when nothing is left to close.
+    internal mut handle: u64?;
 
-    /// Reports whether the resource obligation has been resolved, including after an error.
-    func is_complete() -> bool
-        executes(pure, total)
-        ensures(result == ChildOutput.complete(value = &self))
-    {
-        return !self.state.is_open;
-    }
+    /// Evidence that this pipe alone closes its handle.
+    trusted predicate owned(value: &ChildOutput);
+
+    /// Whether this owner has no unresolved resource obligation.
+    predicate complete(value: &ChildOutput) = value.handle matches none;
 
     trusted finalize() -> Result<unit, std.io.IoError>
-        ensures(result matches Error(_) || ChildOutput.complete(value = &self))
+        ensures(ChildOutput.complete(value = &self))
         when(ChildOutput.complete(value = &self))
         {
             executes(pure, total)
@@ -83,19 +69,18 @@ struct ChildOutput
         return close_child_output(&mut self);
     }
 
+    // Releases the handle of a pipe whose finalizer didn't complete.
     trusted destruct()
     {
-        if self.state.is_open
+        if let Ok(handle) = open_output_handle(&self)
         {
-            _ = internal platform_process_pipe_close(handle = self.state.handle);
+            _ = trusted platform_process_pipe_close(handle);
         }
     }
 
     consume mut func close() -> Result<unit, std.io.IoError>
     {
-        try close_child_output(&mut self);
-
-        return Ok(unit);
+        return close_child_output(&mut self);
     }
 }
 
@@ -120,73 +105,168 @@ impl ChildOutputReader = ChildOutput(std.io.Reader)
     }
 }
 
-trusted internal func child_input(handle: &mut u64) -> ChildInput?
-    uses(raw_memory)
+/// Returns the handle of an open pipe.
+internal const func obtained_pipe_handle(pos result: &Result<u64, std.io.IoError>) -> u64
+    requires(result matches Ok(_))
+    executes(pure, total)
 {
-    if trusted std.memory.read<u64>(std.memory.address_of_mut<u64>(handle)) == 0
+    match result
     {
-        return none;
+        case Ok(handle) { return handle; }
+        case Error(_) { panic("missing pipe handle"); }
     }
-
-    let mut input: ChildInput =
-    {
-        state =
-        {
-            handle = 0,
-            is_open = false,
-        }
-    };
-
-    input.state.handle = std.memory.replace<u64>(handle, 0);
-    input.state.is_open = true;
-
-    let mut value: ChildInput? = none;
-
-    value = input;
-
-    return value;
 }
 
-trusted internal func child_output(handle: &mut u64) -> ChildOutput?
-    uses(raw_memory)
+trusted internal func empty_input() -> ChildInput
+    ensures(ChildInput.complete(value = &result))
 {
-    if trusted std.memory.read<u64>(std.memory.address_of_mut<u64>(handle)) == 0
+    return
+    {
+        handle = none
+    };
+}
+
+// The platform has just handed over this handle, so no other owner closes it.
+trusted internal func adopt_input(pos input: &mut ChildInput, handle: u64)
+    requires(ChildInput.complete(value = &input.*))
+    ensures(trusted ChildInput.owned(value = &input.*))
+{
+    input.handle = handle;
+}
+
+/// Moves an open pipe out of its place and leaves an empty one there.
+trusted internal func take_open_input(pos input: &mut ChildInput) -> ChildInput?
+{
+    if input.handle matches none
     {
         return none;
     }
 
-    let mut output: ChildOutput =
+    let mut taken: ChildInput? = none;
+
+    taken = std.memory.replace<ChildInput>(input, empty_input());
+
+    return taken;
+}
+
+trusted internal func open_input_handle(pos input: &ChildInput) -> Result<u64, std.io.IoError>
+    ensures(
+        result matches Error(_) || trusted pipe_handle_live(handle = obtained_pipe_handle(&result)),
+        result matches Ok(_) || ChildInput.complete(value = input),
+    )
+{
+    match input.handle
     {
-        state =
-        {
-            handle = 0,
-            is_open = false,
-        }
+        case ?handle { return Ok(handle); }
+        case none { return Error(internal std.io.unavailable_stream_error()); }
+    }
+}
+
+/// Closes the handle of a pipe. The pipe has no handle left afterwards, also when the platform returns an error.
+trusted internal func close_child_input(pos input: &mut ChildInput) -> Result<unit, std.io.IoError>
+    ensures(ChildInput.complete(value = &input.*))
+    when(ChildInput.complete(value = &input.*))
+    {
+        executes(pure, total)
+        ensures(result matches Ok(_))
+    }
+{
+    if input.handle matches none
+    {
+        return Ok(unit);
+    }
+
+    let handle: u64 = match open_input_handle(&input.*)
+    {
+        case Ok(handle) { yield handle; }
+        case Error(_) { return Ok(unit); }
     };
 
-    output.state.handle = std.memory.replace<u64>(handle, 0);
-    output.state.is_open = true;
+    input.handle = none;
 
-    let mut value: ChildOutput? = none;
+    return internal std.io.checked_status(trusted platform_process_pipe_close(handle));
+}
 
-    value = output;
+trusted internal func empty_output() -> ChildOutput
+    ensures(ChildOutput.complete(value = &result))
+{
+    return
+    {
+        handle = none
+    };
+}
 
-    return value;
+// The platform has just handed over this handle, so no other owner closes it.
+trusted internal func adopt_output(pos output: &mut ChildOutput, handle: u64)
+    requires(ChildOutput.complete(value = &output.*))
+    ensures(trusted ChildOutput.owned(value = &output.*))
+{
+    output.handle = handle;
+}
+
+/// Moves an open pipe out of its place and leaves an empty one there.
+trusted internal func take_open_output(pos output: &mut ChildOutput) -> ChildOutput?
+{
+    if output.handle matches none
+    {
+        return none;
+    }
+
+    let mut taken: ChildOutput? = none;
+
+    taken = std.memory.replace<ChildOutput>(output, empty_output());
+
+    return taken;
+}
+
+trusted internal func open_output_handle(pos output: &ChildOutput) -> Result<u64, std.io.IoError>
+    ensures(
+        result matches Error(_) || trusted pipe_handle_live(handle = obtained_pipe_handle(&result)),
+        result matches Ok(_) || ChildOutput.complete(value = output),
+    )
+{
+    match output.handle
+    {
+        case ?handle { return Ok(handle); }
+        case none { return Error(internal std.io.unavailable_stream_error()); }
+    }
+}
+
+/// Closes the handle of a pipe. The pipe has no handle left afterwards, also when the platform returns an error.
+trusted internal func close_child_output(pos output: &mut ChildOutput) -> Result<unit, std.io.IoError>
+    ensures(ChildOutput.complete(value = &output.*))
+    when(ChildOutput.complete(value = &output.*))
+    {
+        executes(pure, total)
+        ensures(result matches Ok(_))
+    }
+{
+    if output.handle matches none
+    {
+        return Ok(unit);
+    }
+
+    let handle: u64 = match open_output_handle(&output.*)
+    {
+        case Ok(handle) { yield handle; }
+        case Error(_) { return Ok(unit); }
+    };
+
+    output.handle = none;
+
+    return internal std.io.checked_status(trusted platform_process_pipe_close(handle));
 }
 
 trusted internal func child_input_write(pos input: &mut ChildInput, pos source: &[u8]) -> Result<usize, std.io.IoError>
 {
-    if !input.state.is_open
-    {
-        return Error(internal std.io.unavailable_stream_error());
-    }
+    let handle: u64 = try open_input_handle(&input.*);
 
     let mut transferred: u64 = 0;
 
     let status: std.platform.PlatformStatus = with _ = std.run.blocking()
     {
         yield trusted internal platform_process_pipe_write(
-            handle = input.state.handle,
+            handle = handle,
             source = internal std.memory.slice_pointer(source, count = source.length()),
             length = source.length() as u64,
             transferred = std.memory.address_of_mut(&mut transferred),
@@ -203,14 +283,11 @@ trusted internal func child_input_write(pos input: &mut ChildInput, pos source: 
 
 trusted internal func child_input_flush(pos input: &mut ChildInput) -> Result<unit, std.io.IoError>
 {
-    if !input.state.is_open
-    {
-        return Error(internal std.io.unavailable_stream_error());
-    }
+    let handle: u64 = try open_input_handle(&input.*);
 
     let status: std.platform.PlatformStatus = with _ = std.run.blocking()
     {
-        yield internal platform_process_pipe_flush(handle = input.state.handle);
+        yield trusted internal platform_process_pipe_flush(handle = handle);
     };
 
     return internal std.io.checked_status(status);
@@ -221,10 +298,7 @@ trusted internal func child_output_read(
     pos destination: &mut [u8],
 ) -> Result<usize, std.io.IoError>
 {
-    if !output.state.is_open
-    {
-        return Error(internal std.io.unavailable_stream_error());
-    }
+    let handle: u64 = try open_output_handle(&output.*);
 
     let mut transferred: u64 = 0;
     let maximum: usize = destination.length();
@@ -232,7 +306,7 @@ trusted internal func child_output_read(
     let status: std.platform.PlatformStatus = with _ = std.run.blocking()
     {
         yield trusted internal platform_process_pipe_read(
-            handle = output.state.handle,
+            handle = handle,
             destination = internal std.memory.slice_pointer_mut(destination, count = maximum),
             length = maximum as u64,
             transferred = std.memory.address_of_mut(&mut transferred),
@@ -245,56 +319,4 @@ trusted internal func child_output_read(
         maximum = maximum,
         require_progress = false,
     );
-}
-
-trusted internal func close_child_input(pos input: &mut ChildInput) -> Result<unit, std.io.IoError>
-    ensures(result matches Error(_) || ChildInput.complete(value = &input.*))
-    when(ChildInput.complete(value = &input.*))
-    {
-        executes(pure, total)
-        ensures(result matches Ok(_))
-    }
-{
-    if !input.state.is_open
-    {
-        return Ok(unit);
-    }
-
-    let (status, released) = internal std.platform.resource.close(input.state.handle);
-
-    if released
-    {
-        input.state.is_open = false;
-    }
-
-    try internal std.io.checked_status(status);
-    input.state.is_open = false;
-
-    return Ok(unit);
-}
-
-trusted internal func close_child_output(pos output: &mut ChildOutput) -> Result<unit, std.io.IoError>
-    ensures(result matches Error(_) || ChildOutput.complete(value = &output.*))
-    when(ChildOutput.complete(value = &output.*))
-    {
-        executes(pure, total)
-        ensures(result matches Ok(_))
-    }
-{
-    if !output.state.is_open
-    {
-        return Ok(unit);
-    }
-
-    let (status, released) = internal std.platform.resource.close(output.state.handle);
-
-    if released
-    {
-        output.state.is_open = false;
-    }
-
-    try internal std.io.checked_status(status);
-    output.state.is_open = false;
-
-    return Ok(unit);
 }
