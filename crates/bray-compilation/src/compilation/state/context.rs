@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use bray_bound_tree::{
-    BoundUnit, CheckedBodyBehavior, CheckedExpressionSemantics, CheckedMemoryOperations, CheckedPatterns,
+    BoundUnit, BoundUnitKey, CheckedBodyBehavior, CheckedExpressionSemantics, CheckedMemoryOperations, CheckedPatterns,
     DeclaredValueTypeTemplates, SelectedIterationSource, StoragePlan,
 };
 use bray_codegen::{CodegenConfiguration, CodegenOutcome};
@@ -16,9 +16,9 @@ use bray_symbols::{
     ConstantExpressionOccurrenceKey, ConstantTermId, DeclaredTypeRepresentation, DirectiveSurface,
     ForeignCallableContract, ForeignStaticContract, FunctionSymbolId, GenericConstraintObligationKey,
     ImplementationCandidateSet, ImplementationCoherenceDomainKey, ImplementationParticipationQuery,
-    ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId, ImportedSemanticAddress,
-    ImportedSymbolSkeleton, NamedTypeSymbolId, PackageIdentity, PredicateSemanticSummary, ProductIdentity,
-    ProductSemantics, ProofOutcome, SemanticValueStore, SemanticValueStoreCreateError, StaticSymbolId, SymbolGraph,
+    ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId, ImportedSymbolSkeleton,
+    NamedTypeSymbolId, PackageIdentity, PredicateSemanticSummary, ProductIdentity, ProductSemantics, ProofOutcome,
+    SemanticValueStore, SemanticValueStoreCreateError, StaticSymbolId, SymbolGraph,
     TraitImplementationConformanceQuery, TypeAssociatedSurface, TypeId,
 };
 
@@ -61,6 +61,7 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) declaration_chunks: Vec<FactCell<DeclarationChunkResult>>,
     pub(in crate::compilation) source_reference_indexes:
         Vec<FactCell<crate::compilation::tooling::SourceReferenceIndex>>,
+    pub(in crate::compilation) semantic_syntax_indexes: Vec<FactCell<crate::compilation::unit::SemanticSyntaxIndex>>,
     pub(in crate::compilation) declaration_table_result: FactCell<DeclarationTableResult>,
     pub(in crate::compilation) product_source_graph: FactCell<Result<ProductSourceGraph, FactQueryError>>,
     pub(in crate::compilation) product_semantics: FactCell<DiagnosticResult<ProductSemantics>>,
@@ -87,8 +88,10 @@ pub(in crate::compilation) struct CompilationState {
         Vec<FactCell<DiagnosticResult<Option<Arc<ImportedSemantics>>>>>,
     pub(in crate::compilation) imported_semantics:
         FactCellMap<ImportedSemanticRecordKey, Arc<DiagnosticResult<Arc<[ImportedSemanticRecord]>>>>,
-    pub(in crate::compilation) imported_constant_callable_bodies:
-        FactCellMap<ImportedSemanticAddress, Arc<DiagnosticResult<Option<Arc<bray_bound_tree::CheckedTemplate>>>>>,
+    pub(in crate::compilation) imported_constant_callable_bodies: FactCellMap<
+        crate::fact::ImportedConstantCodeAddress,
+        Arc<DiagnosticResult<Option<Arc<bray_bound_tree::CheckedTemplate>>>>,
+    >,
     pub(in crate::compilation) imported_executable_templates: FactCellMap<
         crate::fact::ImportedExecutableTemplateAddress,
         Arc<DiagnosticResult<Option<Arc<bray_ir::MirUnit>>>>,
@@ -176,6 +179,8 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) embedded_constant_values: UnitQueryCache<bray_checker::EvaluatedConstantCall>,
     pub(in crate::compilation) embedded_constant_expectations:
         Mutex<BTreeMap<ConstantExpressionOccurrenceKey, ConstantExpressionExpectedType>>,
+    /// The source of the code in each constant value and constant term, by its declaration and its number there.
+    pub(in crate::compilation) constant_code_units: Mutex<BTreeMap<(AnySymbolId, u32), BoundUnitKey>>,
     pub(in crate::compilation) constant_instances:
         FactCellMap<ConstantInstanceQueryKey, Arc<DiagnosticResult<bray_checker::EvaluatedConstantCall>>>,
     pub(in crate::compilation) constant_calls: FactCellMap<

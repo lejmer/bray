@@ -48,7 +48,8 @@ struct Stack<T>
     }
 
     /// Returns the number of stored values.
-    func length() -> usize
+    const func length() -> usize
+        executes(pure, total)
     {
         return self.storage.length();
     }
@@ -133,7 +134,13 @@ impl StackReadCursorIterator = StackReadCursor<T>(Iterator)
     }
 }
 
-impl StackReadCursorFinite = StackReadCursor<T>(FiniteIterator) {}
+impl StackReadCursorFinite = StackReadCursor<T>(FiniteIterator)
+{
+    const func remaining() -> usize
+    {
+        return self.left;
+    }
+}
 
 /// Iterates from the top to the bottom, in the order of `pop`.
 impl StackReadIterable = &Stack<T>(Iterable)
@@ -142,6 +149,7 @@ impl StackReadIterable = &Stack<T>(Iterable)
     type Cursor = StackReadCursor<T>;
 
     consume func iterate() -> StackReadCursor<T>
+        ensures(result.remaining() == self.length())
     {
         return
         {
@@ -181,7 +189,13 @@ impl StackWriteCursorIterator = StackWriteCursor<T>(Iterator)
     }
 }
 
-impl StackWriteCursorFinite = StackWriteCursor<T>(FiniteIterator) {}
+impl StackWriteCursorFinite = StackWriteCursor<T>(FiniteIterator)
+{
+    const func remaining() -> usize
+    {
+        return self.left;
+    }
+}
 
 /// Iterates from the top to the bottom, in the order of `pop`.
 impl StackWriteIterable = &mut Stack<T>(Iterable)
@@ -190,6 +204,7 @@ impl StackWriteIterable = &mut Stack<T>(Iterable)
     type Cursor = StackWriteCursor<T>;
 
     consume func iterate() -> StackWriteCursor<T>
+        ensures(result.remaining() == old.self.length())
     {
         let left: usize = self.length();
 
@@ -205,7 +220,6 @@ impl StackWriteIterable = &mut Stack<T>(Iterable)
 struct StackMoveCursor<T>
 {
     internal mut values: Deque<T>;
-    internal mut left: usize;
 }
 
 impl StackMoveCursorIterator = StackMoveCursor<T>(Iterator)
@@ -215,18 +229,17 @@ impl StackMoveCursorIterator = StackMoveCursor<T>(Iterator)
     mut func next() -> T?
         borrows(self)
     {
-        if self.left == 0
-        {
-            return none;
-        }
-
-        self.left -= 1;
-
         return self.values.pop_back();
     }
 }
 
-impl StackMoveCursorFinite = StackMoveCursor<T>(FiniteIterator) {}
+impl StackMoveCursorFinite = StackMoveCursor<T>(FiniteIterator)
+{
+    const func remaining() -> usize
+    {
+        return self.values.length();
+    }
+}
 
 /// Yields owned values in the order of `pop`. The cursor drops the values it has not yielded.
 impl StackMoveIterable = Stack<T>(Iterable)
@@ -235,13 +248,11 @@ impl StackMoveIterable = Stack<T>(Iterable)
     type Cursor = StackMoveCursor<T>;
 
     consume func iterate() -> StackMoveCursor<T>
+        ensures(result.remaining() == old.self.length())
     {
-        let left: usize = self.length();
-
         return
         {
-            values = self.into_deque(),
-            left = left,
+            values = self.storage,
         };
     }
 }

@@ -9,6 +9,7 @@ use bray_runtime_interface::ExecutionLaneRequirement;
 use bray_symbols::TypeCondition;
 
 use super::super::specialization::ConcreteCodegenInstance;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::{CodegenPreparationError, Compilation};
 use crate::fact::CancellationToken;
 
@@ -204,7 +205,7 @@ impl Compilation {
                         let concrete = self.concrete_codegen_helper_reference(owner, entry.key(), cancellation)?;
 
                         let key = if self.codegen_lifecycle_is_trivial(&concrete, cancellation)?
-                            || owner.destroys_hidden_value(&concrete, self.semantic_value_store()?)
+                            || owner.ends_hidden_box(&concrete, self.semantic_value_store()?)
                         {
                             None
                         } else {
@@ -347,7 +348,12 @@ impl Compilation {
         let binding = self.binding_context(cancellation)?;
         let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
 
-        let signature = self.resolve_callable_instance_signature(&binding, callable, &mut diagnostics)?;
+        let signature = self.resolve_callable_instance_signature(
+            &binding,
+            callable,
+            &KnownConditions::default(),
+            &mut diagnostics,
+        )?;
 
         if diagnostics.has_errors() {
             return Err(CodegenPreparationError::Diagnostics(diagnostics));

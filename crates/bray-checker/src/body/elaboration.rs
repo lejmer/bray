@@ -3,8 +3,8 @@ use std::collections::{HashMap, HashSet};
 
 use bray_ir::{
     MirCleanupExit, MirCleanupPhase, MirCleanupPlan, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction,
-    MirExitCleanup, MirMatchedEnds, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind,
-    MirStorageId, MirUnit, MirValueEnd, MirValueId,
+    MirExitCleanup, MirMatchedEnds, MirOperationId, MirOperationKind, MirPatternPredicate, MirPlace, MirProjection,
+    MirProjectionKind, MirStorageId, MirUnit, MirValueEnd, MirValueId,
 };
 use bray_symbols::{PredicateDefinitionSymbolId, SemanticValueStoreError, TypeId, UnionVariantSymbolId};
 
@@ -281,8 +281,8 @@ impl ValueEnds<'_> {
                 let ty = self.unit.storage(storage).expect("a returned value belongs to its body").ty();
                 let at = BodyLocation::Operation(exit.first);
 
-                match (self.types.error_variant)(ty) {
-                    Some(error) => !self.obligations.holds_variant(at, &MirPlace::new(storage, [], ty), error)?,
+                match (self.types.error_variant)(ty).map(MirPatternPredicate::ActiveUnionVariant) {
+                    Some(error) => !self.obligations.matches_pattern(at, MirPlace::new(storage, [], ty), error)?,
                     None => true,
                 }
             }

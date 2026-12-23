@@ -51,7 +51,12 @@ impl ExpressionBinder {
                         return SyntaxWalkControl::Stop;
                     };
 
-                    self.bind_generic_application(binder, &arguments, current)
+                    binder
+                        .unit_mut()
+                        .tree_mut()
+                        .apply_generic_arguments(current, SyntaxAnchor::from_node(&arguments));
+
+                    Ok(current)
                 }
                 SyntaxKind::StructConstructionBody => {
                     let body = operation
@@ -141,25 +146,6 @@ impl ExpressionBinder {
         });
 
         failure.map_or(Ok(current), Err)
-    }
-
-    pub(super) fn bind_generic_application<C>(
-        &mut self,
-        binder: &mut Binder<'_, C>,
-        syntax: &GenericArgumentListSyntax,
-        subject: BoundExpressionId,
-    ) -> BindingResult<BoundExpressionId, C::UpstreamError>
-    where
-        C: BindingQueryContext + ?Sized,
-    {
-        let Some(BoundExpression::Name(name)) = binder.unit_view().expression(subject) else {
-            return Ok(subject);
-        };
-
-        self.push(
-            binder,
-            BoundExpression::Name(name.with_generic_argument_list(SyntaxAnchor::from_node(syntax))),
-        )
     }
 
     pub(super) fn bind_call<C>(

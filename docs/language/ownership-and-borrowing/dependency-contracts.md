@@ -212,7 +212,9 @@ callable type has a `borrows(...)` clause.
 The result dependencies of an async callable describe its completion value. The `Future<T>` that the call creates
 depends on every input.
 
-A result can depend on product-static storage without naming it. A result can't depend on thread-local static storage.
+A result can depend on product-static storage without naming it when nothing can change that storage through the result.
+Otherwise a `borrows(...)` entry names the static or the part of it. A result can't depend on thread-local static
+storage.
 
 The kind of each dependency follows from the parameter's mode, or from the borrow that an entry writes. A dependency
 through a borrow requires the reached storage to stay alive and the borrow to stay active. An owned value moved into the

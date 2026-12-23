@@ -84,7 +84,7 @@ pub use semantic_error::SemanticQueryError;
 pub use source_graph::ProductSourceGraph;
 pub use state::Compilation;
 pub use testing::TestDiscovery;
-pub use tooling::{CompletionCandidate, CompletionPosition, SemanticAvailability};
+pub use tooling::{CompletionCandidate, CompletionPosition, IdentifierMeaning, SemanticAvailability};
 pub use unit::{ExpressionTypesView, LiteralValuesView, SemanticSelectionsView};
 
 pub(crate) use semantic_error::{

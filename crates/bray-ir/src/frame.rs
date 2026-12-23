@@ -152,6 +152,7 @@ pub struct MirFrameDescriptor {
     abi_version: RuntimeAbiVersion,
     frame_abi: ProtectedFrameAbiVersions,
     result_type: TypeId,
+    has_optional_result: bool,
     completion_state: Option<MirFrameStateId>,
     capture_cleanup: Option<(MirFrameStateId, MirFrameStateId)>,
     states: Arc<[MirFrameState]>,
@@ -226,10 +227,23 @@ impl MirFrameDescriptor {
             abi_version,
             frame_abi,
             result_type,
+            has_optional_result: false,
             completion_state,
             capture_cleanup: None,
             states: shared_slice(states),
         })
+    }
+
+    /// Records whether the result type is `T?`. A call that knows that the result is present can then take the `T` alone.
+    pub const fn with_optional_result(mut self, optional: bool) -> Self {
+        self.has_optional_result = optional;
+
+        self
+    }
+
+    /// Whether the result type is `T?`.
+    pub const fn has_optional_result(&self) -> bool {
+        self.has_optional_result
     }
 
     /// Records quiescence and subsequent synchronous destruction of inactive captures.

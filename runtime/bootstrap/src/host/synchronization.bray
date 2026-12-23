@@ -36,6 +36,7 @@ internal static SYNCHRONIZATION: Uninit<Synchronization> = internal std.memory.s
 );
 
 trusted internal func synchronization_pointer() -> DataPointer<Synchronization>
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &SYNCHRONIZATION)
     ensures(
         trusted core.memory.valid_read<Synchronization>(pointer = result, count = 1),
         trusted core.memory.aligned_for<Synchronization>(pointer = result),

@@ -320,6 +320,14 @@ impl MirPlace {
             .then(|| Self::new(self.storage, owner.iter().cloned(), target.source_type))
     }
 
+    /// Returns the place of the borrow or pointer through which this place is reached, for a place that ends with it.
+    pub fn dereferenced(&self) -> Option<Self> {
+        let (target, borrow) = self.projections.split_last()?;
+
+        matches!(target.kind, MirProjectionKind::Dereference)
+            .then(|| Self::new(self.storage, borrow.iter().cloned(), target.source_type))
+    }
+
     /// Returns a new place extending this checked path by one typed projection.
     pub fn project(&self, kind: MirProjectionKind, ty: TypeId) -> Self {
         // A projected place owns its path independently of the retained parent place.

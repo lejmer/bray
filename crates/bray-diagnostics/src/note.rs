@@ -121,6 +121,8 @@ define_diagnostic_categories! {
     ImplementTraitOfView,
     /// A box of a trait view can store only a value that can end anywhere.
     BoxDisposableValueInView,
+    /// A method that consumes the value of a trait view needs the box that owns the value.
+    ConsumeOwnedView,
     /// Explicit acknowledgement of an intentionally unused expression result.
     ExplicitDiscardAcknowledgesResult,
     /// Compile-time expression recovery guidance.
@@ -165,6 +167,10 @@ define_diagnostic_categories! {
     CopyPackedValueBeforeBorrow,
     /// Take the earlier parameter of a default value by borrow, or let callers pass the argument.
     TakeDefaultSourceByBorrow,
+    /// Name a static in the `borrows(...)` clause.
+    NameStaticInBorrows,
+    /// The `borrows(...)` clause has to name the borrow that a static holds.
+    NameStaticContentsInBorrows,
     /// Iterate over a range in an array generator.
     ArrayGeneratorNeedsCountedSource,
     /// Establish that the range of an array generator has as many elements as the array.
@@ -196,6 +202,10 @@ define_diagnostic_categories! {
     StoredBorrowRequiresOwnedInput,
     /// Recovery guidance for operations that require an asynchronous callable body.
     AsynchronousCallableRequired,
+    /// How to get a callable value that calls a method.
+    WrapMethodInLambda,
+    /// How to get a callable value from an overload.
+    NameOverloadedFunction,
     /// Recovery guidance for executable product entrypoint selection.
     ExecutableEntrypointRequired,
     /// Product-kind requirement for the entrypoint directive.
@@ -237,6 +247,8 @@ define_diagnostic_categories! {
     ResolveFinalization,
     /// Supply or expose a trusted condition at its callable boundary.
     TrustedObligationEvidenceRequired,
+    /// Establish what a type requires again after a change of memory that a value of the type may lead to.
+    ReachedValueRequirement,
     /// Establish an ordinary requirement before the call or require it in the enclosing declaration.
     RequirementEvidenceRequired,
     /// Establish a requirement without a runtime check, because the body is evaluated at compile time.
@@ -300,6 +312,8 @@ define_diagnostic_categories! {
     PassIsolatedStorage,
     /// A borrow must not be stored in storage that it reaches itself.
     StoreBorrowElsewhere,
+    /// The last part of a value ends first, so a part can only borrow from the parts before it.
+    PutBorrowedPartFirst,
     /// A value of an unknown type goes behind a borrow only when it holds no borrow.
     StateSelfContainedOrOwnStorage,
     /// A value with a borrow doesn't go behind a borrow that generic code can't see.
@@ -328,6 +342,7 @@ define_diagnostic_categories! {
     TakeOwnershipOrCopy,
     BorrowUnsizedStorage,
     CheckActiveVariant,
+    CheckValuePresence,
     FinishBeforeSynchronousEnd,
     RestoreMovedPart,
     StoreCleanupValueElsewhere,
@@ -422,6 +437,7 @@ impl DiagnosticNoteKind {
             Self::BlockEndGivesUnit => "block_end_gives_unit",
             Self::ImplementTraitOfView => "implement_trait_of_view",
             Self::BoxDisposableValueInView => "box_disposable_value_in_view",
+            Self::ConsumeOwnedView => "consume_owned_view",
             Self::ExplicitDiscardAcknowledgesResult => "explicit_discard_acknowledges_result",
             Self::ConstantExpressionMustBeEvaluable => "constant_expression_must_be_evaluable",
             Self::ConstantReadsOnlyConstants => "constant_reads_only_constants",
@@ -444,6 +460,8 @@ impl DiagnosticNoteKind {
             Self::ArrayGeneratorMustNotBreak => "array_generator_must_not_break",
             Self::CopyPackedValueBeforeBorrow => "copy_packed_value_before_borrow",
             Self::TakeDefaultSourceByBorrow => "take_default_source_by_borrow",
+            Self::NameStaticInBorrows => "name_static_in_borrows",
+            Self::NameStaticContentsInBorrows => "name_static_contents_in_borrows",
             Self::ArrayGeneratorNeedsCountedSource => "array_generator_needs_counted_source",
             Self::ArrayGeneratorSourceMustMatchLength => "array_generator_source_must_match_length",
             Self::CallbackStateRequirements => "callback_state_requirements",
@@ -459,6 +477,8 @@ impl DiagnosticNoteKind {
             Self::ResultBorrowRequiresDeclaration => "result_borrow_requires_declaration",
             Self::StoredBorrowRequiresOwnedInput => "stored_borrow_requires_owned_input",
             Self::AsynchronousCallableRequired => "asynchronous_callable_required",
+            Self::WrapMethodInLambda => "wrap_method_in_lambda",
+            Self::NameOverloadedFunction => "name_overloaded_function",
             Self::ExecutableEntrypointRequired => "executable_entrypoint_required",
             Self::EntrypointDirectiveRequiresExecutableProduct => "entrypoint_directive_requires_executable_product",
             Self::ProductEntryRequirements => "product_entry_requirements",
@@ -479,6 +499,7 @@ impl DiagnosticNoteKind {
             Self::UseBuiltInImplementation => "use_built_in_implementation",
             Self::ResolveFinalization => "resolve_finalization",
             Self::TrustedObligationEvidenceRequired => "trusted_obligation_evidence_required",
+            Self::ReachedValueRequirement => "reached_value_requirement",
             Self::RequirementEvidenceRequired => "requirement_evidence_required",
             Self::CompileTimeRequirementEvidenceRequired => "compile_time_requirement_evidence_required",
             Self::ExecutionRequirementEvidenceRequired => "execution_requirement_evidence_required",
@@ -511,6 +532,7 @@ impl DiagnosticNoteKind {
             Self::KeepIsolatedStorageUnreached => "keep_isolated_storage_unreached",
             Self::PassIsolatedStorage => "pass_isolated_storage",
             Self::StoreBorrowElsewhere => "store_borrow_elsewhere",
+            Self::PutBorrowedPartFirst => "put_borrowed_part_first",
             Self::StateSelfContainedOrOwnStorage => "state_self_contained_or_own_storage",
             Self::StoreCopyOrOwnStorage => "store_copy_or_own_storage",
             Self::LimitCallableWrites => "limit_callable_writes",
@@ -528,6 +550,7 @@ impl DiagnosticNoteKind {
             Self::TakeOwnershipOrCopy => "take_ownership_or_copy",
             Self::BorrowUnsizedStorage => "borrow_unsized_storage",
             Self::CheckActiveVariant => "check_active_variant",
+            Self::CheckValuePresence => "check_value_presence",
             Self::FinishBeforeSynchronousEnd => "finish_before_synchronous_end",
             Self::RestoreMovedPart => "restore_moved_part",
             Self::StoreCleanupValueElsewhere => "store_cleanup_value_elsewhere",

@@ -10,9 +10,11 @@ use bray_symbols::{GenericArgument, TypeData, TypeId};
 use crate::representation::{representation_union_type, type_representation};
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-use super::super::constraints::add_operand_expectation;
+use super::super::constraints::{add_operand_expectation, contained_type};
 use super::super::dependencies::ExpressionTypeDependencies;
-use super::super::inference::{ExpectationOrigin, ExpectedType, InferenceTypeId, TypeInferenceContext, TypeSite};
+use super::super::inference::{
+    ExpectationOrigin, ExpectedType, InferenceTypeId, SourcedType, TypeInferenceContext, TypeSite,
+};
 use super::super::literal::numeric_literal_accepts_type;
 use super::super::region::ExpressionTypeRegions;
 use super::aggregate::{
@@ -39,7 +41,7 @@ where
         .filter_map(|expression| variables.get(expression).copied().map(|variable| (*expression, variable)))
         .collect::<Vec<_>>();
 
-    inference.check_expectations(&ordered_variables);
+    inference.check_expectations(&ordered_variables, |ty| contained_type(request, ty));
 
     if !propagate_blocks(request, block_variables, regions, variables, types, inference) {
         return None;
@@ -127,7 +129,6 @@ where
             BoundStructuredExpressionKind::Catch => {
                 infer_catch(request, expression_id, expression, variables, block_variables, types, inference)
             }
-            BoundStructuredExpressionKind::Absence => infer_absence(request, expression_id, variables, inference),
             BoundStructuredExpressionKind::Borrow => {
                 infer_borrow(request, expression_id, expression, variables, inference)
             }
@@ -237,29 +238,6 @@ fn infer_await<C>(
     let future = ExpectedType { ty: future, origin: ExpectationOrigin::Enclosing };
 
     add_operand_expectation(request, Some(operand), Some(future), variables, inference);
-}
-
-fn infer_absence<C>(
-    request: CheckerUnitView<'_, C>,
-    expression_id: BoundExpressionId,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
-    inference: &mut TypeInferenceContext,
-) where
-    C: CheckerRequestContext + ?Sized,
-{
-    let Some(variable) = variables.get(&expression_id).copied() else {
-        return;
-    };
-
-    let expected = inference.unique_matching_expectation(variable, |ty| {
-        let data = request.semantic_values().type_data(ty);
-
-        matches!(data, TypeData::Nullable(_))
-    });
-
-    if let Some(expected) = expected {
-        inference.add_evidence(variable, expected.ty, expression_id);
-    }
 }
 
 fn infer_propagation<C>(
@@ -538,20 +516,28 @@ fn add_transfer_value<C>(
     };
 
     let actual = inference.sourced_evidence(variable);
-    let is_nullable = |ty| matches!(request.semantic_values().type_data(ty), TypeData::Nullable(_));
 
-    let nullable = inference
-        .unique_matching_expectation(target, is_nullable)
-        .or_else(|| joined_expectation(target, types, inference).filter(|expected| is_nullable(expected.ty)));
+    if let Some(expected) = joined_expectation(request, target, actual, types, inference)
+        && let Some(contained) = contained_type(request, expected.ty)
+    {
+        let site = match expected.origin {
+            ExpectationOrigin::Value(site) => site,
+            ExpectationOrigin::Place | ExpectationOrigin::Enclosing => transfer.into(),
+        };
 
-    if let Some(expected) = nullable {
+        // The join held the type of a present value before anything needed a nullable type.
+        if inference.evidence(target) == Some(contained) {
+            inference.replace_evidence(target, expected.ty, site);
+        }
+
         add_operand_expectation(request, Some(operand), Some(expected), variables, inference);
 
-        match actual {
+        // The expected type can replace the one that `none` had so far.
+        match inference.sourced_evidence(variable) {
             Some(actual) if !inference.accepts(expected.ty, actual.ty) => {
                 inference.add_evidence(target, actual.ty, actual.site);
             }
-            _ => inference.add_evidence(target, expected.ty, transfer),
+            _ => inference.add_evidence(target, expected.ty, site),
         }
 
         return;
@@ -563,10 +549,8 @@ fn add_transfer_value<C>(
         inference.add_evidence(target, actual.ty, actual.site);
     }
 
-    // What the surroundings expect decides, because the join can hold the type of this value by now.
-    let expected = inference
-        .unique_expectation(target)
-        .or_else(|| joined_expectation(target, types, inference));
+    // The value can have given the join its type by now, or a different type that leaves the join without one.
+    let expected = joined_expectation(request, target, actual, types, inference);
 
     add_operand_expectation(request, Some(operand), expected, variables, inference);
 
@@ -575,20 +559,48 @@ fn add_transfer_value<C>(
     }
 }
 
-/// Returns the type that a value gave a join, which the other values of the join then need too.
-fn joined_expectation(
+/// Returns the type that a value of a join needs. The place of the join decides. Otherwise it is the type that the values
+/// have so far, which becomes nullable once one of them is.
+fn joined_expectation<C>(
+    request: CheckerUnitView<'_, C>,
     target: InferenceTypeId,
+    actual: Option<SourcedType>,
     types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
-) -> Option<ExpectedType> {
+) -> Option<ExpectedType>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let expected = inference.unique_expectation(target);
+    let nullable = inference.unique_matching_expectation(target, |ty| contained_type(request, ty).is_some());
+
+    if let Some(place) = [nullable, expected]
+        .into_iter()
+        .flatten()
+        .find(|expected| !expected.is_of_value())
+    {
+        return Some(place);
+    }
+
     let joined = inference
         .sourced_evidence(target)
-        .filter(|joined| joined.ty != types.never && joined.ty != types.error)?;
+        .filter(|joined| joined.ty != types.never && joined.ty != types.error)
+        .map(ExpectedType::of_value);
 
-    Some(ExpectedType {
-        ty: joined.ty,
-        origin: ExpectationOrigin::Value(joined.site),
-    })
+    let actual = actual.map(ExpectedType::of_value);
+
+    [expected, actual]
+        .into_iter()
+        .flatten()
+        .fold(joined.or(expected), |widest, other| {
+            let is_wider = widest.is_some_and(|widest| contained_type(request, other.ty) == Some(widest.ty));
+
+            if is_wider {
+                Some(other)
+            } else {
+                widest
+            }
+        })
 }
 
 fn propagate_assignment<C>(

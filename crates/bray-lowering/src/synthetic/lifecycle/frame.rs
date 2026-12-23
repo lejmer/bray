@@ -2,13 +2,14 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use bray_base::StableDigestHasher;
+use bray_bound_tree::{LifecycleAction, LifecyclePhase};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirFrameDescriptor, MirFrameRetention, MirFrameState,
     MirFrameStateId, MirGeneratedLifecycleRole, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStorageId,
     MirTerminatorKind, MirUnitBuilder,
 };
-use bray_symbols::{BorrowKind, TypeData, TypeId};
+use bray_symbols::{BorrowKind, CallableExecution, TypeData, TypeId};
 
 use super::super::{SyntheticLowerer, SyntheticLoweringContext, SyntheticLoweringError};
 
@@ -23,6 +24,23 @@ pub(super) fn frame_identity(
     target.hash(&mut hasher);
 
     bray_runtime_interface::ProtectedAsyncFrameId::new(hasher.finalize())
+}
+
+/// Whether synchronous code waits for the async finalizer of a `ty` value in a cleanup frame of its own.
+///
+/// Only the finalizer itself waits. Parts select their own cleanup, so every other owner stays synchronous.
+pub fn synchronous_resolution_waits<C: SyntheticLoweringContext + ?Sized>(
+    context: &C,
+    ty: TypeId,
+) -> Result<bool, C::Error> {
+    if !matches!(context.lifecycle_action(ty, LifecyclePhase::Resolve)?, LifecycleAction::Resolve) {
+        return Ok(false);
+    }
+
+    Ok(matches!(
+        context.lifecycle_action(ty, LifecyclePhase::Finalize)?,
+        LifecycleAction::Call(finalizer) if finalizer.result.execution() == CallableExecution::Asynchronous
+    ))
 }
 
 impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
@@ -324,7 +342,25 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .result()
             .expect("cleanup frame factory publishes its inactive frame");
 
-        let (block, _) = self.await_lifecycle_call(builder, block, source, value, unit, &outcome)?;
+        let block = if self.frame.is_some() {
+            self.await_lifecycle_call(builder, block, source, value, unit, &outcome)?.0
+        } else {
+            // Synchronous code has no continuation, so its thread waits for the frame.
+            self.push_lifecycle_operation(
+                builder,
+                block,
+                source,
+                MirOperationKind::Async(bray_ir::MirAsyncOperation::RunInactiveFrame {
+                    frame: MirOperand::Value(value),
+                    runtime: bray_ir::MirRuntimeReference::new(
+                        bray_runtime_interface::RuntimeAbiRole::InactiveFrameExecution,
+                        builder.target().runtime_abi(),
+                    ),
+                }),
+            )?;
+
+            block
+        };
 
         outcome
             .check(builder, block, source)

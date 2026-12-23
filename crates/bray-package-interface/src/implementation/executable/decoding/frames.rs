@@ -143,6 +143,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 frame: self.operand()?,
                 runtime: self.runtime_reference()?,
             }),
+            17 => Ok(Operation::RunInactiveFrame {
+                frame: self.operand()?,
+                runtime: self.runtime_reference()?,
+            }),
             other => Err(unknown_tag(field, other)),
         }
     }
@@ -194,6 +198,8 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
                 let result_type = self.ty()?;
 
+                let optional_result = read_bool(&mut self.reader, ExecutableTemplateField::FrameOptionalResult)?;
+
                 let completion_state = match read_u32(&mut self.reader, ExecutableTemplateField::FrameCompletionState)?
                 {
                     0 => None,
@@ -239,7 +245,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     MirFrameDescriptor::new(frame, abi_version, frame_abi, result_type, completion_state, states)
                         .expect("read_count bounds the frame state count to u32, so every state fits its MIR identity");
 
-                Ok(Some(descriptor.with_capture_cleanup(capture_cleanup)))
+                Ok(Some(
+                    descriptor
+                        .with_optional_result(optional_result)
+                        .with_capture_cleanup(capture_cleanup),
+                ))
             }
             other => Err(unknown_tag(field, other)),
         }

@@ -7,7 +7,7 @@ use bray_symbols::{GenericArgument, TypeData, TypeId};
 use super::super::array::array_length;
 use super::super::constraints::add_operand_expectation;
 use super::super::dependencies::ExpressionTypeDependencies;
-use super::super::inference::{ExpectationOrigin, ExpectedType, InferenceTypeId, SourcedType, TypeInferenceContext};
+use super::super::inference::{ExpectedType, InferenceTypeId, SourcedType, TypeInferenceContext};
 use super::super::region::{ExpressionTypeRegions, ResultRegionKind};
 use crate::representation::{representation_type, representation_union_type, type_representation};
 use crate::{CheckerRequestContext, CheckerUnitView};
@@ -133,10 +133,7 @@ fn expect_type_of_known_element<C>(
         .filter(|&operand| evidence(operand).is_none())
         .collect::<Vec<_>>();
 
-    let expected = ExpectedType {
-        ty: known.ty,
-        origin: ExpectationOrigin::Value(known.site),
-    };
+    let expected = ExpectedType::of_value(known);
 
     for operand in open {
         add_operand_expectation(request, Some(operand), Some(expected), variables, inference);

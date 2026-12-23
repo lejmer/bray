@@ -278,6 +278,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::HiddenCallableStore => MessageTemplate::new(&[MessageTemplatePart::Text(
             "generic code gets the function here",
         )]),
+        DiagnosticLabelKind::ChangeableStaticResult => {
+            MessageTemplate::new(&[MessageTemplatePart::Text("this result leads to the static")])
+        }
         DiagnosticLabelKind::IncompatibleExpressionType => MessageTemplate::new(INCOMPATIBLE_EXPRESSION_TYPE),
         DiagnosticLabelKind::DifferentValueType => MessageTemplate::new(DIFFERENT_VALUE_TYPE),
         DiagnosticLabelKind::SelectionFailure => MessageTemplate::new(SELECTION_FAILURE),
@@ -442,6 +445,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::UnsizedValue => MessageTemplate::new(UNSIZED_VALUE),
         DiagnosticLabelKind::InactiveUnionPayload => MessageTemplate::new(&[MessageTemplatePart::Text(
             "match this variant before using its fields",
+        )]),
+        DiagnosticLabelKind::AbsentNullableValue => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "the nullable may hold nothing here",
         )]),
         DiagnosticLabelKind::EscapingStorageDependency => MessageTemplate::new(ESCAPING_STORAGE_DEPENDENCY),
         DiagnosticLabelKind::OutlivingLentBorrow => MessageTemplate::new(OUTLIVING_LENT_BORROW),

@@ -26,10 +26,12 @@ mod loans;
 mod moves;
 mod obligations;
 mod operators;
+mod part_ends;
 mod parts;
 mod paths;
 mod promises;
 mod raw;
+mod reached;
 mod recursion;
 mod repeated;
 mod shared;
@@ -60,7 +62,9 @@ pub use diagnostic::{
 };
 pub use elaboration::{CleanupTypes, MutualBorrow, UnfinishedEnd, cleanup_plan, mutually_borrowing_owners};
 pub use emptied::{MovedTypes, UnrestoredMove, unrestored_moves};
-pub use escapes::{BorrowExit, BorrowLimit, EscapingBorrow, escaping_borrows, escaping_results_from, inputs_in_result};
+pub use escapes::{
+    BorrowExit, BorrowLimit, DefaultResult, EscapingBorrow, default_result, escaping_borrows, escaping_results_from,
+};
 pub use facts::BodyFacts;
 pub use filled_arrays::{SourceCount, SourceElements};
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
@@ -69,8 +73,8 @@ pub use known::{UnprovenIsolation, cleanups_promise, names_storage, predicate_fa
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
     BodyLoans, BorrowRules, DeclaredInputs, DefaultBorrow, EndChanges, InputBorrows, InputPart, KeptParts, Loan,
-    LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans, PlacedPart, RequiredIsolation, SharedChanges, StoredBorrows,
-    is_behind_reference,
+    LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans, PlacedPart, RequiredIsolation, SharedChanges, StaticPart,
+    StoredBorrows, is_behind_reference,
 };
 pub use moves::{IncompleteEnd, incomplete_ends};
 pub use obligations::{
@@ -78,6 +82,7 @@ pub use obligations::{
     UnprovenPostcondition, UnprovenRequirement, UnprovenValue, calls_with_evident_requirements,
     calls_with_requirements, calls_with_trusted_guarantees, gets_trusted_evidence, transfers_values, uses_raw_memory,
 };
+pub use part_ends::{PartEnds, borrowed_ended_parts};
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use promises::{
     Breach, BrokenPromise, CalledCode, EndingGuard, EndingPromise, EndingRule, ExecutionPromise, PromiseScan,

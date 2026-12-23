@@ -60,7 +60,7 @@ fn a_type_whose_constants_fail_for_its_arguments_is_an_error_where_it_is_used() 
                 let nothing: Sized<ZERO>? = none;
             }
         "#,
-        &["value: Sized<0>;", "pos value: &Sized<0>", "Sized<ZERO>?"],
+        &["Sized<0>", "&Sized<0>", "Sized<ZERO>?"],
     );
 }
 
@@ -76,7 +76,7 @@ fn a_type_that_passes_its_arguments_on_is_an_error_where_it_is_used() {
 
             func open<const N: usize>(pos value: &Outer<N>) {}
         "#,
-        &["pos value: &Outer<0>", "pos value: &[Choice<0>]"],
+        &["&Outer<0>", "&[Choice<0>]"],
     );
 }
 
@@ -120,7 +120,7 @@ fn a_destructor_whose_constants_fail_for_its_type_is_an_error_where_the_type_is_
 
             func bad(guard: Guard<0>) {}
         "#,
-        &["guard: Guard<0>"],
+        &["Guard<0>"],
     );
 }
 
@@ -166,7 +166,7 @@ fn a_type_with_a_target_sized_argument_checks_its_constraints_where_it_is_writte
         source_errors(source),
         [(
             DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied,
-            "pos value: &Limited<1>".to_owned(),
+            "&Limited<1>".to_owned(),
         )],
     );
 }
@@ -214,7 +214,7 @@ fn a_declaration_that_applies_itself_to_other_arguments_is_searched_once() {
 
             func bad(pos value: &Node<0>) {}
         "#,
-        &["pos value: &Node<0>"],
+        &["&Node<0>"],
     );
 }
 

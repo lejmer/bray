@@ -187,6 +187,7 @@ impl BodyPremises<'_> {
                 declaration: requirement.declaration,
                 condition: *condition,
                 trusted: false,
+                is_only_reached: false,
             };
 
             decided.unproven.push((value.clone(), unproven));

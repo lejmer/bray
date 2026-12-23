@@ -139,6 +139,8 @@ define_diagnostic_categories! {
     ArgumentChange,
     /// A place where generic code gets a function.
     HiddenCallableStore,
+    /// A result through which a static can change.
+    ChangeableStaticResult,
     /// Label for an expression whose semantic selection has no unique visible candidate.
     SelectionFailure,
     /// Label for a trait member fulfillment rejected by conformance checking.
@@ -283,6 +285,8 @@ define_diagnostic_categories! {
     UnsizedValue,
     /// Label for an operation on a union payload whose variant may be inactive.
     InactiveUnionPayload,
+    /// Label for an operation on the value in a nullable that may be absent.
+    AbsentNullableValue,
     /// Label for a value whose dependency cannot leave its storage scope.
     EscapingStorageDependency,
     /// Label for a borrow that outlives the call that it was lent to.
@@ -355,6 +359,7 @@ impl DiagnosticLabelKind {
             Self::MisalignedPackedBorrow => "misaligned_packed_borrow",
             Self::ArgumentChange => "argument_change",
             Self::HiddenCallableStore => "hidden_callable_store",
+            Self::ChangeableStaticResult => "changeable_static_result",
             Self::SelectionFailure => "selection_failure",
             Self::TraitFulfillment => "trait_fulfillment",
             Self::UnconstrainedExpression => "unconstrained_expression",
@@ -427,6 +432,7 @@ impl DiagnosticLabelKind {
             Self::MissingStorageOwnership => "missing_storage_ownership",
             Self::UnsizedValue => "unsized_value",
             Self::InactiveUnionPayload => "inactive_union_payload",
+            Self::AbsentNullableValue => "absent_nullable_value",
             Self::EscapingStorageDependency => "escaping_storage_dependency",
             Self::OutlivingLentBorrow => "outliving_lent_borrow",
             Self::StoredBorrow => "stored_borrow",

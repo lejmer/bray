@@ -1,0 +1,144 @@
+module sync_constant_callables;
+
+struct Steps
+{
+    first: const func(pos value: i32) -> i32;
+    second: const func(pos value: i32) -> i32;
+}
+
+trait Stepper
+{
+    const STEP: const func(pos value: i32) -> i32;
+
+    static func step_twice(pos value: i32) -> i32
+    {
+        const TWICE: const func(pos value: i32) -> i32 = const lambda(pos value: i32) -> i32
+        {
+            return STEP(STEP(value));
+        };
+
+        return TWICE(value);
+    }
+}
+
+struct Adder {}
+
+impl AdderStepper = Adder(Stepper)
+{
+    const STEP: const func(pos value: i32) -> i32 = add_one;
+}
+
+struct Sums<const N: usize>
+{
+    items: [u8;
+    {
+        let mut total: usize = 0;
+
+        for index in total..N
+        {
+            total += index;
+        }
+
+        yield total;
+    }
+    ];
+}
+
+struct Doubler {}
+
+impl DoublerStepper = Doubler(Stepper)
+{
+    const STEP: const func(pos value: i32) -> i32 = const lambda(pos value: i32) -> i32
+    {
+        return value * 2;
+    };
+}
+
+const func add_one(pos value: i32) -> i32
+{
+    return value + 1;
+}
+
+const func unchanged<T>(pos value: T) -> T
+    with(T: Copyable)
+{
+    return value;
+}
+
+const func pick(pos large: bool) -> const func(pos value: i32) -> i32
+{
+    if large
+    {
+        return const lambda(pos value: i32) -> i32
+        {
+            return value * 3;
+        };
+    }
+
+    return unchanged<i32>;
+}
+
+const STEP: const func(pos value: i32) -> i32 = pick(true);
+
+const TABLE: [const func(pos value: i32) -> i32; 3] = [add_one, STEP, pick(false)];
+
+static STEPS: Steps =
+{
+    first = STEP,
+    second = add_one
+};
+
+func step_with<T>(pos value: i32) -> i32
+    with(T: Stepper)
+{
+    return T.STEP(value);
+}
+
+func step_times<const N: usize>(pos value: i32) -> i32
+{
+    const LAST: const func(pos value: i32) -> i32 =
+    {
+        let mut chosen: usize = 0;
+
+        for index in chosen..N
+        {
+            chosen = index;
+        }
+
+        yield TABLE[chosen % 3];
+    };
+
+    return LAST(value);
+}
+
+func main() -> i32
+{
+    let mut value: i32 = 1;
+
+    for step in TABLE
+    {
+        let run = step.*;
+
+        value = run(value);
+    }
+
+    // The table makes 6, the static 19, and the implementations 40.
+    value = STEPS.second(STEPS.first(value));
+
+    value = step_with<Doubler>(step_with<Adder>(value));
+
+    // 40 + 1 + 1, then times 3, and 126 minus 6 for the bytes that the sum of 0 to 3 gives.
+    value = step_times<2>(Adder.step_twice(value));
+
+    let sums: Sums<4> =
+    {
+        items = [1; 6]
+    };
+
+    for item in sums.items
+    {
+        value -= 1;
+    }
+
+    return value - 120;
+}

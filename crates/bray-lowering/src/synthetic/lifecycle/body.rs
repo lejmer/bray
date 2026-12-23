@@ -134,7 +134,8 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         }
 
         match role {
-            bray_ir::MirGeneratedLifecycleRole::Cleanup(phase) => {
+            // The synchronous helper around a cleanup frame has already ordered its phases.
+            bray_ir::MirGeneratedLifecycleRole::Cleanup(phase) if !framed => {
                 self.lower_cleanup_body(&mut builder, entry, &source, reference, phase, place)?;
             }
             bray_ir::MirGeneratedLifecycleRole::StaticFinalize => {
@@ -168,7 +169,8 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
                 builder.set_terminator(end, source.clone(), MirTerminatorKind::Return { value: return_value });
             }
-            bray_ir::MirGeneratedLifecycleRole::Quiesce
+            bray_ir::MirGeneratedLifecycleRole::Cleanup(_)
+            | bray_ir::MirGeneratedLifecycleRole::Quiesce
             | bray_ir::MirGeneratedLifecycleRole::Destroy(_)
             | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => {
                 let end = self.push_generated_lifecycle_operations(&mut builder, entry, &source, reference, place)?;

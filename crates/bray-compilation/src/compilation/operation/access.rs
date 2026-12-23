@@ -9,6 +9,7 @@ mod subject;
 mod target;
 mod type_member;
 
+pub(in crate::compilation) use callable::call_required_diagnostic;
 pub(super) use constrained::is_constrained;
 pub(in crate::compilation) use target::target_selection_error;
 pub(in crate::compilation) use type_member::inapplicable_member_diagnostic;

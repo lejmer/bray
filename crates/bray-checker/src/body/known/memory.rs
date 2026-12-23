@@ -9,10 +9,12 @@ use bray_ir::{
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
+use super::changes::{MemoryChange, makes_pointer, reads_value};
 use super::find::BodyPremises;
 use super::lent::lent_operands;
 use super::operations::ContractCall;
 use super::origins::{Origin, Origins};
+use super::stored::HeldPointers;
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::is_behind_reference;
 use crate::body::paths::MovePathId;
@@ -29,6 +31,11 @@ pub(super) struct MemoryOrigins<'find, 'body> {
     behind: HashMap<BodyValueName, Origins>,
     /// The origins of what each location may leave in the places that it writes.
     written: HashMap<BodyLocation, Origins>,
+    /// What memory may hold where the search is, and after each block.
+    pub(super) held: HeldPointers,
+    held_after: HashMap<MirBlockId, HeldPointers>,
+    /// What each location does to raw memory.
+    pub(super) changes: HashMap<BodyLocation, Vec<MemoryChange>>,
     /// What the names that paths meet with stand for on each of the paths, by the block where they meet.
     merges: HashMap<MirBlockId, Rc<[MetEdge]>>,
     /// Whether the search has seen every name that it can follow.
@@ -53,6 +60,9 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             names: HashMap::new(),
             behind: HashMap::new(),
             written: HashMap::new(),
+            held: HeldPointers::default(),
+            held_after: HashMap::new(),
+            changes: HashMap::new(),
             merges,
             has_seen_names: !has_loops,
         };
@@ -90,11 +100,30 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 changed |= add(&mut self.names, name, origins);
             }
 
-            premises.terms.visit_block(*block, |location, terms| {
-                if let BodyLocation::Operation(id) = location {
+            self.held = HeldPointers::default();
+
+            for before in premises.facts.predecessors(*block) {
+                if let Some(held) = self.held_after.get(before) {
+                    self.held.extend(held);
+                }
+            }
+
+            premises.terms.visit_block(*block, |location, terms| match location {
+                BodyLocation::Operation(id) => {
                     changed |= self.add_operation(id, premises.operation(id), terms);
                 }
+                BodyLocation::Terminator(block) => {
+                    let terminator = premises.block(block).terminator().kind();
+
+                    if let Some(change) = self.change_between(terminator, terms) {
+                        let written = change.changed.iter().copied().chain([Origin::Outside]).collect();
+
+                        self.add_changes(location, vec![change], &written, terms);
+                    }
+                }
             });
+
+            changed |= self.held_after.entry(*block).or_default().extend(&self.held);
         }
 
         changed
@@ -124,7 +153,18 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             ExecutionConditionKind::BodyValue(
                 BodyValueName::ReborrowAddress(operation) | BodyValueName::Reborrow(operation),
                 _,
-            ) => self.is_borrowed_by_input(self.premises.terms.borrowed_place(*operation)),
+            ) => {
+                let place = self.premises.terms.borrowed_place(*operation);
+                let paths = self.premises.facts.move_paths();
+
+                let (storage, projections) = paths.named(place.storage(), place.projections());
+
+                if is_behind_reference(&projections) {
+                    self.is_borrowed_by_input(place)
+                } else {
+                    matches!(self.reached(paths.root(storage)), Origin::Reached(_))
+                }
+            }
             _ => false,
         }
     }
@@ -264,7 +304,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                     }
                 }
             }
-            BodyValueName::Entry(path) => {
+            BodyValueName::Entry(path) | BodyValueName::MovedInput(path) => {
                 into.insert(self.reached(path));
             }
             BodyValueName::Borrow(path) | BodyValueName::Address(path) => {
@@ -276,7 +316,12 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             BodyValueName::Reborrow(operation) | BodyValueName::ReborrowAddress(operation) => {
                 let place = self.premises.terms.borrowed_place(operation);
 
-                into.insert(self.reached(paths.root(place.storage())));
+                let (storage, projections) = paths.named(place.storage(), place.projections());
+
+                into.insert(match self.reached(paths.root(storage)) {
+                    Origin::Reached(root) if !is_behind_reference(&projections) => Origin::Storage(root),
+                    reached => reached,
+                });
             }
             // An index leads nowhere.
             BodyValueName::AnyIndex => {}
@@ -345,7 +390,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             .expect("an operand belongs to its body")
     }
 
-    fn borrow_kind(&self, ty: TypeId) -> Option<BorrowKind> {
+    pub(super) fn borrow_kind(&self, ty: TypeId) -> Option<BorrowKind> {
         match self.premises.constants.type_data(ty) {
             TypeData::Borrow { kind, .. } => Some(*kind),
             _ => None,
@@ -445,6 +490,34 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
 
             (written, result)
         };
+
+        let (written, result) = match operation.kind() {
+            // A value that the body reads leads to what the memory holds, and not to the memory itself.
+            MirOperationKind::Memory(memory) if reads_value(memory.kind()) => {
+                let held = self.held_in(&self.held, &self.of_operand(&memory.operands()[0], terms), terms);
+
+                (held.clone(), held)
+            }
+            // A pointer leads to a place, and what the place holds is up to who reads it.
+            MirOperationKind::Memory(memory) if makes_pointer(memory.kind()) => {
+                let pointed = self.of_term(&terms.operand(&memory.operands()[0]));
+
+                (pointed.clone(), pointed)
+            }
+            // Code can keep what it finds in memory, also where it can't keep the borrow that leads there.
+            _ if self.loads_memory(operation) => {
+                let memory = self.of_uses(operation.kind(), |operand| self.of_operand(operand, terms), terms);
+                let stored = self.held.stored_in(&memory);
+
+                (
+                    self.reachable(&self.held, &written | &stored, terms),
+                    self.reachable(&self.held, &result | &stored, terms),
+                )
+            }
+            _ => (written, result),
+        };
+
+        self.add_stored(id, operation, &written, terms);
 
         let mut changed = false;
 
@@ -569,7 +642,13 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 let mut changed = Origins::new();
 
                 writes.for_each_operand(kind, |operand, _| {
-                    if self.leads_to_memory(self.type_of(operand)) {
+                    let ty = self.type_of(operand);
+
+                    // Code that keeps what shared borrows lead to changes no memory that only they lead to, and the
+                    // origins don't tell which pointers those are. A raw pointer itself is none of them.
+                    if self.leads_to_memory(ty)
+                        && (writes.passes_shared_borrows() || self.premises.terms.loans().is_raw_pointer(ty))
+                    {
                         changed.extend(self.changed_through(operand, terms));
                     }
                 });
@@ -599,7 +678,11 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
 
 /// Adds origins to those of a key, and returns whether some are new.
 fn add<Key: Eq + Hash>(into: &mut HashMap<Key, Origins>, key: Key, origins: Origins) -> bool {
-    let known = into.entry(key).or_default();
+    extend(into.entry(key).or_default(), &origins)
+}
+
+/// Adds origins to others, and returns whether some are new.
+pub(super) fn extend(known: &mut Origins, origins: &Origins) -> bool {
     let before = known.len();
 
     known.extend(origins);

@@ -141,7 +141,8 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         };
 
         let source = if let StorageAccessPurpose::Borrow(kind) = purpose
-            && !(self.has_fresh_borrow(expression, source)
+            && !(!through_box
+                && self.has_fresh_borrow(expression, source)
                 && self
                     .builder()
                     .access(source)

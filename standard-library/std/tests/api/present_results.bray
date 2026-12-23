@@ -1,0 +1,241 @@
+module bray.standard_library_tests.present_results;
+
+using core.atomic;
+using std.task;
+
+struct Endings
+{
+    count: core.atomic.Atomic<usize>;
+}
+
+func new_endings() -> Endings
+{
+    return
+    {
+        count = core.atomic.initialize<usize>(0),
+    };
+}
+
+func count_of(pos endings: &Endings) -> usize
+{
+    return core.atomic.load<usize, 1>(&endings.count);
+}
+
+struct Item
+{
+    endings: &Endings;
+    number: u32;
+
+    destruct()
+    {
+        let previous = core.atomic.load<usize, 1>(&self.endings.count);
+
+        core.atomic.store<usize, 4>(&self.endings.count, previous + 1);
+    }
+}
+
+// Every implementation member below declares the result without the `?`.
+trait Source
+{
+    async func item() -> Item?;
+
+    async func item_later() -> Item?;
+
+    async func byte() -> u8?;
+
+    async func name() -> string?;
+
+    async func place(pos value: &u32) -> (&u32)?;
+}
+
+trait SureSource = Source
+{
+    async func item() -> Item;
+}
+
+struct Fixed
+{
+    endings: &Endings;
+}
+
+impl Fixed(Source)
+{
+    async func item() -> Item
+    {
+        return
+        {
+            endings = self.endings,
+            number = 7
+        };
+    }
+
+    async func item_later() -> Item
+    {
+        await std.task.yield_now();
+
+        return
+        {
+            endings = self.endings,
+            number = 8
+        };
+    }
+
+    async func byte() -> u8
+    {
+        return 9;
+    }
+
+    async func name() -> string
+    {
+        return "fixed";
+    }
+
+    async func place(pos value: &u32) -> &u32
+    {
+        return value;
+    }
+}
+
+async func number_through_trait<S>(pos source: &S) -> u32
+    with(S: Source)
+{
+    if let ?item = await source.item()
+    {
+        return item.number;
+    }
+
+    return 0;
+}
+
+async func number_through_refinement<S>(pos source: &S) -> u32
+    with(S: SureSource)
+{
+    let item = await source.item();
+
+    return item.number;
+}
+
+async func number_through_view(pos source: &view Source) -> u32
+    requires(same_thread_execution())
+{
+    if let ?item = await source.item_later()
+    {
+        return item.number;
+    }
+
+    return 0;
+}
+
+@test
+async func a_call_of_the_implementation_gets_the_value()
+{
+    let endings = new_endings();
+
+    let source = Fixed
+    {
+        endings = &endings
+    };
+
+    let place: u32 = 5;
+
+    {
+        let item: Item = await source.item();
+        let later: Item = await source.item_later();
+
+        assert(item.number == 7);
+        assert(later.number == 8);
+        assert(count_of(&endings) == 0);
+    }
+
+    assert(count_of(&endings) == 2);
+
+    let byte: u8 = await source.byte();
+    let name: string = await source.name();
+    let lent: &u32 = await source.place(&place);
+
+    assert(byte == 9);
+    assert(name == "fixed");
+    assert(lent.* == 5);
+}
+
+@test
+async func a_call_through_the_trait_gets_the_present_value()
+{
+    let endings = new_endings();
+
+    let source = Fixed
+    {
+        endings = &endings
+    };
+
+    assert((await number_through_trait(&source)) == 7);
+    assert(count_of(&endings) == 1);
+
+    assert((await number_through_refinement(&source)) == 7);
+    assert(count_of(&endings) == 2);
+}
+
+@test
+async func a_call_through_a_view_gets_the_present_value()
+    requires(same_thread_execution())
+{
+    let endings = new_endings();
+
+    let source = Fixed
+    {
+        endings = &endings
+    };
+
+    assert((await number_through_view(&source)) == 8);
+    assert(count_of(&endings) == 1);
+}
+
+@test
+async func a_kept_or_started_call_gets_the_value()
+{
+    let endings = new_endings();
+
+    let source = Fixed
+    {
+        endings = &endings
+    };
+
+    {
+        let waiting: Future<u8> = source.byte();
+
+        assert((await waiting) == 9);
+    }
+
+    let started: Task<u8> = source.byte().start();
+
+    match await started.join()
+    {
+        case Completed(value) { assert(value == 9); }
+        case _ { assert(false); }
+    }
+
+    let named: Task<string> = source.name().start();
+
+    match await named.join()
+    {
+        case Completed(value) { assert(value == "fixed"); }
+        case _ { assert(false); }
+    }
+}
+
+@test
+func a_call_that_never_runs_ends_no_value()
+{
+    let endings = new_endings();
+
+    let source = Fixed
+    {
+        endings = &endings
+    };
+
+    {
+        let unused: Future<Item> = source.item();
+    }
+
+    assert(count_of(&endings) == 0);
+}

@@ -415,24 +415,6 @@ fn validate_payload_address(
                 });
             }
 
-            let slot = u32::from_le_bytes([
-                discriminator[0],
-                discriminator[1],
-                discriminator[2],
-                discriminator[3],
-            ]);
-
-            if slot >= family_size {
-                return Err(InterfaceValidationError::Malformed {
-                    context,
-                    cause: InterfaceMalformedCause::InvalidReference {
-                        field: InterfaceValidationField::PayloadDiscriminator,
-                        index: u64::from(slot),
-                        available: u64::from(family_size),
-                    },
-                });
-            }
-
             discriminator_is_zero_from(4)?;
         }
         Some(ImplementationPayloadKind::Identity) => {
@@ -456,7 +438,12 @@ fn validate_payload_address(
             family_size_is_zero()?;
             no_platform_service()?;
         }
-        Some(ImplementationPayloadKind::ConstantCallableBody | ImplementationPayloadKind::NativeBoundary) => {
+        Some(ImplementationPayloadKind::ConstantCallableBody) => {
+            discriminator_is_zero_from(8)?;
+            family_size_is_zero()?;
+            no_platform_service()?;
+        }
+        Some(ImplementationPayloadKind::NativeBoundary) => {
             discriminator_is_zero_from(0)?;
             family_size_is_zero()?;
             no_platform_service()?;
@@ -554,18 +541,6 @@ mod tests {
                 Cause::InvalidSemanticValue {
                     field: Field::FamilySize,
                     defect: bray_diagnostics::DiagnosticSemanticValueDefect::NonZeroIntegerZero,
-                },
-            ),
-            (
-                Kind::ExecutableTemplate,
-                0,
-                template_slot(3),
-                2,
-                None,
-                Cause::InvalidReference {
-                    field: Field::PayloadDiscriminator,
-                    index: 3,
-                    available: 2,
                 },
             ),
             (

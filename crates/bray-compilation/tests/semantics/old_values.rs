@@ -298,6 +298,34 @@ fn trait_members_callable_types_and_lambdas_can_promise_something_about_earlier_
 }
 
 #[test]
+fn implementations_for_borrows_and_generic_types_can_promise_something_about_their_earlier_self() {
+    assert_accepted(
+        r#"
+            struct Holder<T> { mut size: usize; }
+
+            trait Emptied { consume func empty() -> usize; }
+
+            impl HolderEmptied = Holder<T>(Emptied)
+            {
+                consume func empty() -> usize ensures(result == old.self.size) { return self.size; }
+            }
+
+            impl BorrowedHolderEmptied = &mut Holder<T>(Emptied)
+            {
+                consume func empty() -> usize ensures(result == old.self.size)
+                {
+                    let size: usize = self.size;
+
+                    self.size = 0;
+
+                    return size;
+                }
+            }
+        "#,
+    );
+}
+
+#[test]
 fn a_trusted_promise_states_its_condition_about_an_earlier_value_at_the_end() {
     assert_accepted(
         r#"

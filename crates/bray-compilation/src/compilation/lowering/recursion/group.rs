@@ -3,17 +3,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_base::strongly_connected_components;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{BodyLocation, CallSizes, CalledWith, InputSize, RecursiveCall, endless_call, input_sizes};
+use bray_checker::{ExecutionObligation, ExecutionVerificationFailure};
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
-use bray_diagnostics::{DiagnosticBag, DiagnosticExecutionProofFailure};
+use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticExecutionProofFailure, DiagnosticKind};
 use bray_ir::{MirCleanupPlan, MirPlace, MirUnit};
 use bray_lowering::{EndCalls, LoweredUnit};
 use bray_symbols::{ExecutionProperty, SemanticValueStore, TypeId};
 
 use super::super::super::Compilation;
 use super::super::clauses::source_span;
-use super::super::limited::BodyScope;
 use super::passed::Run;
 use super::reached::{Inputs, Reached, ReachedCall};
+use crate::compilation::execution_guarantees::guarantee_diagnostic;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// The bodies that promise to end normally, with the bodies that each one can run.
@@ -74,7 +75,10 @@ impl Compilation {
     ) -> Result<TotalBodies, FactQueryError> {
         let mut pending = roots
             .iter()
-            .filter(|key| matches!(key.kind(), BoundUnitKind::CallableBody | BoundUnitKind::RuntimeDefault))
+            .filter(|key| {
+                matches!(key.kind(), BoundUnitKind::CallableBody | BoundUnitKind::RuntimeDefault)
+                    || key.computes_constant()
+            })
             .cloned()
             .collect::<BTreeSet<_>>();
 
@@ -110,7 +114,7 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Option<BTreeSet<BoundUnitKey>>, FactQueryError> {
-        let is_total = if key.is_static_initializer() {
+        let is_total = if key.is_static_initializer() || key.computes_constant() {
             true
         } else if key.kind() == BoundUnitKind::RuntimeDefault {
             let body = self.visible_body_with_cancellation(key, cancellation)?;
@@ -118,8 +122,7 @@ impl Compilation {
 
             body.is_some_and(|body| body.facts().keeps(ExecutionProperty::Total))
         } else {
-            self.own_promises(key, None, BodyScope::default(), cancellation)?
-                .promises_total()
+            !self.total_scopes(key, cancellation)?.is_empty()
         };
 
         if !is_total {
@@ -127,9 +130,22 @@ impl Compilation {
         }
 
         let lowered = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
+        let constant;
 
-        let Some(LoweredUnit::Mir(mir)) = lowered.value() else {
-            return Ok(None);
+        let mir = match lowered.value() {
+            Some(LoweredUnit::Mir(mir)) => mir.as_ref(),
+            // The code of a constant only runs in the compiler, so its lowering keeps no body.
+            Some(LoweredUnit::CompileTime(_)) if key.computes_constant() => {
+                // The check of the constant itself reports what is wrong with its code.
+                let Some((body, _)) = self.body_before_check(key, cancellation)?.ok() else {
+                    return Ok(None);
+                };
+
+                constant = body;
+
+                &constant
+            }
+            _ => return Ok(None),
         };
 
         let mut reached = Reached::default();
@@ -154,11 +170,13 @@ impl Compilation {
 
         for key in group {
             // A default value and an initializer have no promise for which their calls could be compared.
-            units.push(if key.kind() == BoundUnitKind::RuntimeDefault || key.is_static_initializer() {
-                None
-            } else {
-                self.body_before_check(key, cancellation)?.ok().map(|(mir, _)| mir)
-            });
+            units.push(
+                if matches!(key.kind(), BoundUnitKind::CallableBody | BoundUnitKind::AnonymousCallable) {
+                    self.body_before_check(key, cancellation)?.ok().map(|(mir, _)| mir)
+                } else {
+                    None
+                },
+            );
         }
 
         let constants = self.semantic_value_store()?;
@@ -197,17 +215,62 @@ impl Compilation {
 
         let source = source_span(call.source().map_or_else(|| caller.source().syntax(), |source| source.syntax()));
 
+        if group.iter().all(BoundUnitKey::computes_constant) {
+            errors.add(bray_checker::constant_cycle_diagnostic(source));
+
+            return Ok(errors);
+        }
+
+        let cause = DiagnosticExecutionProofFailure::UnboundedRecursion;
+
         // Only the default of a `const` function's parameter promises to end, so another body that relies on any other
         // default gets the error.
         for key in std::iter::once(caller).chain(group) {
-            let promises = self.own_promises(key, None, BodyScope::default(), cancellation)?;
+            if let Some((_, promises)) = self.total_scopes(key, cancellation)?.first() {
+                errors.add(promises.broken_total(source, cause));
 
-            if let Some(error) = promises.broken_total(source, DiagnosticExecutionProofFailure::UnboundedRecursion) {
-                errors.add(error);
-
-                break;
+                return Ok(errors);
             }
         }
+
+        // A constant that needs only itself has no such body.
+        if let Some(constant) = group.iter().find(|key| key.computes_constant()) {
+            let total = ExecutionObligation::Property(ExecutionProperty::Total, None);
+            let failure = ExecutionVerificationFailure { condition: None, source, cause };
+
+            errors.add(guarantee_diagnostic(total, source_span(constant.source().syntax()), failure));
+        }
+
+        Ok(errors)
+    }
+
+    /// Returns the errors of evaluating a unit. Code that calls itself forever gets the error for that, and not another
+    /// one because its evaluation doesn't end either.
+    pub(in crate::compilation) fn evaluation_errors(
+        &self,
+        unit: &BoundUnitKey,
+        diagnostics: DiagnosticBag,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let is_endless = |diagnostic: &Diagnostic| {
+            matches!(
+                diagnostic.kind(),
+                DiagnosticKind::CheckingCyclicConstantDefinition
+                    | DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded
+            )
+        };
+
+        if !diagnostics.iter().any(is_endless) {
+            return Ok(diagnostics);
+        }
+
+        let mut errors = match self.recursion_errors(std::slice::from_ref(unit), cancellation) {
+            Ok(errors) if errors.has_errors() => errors,
+            Ok(_) | Err(FactQueryError::Cycle(_)) => return Ok(diagnostics),
+            Err(error) => return Err(error),
+        };
+
+        errors.extend(diagnostics.iter().filter(|diagnostic| !is_endless(diagnostic)).cloned());
 
         Ok(errors)
     }
@@ -222,7 +285,8 @@ impl Compilation {
             .and_then(RepresentationRole::integer_representation)
     }
 
-    /// Compares the sizes of the inputs in the calls of a body that stay inside of a group.
+    /// Compares the sizes of the inputs in the calls of a body that stay inside of a group, wherever the body promises to
+    /// end normally.
     fn compared_calls(
         &self,
         unit: MirUnit,
@@ -233,12 +297,14 @@ impl Compilation {
         let key = &group[caller];
         let outside = self.calls_outside_operations(key, &unit, cancellation)?;
 
-        let (_, compared) =
-            self.analyze_body(unit, &EndCalls::new(), key, BodyScope::default(), cancellation, |analysis| {
+        let mut compared = Vec::new();
+
+        for (scope, _) in self.total_scopes(key, cancellation)? {
+            let (unit, checked_as) = self.body_in_scope(&unit, key, scope.as_ref(), cancellation)?;
+
+            let (_, found) = self.analyze_body(unit, &EndCalls::new(), key, checked_as, cancellation, |analysis| {
                 self.with_proofs(analysis, key, cancellation, |proofs| {
-                    let plan = self
-                        .planned_cleanup(key, analysis.mir, proofs, cancellation)?
-                        .map(|(plan, _)| plan);
+                    let plan = self.planned_cleanup(key, analysis, proofs, cancellation)?.map(|(plan, _)| plan);
 
                     let calls = self.calls_of(analysis.mir, plan.as_ref(), cancellation)?;
                     let all = calls.iter().map(|(_, call, _)| call).chain(&outside);
@@ -281,6 +347,9 @@ impl Compilation {
                     Ok(compared)
                 })
             })?;
+
+            compared.extend(found);
+        }
 
         Ok(compared)
     }
@@ -361,6 +430,8 @@ impl Compilation {
         for storage in mir.storages() {
             self.add_static(storage, reached)?;
         }
+
+        self.add_constants(mir, reached, cancellation)?;
 
         self.add_relied_requirements(key, mir, reached, cancellation)
     }

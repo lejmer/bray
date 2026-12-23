@@ -26,8 +26,12 @@ pub enum BodyValueName {
     Joined(MirBlockId, MovePathId),
     /// A borrow of what a move path holds. It names the place and not its contents, which the path's own term says.
     Borrow(MovePathId),
-    /// The borrow that an operation makes of a place behind another reference. It names that place and not its contents.
+    /// The borrow that an operation makes of a place behind another reference, or of an element at a run-time index. It
+    /// names that place and not its contents.
     Reborrow(MirOperationId),
+    /// The mutable borrow that an input held when the body moved it to another place. It names the place that the input
+    /// leads to and not its contents.
+    MovedInput(MovePathId),
     /// A raw pointer to a move path. It names the place and not its contents, as a borrow does.
     Address(MovePathId),
     /// A raw pointer to a place behind a reference. It names the place that an operation borrows, and not its contents.
@@ -60,9 +64,10 @@ pub(in crate::body) fn absent(constants: &SemanticValueStore, nullable: TypeId) 
 /// Returns the name of a borrow, when a term is one.
 pub(super) fn borrow_name(term: &ExecutionCondition) -> Option<BodyValueName> {
     match term.kind() {
-        ExecutionConditionKind::BodyValue(name @ (BodyValueName::Borrow(_) | BodyValueName::Reborrow(_)), _) => {
-            Some(*name)
-        }
+        ExecutionConditionKind::BodyValue(
+            name @ (BodyValueName::Borrow(_) | BodyValueName::Reborrow(_) | BodyValueName::MovedInput(_)),
+            _,
+        ) => Some(*name),
         _ => None,
     }
 }

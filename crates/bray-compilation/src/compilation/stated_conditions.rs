@@ -12,11 +12,12 @@ use super::generic_constraint::enclosing_header_type_constraints;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    /// Returns the type conditions that the generic declarations around a unit state. A condition about a type holds for
-    /// every type that the declarations state is equal to it.
+    /// Returns the type conditions that the generic declarations around a unit and some static guards state. A condition
+    /// about a type holds for every type that they state is equal to it.
     pub(in crate::compilation) fn stated_type_conditions(
         &self,
         key: &bray_bound_tree::BoundUnitKey,
+        guards: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<Vec<(TypeCondition, TypeId)>, FactQueryError> {
         let own = self
@@ -24,7 +25,7 @@ impl Compilation {
             .symbol_for_key(key.declared_owner())
             .expect("a unit belongs to a declaration");
 
-        self.declared_type_conditions(own, cancellation)
+        self.type_conditions_with(own, guards, cancellation)
     }
 
     /// Returns the type conditions that a declaration and the generic declarations around it state.
@@ -33,43 +34,38 @@ impl Compilation {
         own: AnySymbolId,
         cancellation: &CancellationToken,
     ) -> Result<Vec<(TypeCondition, TypeId)>, FactQueryError> {
+        self.type_conditions_with(own, &[], cancellation)
+    }
+
+    fn type_conditions_with(
+        &self,
+        own: AnySymbolId,
+        guards: &[CheckedConstraintKind],
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<(TypeCondition, TypeId)>, FactQueryError> {
         let symbols = self.symbol_graph()?;
         let context = self.binding_context(cancellation)?;
 
         let values = self.semantic_value_store()?;
         let mut conditions = Vec::new();
         let mut equalities = Vec::new();
+        let mut stated = guards.to_vec();
 
         for owner in symbol_ancestry(symbols, own).into_iter().filter_map(GenericOwnerId::try_new) {
             let constraints = context
                 .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
                 .map_err(binding_query_error)?;
 
-            let constraints = constraints.value().constraints();
-
-            conditions.extend(stated_conditions(constraints));
-
-            // A copyable type declares no finalizer or destructor, so it can end anywhere.
-            for (subject, application) in constraints
-                .iter()
-                .filter_map(|constraint| constraint.trait_satisfaction_requirement())
-            {
-                if self.is_copyable_trait(values.trait_application_data(application).definition())? {
-                    conditions.push((TypeCondition::Disposable, subject));
-                }
-            }
-
-            equalities.extend(
-                constraints
-                    .iter()
-                    .filter_map(|constraint| constraint.type_equality_requirement()),
-            );
+            stated.extend(constraints.value().constraints().iter().map(|constraint| constraint.kind()));
         }
 
-        for constraint in enclosing_header_type_constraints(&context, own)? {
+        stated.extend(enclosing_header_type_constraints(&context, own)?);
+
+        for constraint in stated {
             match constraint {
                 CheckedConstraintKind::Condition { condition, subject } => conditions.push((condition, subject)),
                 CheckedConstraintKind::TypeEquality { left, right } => equalities.push((left, right)),
+                // A copyable type declares no finalizer or destructor, so it can end anywhere.
                 CheckedConstraintKind::TraitSatisfaction { subject, application } => {
                     if self.is_copyable_trait(values.trait_application_data(application).definition())? {
                         conditions.push((TypeCondition::Disposable, subject));

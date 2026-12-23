@@ -26,6 +26,8 @@ pub(in crate::compilation) struct CompilationCheckerContext<'compilation> {
     pub(super) binding_context: CompilationBindingContext<'compilation>,
     pub(super) implementation_witnesses: Arc<[ImplementationInstanceId]>,
     pub(super) type_equalities: DiagnosticResult<Vec<(TypeId, TypeId)>>,
+    /// The unit that the context is for, whose surroundings say something about generic parameters.
+    pub(super) unit: Option<BoundUnitKey>,
 }
 
 impl<'compilation> CompilationCheckerContext<'compilation> {
@@ -34,6 +36,7 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
             binding_context,
             implementation_witnesses: Arc::from([]),
             type_equalities: DiagnosticResult::new(Vec::new(), DiagnosticBag::new()),
+            unit: None,
         }
     }
 
@@ -325,6 +328,7 @@ impl Compilation {
         let mut context = CompilationCheckerContext::new(binding_context);
 
         context.type_equalities = type_equalities;
+        context.unit = Some(key.clone());
 
         Ok(context)
     }

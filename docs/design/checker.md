@@ -209,6 +209,13 @@ the type. They are added to the call once, before anything checks the body.
 A clause in a `when(...)` group with a runtime guard limits the calls that prove the guard. The body is checked once
 more for each such group, only along the paths that control can take when the guard holds.
 
+A group whose guard is a [static condition](../language/contracts-and-trust/static-constraints.md) promises more for some
+generic arguments. What the names in a guard refer to decides whether it is static, before the guard is checked, so the
+decision never depends on what the guard calls. The body is checked once more for each such group too, with the guard as
+one of its constraints. A call gets the promises of a group when its generic arguments, or what the calling code states
+about its own generic parameters, prove the guard. A callable type keeps such promises together with their conditions
+until a use of it proves them.
+
 What a callee can store follows from its declaration too. Lowering records for each borrow that a call lends whether the
 result can keep it and whether the callee can store it. The callee can store it when an input that the write set allows
 reaches, through mutable borrows, a part whose type is a borrow of the same target, shared or of the same kind. Guarded
@@ -352,9 +359,15 @@ value holds, write something else there, or free the memory. The requirement of 
 from there on. No proof may assume it, and the value needs a new proof wherever the body uses it whole, ends it or
 returns it to the caller. Putting a value back proves it again. When a type also requires that its values own the
 memory, neither the body's own storage nor what an input borrows can lie in there, so changes to those break nothing.
-Values inside other values count too, whether or not the body names them. Memory that such an unnamed value owns alone
-counts as separate from what the body changes. Only trusted statements speak of what a pointer addresses, also one that
-owns or shares its memory, and of storage that may be empty, so a type says nothing about the values there.
+Values inside other values count too, whether or not the body names them. Two things tell the memory of a value that owns
+it apart from other memory without a proof: a value never lies in the memory that its type describes, and two values that
+exist at the same time never own the same memory. The check follows a pointer back through what the body made it from, to see which
+value it came from and which memory it leads into. A pointer that came from elsewhere can lead to the memory of any value.
+Only trusted statements speak of what a pointer addresses, also one that owns or shares its memory, and of storage that
+may be empty, so a type says nothing about the values there.
+
+A value that the body reads back from raw memory leads wherever the values led that it, or the code that it called, may
+have stored there before. So storing a value in memory and reading it again doesn't separate it from other pointers to the same memory.
 
 Freeing memory needs evidence that no value in there still needs cleanup. New memory comes with it, and only storing a
 value whose type may need cleanup ends it. The check never tracks which values a piece of raw memory holds, so moving

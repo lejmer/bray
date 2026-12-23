@@ -69,10 +69,11 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
 
         if phase == bray_bound_tree::LifecyclePhase::Finalize
             && let bray_bound_tree::LifecycleAction::Call(ref callable) = action
-            && callable.always_completes(
-                self.compilation.semantic_value_store()?,
-                self.compilation.available_compiler_known_symbols(),
-            )
+            && self.compilation.finalizer_always_completes(
+                callable.callable,
+                callable.result.completion_type(),
+                self.cancellation,
+            )?
         {
             return Ok(bray_bound_tree::LifecycleAction::None);
         }
@@ -257,6 +258,16 @@ impl Compilation {
             .expect("selected lifecycle helper retains its concrete owner type");
 
         CompilationSyntheticLoweringContext::new(self, None, cancellation)?.lifecycle_action(ty, role.phase())
+    }
+
+    pub(super) fn synchronous_resolution_waits(
+        &self,
+        ty: TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, CodegenPreparationError> {
+        let context = CompilationSyntheticLoweringContext::new(self, None, cancellation)?;
+
+        bray_lowering::synchronous_resolution_waits(&context, ty)
     }
 
     /// Returns the lifecycle that a selected helper reference lowers to. A synchronous

@@ -9,12 +9,14 @@ use bray_diagnostics::{
 use crate::diagnostic::{diagnostic_id, expression_category, expression_span};
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-/// Reports each expression whose type nothing decides.
+/// Reports each expression whose type nothing decides. The declarations of the variables that `untyped_names` name have an
+/// error already.
 pub(super) fn add_unresolved_diagnostics<C>(
     request: CheckerUnitView<'_, C>,
     unresolved: &[BoundExpressionId],
     results: &[(BoundExpressionId, ExpressionTypeResult)],
     deferred: &BTreeSet<BoundExpressionId>,
+    untyped_names: &BTreeSet<BoundExpressionId>,
     diagnostics: &mut Vec<Diagnostic>,
 ) where
     C: CheckerRequestContext + ?Sized,
@@ -54,16 +56,35 @@ pub(super) fn add_unresolved_diagnostics<C>(
         has_reported_error.remove(expression);
     }
 
-    // An argument without a type leaves the call and its callee without one too, and so does a callee with an error.
+    has_reported_error.extend(untyped_names);
+
+    // A part with an error leaves the whole without a type, and so on outwards.
+    let without_type = unresolved.iter().copied().collect::<BTreeSet<_>>();
+    let mut wholes = BTreeSet::new();
+
+    for cause in has_reported_error.iter().chain(&reportable) {
+        let mut part = *cause;
+
+        while let Some(whole) = request.view().expression_parent(part)
+            && without_type.contains(&whole)
+            && wholes.insert(whole)
+        {
+            part = whole;
+        }
+    }
+
+    // An argument without a type leaves the call and its callee without one too.
     let is_explained = |expression| {
-        call_of(request, expression).is_some_and(|call| {
-            has_reported_error.contains(&call.callee())
-                || call.arguments().iter().any(|argument| {
-                    reportable.contains(&argument.expression())
-                        || is_unknown_variant(argument.expression())
-                        || has_reported_part(request, argument.expression(), diagnostics.iter())
+        wholes.contains(&expression)
+            || call_of(request, expression).is_some_and(|call| {
+                call.arguments().iter().map(|argument| argument.expression()).any(|argument| {
+                    has_reported_error.contains(&argument)
+                        || wholes.contains(&argument)
+                        || reportable.contains(&argument)
+                        || is_unknown_variant(argument)
+                        || has_reported_part(request, argument, diagnostics.iter())
                 })
-        })
+            })
     };
 
     let reported = reportable

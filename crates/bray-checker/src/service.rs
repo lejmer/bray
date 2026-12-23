@@ -14,14 +14,14 @@ use crate::{
 };
 use bray_bound_tree::ExpressionCandidateSet;
 use bray_bound_tree::{
-    BodyBehaviorContributions, CheckedExpressionSemantics, CheckedExpressionTypes, CheckedLiteralValues,
-    CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections, DeclaredValueTypeTemplates, SelectedCall,
-    SelectedIterationSource, SelectedOperation, StoragePlan,
+    BodyBehaviorContributions, BoundExpressionId, CheckedExpressionSemantics, CheckedExpressionTypes,
+    CheckedLiteralValues, CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections,
+    DeclaredValueTypeTemplates, SelectedCall, SelectedIterationSource, SelectedOperation, StoragePlan,
 };
 use bray_symbols::{
     CallableSignatureQuery, DeclarationDirectivesQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery,
 };
-use bray_symbols::{StructFieldTypeQuery, UnionPayloadFieldTypeQuery};
+use bray_symbols::{StructFieldTypeQuery, TypeId, UnionPayloadFieldTypeQuery};
 
 /// The standard cooperating expression type and semantic-selection checker.
 #[derive(Clone, Copy, Debug, Default)]
@@ -159,15 +159,17 @@ where
         + crate::CheckerSemanticQueryProvider<UnionPayloadFieldTypeQuery>
         + ?Sized,
 {
-    /// Prepares what every check of one unit needs.
+    /// Prepares what every check of one unit needs. `function_types` holds the declared types of the functions that the
+    /// unit names as values.
     fn prepare_expression_check(
         &self,
         request: CheckerUnitView<'_, C>,
         declared_types: &DeclaredValueTypeTemplates,
         nested_callables: &[NestedCallableEvidence],
+        function_types: &[(BoundExpressionId, TypeId)],
         candidate_sets: &[ExpressionCandidateSet],
     ) -> CheckerQueryResult<ExpressionCheckInput, C::UpstreamError> {
-        ExpressionCheckInput::prepare(request, declared_types, nested_callables, candidate_sets)
+        ExpressionCheckInput::prepare(request, declared_types, nested_callables, function_types, candidate_sets)
     }
 
     /// Computes the expression types and the exact semantic selections of a unit, or of the part of it that `request`

@@ -10,8 +10,8 @@ use crate::{
 };
 
 use super::{
-    CallableInstanceId, ConstantTermId, ConstantValueId, ImplementationInstanceId, IntegerConstant, RealConstantBits,
-    TargetSizedIntegerType, TypeId,
+    CallableInstanceId, ConstantCallable, ConstantCode, ConstantTermId, ConstantValueId, ImplementationInstanceId,
+    IntegerConstant, RealConstantBits, TargetSizedIntegerType, TypeId,
 };
 
 /// The closed payload of one typed constant-evaluation value.
@@ -92,6 +92,9 @@ pub enum ConstantValueKind<I: SemanticIds = SymbolIds> {
         /// The way from the variable to the part that is borrowed.
         path: Arc<[ConstantPlaceStep<I>]>,
     },
+    /// A function that code can call through a value.
+    #[semantic(tag = 18)]
+    Callable(ConstantCallable<I>),
 }
 
 /// One step from a place to a part of it.
@@ -555,6 +558,10 @@ pub enum ConstantTermData<I: SemanticIds = SymbolIds> {
         /// The type of the integer.
         ty: I::Ty,
     },
+    /// The value of a constant expression that no other term expresses, so its code runs once the generic arguments are
+    /// known.
+    #[semantic(tag = 26)]
+    Code(ConstantCode<I>),
 }
 
 impl From<crate::ConstantInstanceKey> for ConstantTermData {

@@ -95,21 +95,18 @@ pub(in crate::performance) enum BatchingPolicy {
 pub(in crate::performance) struct RetentionContract {
     pub required_symbols: &'static [&'static str],
     pub forbidden_symbols: &'static [&'static str],
-    pub required_provenance: &'static [&'static str],
     pub forbidden_provenance: &'static [&'static str],
 }
 
 pub(in crate::performance) const NO_RETENTION_CONTRACT: RetentionContract = RetentionContract {
     required_symbols: &[],
     forbidden_symbols: &[],
-    required_provenance: &[],
     forbidden_provenance: &[],
 };
 
 pub(in crate::performance) const NO_CALLBACK_RETENTION_CONTRACT: RetentionContract = RetentionContract {
     required_symbols: &[],
     forbidden_symbols: &["bray_runtime_foreign_callback_execution"],
-    required_provenance: &[],
     forbidden_provenance: &[],
 };
 

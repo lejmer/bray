@@ -468,8 +468,9 @@ mod tests {
         use crate::{InterfaceConstantTerm as Term, InterfaceConstantValueKind as Value};
 
         use bray_symbols::{
-            CallImplementation, ConstantBinaryOperation as Binary, ConstantProjection, ConstantUnaryOperation as Unary,
-            IntegerConstant, IntegerSign, PredicateInstanceData, RealConstantBits, TargetSizedIntegerType,
+            CallImplementation, ConstantBinaryOperation as Binary, ConstantCallable, ConstantCode, ConstantProjection,
+            ConstantUnaryOperation as Unary, IntegerConstant, IntegerSign, PredicateInstanceData, RealConstantBits,
+            TargetSizedIntegerType,
         };
 
         let ty = InterfaceTypeId::new(1);
@@ -480,6 +481,14 @@ mod tests {
         let integer = IntegerConstant::new(IntegerSign::Negative, [1, 2, 3, 4]);
         let real = RealConstantBits::Binary32(0x8000_0001);
         let tags = |values: Vec<Vec<u32>>| values.iter().map(|words| words[0]).collect::<Vec<_>>();
+
+        let code = ConstantCode {
+            owner: symbol(23),
+            ordinal: 24,
+            ty,
+            substitution,
+            subject: Some(ty),
+        };
 
         let values = [
             Value::Boolean(true),
@@ -498,11 +507,16 @@ mod tests {
                 variant: symbol(7),
                 fields: [(symbol(8), value)].into(),
             },
+            Value::Callable(ConstantCallable::Declaration {
+                callable: InterfaceCallableInstanceId::new(9),
+                implementation: Some(InterfaceImplementationInstanceId::new(10)),
+            }),
+            Value::Callable(ConstantCallable::Code(code.clone())),
         ];
 
         assert_eq!(
             tags(values.iter().map(words).collect()),
-            [2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16]
+            [2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 18, 18]
         );
 
         for value in values {
@@ -562,9 +576,10 @@ mod tests {
                 condition: term,
             },
             Term::Position { position: SymbolOrdinal::new(24), ty },
+            Term::Code(code),
         ];
 
-        assert_eq!(tags(terms.iter().map(words).collect()), (1..=25).collect::<Vec<_>>());
+        assert_eq!(tags(terms.iter().map(words).collect()), (1..=26).collect::<Vec<_>>());
 
         let on_a_type = PredicateInstanceData::new(symbol(20), substitution).with_requirement(Some((ty, application)));
 

@@ -405,11 +405,17 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .context
             .lifecycle_action(place.ty(), bray_bound_tree::LifecyclePhase::Destroy)?;
 
-        let bray_bound_tree::LifecycleAction::Owned { storage, release, .. } = action else {
-            panic!(
+        let (storage, release) = match action {
+            bray_bound_tree::LifecycleAction::Owned { storage, release, .. } => (storage, release),
+            bray_bound_tree::LifecycleAction::Hidden => {
+                return self.push_hidden_end(builder, block, source, |collection| {
+                    MirOperationKind::ReleaseOwnedStorage { place, collection }
+                });
+            }
+            action => panic!(
                 "owned storage release requires an owned indirection, but {ty:?} selects {action:?}",
                 ty = place.ty()
-            );
+            ),
         };
 
         let Some(release) = release else {
@@ -426,6 +432,23 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let block = outcome
             .check(builder, block, source)
             .map_err(|cause| self.capacity_error(cause))?;
+
+        self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None)
+    }
+
+    /// Ends the subject of a generated lifecycle of a box of a trait view with an operation on the same place. The view
+    /// says at run time which box it hides, and so which code the operation runs. Nothing else ends its own subject.
+    pub(super) fn push_hidden_end(
+        &mut self,
+        builder: &mut MirUnitBuilder,
+        block: bray_ir::MirBlockId,
+        source: &MirSourceAnchor,
+        end: impl FnOnce(Option<Box<bray_ir::MirCleanupCollection>>) -> MirOperationKind,
+    ) -> Result<bray_ir::MirBlockId, C::Error> {
+        let outcome = self.cleanup_outcome(builder, block, source)?;
+        let end = end(Some(Box::new(outcome.collection())));
+
+        self.push_lifecycle_operation(builder, block, source, end)?;
 
         self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None)
     }

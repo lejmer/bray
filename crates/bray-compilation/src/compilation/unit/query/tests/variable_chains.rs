@@ -43,7 +43,7 @@ fn check_variable_chain(length: usize) -> (usize, usize) {
     let request = bray_checker::CheckerUnitView::new(bound.value(), &semantic_context, &context);
 
     let input = DefaultExpressionSemanticChecker
-        .prepare_expression_check(request, declared.value(), &[], candidates.value())
+        .prepare_expression_check(request, declared.value(), &[], &[], candidates.value())
         .expect("the check of the function must have its input");
 
     let check = ExpressionCheck {

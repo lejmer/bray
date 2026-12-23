@@ -425,6 +425,15 @@
       }
     },
     {
+      "name": "RunInactiveFrame",
+      "disposition": "translated",
+      "production": {
+        "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
+        "item": "UnitTranslator::translate_async_operation",
+        "handles": "MirAsyncOperation::RunInactiveFrame"
+      }
+    },
+    {
       "name": "DestroyInactiveFrame",
       "disposition": "translated",
       "production": {

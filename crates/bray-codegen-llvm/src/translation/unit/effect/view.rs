@@ -16,10 +16,11 @@ enum HiddenEntry {
     Borrow,
     BorrowMut,
     Destroy,
+    Release,
 }
 
 impl HiddenEntry {
-    const COUNT: u64 = 3;
+    const COUNT: u64 = 4;
 
     /// Returns how many entries this one lies before the entries of the trait.
     const fn distance(self) -> u64 {
@@ -61,6 +62,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let helper = helpers.next().expect("view table retains each selected callable helper");
 
                 assert!(matches!(helper.reference(), bray_ir::MirHelperReference::TraitViewEntry(retained) if retained.as_ref() == entry), "view table entry retains its selected helper: {id:?}");
+
+                if matches!(entry, bray_ir::MirTraitViewEntry::Consuming(_)) {
+                    let method = helper.symbol().expect("a view callable has its selected symbol");
+
+                    return crate::mapping::consuming_entry(self.module, self.request.mappings(), method, self.types);
+                }
 
                 Ok(pointer_value(self.helper_address(helper)?.expect("view callable has its selected address")).expect("view callable address is a pointer"))
             }
@@ -149,21 +156,32 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.borrowed_view(self.operation_result_type(operation), data, witnesses)
     }
 
-    /// Destroys the box that a box of a trait view hides, which starts at the same address.
-    pub(super) fn invoke_hidden_destruction(
+    /// Ends the box that a box of a trait view hides, which starts at the same address. A destruction, which knows whether
+    /// the owner was `abandoned`, ends the value too. A release ends a box whose value has left.
+    pub(super) fn invoke_hidden_end(
         &mut self,
         owner: &MirPlace,
-        abandoned: TypeId,
+        abandoned: Option<TypeId>,
         arguments: &[BasicValueEnum<'context>],
     ) -> Result<(), CodegenFailure> {
         let storage = self.place(owner)?;
 
-        let (_, function) = self.hidden_entry(storage, owner.ty(), HiddenEntry::Destroy)?;
+        let entry = match abandoned {
+            Some(_) => HiddenEntry::Destroy,
+            None => HiddenEntry::Release,
+        };
+
+        let (_, function) = self.hidden_entry(storage, owner.ty(), entry)?;
 
         let pointer = self.witnesses_field(owner.ty()).ty();
 
+        let parameters = [Some(pointer), abandoned, Some(pointer), Some(pointer)];
+
         let signature = CodegenCallableSignature::new(
-            [pointer, abandoned, pointer, pointer].map(|ty| CodegenParameterMapping::direct(ty, None, [])),
+            parameters
+                .into_iter()
+                .flatten()
+                .map(|ty| CodegenParameterMapping::direct(ty, None, [])),
             CodegenResultMapping::Void,
             CallableAbi::Bray,
             false,
@@ -176,11 +194,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             function,
             &signature,
             arguments,
-            "view.destroy",
+            "view.end",
             None,
         )?;
 
-        assert!(result.is_none(), "a destruction does not return a value");
+        assert!(result.is_none(), "the end of a box does not return a value");
 
         Ok(())
     }
@@ -223,7 +241,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         operand: &MirOperand,
         slot: bray_symbols::SymbolOrdinal,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let view = self.operand(operand)?;
+        let view = match operand {
+            // A consumed value stays where it is until the method takes it, so its borrow says all there is to know.
+            MirOperand::Move(value) if let Some(borrow) = value.dereferenced() => {
+                self.operand(&MirOperand::Copy(borrow))?
+            }
+            borrow => self.operand(borrow)?,
+        };
+
         let data = extract_value(&self.builder, view, 0)?;
 
         let table = pointer_value(extract_value(&self.builder, view, 1)?).expect("view witness is a table pointer");

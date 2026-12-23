@@ -10,7 +10,7 @@ use bray_diagnostics::{
 };
 use bray_ir::MirPlaceEffect;
 use bray_source::SourceSpan;
-use bray_symbols::{AnySymbolId, BorrowKind, TypeData};
+use bray_symbols::{AnySymbolId, BorrowKind, StaticSymbolId, TypeData};
 
 use crate::body::{
     AccessRejection, BorrowExit, BorrowLimit, EscapingBorrow, RejectedAccess, RejectionOrigin, UnrestoredMove,
@@ -84,6 +84,11 @@ pub fn rejected_access_diagnostics<C: CheckerRequestContext + ?Sized>(
                 DiagnosticRelatedLocationKind::MoveOrigin,
                 &[],
             ),
+            AccessRejection::AbsentValue => (
+                DiagnosticKind::CheckingAbsentNullableValue,
+                DiagnosticRelatedLocationKind::MoveOrigin,
+                &[],
+            ),
         };
 
         let mut diagnostic = storage_access_diagnostic(request, storage, kind, *access, effect_purpose(*effect))?;
@@ -120,7 +125,7 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
     escaping: &[EscapingBorrow],
     input: impl Fn(u32) -> Option<SourceSpan>,
     is_unknown: impl Fn(bray_symbols::TypeId) -> bool,
-) -> DiagnosticBag {
+) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
     let mut diagnostics = DiagnosticBag::new();
 
     for EscapingBorrow {
@@ -137,9 +142,18 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
         let storage = position.and_then(&input).unwrap_or_else(|| request.source(*storage).span());
 
         let (kind, note) = match (limit, exit) {
+            (BorrowLimit::Static { declaration, is_borrowed }, _) => {
+                diagnostics.add(unnamed_static_diagnostic(request, id, source, *declaration, *is_borrowed)?);
+
+                continue;
+            }
             (_, BorrowExit::Isolation) => (
                 DiagnosticKind::CheckingBrokenIsolation,
                 DiagnosticNoteKind::KeepIsolatedStorageUnreached,
+            ),
+            (_, BorrowExit::Part) => (
+                DiagnosticKind::CheckingBorrowedPartEndsFirst,
+                DiagnosticNoteKind::PutBorrowedPartFirst,
             ),
             (_, BorrowExit::Circle) => {
                 (DiagnosticKind::CheckingCircularBorrow, DiagnosticNoteKind::StoreBorrowElsewhere)
@@ -168,7 +182,7 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
         };
 
         let (label, related) = match exit {
-            BorrowExit::Circle | BorrowExit::Hidden => (
+            BorrowExit::Circle | BorrowExit::Hidden | BorrowExit::Part => (
                 DiagnosticLabelKind::StoredBorrow,
                 DiagnosticRelatedLocationKind::DependencyStorageOrigin,
             ),
@@ -188,7 +202,32 @@ pub fn escaping_borrow_diagnostics<C: CheckerRequestContext + ?Sized>(
         );
     }
 
-    diagnostics
+    Ok(diagnostics)
+}
+
+/// Creates the error for a result through which code can change a static that the declaration doesn't name.
+fn unnamed_static_diagnostic<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    id: DiagnosticId,
+    source: SourceSpan,
+    declaration: StaticSymbolId,
+    is_borrowed: bool,
+) -> CheckerQueryResult<Diagnostic, C::UpstreamError> {
+    let name = diagnostic_symbol_name(request, declaration.into())?;
+
+    let note = if is_borrowed {
+        DiagnosticNoteKind::NameStaticInBorrows
+    } else {
+        DiagnosticNoteKind::NameStaticContentsInBorrows
+    };
+
+    Ok(
+        Diagnostic::new(id, DiagnosticKind::CheckingUnnamedStaticInResult, SeverityKind::Error)
+            .with_primary_span(source)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ChangeableStaticResult, source))
+            .with_arg(DiagnosticArg::referenced_name(name.clone()))
+            .with_note(DiagnosticNote::new(note).with_arg(DiagnosticArg::referenced_name(name))),
+    )
 }
 
 /// Creates the errors for owners that end at one point while they hold borrows of each other. The error points at the
@@ -576,6 +615,10 @@ fn storage_access_label_and_hint(kind: DiagnosticKind) -> (DiagnosticLabelKind, 
         DiagnosticKind::CheckingInactiveUnionPayload => (
             DiagnosticLabelKind::InactiveUnionPayload,
             Some(DiagnosticNoteKind::CheckActiveVariant),
+        ),
+        DiagnosticKind::CheckingAbsentNullableValue => (
+            DiagnosticLabelKind::AbsentNullableValue,
+            Some(DiagnosticNoteKind::CheckValuePresence),
         ),
         _ => unreachable!("a rejected storage access has a label: {kind:?}"),
     }

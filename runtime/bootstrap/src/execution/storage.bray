@@ -57,7 +57,13 @@ trusted internal func initialize_domain(
     };
 
     let pointer = trusted typed(&allocation);
-    let identity = (trusted bray.runtime.bootstrap.task.arena(&arena)).identity;
+
+    let identity: u64 =
+    {
+        let tasks = trusted bray.runtime.bootstrap.task.arena(&arena);
+
+        yield tasks.identity;
+    };
 
     trusted std.memory.write<Domain>(
         pointer,

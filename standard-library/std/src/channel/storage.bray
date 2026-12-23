@@ -68,17 +68,17 @@ internal struct ChannelState<T>
                         );
                     }
 
-                    internal std.collection.reverse_values<Uninit<T>>(&mut values, count = prefix);
-                    internal std.collection.reverse_values<Uninit<T>>(&mut values, count = length);
-                    internal std.collection.reverse_values<Uninit<T>>(&mut values, count = suffix);
+                    internal std.collection.reverse_values<Uninit<T>>(&mut values.as_slice_mut()[0..prefix]);
+                    internal std.collection.reverse_values<Uninit<T>>(&mut values.as_slice_mut()[0..length]);
+                    internal std.collection.reverse_values<Uninit<T>>(&mut values.as_slice_mut()[0..suffix]);
                 }
                 else
                 {
                     // The gap is smaller than the live suffix, so capacity < 2 * length.
-                    internal std.collection.reverse_values<Uninit<T>>(&mut values, count = head);
+                    internal std.collection.reverse_values<Uninit<T>>(&mut values.as_slice_mut()[0..head]);
 
-                    internal std.collection.reverse_values<Uninit<T>>(&mut values, count = capacity);
-                    internal std.collection.reverse_values<Uninit<T>>(&mut values, count = suffix);
+                    internal std.collection.reverse_values<Uninit<T>>(&mut values.as_slice_mut()[0..capacity]);
+                    internal std.collection.reverse_values<Uninit<T>>(&mut values.as_slice_mut()[0..suffix]);
                 }
             }
         }

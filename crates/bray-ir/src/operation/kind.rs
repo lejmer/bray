@@ -9,7 +9,7 @@ use super::intrinsic::{MirMemoryOperation, MirOperationContract, MirTextOperatio
 use super::operator::{MirBinaryOperator, MirNumericConversionKind, MirUnaryOperator};
 use super::task::{MirAsyncOperation, MirFrameInitializer};
 use crate::{
-    MirAnonymousCallableReference, MirCall, MirCallArgument, MirCallableReference, MirCleanupPhase, MirNullableQuery,
+    MirAnonymousCallableReference, MirCall, MirCallArgument, MirCallableSelection, MirCleanupPhase, MirNullableQuery,
     MirOperand, MirOperationId, MirPlace, MirRuntimeReference, MirSourceAnchor, MirValueId,
 };
 
@@ -74,8 +74,8 @@ pub enum MirOperationKind {
     },
     /// Create a capture-free anonymous callable value for an independently lowered unit.
     AnonymousCallable(MirAnonymousCallableReference),
-    /// Materialize the address of one declared callable instance.
-    DeclaredCallable(MirCallableReference),
+    /// Materialize the address of one declared callable, or of the function that a trait's implementation has for it.
+    DeclaredCallable(Arc<MirCallableSelection>),
     /// Assign an operand into storage.
     Store {
         /// Checked initialization or assignment behavior.
@@ -106,7 +106,8 @@ pub enum MirOperationKind {
     },
     /// Resolve a checked view member to an indirect callable and its erased receiver.
     TraitViewMethod {
-        /// Shared or mutable borrowed view retaining the implementation table.
+        /// Shared or mutable borrowed view retaining the implementation table, or the hidden value itself when the
+        /// method consumes it. The value then leaves its owner, and the erased receiver says where it lies.
         operand: MirOperand,
         /// Declaration-order slot of the selected trait member.
         slot: bray_symbols::SymbolOrdinal,

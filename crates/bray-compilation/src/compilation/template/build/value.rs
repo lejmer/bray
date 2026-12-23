@@ -3,7 +3,8 @@ use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
     BoundExpressionId, BoundOperator, BoundReferenceTarget, CheckedTemplateInput, CheckedTemplateInputId,
     CheckedTemplateInputKind, CheckedTemplateNodeId, CheckedTemplateOperation, CheckedTemplateShortCircuitKind,
-    ConstructionTarget, SelectedConstruction, SelectedConstructionInput, SelectedOperation, SemanticSelection,
+    ConstructionTarget, SelectedCallableReference, SelectedConstruction, SelectedConstructionInput, SelectedOperation,
+    SemanticSelection,
 };
 use bray_symbols::{
     AnySymbolId, ConstantBinaryOperation, ConstantTermData, ConstantTermId, ConstantUnaryOperation, ConstantValueData,
@@ -237,11 +238,30 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         }
 
         let substitution = match self.selections.expression(expression) {
+            Some(SemanticSelection::CallableReference(reference)) => return Ok(self.function(*reference)),
             Some(SemanticSelection::StaticReference(instance)) => Some(instance.substitution()),
+            _ if bray_symbols::CallableDefinitionId::try_new(symbol).is_some() => Some(
+                crate::compilation::substitution::empty_substitution(self.context.semantic_values(), symbol)?,
+            ),
             _ => None,
         };
 
-        Ok(CheckedTemplateOperation::Declaration { declaration: symbol, substitution })
+        Ok(CheckedTemplateOperation::Declaration { declaration: symbol, substitution, dispatch: None })
+    }
+
+    /// Names a function as a value.
+    pub(super) fn function(&self, reference: SelectedCallableReference) -> CheckedTemplateOperation {
+        let callable = reference.callable();
+        let witness = reference.witness().map(|witness| witness.witness());
+
+        // Another package that uses this value may not see the implementation that is already known here.
+        let requirement = reference.trait_dispatch().filter(|_| witness.is_none());
+
+        CheckedTemplateOperation::Declaration {
+            declaration: callable.definition().symbol(),
+            substitution: Some(callable.substitution()),
+            dispatch: self.dispatch(requirement, witness),
+        }
     }
 
     pub(in crate::compilation::template) fn unary(

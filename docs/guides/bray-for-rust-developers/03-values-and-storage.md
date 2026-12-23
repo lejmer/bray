@@ -260,9 +260,7 @@ We'll use `std.collection.List<Item>` to own both items. Add these imports after
 using std.collection;
 using std.memory;
 using std.collection.ListReadIterable;
-using std.collection.ReadCursorIterator;
 using std.collection.ListWriteIterable;
-using std.collection.WriteCursorIterator;
 using std.collection.ListMoveIterable;
 using std.collection.MoveCursorIterator;
 using std.collection.ListElementIndex;

@@ -3,13 +3,16 @@ use std::sync::Arc;
 use bray_bound_tree::CheckedTemplate;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_package_interface::{InterfaceSymbolResolver, InterfaceValidationLimits};
-use bray_symbols::{AnySymbolId, ImportedSemanticAddress};
+use bray_symbols::AnySymbolId;
 
 use super::diagnostic::{
     dependency_artifact_diagnostics, executable_template_decode_diagnostics, executable_template_diagnostics,
     implementation_artifact_diagnostics, implementation_body_diagnostics, implementation_validation_diagnostics,
 };
-use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, ImportedExecutableTemplateAddress};
+use crate::fact::{
+    CancellationToken, CompilationFactKey, FactQueryError, ImportedConstantCodeAddress,
+    ImportedExecutableTemplateAddress,
+};
 
 pub(in crate::compilation) type LoadedImplementation = Result<
     Arc<bray_package_interface::PackageImplementationArtifact>,
@@ -372,7 +375,7 @@ impl super::super::Compilation {
 
     pub(in crate::compilation) fn imported_constant_callable_body_with_cancellation(
         &self,
-        address: ImportedSemanticAddress,
+        address: ImportedConstantCodeAddress,
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<Option<Arc<CheckedTemplate>>>>, FactQueryError> {
         let cell = self.state.imported_constant_callable_bodies.cell(address);
@@ -392,7 +395,7 @@ impl super::super::Compilation {
 
     fn compute_imported_constant_callable_body(
         &self,
-        address: ImportedSemanticAddress,
+        ImportedConstantCodeAddress { declaration: address, code }: ImportedConstantCodeAddress,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Option<Arc<CheckedTemplate>>>, FactQueryError> {
         let input = self.dependency_interface_input(address.interface()).unwrap_or_else(|| {
@@ -435,7 +438,7 @@ impl super::super::Compilation {
             return Ok(DiagnosticResult::new(None, graph_result.diagnostics().clone()));
         };
 
-        let body = match artifact.constant_callable_body(address.symbol(), surface) {
+        let body = match artifact.constant_callable_body(address.symbol(), code, surface) {
             Ok(Some(body)) => body,
             Ok(None) => {
                 return Ok(DiagnosticResult::new(None, implementation_body_diagnostics(input)));
@@ -493,7 +496,7 @@ mod tests {
     };
     use bray_symbols::ImportedSemanticAddress;
 
-    use crate::fact::ImportedExecutableTemplateAddress;
+    use crate::fact::{ImportedConstantCodeAddress, ImportedExecutableTemplateAddress};
     use crate::test_support::compilation_with_dependencies;
     use crate::{Compilation, DependencyInterfaceInput};
 
@@ -501,7 +504,7 @@ mod tests {
     fn imported_constant_bodies_are_loaded_once_by_exact_symbol_address() {
         let (compilation, owner) = imported_body_compilation(true);
 
-        let address = constant_body_address(&compilation, owner);
+        let address = ImportedConstantCodeAddress::body(constant_body_address(&compilation, owner));
 
         let first = compilation
             .imported_constant_callable_body_with_cancellation(address, &compilation.state.cancellation)
@@ -525,7 +528,7 @@ mod tests {
     fn missing_imported_constant_bodies_publish_structured_diagnostics() {
         let (compilation, owner) = imported_body_compilation(false);
 
-        let address = constant_body_address(&compilation, owner);
+        let address = ImportedConstantCodeAddress::body(constant_body_address(&compilation, owner));
 
         let result = compilation
             .imported_constant_callable_body_with_cancellation(address, &compilation.state.cancellation)

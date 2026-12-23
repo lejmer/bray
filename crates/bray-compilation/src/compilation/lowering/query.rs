@@ -8,6 +8,7 @@ use bray_lowering::{CompileTimeUnit, LoweredUnit, LoweringError, LoweringInput, 
 use bray_symbols::{AnyLocalSymbolId, AnySymbolId, ConstantTermData, StaticInstanceTemplateId};
 
 use super::super::Compilation;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, QueryPriority};
 
 type LoweredUnitComputation = (DiagnosticResult<Option<LoweredUnit>>, Box<[bray_binder::BinderDependency]>);
@@ -301,7 +302,7 @@ impl Compilation {
         let mir =
             self.remove_empty_admissions(result.map_err(lowering_error)?, cleanup.result().value(), cancellation)?;
 
-        let mir = self.with_stated_refinements(mir, unit.result().value(), cancellation)?;
+        let mir = self.with_known_promises(mir, &KnownConditions::of_unit(key), cancellation)?;
 
         Ok(Ok((mir, diagnostics)))
     }
@@ -424,22 +425,7 @@ impl Compilation {
 
             let declaration = reference.template().declaration();
 
-            let native = self.foreign_static_contract_with_cancellation(declaration, cancellation)?;
-
-            let source_address = native.value().as_ref().is_some_and(|contract| {
-                contract.direction() == bray_symbols::ForeignCallableDirection::Import || contract.is_mutable()
-            });
-
-            let imported_address = self
-                .imported_native_boundary_with_cancellation(declaration.into(), cancellation)?
-                .is_some_and(|boundary| {
-                    matches!(
-                        boundary.kind(),
-                        bray_package_interface::InterfaceNativeBoundaryKind::Static { mutable: true, .. }
-                    ) || boundary.direction() == bray_symbols::ForeignCallableDirection::Import
-                });
-
-            if source_address || imported_address {
+            if self.is_native_static(declaration, cancellation)? {
                 templates.push(reference.template());
             }
         }
@@ -448,6 +434,30 @@ impl Compilation {
         templates.dedup();
 
         Ok(templates)
+    }
+
+    /// Returns whether a reference to a static gives a raw pointer to native storage.
+    pub(super) fn is_native_static(
+        &self,
+        declaration: bray_symbols::StaticSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let native = self.foreign_static_contract_with_cancellation(declaration, cancellation)?;
+
+        let source_address = native.value().as_ref().is_some_and(|contract| {
+            contract.direction() == bray_symbols::ForeignCallableDirection::Import || contract.is_mutable()
+        });
+
+        let imported_address = self
+            .imported_native_boundary_with_cancellation(declaration.into(), cancellation)?
+            .is_some_and(|boundary| {
+                matches!(
+                    boundary.kind(),
+                    bray_package_interface::InterfaceNativeBoundaryKind::Static { mutable: true, .. }
+                ) || boundary.direction() == bray_symbols::ForeignCallableDirection::Import
+            });
+
+        Ok(source_address || imported_address)
     }
 
     fn constant_reference_operands(

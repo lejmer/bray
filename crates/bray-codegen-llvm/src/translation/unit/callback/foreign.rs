@@ -12,27 +12,10 @@ use inkwell::values::{BasicMetadataValueEnum, FunctionValue, PointerValue};
 use super::super::support::{
     int_value, llvm, native_run_outcome, native_run_outcome_value, native_run_state_is, pointer_value,
 };
-use crate::mapping::{LlvmTypeMappings, apply_signature_call_attributes, declare_native_entry};
+use crate::mapping::{LlvmTypeMappings, apply_signature_call_attributes};
 use crate::translation::clear_storage;
 
 use super::boundary::{resolve_callback_outcome, resolve_terminal_status, translate_runtime_boundary};
-
-pub(in crate::translation::unit) fn prepare<'context, 'request>(
-    module: &Module<'context>,
-    request: CodegenRequest<'request>,
-    symbol: &'request CodegenSymbolMapping,
-    function: FunctionValue<'context>,
-    types: &mut LlvmTypeMappings<'context, 'request>,
-) -> Result<(FunctionValue<'context>, Option<FunctionValue<'context>>), CodegenFailure> {
-    if symbol.native_entry().is_none() {
-        return Ok((function, None));
-    }
-
-    let trampoline = declare_native_entry(module, symbol, request.target(), true, types)?
-        .expect("checked MIR translation requires an established mapping or value");
-
-    Ok((function, Some(trampoline)))
-}
 
 pub(in crate::translation::unit) fn translate<'context, 'request>(
     context: &'context Context,

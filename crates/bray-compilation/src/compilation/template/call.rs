@@ -2,9 +2,10 @@ use super::build::{SourceTemplateBuilder, incomplete, index};
 use crate::fact::FactQueryError;
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
-    BoundCallableTarget, BoundExpressionId, CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation,
-    SelectedArgument, SemanticSelection,
+    BoundCallableTarget, BoundExpressionId, CheckedTemplateDispatch, CheckedTemplateNode, CheckedTemplateNodeId,
+    CheckedTemplateOperation, SelectedArgument, SemanticSelection,
 };
+use bray_symbols::{ImplementationInstanceId, ImplementationRequirementKey};
 
 /// The values that a call passes, with the parameter ordinal of each one.
 #[derive(Default)]
@@ -22,6 +23,23 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             }
             _ => Err(incomplete("invalid_call_selection")),
         }
+    }
+
+    /// Returns what selects the implementation that a function of a trait comes from.
+    pub(super) fn dispatch(
+        &self,
+        requirement: Option<ImplementationRequirementKey>,
+        witness: Option<ImplementationInstanceId>,
+    ) -> Option<CheckedTemplateDispatch> {
+        if let Some(requirement) = requirement {
+            return Some(CheckedTemplateDispatch::Requirement(requirement));
+        }
+
+        witness.map(|witness| {
+            let (implementation, substitution) = self.implementation_reference(witness);
+
+            CheckedTemplateDispatch::Implementation(implementation, substitution)
+        })
     }
 
     fn callable_call(
@@ -76,15 +94,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             }
         };
 
-        let dispatch = if let Some(requirement) = call.resolution().trait_dispatch() {
-            Some(bray_bound_tree::CheckedTemplateDispatch::Requirement(requirement))
-        } else if let Some(witness) = call.dispatch_implementation() {
-            let (key, substitution) = self.implementation_reference(witness);
-
-            Some(bray_bound_tree::CheckedTemplateDispatch::Implementation(key, substitution))
-        } else {
-            None
-        };
+        let dispatch = self.dispatch(call.resolution().trait_dispatch(), call.dispatch_implementation());
 
         let witnesses = call
             .resolution()
@@ -364,7 +374,37 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         Ok(nodes)
     }
 
-    /// Rejects an expression that needs a callable as a value. A callable has no constant value.
+    /// Calls the function that a callable value stands for.
+    fn value_call(
+        &mut self,
+        expression: BoundExpressionId,
+        call: &bray_bound_tree::SelectedCall,
+    ) -> Result<CheckedTemplateOperation, FactQueryError> {
+        let Some(bray_bound_tree::BoundExpression::Call(source)) = self.unit.view().expression(expression) else {
+            panic!("a call of a callable value has a callee: {expression:?}");
+        };
+
+        let callee = self.operand(source.callee())?;
+        let CallInputs { arguments, ordinals } = self.call_inputs(call)?;
+
+        let result = self
+            .types
+            .expression(expression)
+            .expect("a checked call has a result type")
+            .ty();
+
+        self.called(
+            CheckedTemplateOperation::CallValue {
+                callee,
+                arguments: arguments.into(),
+                ordinals: ordinals.into(),
+                memory: None,
+            },
+            result,
+        )
+    }
+
+    /// Rejects an expression that needs a callable as a value where a condition only observes values.
     pub(super) fn callable_value(&mut self, expression: BoundExpressionId) -> CheckedTemplateOperation {
         let source = self
             .unit
@@ -389,6 +429,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         expression: BoundExpressionId,
         call: &bray_bound_tree::SelectedCall,
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
+        if self.kind.runs_code() {
+            return self.value_call(expression, call);
+        }
+
         let Some((body, _)) = call.resolution().anonymous_body() else {
             return Ok(self.callable_value(expression));
         };

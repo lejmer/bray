@@ -3,7 +3,6 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey, BoundUnitKind};
-use bray_checker::SemanticUnitContext;
 use bray_checker::body::{RemainingFunction, input_sizes};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
@@ -25,6 +24,7 @@ use super::super::super::implementation::{
 };
 use super::super::super::substitution::identity_substitution;
 use super::super::clauses::source_span;
+use super::super::elaboration::BodyAnalysis;
 use super::super::limited::BodyScope;
 use super::super::proofs::ProofUse;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -253,7 +253,7 @@ impl Compilation {
     pub(in crate::compilation::lowering) fn finite_steps(
         &self,
         unit: &MirUnit,
-        declaration: &SemanticUnitContext,
+        analysis: &BodyAnalysis<'_>,
         cancellation: &CancellationToken,
     ) -> Result<BTreeSet<MirOperationId>, FactQueryError> {
         let calls = self.cursor_steps(unit, cancellation)?;
@@ -264,8 +264,12 @@ impl Compilation {
         }
 
         let context = self.binding_context(cancellation)?;
+        let declaration = analysis.context;
         let checker = self.checker_context_for(declaration.key(), cancellation)?;
-        let evidence = bray_checker::active_constraint_evidence(&checker, declaration, &mut DiagnosticBag::new())?;
+
+        let mut evidence = bray_checker::active_constraint_evidence(&checker, declaration, &mut DiagnosticBag::new())?;
+
+        evidence.extend(analysis.scope.guards());
 
         for (id, cursor) in calls {
             if self.is_finite_cursor(&context, cursor, &evidence, cancellation)? {

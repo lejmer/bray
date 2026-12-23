@@ -25,9 +25,10 @@ mod test_support;
 pub(in crate::compilation) use binding::binder_error;
 pub(in crate::compilation) use cache::CompilationSymbolSemantics;
 pub(in crate::compilation) use contract::{
-    PermittedCapabilities, bind_declared_execution_requirements, compiler_known_type_requirements,
-    contract_entry_predicate, contract_target_inputs, own_entry_count, present_result_guards,
-    static_group_predicate_clauses, static_guard_groups, trusted_capability_use_errors,
+    ContractOwner, PermittedCapabilities, bind_declared_clause_unit, bind_declared_execution_requirements,
+    compiler_known_type_requirements, contract_entry_predicate, contract_target_inputs, enclosing_static_guards,
+    implied_constraints, own_entry_count, present_result_guards, static_group_predicate_clauses, static_groups,
+    static_guard_groups, trusted_capability_use_errors,
 };
 pub(in crate::compilation) use declaration_body::{
     ContractClauseEntries, bind_clause_unit, callable_clause_conditions, callable_postcondition_sources,

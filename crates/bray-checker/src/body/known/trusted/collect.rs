@@ -22,6 +22,7 @@ use crate::body::known::merges::replace;
 use crate::body::known::operations::{ContractCall, StartedCall, is_trusted};
 use crate::body::known::origins::{Extent, Origin, Origins};
 use crate::body::known::owners::CallInputs;
+use crate::body::known::pointed::PointedMemory;
 use crate::body::obligations::UnprovenRequirement;
 use crate::body::terms::{BodyTerms, TermsAt};
 use crate::execution_guarantees::parts::part_within;
@@ -214,15 +215,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         }
 
         let BodyLocation::Operation(id) = location else {
-            let BodyLocation::Terminator(block) = location else {
-                unreachable!("a location is an operation or a terminator");
-            };
-
-            let terminator = self.premises.block(block).terminator().kind();
-
-            if let Some(change) = self.origins.change_between(terminator, terms) {
-                self.steps.entry(location).or_default().changes.push(change);
-            }
+            self.add_changes(location);
 
             return Ok(());
         };
@@ -245,13 +238,24 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             *started = self.premises.awaited_call(&self.frames, block, id);
         }
 
-        let changes = self.origins.changes(id, operation, terms);
+        self.add_changes(location);
+
+        Ok(())
+    }
+
+    /// Adds what a location does to raw memory.
+    fn add_changes(&mut self, location: BodyLocation) {
+        let mut changes = self.origins.changes.remove(&location).unwrap_or_default();
+
+        for change in &mut changes {
+            if let Some(reached) = &change.reached {
+                change.pointed = self.pointed_memory(&reached.pointer);
+            }
+        }
 
         if !changes.is_empty() {
             self.steps.entry(location).or_default().changes.extend(changes);
         }
-
-        Ok(())
     }
 
     /// Adds what a call requires.
@@ -280,15 +284,24 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             // Code that asks to own memory may end it.
             let ends = evidence
                 .iter()
-                .flat_map(|id| &self.evidence[id.index()].claims)
-                .filter(|claim| claim.is_ownership)
-                .map(|claim| MemoryChange {
+                .flat_map(|id| {
+                    let Evidence { condition, claims, .. } = &self.evidence[id.index()];
+
+                    claims.iter().map(move |claim| (condition, claim))
+                })
+                .filter(|(_, claim)| claim.is_ownership)
+                .map(|(condition, claim)| MemoryChange {
                     kind: MemoryChangeKind::End,
                     changed: claim.memory.clone(),
                     shared: Origins::new(),
                     reached: None,
                     is_lent: false,
-                });
+                    pointed: match self.owned_pointers(condition).as_slice() {
+                        [pointer] => self.pointed_memory(pointer),
+                        _ => PointedMemory::default(),
+                    },
+                })
+                .collect::<Vec<_>>();
 
             self.steps.entry(BodyLocation::Operation(id)).or_default().changes.extend(ends);
             self.required.entry(id).or_default().push(self.goals.len());
@@ -580,7 +593,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             value,
             is_storage: value.is_some_and(|value| self.premises.trusted.storage.contains(&value)),
             is_ownership: known.is_some_and(|known| known.is_ownership),
-            is_owned: false,
+            owner: None,
             extent,
         };
 

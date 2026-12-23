@@ -57,8 +57,8 @@ impl EvaluatedConstantCall {
 pub enum ConstantCallTarget {
     /// A named callable with its exact generic application.
     Declaration(CallableInstanceData),
-    /// A capture-free anonymous callable in its enclosing generic application.
-    Anonymous(bray_bound_tree::BoundUnitKey, Option<bray_symbols::GenericSubstitutionId>),
+    /// Code inside a declaration in its enclosing generic application.
+    Code(bray_symbols::ConstantCode),
     /// A declaration-owned default provider in its selected generic application.
     Default(bray_symbols::DefaultValueProvider, bray_symbols::GenericSubstitutionId),
     /// A predicate body evaluated internally while checking a constant invocation.
@@ -71,12 +71,8 @@ impl ConstantCallTarget {
         match self {
             ConstantCallTarget::Declaration(callable) => callable.substitution(),
             ConstantCallTarget::Predicate(predicate) => predicate.substitution(),
-            ConstantCallTarget::Anonymous(_, Some(substitution)) | ConstantCallTarget::Default(_, substitution) => {
-                *substitution
-            }
-            ConstantCallTarget::Anonymous(_, None) => {
-                panic!("anonymous invocation resolves its lexical generic context before template evaluation")
-            }
+            ConstantCallTarget::Code(lambda) => lambda.substitution,
+            ConstantCallTarget::Default(_, substitution) => *substitution,
         }
     }
 }

@@ -1,14 +1,17 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use bray_bound_tree::BoundUnitKey;
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirProjection, MirUnit};
+use bray_ir::{
+    MirAsyncOperation, MirOperand, MirOperationKind, MirProjection, MirTaskTerminalState, MirTerminatorKind, MirUnit,
+};
 use bray_symbols::{NamedTypeSymbolId, SelfTypeContext, TypeData, TypeId};
 
 use super::super::Compilation;
 use super::super::substitution::open_named_type;
 use super::borrows::{TypeContents, declared_calls};
 use super::declared_inputs::raw_pointer_target;
+use super::limited::BodyScope;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// What the body check needs to know about the types in a body.
@@ -45,10 +48,11 @@ impl Compilation {
         mir: &MirUnit,
         parts: impl Iterator<Item = TypeId>,
         key: &BoundUnitKey,
+        scope: BodyScope<'_>,
         cancellation: &CancellationToken,
     ) -> Result<BodyBorrowTypes, FactQueryError> {
         let values = self.semantic_value_store()?;
-        let premises = self.stated_type_conditions(key, cancellation)?.into();
+        let premises = self.stated_type_conditions(key, scope.guards(), cancellation)?.into();
         let mut any = TypeContents::borrows().with_premises(&premises);
         let mut references = TypeContents::references().with_premises(&premises);
         let mut named = TypeContents::places();
@@ -230,6 +234,18 @@ impl Compilation {
         Ok(false)
     }
 
+    /// Finds out for each type of what a body returns whether it holds a mutable borrow or a raw pointer. A raw pointer
+    /// behind a borrow in a result was stored there before, so it doesn't count.
+    pub(super) fn returned_targets(&self, mir: &MirUnit) -> Result<HashMap<TypeId, bool>, FactQueryError> {
+        let mut pointers = TypeContents::unknown_parts_or_pointers();
+        let mut borrows = TypeContents::mutable_borrows();
+
+        returned_types(mir)
+            .into_iter()
+            .map(|ty| Ok((ty, self.may_contain(ty, &mut pointers)? || self.may_contain(ty, &mut borrows)?)))
+            .collect()
+    }
+
     /// Returns whether a call of the body returns a value of a type that the body doesn't know, which may hold a borrow
     /// that the call is lent.
     ///
@@ -276,6 +292,30 @@ impl Compilation {
 
         Ok(false)
     }
+}
+
+/// Returns the types of the values that a body returns or completes with.
+fn returned_types(mir: &MirUnit) -> BTreeSet<TypeId> {
+    let mut types = BTreeSet::new();
+    let mut add = |value: &MirOperand| types.extend(mir.operand_type(value));
+
+    for operation in mir.operations() {
+        if let MirOperationKind::Async(MirAsyncOperation::PublishTerminalState {
+            state: MirTaskTerminalState::Completed(value),
+            ..
+        }) = operation.kind()
+        {
+            add(value);
+        }
+    }
+
+    for block in mir.blocks() {
+        if let MirTerminatorKind::Return { value: Some(value) } = block.terminator().kind() {
+            add(value);
+        }
+    }
+
+    types
 }
 
 /// Returns the types of the parts that a body reaches inside its storage, and of the constants in its operations.

@@ -1,41 +1,15 @@
-use bray_bound_tree::{BoundExpression, ConversionTarget, SelectedConversion, SelectedOperation};
+use std::borrow::Cow;
+
+use bray_bound_tree::{ConversionTarget, SelectedConversion, SelectedOperation};
 use bray_compiler_known::{RepresentationRole, ScalarShape};
 use bray_symbols::{
     AccessClauses, AccessPath, AccessPathRoot, CallableConstness, CallableExecutionPromise, CallableTypeData,
-    ExecutionProperty, GenericArgument, PredicateSemanticSummary, SymbolOrdinal, TypeData, TypeId,
+    CheckedConstraintKind, ExecutionProperty, GenericArgument, PredicateSemanticSummary, ProofOutcome, SymbolOrdinal,
+    TypeData, TypeId,
 };
 
 use crate::execution_guarantees::ExecutionCondition;
-use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
-
-pub(in crate::selection) fn implicit_input_conversion<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    expression: bray_bound_tree::BoundExpressionId,
-    source: TypeId,
-    target: TypeId,
-) -> Option<SelectedConversion> {
-    let values = request.semantic_values();
-
-    let is_lambda = matches!(
-        request.view().expression(expression),
-        Some(BoundExpression::AnonymousCallable(_))
-    );
-
-    // A lambda takes the type of its place. Its own contract is compared with that type once all types are known.
-    let has_type = |ty| source == ty || is_lambda && callable_shapes_match(values, source, ty);
-
-    let kind = if has_type(target) || crate::type_check::empty_braces_accept_type(request, expression, target) {
-        ConversionTarget::Identity
-    } else if matches!(values.type_data(target), TypeData::Nullable(contained) if has_type(*contained)) {
-        ConversionTarget::NullablePresent
-    } else if crate::type_check::numeric_literal_accepts_type(request, expression, target) {
-        ConversionTarget::BuiltInScalar
-    } else {
-        return None;
-    };
-
-    Some(SelectedConversion::new(source, target, kind))
-}
+use crate::{CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// Resolves the complete compiler-defined conversion plan when one applies.
 pub fn built_in_conversion_plan<C>(
@@ -151,13 +125,78 @@ where
 {
     let values = request.semantic_values();
     let source = values.type_data(source);
-
     let target = values.type_data(target);
 
     let (TypeData::Callable(source), TypeData::Callable(target)) = (source, target) else {
         return Ok(false);
     };
 
+    // Each group of the target with static guards is a contract of its own, for the generic arguments that meet them.
+    let mut groups = vec![&[][..]];
+
+    for promise in target.phase_behaviors().body().execution_promises() {
+        let mut can_hold = !groups.contains(&promise.conditions());
+
+        for condition in promise.conditions() {
+            can_hold = can_hold && request.static_condition_outcome(*condition, &[])? != ProofOutcome::Disproven;
+        }
+
+        if can_hold {
+            groups.push(promise.conditions());
+        }
+    }
+
+    for given in groups {
+        let source = with_held_conditions(request, source, given)?;
+        let target = with_held_conditions(request, target, given)?;
+
+        if !settled_contract_is_compatible(request, &source, &target)? {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
+}
+
+/// Returns a callable type whose promises hold for every call where some `given` conditions do.
+fn with_held_conditions<'callable, C>(
+    request: &C,
+    callable: &'callable CallableTypeData,
+    given: &[CheckedConstraintKind],
+) -> CheckerQueryResult<Cow<'callable, CallableTypeData>, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let phases = callable.phase_behaviors();
+
+    if phases
+        .body()
+        .execution_promises()
+        .iter()
+        .all(|promise| promise.conditions().is_empty())
+    {
+        return Ok(Cow::Borrowed(callable));
+    }
+
+    let phases = phases.clone().with_held_conditions(|condition| {
+        Ok::<_, CheckerQueryError<C::UpstreamError>>(
+            request.static_condition_outcome(condition, given)? == ProofOutcome::Proven,
+        )
+    })?;
+
+    Ok(Cow::Owned(callable.clone().with_phase_behaviors(phases)))
+}
+
+/// Compares two callable types by the promises that depend on no static condition.
+fn settled_contract_is_compatible<C>(
+    request: &C,
+    source: &CallableTypeData,
+    target: &CallableTypeData,
+) -> CheckerQueryResult<bool, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let values = request.semantic_values();
     let phases = source.phase_behaviors();
     let target_phases = target.phase_behaviors();
 
@@ -227,6 +266,13 @@ fn access_clauses_are_compatible<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
+    let names_static = source
+        .phase_behaviors()
+        .body()
+        .clauses()
+        .borrows()
+        .is_some_and(|entries| entries.iter().any(is_static_entry));
+
     let body = target.phase_behaviors().body();
     let met = body.clauses().required();
 
@@ -242,13 +288,13 @@ where
         return Ok(false);
     }
 
-    let limits = body
-        .execution_promises()
-        .iter()
-        .map(|promise| (promise.entry(), promise.clauses()));
+    let limits = body.settled_promises().map(|promise| (promise.entry(), promise.clauses()));
 
     for (entry, limit) in std::iter::once((&[][..], body.clauses())).chain(limits) {
-        if !limit.is_empty() && !access_clauses_stay_within(request, source, target, entry, limit)? {
+        // Without clauses, only a static that the source names has to be named.
+        let limits_source = !limit.is_empty() || entry.is_empty() && names_static;
+
+        if limits_source && !access_clauses_stay_within(request, source, target, entry, limit)? {
             return Ok(false);
         }
     }
@@ -257,7 +303,8 @@ where
 }
 
 /// Checks that what the source's result can depend on and what a call of it can change stay within the clauses `limit`
-/// where the entry predicates `entry` and the target's requirements hold. A limit without a clause allows everything.
+/// where the entry predicates `entry` and the target's requirements hold. A limit without a clause allows everything but
+/// a result that leads to a static that can change.
 fn access_clauses_stay_within<C>(
     request: &C,
     source: &CallableTypeData,
@@ -289,9 +336,20 @@ where
         entries.iter().all(|entry| limit.iter().any(|allowed| allowed.covers(entry)))
     };
 
+    // A result can lead to a static without naming it when nothing can change the static through it.
+    for entry in source_clauses.borrows().unwrap_or_default() {
+        let is_named = limit.borrows().is_some_and(|limit| within(std::slice::from_ref(entry), limit));
+
+        if is_static_entry(entry) && !is_named && request.names_changeable_static(entry)? {
+            return Ok(false);
+        }
+    }
+
     if let Some(limit) = limit.borrows() {
         let is_within = match source_clauses.borrows() {
-            Some(entries) => within(entries, limit),
+            Some(entries) => entries
+                .iter()
+                .all(|entry| is_static_entry(entry) || within(std::slice::from_ref(entry), limit)),
             None => !request.may_contain_borrow(source.result())? || within(&borrowing_inputs(request, source)?, limit),
         };
 
@@ -322,6 +380,11 @@ where
         .isolated()
         .iter()
         .all(|isolation| source_clauses.isolated().contains(isolation)))
+}
+
+/// Whether an entry of a clause names a static or a part of one.
+const fn is_static_entry(entry: &AccessPath) -> bool {
+    matches!(entry.root(), AccessPathRoot::Static(..))
 }
 
 /// Returns an entry for each whole input of a callable type that can contain a borrow. A result can depend on no other
@@ -412,8 +475,7 @@ fn applicable_promises<'source>(
     }
 
     source
-        .execution_promises()
-        .iter()
+        .settled_promises()
         .filter(|promise| {
             promise
                 .entry()
@@ -493,8 +555,7 @@ fn phase_guarantees_are_compatible(
         && postconditions
         && target.execution_properties().iter().all(|property| promised(&[], *property))
         && target
-            .execution_promises()
-            .iter()
+            .settled_promises()
             .all(|promise| promise.properties().iter().all(|property| promised(promise.entry(), *property)))
 }
 

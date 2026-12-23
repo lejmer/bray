@@ -77,6 +77,7 @@ pub(super) fn prepare_declared_types<C>(
     request: CheckerUnitView<'_, C>,
     declared: &DeclaredValueTypeTemplates,
     nested_callables: &[NestedCallableEvidence],
+    function_types: &[(BoundExpressionId, TypeId)],
 ) -> Result<SessionProgress<PreparedDeclaredTypes>, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
@@ -228,11 +229,11 @@ where
         );
     }
 
-    let mut lambda_types = Vec::with_capacity(nested_callables.len());
+    let mut own_types = function_types.to_vec();
 
     for lambda in nested_callables {
         match resolve_type_template(request, lambda.callable_type(), &mut diagnostics)? {
-            TemplateResolution::Resolved(ty) => lambda_types.push((lambda.expression(), ty)),
+            TemplateResolution::Resolved(ty) => own_types.push((lambda.expression(), ty)),
             TemplateResolution::Unsupported => {
                 deferred.insert(lambda.expression());
             }
@@ -241,7 +242,7 @@ where
 
     let mut input = ExpressionTypeInput::new()
         .with_evidence(evidence)
-        .with_lambda_types(lambda_types)
+        .with_own_types(own_types)
         .with_box_storage_policies(box_storage_policies)
         .with_expectations(expectations);
 

@@ -209,6 +209,15 @@ impl Compilation {
                             SemanticSelection::Reference(target) => Some(*target),
                             _ => None,
                         }),
+                    BoundExpression::MemberAccess(_) | BoundExpression::TraitQualifiedMember(_) => expressions
+                        .as_ref()
+                        .and_then(|expressions| expressions.result().value().selections().expression(expression_id))
+                        .and_then(|selection| match selection {
+                            SemanticSelection::CallableReference(reference) => {
+                                Some(BoundReferenceTarget::Surface(reference.callable().definition().symbol()))
+                            }
+                            _ => None,
+                        }),
                     _ => None,
                 };
 

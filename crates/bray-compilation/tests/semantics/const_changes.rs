@@ -1,5 +1,4 @@
-use bray_diagnostics::DiagnosticKind;
-use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostic_outcome};
+use bray_testing::assert_goal_state_diagnostic_outcome;
 
 use crate::test_support::compilation;
 
@@ -353,7 +352,7 @@ fn a_constant_body_evaluates_what_was_proven_not_to_panic() {
 }
 
 #[test]
-fn a_callable_has_no_constant_value() {
+fn a_callable_can_be_passed_and_chosen() {
     for body in [
         "return apply(const lambda(pos value: usize) -> usize { return value + 1; }, 5);",
         "let chosen: const func(pos value: usize) -> usize =
@@ -362,9 +361,6 @@ fn a_callable_has_no_constant_value() {
 
          return chosen(5);",
     ] {
-        assert_goal_state_diagnostic_kind(
-            compilation(&needs_six(body)).check_diagnostics(),
-            DiagnosticKind::CheckingInvalidConstantExpression,
-        );
+        assert_returns_six(body);
     }
 }

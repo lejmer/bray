@@ -193,6 +193,61 @@ fn writes_through_references_are_checked_where_the_reference_is_done() {
 }
 
 #[test]
+fn a_borrow_of_a_part_leaves_the_rest_of_the_value_as_it_was() {
+    const HOLDER: &str = "struct Holder { mut range: Span; mut other: Span; } \
+        trait Reset { mut func reset() executes(total); } \
+        impl u32(Reset) { mut func reset() executes(total) { self = 0; } } \
+        func set(pos value: &mut u32) executes(total) { value.* = 0; } \
+        func set_view(pos value: &mut view Reset) executes(total) { value.reset(); }";
+
+    for (parameters, borrow) in [
+        ("pos range: &mut Span", "let r = range;"),
+        ("pos holder: &mut Holder", "let r = &mut holder.range;"),
+        (
+            "pos holder: &mut Holder",
+            "let whole = &mut holder.*; let r = &mut whole.range;",
+        ),
+        (
+            "holder: Holder",
+            "let mut own = holder; let whole = &mut own; let r = &mut whole.range;",
+        ),
+        ("pos ranges: &mut [Span; 4]", "let r = &mut ranges[1];"),
+        ("pos ranges: &mut [Span; 4], pos i: usize", "let r = &mut ranges[i];"),
+        ("pos holders: &mut [Holder; 4], pos i: usize", "let r = &mut holders[i].range;"),
+        (
+            "pos holders: &mut [Holder; 4], pos i: usize",
+            "let whole = &mut holders[i]; let r = &mut whole.range;",
+        ),
+    ] {
+        let requires = if parameters.contains("i: usize") {
+            "requires(i < 4)"
+        } else {
+            ""
+        };
+
+        let function = |body| format!("func f({parameters}) {requires} executes(total) {{ {borrow} {body} }}");
+
+        for (body, unproven) in [
+            ("r.end = 0;", &[2][..]),
+            ("r.end = 0; r.start = 0;", &[]),
+            ("set(&mut r.end);", &[2]),
+            ("set(&mut r.end); r.start = 0;", &[]),
+            ("let end = &mut r.end; end.* = 0;", &[2]),
+            (
+                "let part = if r.end > 5 { yield &mut r.end; } else { yield &mut r.start; }; set(part);",
+                &[2],
+            ),
+            // The type of a view doesn't tell which value it is a view of.
+            ("set_view(&mut r.end);", &[2]),
+            ("set_view(&mut r.end); r.start = 0;", &[]),
+            ("if r.end > 5 { set(&mut r.start); needs(5, r.end); }", &[2]),
+        ] {
+            assert_unproven(&[HOLDER, &function(body)], unproven);
+        }
+    }
+}
+
+#[test]
 fn a_value_inside_another_is_checked_with_it() {
     assert_unproven(
         &[
@@ -224,6 +279,27 @@ fn a_part_that_others_can_change_needs_the_requirements_without_it() {
         ],
         &[1, 3, 5],
     );
+}
+
+#[test]
+fn a_reference_gets_another_value_only_when_a_part_that_is_still_borrowed_can_change() {
+    let declarations =
+        "struct Counted requires(self.start <= self.end) { mut start: u32; mut end: u32; mut count: u32; }";
+
+    let function = |body| {
+        format!(
+            "func f(pos first: &mut Counted, pos second: &mut Counted) executes(total) {{ let mut r = first; {body} }}"
+        )
+    };
+
+    for (body, unproven) in [
+        ("let end = &mut r.end; r = second; end.* = 0;", &[2][..]),
+        ("let end = &mut r.end; end.* = 0; r.start = 0; r = second;", &[]),
+        ("let count = &mut r.count; r = second; count.* = 0;", &[]),
+        ("let whole = &mut r.*; r = second; whole.count = 0;", &[]),
+    ] {
+        assert_unproven(&[declarations, &function(body)], unproven);
+    }
 }
 
 #[test]

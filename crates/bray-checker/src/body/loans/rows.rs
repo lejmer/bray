@@ -47,7 +47,11 @@ impl Part {
 }
 
 /// Returns the position of the element that a projection of an array selects, when the body doesn't calculate it.
-fn array_position(projection: &MirProjectionKind, array: TypeId, values: &SemanticValueStore) -> Option<u32> {
+pub(super) fn array_position(
+    projection: &MirProjectionKind,
+    array: TypeId,
+    values: &SemanticValueStore,
+) -> Option<u32> {
     let TypeData::Array { length, .. } = values.type_data(array) else {
         return None;
     };

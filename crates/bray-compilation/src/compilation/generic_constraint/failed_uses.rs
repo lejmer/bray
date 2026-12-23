@@ -1,19 +1,20 @@
-//! Constant expressions of generic declarations that have no value for some generic arguments.
+//! Uses of generic declarations whose generic arguments the declaration can't work with.
 //!
-//! A generic declaration can compute a constant from its parameters, as in `[u8; 1 / N]`. Its own check can't evaluate
-//! that, so the place that gives the arguments reports the failure.
+//! A generic declaration can compute a constant from its parameters, as in `[u8; 1 / N]`, or hold a value of a type
+//! parameter. Its own check can't tell whether the constant has a value or the type has a fixed size, so the place that
+//! gives the arguments reports the failure.
 
 use std::collections::BTreeSet;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{
-    BoundBlockItem, BoundCallableTarget, BoundUnit, BoundUnitKey, CheckedExpressionSemantics,
-    DeclaredValueTypeTemplates, SemanticSelection,
+    BoundBlockItem, BoundCallableTarget, BoundExpression, BoundExpressionId, BoundUnit, BoundUnitKey,
+    CheckedExpressionSemantics, DeclaredValueTypeTemplates, SemanticSelection,
 };
 use bray_checker::{CheckerRequestContext, TypeNormalizer};
 use bray_diagnostics::{
     Diagnostic, DiagnosticBag, DiagnosticId, DiagnosticLabel, DiagnosticLabelKind, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind,
+    DiagnosticRelatedLocationKind, DiagnosticStoredTypeProblem,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -28,17 +29,24 @@ use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::constant::block_constant_key;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::lowering::selected_invocations;
 use crate::fact::{CancellationToken, FactQueryError};
 
-/// Why a constant expression has no value for the generic arguments of its declaration.
-enum FailedConstant {
-    /// It names a constant that has an error of its own.
+/// Why a generic declaration can't work with the generic arguments that a use gives it.
+///
+/// `written_at` is the code of the generic declaration that needs something else, unless another package has it.
+enum FailedUse {
+    /// It depends on something that has an error of its own.
     Reported,
-    /// The arguments give it no value.
-    Unreported {
+    /// The arguments give a constant expression no value.
+    Constant {
         diagnostic: Diagnostic,
-        /// The code of the generic declaration that has the expression, unless another package has it.
+        written_at: Option<SourceSpan>,
+    },
+    /// The arguments make a slice or a trait view of a type whose values the declaration holds.
+    Unsized {
+        problem: DiagnosticStoredTypeProblem,
         written_at: Option<SourceSpan>,
     },
 }
@@ -50,21 +58,21 @@ struct Arguments {
     contextual_self: Option<(SelfTypeContext, TypeId)>,
 }
 
-/// Searches generic declarations for constant expressions that fail for the arguments that a use gives them.
-pub(in crate::compilation) struct FailedConstantSearch<'compilation> {
+/// Searches generic declarations for what fails for the arguments that a use gives them.
+pub(in crate::compilation) struct FailedUseSearch<'compilation> {
     compilation: &'compilation Compilation,
     cancellation: &'compilation CancellationToken,
     checker: CompilationCheckerContext<'compilation>,
-    /// What the search has reached. All of it has values, except while the search follows one use.
+    /// What the search has reached. None of it fails, except while the search follows one use.
     types: BTreeSet<TypeId>,
     callables: BTreeSet<CallableInstanceData>,
     /// The arguments that lead to the code being searched. A declaration can apply itself to ever larger arguments.
     applied: Vec<GenericSubstitutionId>,
 }
 
-type Search<T = ()> = Result<Result<T, FailedConstant>, FactQueryError>;
+type Search<T = ()> = Result<Result<T, FailedUse>, FactQueryError>;
 
-impl<'compilation> FailedConstantSearch<'compilation> {
+impl<'compilation> FailedUseSearch<'compilation> {
     pub(in crate::compilation) fn new(
         compilation: &'compilation Compilation,
         cancellation: &'compilation CancellationToken,
@@ -79,7 +87,7 @@ impl<'compilation> FailedConstantSearch<'compilation> {
         })
     }
 
-    /// Reports the first constant expression that fails for the arguments that `types` give.
+    /// Reports the first failure for the arguments that `types` give.
     pub(super) fn report_types(
         &mut self,
         types: impl IntoIterator<Item = TypeId>,
@@ -98,53 +106,47 @@ impl<'compilation> FailedConstantSearch<'compilation> {
         self.report(found.unwrap_or(Ok(Ok(()))), span, diagnostics)
     }
 
+    /// Returns whether something fails for the arguments that `types` give.
+    fn finds_failure(&mut self, types: impl IntoIterator<Item = TypeId>) -> Result<bool, FactQueryError> {
+        for ty in types {
+            let found = self.search_type(ty);
+
+            if self.finish(found)?.is_some() {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+
     fn report(
         &mut self,
         found: Search,
         span: SourceSpan,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<bool, FactQueryError> {
-        let (failed, written_at) = match found {
-            Ok(Ok(())) => return Ok(false),
-            Ok(Err(FailedConstant::Reported)) => {
-                self.forget();
-
-                return Ok(true);
-            }
-            Ok(Err(FailedConstant::Unreported { diagnostic, written_at })) => (diagnostic, written_at),
-            // A constant that needs itself is reported where it is written.
-            Err(FactQueryError::Cycle(_)) => {
-                self.forget();
-
-                return Ok(false);
-            }
-            Err(error) => return Err(error),
+        let Some(failed) = self.finish(found)? else {
+            return Ok(false);
         };
 
-        self.forget();
+        let id = DiagnosticId::from_index(diagnostics.len());
 
-        let mut diagnostic =
-            Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), failed.kind(), failed.severity())
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidConstantExpression, span));
-
-        for argument in failed.args() {
-            diagnostic = diagnostic.with_arg(argument.clone());
-        }
-
-        for note in failed.notes() {
-            diagnostic = diagnostic.with_note(note.clone());
-        }
-
-        for location in failed.related_locations() {
-            diagnostic = diagnostic.with_related_location(location.clone());
-        }
-
-        if let Some(written_at) = written_at {
-            diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
+        let (mut diagnostic, needed, written_at) = match failed {
+            FailedUse::Reported => return Ok(true),
+            FailedUse::Constant { diagnostic, written_at } => (
+                failed_constant_diagnostic(id, span, &diagnostic),
                 DiagnosticRelatedLocationKind::ConstantWithoutValue,
                 written_at,
-            ));
+            ),
+            FailedUse::Unsized { problem, written_at } => (
+                bray_checker::invalid_stored_type_diagnostic(id, span, problem),
+                DiagnosticRelatedLocationKind::FixedSizeNeeded,
+                written_at,
+            ),
+        };
+
+        if let Some(written_at) = written_at {
+            diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(needed, written_at));
         }
 
         diagnostics.add(diagnostic);
@@ -152,11 +154,21 @@ impl<'compilation> FailedConstantSearch<'compilation> {
         Ok(true)
     }
 
-    /// Forgets what the search has reached, which has an error somewhere.
-    fn forget(&mut self) {
+    /// Returns what a search found. After a failure, the search forgets what it has reached, which has an error somewhere.
+    fn finish(&mut self, found: Search) -> Result<Option<FailedUse>, FactQueryError> {
+        let failed = match found {
+            Ok(Ok(())) => return Ok(None),
+            Ok(Err(failed)) => Some(failed),
+            // A constant that needs itself is reported where it is written.
+            Err(FactQueryError::Cycle(_)) => None,
+            Err(error) => return Err(error),
+        };
+
         self.types.clear();
         self.callables.clear();
         self.applied.clear();
+
+        Ok(failed)
     }
 
     /// Searches the declarations of the types that `ty` applies to concrete arguments.
@@ -214,7 +226,12 @@ impl<'compilation> FailedConstantSearch<'compilation> {
             TypeAssociatedLifecycleSlot::Finalizer,
             TypeAssociatedLifecycleSlot::Destructor,
         ] {
-            let selected = self.compilation.selected_lifecycle_signature(ty, slot, self.cancellation)?;
+            let selected = self.compilation.selected_lifecycle_signature(
+                ty,
+                slot,
+                &KnownConditions::default(),
+                self.cancellation,
+            )?;
 
             if let Some((callable, _)) = selected.value()
                 && let Err(failed) = self.search_callable(*callable, None)?
@@ -250,7 +267,7 @@ impl<'compilation> FailedConstantSearch<'compilation> {
 
         for (field, template) in storage_members(representation.value().storage()) {
             let written_at = match field {
-                Some(field) => self.declared_at(field)?,
+                Some(field) => self.compilation.written_type_span(field)?,
                 None => None,
             };
 
@@ -262,10 +279,6 @@ impl<'compilation> FailedConstantSearch<'compilation> {
         Ok(Ok(()))
     }
 
-    fn declared_at(&self, symbol: AnySymbolId) -> Result<Option<SourceSpan>, FactQueryError> {
-        Ok(self.compilation.symbol_graph()?.declaration_syntax_anchor(symbol).map(span_of))
-    }
-
     fn search_written_type(
         &mut self,
         template: &TypeExpressionTemplate,
@@ -273,17 +286,42 @@ impl<'compilation> FailedConstantSearch<'compilation> {
         arguments: Arguments,
     ) -> Search {
         match self.compilation.resolve_declared_type(template, self.cancellation)? {
-            Some(ty) => self.search_open_type(ty, written_at, arguments),
+            Some(ty) => self.search_value_type(ty, written_at, arguments),
             None => Ok(Ok(())),
         }
     }
 
-    /// Searches a type of a generic declaration. A type without generic parameters was checked where it is written.
+    /// Searches a type of a generic declaration that holds, takes or gives values of the type.
+    fn search_value_type(&mut self, ty: TypeId, written_at: Option<SourceSpan>, arguments: Arguments) -> Search {
+        let ty = match self.given_type(ty, written_at, arguments)? {
+            Ok(Some(ty)) => ty,
+            Ok(None) => return Ok(Ok(())),
+            Err(failed) => return Ok(Err(failed)),
+        };
+
+        if let Some(problem) = bray_checker::stored_type_problem(self.checker.semantic_values(), ty) {
+            return Ok(Err(FailedUse::Unsized { problem, written_at }));
+        }
+
+        self.search_type(ty)
+    }
+
+    /// Searches a type of a generic declaration, which can be the type of a place that holds no value of its own.
     fn search_open_type(&mut self, ty: TypeId, written_at: Option<SourceSpan>, arguments: Arguments) -> Search {
+        match self.given_type(ty, written_at, arguments)? {
+            Ok(Some(ty)) => self.search_type(ty),
+            Ok(None) => Ok(Ok(())),
+            Err(failed) => Ok(Err(failed)),
+        }
+    }
+
+    /// Returns what a type of a generic declaration is for the given arguments, or `None` for a type without generic
+    /// parameters, which was checked where it is written.
+    fn given_type(&self, ty: TypeId, written_at: Option<SourceSpan>, arguments: Arguments) -> Search<Option<TypeId>> {
         let values = self.checker.semantic_values();
 
         if values.type_is_concrete(ty) {
-            return Ok(Ok(()));
+            return Ok(Ok(None));
         }
 
         let mut ty = values
@@ -303,7 +341,7 @@ impl<'compilation> FailedConstantSearch<'compilation> {
             return Ok(Err(failed));
         }
 
-        self.search_type(ty)
+        Ok(Ok(Some(ty)))
     }
 
     /// Searches what a call runs for the arguments that it gives.
@@ -316,7 +354,7 @@ impl<'compilation> FailedConstantSearch<'compilation> {
 
         // An argument without a value has its own error.
         if normalizer.take_diagnostics().has_errors() {
-            return Ok(Err(FailedConstant::Reported));
+            return Ok(Err(FailedUse::Reported));
         }
 
         self.search_callable(CallableInstanceData::new(callable.definition(), substitution), None)
@@ -383,7 +421,7 @@ impl<'compilation> FailedConstantSearch<'compilation> {
             .chain([(symbol.into_any(), signature.result())]);
 
         for (symbol, template) in written {
-            let written_at = self.declared_at(symbol)?;
+            let written_at = self.compilation.written_type_span(symbol)?;
 
             if let Err(failed) = self.search_written_type(template, written_at, arguments)? {
                 return Ok(Err(failed));
@@ -401,7 +439,10 @@ impl<'compilation> FailedConstantSearch<'compilation> {
         let declared = compilation.declared_value_type_templates_with_cancellation(key.clone(), self.cancellation)?;
         let semantics = compilation.expression_semantics_with_cancellation(key.clone(), self.cancellation)?;
 
-        if bound.result().diagnostics().has_errors() || semantics.result().diagnostics().has_errors() {
+        let storage = compilation.storage_plan_with_cancellation(key.clone(), self.cancellation)?;
+
+        // The diagnostics of a storage plan include those of the results that it is made from.
+        if storage.result().diagnostics().has_errors() {
             return Ok(Ok(()));
         }
 
@@ -427,7 +468,7 @@ impl<'compilation> FailedConstantSearch<'compilation> {
                 let own = compilation.embedded_constant_value_diagnostics(key, self.cancellation)?;
 
                 if own.has_errors() {
-                    return Ok(Err(FailedConstant::Reported));
+                    return Ok(Err(FailedUse::Reported));
                 }
 
                 continue;
@@ -449,7 +490,7 @@ impl<'compilation> FailedConstantSearch<'compilation> {
             }
         }
 
-        for (template, span) in written_types(bound, declared.result().value()) {
+        for (template, span) in written_types(compilation.syntax_tree(), bound, declared.result().value()) {
             if let Err(failed) = self.search_written_type(template, Some(span), arguments)? {
                 return Ok(Err(failed));
             }
@@ -472,6 +513,27 @@ impl<'compilation> FailedConstantSearch<'compilation> {
                 if let Err(failed) = self.search_open_call(callable, requirement, span, arguments)? {
                     return Ok(Err(failed));
                 }
+            }
+        }
+
+        let storage = storage.result().value();
+
+        for plan in storage
+            .access_plans()
+            .iter()
+            .filter(|plan| bray_checker::takes_place_value(storage, **plan))
+        {
+            let taken = storage.access(plan.access()).expect("an access plan names its access");
+
+            let node = bound
+                .view()
+                .expression(plan.expression())
+                .expect("an access plan names an expression of its unit");
+
+            let span = span_of(node.origin().source_anchor().syntax());
+
+            if let Err(failed) = self.search_value_type(taken.reached_type(), Some(span), arguments)? {
+                return Ok(Err(failed));
             }
         }
 
@@ -558,18 +620,18 @@ impl<'compilation> FailedConstantSearch<'compilation> {
 }
 
 impl Compilation {
-    /// Reports the constant expressions that fail for the generic arguments that a unit writes.
-    pub(in crate::compilation) fn failed_constant_diagnostics(
+    /// Reports what fails in generic declarations for the generic arguments that a unit gives them.
+    pub(in crate::compilation) fn failed_use_diagnostics(
         &self,
         bound: &BoundUnit,
         declared: &DeclaredValueTypeTemplates,
         semantics: &CheckedExpressionSemantics,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
-        let mut search = FailedConstantSearch::new(self, cancellation)?;
+        let mut search = FailedUseSearch::new(self, cancellation)?;
         let mut diagnostics = DiagnosticBag::new();
 
-        for (template, span) in written_types(bound, declared) {
+        for (template, span) in written_types(self.syntax_tree(), bound, declared) {
             let ty = self.resolve_declared_type(template, cancellation)?;
 
             search.report_types(ty, span, &mut diagnostics)?;
@@ -587,6 +649,16 @@ impl Compilation {
                 continue;
             };
 
+            let operands = typed_operands(bound, node)
+                .into_iter()
+                .filter_map(|operand| semantics.types().expression(operand))
+                .map(|ty| ty.ty());
+
+            // The place that gives an operand its type reports what fails for the type.
+            if search.finds_failure(operands)? {
+                continue;
+            }
+
             for (callable, _) in selected_callables(selection) {
                 // An open call is checked where its arguments become concrete.
                 let found = search.search_call(callable);
@@ -601,13 +673,47 @@ impl Compilation {
     }
 }
 
+/// Returns the operands of an operation whose types the operation can't decide. A call can decide the types of its
+/// arguments, but not of its receiver.
+fn typed_operands(bound: &BoundUnit, node: &BoundExpression) -> Vec<BoundExpressionId> {
+    let BoundExpression::Call(call) = node else {
+        return node.child_expressions().collect();
+    };
+
+    match bound.view().expression(call.callee()) {
+        Some(BoundExpression::MemberAccess(member)) => vec![member.receiver()],
+        _ => Vec::new(),
+    }
+}
+
+/// Reports at `span` what is wrong with a constant expression of a generic declaration.
+fn failed_constant_diagnostic(id: DiagnosticId, span: SourceSpan, failed: &Diagnostic) -> Diagnostic {
+    let mut diagnostic = Diagnostic::new(id, failed.kind(), failed.severity())
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidConstantExpression, span));
+
+    for argument in failed.args() {
+        diagnostic = diagnostic.with_arg(argument.clone());
+    }
+
+    for note in failed.notes() {
+        diagnostic = diagnostic.with_note(note.clone());
+    }
+
+    for location in failed.related_locations() {
+        diagnostic = diagnostic.with_related_location(location.clone());
+    }
+
+    diagnostic
+}
+
 /// Returns the first error among the errors of evaluating the constant expressions written at `written_at`.
-fn first_failure(diagnostics: &DiagnosticBag, written_at: Option<SourceSpan>) -> Option<FailedConstant> {
+fn first_failure(diagnostics: &DiagnosticBag, written_at: Option<SourceSpan>) -> Option<FailedUse> {
     diagnostics.errors().next().map(|diagnostic| match diagnostic.primary_span() {
         // The place belongs to another constant, which the expression names.
-        Some(span) if Some(span) != written_at => FailedConstant::Reported,
+        Some(span) if Some(span) != written_at => FailedUse::Reported,
         // The report outlives the evaluation that found the error.
-        _ => FailedConstant::Unreported { diagnostic: diagnostic.clone(), written_at },
+        _ => FailedUse::Constant { diagnostic: diagnostic.clone(), written_at },
     })
 }
 

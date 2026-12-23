@@ -188,7 +188,7 @@ pub(super) fn runtime_source_contract_matches(
         return Ok(false);
     };
 
-    let declared = compilation.execution_declaration(body.source().syntax())?;
+    let declared = compilation.execution_declaration(body, cancellation)?;
 
     let conditions = compilation.predicate_condition_inputs(body, declared.value().requirements(), cancellation)?;
 

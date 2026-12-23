@@ -466,6 +466,55 @@ fn imported_completed_results_retain_concrete_cleanup_lanes() {
 
 #[test]
 #[ignore = "tier:native"]
+fn an_imported_async_call_that_promises_a_value_takes_it_out_of_the_optional_result() {
+    let compilation = generic_consumer_for_target_with_source(
+        generic_dependency_from_fixture(true, false, PRESENT_RESULT_DEPENDENCY),
+        SelectedTarget::baseline(),
+        PRESENT_RESULT_CONSUMER_SOURCE,
+    );
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+
+    let reachability = product_codegen_reachability(&compilation, CodegenOptions::default())
+        .unwrap_or_else(|error| panic!("consumer reachability must close: {error:?}"));
+
+    let imported = reachability
+        .graph()
+        .instances()
+        .iter()
+        .filter(|instance| matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_)))
+        .map(|instance| instance.mir())
+        .collect::<Vec<_>>();
+
+    let calls = imported
+        .iter()
+        .flat_map(|unit| unit.operations())
+        .filter(|operation| {
+            matches!(
+                operation.kind(),
+                MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
+                    initializer: bray_ir::MirFrameInitializer::Callable(call),
+                    ..
+                }) if call.takes_present_completion()
+            )
+        })
+        .count();
+
+    let optional = imported
+        .iter()
+        .filter_map(|unit| unit.frame_descriptor())
+        .filter(|frame| frame.has_optional_result())
+        .count();
+
+    assert_eq!((calls, optional), (1, 1));
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn imported_generic_templates_are_shared_by_concurrent_requests() {
     let compilation = generic_consumer(generic_dependency(true));
     let address = imported_nested_template_address(&compilation);
@@ -757,6 +806,54 @@ const GENERIC_DEPENDENCY: GenericDependencyFixture = GenericDependencyFixture {
     ),
     runtime_frames: &[],
     executable_templates: 3,
+    platform_service: None,
+};
+
+const PRESENT_RESULT_CONSUMER_SOURCE: &str = r#"
+module application;
+
+using example.dependency.templates.read;
+
+async func main()
+{
+    let value: i32 = await example.dependency.templates.read<i32>(1);
+}
+"#;
+
+const PRESENT_RESULT_DEPENDENCY: GenericDependencyFixture = GenericDependencyFixture {
+    source: r#"
+module templates;
+
+trait Source<T>
+{
+    async func next() -> T?;
+}
+
+struct Fixed<T>
+    with(T: Copyable)
+{
+    value: T;
+}
+
+impl Fixed<T>(Source<T>)
+    with(T: Copyable)
+{
+    async func next() -> T
+    {
+        return self.value;
+    }
+}
+
+async func read<T>(pos value: T) -> T
+    with(T: Copyable, transferable<T>())
+{
+    let fixed = Fixed<T> { value = value };
+
+    return await fixed.next();
+}
+"#,
+    runtime_frames: &[1, 1],
+    executable_templates: 2,
     platform_service: None,
 };
 

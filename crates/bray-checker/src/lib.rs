@@ -19,7 +19,7 @@ mod outcome;
 pub use numeric::{normalize_numeric_phase_requirements, normalize_numeric_requirements};
 pub use portable_condition::portable_condition;
 pub use predicate::predicate_block_diagnostics;
-pub use storage::{closed_type_is_copyable, type_is_copyable, type_is_copyable_in_context};
+pub use storage::{closed_type_is_copyable, takes_place_value, type_is_copyable, type_is_copyable_in_context};
 mod pattern;
 mod portable_condition;
 mod predicate;
@@ -79,7 +79,7 @@ pub use execution_guarantees::{
 };
 pub use expression::{
     ExpressionCheckInput, NestedCallableEvidence, VariableOrder, VariableSource, VariableTypes,
-    active_constraint_evidence, call_result, check_generic_arguments, declared_constraint_outcome,
+    active_constraint_evidence, call_result, check_generic_arguments, constraint_follows, declared_constraint_outcome,
     generic_constraint_outcome,
 };
 pub use generator::generator_observations;

@@ -83,6 +83,10 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(true)
     }
 
+    fn names_changeable_static(&self, _: &bray_symbols::AccessPath) -> CheckerQueryResult<bool, Self::UpstreamError> {
+        Ok(true)
+    }
+
     fn placement_constraints(
         &self,
         _context: &SemanticUnitContext,
@@ -306,6 +310,14 @@ impl CheckerRequestContext for TestCheckerContext {
         Self::UpstreamError,
     > {
         Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(None))
+    }
+
+    fn finalizer_always_completes(
+        &self,
+        _finalizer: bray_symbols::CallableInstanceData,
+        _result: TypeId,
+    ) -> CheckerQueryResult<bool, Self::UpstreamError> {
+        Ok(false)
     }
 
     fn declared_type_lifecycle(

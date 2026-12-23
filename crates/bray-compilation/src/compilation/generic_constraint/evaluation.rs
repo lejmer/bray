@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
 use bray_checker::{
-    CheckedConstantTerms, TypeNormalizer, closed_type_is_copyable, resolve_trait_application_template,
+    CheckedConstantTerms, closed_type_is_copyable, resolve_trait_application_template,
     resolve_type_expression_template, type_is_copyable_in_context,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -288,7 +288,7 @@ impl Compilation {
 
     /// Decides a type condition that a declaration requires of its generic arguments. A caller whose own arguments are
     /// still open can't be decided here, because what its declaration states isn't known.
-    fn condition_outcome(
+    pub(super) fn condition_outcome(
         &self,
         condition: bray_symbols::TypeCondition,
         subject: TypeId,
@@ -310,7 +310,7 @@ impl Compilation {
         Ok(DiagnosticResult::new(outcome, diagnostics))
     }
 
-    fn normalize_constraint_type(
+    pub(super) fn normalize_constraint_type(
         &self,
         ty: TypeId,
         cancellation: &CancellationToken,
@@ -348,76 +348,9 @@ impl Compilation {
         )
     }
 
-    /// Whether `subject` meets `application` under `substitution`, where the substitution makes both concrete.
-    pub(in crate::compilation) fn trait_condition_holds(
-        &self,
-        subject: &TypeExpressionTemplate,
-        application: &TraitApplicationTemplate,
-        substitution: GenericSubstitutionId,
-        cancellation: &CancellationToken,
-    ) -> Result<bool, FactQueryError> {
-        let resolved = self.resolve_trait_satisfaction_constraint(subject, application, substitution, cancellation)?;
-
-        let Some((subject, application)) = *resolved.value() else {
-            return Ok(false);
-        };
-
-        let outcome = self.evaluate_resolved_trait_satisfaction(
-            None,
-            subject,
-            application,
-            substitution,
-            cancellation,
-            DiagnosticBag::new(),
-        )?;
-
-        Ok(*outcome.value() == ProofOutcome::Proven)
-    }
-
-    /// Whether `subject` implements `application`, both stated in terms of the generic parameters that `substitution`
-    /// gives arguments for.
-    pub(in crate::compilation) fn resolved_trait_condition_holds(
-        &self,
-        subject: TypeId,
-        application: TraitApplicationId,
-        substitution: GenericSubstitutionId,
-        cancellation: &CancellationToken,
-    ) -> Result<bool, FactQueryError> {
-        let values = self.semantic_value_store()?;
-
-        let subject = values
-            .substitute_type(subject, substitution)
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        let application = values
-            .substitute_trait_application(application, substitution)
-            .map_err(FactQueryError::SemanticValueStore)?;
-
-        let checker = self.checker_context(cancellation)?;
-        let mut normalizer = TypeNormalizer::new(&checker, Some(substitution));
-
-        // `Self` in a generic implementation depends on the arguments too.
-        let subject = normalizer.normalize_type(subject).map_err(FactQueryError::from)?;
-
-        let application = normalizer
-            .normalize_trait_application(application)
-            .map_err(FactQueryError::from)?;
-
-        let outcome = self.evaluate_resolved_trait_satisfaction(
-            None,
-            subject,
-            application,
-            substitution,
-            cancellation,
-            DiagnosticBag::new(),
-        )?;
-
-        Ok(*outcome.value() == ProofOutcome::Proven)
-    }
-
     /// Decides whether `subject` implements `application`. The answer is unknown while the types that they name depend on
     /// generic parameters.
-    pub(in crate::compilation) fn trait_condition_outcome(
+    pub(super) fn trait_condition_outcome(
         &self,
         subject: TypeId,
         application: TraitApplicationId,

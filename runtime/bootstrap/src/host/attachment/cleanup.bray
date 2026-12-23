@@ -40,6 +40,15 @@ trusted internal func thread_attachment_mark_main() -> u32
     return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
 }
 
+trusted internal func on_main_thread() -> bool
+    uses(raw_memory, unchecked_alias)
+{
+    let identity: u64 = current_native_thread_identity();
+    let synchronization = trusted &synchronization_pointer().*;
+
+    return identity != 0 && core.atomic.load<u64, 1>(&synchronization.main) == identity;
+}
+
 @abi(c)
 trusted internal func thread_attachment_cleanup(pos pointer: FunctionPointer<AttachmentCleanup>) -> u32
     requires(trusted core.memory.callable_address_valid<AttachmentCleanup>(pointer = pointer))
@@ -163,6 +172,7 @@ trusted internal func select_cleanup_slot(
 trusted internal func prepare_attachment_cleanup(
     pos callback: AttachmentCleanup?
 ) -> (HostLease, AttachmentSelection, AttachmentExit)
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &HOST_OWNER, &SYNCHRONIZATION)
     ensures(
         trusted host_access_live(owner = &result.0.acquisition),
         !result.1.pending || trusted vacant_attachment_exit(slot = &result.1.slot, lease = &result.0),

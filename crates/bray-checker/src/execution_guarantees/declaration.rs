@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
@@ -5,24 +7,25 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_syntax::{
-    BorrowsClauseSyntax, EnsuresClauseSyntax, ExecutesClauseSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl,
-    SyntaxWalkEvent, WhenClauseSyntax, WritesClauseSyntax, walk_direct_child_nodes, walk_syntax_node,
+    EnsuresClauseSyntax, ExecutesClauseSyntax, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent,
+    walk_direct_child_nodes, walk_syntax_node,
 };
 
 use super::{DeclaredExecutionProperty, ExecutionDeclaration, ExecutionDomain, ExecutionProperty};
 
 /// Reads execution obligations and entry domains without certifying their implementations.
 ///
-/// The signature of a declaration states its unconditional `borrows(...)` clauses, so they are no part of the result.
-pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> DiagnosticResult<ExecutionDeclaration> {
+/// The signature of a declaration states its unconditional `borrows(...)` clauses, so they are no part of the result. Each
+/// of the `static_groups` is a `when(...)` group whose guard is a static condition.
+pub fn declared_execution_properties(
+    declaration: SyntaxNodeView<'_>,
+    static_groups: &BTreeSet<SyntaxAnchor>,
+) -> DiagnosticResult<ExecutionDeclaration> {
     let mut result = ExecutionDeclaration::default();
     let mut diagnostics = DiagnosticBag::new();
     let mut domains = vec![ExecutionDomain::default()];
     let mut assertions = Vec::new();
     let root = SyntaxAnchor::from_node(&declaration);
-
-    // Only the body of a declared callable is checked again for each group with a static guard.
-    let checks_static_groups = !matches!(declaration.kind(), SyntaxKind::TypeExpression | SyntaxKind::LambdaExpression);
 
     walk_syntax_node(&declaration, |event| match event {
         SyntaxWalkEvent::EnterNode(node) => {
@@ -54,11 +57,6 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
                     read_properties(node, &mut domain.properties, &mut diagnostics);
                 }
                 SyntaxKind::BorrowsClause | SyntaxKind::WritesClause
-                    if !checks_static_groups && !domain.static_guards.is_empty() =>
-                {
-                    reject_access_path_clause(node, &mut diagnostics);
-                }
-                SyntaxKind::BorrowsClause | SyntaxKind::WritesClause
                     if !domain.guards.is_empty() || !domain.static_guards.is_empty() =>
                 {
                     domain
@@ -71,8 +69,8 @@ pub fn declared_execution_properties(declaration: SyntaxNodeView<'_>) -> Diagnos
                         .write_set
                         .get_or_insert(SourceSpan::new(node.source().source_id(), node.range()));
                 }
-                // A static guard holds for some types and not others, so its group's promises hold only for those.
-                SyntaxKind::WhenClause if node.cast::<WhenClauseSyntax>().is_some_and(|clause| clause.is_static()) => {
+                // A static guard holds for some generic arguments, so its group's promises hold only for those.
+                SyntaxKind::WhenClause if static_groups.contains(&anchor) => {
                     let mut static_guards = domain.static_guards.to_vec();
 
                     static_guards.push(anchor);
@@ -190,31 +188,6 @@ fn asserted_total_postcondition(assertion: SourceSpan, promise: SourceSpan) -> D
     ))
     .with_label(DiagnosticLabel::secondary(DiagnosticLabelKind::TotalPromise, promise))
     .with_note(DiagnosticNote::new(DiagnosticNoteKind::RemoveAssertionUnderTotal))
-}
-
-/// Rejects the declared dependencies and write sets in a group with a static guard of a lambda or a callable type.
-fn reject_access_path_clause(node: SyntaxNodeView<'_>, diagnostics: &mut DiagnosticBag) {
-    let keyword = node
-        .cast::<BorrowsClauseSyntax>()
-        .map(|clause| clause.borrows_keyword())
-        .or_else(|| node.cast::<WritesClauseSyntax>().map(|clause| clause.writes_keyword()))
-        .expect("the declaration walk passes only borrows and writes clauses");
-
-    let source = SourceSpan::new(node.source().source_id(), keyword.range());
-
-    diagnostics.add(
-        Diagnostic::new(
-            DiagnosticId::new(source.start().bytes()),
-            DiagnosticKind::CheckingAccessPathClauseUnsupported,
-            SeverityKind::Error,
-        )
-        .with_primary_span(source)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidDeclaration, source))
-        .with_arg(DiagnosticArg::spelling(
-            bray_diagnostics::DiagnosticArgName::ReferencedName,
-            bray_diagnostics::DiagnosticSnippet::from_source(node.source(), keyword.range()),
-        )),
-    );
 }
 
 fn read_properties(

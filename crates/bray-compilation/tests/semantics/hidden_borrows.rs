@@ -70,6 +70,60 @@ fn an_implementation_cannot_store_a_borrow_behind_one_that_its_trait_hides() {
              }",
             "self.into[0] = self.from[0]",
         ),
+        // Both borrows are behind the same borrow.
+        (
+            "struct Links { first: &mut Node; second: &mut Node; }
+             impl &mut Links(Combine)
+             { consume func combine(pos other: Self) { self.first.link = self.second.link; } }",
+            "self.first.link = self.second.link",
+        ),
+        (
+            "struct Links { mut own: (&u32)?; first: &mut Node; }
+             impl &mut Links(Combine)
+             { consume func combine(pos other: Self) { self.first.link = self.own; } }",
+            "self.first.link = self.own",
+        ),
+        (
+            "struct Links { first: &mut Node; second: &mut Node; }
+             func link(pos left: &mut Node, pos right: (&u32)?) { left.link = right; }
+             impl Links(Copying) { mut func copy_part() { link(self.first, self.second.link); } }",
+            "link(self.first, self.second.link)",
+        ),
+        (
+            "struct Links { first: &mut Node; second: &mut Node; }
+             impl &mut Links(Combine)
+             {
+                 consume func combine(pos other: Self)
+                 {
+                     let link = self.first.link;
+                     let mut links = self;
+
+                     links = other;
+                     links.first.link = link;
+                 }
+             }",
+            "links.first.link = link",
+        ),
+        // After the exchange, the first borrow leads to what the second one did.
+        (
+            "struct Rows<T> { mut first: &mut [T]; mut second: &mut [T]; }
+             func exchange<T>(pos rows: &mut Rows<T>) {}
+             impl &mut Rows<T>(Combine) with(T: Copyable, disposable<T>())
+             {
+                 consume func combine(pos other: Self)
+                 {
+                     if self.first.length() >= 2
+                     {
+                         let moved = self.first[0];
+
+                         exchange(self);
+
+                         if self.first.length() >= 2 { self.first[1] = moved; }
+                     }
+                 }
+             }",
+            "self.first[1] = moved",
+        ),
     ] {
         assert_hidden(declarations, &[store]);
     }
@@ -90,6 +144,26 @@ fn an_implementation_can_store_what_generic_code_sees_or_what_holds_no_borrow() 
         "struct Window<T> { items: &mut [T]; }
          impl Window<T>(Copying) with(T: Copyable, disposable<T>())
          { mut func copy_part() { if self.items.length() >= 2 { self.items[0] = self.items[1]; } } }",
+        // So they do when the value holds other borrows too.
+        "struct Rows<T> { first: &mut [T]; second: &mut [T]; }
+         impl Rows<T>(Copying) with(T: Copyable, disposable<T>())
+         { mut func copy_part() { if self.first.length() >= 2 { self.first[0] = self.first[1]; } } }",
+        "struct Rows<T> { first: &mut [T]; second: &mut [T]; }
+         impl &mut Rows<T>(Combine) with(T: Copyable, disposable<T>())
+         {
+             consume func combine(pos other: Self)
+             {
+                 if self.first.length() >= 2 { self.first[0] = self.first[1]; }
+                 if other.second.length() >= 2 { let moved = other.second[0]; other.second[1] = moved; }
+             }
+         }",
+        // So they do behind a borrow that lies behind another one.
+        "struct Outer { inner: &mut Pair; mut label: u32; }
+         struct Pair { mut left: (&u32)?; mut right: (&u32)?; }
+         impl &mut Outer(Combine) { consume func combine(pos other: Self) { self.inner.left = self.inner.right; } }",
+        "struct Links { first: &mut Node; second: &mut Node; }
+         impl Links(Copying)
+         { mut func copy_part() { let link = self.first.link; let first = &mut self.first.*; first.link = link; } }",
         // The trait shows the borrow that the value gets behind.
         "struct Holder<E> { item: E; }
          trait Attach<E> { func attach(pos cell: &mut Cell<E>, pos holder: Holder<E>); }

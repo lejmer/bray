@@ -31,6 +31,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
     pub(super) fn call(&mut self, call: &MirCall) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         write_bool(&mut self.wire, call.is_cleanup());
+        write_bool(&mut self.wire, call.takes_present_completion());
 
         call.invocation().visit(self)?;
 
@@ -42,7 +43,8 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                     bray_ir::MirGeneratedLifecycleRole::Quiesce => 0,
                     bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => 2,
                     bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic) => 1,
-                    _ => panic!("admitted cleanup factories select quiescence or dynamic destruction"),
+                    bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution) => 3,
+                    role => panic!("validated MIR has no cleanup frame for {role:?}"),
                 });
 
                 self.ty(*ty)?;

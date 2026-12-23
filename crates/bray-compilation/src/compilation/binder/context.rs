@@ -6,6 +6,7 @@ use bray_binder::{
     BindingError, BindingQueryContext, BindingQueryError, ImportedPathRoot, InherentTypeMemberLookup, NameAccess,
     SymbolQueryProvider, bind_owner_surface_path, bind_surface_path_with_member_lookup,
 };
+use bray_bound_tree::{BoundUnitKey, BoundUnitKeyData};
 use bray_checker::ImplementationHookResolution;
 use bray_declarations::DeclarationTable;
 use bray_diagnostics::DiagnosticResult;
@@ -19,7 +20,7 @@ use bray_symbols::{
     TypeExpressionTemplate, UnionPayloadFieldSymbol, UnionPayloadFieldSymbolId, UnionSymbol, UnionSymbolId,
     UnionVariantSymbol, UnionVariantSymbolId,
 };
-use bray_syntax::{PathSyntax, SyntaxTree};
+use bray_syntax::{PathSyntax, SyntaxKind, SyntaxTree};
 
 use super::super::Compilation;
 use super::CompilationSymbolSemantics;
@@ -33,6 +34,7 @@ pub(in crate::compilation) struct CompilationBindingContext<'compilation> {
     pub(super) semantic_values: &'compilation SemanticValueStore,
     pub(super) symbol_semantics: &'compilation CompilationSymbolSemantics,
     pub(super) cancellation: &'compilation CancellationToken,
+    is_guard: bool,
 }
 
 impl<'compilation> CompilationBindingContext<'compilation> {
@@ -51,7 +53,14 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             semantic_values,
             symbol_semantics,
             cancellation,
+            is_guard: false,
         }
+    }
+
+    /// Whether the context is for the guard of a `when(...)` group. What a guard means can't depend on what any such
+    /// group promises, because the group that it belongs to can be the one of the function that it calls.
+    pub(in crate::compilation) const fn is_guard(&self) -> bool {
+        self.is_guard
     }
 
     pub(in crate::compilation) const fn compilation(&self) -> &'compilation Compilation {
@@ -404,7 +413,7 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
         syntax: bray_syntax::SyntaxNodeView<'_>,
         callable: &TypeExpressionTemplate,
     ) -> BindingQueryResult<DiagnosticResult<bray_symbols::CallablePhaseBehaviors>> {
-        super::symbol::checked_callable_type_contracts(self, owner, syntax, callable, None)
+        super::symbol::checked_callable_type_contracts(self, owner, syntax, callable)
     }
 
     fn type_definition_value(
@@ -480,10 +489,10 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
 impl Compilation {
     pub(in crate::compilation) fn binding_context_for<'compilation>(
         &'compilation self,
-        key: &bray_bound_tree::BoundUnitKey,
+        key: &BoundUnitKey,
         cancellation: &'compilation CancellationToken,
     ) -> Result<CompilationBindingContext<'compilation>, FactQueryError> {
-        let binding_context = if key.kind() == bray_bound_tree::BoundUnitKind::TargetGate {
+        let mut binding_context = if key.kind() == bray_bound_tree::BoundUnitKind::TargetGate {
             self.discovery_binding_context(cancellation)?
         } else {
             self.binding_context(cancellation)?
@@ -496,6 +505,15 @@ impl Compilation {
             )
             .into());
         }
+
+        // A lambda in a guard is a part of it.
+        let mut outermost = key;
+
+        while let BoundUnitKeyData::AnonymousCallable(callable) = outermost.data() {
+            outermost = callable.enclosing();
+        }
+
+        binding_context.is_guard = outermost.source().syntax().syntax_kind() == SyntaxKind::WhenClause;
 
         Ok(binding_context)
     }

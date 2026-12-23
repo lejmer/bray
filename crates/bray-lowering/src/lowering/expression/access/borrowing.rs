@@ -26,6 +26,7 @@ impl Lowerer<'_> {
     pub(in crate::lowering::expression) fn lower_selected_receiver_input(
         &mut self,
         call: BoundExpressionId,
+        selection: &bray_bound_tree::SelectedCall,
         receiver: &SelectedReceiver,
         current: MirBlockId,
         source: &MirSourceAnchor,
@@ -45,7 +46,12 @@ impl Lowerer<'_> {
 
         let (current, operand) = self.consume_staged_input(input, current, source, operand, true)?;
 
-        let operand = self.materialize_call_input(input, receiver.expression(), current, source, operand, ty)?;
+        // A consumed trait view reaches its planned input only when the call begins.
+        let operand = if self.consumes_trait_view(selection) {
+            self.materialize_owned_input(current, source, operand, ty)?
+        } else {
+            self.materialize_call_input(input, receiver.expression(), current, source, operand, ty)?
+        };
 
         Ok((
             LoweredExpression::continuing(current, Some(operand), Self::retained_source(source)),
@@ -244,9 +250,12 @@ impl Lowerer<'_> {
         result_type: TypeId,
         source: bray_ir::MirSourceAnchor,
     ) -> Result<LoweredExpression, LoweringError> {
-        let plan = self.storage_access_plan(access_expression.into(), |purpose| {
-            purpose == StorageAccessPurpose::Borrow(kind)
-        });
+        let is_borrow = |purpose| purpose == StorageAccessPurpose::Borrow(kind);
+
+        // A receiver can be written as the borrow of a box, and the borrow of its target is another one.
+        let plan = self
+            .find_storage_plan_reaching(access_expression, result_type, is_borrow)
+            .unwrap_or_else(|| self.storage_access_plan(access_expression.into(), is_borrow));
 
         let storage = self.input.storage_plan();
 

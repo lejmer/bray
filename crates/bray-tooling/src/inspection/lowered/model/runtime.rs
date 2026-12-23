@@ -20,6 +20,11 @@ pub(super) fn async_operation(
             match initializer {
                 MirFrameInitializer::Callable(call) => {
                     parts.attribute("initializer", "callable");
+
+                    if call.takes_present_completion() {
+                        parts.attribute("takes_present_completion", true);
+                    }
+
                     call_parts(call, parts, context)?;
                 }
                 MirFrameInitializer::TaskObservation { task, result, request_cancellation, .. } => {
@@ -141,6 +146,12 @@ pub(super) fn async_operation(
             runtime_reference("runtime", *runtime, parts);
 
             "quiesce_inactive_frame"
+        }
+        MirAsyncOperation::RunInactiveFrame { frame, runtime } => {
+            parts.operand("frame", frame, context)?;
+            runtime_reference("runtime", *runtime, parts);
+
+            "run_inactive_frame"
         }
         MirAsyncOperation::DestroyInactiveFrame { frame, runtime } => {
             parts.operand("frame", frame, context)?;

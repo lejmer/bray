@@ -163,7 +163,6 @@ impl BodyTypes {
         for ((owner, part), ty) in contained {
             if !result.parts.contains_key(&(*owner, *part)) {
                 result.add_part(values, *owner, *part, *ty);
-                result.unnamed.insert((*owner, *part));
             }
         }
 
@@ -175,11 +174,7 @@ impl BodyTypes {
         for ((owner, part), ty) in result.parts.clone() {
             let names = names.get(&owner).into_iter().flatten();
 
-            result.parts.extend(names.clone().map(|name| ((*name, part), ty)));
-
-            if result.unnamed.contains(&(owner, part)) {
-                result.unnamed.extend(names.map(|name| (*name, part)));
-            }
+            result.parts.extend(names.map(|name| ((*name, part), ty)));
         }
 
         for (ty, scalar) in result.scalars.clone() {

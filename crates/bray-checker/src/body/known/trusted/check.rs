@@ -79,6 +79,7 @@ impl BodyPremises<'_> {
                     declaration: value.declaration,
                     condition: value.condition,
                     trusted: true,
+                    is_only_reached: goal.assumed.is_some(),
                 };
 
                 // The first place where a value lacks what its type requires says all there is to say, and so does one of

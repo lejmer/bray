@@ -141,4 +141,13 @@ impl NativeStream {
             && self.discarded_byte_count == 0
             && self.failure.is_none()
     }
+
+    /// Whether the stream holds exactly this many reports of errors that no code could receive.
+    pub(crate) fn holds_cleanup_reports(&self, reports: usize) -> bool {
+        let written = std::str::from_utf8(&self.bytes).unwrap_or_default();
+
+        self.captured_exactly(&self.bytes)
+            && written.lines().count() == reports
+            && written.lines().all(|line| line.starts_with("cleanup_error type="))
+    }
 }
