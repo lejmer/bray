@@ -92,7 +92,6 @@ pub(crate) enum SynchronizationComponent {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum CapacityResource {
     CancellationInterestIdentity,
-    CellMapAccessIdentity,
     SchedulerInteractiveStreak,
     SchedulerInteractiveWaiters,
     SchedulerOrdinaryWaiters,

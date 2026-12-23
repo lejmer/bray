@@ -143,7 +143,7 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
 
         let key = instance.key().clone();
 
-        let cell = self.compilation.state.destruction_bodies.cell(key.clone())?;
+        let cell = self.compilation.state.destruction_bodies.cell(key.clone());
 
         let result = cell.get_or_compute_requested(
             &self.compilation.state.fact_runtime,

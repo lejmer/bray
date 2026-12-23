@@ -302,7 +302,7 @@ impl Compilation {
             .state
             .fact_runtime
             .complete_batch(roots, cancellation, |(_, _, _, key)| {
-                // Contract and unit diagnostics reuse this worker's checked body before eviction.
+                // Contract and unit diagnostics reuse the body that this worker checks.
                 let contracts = if key.kind() == BoundUnitKind::CallableBody {
                     let callable = symbols
                         .symbol_for_key(key.declared_owner())

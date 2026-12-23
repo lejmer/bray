@@ -31,7 +31,7 @@ impl Compilation {
         declaration: AnySymbolId,
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<Vec<PredicateSemanticSummary>>>, FactQueryError> {
-        let cell = self.state.declared_type_requirements.cell(declaration)?;
+        let cell = self.state.declared_type_requirements.cell(declaration);
 
         cell.get_or_compute(
             &self.state.fact_runtime,

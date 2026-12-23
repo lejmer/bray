@@ -171,8 +171,8 @@ dependency subtree. Do not sum query rows.
 
 `Top queries by ready-value access time` ranks cache hits by the time between beginning a query request and reaching its
 already-published value. This includes acquire publication checks, exact dependency recording, cancellation checks, and
-ready-value retrieval. Mapped caches also include their key lookup and retention accounting. It reveals query families
-where a high hit rate still carries meaningful overhead.
+ready-value retrieval. Mapped caches also include their key lookup. It reveals query families where a high hit rate
+still carries meaningful overhead.
 
 `Top query publication and result-copy volume` attributes immutable result publication and query-result ownership copies
 to query kinds. Byte counts cover the directly stored result value or copied ownership handle. They do not estimate heap

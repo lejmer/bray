@@ -81,7 +81,6 @@ fn capacity_resource_key(value: crate::fact::CapacityResource) -> &'static str {
 
     match value {
         Value::CancellationInterestIdentity => "cancellation_interest_identity",
-        Value::CellMapAccessIdentity => "cell_map_access_identity",
         Value::SchedulerInteractiveStreak => "scheduler_interactive_streak",
         Value::SchedulerInteractiveWaiters => "scheduler_interactive_waiters",
         Value::SchedulerOrdinaryWaiters => "scheduler_ordinary_waiters",

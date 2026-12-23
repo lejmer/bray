@@ -44,7 +44,7 @@ impl Compilation {
         subject: NamedTypeSymbolId,
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<DeclaredTypeRepresentation>>, FactQueryError> {
-        let cell = self.state.declared_type_representations.cell(subject)?;
+        let cell = self.state.declared_type_representations.cell(subject);
 
         let result = cell.get_or_compute(
             &self.state.fact_runtime,

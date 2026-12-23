@@ -50,7 +50,7 @@ impl Compilation {
         part: ModulePartId,
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<ModuleContributionGate>>, FactQueryError> {
-        let cell = self.state.module_contribution_gates.cell(part)?;
+        let cell = self.state.module_contribution_gates.cell(part);
 
         let result = cell.get_or_compute(
             &self.state.fact_runtime,

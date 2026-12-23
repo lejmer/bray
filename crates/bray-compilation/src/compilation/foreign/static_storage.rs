@@ -53,7 +53,7 @@ impl Compilation {
             return Ok(Arc::new(DiagnosticResult::without_diagnostics(None)));
         }
 
-        let cell = self.state.foreign_static_contracts.cell(declaration)?;
+        let cell = self.state.foreign_static_contracts.cell(declaration);
 
         let result = self.query_with_cancellation(key, &cell, cancellation, |cancellation| {
             self.compute_foreign_static_contract(declaration, cancellation)

@@ -94,7 +94,7 @@ impl super::super::Compilation {
         key: ImportedSemanticRecordKey,
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<Arc<[ImportedSemanticRecord]>>>, FactQueryError> {
-        let cell = self.state.imported_semantics.cell(key)?;
+        let cell = self.state.imported_semantics.cell(key);
 
         let result = cell.get_or_compute(
             &self.state.fact_runtime,

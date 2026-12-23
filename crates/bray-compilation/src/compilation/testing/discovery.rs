@@ -54,7 +54,7 @@ impl Compilation {
         product: ProductIdentity,
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<TestDiscovery>>, FactQueryError> {
-        let cell = self.state.test_discoveries.cell(product.clone())?;
+        let cell = self.state.test_discoveries.cell(product.clone());
 
         let result = cell.get_or_compute(
             &self.state.fact_runtime,
