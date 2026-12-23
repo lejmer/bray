@@ -33,9 +33,12 @@ pub enum LoanOrigin {
     /// Any borrow that a part of a static holds. Nothing changes a static in place, so it always leads to what its
     /// initializer borrowed.
     Static,
-    /// Any borrow in the result of an operation that leads to storage outside the body and that nothing in the body leads
-    /// to. The place is the storage that stands for the result's contents.
-    Outside,
+    /// Any borrow in the result of an operation that leads to storage outside the program. The place is the storage that
+    /// stands for the result's contents.
+    Outside {
+        /// Whether a declaration says that the result leads there. Otherwise a raw pointer does.
+        is_named: bool,
+    },
     /// The borrow of an earlier input that the default of the parameter with this storage may have made.
     Default(MirStorageId),
 }

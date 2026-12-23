@@ -1079,7 +1079,7 @@ mod tests {
         let surface = bundle.surface();
         let base = bundle.semantics();
 
-        let facts = CallFacts::new([], 1, false).with_statics([AccessPath::new(
+        let facts = CallFacts::new([], 1, false).with_outside_borrows([AccessPath::new(
             AccessPathRoot::Parameter(SymbolOrdinal::new(0)),
             [],
         )]);

@@ -514,10 +514,10 @@ fn a_reference_from_outside_the_body_cannot_take_in_a_borrow_of_a_local() {
                 struct Lent {{ mut holder: &mut Holder; }}
                 struct Both {{ mut holder: &mut Holder; mut value: &bool; }}
 
-                extern trusted func shared() -> &mut Holder borrows();
-                extern trusted func table() -> &mut [Holder] borrows();
-                extern trusted func lent() -> Lent borrows();
-                extern trusted func get<T>() -> T borrows();
+                extern trusted func shared() -> &mut Holder borrows(external);
+                extern trusted func table() -> &mut [Holder] borrows(external);
+                extern trusted func lent() -> Lent borrows(external);
+                extern trusted func get<T>() -> T borrows(external);
                 extern trusted func address() -> DataPointer<Holder> borrows();
                 extern trusted func at(pos address: DataPointer<Holder>) -> &mut Holder borrows(address.*);
 
@@ -564,8 +564,12 @@ fn a_reference_from_outside_the_body_cannot_take_in_a_borrow_of_a_local() {
         assert_eq!(errors(body), [DiagnosticKind::CheckingEscapingStorageDependency], "{body}");
     }
 
+    // A borrow that came in with an input can end before the storage outside does.
+    for body in ["set(shared(), given);", "shared().value = given.value;"] {
+        assert_eq!(errors(body), [DiagnosticKind::CheckingInputBorrowStoredOutside], "{body}");
+    }
+
     for body in [
-        "set(shared(), given);",
         "set_lent({ holder = &mut own }, { value = &local });",
         "let first = &mut own; let second = &mut first.*; second.value = &local;",
     ] {

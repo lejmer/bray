@@ -8,6 +8,7 @@ use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirOperationKind, MirUnit};
 use bray_symbols::{AccessPath, CallableSignatureQuery, Isolation, SymbolQueryRequest, TypeData, TypeId};
 
+use super::super::borrow_types::accessed_types;
 use super::super::callees::called;
 use super::super::limited::BodyScope;
 use super::callable::{Callee, CalleeInputs, input_position};
@@ -18,7 +19,7 @@ use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     /// Returns the types of the storage that a body may have to show is isolated, for the inputs of its calls and for its
-    /// own inputs of the types `isolated`.
+    /// own inputs of the types `isolated`, and of the places in the body that can lead to such storage.
     pub(in crate::compilation::lowering) fn isolated_types(
         &self,
         mir: &MirUnit,
@@ -34,6 +35,7 @@ impl Compilation {
         };
 
         let mut types = isolated.iter().copied().filter_map(target).collect::<BTreeSet<_>>();
+        let mut has_conditions = !isolated.is_empty();
 
         for operation in mir.operations() {
             let (Some(callee), Some(call)) = (callee(operation.kind()), called(operation.kind())) else {
@@ -44,9 +46,15 @@ impl Compilation {
                 continue;
             }
 
+            has_conditions = true;
+
             types.extend(call.arguments().iter().filter_map(|argument| {
                 target(mir.operand_type(argument.value()).expect("an argument belongs to its body"))
             }));
+        }
+
+        if has_conditions {
+            types.extend(accessed_types(mir));
         }
 
         Ok(types)

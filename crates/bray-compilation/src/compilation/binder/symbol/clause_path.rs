@@ -144,7 +144,7 @@ pub(super) fn resolve_access_clauses(
 
             for entry in entries {
                 match resolve_clause_path(context, owner, inputs, entry, PathRole::Access)? {
-                    Ok(path) if is_write && is_outside(&path) => diagnostics.add(entry.constant_outside_write()),
+                    Ok(path) if is_write && path.is_outside() => diagnostics.add(entry.constant_outside_write()),
                     Ok(path) => resolved.push(path),
                     Err(diagnostic) => diagnostics.add(diagnostic),
                 }
@@ -183,7 +183,7 @@ pub(super) fn resolve_access_clauses(
     let required = resolve(outer.required(), &clauses.required)?;
     let isolated = resolve(outer.isolated(), &clauses.isolated)?;
 
-    Ok(AccessClauses::new(borrows, writes, required, isolated))
+    Ok(outer.with_entries(borrows, writes, required, isolated))
 }
 
 /// Resolves the clauses of the `when(...)` groups on the way from a callable's header down to a group, outermost first.
@@ -210,11 +210,6 @@ pub(super) fn resolve_group_clauses(
     diagnostics.add_range(reported);
 
     Ok(clauses)
-}
-
-/// Whether an entry names storage that no input of a call leads to.
-fn is_outside(path: &AccessPath) -> bool {
-    matches!(path.root(), AccessPathRoot::External | AccessPathRoot::Static(..))
 }
 
 /// Returns the entries that name what lies within the storage that both lists name, where a missing list names

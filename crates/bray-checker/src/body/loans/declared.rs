@@ -58,8 +58,9 @@ pub struct DeclaredInputs {
     /// The parts of lent inputs that the clauses name, for the inputs that a clause names only parts of. Each part is
     /// the steps of a clause entry after its root.
     pub parts: Box<[InputPart<Arc<[AccessPathStep]>>]>,
-    /// The entries of the `borrows(...)` clause with a static as their root.
-    pub statics: Box<[AccessPath]>,
+    /// The entries of the `borrows(...)` clause for storage that no input leads to: those with a static as their root, and
+    /// `external`.
+    pub outside: Box<[AccessPath]>,
     /// What a call may change, when a clause of the declaration says it.
     pub writes: Option<WriteSet>,
     /// The `isolated(...)` conditions that a call requires.
@@ -276,12 +277,15 @@ pub struct BorrowRules<'body> {
     /// Whether code that gets only a shared borrow of a value of a type can change the value, because it has atomic or
     /// guarded storage, in it or behind a borrow in it.
     pub changes_shared: &'body dyn Fn(TypeId) -> bool,
-    /// Whether a result of a type holds a mutable borrow or a raw pointer, so code that gets it can change what it leads
-    /// to. Only for the types of what the body returns.
-    pub changes_target: &'body dyn Fn(TypeId) -> bool,
     /// Whether a value of a type leads to atomic or guarded storage behind a shared borrow, in a body where an
     /// `isolated(...)` condition has to be proven.
     pub shares_open_storage: &'body dyn Fn(TypeId) -> bool,
+    /// Whether a value of a type has a place for a borrow or a raw pointer through which code can change what it leads to.
+    /// Only for the types in a body that uses a static.
+    pub leads_to_changes: &'body dyn Fn(TypeId) -> bool,
+    /// The same without raw pointers. Only for the types in a body where a declaration says that a result can lead outside
+    /// the program.
+    pub changes_borrowed: &'body dyn Fn(TypeId) -> bool,
     /// The type of the target of a raw pointer type, or nothing for any other type.
     pub raw_pointer_target: &'body dyn Fn(TypeId) -> Option<TypeId>,
     /// Whether a value of a type leads to raw memory, for the types that calls with a declared write set get, and for every
@@ -324,9 +328,18 @@ pub struct BorrowRules<'body> {
     /// The parts of statics that the results of operations can lead to, as the declarations of the callables and the
     /// bodies of the default values that they run say.
     pub call_statics: &'body [(MirOperationId, Box<[StaticPart]>)],
-    /// The operations whose result can lead to storage outside the body that no declaration names, unless a raw pointer that
-    /// they get leads to something in the body. Each has a storage of the result's type, whose contents stand for all that the result leads to.
-    pub outside: &'body BTreeMap<MirOperationId, MirStorageId>,
+    /// The operations whose result can lead to storage outside the program.
+    pub outside: &'body BTreeMap<MirOperationId, OutsideResult>,
+}
+
+/// What the result of an operation can lead to outside the program.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct OutsideResult {
+    /// A storage of the result's type, whose contents stand for all that the result leads to.
+    pub storage: MirStorageId,
+    /// Whether the declaration of the callable that the operation runs says it. Otherwise the result leads there only when
+    /// a raw pointer that the operation gets leads to nothing in the body.
+    pub is_named: bool,
 }
 
 /// A part of a static that the result of an operation can lead to.
@@ -364,8 +377,9 @@ impl BorrowRules<'static> {
         hidden_inputs: &[],
         guards_borrows: &|_| false,
         changes_shared: &|_| false,
-        changes_target: &|_| false,
         shares_open_storage: &|_| false,
+        leads_to_changes: &|_| false,
+        changes_borrowed: &|_| false,
         raw_pointer_target: &|_| None,
         leads_to_pointers: &|_| false,
         leads_to_raw_borrows: &|_| false,

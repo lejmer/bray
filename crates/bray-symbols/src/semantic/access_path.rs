@@ -77,6 +77,11 @@ impl<I: SemanticIds> AccessPath<I> {
         &self.root
     }
 
+    /// Whether the path starts from storage that no input of a call leads to.
+    pub const fn is_outside(&self) -> bool {
+        matches!(self.root, AccessPathRoot::External | AccessPathRoot::Static(..))
+    }
+
     /// Returns the steps of the path after its root, in order.
     pub fn steps(&self) -> &[AccessPathStep<I>] {
         &self.steps
@@ -134,6 +139,9 @@ pub struct AccessClauses<I: SemanticIds = SymbolIds> {
     writes: Option<Arc<[AccessPath<I>]>>,
     required: Arc<[Isolation<I>]>,
     isolated: Arc<[Isolation<I>]>,
+    /// Whether the declaration is a foreign one. Its result can then lead outside the program unless a `borrows(...)`
+    /// clause says something else.
+    foreign: bool,
 }
 
 impl<I: SemanticIds> Default for AccessClauses<I> {
@@ -155,12 +163,44 @@ impl<I: SemanticIds> AccessClauses<I> {
             writes,
             required: shared_slice(required),
             isolated: shared_slice(isolated),
+            foreign: false,
         }
+    }
+
+    /// Records whether these are the clauses of a foreign declaration.
+    #[must_use]
+    pub fn with_foreign(self, foreign: bool) -> Self {
+        Self { foreign, ..self }
+    }
+
+    /// Returns the clauses of the same declaration with other entries.
+    #[must_use]
+    pub fn with_entries(
+        &self,
+        borrows: Option<Arc<[AccessPath<I>]>>,
+        writes: Option<Arc<[AccessPath<I>]>>,
+        required: impl IntoIterator<Item = Isolation<I>>,
+        isolated: impl IntoIterator<Item = Isolation<I>>,
+    ) -> Self {
+        Self::new(borrows, writes, required, isolated).with_foreign(self.foreign)
     }
 
     /// Returns what the `borrows(...)` clause names, when there is one.
     pub fn borrows(&self) -> Option<&[AccessPath<I>]> {
         self.borrows.as_deref()
+    }
+
+    /// Returns the entries for storage that no input leads to, through which the result can lead there: a static or
+    /// `external`. The result of a foreign declaration without a `borrows(...)` clause can lead outside the program.
+    pub fn outside_borrows(&self) -> impl Iterator<Item = AccessPath<I>> {
+        let external = (self.foreign && self.borrows.is_none()).then(|| AccessPath::new(AccessPathRoot::External, []));
+
+        self.borrows()
+            .unwrap_or_default()
+            .iter()
+            .filter(|entry| entry.is_outside())
+            .cloned()
+            .chain(external)
     }
 
     /// Returns what the `writes(...)` clause names, when there is one.
@@ -209,6 +249,7 @@ impl<I: SemanticIds> AccessClauses<I> {
                 .chain(self.isolated.iter())
                 .cloned()
                 .collect(),
+            foreign: self.foreign,
         }
     }
 
@@ -252,6 +293,7 @@ impl<I: SemanticIds> AccessClauses<I> {
             writes: mapped(&self.writes)?,
             required: Arc::clone(&self.required),
             isolated: Arc::clone(&self.isolated),
+            foreign: self.foreign,
         })
     }
 

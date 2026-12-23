@@ -1,4 +1,4 @@
-//! Results through which code can change a static.
+//! Results and stored borrows through which code can change a static.
 
 use bray_diagnostics::{DiagnosticArgName, DiagnosticKind, DiagnosticNoteKind};
 use bray_testing::assert_goal_state_diagnostic_kind;
@@ -9,6 +9,7 @@ const DECLARATIONS: &str = r#"
     module app;
 
     using core.atomic;
+    using core.memory;
 
     struct Hits { count: core.atomic.Atomic<usize>; name: u32; }
     struct Holder { count: &core.atomic.Atomic<usize>; }
@@ -37,7 +38,10 @@ fn assert_checked(source: &str, error: Option<DiagnosticKind>) {
     let diagnostics = application.check_diagnostics();
 
     match error {
-        Some(kind) => assert_goal_state_diagnostic_kind(diagnostics, kind),
+        Some(kind) => {
+            assert!(diagnostics.has_errors(), "{source}: no error");
+            assert_goal_state_diagnostic_kind(diagnostics, kind);
+        }
         None => assert!(!diagnostics.has_errors(), "{source}: {diagnostics:#?}"),
     }
 }
@@ -114,7 +118,7 @@ fn a_result_from_guarded_storage_names_the_static_that_it_changes() {
         using core.memory;
 
         struct Entry { memory: core.memory.SharedOwner<u8>; }
-        struct Kept { memory: core.memory.SharedPointer<u8>; }
+        struct Kept { memory: core.memory.SharedPointer<core.atomic.Atomic<u8>>; }
         struct Guard { storage: &core.memory.Guarded<(Kept?)>; }
 
         static ENTRY: core.memory.Guarded<(Entry?)> = core.memory.guarded<(Entry?)>(none);
@@ -274,4 +278,111 @@ fn a_callable_type_names_the_statics_that_its_values_lead_to() {
     ] {
         assert_checked(program, (!valid).then_some(DiagnosticKind::CheckingIncompatibleExpressionType));
     }
+}
+
+/// No clause says that an input leads to a static after the call, so the call can't make it so.
+#[test]
+fn an_input_takes_in_no_borrow_that_changes_a_static() {
+    let declarations = r#"
+        struct Slot { mut count: &core.atomic.Atomic<usize>; }
+        struct Deep { mut slot: &mut Slot; }
+        struct Address { mut address: DataPointer<core.atomic.Atomic<usize>>; }
+        struct Code { run: @abi(c) func(); }
+        struct Links { mut code: core.memory.SharedPointer<Code>; mut hits: core.atomic.Atomic<usize>; }
+        struct Shared { mut hits: core.memory.SharedPointer<core.atomic.Atomic<usize>>; }
+        struct Rows { mut address: core.memory.OwnedPointer<u32>; mut count: usize; }
+        struct Names { mut name: &u32; mut names: &[u32; 3]; mut table: &Table; }
+
+        union Choice { Nothing; Count(pos count: &core.atomic.Atomic<usize>); }
+
+        extern func counter_slot(pos count: &core.atomic.Atomic<usize>) -> &mut Slot borrows(&count);
+        extern func slot_of(pos hits: &Hits) -> &mut Slot borrows(&hits);
+        extern func rows_of(pos hits: &Hits) -> &mut Rows? borrows(&hits);
+        extern func links_of(pos hits: &Hits) -> &mut Links borrows(&hits);
+        extern func shared_of(pos hits: &Hits) -> &mut Shared borrows(&hits);
+        extern func swap<T>(pos left: &mut T, pos right: &mut T) writes(left, right);
+
+        func put(pos slot: &mut Slot, holder: Holder) { slot.count = holder.count; }
+    "#;
+
+    let stored = Some(DiagnosticKind::CheckingStoredStaticBorrow);
+
+    for (program, error) in [
+        ("func fill(pos slot: &mut Slot) { slot.count = &COUNT; }", stored),
+        ("func fill(pos slot: &mut Slot) { slot.count = &HITS.count; }", stored),
+        ("func fill(pos slot: &mut Slot) { slot.count = STORED; }", stored),
+        ("func fill(pos slot: &mut Slot) { slot.count = count(); }", stored),
+        ("func fill(pos slot: &mut Slot) { slot.* = { count = &COUNT }; }", stored),
+        (
+            "func fill(pos slot: &mut Slot) { let place = &mut slot.count; place.* = &COUNT; }",
+            stored,
+        ),
+        (
+            "func fill(pos slot: &mut Slot) { put(slot, holder = { count = &COUNT }); }",
+            stored,
+        ),
+        ("func fill(pos deep: Deep) { deep.slot.count = &COUNT; }", stored),
+        ("func fill(pos deep: &mut Deep) { deep.slot = slot_of(&HITS); }", stored),
+        ("func fill(pos kept: &mut Address) { kept.address = address(&COUNT); }", stored),
+        (
+            "func fill(pos choice: &mut Choice) { choice.* = Choice.Count(&COUNT); }",
+            stored,
+        ),
+        (
+            "func fill(pos slot: &mut Slot, flag: bool) { if flag { slot.count = &COUNT; } }",
+            stored,
+        ),
+        ("async func fill(pos slot: &mut Slot) { slot.count = &COUNT; }", stored),
+        (
+            "func run(pos slot: &mut Slot) { let fill = lambda(pos target: &mut Slot) { target.count = &COUNT; }; fill(slot); }",
+            stored,
+        ),
+        (
+            "func fill(pos slot: &mut Slot) { let mut own: Slot = { count = &COUNT }; own.count = &OTHER; }",
+            None,
+        ),
+        (
+            "func fill(pos slot: &mut Slot, other: Holder) { slot.count = other.count; }",
+            None,
+        ),
+        ("func fill(pos names: &mut Names) { names.names = &NAMES; }", None),
+        ("func fill(pos names: &mut Names) { names.name = &HITS.name; }", None),
+        ("func fill(pos names: &mut Names) { names.table = table(&HITS); }", None),
+        ("func fill() { let slot = slot_of(&HITS); slot.count = &COUNT; }", None),
+        (
+            "func fill(pos slot: &mut Slot) { swap<Slot>(counter_slot(&HITS.count), slot); }",
+            stored,
+        ),
+        // The slot has no place for a borrow of the whole static, so its declaration rules out that it holds one.
+        ("func fill(pos slot: &mut Slot) { swap<Slot>(slot_of(&HITS), slot); }", None),
+        (
+            "func fill(pos shared: &mut Shared) { swap<Shared>(shared_of(&HITS), shared); }",
+            None,
+        ),
+        // Nothing changes behind the address of shared memory, unless its own type allows it.
+        (
+            "func fill(pos links: &mut Links) { swap<Links>(links_of(&HITS), links); }",
+            None,
+        ),
+        // An owned buffer takes its memory with it, and no borrow of the static fits in it.
+        ("func fill(pos rows: &mut Rows?) { swap<Rows?>(rows_of(&HITS), rows); }", None),
+    ] {
+        assert_checked(&format!("{declarations}{program}"), error);
+    }
+}
+
+#[test]
+fn the_help_for_a_stored_borrow_names_the_static() {
+    let application = compilation(&format!(
+        "{DECLARATIONS} func fill(pos holder: &mut Holder) {{ holder.* = {{ count = &COUNT }}; }}"
+    ));
+
+    let diagnostics = application.check_diagnostics();
+
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingStoredStaticBorrow);
+
+    let note = &diagnostics.iter().next().expect("the store is an error").notes()[0];
+
+    assert_eq!(note.kind(), DiagnosticNoteKind::ReturnStaticBorrow);
+    assert!(format!("{:?}", note.args()[0]).contains("\"COUNT\""), "{note:?}");
 }
