@@ -419,7 +419,7 @@ fn an_owner_that_only_frees_memory_needs_no_room_for_a_panic_report() {
 
         trusted func freed() uses(manual_alloc)
         {
-            let owner: RawAllocation = trusted std.memory.allocate({ bytes = 8, align = 8 });
+            let owner: std.memory.RawAllocation = trusted std.memory.allocate({ bytes = 8, align = 8 });
         }
 
         func failing()
