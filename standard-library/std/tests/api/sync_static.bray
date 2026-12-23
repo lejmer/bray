@@ -28,6 +28,8 @@ static LOCK: std.sync.RwLock<i32> = std.sync.RwLock<i32>(5);
 
 static ONCE: std.sync.Once<i32> = std.sync.Once<i32>();
 
+static LAZY: std.sync.Lazy<i32> = std.sync.Lazy<i32>(seven);
+
 static CLOSED: std.sync.ManualResetEvent = std.sync.ManualResetEvent();
 
 static OPEN: std.sync.ManualResetEvent = std.sync.ManualResetEvent(set = true);
@@ -124,6 +126,7 @@ internal func seven() -> i32
 func static_signals_start_in_their_chosen_state()
 {
     assert(ONCE.get_or_init(seven) == 7);
+    assert(LAZY.get() == 7);
     assert(!CLOSED.is_set());
     assert(OPEN.is_set());
     TURN.wait();
