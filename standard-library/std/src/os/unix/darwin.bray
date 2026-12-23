@@ -134,10 +134,11 @@ trusted func mmap(
     return trusted std.os.darwin.mmap(address, length, protection, flags, descriptor, offset);
 }
 
-trusted func flush(pos descriptor: i32) -> i32
+// `fsync` leaves the data in the cache of the drive, so this asks the drive to write it too.
+trusted func synchronize(pos descriptor: i32) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.darwin.fsync(descriptor);
+    return trusted std.os.darwin.fcntl(descriptor, std.os.darwin.F_FULLFSYNC);
 }
 
 trusted func file_status(pos descriptor: i32, pos status: DataPointer<u8>) -> i32

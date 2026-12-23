@@ -265,6 +265,37 @@ async func exercise_asynchronous_file_operations() -> Result<unit, std.io.IoErro
 }
 
 @test(serial)
+func synced_file_keeps_its_contents() -> Result<unit, std.io.IoError>
+{
+    let path: std.path.Path = test_path("bray-file-sync-conformance");
+
+    discard_existing_file(&path);
+
+    let options: std.fs.OpenOptions = std.fs.OpenOptions(
+        access = std.fs.FileAccess.Write,
+        creation = std.fs.FileCreation.CreateNew,
+    );
+
+    let mut file: std.fs.File = std.testing.assert_ok<std.fs.File, std.io.IoError>(
+        std.fs.File.open(&path, options = options),
+    );
+
+    std.testing.assert_ok<unit, std.io.IoError>(file.write_all(&b"synced"[..]));
+    std.testing.assert_ok<unit, std.io.IoError>(file.sync());
+    std.testing.assert_ok<unit, std.io.IoError>(file.close());
+
+    let metadata: std.fs.FileMetadata = std.testing.assert_ok<std.fs.FileMetadata, std.io.IoError>(
+        std.fs.metadata(&path)
+    );
+
+    assert(metadata.bytes == 6);
+
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
+
+    return Ok(unit);
+}
+
+@test(serial)
 func missing_files_report_the_portable_error_kind()
 {
     let path: std.path.Path = test_path("bray-missing-file-conformance");
@@ -596,7 +627,7 @@ trusted module bray.standard_library_tests.filesystem
     trusted func failed_file_close_returns_the_error_and_consumes_the_file()
         uses(foreign_call)
     {
-        let path: std.path.Path = test_path("bray-close-retry-conformance");
+        let path: std.path.Path = test_path("bray-close-error-conformance");
 
         discard_existing_file(&path);
 
@@ -606,7 +637,7 @@ trusted module bray.standard_library_tests.filesystem
         );
 
         let mut file = std.testing.assert_ok<std.fs.File, std.io.IoError>(std.fs.File.open(&path, options = options));
-        let handle = internal std.platform.handle_pointer(internal file.handle);
+        let handle = internal std.platform.handle_pointer(std.testing.assert_present<u64>(internal file.handle));
 
         // HANDLE_FLAG_PROTECT_FROM_CLOSE forces CloseHandle to fail while retaining the resource.
         assert(
@@ -619,7 +650,7 @@ trusted module bray.standard_library_tests.filesystem
 
         std.testing.assert_error<unit, std.io.IoError>(file.close());
 
-        // The finalizer couldn't close the protected handle either, so the test releases it.
+        // The file gave up the protected handle with its only close attempt, so the test releases it.
         assert(
             trusted std.os.windows.set_handle_information(handle, mask = HANDLE_FLAG_PROTECT_FROM_CLOSE, flags = 0) != 0
         );

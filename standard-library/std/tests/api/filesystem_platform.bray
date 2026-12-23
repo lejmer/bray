@@ -127,28 +127,6 @@ trusted func native_directory_retains_an_entry_until_the_buffer_fits() -> Result
 
     std.testing.assert_ok<unit, std.io.IoError>(file.close());
 
-    let raw_options: std.fs.OpenOptions = std.fs.OpenOptions(
-        access = std.fs.FileAccess.Read,
-        creation = std.fs.FileCreation.OpenExisting,
-    );
-
-    let raw: u64 = try std.fs.open_file_handle(&child, options = raw_options);
-    let mut file_released: u32 = 9;
-
-    let invalid_file_close: std.platform.PlatformStatus = trusted internal std.fs.platform_file_close(
-        raw,
-        2,
-        std.memory.address_of_mut<u32>(&mut file_released),
-    );
-
-    assert(invalid_file_close.category == 5 && file_released == 0);
-
-    let raw_close: (Result<unit, std.io.IoError>, bool) = std.fs.close_file_handle(raw);
-
-    assert(raw_close.1);
-
-    try raw_close.0;
-
     let mut handle: u64 = 0;
     let path: std.fs.PlatformPath = internal std.fs.platform_path(&parent);
 

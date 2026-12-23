@@ -451,7 +451,7 @@ func main()
                 "bray_platform_standard_input_read",
                 "bray_platform_file_read",
                 "bray_platform_file_write",
-                "bray_platform_file_flush",
+                "bray_platform_file_sync",
                 "bray_platform_file_seek",
                 "bray_platform_file_close",
                 "bray_platform_process_pipe_read",
@@ -676,14 +676,12 @@ func main() -> Result<unit, std.io.IoError>
             "platform.context.native_text_width",
             "platform.file.open",
             "platform.file.write",
-            "platform.file.flush",
             "platform.file.close",
             "platform.path.remove_file",
         ],
         retention: RetentionContract {
             required_symbols: &[
                 "bray_platform_file_write",
-                "bray_platform_file_flush",
                 "bray_platform_file_close",
                 "bray_platform_path_remove_file",
             ],

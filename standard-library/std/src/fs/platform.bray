@@ -157,6 +157,7 @@ trusted internal func platform_file_metadata(
     pos metadata: DataPointer<PlatformFileMetadata>
 ) -> std.platform.PlatformStatus
     requires(
+        trusted file_handle_live(handle = handle),
         trusted core.memory.valid_write<PlatformFileMetadata>(pointer = metadata, count = 1),
         trusted core.memory.aligned_for<PlatformFileMetadata>(pointer = metadata),
     )
@@ -233,56 +234,13 @@ trusted internal func prepare_path_metadata(
     return trusted platform_path_metadata_value(path);
 }
 
-trusted internal func prepare_file_close(
-    pos handle: u64,
-    pos released: DataPointer<u32>
-) -> (std.platform.PlatformStatus, bool)
-    requires(
-        trusted core.memory.valid_write<u32>(pointer = released, count = 1),
-        trusted core.memory.aligned_for<u32>(pointer = released),
-    )
-    ensures(
-        trusted core.memory.valid_write<u32>(pointer = released, count = 1),
-        trusted core.memory.aligned_for<u32>(pointer = released),
-    )
-{
-    return internal std.platform.resource.close(handle);
-}
-
 @abi(c)
-trusted internal func platform_file_close(
-    pos handle: u64,
-    pos disposition: u32,
-    pos released: DataPointer<u32>
-) -> std.platform.PlatformStatus
-    requires(
-        trusted core.memory.valid_write<u32>(pointer = released, count = 1),
-        trusted core.memory.aligned_for<u32>(pointer = released),
-    )
-    uses(raw_memory, unchecked_init)
+trusted internal func platform_file_close(pos handle: u64) -> std.platform.PlatformStatus
+    requires(trusted file_handle_live(handle = handle))
 {
-    if disposition > CLOSE_TERMINAL
-    {
-        trusted std.memory.write<u32>(released, 0);
+    let (status, _) = internal std.platform.resource.close(handle);
 
-        return internal std.platform.invalid_input_status();
-    }
-
-    let observed: (std.platform.PlatformStatus, bool) = trusted internal prepare_file_close(handle, released);
-
-    trusted std.memory.write<u32>(
-        released,
-        if observed.1 || disposition == CLOSE_TERMINAL
-        {
-            yield 1;
-        }
-        else
-        {
-            yield 0;
-        }
-    );
-
-    return observed.0;
+    return status;
 }
 
 internal func platform_path(pos path: &std.path.Path) -> PlatformPath
@@ -396,6 +354,7 @@ trusted internal func platform_file_seek(
     pos position: DataPointer<u64>,
 ) -> std.platform.PlatformStatus
     requires(
+        trusted file_handle_live(handle = handle),
         trusted core.memory.valid_write<u64>(pointer = position, count = 1),
         trusted core.memory.aligned_for<u64>(pointer = position),
     )
@@ -434,16 +393,13 @@ trusted internal func platform_file_open(
     )
     uses(raw_memory, unchecked_init)
 {
-    let prepared: Result<File, std.platform.PlatformStatus> = trusted internal prepare_file_open(path, options, opened);
+    let prepared: Result<u64, std.platform.PlatformStatus> = trusted internal prepare_file_open(path, options, opened);
 
     match consume prepared
     {
-        case Ok(created)
+        case Ok(handle)
         {
-            let mut owner: File = created;
-
-            trusted std.memory.write<u64>(opened, value = owner.handle);
-            owner.is_open = false;
+            trusted std.memory.write<u64>(opened, handle);
 
             return internal std.platform.success_status();
         }
