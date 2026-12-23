@@ -73,8 +73,8 @@ pub use loans::{
 };
 pub use moves::{IncompleteEnd, incomplete_ends};
 pub use obligations::{
-    BodyClauses, CompletionClauses, FinalizerPromise, MissingProof, Obligations, Postcondition, UnprovenClauses,
-    UnprovenPostcondition, UnprovenRequirement, UnprovenValue, calls_with_evident_requirements,
+    BodyClauses, CompletionClauses, FinalizerPromise, MissingProof, Obligations, Postcondition, TypeRequirementPoint,
+    UnprovenClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue, calls_with_evident_requirements,
     calls_with_requirements, calls_with_trusted_guarantees, gets_trusted_evidence, transfers_values, uses_raw_memory,
 };
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};

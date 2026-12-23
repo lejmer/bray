@@ -4,6 +4,7 @@
 //! a name and replaces parts can stand for one that doesn't, because the body is still changing it. Every point that
 //! uses such a value whole, hands it to other code or gives it a name of its own proves the requirements first.
 
+mod breaks;
 mod changed;
 mod goals;
 mod implied;
@@ -11,7 +12,8 @@ mod lifecycle;
 mod points;
 mod slices;
 
-pub(super) use changed::{ChangedValue, MayBreak, ValueTerms};
+pub(super) use breaks::UnprovenGoal;
+pub(super) use changed::{MayBreak, ValueTerms};
 pub(super) use goals::{DecidedValues, ValueChecks};
 pub(in crate::body) use implied::ImpliedFacts;
-pub(super) use points::ValuePoints;
+pub(super) use points::{ValuePoint, ValuePoints};

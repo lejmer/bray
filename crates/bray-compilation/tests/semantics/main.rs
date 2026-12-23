@@ -98,6 +98,7 @@ mod recursion;
 mod recursive_dependencies;
 mod reference_bindings;
 mod replacement;
+mod requirement_errors;
 mod returned_assignments;
 mod returned_values;
 mod same_storage;

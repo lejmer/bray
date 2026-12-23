@@ -182,6 +182,8 @@ define_diagnostic_categories! {
     TargetControlContractBreak,
     /// The source construct whose required condition isn't established.
     UnestablishedCondition,
+    /// The change after which nothing proves a requirement of a value's type.
+    UnprovenTypeRequirement,
     /// Name of the callable whose trusted requirement cannot be established.
     TrustedCallable,
     /// Name of the callable whose ordinary requirement isn't established.
@@ -370,6 +372,7 @@ impl DiagnosticLabelKind {
             Self::MemoryOperationFailure => "memory_operation_failure",
             Self::TargetControlContractBreak => "target_control_contract_break",
             Self::UnestablishedCondition => "unestablished_condition",
+            Self::UnprovenTypeRequirement => "unproven_type_requirement",
             Self::TrustedCallable => "trusted_callable",
             Self::RequiringCallable => "requiring_callable",
             Self::DuplicateDeclaration => "duplicate_declaration",

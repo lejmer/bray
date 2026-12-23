@@ -12,7 +12,7 @@ use super::requirements::{DecidedValues, ImpliedFacts};
 use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::{BodyFacts, block_index};
-use crate::body::obligations::{BodyClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
+use crate::body::obligations::{BodyClauses, UnprovenPostcondition, UnprovenRequirement};
 use crate::body::suspension::ObservedTask;
 use crate::body::terms::BodyTerms;
 use crate::body::types::TrustedTypes;
@@ -109,13 +109,8 @@ pub(in crate::body) struct BodyPremises<'body> {
 }
 
 impl KnownFacts {
-    /// Returns what the types of values require and the body doesn't prove.
-    pub(in crate::body) fn unproven_values(&self) -> impl Iterator<Item = &UnprovenValue> {
-        self.values.unproven()
-    }
-
     fn proves_everything(&self) -> bool {
-        self.unproven.is_empty() && self.postconditions.is_empty() && self.unproven_values().next().is_none()
+        self.unproven.is_empty() && self.postconditions.is_empty() && self.values.unproven().next().is_none()
     }
 }
 

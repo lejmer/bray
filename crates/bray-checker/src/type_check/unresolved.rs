@@ -54,16 +54,17 @@ pub(super) fn add_unresolved_diagnostics<C>(
         has_reported_error.remove(expression);
     }
 
-    // An argument without a type leaves the call and its callee without one too, and so does a callee with an error.
+    // An operand with an error leaves the expression without a type, and an argument without a type leaves the call and
+    // its callee without one too.
     let is_explained = |expression| {
-        call_of(request, expression).is_some_and(|call| {
-            has_reported_error.contains(&call.callee())
-                || call.arguments().iter().any(|argument| {
+        follows_error(request, expression, unresolved, &has_reported_error)
+            || call_of(request, expression).is_some_and(|call| {
+                call.arguments().iter().any(|argument| {
                     reportable.contains(&argument.expression())
                         || is_unknown_variant(argument.expression())
                         || has_reported_part(request, argument.expression(), diagnostics.iter())
                 })
-        })
+            })
     };
 
     let reported = reportable
@@ -93,6 +94,27 @@ pub(super) fn add_unresolved_diagnostics<C>(
             .with_note(DiagnosticNote::new(DiagnosticNoteKind::TypeInferenceNeedsConstraint)),
         );
     }
+}
+
+/// Whether an operand of an expression has an error, or has no type because of an error in turn.
+fn follows_error<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+    unresolved: &[BoundExpressionId],
+    has_reported_error: &BTreeSet<BoundExpressionId>,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let bound = request
+        .view()
+        .expression(expression)
+        .expect("an unresolved expression has a committed node");
+
+    bound.child_expressions().into_iter().any(|operand| {
+        has_reported_error.contains(&operand)
+            || unresolved.contains(&operand) && follows_error(request, operand, unresolved, has_reported_error)
+    })
 }
 
 /// Whether an error about a part of the expression is reported: one of the given errors, or one from name binding.

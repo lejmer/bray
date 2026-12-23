@@ -3,6 +3,7 @@ mod constant;
 mod constraint;
 mod construction;
 mod conversion;
+mod missing_implementation;
 mod model;
 mod query;
 mod scoped_use;

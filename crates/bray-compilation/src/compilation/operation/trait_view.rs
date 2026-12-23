@@ -5,7 +5,7 @@ use bray_bound_tree::{
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticNote, DiagnosticNoteKind, DiagnosticSelectionKind, SeverityKind,
+    DiagnosticSelectionKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -129,22 +129,7 @@ impl Compilation {
         }
 
         if !matches!(selected.value(), ImplementationSelection::Selected(_)) && !constrained {
-            let checker = self.checker_context(context.cancellation())?;
-            let described = |ty| bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from);
-            let span = expression_span(unit, site.expression);
-
-            diagnostics.add(
-                Diagnostic::new(
-                    DiagnosticId::new(span.start().bytes()),
-                    DiagnosticKind::CheckingMissingViewImplementation,
-                    SeverityKind::Error,
-                )
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
-                .with_arg(DiagnosticArg::expected_type(described(view)?))
-                .with_arg(DiagnosticArg::actual_type(described(subject)?))
-                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementTraitOfView)),
-            );
+            diagnostics.add(self.missing_implementation_diagnostic(site, &[subject], *application)?);
 
             return Ok(None);
         }

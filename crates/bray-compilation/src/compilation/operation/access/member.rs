@@ -202,12 +202,17 @@ impl Compilation {
                 }
 
                 if resolution.is_none() && diagnostics.len() == previous_diagnostics {
-                    diagnostics.add(super::super::query::member_selection_diagnostic(
-                        unit,
-                        expression,
-                        name,
-                        DiagnosticKind::BindingUnresolvedName,
-                    ));
+                    let subjects = [raw_receiver_type, receiver_type];
+
+                    diagnostics.add(match self.unimported_member_diagnostic(site, &subjects, name)? {
+                        Some(unimported) => unimported,
+                        None => super::super::query::member_selection_diagnostic(
+                            unit,
+                            expression,
+                            name,
+                            DiagnosticKind::BindingUnresolvedName,
+                        ),
+                    });
                 }
 
                 return Ok(resolution);

@@ -386,14 +386,16 @@ fn an_element_that_stays_broken_or_may_be_used_is_an_error() {
         &[
             "xs[index].end = 0",
             "xs[other].end = 0",
-            "xs[2].start = 0",
-            "xs[index].start = 0",
+            "xs[index].end = 0",
+            "xs[1].end = 0",
+            // The two writes in `moving` can change different elements, so each of them can leave one broken.
+            "xs[index].end = 0",
             "xs[index].start = 1",
-            "&xs[0]",
-            "&xs[other]",
-            "&xs.*",
-            "&xs[0].left",
-            "&xs[1]",
+            "xs[index].end = 0",
+            "xs[index].end = 0",
+            "xs[index].end = 0",
+            "xs[index].left.end = 0",
+            "xs[index].end = 0",
         ],
     );
 }

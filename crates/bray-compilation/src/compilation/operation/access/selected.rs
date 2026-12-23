@@ -149,6 +149,8 @@ impl Compilation {
             }
 
             *diagnostics = diagnostics.merged(&inaccessible);
+
+            return Ok(None);
         }
 
         // A borrow lends the value it reaches. Where another implementation fits, one that consumes that value doesn't
@@ -624,6 +626,7 @@ impl Compilation {
         let dereferenced_type = self.resolve_access_subject_type(binding_context, receiver_type, diagnostics)?;
 
         let mut selected_implementation = None;
+        let mut is_missing = true;
 
         for subject_type in [receiver_type, dereferenced_type]
             .into_iter()
@@ -656,9 +659,19 @@ impl Compilation {
 
                 break;
             }
+
+            is_missing &= *selected.value() == ImplementationSelection::Unavailable
+                && !selected.diagnostics().has_errors()
+                && !super::super::trait_view::is_unresolved(binding_context.semantic_values(), subject_type);
         }
 
         let Some((subject_type, requirement, witness)) = selected_implementation else {
+            if is_missing {
+                let subjects = [receiver_type, dereferenced_type];
+
+                diagnostics.add(self.missing_implementation_diagnostic(site, &subjects, application)?);
+            }
+
             return Ok(None);
         };
 

@@ -1,4 +1,4 @@
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{DiagnosticKind, DiagnosticRelatedLocationKind};
 
 use crate::raw_memory_refinements::std_memory_diagnostics;
 
@@ -100,28 +100,54 @@ trusted func bytes(pos pointer: DataPointer<Node>) -> DataPointer<u32>
 }
 "#;
 
-/// Returns the kind and the source of each error in some functions after the header.
-fn errors(functions: &str) -> Vec<(DiagnosticKind, String)> {
+/// Returns the kind and the source of each error in some functions after the header, with the source of the use or the
+/// failure where a value has to satisfy its type.
+fn errors(functions: &str) -> Vec<(DiagnosticKind, String, Option<String>)> {
     let source = format!("{HEADER}{functions}");
 
     std_memory_diagnostics(&source)
         .iter()
         .filter(|diagnostic| diagnostic.severity() == bray_diagnostics::SeverityKind::Error)
         .map(|diagnostic| {
-            let span = diagnostic.primary_span().expect("the error has a source");
-            let text = span.range().slice_str(&source).expect("the error lies in the test source");
+            let text = |span: bray_source::SourceSpan| {
+                span.range()
+                    .slice_str(&source)
+                    .expect("the error lies in the test source")
+                    .to_owned()
+            };
 
-            (diagnostic.kind(), text.to_owned())
+            let required_at = diagnostic
+                .related_locations()
+                .iter()
+                .find(|related| {
+                    matches!(
+                        related.kind(),
+                        DiagnosticRelatedLocationKind::TypeRequirementUse
+                            | DiagnosticRelatedLocationKind::TypeRequirementFailure
+                    )
+                })
+                .map(|related| text(related.span()));
+
+            (
+                diagnostic.kind(),
+                text(diagnostic.primary_span().expect("the error has a source")),
+                required_at,
+            )
         })
         .collect()
 }
 
-/// Asserts that each function breaks what the type of a value requires, and reports the source that relies on it.
-fn assert_broken(functions: &[(&str, &str)]) {
-    for (function, source) in functions {
+/// Asserts that each function breaks what the type of a value requires, and reports the source that breaks it with the
+/// source where the value has to satisfy it.
+fn assert_broken(functions: &[(&str, &str, &str)]) {
+    for (function, change, required_at) in functions {
         assert_eq!(
             errors(function),
-            [(DiagnosticKind::CheckingTrustedObligationNotProven, (*source).to_owned())],
+            [(
+                DiagnosticKind::CheckingTrustedObligationNotProven,
+                (*change).to_owned(),
+                Some((*required_at).to_owned())
+            )],
             "{function}"
         );
     }
@@ -141,20 +167,22 @@ fn a_value_that_moved_out_through_a_pointer_cannot_move_out_again() {
         trusted core.memory.write<Node>(kept.address, first);
     }";
 
-    assert_broken(&[
-        (
-            &format!("trusted func f(kept: Kept) uses(raw_memory, unchecked_init) {{ {move_twice}"),
-            "core.memory.read<Node>(kept.address)",
-        ),
-        (
-            &format!("trusted func f(kept: &mut Kept) uses(raw_memory, unchecked_init) {{ {move_twice}"),
-            "core.memory.read<Node>(kept.address)",
-        ),
-        (
-            &format!("trusted func f() uses(raw_memory, unchecked_init) {{ let kept = get(); {move_twice}"),
-            "core.memory.read<Node>(kept.address)",
-        ),
-    ]);
+    // The second call says itself what its pointer has to lead to.
+    for function in [
+        format!("trusted func f(kept: Kept) uses(raw_memory, unchecked_init) {{ {move_twice}"),
+        format!("trusted func f(kept: &mut Kept) uses(raw_memory, unchecked_init) {{ {move_twice}"),
+        format!("trusted func f() uses(raw_memory, unchecked_init) {{ let kept = get(); {move_twice}"),
+    ] {
+        assert_eq!(
+            errors(&function),
+            [(
+                DiagnosticKind::CheckingTrustedObligationNotProven,
+                "core.memory.read<Node>(kept.address)".to_owned(),
+                None
+            )],
+            "{function}"
+        );
+    }
 }
 
 #[test]
@@ -166,6 +194,7 @@ fn a_value_is_not_usable_while_its_memory_is_broken() {
                 use_kept(&kept);
                 trusted core.memory.write<Node>(kept.address, node);
             }",
+            "core.memory.read<Node>(kept.address)",
             "&kept",
         ),
         (
@@ -174,6 +203,7 @@ fn a_value_is_not_usable_while_its_memory_is_broken() {
                 use_kept(&kept);
                 trusted core.memory.write<Node>(kept.address, make());
             }",
+            "core.memory.write<u32>(bytes(kept.address), 7)",
             "&kept",
         ),
         (
@@ -182,6 +212,7 @@ fn a_value_is_not_usable_while_its_memory_is_broken() {
                 use_maybe(&maybe);
                 trusted core.memory.write<Node>(std.memory.address_of_mut<Node>(node), moved);
             }",
+            "core.memory.read<Node>(std.memory.address_of_mut<Node>(node))",
             "&maybe",
         ),
     ]);
@@ -192,11 +223,13 @@ fn a_value_ends_or_returns_to_its_caller_only_with_what_its_type_requires() {
     assert_broken(&[
         (
             "trusted func f(kept: Ending) uses(raw_memory) { let node = trusted core.memory.read<Node>(kept.address); }",
-            "{ let node = trusted core.memory.read<Node>(kept.address); }",
+            "core.memory.read<Node>(kept.address)",
+            "}",
         ),
         (
             "trusted func f(kept: &mut Kept) uses(raw_memory) { let node = trusted core.memory.read<Node>(kept.address); }",
-            "{ let node = trusted core.memory.read<Node>(kept.address); }",
+            "core.memory.read<Node>(kept.address)",
+            "}",
         ),
         (
             "trusted func f(kept: &mut Kept) uses(raw_memory, unchecked_init) {
@@ -204,11 +237,13 @@ fn a_value_ends_or_returns_to_its_caller_only_with_what_its_type_requires() {
                 may_fail();
                 trusted core.memory.write<Node>(kept.address, node);
             }",
+            "core.memory.read<Node>(kept.address)",
             "may_fail()",
         ),
         (
             "trusted func f(buffer: std.memory.RawBuffer<Node>) uses(raw_memory, unchecked_init) { trusted core.memory.write<u32>(bytes(buffer.pointer.address), 7); }",
-            "{ trusted core.memory.write<u32>(bytes(buffer.pointer.address), 7); }",
+            "core.memory.write<u32>(bytes(buffer.pointer.address), 7)",
+            "}",
         ),
     ]);
 }
@@ -222,9 +257,13 @@ fn an_input_that_the_body_replaces_has_what_its_type_requires_before() {
         }",
     );
 
-    assert!(
-        found.contains(&(DiagnosticKind::CheckingTrustedObligationNotProven, "kept = other".to_owned())),
-        "{found:?}"
+    assert_eq!(
+        found,
+        [(
+            DiagnosticKind::CheckingTrustedObligationNotProven,
+            "core.memory.read<Node>(kept.address)".to_owned(),
+            Some("}".to_owned())
+        )]
     );
 }
 
@@ -233,7 +272,8 @@ fn a_call_that_denies_what_a_type_requires_breaks_it() {
     assert_broken(&[
         (
             "trusted func f(resource: Resource) { trusted release(&resource); }",
-            "{ trusted release(&resource); }",
+            "release(&resource)",
+            "}",
         ),
         (
             "trusted func f(resource: Resource) -> Resource {
@@ -241,6 +281,7 @@ fn a_call_that_denies_what_a_type_requires_breaks_it() {
                 trusted release(&resource);
                 panic(\"released twice\");
             }",
+            "release(&resource)",
             "&resource",
         ),
     ]);
@@ -352,7 +393,11 @@ fn a_destructor_may_break_what_its_own_type_requires_but_not_what_its_fields_req
             let node = trusted core.memory.read<Node>(self.inner.address);
         }";
 
-    assert_broken(&[(&format!("struct Outer {{ inner: Ending; {destructor} }}"), destructor)]);
+    assert_broken(&[(
+        &format!("struct Outer {{ inner: Ending; {destructor} }}"),
+        "core.memory.read<Node>(self.inner.address)",
+        "}",
+    )]);
 }
 
 #[test]
@@ -399,12 +444,14 @@ fn a_value_that_moved_away_no_longer_matters() {
             &format!(
                 "{pair} trusted func f(kept: Ending, is_ended: bool) uses(raw_memory, unchecked_init) {sometimes}"
             ),
-            &sometimes,
+            "core.memory.write<u32>(bytes(address), 7)",
+            "}",
         ),
         // The other value may lead to the same memory.
         (
             &format!("{pair} trusted func f(pair: Pair) uses(raw_memory, unchecked_init) {one_left}"),
-            &one_left,
+            "core.memory.write<u32>(bytes(address), 7)",
+            "}",
         ),
     ]);
 }
@@ -440,7 +487,9 @@ fn values_inside_other_values_count_although_the_body_does_not_name_them() {
 
     let broken = holders.map(|ty| program(ty, &body));
 
-    assert_broken(&broken.each_ref().map(|source| (source.as_str(), body.as_str())));
+    let write = "core.memory.write<u32>(bytes(address), 7)";
+
+    assert_broken(&broken.each_ref().map(|source| (source.as_str(), write, "}")));
 
     // Storage that may be empty is valid whatever it holds.
     assert_accepted(&[
@@ -453,10 +502,10 @@ fn values_inside_other_values_count_although_the_body_does_not_name_them() {
     let borrowed = ["&mut Pair", "&mut [Ending]", "&mut [Ending; 2]", "&Ending?"].map(|ty| {
         let body = format!("{{ look(&value.*); {overwrite} }}");
 
-        (format!("{look} {}", program(ty, &body)), body)
+        format!("{look} {}", program(ty, &body))
     });
 
-    assert_broken(&borrowed.each_ref().map(|(source, body)| (source.as_str(), body.as_str())));
+    assert_broken(&borrowed.each_ref().map(|source| (source.as_str(), write, "}")));
 }
 
 #[test]
@@ -471,17 +520,13 @@ fn an_array_that_gave_all_of_its_elements_away_no_longer_matters() {
             }}"
         );
 
-        let source = format!(
+        format!(
             "func end(pos kept: Ending) {{}}
              trusted func f(pair: [Ending; 2]) uses(raw_memory, unchecked_init) {body}"
-        );
-
-        (source, body)
+        )
     };
 
-    assert_accepted(&[&program("end(first); end(second);").0]);
+    assert_accepted(&[&program("end(first); end(second);")]);
 
-    let (source, body) = program("end(first);");
-
-    assert_broken(&[(&source, &body)]);
+    assert_broken(&[(&program("end(first);"), "core.memory.write<u32>(bytes(address), 7)", "}")]);
 }

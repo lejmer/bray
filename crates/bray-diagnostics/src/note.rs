@@ -119,6 +119,8 @@ define_diagnostic_categories! {
     BlockEndGivesUnit,
     /// A value of a type that implements the trait of a view can become the view.
     ImplementTraitOfView,
+    /// A `using` declaration makes a named implementation of another package count.
+    ImportImplementation,
     /// A box of a trait view can store only a value that can end anywhere.
     BoxDisposableValueInView,
     /// Explicit acknowledgement of an intentionally unused expression result.
@@ -415,6 +417,7 @@ impl DiagnosticNoteKind {
             Self::TypeInferenceNeedsConstraint => "type_inference_needs_constraint",
             Self::BlockEndGivesUnit => "block_end_gives_unit",
             Self::ImplementTraitOfView => "implement_trait_of_view",
+            Self::ImportImplementation => "import_implementation",
             Self::BoxDisposableValueInView => "box_disposable_value_in_view",
             Self::ExplicitDiscardAcknowledgesResult => "explicit_discard_acknowledges_result",
             Self::ConstantExpressionMustBeEvaluable => "constant_expression_must_be_evaluable",

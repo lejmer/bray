@@ -1750,6 +1750,14 @@ const CHECKING_MISSING_VIEW_IMPLEMENTATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(", because the type does not implement the trait"),
 ];
 
+const CHECKING_IMPLEMENTATION_NOT_IMPORTED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("the implementation "),
+    MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+    MessageTemplatePart::Text(" for "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+    MessageTemplatePart::Text(" is not imported"),
+];
+
 const CHECKING_INCOMPATIBLE_PATTERN: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("pattern is incompatible with "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -2128,6 +2136,10 @@ const NOTE_BLOCK_END_GIVES_UNIT: &[MessageTemplatePart] = &[MessageTemplatePart:
 
 const NOTE_IMPLEMENT_TRAIT_OF_VIEW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "implement the trait for this type, or use a value of a type that implements it. A named implementation of another package needs a `using` declaration for it here, and an implementation with a `with(...)` clause only applies where its conditions hold",
+)];
+
+const NOTE_IMPORT_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a named implementation of another package only counts where it is imported. Add a `using` declaration for it below the module header",
 )];
 
 const NOTE_BOX_DISPOSABLE_VALUE_IN_VIEW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2575,6 +2587,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::TypeInferenceNeedsConstraint
         | DiagnosticNoteKind::BlockEndGivesUnit
         | DiagnosticNoteKind::ImplementTraitOfView
+        | DiagnosticNoteKind::ImportImplementation
         | DiagnosticNoteKind::BoxDisposableValueInView
         | DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
         | DiagnosticNoteKind::ConstantReadsOnlyConstants
@@ -2802,6 +2815,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::CheckingDifferentValueTypes => MessageTemplate::new(CHECKING_DIFFERENT_VALUE_TYPES),
         DiagnosticKind::CheckingMissingViewImplementation => MessageTemplate::new(CHECKING_MISSING_VIEW_IMPLEMENTATION),
+        DiagnosticKind::CheckingImplementationNotImported => MessageTemplate::new(CHECKING_IMPLEMENTATION_NOT_IMPORTED),
         DiagnosticKind::CheckingCapacityExceeded => MessageTemplate::new(CHECKING_CAPACITY_EXCEEDED),
         DiagnosticKind::CheckingIncompatiblePattern => MessageTemplate::new(CHECKING_INCOMPATIBLE_PATTERN),
         DiagnosticKind::CheckingRefutablePattern => MessageTemplate::new(CHECKING_REFUTABLE_PATTERN),
@@ -3544,6 +3558,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::TypeInferenceNeedsConstraint => MessageTemplate::new(NOTE_TYPE_INFERENCE_NEEDS_CONSTRAINT),
         DiagnosticNoteKind::BlockEndGivesUnit => MessageTemplate::new(NOTE_BLOCK_END_GIVES_UNIT),
         DiagnosticNoteKind::ImplementTraitOfView => MessageTemplate::new(NOTE_IMPLEMENT_TRAIT_OF_VIEW),
+        DiagnosticNoteKind::ImportImplementation => MessageTemplate::new(NOTE_IMPORT_IMPLEMENTATION),
         DiagnosticNoteKind::BoxDisposableValueInView => MessageTemplate::new(NOTE_BOX_DISPOSABLE_VALUE_IN_VIEW),
         DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
         | DiagnosticNoteKind::ConstantReadsOnlyConstants

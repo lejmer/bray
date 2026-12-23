@@ -28,6 +28,12 @@ const MOVED_VALUE_NEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text("
 const TRUSTED_EVIDENCE_END: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this can make the condition false",
 )];
+const TYPE_REQUIREMENT_USE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the value has to satisfy the requirement here",
+)];
+const TYPE_REQUIREMENT_FAILURE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the value also has to satisfy the requirement if this panics or is cancelled",
+)];
 const CONFLICTING_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "conflicting dependency selected here",
 )];
@@ -61,6 +67,8 @@ pub(crate) const fn template(kind: DiagnosticRelatedLocationKind) -> MessageTemp
         DiagnosticRelatedLocationKind::MoveOrigin => MOVE_ORIGIN,
         DiagnosticRelatedLocationKind::MovedValueNeeded => MOVED_VALUE_NEEDED,
         DiagnosticRelatedLocationKind::TrustedEvidenceEnd => TRUSTED_EVIDENCE_END,
+        DiagnosticRelatedLocationKind::TypeRequirementUse => TYPE_REQUIREMENT_USE,
+        DiagnosticRelatedLocationKind::TypeRequirementFailure => TYPE_REQUIREMENT_FAILURE,
         DiagnosticRelatedLocationKind::ConflictingDependency => CONFLICTING_DEPENDENCY,
         DiagnosticRelatedLocationKind::RepresentationMember => REPRESENTATION_MEMBER,
         DiagnosticRelatedLocationKind::NonCopyableMember => NON_COPYABLE_MEMBER,

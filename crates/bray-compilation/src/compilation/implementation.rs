@@ -3,6 +3,7 @@ mod conformance;
 mod dispatch;
 mod family;
 mod fulfillment;
+mod imported;
 mod index;
 mod iterable;
 mod matching;
@@ -22,6 +23,7 @@ pub(super) use fulfillment::{
     matching_implementation_witness, presents_optional_trait_result, selected_callable, selected_predicate,
     selected_type_valued_member,
 };
+pub(super) use imported::NeededTrait;
 pub(super) use index::ImplementationHeader;
 pub(in crate::compilation) use index::ImplementationHeaderIndex;
 pub(super) use requirements::ConstraintRequirement;

@@ -1,0 +1,138 @@
+use bray_diagnostics::{DiagnosticKind, DiagnosticRelatedLocationKind, SeverityKind};
+
+use crate::test_support::compilation;
+
+const DECLARATIONS: &str = "trusted module app;
+    struct Crate requires(self.used <= 10) { mut used: usize = 0; mut weight: usize = 0; }
+    struct Truck { mut front: Crate; mut back: Crate; }
+    struct Marker {}
+    trusted predicate live(owner: &Marker);
+    struct Owner requires(trusted live(owner = &self.marker)) { marker: Marker; }
+    trusted func close(pos owner: &Owner) ensures(!trusted live(owner = &owner.marker)) executes(total) {}
+    func look(pos crate: &Crate) executes(total) {}
+    func look_at(pos owner: &Owner) executes(total) {}
+    func count() -> usize { return 1; }
+    func total() -> usize executes(total) { return 1; }
+";
+
+const USE: DiagnosticRelatedLocationKind = DiagnosticRelatedLocationKind::TypeRequirementUse;
+const FAILURE: DiagnosticRelatedLocationKind = DiagnosticRelatedLocationKind::TypeRequirementFailure;
+
+/// Checks that a function gives one error for each of these: the source of the change that broke a type requirement, and
+/// the source of the place where the value has to meet it again.
+fn assert_locations(function: &str, kind: DiagnosticKind, expected: &[(&str, DiagnosticRelatedLocationKind, &str)]) {
+    let source = format!("{DECLARATIONS}{function}");
+    let compilation = compilation(&source);
+
+    let text = |span: bray_source::SourceSpan| span.range().slice_str(&source).expect("an error lies in the source");
+
+    let found = compilation
+        .check_diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .map(|diagnostic| {
+            let required_at = diagnostic
+                .related_locations()
+                .iter()
+                .find(|related| [USE, FAILURE].contains(&related.kind()))
+                .map(|related| (related.kind(), text(related.span())));
+
+            let change = text(diagnostic.primary_span().expect("an error has a source"));
+
+            (diagnostic.kind(), change, required_at)
+        })
+        .collect::<Vec<_>>();
+
+    let expected = expected
+        .iter()
+        .map(|(change, place, required_at)| (kind, *change, Some((*place, *required_at))))
+        .collect::<Vec<_>>();
+
+    assert_eq!(found, expected, "{function}");
+}
+
+#[test]
+fn an_error_points_at_the_change_and_at_the_next_use_of_the_value() {
+    let cases = [
+        // The call after the change doesn't use the value.
+        (
+            "func f() { let mut crate: Crate = {}; crate.used = 99; _ = count(); }",
+            ("crate.used = 99", USE, "}"),
+        ),
+        (
+            "func f() { let mut crate: Crate = {}; crate.used = 99; _ = total(); look(&crate); look(&crate); }",
+            ("crate.used = 99", USE, "&crate"),
+        ),
+        // The requirement doesn't depend on the weight.
+        (
+            "func f() { let mut crate: Crate = {}; crate.used = 99; crate.weight = 5; look(&crate); }",
+            ("crate.used = 99", USE, "&crate"),
+        ),
+        (
+            "func f() { let mut crate: Crate = {}; crate.used = 99; crate.used = 98; look(&crate); }",
+            ("crate.used = 98", USE, "&crate"),
+        ),
+        (
+            "func f(pos crate: &mut Crate) { crate.used = 99; crate.weight = 5; look(&crate.*); }",
+            ("crate.used = 99", USE, "&crate.*"),
+        ),
+        (
+            "func f(pos flag: bool) { let mut crate: Crate = {}; if flag { crate.used = 99; } look(&crate); }",
+            ("crate.used = 99", USE, "&crate"),
+        ),
+        (
+            "func f() -> Crate { let mut crate: Crate = {}; crate.used = 99; return crate; }",
+            ("crate.used = 99", USE, "return crate"),
+        ),
+        (
+            "func f(pos mut truck: Truck) { truck.back.used = 99; look(&truck.front); look(&truck.back); }",
+            ("truck.back.used = 99", USE, "&truck.back"),
+        ),
+        (
+            "func f(pos crate: &mut Crate) { crate.used = 99; _ = total(); }",
+            ("crate.used = 99", USE, "}"),
+        ),
+    ];
+
+    for (function, expected) in cases {
+        assert_locations(function, DiagnosticKind::CheckingRequirementNotProven, &[expected]);
+    }
+}
+
+#[test]
+fn an_error_points_at_a_failure_that_leaves_a_borrowed_value_broken() {
+    assert_locations(
+        "func f(pos crate: &mut Crate) { crate.used = 99; _ = count(); crate.used = 1; }",
+        DiagnosticKind::CheckingRequirementNotProven,
+        &[("crate.used = 99", FAILURE, "count()")],
+    );
+}
+
+#[test]
+fn each_change_that_breaks_a_requirement_gives_one_error() {
+    assert_locations(
+        "func f() {
+            let mut first: Crate = {};
+            let mut second: Crate = {};
+            first.used = 99;
+            second.used = 99;
+            look(&first);
+            look(&second);
+            look(&first);
+        }",
+        DiagnosticKind::CheckingRequirementNotProven,
+        &[
+            ("first.used = 99", USE, "&first"),
+            ("second.used = 99", USE, "&second"),
+        ],
+    );
+}
+
+#[test]
+fn an_error_about_trusted_evidence_points_at_the_call_that_ended_it() {
+    assert_locations(
+        "func f(pos owner: Owner) { close(&owner); _ = total(); look_at(&owner); }",
+        DiagnosticKind::CheckingTrustedObligationNotProven,
+        &[("close(&owner)", USE, "&owner")],
+    );
+}

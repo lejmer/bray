@@ -342,6 +342,8 @@ define_diagnostic_categories! {
     CheckingDifferentValueTypes,
     /// A value becomes a trait view although its type does not implement the trait.
     CheckingMissingViewImplementation,
+    /// A type would implement a trait if a `using` declaration named an implementation of another package.
+    CheckingImplementationNotImported,
     /// An internal checker contract failed for one exact source construct.
     CheckingCapacityExceeded,
     /// Available constraints cannot establish an expression's canonical type.
@@ -996,6 +998,7 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => 7001,
             Self::CheckingDifferentValueTypes => 7184,
             Self::CheckingMissingViewImplementation => 7195,
+            Self::CheckingImplementationNotImported => 7200,
             Self::CheckingCapacityExceeded => 7114,
             Self::CheckingCannotInferExpressionType => 7002,
             Self::CheckingTypeNotConstructible => 7155,
@@ -1410,6 +1413,7 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => "checking_incompatible_expression_type",
             Self::CheckingDifferentValueTypes => "checking_different_value_types",
             Self::CheckingMissingViewImplementation => "checking_missing_view_implementation",
+            Self::CheckingImplementationNotImported => "checking_implementation_not_imported",
             Self::CheckingCapacityExceeded => "checking_capacity_exceeded",
             Self::CheckingCannotInferExpressionType => "checking_cannot_infer_expression_type",
             Self::CheckingTypeNotConstructible => "checking_type_not_constructible",

@@ -1,6 +1,5 @@
 use std::collections::{BTreeSet, HashSet};
 
-use bray_bound_tree::BoundSourceAnchor;
 use bray_ir::MirBlockId;
 
 use super::flow::EvidenceFlow;
@@ -8,7 +7,6 @@ use super::kept::{MergeCondition, body_name};
 use super::model::{EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions};
 use super::proof::add_trusted_parts;
 use crate::ExecutionCondition;
-use crate::body::accesses::source;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
 use crate::body::known::merges::replace;
@@ -31,13 +29,13 @@ struct ConditionWrite {
 }
 
 impl EvidenceFlow<'_, '_> {
-    /// Returns the source of the operations that ended evidence for a requirement before its call.
+    /// Returns the operations that ended evidence for a goal before its location, or that broke what it assumes.
     pub(super) fn evidence_ends(
         &self,
         found: &FoundEvidence,
         goal: &Goal,
         owners: &BodyTerms<'_>,
-    ) -> Vec<BoundSourceAnchor> {
+    ) -> BTreeSet<BodyLocation> {
         let TrustedConditions { premises, evidence, .. } = self.conditions;
 
         // A value has another name before a write to it, and before the paths to the call meet.
@@ -69,8 +67,8 @@ impl EvidenceFlow<'_, '_> {
             .filter(|(_, part)| shows(part))
             .collect::<Vec<_>>();
 
-        if matching.is_empty() {
-            return Vec::new();
+        if matching.is_empty() && goal.assumed.is_none() {
+            return BTreeSet::new();
         }
 
         // Each part of a condition before and after a write to what it speaks of.
@@ -151,18 +149,21 @@ impl EvidenceFlow<'_, '_> {
                     }
                 }
 
-                if matching
-                    .iter()
-                    .any(|(id, part)| stands(standing, *id) && !stands(&after, *id) && !is_renewed(location, part))
+                let breaks_assumed = goal
+                    .assumed
+                    .is_some_and(|id| !standing.broken.contains(&id) && after.broken.contains(&id));
+
+                if breaks_assumed
+                    || matching
+                        .iter()
+                        .any(|(id, part)| stands(standing, *id) && !stands(&after, *id) && !is_renewed(location, part))
                 {
                     ends.insert(location);
                 }
             });
         }
 
-        ends.into_iter()
-            .filter_map(|location| source(premises.unit, location))
-            .collect()
+        ends
     }
 
     /// Whether a path leads from the end of a block to the start of another.

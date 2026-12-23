@@ -324,11 +324,7 @@ fn a_cleanup_that_goes_on_after_a_panic_does_not_rely_on_the_promise() {
     };
 
     // The destructor may panic after it has changed the number, and then the other value still ends.
-    assert_unproven(
-        DiagnosticKind::CheckingRequirementNotProven,
-        &body("Clear"),
-        &["let last: StaysZero"],
-    );
+    assert_unproven(DiagnosticKind::CheckingRequirementNotProven, &body("Clear"), &["}"]);
 
     assert_unproven(DiagnosticKind::CheckingRequirementNotProven, &body("Reset"), &[]);
 }
@@ -386,6 +382,6 @@ fn a_value_that_ended_does_not_have_to_satisfy_its_type_any_more() {
                 return next;
             }
         "#,
-        &["need_zero(value)", "next"],
+        &["need_zero(value)", "other.number = 1"],
     );
 }

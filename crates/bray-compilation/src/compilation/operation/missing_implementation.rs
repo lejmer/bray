@@ -1,0 +1,92 @@
+use bray_binder::BindingQueryContext;
+use bray_bound_tree::{BoundExpressionId, BoundUnit};
+use bray_diagnostics::{
+    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+};
+use bray_symbols::{SymbolName, TraitApplicationId, TypeData, TypeId};
+
+use super::model::OperationSite;
+use super::trait_view::expression_span;
+use crate::compilation::Compilation;
+use crate::compilation::implementation::NeededTrait;
+use crate::fact::FactQueryError;
+
+impl Compilation {
+    /// Says why none of the types a value can be used as implements a trait. When a dependency has an implementation, the
+    /// error names it. Otherwise the error is about the first type.
+    pub(super) fn missing_implementation_diagnostic(
+        &self,
+        site: &OperationSite<'_, '_>,
+        subjects: &[TypeId],
+        application: TraitApplicationId,
+    ) -> Result<Diagnostic, FactQueryError> {
+        let needed = NeededTrait::Application(application);
+
+        if let Some(unimported) = self.unimported_implementation_diagnostic(site, subjects, needed)? {
+            return Ok(unimported);
+        }
+
+        let context = site.binding_context;
+        let checker = self.checker_context(context.cancellation())?;
+        let described = |ty| bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from);
+
+        let view = context
+            .semantic_values()
+            .intern_type(TypeData::TraitView(application))
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        let subject = *subjects.first().expect("a use of a trait has a type");
+
+        Ok(
+            missing_implementation(site.unit, site.expression, DiagnosticKind::CheckingMissingViewImplementation)
+                .with_arg(DiagnosticArg::expected_type(described(view)?))
+                .with_arg(DiagnosticArg::actual_type(described(subject)?))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementTraitOfView)),
+        )
+    }
+
+    /// Names an implementation of a dependency that would give a value a member of this name, when there is one.
+    pub(super) fn unimported_member_diagnostic(
+        &self,
+        site: &OperationSite<'_, '_>,
+        subjects: &[TypeId],
+        name: &SymbolName,
+    ) -> Result<Option<Diagnostic>, FactQueryError> {
+        self.unimported_implementation_diagnostic(site, subjects, NeededTrait::WithMember(name))
+    }
+
+    fn unimported_implementation_diagnostic(
+        &self,
+        site: &OperationSite<'_, '_>,
+        subjects: &[TypeId],
+        needed: NeededTrait<'_>,
+    ) -> Result<Option<Diagnostic>, FactQueryError> {
+        let context = site.binding_context;
+
+        let Some(found) = self.unimported_implementation(context, subjects, needed)? else {
+            return Ok(None);
+        };
+
+        let checker = self.checker_context(context.cancellation())?;
+        let path = bray_checker::declaration_path(&checker, found.implementation.into_any())?;
+
+        Ok(Some(
+            missing_implementation(site.unit, site.expression, DiagnosticKind::CheckingImplementationNotImported)
+                .with_arg(DiagnosticArg::declaration_name(DiagnosticName::qualified(&path)))
+                .with_arg(DiagnosticArg::actual_type(bray_checker::diagnostic_type(
+                    &checker,
+                    found.subject,
+                )?))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ImportImplementation)),
+        ))
+    }
+}
+
+fn missing_implementation(unit: &BoundUnit, expression: BoundExpressionId, kind: DiagnosticKind) -> Diagnostic {
+    let span = expression_span(unit, expression);
+
+    Diagnostic::new(DiagnosticId::new(span.start().bytes()), kind, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+}

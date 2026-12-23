@@ -316,6 +316,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::UnestablishedCondition => MessageTemplate::new(&[MessageTemplatePart::Text(
             "the required condition is not established here",
         )]),
+        DiagnosticLabelKind::UnprovenTypeRequirement => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "nothing proves the requirement of the type after this",
+        )]),
         DiagnosticLabelKind::TrustedCallable => MessageTemplate::new(&[
             MessageTemplatePart::Text("trusted requirement of "),
             MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),

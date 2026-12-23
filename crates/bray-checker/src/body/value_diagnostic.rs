@@ -6,7 +6,8 @@ use bray_diagnostics::{
 };
 use bray_syntax::SyntaxKind;
 
-use super::obligations::UnprovenValue;
+use super::diagnostic::completion_span;
+use super::obligations::{TypeRequirementPoint, UnprovenValue};
 use crate::portable_condition::portable_condition;
 use crate::{CheckerQueryResult, CheckerRequestContext};
 
@@ -15,7 +16,7 @@ pub fn unproven_value_diagnostics<C: CheckerRequestContext + ?Sized>(
     context: &C,
     unproven: &[UnprovenValue],
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
-    unproven_type_requirements(context, unproven, |trusted| {
+    unproven_type_requirements(context, unproven, DiagnosticLabelKind::UnprovenTypeRequirement, |trusted| {
         if trusted {
             DiagnosticNoteKind::TrustedObligationEvidenceRequired
         } else {
@@ -29,21 +30,32 @@ pub fn unproven_subject_diagnostics<C: CheckerRequestContext + ?Sized>(
     context: &C,
     unproven: &[UnprovenValue],
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
-    unproven_type_requirements(context, unproven, |_| DiagnosticNoteKind::RequireConditionOfSubjectType)
+    unproven_type_requirements(context, unproven, DiagnosticLabelKind::UnestablishedCondition, |_| {
+        DiagnosticNoteKind::RequireConditionOfSubjectType
+    })
 }
 
-/// Creates one error for each requirement. `hint` says how to fix one, given whether it is trusted.
+/// Creates one error for each requirement. `label` says what is wrong at the change, and `hint` how to fix it, given
+/// whether the requirement is trusted.
 fn unproven_type_requirements<C: CheckerRequestContext + ?Sized>(
     context: &C,
     unproven: &[UnprovenValue],
+    label: DiagnosticLabelKind,
     hint: impl Fn(bool) -> DiagnosticNoteKind,
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
     let mut diagnostics = DiagnosticBag::new();
     let value = [Some(DiagnosticName::keyword(SyntaxKind::SelfValueKeyword))];
 
-    for UnprovenValue { source, declaration, condition, trusted } in unproven {
-        let source = source.expect("a requirement of a type is checked at a place in the source");
-        let span = context.source(source).span();
+    for UnprovenValue {
+        change,
+        required_at,
+        declaration,
+        condition,
+        trusted,
+    } in unproven
+    {
+        let change = change.expect("a requirement of a type is checked at a place in the source");
+        let span = completion_span(context, change);
 
         let condition = condition
             .map(|condition| portable_condition(context, condition, &value))
@@ -64,12 +76,26 @@ fn unproven_type_requirements<C: CheckerRequestContext + ?Sized>(
 
         let mut diagnostic = Diagnostic::new(DiagnosticId::from_index(diagnostics.len()), kind, SeverityKind::Error)
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnestablishedCondition, span))
+            .with_label(DiagnosticLabel::primary(label, span))
             .with_note(DiagnosticNote::new(hint(*trusted)))
             .with_arg(DiagnosticArg::contract_obligation(obligation))
             .with_arg(DiagnosticArg::execution_proof_failure(
                 DiagnosticExecutionProofFailure::Unproven,
             ));
+
+        let required_at = required_at.map(|required_at| match required_at {
+            TypeRequirementPoint::Use(source) => (DiagnosticRelatedLocationKind::TypeRequirementUse, source),
+            TypeRequirementPoint::Failure(source) => (DiagnosticRelatedLocationKind::TypeRequirementFailure, source),
+        });
+
+        if let Some((kind, source)) = required_at {
+            let required_at = completion_span(context, source);
+
+            // A use around the change shows nothing that the change doesn't.
+            if required_at.source_id() != span.source_id() || !required_at.range().contains_range(span.range()) {
+                diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(kind, required_at));
+            }
+        }
 
         if let Some(anchor) = context.symbols().declaration_syntax_anchor(*declaration) {
             diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(

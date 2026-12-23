@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use bray_bound_tree::{BoundOperator, StorageProjection};
 use bray_ir::MirValueOrigin;
-use bray_symbols::{AnySymbolId, ConstantTermId, PredicateDomain, SemanticValueStoreError, TypeId};
+use bray_symbols::{ConstantTermId, PredicateDomain, SemanticValueStoreError, TypeId};
 use num_bigint::BigInt;
 
 use super::collect::{ConditionPart, without_trusted};
@@ -16,18 +16,11 @@ use crate::body::known::find::BodyPremises;
 use crate::body::known::inputs::BodyInput;
 use crate::body::known::origins::{Extent, Origin, Origins};
 use crate::body::known::promises::{compare, integer};
-use crate::body::known::requirements::{ChangedValue, MayBreak, ValuePoints, ValueTerms};
+use crate::body::known::requirements::{MayBreak, UnprovenGoal, ValuePoint, ValuePoints, ValueTerms};
 use crate::body::parts::{original, part_of};
 use crate::body::terms::{BodyTerms, BodyValueName, NamePoint, value_name};
 use crate::execution_guarantees::Facts;
 use crate::{ExecutionCondition, ExecutionConditionKind};
-
-/// The trusted condition of a type that a goal says a value satisfies.
-pub(super) struct ValueGoal {
-    pub(super) declaration: AnySymbolId,
-    /// `None` when the condition has no form that a body can read.
-    pub(super) condition: Option<ConstantTermId>,
-}
 
 impl TrustedConditions<'_, '_> {
     /// Adds what the types of the body's inputs require of them as evidence at the start of the body.
@@ -118,7 +111,7 @@ impl TrustedConditions<'_, '_> {
     pub(super) fn add_value_goals(
         &mut self,
         owners: &BodyTerms<'_>,
-    ) -> Result<Vec<ValueGoal>, SemanticValueStoreError> {
+    ) -> Result<Vec<UnprovenGoal>, SemanticValueStoreError> {
         let premises = self.premises;
         let mut found = Vec::new();
 
@@ -161,7 +154,7 @@ impl TrustedConditions<'_, '_> {
         let may_break = |value: &ExecutionCondition, ty| !breakable(value, ty).is_empty();
         let may_break = (!changes.is_empty() || may_deny).then_some(&may_break as MayBreak<'_>);
 
-        let mut points = Vec::<(BodyLocation, ChangedValue)>::new();
+        let mut points = Vec::<(BodyLocation, ValuePoint)>::new();
 
         // The ordinary parts of a condition speak of what a value contains, and the trusted parts of its owners.
         for block in premises.facts.order() {
@@ -173,12 +166,7 @@ impl TrustedConditions<'_, '_> {
                     let terms = ValueTerms { contents, owners: Some(owned) };
 
                     // A goal speaks of what holds before its location, which is after what the last operation did.
-                    points.extend(
-                        values
-                            .at(location, terms)
-                            .into_iter()
-                            .flat_map(|(_, changed)| changed.into_iter().map(move |value| (location, value))),
-                    );
+                    points.extend(values.at(location, terms).into_iter().map(|point| (location, point)));
                 });
 
             // Where paths meet, the terms of owners name the values, and each edge says what they contain.
@@ -187,12 +175,16 @@ impl TrustedConditions<'_, '_> {
                 let contents = Some(premises.terms);
                 let changed = premises.meeting_values(owners, &named, *block, target, contents, may_break);
 
-                points.extend(changed.into_iter().map(|value| (BodyLocation::Terminator(*block), value)));
+                points.extend(
+                    changed
+                        .into_iter()
+                        .map(|value| (BodyLocation::Terminator(*block), ValuePoint::concerned(value))),
+                );
             }
         }
 
         // The body can't rely on the requirement that it states itself, and trusted evidence can't prove it either.
-        points.retain(|(_, value)| {
+        points.retain(|(_, ValuePoint { value, .. })| {
             premises.requires_of(value, PredicateDomain::Trusted) && !premises.is_own_value(&value.term)
         });
 
@@ -200,15 +192,15 @@ impl TrustedConditions<'_, '_> {
 
         let mut broken = Vec::new();
 
-        for (location, value) in points.iter().filter(|(_, value)| self.is_named(&value.term)) {
-            for (condition, part) in &*breakable(&value.term, value.ty) {
-                broken.push((*location, value.clone(), *condition, part.clone()));
+        for (location, point) in points.iter().filter(|(_, point)| self.is_named(&point.value.term)) {
+            for (condition, part) in &*breakable(&point.value.term, point.value.ty) {
+                broken.push((*location, point.clone(), *condition, part.clone()));
             }
         }
 
-        points.retain(|(_, value)| !self.is_named(&value.term));
+        points.retain(|(_, point)| !self.is_named(&point.value.term));
 
-        for (location, value) in points {
+        for (location, ValuePoint { value, is_released }) in points {
             let requirement = &premises.clauses.types[&value.ty];
             let contents = std::slice::from_ref(&value.term);
             let owner = std::slice::from_ref(value.owner.as_ref().expect("the search reads the terms of owners"));
@@ -242,14 +234,16 @@ impl TrustedConditions<'_, '_> {
                     assumed: None,
                 });
 
-                found.push(ValueGoal {
-                    declaration: requirement.declaration,
+                found.push(UnprovenGoal {
+                    value: value.clone(),
                     condition: *condition,
+                    at: location,
+                    is_released,
                 });
             }
         }
 
-        for (location, value, condition, required) in broken {
+        for (location, ValuePoint { value, is_released }, condition, required) in broken {
             let assumed = self.assume(&value.term, required.clone());
 
             self.checked.entry(location).or_default().push(assumed);
@@ -259,16 +253,18 @@ impl TrustedConditions<'_, '_> {
                 required: vec![required],
                 evidence: Vec::new(),
                 value: Some(GoalValue {
-                    owner: value.owner.expect("the search reads the terms of owners"),
-                    contents: value.term,
+                    owner: value.owner.clone().expect("the search reads the terms of owners"),
+                    contents: value.term.clone(),
                     original: None,
                 }),
                 assumed: Some(assumed),
             });
 
-            found.push(ValueGoal {
-                declaration: premises.clauses.types[&value.ty].declaration,
+            found.push(UnprovenGoal {
+                value,
                 condition: Some(condition),
+                at: location,
+                is_released,
             });
         }
 
