@@ -157,7 +157,10 @@ where
             .collect::<Vec<_>>();
 
         let mut member_representation = MemberRepresentation::aggregate(members.iter().cloned());
-        let mut recovered = definition.is_recovered() || member_representation.recovered;
+
+        let mut recovered = definition.is_recovered()
+            || member_representation.recovered
+            || !member_representation.stored_type_problems.is_empty();
 
         let mut owned_cycles = Vec::new();
 
@@ -273,6 +276,7 @@ where
 
         if !result.finite
             && !result.flexible
+            && !result.recovered
             && result.recursive_cycles.is_empty()
             && result.stored_type_problems.is_empty()
         {
@@ -282,7 +286,13 @@ where
         }
 
         for problem in &result.stored_type_problems {
-            self.add_invalid_stored_type_diagnostic(member.span(), *problem);
+            // The check of written types reports a slice or a trait view.
+            if !matches!(
+                problem,
+                DiagnosticStoredTypeProblem::Slice | DiagnosticStoredTypeProblem::TraitView
+            ) {
+                self.add_invalid_stored_type_diagnostic(member.span(), *problem);
+            }
         }
 
         Ok(result)
