@@ -28,7 +28,8 @@ pub(crate) use name::symbol_name;
 pub use type_expression::{
     AccessPathClauses, CallableTypeQualifiers, ClauseBound, ClauseName, ClausePath, ClauseRoot, ClauseStep,
     TypeExpressionBinder, TypeExpressionImports, TypeExpressionScope, TypeParameterBinding, bind_access_path_clauses,
-    bind_callable_abi, callable_execution_properties, generic_argument_count_diagnostic, is_isolation,
+    bind_callable_abi, callable_execution_properties, cyclic_type_definition_diagnostic,
+    generic_argument_count_diagnostic, is_isolation,
 };
 
 #[cfg(test)]

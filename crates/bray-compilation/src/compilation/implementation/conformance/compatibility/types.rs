@@ -53,7 +53,16 @@ pub(super) fn type_templates_are_compatible(
     let requirement = normalizer.normalize_type(requirement).map_err(FactQueryError::from)?;
     let fulfillment = normalizer.normalize_type(fulfillment).map_err(FactQueryError::from)?;
 
-    Ok(requirement == fulfillment)
+    // A type member without a valid type has an error of its own.
+    let error = context
+        .values
+        .intern_type(TypeData::Error)
+        .map_err(FactQueryError::SemanticValueStore)?;
+
+    Ok(requirement == fulfillment
+        || [requirement, fulfillment]
+            .iter()
+            .any(|ty| context.values.contains_type(*ty, error)))
 }
 
 /// Returns the type that a template means, or `None` when it contains a constant with an error.
