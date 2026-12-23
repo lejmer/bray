@@ -22,16 +22,6 @@ internal const func decimal_digit_pairs() -> bytes<200>
     return digits;
 }
 
-internal func write_digit_pair(pos digits: &mut [u8], pos start: usize, pos value: u64)
-{
-    let pair: usize = std.numeric.truncate_to<usize>(value) * 2;
-
-    // The later index goes first, so that its bounds check also covers the other one.
-    digits[start + 1] = DIGIT_PAIRS[pair + 1];
-
-    digits[start] = DIGIT_PAIRS[pair];
-}
-
 // Writes the decimal digits before `end` and returns the position of the first one.
 internal func render_decimal_digits(pos digits: &mut [u8], pos end: usize, pos value: u64) -> usize
 {
@@ -40,15 +30,24 @@ internal func render_decimal_digits(pos digits: &mut [u8], pos end: usize, pos v
 
     while remaining >= 100
     {
+        let pair: usize = std.numeric.truncate_to<usize>(remaining % 100) * 2;
+
         start -= 2;
-        write_digit_pair(digits, start, remaining % 100);
+
+        // The later index goes first, so that its bounds check also covers the other one.
+        digits[start + 1] = DIGIT_PAIRS[pair + 1];
+
+        digits[start] = DIGIT_PAIRS[pair];
         remaining /= 100;
     }
 
     if remaining >= 10
     {
+        let pair: usize = std.numeric.truncate_to<usize>(remaining) * 2;
+
         start -= 2;
-        write_digit_pair(digits, start, remaining);
+        digits[start + 1] = DIGIT_PAIRS[pair + 1];
+        digits[start] = DIGIT_PAIRS[pair];
 
         return start;
     }

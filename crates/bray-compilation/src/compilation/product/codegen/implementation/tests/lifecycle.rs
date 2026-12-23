@@ -789,12 +789,12 @@ fn moving_aligned_union_values_does_not_clear_dead_payload_bytes() {
     let text = artifacts.iter().map(|bytes| String::from_utf8_lossy(bytes)).collect::<String>();
 
     assert!(text.contains("@llvm.memmove"), "{text}");
-    assert!(!text.contains("load %bray.union."), "{text}");
+    assert!(!text.contains("load { ["), "{text}");
 
     assert!(
         !text
             .lines()
-            .any(|line| { line.trim_start().starts_with("store %bray.union.") && line.contains("zeroinitializer") }),
+            .any(|line| { line.trim_start().starts_with("store { [") && line.contains("zeroinitializer") }),
         "{text}"
     );
 }
