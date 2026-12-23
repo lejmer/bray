@@ -37,16 +37,20 @@ impl Isolations<'_, '_> {
     /// Whether the body may have changed, up to a location, something that a reference or a raw pointer leads to and whose
     /// type `is_relevant` accepts.
     pub(super) fn changes_targets(&self, location: BodyLocation, is_relevant: &dyn Fn(TypeId) -> bool) -> bool {
-        self.may_run(location, |operation| self.changes_behind(operation, |_, ty| is_relevant(ty)))
+        self.may_run(location, |operation| self.changes_behind(operation, |_, ty, _| is_relevant(ty)))
             || self.hands_over(location, &|ty| self.loans().carries_borrows(ty))
     }
 
     /// Whether the body itself may have replaced, up to a location, a value that owns memory behind a reference or a raw
-    /// pointer.
+    /// pointer. What a call replaces gets another term, also when it contains the same.
     pub(super) fn replaces_owned(&self, location: BodyLocation) -> bool {
         let owns_memory = |ty| (self.loans().rules.end_changes)(ty) != EndChanges::Nothing;
 
-        self.may_run(location, |operation| self.changes_behind(operation, |_, ty| owns_memory(ty)))
+        self.may_run(location, |operation| {
+            self.changes_behind(operation, |_, ty, effect| {
+                !matches!(effect, MirPlaceEffect::Borrow(_)) && owns_memory(ty)
+            })
+        })
     }
 
     /// Whether the body may have given code or memory that loans don't follow an address in some storage of the body, up
@@ -69,7 +73,7 @@ impl Isolations<'_, '_> {
                     && leads_there(operation, &MirOperand::Move(ended.clone()));
             }
 
-            if self.hands_operands_over(operation) || self.changes_behind(operation, |_, _| true) {
+            if self.hands_operands_over(operation) || self.changes_behind(operation, |_, _, _| true) {
                 kind.for_each_operand(|operand| {
                     gives =
                         gives || self.loans().carries_borrows(self.type_of(operand)) && leads_there(operation, operand);
@@ -107,7 +111,7 @@ impl Isolations<'_, '_> {
         is_given: impl Fn(TypeId) -> bool,
     ) -> bool {
         self.may_run(location, |operation| {
-            self.changes_behind(operation, |_, ty| is_stored(ty))
+            self.changes_behind(operation, |_, ty, _| is_stored(ty))
                 || self.premises.terms.other_code(operation).includes_external()
                     && self.given_types(operation).any(&is_given)
         })
@@ -117,7 +121,7 @@ impl Isolations<'_, '_> {
     /// or through a call. Code outside the program can own such memory, so it needs nothing from the body for that.
     fn stores_raw_borrows(&self, location: BodyLocation) -> bool {
         self.may_run(location, |operation| {
-            self.changes_behind(operation, |projections, ty| {
+            self.changes_behind(operation, |projections, ty, _| {
                 self.is_raw(projections) && self.loans().carries_borrows(ty)
             })
         }) || self.may_run(location, |operation| {
@@ -131,11 +135,12 @@ impl Isolations<'_, '_> {
         self.may_run(location, |operation| self.given_types(operation).any(is_given))
     }
 
-    /// Whether an operation changes a place behind a reference that `is_relevant` accepts by the way to it and its type.
+    /// Whether an operation changes a place behind a reference, or lends it to code that can, when `is_relevant` accepts the
+    /// way to the place, its type and the effect.
     fn changes_behind(
         &self,
         operation: MirOperationId,
-        is_relevant: impl Fn(&[MirProjection], TypeId) -> bool,
+        is_relevant: impl Fn(&[MirProjection], TypeId, MirPlaceEffect) -> bool,
     ) -> bool {
         let mut found = false;
 
@@ -153,7 +158,7 @@ impl Isolations<'_, '_> {
                     .last()
                     .map_or_else(|| self.storage_type(storage), MirProjection::result_type);
 
-                found |= changes && is_behind_reference(projections) && is_relevant(projections, ty);
+                found |= changes && is_behind_reference(projections) && is_relevant(projections, ty, effect);
             },
         );
 
