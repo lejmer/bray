@@ -135,6 +135,9 @@ jobs:
           path: target/compiler-tests/
           if-no-files-found: error
       # The runner selects test executables, so it never runs the examples in documentation comments.
+      - name: Check how fast the language server answers after an edit
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: cargo run --profile ci -p xtask --bin xtask -- language-server benchmark --check
       - name: Run documentation examples
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: cargo test --profile ci --doc --workspace --exclude bray-runtime --exclude bray-runtime-adapter
