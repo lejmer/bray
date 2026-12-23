@@ -1,4 +1,4 @@
-use bray_codegen::{CodegenFailure, CodegenFieldLayout, CodegenTypeKind};
+use bray_codegen::{CodegenFailure, CodegenFieldLayout, CodegenTypeBehavior, CodegenTypeKind};
 use bray_ir::{PatternOperation, PatternProjection};
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValueEnum, PointerValue};
@@ -237,8 +237,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         right: BasicValueEnum<'context>,
         ty: bray_symbols::TypeId,
     ) -> Result<inkwell::values::IntValue<'context>, CodegenFailure> {
+        let mapping = self.type_mapping(ty).expect("pattern value has its mapping");
+
+        if mapping.behavior() == Some(CodegenTypeBehavior::String) {
+            return self.equal_strings(left, right, ty);
+        }
+
         // Recursive comparison emits child operations after releasing the immutable mapping.
-        let kind = self.type_mapping(ty).expect("pattern value has its mapping").kind().clone();
+        let kind = mapping.kind().clone();
 
         match kind {
             CodegenTypeKind::Aggregate(fields) => self.equal_layout_fields(left, right, &fields),
@@ -334,6 +340,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let done = context.append_basic_block(self.function, "pattern.equal.done");
         let no = context.bool_type().const_zero();
 
+        // An absent nullable value clears the tag of its payload, which then names no variant.
+        let yes = context.bool_type().const_int(1, false);
+
         llvm(self.builder.build_conditional_branch(same, inspect, done))?;
         self.builder.position_at_end(inspect);
 
@@ -350,7 +359,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         llvm(self.builder.build_switch(left_tag, done, &cases))?;
 
-        let mut incoming = vec![(no, source), (no, inspect)];
+        let mut incoming = vec![(no, source), (yes, inspect)];
 
         for (variant, (_, block)) in variants.iter().zip(cases) {
             self.builder.position_at_end(block);

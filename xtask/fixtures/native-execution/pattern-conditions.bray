@@ -46,6 +46,65 @@ func reading(pos wide: bool, pos value: u32) -> Reading
     return Reading.Byte(7);
 }
 
+@layout(stable, tag = u8)
+union Tagged
+{
+    @tag(1)
+    Short(pos value: u8);
+    @tag(2)
+    Long(pos value: [u64; 4]);
+}
+
+const NO_TAGGED: Tagged? = none;
+
+func tagged(pos present: bool) -> Tagged?
+{
+    if present
+    {
+        return Tagged.Short(3);
+    }
+
+    return none;
+}
+
+@layout(stable, tag = u8)
+union SmallTagged
+{
+    @tag(1)
+    First(pos value: u8);
+    @tag(2)
+    Second(pos value: u8);
+}
+
+const NO_SMALL_TAGGED: SmallTagged? = none;
+
+func small_tagged(pos present: bool) -> SmallTagged?
+{
+    if present
+    {
+        return SmallTagged.First(3);
+    }
+
+    return none;
+}
+
+struct Label
+{
+    text: string;
+    size: u8;
+}
+
+const READY_LABEL: Label = { text = "ready", size = 5 };
+
+func text_of(pos content: &[u8]) -> string
+{
+    return match string.from_utf8(content)
+    {
+        case Ok(value) { yield value; }
+        case Error(_) { panic("the content is ASCII"); }
+    };
+}
+
 func next_value(pos counter: &mut Counter) -> i32?
 {
     counter.calls += 1;
@@ -366,6 +425,34 @@ func main() -> i32
         {
             return 32;
         }
+    }
+
+    // No variant has the tag that an absent value holds.
+    if !(small_tagged(false) matches NO_SMALL_TAGGED) || small_tagged(true) matches NO_SMALL_TAGGED
+    {
+        return 33;
+    }
+
+    if !(tagged(false) matches NO_TAGGED) || tagged(true) matches NO_TAGGED
+    {
+        return 34;
+    }
+
+    // Text from another place in memory is still the same text.
+    let content: bytes<6> = [114, 101, 97, 100, 121, 33];
+    let ready: string = text_of(&content[..5]);
+    let shouted: string = text_of(&content[..]);
+
+    if !(ready matches "ready") || ready matches "steady" || ready matches "react" || shouted matches "ready"
+    {
+        return 35;
+    }
+
+    let label: Label = { text = ready, size = 5 };
+
+    if !(label matches READY_LABEL)
+    {
+        return 36;
     }
 
     return 0;

@@ -268,6 +268,78 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.string_parts(value, target)
     }
 
+    /// Compares the text of two strings.
+    pub(in super::super) fn equal_strings(
+        &mut self,
+        left: BasicValueEnum<'context>,
+        right: BasicValueEnum<'context>,
+        ty: bray_symbols::TypeId,
+    ) -> Result<IntValue<'context>, CodegenFailure> {
+        let (left_data, left_length, _) = self.string_parts(left, ty)?;
+        let (right_data, right_length, _) = self.string_parts(right, ty)?;
+
+        let context = self.types.context();
+        let boolean = context.bool_type();
+        let byte = context.i8_type();
+        let count = left_length.get_type();
+        let source = self.builder.get_insert_block().expect("comparison has its source block");
+        let next = context.append_basic_block(self.function, "string.equal.next");
+        let compare = context.append_basic_block(self.function, "string.equal.byte");
+        let done = context.append_basic_block(self.function, "string.equal.done");
+
+        let same_length = llvm(self.builder.build_int_compare(
+            IntPredicate::EQ,
+            left_length,
+            right_length,
+            "string.equal.length",
+        ))?;
+
+        llvm(self.builder.build_conditional_branch(same_length, next, done))?;
+
+        self.builder.position_at_end(next);
+
+        let index = llvm(self.builder.build_phi(count, "string.equal.index"))?;
+        let position = index.as_basic_value().into_int_value();
+
+        let finished = llvm(self.builder.build_int_compare(
+            IntPredicate::EQ,
+            position,
+            left_length,
+            "string.equal.finished",
+        ))?;
+
+        llvm(self.builder.build_conditional_branch(finished, done, compare))?;
+
+        self.builder.position_at_end(compare);
+
+        let mut bytes = Vec::with_capacity(2);
+
+        for data in [left_data, right_data] {
+            let place = self.dynamic_offset_pointer(data, position, 1)?;
+
+            bytes.push(llvm(self.builder.build_load(byte, place, "string.equal.value"))?.into_int_value());
+        }
+
+        let same_byte = llvm(self.builder.build_int_compare(IntPredicate::EQ, bytes[0], bytes[1], "string.equal.same"))?;
+        let following = llvm(self.builder.build_int_add(position, count.const_int(1, false), "string.equal.following"))?;
+
+        llvm(self.builder.build_conditional_branch(same_byte, next, done))?;
+
+        index.add_incoming(&[(&count.const_zero(), source), (&following, compare)]);
+
+        self.builder.position_at_end(done);
+
+        let equal = llvm(self.builder.build_phi(boolean, "string.equal"))?;
+
+        equal.add_incoming(&[
+            (&boolean.const_zero(), source),
+            (&boolean.const_int(1, false), next),
+            (&boolean.const_zero(), compare),
+        ]);
+
+        Ok(equal.as_basic_value().into_int_value())
+    }
+
     fn string_parts(
         &self,
         value: BasicValueEnum<'context>,
