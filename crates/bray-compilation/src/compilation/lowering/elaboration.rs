@@ -32,9 +32,9 @@ use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 use super::super::Compilation;
 use super::borrows::TypeContents;
 use super::callees::declared_operation;
-use super::clauses::OwnClauses;
 use super::declared_inputs::{Callee, CalleeSource, called_value, raw_pointer_target};
 use super::ended::may_need_cleanup;
+use super::isolation_types::IsolationTypes;
 use super::limited::{BodyScope, call_limit};
 use super::proofs::BodyProofs;
 use crate::compilation::checker::CompilationCheckerContext;
@@ -183,16 +183,9 @@ impl Compilation {
 
         let defaults = self.default_values(&mir, key, cancellation)?;
 
-        let (body, call_statics) = self.with_reached_statics(&mir, &callee, &declared, &defaults, cancellation)?;
+        let (body, reached) = self.with_reached_storage(&mir, &callee, &declared, &defaults, cancellation)?;
 
-        // The check of an `isolated(...)` postcondition also asks about inputs that the body doesn't use.
-        let isolated = match own_inputs.as_deref() {
-            Some(own) if !own.isolated.is_empty() => {
-                self.with_input_types(OwnClauses::default(), key, cancellation)?.inputs
-            }
-            _ => Vec::new(),
-        };
-
+        let isolated = self.isolating_inputs(own_inputs.as_deref(), key, cancellation)?;
         let viewed = self.viewed_receivers(&mir)?;
 
         let part_types = call_parts
@@ -201,7 +194,8 @@ impl Compilation {
             .chain(body_parts.iter())
             .flat_map(|part| part.path.iter())
             .chain(
-                call_statics
+                reached
+                    .statics
                     .iter()
                     .flat_map(|(_, parts)| parts.iter())
                     .flat_map(|part| part.place.projections()),
@@ -224,22 +218,12 @@ impl Compilation {
         };
 
         let storage = self.isolated_types(&body, &callee, &declared, &isolated)?;
-        let mut raw_borrows = TypeContents::raw_borrows();
 
-        let mut shared_open =
-            TypeContents::shared_open_storage().with_premises(&self.stated_type_conditions(key, cancellation)?.into());
-
-        let mut borrowing_parts = BTreeMap::new();
-
-        if !storage.is_empty() || !isolated.is_empty() {
-            for ty in types.any.asked() {
-                self.may_contain(ty, &mut raw_borrows)?;
-                self.may_contain(ty, &mut shared_open)?;
-                self.may_contain(ty, &mut pointers)?;
-            }
-
-            borrowing_parts = self.borrowing_parts(types.any.asked(), cancellation)?;
-        }
+        let isolation = if storage.is_empty() && isolated.is_empty() {
+            IsolationTypes::unused()
+        } else {
+            self.isolation_types(&types, &mut pointers, key, scope, cancellation)?
+        };
 
         let ends = self.end_changes(&mir, calls, storage, key, &scope.known(key), cancellation)?;
         let thread_bound = self.thread_bound_statics(&body, key)?;
@@ -266,11 +250,11 @@ impl Compilation {
             guards_borrows: &|ty| types.guarded.known(ty),
             changes_shared: &|ty| types.shared.known(ty),
             changes_target: &|ty| returned_targets[&ty],
-            shares_open_storage: &|ty| shared_open.known(ty),
+            shares_open_storage: &|ty| isolation.shared_open.known(ty),
             raw_pointer_target: &|ty| raw_pointer_target(self, constants, ty),
             leads_to_pointers: &|ty| pointers.known(ty),
-            leads_to_raw_borrows: &|ty| raw_borrows.known(ty),
-            borrowing_parts: &borrowing_parts,
+            leads_to_raw_borrows: &|ty| isolation.raw_borrows.known(ty),
+            borrowing_parts: &isolation.borrowing_parts,
             declared: &|operation| callee(operation).map(|callee| Arc::clone(&declared[&callee])),
             viewed_receiver: &|operand| viewed.get(operand).copied(),
             kept_parts: &|whole, given| kept.kept(whole, given),
@@ -282,7 +266,8 @@ impl Compilation {
             body: own_inputs.as_deref(),
             call_parts: &call_parts,
             body_parts: &body_parts,
-            call_statics: &call_statics,
+            call_statics: &reached.statics,
+            outside: &reached.outside,
         };
 
         let predicates = self.predicate_conditions(&mir, cancellation)?;

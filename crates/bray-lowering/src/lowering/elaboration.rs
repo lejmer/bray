@@ -40,15 +40,14 @@ pub fn record_raw_accesses(unit: MirUnit, accesses: impl IntoIterator<Item = (Mi
     unit.with_accessed_places(MirConstructionCapability::obtain(), accesses)
 }
 
-/// Adds storage for a static that a body reaches without naming it, and returns its identity. Only the body check uses
-/// such a body.
-pub fn name_static(
+/// Adds storage that a body reaches without naming it, and returns its identity. Only the body check uses such a body.
+pub fn add_reached_storage(
     unit: MirUnit,
     source: MirSourceAnchor,
-    reference: bray_symbols::StaticReferenceSelection,
+    kind: bray_ir::MirStorageKind,
     ty: bray_symbols::TypeId,
 ) -> (MirUnit, bray_ir::MirStorageId) {
-    unit.with_static(MirConstructionCapability::obtain(), source, reference, ty)
+    unit.with_reached_storage(MirConstructionCapability::obtain(), source, kind, ty)
 }
 
 /// Records the properties of the target that the body check relied on when it decided about a lowered body.

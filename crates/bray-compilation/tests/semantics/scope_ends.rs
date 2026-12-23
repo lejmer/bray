@@ -153,3 +153,42 @@ fn storage_with_a_destructor_ends_with_its_block_too() {
         }
     }
 }
+
+#[test]
+fn a_destructor_can_store_one_borrow_of_its_value_behind_another() {
+    let source = |statements: &str| {
+        format!(
+            r#"{DECLARATIONS}
+            struct Holder {{ mut item: &Item; }}
+
+            struct Store {{ holder: &mut Holder; item: &Item; }}
+            impl Store {{ destruct() {{ self.holder.item = self.item; }} }}
+
+            func caller() -> i32
+            {{
+                let first: Item = {{ id = 1 }};
+                let mut holder: Holder = {{ item = &first }};
+
+                {statements}
+
+                return holder.item.id;
+            }}"#
+        )
+    };
+
+    let inner =
+        source("{ let second: Item = { id = 2 }; let store: Store = { holder = &mut holder, item = &second }; }");
+
+    let outer =
+        source("let second: Item = { id = 2 }; { let store: Store = { holder = &mut holder, item = &second }; }");
+
+    assert_goal_state_diagnostic_kind(
+        compilation(&inner).check_diagnostics(),
+        DiagnosticKind::CheckingEscapingStorageDependency,
+    );
+
+    let accepted = compilation(&outer);
+    let diagnostics = accepted.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+}

@@ -1,5 +1,4 @@
 use bray_ir::{MirOperand, MirOperationId};
-use bray_symbols::TypeData;
 
 use super::super::dense::DenseSet;
 use super::super::writes::WriteSet;
@@ -47,8 +46,6 @@ struct HandedOver {
     stores_behind: bool,
     /// Whether the input can hold more than one borrow.
     holds_several: bool,
-    /// Whether the input is a reference that may lead outside the body and that the callee can store a borrow behind.
-    stores_outside: bool,
     /// The loans that the callee may store in what it can change.
     passed_on: DenseSet<LoanId>,
     /// The loans of which the input may hold more than one borrow, such as the borrows of two parts of one value.
@@ -204,11 +201,6 @@ impl LoanAnalysis<'_> {
                 state.directly_changeable(self.loans, &own)
             };
 
-            let stores_outside = state.may_lead_outside(self.loans, &own)
-                && leads_to_borrows(ty)
-                && writes.is_none_or(|writes| writes.includes(position))
-                && matches!(self.loans.values.type_data(ty), TypeData::Borrow { .. });
-
             // A call stores what lies inside its inputs only in the storage that it can change. When the declaration
             // names parts of this input, those are all it can change.
             let written_parts = operation
@@ -222,7 +214,6 @@ impl LoanAnalysis<'_> {
                 is_lent: matches!(borrows, InputBorrows::Lent { .. }),
                 stores_behind: input.stores_behind,
                 holds_several: (self.loans.rules.holds_several)(ty),
-                stores_outside,
                 passed_on: stored.unwrap_or(passed_on),
                 several,
                 changed,
@@ -284,15 +275,6 @@ impl LoanState {
                 .filter(|loan| into.stores_behind || into.is_lent && into.own.contains(*loan))
                 .map(|loan| (loan, self.borrows_around(loans, loan)))
                 .collect::<Vec<_>>();
-
-            if into.stores_outside {
-                for (source, from) in inputs.iter().enumerate() {
-                    if source != target {
-                        self.stored_outside
-                            .union_with(&loans.taken_in(&from.passed_on, into.stores_named));
-                    }
-                }
-            }
 
             if written.is_empty() {
                 continue;

@@ -2,6 +2,7 @@ mod analysis;
 mod declared;
 mod handed;
 mod held;
+mod isolations;
 mod model;
 mod parts;
 mod places;

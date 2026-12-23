@@ -88,6 +88,18 @@ impl LoanState {
             state.add_to_row(loans, rows.row, &Held::anywhere(held));
         }
 
+        // What the storage outside holds can lead further outside.
+        for loan in loans.outside.values() {
+            let storage = loans.loan(*loan).place().storage();
+
+            if let Some(row) = loans.rows.storage(storage) {
+                let mut held = DenseSet::empty(loans.len());
+
+                held.insert(*loan);
+                state.add_to_row(loans, row, &Held::anywhere(held));
+            }
+        }
+
         state
     }
 
@@ -580,20 +592,6 @@ impl LoanState {
         found
     }
 
-    /// Whether a reference with these loans may lead to storage outside the body that no loan names. It holds no loan then,
-    /// or only those that the body made by borrowing from such a reference again.
-    pub(super) fn may_lead_outside(&self, loans: &Loans<'_>, held: &DenseSet<LoanId>) -> bool {
-        held.iter().all(|loan| {
-            let loan = loans.loan(loan);
-            let place = loan.place();
-
-            loan.is_made_by_body()
-                && loan.is_behind_reference()
-                && !place.projections().iter().any(|part| loans.is_raw_pointer(part.source_type()))
-                && self.reference(loans, place.storage(), place.projections()).own.is_empty()
-        })
-    }
-
     /// Records a write of `written` into a place behind a reference.
     pub(super) fn write_behind(
         &mut self,
@@ -609,16 +607,6 @@ impl LoanState {
             reached.union_with(&held.inside);
             self.close_over_referents(loans, &mut reached);
             loans.narrow_to_reference(storage, projections, &mut reached);
-        }
-
-        // Trusted claims say where a raw pointer leads.
-        if self.may_lead_outside(loans, &held.own)
-            && let Some(ty) = projections.last().map(MirProjection::result_type)
-            && !projections.iter().any(|part| loans.is_raw_pointer(part.source_type()))
-        {
-            let takes_named = (loans.rules.names_borrows)(ty);
-
-            self.stored_outside.union_with(&loans.taken_in(&written.own, takes_named));
         }
 
         self.hold_in_place(loans, storage, projections, true, written);

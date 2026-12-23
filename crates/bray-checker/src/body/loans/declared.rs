@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
-use bray_ir::{MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection};
+use bray_ir::{MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirStorageId};
 use bray_symbols::{AccessPath, AccessPathStep, CallFacts, StaticSymbolId, TypeId};
 
 use crate::body::writes::WriteSet;
@@ -52,6 +52,8 @@ pub struct DeclaredInputs {
     pub stores_behind: Box<[bool]>,
     /// Whether the result can contain a future or a task. Its completion value may then hold what the result keeps.
     pub completes_later: bool,
+    /// Whether code can store a borrow behind a borrow that the type of the result shows.
+    pub result_takes_borrows: bool,
     /// Whether a clause of the declaration lists the lent borrows that the result depends on. Otherwise the type of the
     /// result says it, which tells nothing about raw pointers.
     pub lists_borrows: bool,
@@ -161,6 +163,12 @@ impl DeclaredInputs {
             .copied()
             // A variadic argument has no parameter.
             .unwrap_or(InputBorrows::Owned)
+    }
+
+    /// Returns whether the result can keep something that a call gets through the input at a position.
+    pub fn keeps(&self, position: u32) -> bool {
+        matches!(self.input(position), InputBorrows::Lent { kept: true, .. })
+            || self.stored(position) != StoredBorrows::Nothing
     }
 
     /// Returns whether the references in the result can lead to the borrow that a call lends through the input at a
@@ -318,6 +326,9 @@ pub struct BorrowRules<'body> {
     /// The parts of statics that the results of operations can lead to, as the declarations of the callables and the
     /// bodies of the default values that they run say.
     pub call_statics: &'body [(MirOperationId, Box<[StaticPart]>)],
+    /// The operations whose result can lead to storage outside the body that no declaration names, unless a raw pointer that
+    /// they get leads to something in the body. Each has a storage of the result's type, whose contents stand for all that the result leads to.
+    pub outside: &'body BTreeMap<MirOperationId, MirStorageId>,
 }
 
 /// A part of a static that the result of an operation can lead to.
@@ -373,6 +384,7 @@ impl BorrowRules<'static> {
         call_parts: &[],
         body_parts: &[],
         call_statics: &[],
+        outside: &BTreeMap::new(),
     };
 }
 

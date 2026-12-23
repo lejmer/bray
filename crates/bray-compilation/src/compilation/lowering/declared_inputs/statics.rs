@@ -1,12 +1,12 @@
-//! The statics that the results of a body's calls can lead to.
+//! The storage outside a body that the results of its calls can lead to.
 
 use std::collections::BTreeMap;
 
 use bray_binder::SymbolQueryProvider;
-use bray_checker::body::{InputPart, StaticPart};
+use bray_checker::body::{DeclaredInputs, InputPart, StaticPart};
 use bray_ir::{
-    MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirSourceAnchor, MirStorageId,
-    MirStorageKind, MirUnit,
+    MirAsyncOperation, MirFrameInitializer, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirProjection,
+    MirProjectionKind, MirSourceAnchor, MirStorageId, MirStorageKind, MirUnit,
 };
 use bray_symbols::{
     AccessPath, AccessPathRoot, CallFacts, GenericSubstitutionId, StaticDeclaredTypeQuery, StaticInstanceKey,
@@ -23,23 +23,32 @@ use crate::fact::{CancellationToken, FactQueryError};
 /// The parts of statics that the results of operations can lead to.
 type CallStatics = Vec<(MirOperationId, Box<[StaticPart]>)>;
 
+/// The storage that the results of a body's operations can lead to although nothing in the body does.
+pub(in crate::compilation::lowering) struct ReachedStorage {
+    pub(in crate::compilation::lowering) statics: CallStatics,
+    /// The operations whose result can lead to storage that no declaration names, with a storage for all of it.
+    pub(in crate::compilation::lowering) outside: BTreeMap<MirOperationId, MirStorageId>,
+}
+
 impl Compilation {
-    /// Returns the parts of statics that the results of a body's calls can lead to, as the declarations of the callables
-    /// and the bodies of the default values that they run say. The body comes with storage for the statics that it doesn't
-    /// name itself, for the body check only.
-    pub(in crate::compilation::lowering) fn with_reached_statics(
+    /// Returns what the results of a body's calls can lead to outside the body, as the declarations of the callables and the
+    /// bodies of the default values that they run say. The body comes with storage for what it doesn't name itself, for
+    /// the body check only.
+    pub(in crate::compilation::lowering) fn with_reached_storage(
         &self,
         mir: &MirUnit,
         callee: &dyn Fn(&MirOperationKind) -> Option<Callee>,
         declared: &CalleeInputs,
         defaults: &BTreeMap<MirOperationId, CallFacts>,
         cancellation: &CancellationToken,
-    ) -> Result<(MirUnit, CallStatics), FactQueryError> {
+    ) -> Result<(MirUnit, ReachedStorage), FactQueryError> {
         let values = self.semantic_value_store()?;
         let mut places = TypeContents::places_behind();
 
         let mut body = mir.clone();
         let mut calls = Vec::new();
+        let mut outside = BTreeMap::new();
+        let mut references = TypeContents::references();
 
         for (id, operation) in mir.operations_with_ids() {
             let entries = match callee(operation.kind()) {
@@ -48,6 +57,20 @@ impl Compilation {
             };
 
             if entries.is_empty() {
+                let declared = callee(operation.kind()).map(|callee| &*declared[&callee]);
+
+                if let Some(ty) =
+                    self.result_from_outside(mir, operation, declared, defaults.get(&id), &mut references)?
+                {
+                    let source = operation.source().clone();
+
+                    let (reaching, storage) =
+                        bray_lowering::add_reached_storage(body, source, MirStorageKind::Temporary, ty);
+
+                    body = reaching;
+                    outside.insert(id, storage);
+                }
+
                 continue;
             }
 
@@ -94,7 +117,64 @@ impl Compilation {
             }
         }
 
-        Ok((body, calls))
+        Ok((body, ReachedStorage { statics: calls, outside }))
+    }
+
+    /// Returns the type of what an operation results in when the result can lead to storage that code can store a borrow
+    /// in, and none of the inputs and statics that the declaration names leads there. A raw pointer in an input may itself
+    /// come from outside, so only the body check knows.
+    fn result_from_outside(
+        &self,
+        mir: &MirUnit,
+        operation: &MirOperation,
+        declared: Option<&DeclaredInputs>,
+        defaults: Option<&CallFacts>,
+        references: &mut TypeContents,
+    ) -> Result<Option<TypeId>, FactQueryError> {
+        let Some(result) = operation.result() else {
+            return Ok(None);
+        };
+
+        let ty = mir.value(result).expect("an operation's result belongs to its body").ty();
+
+        let inputs = match operation.kind() {
+            MirOperationKind::Call(call)
+            | MirOperationKind::Async(MirAsyncOperation::CreateFrame {
+                initializer: MirFrameInitializer::Callable(call),
+                ..
+            }) => call
+                .arguments()
+                .iter()
+                .map(|argument| (call.input_position(argument), argument.value()))
+                .collect::<Vec<_>>(),
+            MirOperationKind::Memory(memory) if declared.is_some() => (0..).zip(memory.operands()).collect(),
+            _ => return Ok(None),
+        };
+
+        let takes_borrows = match declared {
+            Some(declared) => declared.result_takes_borrows,
+            None => self.may_contain(ty, &mut TypeContents::shown_stores())?,
+        };
+
+        if !takes_borrows {
+            return Ok(None);
+        }
+
+        for (position, input) in inputs {
+            let is_kept = match (declared, defaults) {
+                (Some(declared), _) => declared.keeps(position),
+                (None, Some(facts)) => facts.lends(position) || facts.hands_on(position),
+                (None, None) => true,
+            };
+
+            let input = mir.operand_type(input).expect("an input of a call belongs to its body");
+
+            if is_kept && self.may_contain(input, references)? {
+                return Ok(None);
+            }
+        }
+
+        Ok(Some(ty))
     }
 
     /// Returns whether code can change what an entry of a `borrows(...)` clause with a static as its root names, with only
@@ -183,7 +263,12 @@ impl Compilation {
             StaticReferenceSelection::open(instance)
         };
 
-        Ok(bray_lowering::name_static(body, source.clone(), reference, ty))
+        Ok(bray_lowering::add_reached_storage(
+            body,
+            source.clone(),
+            MirStorageKind::Static(reference),
+            ty,
+        ))
     }
 
     /// Returns the projections from a static of a type to the part that an entry names.

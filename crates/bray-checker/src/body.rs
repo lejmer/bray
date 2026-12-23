@@ -73,8 +73,8 @@ pub use known::{UnprovenIsolation, cleanups_promise, names_storage, predicate_fa
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
     BodyLoans, BorrowRules, DeclaredInputs, DeclaredIsolation, DefaultBorrow, EndChanges, InputBorrows, InputPart,
-    InputPath, KeptParts, Loan, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans, PlacedPart, SharedChanges, StaticPart,
-    StoredBorrows, is_behind_reference,
+    InputPath, KeptParts, Loan, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans, PlacedPart, SharedChanges,
+    StaticPart, StoredBorrows, is_behind_reference,
 };
 pub use moves::{IncompleteEnd, incomplete_ends};
 pub use obligations::{

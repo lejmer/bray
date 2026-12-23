@@ -8,8 +8,8 @@ use bray_ir::{
     MirBinaryOperator, MirBlockId, MirBlockKind, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase, MirEdge,
     MirFrameDescriptor, MirFrameRetention, MirFrameState, MirFrameStateId, MirOperand, MirOperationId,
     MirOperationKind, MirPlace, MirPredicateReference, MirProjectionKind, MirRuntimeReference, MirScopeEnd,
-    MirSourceAnchor, MirStorageKind, MirStoreKind, MirSuspensionKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
-    MirUnitKind, MirValueId,
+    MirSourceAnchor, MirStorageId, MirStorageKind, MirStoreKind, MirSuspensionKind, MirTerminatorKind, MirUnit,
+    MirUnitBuilder, MirUnitKind, MirValueId,
 };
 use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion};
 use bray_symbols::{BorrowKind, CallFacts, ConstantTermData, SymbolOrdinal, TypeId};
@@ -432,6 +432,7 @@ pub(super) fn values() -> bray_symbols::SemanticValueStore {
 
 static NO_DEFAULTS: BTreeMap<MirOperationId, CallFacts> = BTreeMap::new();
 static NO_PARTS: BTreeMap<TypeId, Vec<StorageProjection>> = BTreeMap::new();
+static NO_OUTSIDE: BTreeMap<MirOperationId, MirStorageId> = BTreeMap::new();
 
 /// Returns the rules for a body whose callees have no known declaration.
 pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_> {
@@ -466,6 +467,7 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         call_parts: &[],
         body_parts: &[],
         call_statics: &[],
+        outside: &NO_OUTSIDE,
     }
 }
 
