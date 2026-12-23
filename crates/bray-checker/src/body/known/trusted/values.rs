@@ -319,7 +319,7 @@ impl TrustedConditions<'_, '_> {
     }
 
     /// Returns what a condition that the type of a value requires of it claims about raw memory.
-    fn requirement_claims(&self, value: &ExecutionCondition, condition: &ExecutionCondition) -> Vec<Claim> {
+    pub(super) fn requirement_claims(&self, value: &ExecutionCondition, condition: &ExecutionCondition) -> Vec<Claim> {
         let paths = self.premises.facts.move_paths();
         let mut claims = Vec::new();
 
@@ -354,7 +354,7 @@ impl TrustedConditions<'_, '_> {
     }
 
     /// Returns the trusted parts of what a type requires of a value.
-    fn required_of(
+    pub(super) fn required_of(
         &self,
         condition: ConstantTermId,
         value: &ExecutionCondition,
