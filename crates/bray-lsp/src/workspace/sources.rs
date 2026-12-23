@@ -1,10 +1,11 @@
 use super::WorkspaceError;
 use crate::model::{ContentChange, Position, Range};
 use bray_source::{
-    LineIndex, LspPosition, SourceEdit, SourceId, SourceIdentity, SourceInput, SourceOrigin, SourceSnapshot,
-    SourceVersion, TextRange, TextSize,
+    LineIndex, LspPosition, SourceIdentity, SourceInput, SourceOrigin, SourceSnapshot, SourceVersion, TextRange,
+    TextSize,
 };
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub(super) struct WorkspaceSource {
@@ -12,7 +13,8 @@ pub(super) struct WorkspaceSource {
     pub(super) path: Option<PathBuf>,
     pub(super) uri: String,
     pub(super) version: SourceVersion,
-    pub(super) text: String,
+    /// Shared with the compilation, so an unchanged source is not copied when another one changes.
+    pub(super) text: Arc<str>,
     pub(super) is_open: bool,
 }
 
@@ -33,7 +35,7 @@ pub(super) fn workspace_source(source: &SourceSnapshot) -> Result<WorkspaceSourc
         path,
         uri,
         version: source.version(),
-        text: source.text().to_owned(),
+        text: source.shared_text(),
         is_open: false,
     })
 }
@@ -68,7 +70,7 @@ pub(super) fn append_open_source(sources: &mut Vec<WorkspaceSource>, uri: &str) 
         path: SourceOrigin::path_from_document_uri(uri).ok().flatten(),
         uri: uri.to_owned(),
         version: SourceVersion::new(0),
-        text: String::new(),
+        text: Arc::from(""),
         is_open: true,
     });
 
@@ -78,48 +80,31 @@ pub(super) fn append_open_source(sources: &mut Vec<WorkspaceSource>, uri: &str) 
         .ok_or(WorkspaceError::SourceIdentityExhausted { current: next_identity })
 }
 
-pub(super) fn apply_changes(
-    source: &mut WorkspaceSource,
-    version: SourceVersion,
-    changes: &[ContentChange],
-) -> Result<(), WorkspaceError> {
-    for change in changes {
-        let Some(range) = change.range else {
-            source.text.clone_from(&change.text);
+/// Applies the edits of one change notification in their order.
+pub(crate) fn edited_text(text: &Arc<str>, edits: &[ContentChange]) -> Result<Arc<str>, WorkspaceError> {
+    // Without an edit the text stays shared.
+    let mut edited = Arc::clone(text);
+
+    for edit in edits {
+        let Some(range) = edit.range else {
+            edited = Arc::from(edit.text.as_str());
 
             continue;
         };
 
-        let index = LineIndex::new(&source.text).map_err(WorkspaceError::SourceTooLarge)?;
-
-        let range = index
+        let range = LineIndex::new(&edited)
+            .map_err(WorkspaceError::SourceTooLarge)?
             .text_range_for_lsp_range(lsp_position(range.start), lsp_position(range.end))
+            .and_then(TextRange::to_usize_range)
             .ok_or(WorkspaceError::InvalidEdit)?;
 
-        let snapshot = SourceSnapshot::new(
-            SourceId::new(0),
-            source.identity,
-            SourceOrigin::lsp_document(&source.uri),
-            source.version,
-            source.text.as_str(),
-        )
-        .map_err(WorkspaceError::SourceTooLarge)?;
-
-        let edit = SourceEdit::new(range, change.text.as_str());
-
-        source.text = snapshot
-            .apply_edit(SourceId::new(0), version, &edit)
-            .map_err(WorkspaceError::SourceEdit)?
-            .text()
-            .to_owned();
+        edited = [&edited[..range.start], &edit.text, &edited[range.end..]].concat().into();
     }
 
-    source.version = version;
-
-    Ok(())
+    Ok(edited)
 }
 
-pub(super) fn source_version(version: i64) -> Result<SourceVersion, WorkspaceError> {
+pub(crate) fn source_version(version: i64) -> Result<SourceVersion, WorkspaceError> {
     let version = u64::try_from(version).map_err(|_| WorkspaceError::InvalidVersion { actual: version })?;
 
     Ok(SourceVersion::new(version))
@@ -131,13 +116,12 @@ pub(super) fn absolute_path(path: &Path) -> Result<PathBuf, WorkspaceError> {
 
 impl WorkspaceSource {
     pub(super) fn input(&self) -> SourceInput {
-        if self.is_open {
-            return SourceInput::lsp_open_document(self.identity, self.uri.clone(), self.version, self.text.clone());
-        }
+        // The compilation shares the text with the workspace.
+        let text = Arc::clone(&self.text);
 
         match &self.path {
-            Some(path) => SourceInput::file(self.identity, path.clone(), self.version, self.text.clone()),
-            None => SourceInput::lsp_open_document(self.identity, self.uri.clone(), self.version, self.text.clone()),
+            Some(path) if !self.is_open => SourceInput::file(self.identity, path.clone(), self.version, text),
+            _ => SourceInput::lsp_open_document(self.identity, self.uri.clone(), self.version, text),
         }
     }
 }
@@ -156,6 +140,6 @@ pub(crate) fn text_range(source: &SourceSnapshot, range: Range) -> Result<TextRa
         .ok_or(WorkspaceError::InvalidEdit)
 }
 
-const fn lsp_position(position: Position) -> LspPosition {
+pub(crate) const fn lsp_position(position: Position) -> LspPosition {
     LspPosition::new(position.line, position.character)
 }

@@ -1639,8 +1639,8 @@ macro_rules! runtime_role_catalog {
                 effects: [TransferCleanupIncident]
             }
             EntryFailureReporting {
-                "Report one recoverable entrypoint failure value before host resolution.", "entry_failure_reporting",
-                native: (ENTRY_FAILURE_REPORTING_SYMBOL = "bray_runtime_entry_failure_reporting", [Usize, Usize] -> U32),
+                "Report that the entry returned an error or, when the argument is one, that it was cancelled.", "entry_failure_reporting",
+                native: (ENTRY_FAILURE_REPORTING_SYMBOL = "bray_runtime_entry_failure_reporting", [U32] -> U32),
                 service: Host,
                 call_hook: (),
                 compiler: Bray [] -> Void,

@@ -2,137 +2,71 @@ module std.format;
 
 using std.numeric;
 
-internal func native_digit_byte(pos value: u64, pos uppercase: bool) -> u8
+// One sign and the 64 binary digits of the widest native integer.
+internal const NATIVE_DIGIT_CAPACITY: usize = 65;
+
+// Writes the decimal digits before `end` and returns the position of the first one.
+internal func render_decimal_digits(pos digits: &mut [u8], pos end: usize, pos value: u64) -> usize
 {
-    return match value
-    {
-        case 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 { yield 48 + std.numeric.truncate_to<u8>(value); }
-        case 10 | 11 | 12 | 13 | 14 { yield digit_offset(uppercase) + std.numeric.truncate_to<u8>(value - 10); }
-        case _ { yield digit_offset(uppercase) + 5; }
-    };
-}
-
-internal func signed_native_digit_byte(pos value: i64, pos uppercase: bool) -> u8
-{
-    return match value
-    {
-        case 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14
-        {
-            yield native_digit_byte(std.numeric.truncate_to<u64>(value), uppercase);
-        }
-        case _ { yield native_digit_byte(15, uppercase); }
-    };
-}
-
-internal func normalized_signed_native_integer(pos value: i64) -> i64
-{
-    if value > 0
-    {
-        return -value;
-    }
-
-    return value;
-}
-
-internal func unsigned_native_digit_count(pos value: u64, pos radix: u64) -> usize
-{
-    let mut remaining: u64 = value;
-    let mut count: usize = 1;
-
-    while remaining >= radix
-    {
-        remaining /= radix;
-        count += 1;
-    }
-
-    return count;
-}
-
-internal func signed_native_digit_count(pos value: i64, pos radix: i64) -> usize
-{
-    let mut remaining: i64 = value;
-    let mut count: usize = 1;
-
-    while remaining <= -radix
-    {
-        remaining /= radix;
-        count += 1;
-    }
-
-    return count;
-}
-
-internal func write_unsigned_native_digits<Destination>(
-    pos destination: &mut Destination,
-    pos value: u64,
-    pos radix: u64,
-    pos uppercase: bool,
-) -> Result<unit, Destination(Sink).Failure>
-    with(Destination: Sink)
-{
-    let mut digits: bytes<64> = [0; 64];
-    let mut start: usize = 64;
+    let mut start: usize = end;
     let mut remaining: u64 = value;
 
-    while remaining >= radix
+    while remaining >= 10
     {
         start -= 1;
-        digits[start] = native_digit_byte(remaining % radix, uppercase);
-        remaining /= radix;
+        digits[start] = b"0"[0] + std.numeric.truncate_to<u8>(remaining % 10);
+        remaining /= 10;
     }
 
     start -= 1;
-    digits[start] = native_digit_byte(remaining, uppercase);
+    digits[start] = b"0"[0] + std.numeric.truncate_to<u8>(remaining);
 
-    return destination.write(&digits[start..64]);
+    return start;
 }
 
-internal func write_signed_native_digits<Destination>(
-    pos destination: &mut Destination,
-    pos value: i64,
-    pos radix: i64,
-    pos uppercase: bool,
-) -> Result<unit, Destination(Sink).Failure>
-    with(Destination: Sink)
+internal func render_native_digits(
+    pos digits: &mut [u8],
+    pos end: usize,
+    pos value: u64,
+    pos options: &Options,
+) -> usize
 {
-    let mut digits: bytes<64> = [0; 64];
-    let mut start: usize = 64;
-    let mut remaining: i64 = value;
+    if options.radix matches Decimal
+    {
+        return render_decimal_digits(digits, end, value);
+    }
 
-    while remaining <= -radix
+    let bits: u64 = radix_bits(options) as u64;
+    let mask: u8 = radix_mask(options);
+    let uppercase: bool = uppercase_digits(options);
+    let mut start: usize = end;
+    let mut remaining: u64 = value;
+
+    while remaining > mask as u64
     {
         start -= 1;
-        digits[start] = signed_native_digit_byte(-(remaining % radix), uppercase);
-        remaining /= radix;
+        digits[start] = digit_byte(std.numeric.truncate_to<u8>(remaining) & mask, uppercase);
+        remaining >>= bits;
     }
 
     start -= 1;
-    digits[start] = signed_native_digit_byte(-remaining, uppercase);
+    digits[start] = digit_byte(std.numeric.truncate_to<u8>(remaining), uppercase);
 
-    return destination.write(&digits[start..64]);
+    return start;
 }
 
-internal func write_unsigned_native_integer<Destination>(
+internal func write_native_integer<Destination>(
     pos destination: &mut Destination,
-    pos value: u64,
+    pos magnitude: u64,
+    pos negative: bool,
     pos options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
-    let radix: u64 = radix_value(options) as u64;
-    let natural_digits: usize = unsigned_native_digit_count(value, radix);
-    let digits: usize = maximum(natural_digits, minimum_digits(options));
-    let content_length: usize = integer_content_length(sign_length(false, options), digits);
-    let padding: usize = padding_count(options.width, content_length);
-    let left: usize = left_padding(padding, options);
+    let mut digits: bytes<NATIVE_DIGIT_CAPACITY> = [0; NATIVE_DIGIT_CAPACITY];
+    let start: usize = render_native_digits(&mut digits[..], NATIVE_DIGIT_CAPACITY, magnitude, options);
 
-    try destination.prepare(additional = content_length + padding);
-    try write_padding<Destination>(&mut destination.*, left);
-    try write_requested_sign<Destination>(&mut destination.*, negative = false, options = options);
-    try write_leading_zeroes<Destination>(&mut destination.*, digits - natural_digits);
-    try write_unsigned_native_digits<Destination>(&mut destination.*, value, radix, uppercase_digits(options));
-
-    return write_padding<Destination>(destination, padding - left);
+    return write_integer_digits<Destination>(destination, &mut digits[..], start, negative, options);
 }
 
 internal func write_signed_native_integer<Destination>(
@@ -143,20 +77,12 @@ internal func write_signed_native_integer<Destination>(
     with(Destination: Sink)
 {
     let negative: bool = value < 0;
-    let radix: i64 = radix_value(options) as i64;
-    let normalized: i64 = normalized_signed_native_integer(value);
-    let natural_digits: usize = signed_native_digit_count(normalized, radix);
-    let digits: usize = maximum(natural_digits, minimum_digits(options));
-    let content_length: usize = integer_content_length(sign_length(negative, options), digits);
-    let padding: usize = padding_count(options.width, content_length);
-    let left: usize = left_padding(padding, options);
+    let mut magnitude: u64 = std.numeric.truncate_to<u64>(value);
 
-    try destination.prepare(additional = content_length + padding);
-    try write_padding<Destination>(&mut destination.*, left);
-    try write_requested_sign<Destination>(&mut destination.*, negative = negative, options = options);
-    try write_leading_zeroes<Destination>(&mut destination.*, digits - natural_digits);
+    if negative
+    {
+        magnitude = std.numeric.wrapping_subtract<u64>(0, magnitude);
+    }
 
-    try write_signed_native_digits<Destination>(&mut destination.*, normalized, radix, uppercase_digits(options));
-
-    return write_padding<Destination>(destination, padding - left);
+    return write_native_integer<Destination>(destination, magnitude, negative, options);
 }

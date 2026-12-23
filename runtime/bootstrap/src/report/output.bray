@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.report.output;
 
+using core.memory;
 using core.target;
 using std.numeric;
 using std.memory;
@@ -128,38 +129,61 @@ trusted internal func unlock(pos status: u32) -> u32
 // Writes to standard error while the caller holds its lock.
 trusted internal func write(pos bytes: &[u8]) -> u32
 {
-    let mut offset: usize = 0;
+    let length = bytes.length();
+    let source = internal std.memory.slice_pointer<u8>(bytes, count = length);
 
-    while offset < bytes.length()
+    return trusted write_from(part(source, 0, length as u64), length as u64);
+}
+
+// Writes the bytes that start at `source` while the caller holds the lock.
+trusted internal func write_from(pos source: DataPointer<u8>, pos length: u64) -> u32
+    requires(
+        length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length as usize),
+        length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length as usize)
+    )
+{
+    let mut offset: u64 = 0;
+
+    while offset < length
     {
-        let remaining = &bytes[offset..];
-        let length = remaining.length();
-        let pointer = internal std.memory.slice_pointer<u8>(remaining, count = length);
+        let remaining = length - offset;
         let mut transferred: u64 = 0;
 
         let status = trusted internal std.io.platform_standard_error_write(
-            source = pointer,
-            length = length as u64,
+            source = part(source, offset as usize, remaining),
+            length = remaining,
             transferred = std.memory.address_of_mut<u64>(&mut transferred)
         );
 
-        if !std.platform.successful_status(status) || transferred == 0 || transferred > length as u64
+        if !std.platform.successful_status(status) || transferred == 0 || transferred > remaining
         {
             return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
         }
 
-        offset += transferred as usize;
+        offset += transferred;
     }
 
     return bray.runtime.bootstrap.STATUS_SUCCESS;
 }
 
+// The part of a readable range that starts at `offset`. The caller vouches that the part lies in the range.
+trusted internal func part(pos source: DataPointer<u8>, pos offset: usize, pos length: u64) -> DataPointer<u8>
+    ensures(
+        length == 0 || trusted core.memory.valid_read<u8>(pointer = result, count = length as usize),
+        length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = result, count = length as usize)
+    )
+    executes(pure, total)
+{
+    return std.memory.offset<u8>(source, elements = std.numeric.truncate_to<isize, usize>(offset));
+}
+
+// Reports an entry that returned an error, or one that was cancelled when `cancelled` is one.
 @abi(c)
-trusted internal func entry_failure(pos payload: usize, pos size: usize) -> u32
+trusted internal func entry_failure(pos cancelled: u32) -> u32
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let value = bray.runtime.bootstrap.empty_primary();
-    let observed = trusted bray.runtime.bootstrap.entry.bridge.observe(1, &value);
+    let observed = trusted bray.runtime.bootstrap.entry.bridge.observe(1 + cancelled, &value);
 
     if observed != bray.runtime.bootstrap.STATUS_NOT_INITIALIZED
     {
@@ -171,6 +195,11 @@ trusted internal func entry_failure(pos payload: usize, pos size: usize) -> u32
     if locked != bray.runtime.bootstrap.STATUS_SUCCESS
     {
         return locked;
+    }
+
+    if cancelled == 1
+    {
+        return unlock(write(&b"entry was cancelled\n"[..]));
     }
 
     return unlock(write(&b"entry returned an error\n"[..]));
@@ -256,56 +285,4 @@ trusted internal func worker_failure(pos value: &bray.runtime.bootstrap.ReportPr
     }
 
     return signed_number(value.worker_native_code);
-}
-
-trusted internal func digest(pos value: &bytes<32>) -> u32
-{
-    let digits: bytes<16> = [48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102];
-    let mut bytes: bytes<64> = [0; 64];
-
-    for index in 0..value.length()
-    {
-        bytes[index * 2] = digits[(value[index] / 16) as usize];
-        bytes[index * 2 + 1] = digits[(value[index] % 16) as usize];
-    }
-
-    return write(&bytes[..]);
-}
-
-// A cleanup report doesn't change any outcome, so even a test host leaves it to the default report handler.
-trusted internal func typed(pos source: bray.runtime.bootstrap.report.incident.Source, pos identity: bytes<32>) -> u32
-{
-    let locked = lock();
-
-    if locked != bray.runtime.bootstrap.STATUS_SUCCESS
-    {
-        return locked;
-    }
-
-    let statuses: [u32; 9] = [
-        write(&b"cleanup_error type="[..]),
-        digest(&identity),
-        write(&b" source="[..]),
-        number(source.identity as u64),
-        write(&b":"[..]),
-        number(source.start as u64),
-        write(&b".."[..]),
-        number(source.end as u64),
-        write(&b"\n"[..])
-    ];
-
-    return unlock(first_failure(&statuses[..]));
-}
-
-internal func first_failure(pos statuses: &[u32]) -> u32
-{
-    for status in statuses.*
-    {
-        if status.* != 0
-        {
-            return status.*;
-        }
-    }
-
-    return 0;
 }

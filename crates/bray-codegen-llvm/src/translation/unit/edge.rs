@@ -273,6 +273,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .unwrap_or(edge.report())
             .clone();
 
+        // The call took over the reports that moved into it. One of their slots can also receive the report of its failure.
+        self.clear_moved_reports()?;
         self.take_call_report(context, &report)?;
         self.add_edge_arguments(edge.edge())?;
         self.finish_route(edge.target())?;

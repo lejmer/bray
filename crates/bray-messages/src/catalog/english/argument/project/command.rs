@@ -2,6 +2,7 @@ use super::super::inspection::format_english_inspection_failure;
 use super::super::native::{format_english_document_parse_kind, format_english_external_tool_operation};
 use super::super::source::{format_english_io_error_kind, format_english_path, format_english_quoted_text};
 use super::message_catalog::format_english_message_catalog_problem;
+use super::program_end::format_english_program_end;
 
 const fn format_english_project_operation(operation: bray_diagnostics::DiagnosticProjectOperation) -> &'static str {
     use bray_diagnostics::DiagnosticProjectOperation as Operation;
@@ -132,6 +133,9 @@ pub(crate) fn format_english_project_command_failure(
                 format_english_external_tool_operation(*native_operation),
                 format_english_project_process_failure(*failure)
             )
+        }
+        Failure::ProgramEnded { program, termination } => {
+            format_english_program_end(&format_english_path(program), *termination)
         }
         Failure::ProcessExit {
             operation,

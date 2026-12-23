@@ -1,0 +1,19 @@
+module async_cancelled_entry;
+
+using std.run;
+using std.task;
+
+async func wait_for_cancellation()
+{
+    loop
+    {
+        std.run.checkpoint();
+        await std.task.yield_now();
+    }
+}
+
+async func main()
+{
+    // Forwards the cancellation of the task to the root run.
+    try await wait_for_cancellation().start().cancel();
+}

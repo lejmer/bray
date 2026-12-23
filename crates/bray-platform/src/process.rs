@@ -266,6 +266,16 @@ impl NativeExitStatus {
         self.0.code()
     }
 
+    /// Returns the exception that ended the child. A Windows process that an exception ends has the exception code as
+    /// its exit code.
+    pub fn exception(self) -> Option<u32> {
+        if cfg!(windows) {
+            self.code().and_then(exception_code)
+        } else {
+            None
+        }
+    }
+
     /// Returns the target termination value when no portable exit code exists.
     #[cfg(unix)]
     pub fn target_termination(self) -> Option<i64> {
@@ -279,6 +289,13 @@ impl NativeExitStatus {
     pub const fn target_termination(self) -> Option<i64> {
         None
     }
+}
+
+/// Error exceptions have the two highest bits set. A breakpoint and a single step only have the highest one.
+fn exception_code(exit_code: i32) -> Option<u32> {
+    let code = exit_code.cast_unsigned();
+
+    (code >> 30 == 0b11 || matches!(code, 0x8000_0003 | 0x8000_0004)).then_some(code)
 }
 
 /// Owned parent writer connected to child standard input.
@@ -368,6 +385,14 @@ mod tests {
     use std::io::Read;
 
     use super::{NativeProcessCommand, NativeStdio};
+
+    #[test]
+    fn only_exception_codes_are_exceptions() {
+        assert_eq!(super::exception_code(0xC000_0005_u32.cast_signed()), Some(0xC000_0005));
+        assert_eq!(super::exception_code(0x8000_0003_u32.cast_signed()), Some(0x8000_0003));
+        assert_eq!(super::exception_code(1), None);
+        assert_eq!(super::exception_code(i32::MIN), None);
+    }
 
     #[test]
     fn child_processes_transfer_piped_output_and_are_reaped() {

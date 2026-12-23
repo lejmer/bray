@@ -1,8 +1,8 @@
 use crate::inspection::{InterfaceInspectionRecord, InterfaceInspectionRecordKind};
 use crate::semantic::codec::common::SemanticDecodeContext;
 use crate::{
-    InterfaceSectionTag, InterfaceSemantics, InterfaceValidationError, InterfaceValidationLimits,
-    ValidatedInterfaceSection,
+    InterfaceSectionTag, InterfaceSemantics, InterfaceSourceProvenance, InterfaceValidationError,
+    InterfaceValidationLimits, ValidatedInterfaceSection,
 };
 
 use super::{bundle, contract, declaration, directory, surface, template, value};
@@ -39,6 +39,19 @@ pub(crate) fn decode_inspection_records(
             }))
         }
     }
+}
+
+pub(crate) fn decode_source_provenance(
+    section: ValidatedInterfaceSection<'_>,
+    limits: InterfaceValidationLimits,
+) -> Result<std::sync::Arc<[InterfaceSourceProvenance]>, InterfaceValidationError> {
+    bundle::validate_decode_allocation(&[section], limits)?;
+
+    let mut decoded = InterfaceSemantics::new();
+
+    surface::decode_provenance(section, limits, &mut SemanticDecodeContext::new(limits), &mut decoded)?;
+
+    Ok(decoded.provenance)
 }
 
 fn inspect_semantic_directory(

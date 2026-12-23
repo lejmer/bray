@@ -1193,6 +1193,22 @@ union Ordering
 }
 ```
 
+`Ordering` has two built-in methods, which can be used in constants:
+
+- `reverse()` returns the result of the same comparison with its operands exchanged. `Less` becomes `Greater`,
+  `Greater` becomes `Less`, and `Equal` stays `Equal`.
+- `then(next)` returns `next` when this result is `Equal`, and otherwise returns this result. The caller evaluates
+  `next` in both cases.
+
+They combine comparisons, such as an order by name from last to first and then by age:
+
+```bray
+func compare_people(pos left: &Person, pos right: &Person) -> Ordering
+{
+    return left.name.compare(&right.name).reverse().then(left.age.compare(&right.age));
+}
+```
+
 `<`, `<=`, `>`, and `>=` are derived from the result of `compare`. `left < right` holds when it is `Less`, and
 `left <= right` holds when it is `Less` or `Equal`. `>` and `>=` mirror them. When `compare` returns no value, all four
 are false.

@@ -35,7 +35,7 @@ pub(crate) fn translations_unavailable(failure: &bray_diagnostics::DiagnosticPro
 }
 
 pub(crate) fn invalid_notification_params(
-    notification: crate::LanguageServerDocumentNotification,
+    notification: crate::LanguageServerNotification,
     problem: bray_diagnostics::DiagnosticDocumentParseKind,
 ) -> String {
     format!(

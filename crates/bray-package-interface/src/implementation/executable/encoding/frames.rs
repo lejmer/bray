@@ -211,9 +211,10 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.operand(frame)?;
                 self.runtime_reference(*runtime);
             }
-            Operation::ReportCleanupIncident { incident, runtime } => {
+            Operation::ReportCleanupIncident { incident, declaration, runtime } => {
                 self.wire.write_u32(12);
                 self.place(incident)?;
+                self.symbol(declaration.symbol())?;
                 self.runtime_reference(*runtime);
             }
             Operation::DestroyTerminalTask { task } => {

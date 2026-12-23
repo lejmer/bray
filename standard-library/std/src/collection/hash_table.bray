@@ -99,9 +99,10 @@ internal func hash_table_fingerprint(pos hash: u128) -> usize
     return std.numeric.truncate_to<usize>(hash) & HASH_TABLE_HASH_MASK;
 }
 
+// Every bucket count is a power of two.
 internal func hash_table_bucket_index(pos hash: usize, pos bucket_count: usize) -> usize
 {
-    return hash % bucket_count;
+    return hash & bucket_count - 1;
 }
 
 internal func hash_table_next(pos index: usize, pos bucket_count: usize) -> usize

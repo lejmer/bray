@@ -325,7 +325,7 @@ The delivery comes back unsigned
 Nobody home
 ```
 
-Standard error gains one line that starts with `cleanup_error`. That's the report of `NotSigned`. It currently identifies the error type by a long hash and has no useful source location, so treat it as a sign that something went wrong and not as an explanation. The caller still receives `NobodyHome`, the error that started all this.
+Standard error gains one line that starts with `cleanup failed`. That's the report of `NotSigned`. It names the error, its type, the finalizer that returned it, and the file and line of that finalizer. The caller still receives `NobodyHome`, the error that started all this.
 
 On the successful path, `delivery` ends without a consuming call like `slip.finish()`. The compiler accepts that because of the two contracts. `sign` promises `self.signed` in its `ensures` clause. The `when` block on the finalizer promises that, once `self.signed` holds, finalization is pure, always completes, and returns `Ok`. Together they prove that nothing is left to do, so the finalizer isn't even called. The compiler checks both promises against the bodies. Remove the call to `delivery.sign()` and `bray check` reports E7125 again. We'll look at contracts properly in part 8.
 
@@ -503,7 +503,7 @@ Run the completed application:
 bray run
 ```
 
-Apart from build progress and the `cleanup_error` line on standard error, the full output is:
+Apart from build progress and the `cleanup failed` line on standard error, the full output is:
 
 ```text
 Stall taken: oats

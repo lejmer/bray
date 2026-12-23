@@ -1,6 +1,6 @@
 module std.format;
 
-internal func write_complex_bits<Destination>(
+internal func write_complex_bits<Destination, const LIMBS: usize>(
     pos destination: &mut Destination,
     pos real: u128,
     pos imaginary: u128,
@@ -10,8 +10,36 @@ internal func write_complex_bits<Destination>(
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
-    let real_part: RealRendering = make_real_rendering(real, fraction_bits, exponent_bits, options);
-    let imaginary_part: RealRendering = make_real_rendering(imaginary, fraction_bits, exponent_bits, options);
+    let mut real_storage: [u32; LIMBS] = [0; LIMBS];
+    let mut imaginary_storage: [u32; LIMBS] = [0; LIMBS];
+
+    let mut real_limbs: RealLimbs =
+    {
+        limbs = &mut real_storage[..],
+        length = 0,
+    };
+
+    let mut imaginary_limbs: RealLimbs =
+    {
+        limbs = &mut imaginary_storage[..],
+        length = 0,
+    };
+
+    let real_part: RealRendering = make_real_rendering<LIMBS>(
+        real,
+        fraction_bits,
+        exponent_bits,
+        options,
+        &mut real_limbs
+    );
+
+    let imaginary_part: RealRendering = make_real_rendering<LIMBS>(
+        imaginary,
+        fraction_bits,
+        exponent_bits,
+        options,
+        &mut imaginary_limbs
+    );
 
     let real_length: usize = integer_content_length(
         sign_length(real_part.negative, options),
@@ -27,9 +55,9 @@ internal func write_complex_bits<Destination>(
     try destination.prepare(additional = maximum(length, options.width));
     try write_padding<Destination>(&mut destination.*, left);
     try write_requested_sign<Destination>(&mut destination.*, real_part.negative, options);
-    try write_real_body<Destination>(&mut destination.*, &real_part.body, options);
+    try write_real_body<Destination>(&mut destination.*, &real_part.body, &real_limbs, options);
     try write_requested_sign<Destination>(&mut destination.*, imaginary_part.negative, &imaginary_sign);
-    try write_real_body<Destination>(&mut destination.*, &imaginary_part.body, options);
+    try write_real_body<Destination>(&mut destination.*, &imaginary_part.body, &imaginary_limbs, options);
     try destination.write(&b"i"[..]);
 
     return write_padding<Destination>(destination, padding - left);

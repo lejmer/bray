@@ -6,51 +6,19 @@ using core.memory;
 using std.memory;
 using internal bray.runtime.bootstrap;
 
-@copy
-@layout(c)
-internal struct Source
-{
-    present: u32;
-    identity: u32;
-    start: u32;
-    end: u32;
-    version: u64;
-    namespace: [u64; 4];
-}
-
 @layout(c)
 internal struct Record
 {
     payload: usize;
-    type_identity: bytes<32>;
-    source: Source;
-    report: DataPointer<u8>;
-}
-
-@layout(c)
-internal struct Incident
-{
-    payload: usize;
-    type_identity: bytes<32>;
-    source: Source;
-    report: Reporter;
+    format: DataPointer<u8>;
+    length: usize;
 }
 
 // The compiler-bound caller keeps the record and the failure it describes alive until this call returns, and ends the
-// failure afterwards. Its C callback contains failures in initialized outcomes, never native unwind.
+// failure afterwards.
 trusted internal predicate borrowed(pointer: DataPointer<Record>);
 
 trusted internal predicate returned(pointer: DataPointer<bray.runtime.bootstrap.ReportOutcome>);
-
-internal callable Reporter =
-    @abi(c)
-    trusted func(pos payload: usize, pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>) -> u32
-        requires(
-            trusted bray.runtime.bootstrap.pool.protocol_access(),
-            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome)
-        )
-        ensures(trusted returned(pointer = outcome));
 
 internal struct StoredOutcome
 {
@@ -140,65 +108,39 @@ trusted internal func retain_outcome(pos value: StoredOutcome) -> (u32, bray.run
     return (status, trusted bray.runtime.bootstrap.retain_primary(value.primary, value.remaining, value.reserved));
 }
 
-trusted internal func read_record(pos pointer: DataPointer<Record>) -> Incident
+trusted internal func read_record(pos pointer: DataPointer<Record>) -> Record
     requires(trusted borrowed(pointer = pointer))
+    ensures(
+        trusted bray.runtime.bootstrap.report.format.composed(
+            program = result.format,
+            length = result.length,
+            payload = result.payload
+        )
+    )
     uses(raw_memory)
 {
-    let readable = trusted lambda(pos pointer: DataPointer<Record>) -> DataPointer<Incident>
+    let readable = trusted lambda(pos pointer: DataPointer<Record>) -> DataPointer<Record>
         requires(trusted borrowed(pointer = pointer))
         ensures(
-            trusted core.memory.valid_read<Incident>(pointer = result, count = 1),
-            trusted core.memory.aligned_for<Incident>(pointer = result),
-            trusted core.memory.initialized_as<Incident>(pointer = result)
+            trusted core.memory.valid_read<Record>(pointer = result, count = 1),
+            trusted core.memory.aligned_for<Record>(pointer = result),
+            trusted core.memory.initialized_as<Record>(pointer = result)
         )
         executes(pure, total)
-        uses(layout_reinterpret)
     {
-        return trusted std.memory.reinterpret<Incident, Record>(pointer);
+        return pointer;
     };
 
-    return trusted std.memory.read<Incident>(trusted readable(pointer));
+    return trusted std.memory.read<Record>(trusted readable(pointer));
 }
 
-// Delivers one cleanup failure that no code receives to the report handler. A failure of the report itself is reported
-// in turn.
+// Writes one cleanup failure that no code receives to standard error. A cleanup report doesn't change any outcome, so
+// even a test host leaves it to this report handler.
 @abi(c)
 trusted internal func deliver(pos pointer: DataPointer<Record>) -> u32
     requires(trusted borrowed(pointer = pointer), trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(foreign_call)
 {
-    let incident = trusted read_record(pointer);
-    let reporter = incident.report;
+    let record = trusted read_record(pointer);
 
-    let mut formatted: bray.runtime.bootstrap.ReportOutcome =
-    {
-        state = bray.runtime.bootstrap.RUN_COMPLETED,
-        payload = 0,
-        report = bray.runtime.bootstrap.empty_panic_report()
-    };
-
-    let mut status = bray.runtime.bootstrap.report.output.typed(incident.source, incident.type_identity);
-
-    let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut formatted);
-    let found = trusted reporter(incident.payload, output);
-
-    if status == bray.runtime.bootstrap.STATUS_SUCCESS
-    {
-        status = found;
-    }
-
-    let (formatting_status, records) = trusted retain_outcome(trusted prepare(output));
-    let consumed = trusted bray.runtime.bootstrap.consume_record_values(records, 1);
-
-    if status != bray.runtime.bootstrap.STATUS_SUCCESS
-    {
-        return status;
-    }
-
-    if formatting_status != bray.runtime.bootstrap.STATUS_SUCCESS
-    {
-        return formatting_status;
-    }
-
-    return consumed;
+    return trusted bray.runtime.bootstrap.report.format.write_report(record.format, record.length, record.payload);
 }

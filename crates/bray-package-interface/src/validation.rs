@@ -279,6 +279,18 @@ impl ValidatedPackageInterface {
         )
     }
 
+    /// Decodes the source locations of the declarations that can fail in cleanup. Only reports of such failures need
+    /// them, so no semantic decoding requests them.
+    pub fn decode_source_provenance(
+        &self,
+    ) -> Result<Arc<[crate::InterfaceSourceProvenance]>, InterfaceValidationError> {
+        let Some(section) = self.section(crate::InterfaceSectionTag::SourceProvenance)? else {
+            return Ok(Arc::from([]));
+        };
+
+        crate::semantic::decode_source_provenance(section, self.limits)
+    }
+
     /// Decodes and validates the complete semantic closure of this interface.
     pub fn validate_complete(&self) -> Result<(), InterfaceValidationError> {
         let surface = self.decode_identity_surface()?;
@@ -1430,6 +1442,11 @@ mod tests {
             .unwrap_or_else(|error| panic!("semantics must decode: {error:?}"));
 
         assert!(interface.decoded_sections[provenance].get().is_none());
+
+        assert!(
+            interface.decode_source_provenance().is_err(),
+            "source locations are decoded when a report asks for them"
+        );
     }
 
     #[test]

@@ -5,7 +5,7 @@ use inkwell::values::StructValue;
 
 use super::core::panic_field_type;
 
-pub(crate) fn source_anchor_type(context: &Context) -> StructType<'_> {
+fn source_anchor_type(context: &Context) -> StructType<'_> {
     context.struct_type(
         &std::array::from_fn::<_, 9, _>(|index| panic_field_type(context, NATIVE_PANIC_REPORT_FIELDS[index])),
         false,

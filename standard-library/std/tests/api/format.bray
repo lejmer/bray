@@ -404,6 +404,64 @@ trusted func integer_width_boundaries_preserve_values() -> Result<unit, std.memo
 }
 
 @test
+trusted func wide_integers_keep_the_zeroes_between_their_digits() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let below: u128 = 9999999999999999999;
+    let power: u128 = 10000000000000000000;
+    let sparse: u128 = 100000000000000000000000000000000000007;
+    let negative: i128 = -10000000000000000000000000000000000000;
+
+    try assert_default_integer_format<u128>(&below, "9999999999999999999");
+    try assert_default_integer_format<u128>(&power, "10000000000000000000");
+    try assert_default_integer_format<u128>(&sparse, "100000000000000000000000000000000000007");
+    try assert_default_integer_format<i128>(&negative, "-10000000000000000000000000000000000000");
+
+    let minimum: i128 = std.numeric.I128_MIN;
+    let binary: std.format.Options = std.format.Options(radix = std.format.Radix.Binary);
+    let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 129);
+
+    try std.format.Argument<i128>(&minimum, options = binary).write_to<std.format.ByteSink>(&mut sink);
+
+    let formatted: &[u8] = sink.as_bytes();
+
+    assert(formatted.length() == 129);
+    assert(std.bytes.equals(&formatted[..2], "-1".as_bytes()));
+
+    for digit in formatted[2..]
+    {
+        assert(digit == b"0"[0]);
+    }
+
+    return Ok(unit);
+}
+
+func centered_five_digits() -> std.format.Options
+{
+    return std.format.Options(
+        precision = 5,
+        width = 9,
+        alignment = std.format.Alignment.Center,
+        sign = std.format.Sign.Always,
+    );
+}
+
+@test
+trusted func integer_sign_precision_and_width_apply_in_order() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let native: i64 = -42;
+    let wide: i128 = 42;
+    let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 18);
+
+    try std.format.Argument<i64>(&native, options = centered_five_digits()).write_to<std.format.ByteSink>(&mut sink);
+
+    try std.format.Argument<i128>(&wide, options = centered_five_digits()).write_to<std.format.ByteSink>(&mut sink);
+
+    assert(std.bytes.equals(sink.as_bytes(), " -00042   +00042  ".as_bytes()));
+
+    return Ok(unit);
+}
+
+@test
 trusted func native_integer_zero_preserves_space_sign_precision_and_padding(
 ) -> Result<unit, std.memory.MemoryLayoutError>
 {

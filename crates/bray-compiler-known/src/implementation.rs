@@ -108,6 +108,10 @@ define_catalog_enum! {
         NullableIsPresent => "NullableIsPresent",
         /// Tests whether a nullable value is absent.
         NullableIsAbsent => "NullableIsAbsent",
+        /// Exchanges the less and greater results of a comparison.
+        OrderingReverse => "OrderingReverse",
+        /// Replaces an equal comparison result with the next one.
+        OrderingThen => "OrderingThen",
         /// Reconstructs a state borrow at a checked foreign-callback entry.
         CallbackState => "CallbackState",
         /// Reconstructs a mutable borrow to an exclusively transferred value.
@@ -379,9 +383,9 @@ impl ImplementationHook {
         ) || self.is_integer_arithmetic()
     }
 
-    /// Whether this numeric policy branches on its inputs, so every call runs its compiler-provided body.
+    /// Whether this operation branches on its inputs, so every call runs its compiler-provided body.
     pub const fn branches(self) -> bool {
-        self.is_integer_arithmetic() || matches!(self, Self::IntegerCheckedConvert)
+        self.is_integer_arithmetic() || self.is_ordering_method() || matches!(self, Self::IntegerCheckedConvert)
     }
 
     /// Whether this hook is an integer operation that gives a result where the operator has an asserted requirement.
@@ -438,6 +442,11 @@ impl ImplementationHook {
         matches!(self, Self::StringEquals | Self::StringCompare)
     }
 
+    /// Whether this hook is a built-in method of `Ordering`.
+    pub const fn is_ordering_method(self) -> bool {
+        matches!(self, Self::OrderingReverse | Self::OrderingThen)
+    }
+
     /// Fixed operations that observe supplied values deterministically and always complete.
     /// This excludes ambient identity, memory access requiring authority, allocation and mutation.
     pub const fn is_value_observation(self) -> bool {
@@ -445,6 +454,8 @@ impl ImplementationHook {
             self,
             Self::NullableIsPresent
                 | Self::NullableIsAbsent
+                | Self::OrderingReverse
+                | Self::OrderingThen
                 | Self::SequenceLength
                 | Self::SequenceIsEmpty
                 | Self::RawPointerByteAddress
@@ -635,6 +646,8 @@ mod tests {
             ImplementationHook::SequenceIsEmpty,
             ImplementationHook::NullableIsPresent,
             ImplementationHook::NullableIsAbsent,
+            ImplementationHook::OrderingReverse,
+            ImplementationHook::OrderingThen,
             ImplementationHook::StringScalarCount,
             ImplementationHook::StringIsEmpty,
             ImplementationHook::StringEquals,

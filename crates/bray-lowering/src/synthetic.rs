@@ -9,6 +9,7 @@ mod iteration;
 mod lifecycle;
 mod numeric;
 mod operator;
+mod ordering;
 mod range;
 mod sequence;
 

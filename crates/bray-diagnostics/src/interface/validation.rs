@@ -149,7 +149,7 @@ define_interface_validation_fields! {
     InnerIterations => "inner_iterations", "Inner iteration count of a performance observation interval.";
     ProtectedFrame => "protected_frame", "Protected asynchronous frame identity.";
     RuntimeAbiVersion => "runtime_abi_version", "Runtime ABI version.";
-    ProvenanceRange => "provenance_range", "Source range of a provenance record.";
+    ProvenanceLine => "provenance_line", "Source line of a provenance record.";
     Value => "value", "Generic structural value.";
 }
 

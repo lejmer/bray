@@ -15,6 +15,7 @@ mod process;
 mod product;
 mod provider;
 mod records;
+mod report_format;
 mod run_result;
 mod runtime;
 mod scheduler;
@@ -41,22 +42,23 @@ pub use platform::{
 };
 pub use process::{NativePlatformChildRequest, NativePlatformExitStatus};
 pub use product::{
-    NativeCleanupIncident, NativeCleanupIncidentReportCallback, NativeProductBinding, NativeProductCleanupBody,
-    NativeProductCleanupResult, NativeProductExecution, NativeProductExecutionFactory, NativeProductHandle,
-    NativeProductHostDescriptor, NativeProductHostObservation, NativeProductHostOperation, NativeProductHostState,
-    NativeProductHostStatus, NativeProductIdentity, NativeProductLoadObservation, NativeProductProviderControl,
-    NativeProductProviderFormation, NativeProductProviderNotify, NativeProductProviderOperations,
-    NativeProductProviderRetire, NativeProductProviderRoot, NativeProductRetirement, NativeProviderDomain,
-    NativeStaticAccessCallback, NativeStaticAdmissionCallback, NativeStaticCleanupCallback, NativeStaticDuration,
-    NativeStaticFinalizeCallback, NativeStaticFinalizer, NativeStaticHostEntry, NativeStaticIdentity,
-    NativeStaticTransitionCallback, NativeThreadStaticCleanupRegistration, NativeTypeIdentity,
-    PRODUCT_HOST_ABI_VERSION, PROVIDER_EXECUTION_SERVICES, PROVIDER_HOST_SERVICES,
+    NativeCleanupIncident, NativeProductBinding, NativeProductCleanupBody, NativeProductCleanupResult,
+    NativeProductExecution, NativeProductExecutionFactory, NativeProductHandle, NativeProductHostDescriptor,
+    NativeProductHostObservation, NativeProductHostOperation, NativeProductHostState, NativeProductHostStatus,
+    NativeProductIdentity, NativeProductLoadObservation, NativeProductProviderControl, NativeProductProviderFormation,
+    NativeProductProviderNotify, NativeProductProviderOperations, NativeProductProviderRetire,
+    NativeProductProviderRoot, NativeProductRetirement, NativeProviderDomain, NativeStaticAccessCallback,
+    NativeStaticAdmissionCallback, NativeStaticCleanupCallback, NativeStaticDuration, NativeStaticFinalizeCallback,
+    NativeStaticFinalizer, NativeStaticHostEntry, NativeStaticIdentity, NativeStaticTransitionCallback,
+    NativeThreadStaticCleanupRegistration, NativeTypeIdentity, PRODUCT_HOST_ABI_VERSION, PROVIDER_EXECUTION_SERVICES,
+    PROVIDER_HOST_SERVICES,
 };
 pub use provider::{
     NativeProviderCallbacks, NativeProviderOwner, NativeProviderReference, NativeProviderReferences,
     NativeProviderRelease, NativeProviderRetain,
 };
 pub use records::NativeReportRecords;
+pub use report_format::NativeReportFormat;
 pub use run_result::NativeRunResultLayout;
 pub use runtime::{
     MAX_PERFORMANCE_OBSERVATION_RECORDS, NativeFrameActionCallback, NativeFrameAffinity,

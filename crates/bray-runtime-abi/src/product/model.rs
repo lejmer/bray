@@ -1,4 +1,4 @@
-use crate::{NativeProductHostDescriptor, NativeRuntimeStatus, NativeSourceAnchor};
+use crate::NativeProductHostDescriptor;
 
 /// Version of native product-host records and execution callbacks.
 pub const PRODUCT_HOST_ABI_VERSION: u32 = 1;
@@ -188,50 +188,25 @@ pub type NativeStaticCleanupCallback = extern "C" fn(u32, &mut crate::NativeRunO
 /// A static's type is disposable, so finalization returns no error. A panic leaves its report in the outcome.
 pub type NativeStaticFinalizeCallback = extern "C" fn(&mut crate::NativeRunOutcome);
 
-/// Compiler-generated callback reporting one borrowed cleanup failure.
-pub type NativeCleanupIncidentReportCallback =
-    extern "C" fn(usize, &mut crate::NativeRunOutcome) -> NativeRuntimeStatus;
-
 /// A cleanup failure that no code receives, described for its report. The caller keeps the failure and ends it after
 /// the report returns.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct NativeCleanupIncident {
     payload: usize,
-    type_identity: NativeTypeIdentity,
-    source: NativeSourceAnchor,
-    report: NativeCleanupIncidentReportCallback,
+    format: *const u8,
+    length: usize,
 }
 
 impl NativeCleanupIncident {
-    /// Describes the failure at `payload`.
-    pub const fn new(
-        payload: usize,
-        type_identity: NativeTypeIdentity,
-        source: NativeSourceAnchor,
-        report: NativeCleanupIncidentReportCallback,
-    ) -> Self {
-        Self { payload, type_identity, source, report }
-    }
-
-    /// Returns the address of the borrowed failure.
-    pub const fn payload(self) -> usize {
-        self.payload
-    }
-
-    /// Returns the concrete Bray type identity.
-    pub const fn type_identity(self) -> NativeTypeIdentity {
-        self.type_identity
-    }
-
-    /// Returns the source location of the failed declaration when locally available.
-    pub const fn source(self) -> NativeSourceAnchor {
-        self.source
-    }
-
-    /// Returns the callback that reports the borrowed failure.
-    pub const fn report(self) -> NativeCleanupIncidentReportCallback {
-        self.report
+    /// Describes the failure at `payload` by the encoded [`NativeReportFormat`](crate::NativeReportFormat) that writes
+    /// its report.
+    pub const fn new(payload: usize, format: &'static [u8]) -> Self {
+        Self {
+            payload,
+            format: format.as_ptr(),
+            length: format.len(),
+        }
     }
 }
 

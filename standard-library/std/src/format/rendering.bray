@@ -57,16 +57,24 @@ internal func minimum_digits(pos options: &Options) -> usize
     }
 }
 
-internal func radix_value(pos options: &Options) -> u8
+// Decimal digits have no fixed bit width, so callers handle that radix first.
+internal func radix_bits(pos options: &Options) -> u8
 {
     match options.radix
     {
-        case Binary { return 2; }
-        case Octal { return 8; }
-        case Decimal { return 10; }
-        case HexadecimalLowercase { return 16; }
-        case HexadecimalUppercase { return 16; }
+        case Binary { return 1; }
+        case Octal { return 3; }
+        case Decimal { return 4; }
+        case HexadecimalLowercase { return 4; }
+        case HexadecimalUppercase { return 4; }
     }
+}
+
+internal func radix_mask(pos options: &Options) -> u8
+{
+    let one: u8 = 1;
+
+    return (one << radix_bits(options)) - 1;
 }
 
 internal func digit_offset(pos uppercase: bool) -> u8
@@ -79,26 +87,14 @@ internal func digit_offset(pos uppercase: bool) -> u8
     return b"a"[0];
 }
 
-internal func digit_byte(pos value: u128, pos uppercase: bool) -> u8
+internal func digit_byte(pos value: u8, pos uppercase: bool) -> u8
 {
-    return match value
+    if value < 10
     {
-        case 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 { yield b"0"[0] + std.numeric.truncate_to<u8>(value); }
-        case 10 | 11 | 12 | 13 | 14 { yield digit_offset(uppercase) + std.numeric.truncate_to<u8>(value - 10); }
-        case _ { yield digit_offset(uppercase) + 5; }
-    };
-}
+        return b"0"[0] + value;
+    }
 
-internal func signed_digit_byte(pos value: i128, pos uppercase: bool) -> u8
-{
-    return match value
-    {
-        case 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14
-        {
-            yield digit_byte(std.numeric.truncate_to<u128>(value), uppercase);
-        }
-        case _ { yield digit_byte(15, uppercase); }
-    };
+    return digit_offset(uppercase) + (value - 10);
 }
 
 internal func uppercase_digits(pos options: &Options) -> bool
@@ -150,38 +146,22 @@ internal func padding_count(pos width: usize, pos content_length: usize) -> usiz
     return 0;
 }
 
-internal func normalized_signed_integer(pos value: i128) -> i128
+internal func decimal_digit_count(pos value: u128) -> usize
 {
-    if value > 0
-    {
-        return -value;
-    }
-
-    return value;
-}
-
-internal func unsigned_digit_count(pos value: u128, pos radix: u128) -> usize
-{
-    let mut remaining: u128 = value;
+    let mut wide: u128 = value;
     let mut count: usize = 1;
 
-    while remaining >= radix
+    while wide > std.numeric.U64_MAX as u128
     {
-        remaining /= radix;
-        count += 1;
+        wide /= DECIMAL_CHUNK;
+        count += DECIMAL_CHUNK_DIGITS;
     }
 
-    return count;
-}
+    let mut remaining: u64 = std.numeric.truncate_to<u64>(wide);
 
-internal func signed_digit_count(pos value: i128, pos radix: i128) -> usize
-{
-    let mut remaining: i128 = value;
-    let mut count: usize = 1;
-
-    while remaining <= -radix
+    while remaining >= 10
     {
-        remaining /= radix;
+        remaining /= 10;
         count += 1;
     }
 
@@ -198,54 +178,19 @@ internal func left_padding(pos padding: usize, pos options: &Options) -> usize
     }
 }
 
-internal func write_unsigned_digits<Destination>(
-    pos destination: &mut Destination,
-    pos value: u128,
-    pos radix: u128,
-    pos uppercase: bool,
-) -> Result<unit, Destination(Sink).Failure>
-    with(Destination: Sink)
+internal func requested_sign(pos negative: bool, pos options: &Options) -> u8?
 {
-    let mut digits: bytes<128> = [0; 128];
-    let mut start: usize = 128;
-    let mut remaining: u128 = value;
-
-    while remaining >= radix
+    if negative
     {
-        start -= 1;
-        digits[start] = digit_byte(remaining % radix, uppercase);
-        remaining /= radix;
+        return b"-"[0];
     }
 
-    start -= 1;
-    digits[start] = digit_byte(remaining, uppercase);
-
-    return destination.write(&digits[start..128]);
-}
-
-internal func write_signed_digits<Destination>(
-    pos destination: &mut Destination,
-    pos value: i128,
-    pos radix: i128,
-    pos uppercase: bool,
-) -> Result<unit, Destination(Sink).Failure>
-    with(Destination: Sink)
-{
-    let mut digits: bytes<128> = [0; 128];
-    let mut start: usize = 128;
-    let mut remaining: i128 = value;
-
-    while remaining <= -radix
+    match options.sign
     {
-        start -= 1;
-        digits[start] = signed_digit_byte(-(remaining % radix), uppercase);
-        remaining /= radix;
+        case NegativeOnly { return none; }
+        case Always { return b"+"[0]; }
+        case Space { return b" "[0]; }
     }
-
-    start -= 1;
-    digits[start] = signed_digit_byte(-remaining, uppercase);
-
-    return destination.write(&digits[start..128]);
 }
 
 internal func write_requested_sign<Destination>(
@@ -255,76 +200,121 @@ internal func write_requested_sign<Destination>(
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
-    let minus: bytes = b"-";
-    let plus: bytes = b"+";
-    let space: bytes = b" ";
-
-    if negative
+    if let ?sign = requested_sign(negative, options)
     {
-        return destination.write(&minus[..]);
-    }
+        let content: bytes<1> = [sign];
 
-    match options.sign
-    {
-        case NegativeOnly {}
-        case Always { return destination.write(&plus[..]); }
-        case Space { return destination.write(&space[..]); }
+        return destination.write(&content[..]);
     }
 
     return Ok(unit);
 }
 
-internal func write_unsigned_integer<Destination>(
+// The natural digits fill `digits` from `start`, which leaves room for a sign before them.
+internal func write_integer_digits<Destination>(
     pos destination: &mut Destination,
-    pos value: u128,
+    pos digits: &mut [u8],
+    pos start: usize,
+    pos negative: bool,
     pos options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
-    let radix: u128 = radix_value(options) as u128;
-    let natural_digits: usize = unsigned_digit_count(value, radix);
-    let digits: usize = maximum(natural_digits, minimum_digits(options));
-    let content_length: usize = integer_content_length(sign_length(false, options), digits);
-    let padding: usize = padding_count(options.width, content_length);
+    let natural_digits: usize = digits.length() - start;
+    let minimum: usize = minimum_digits(options);
 
+    if natural_digits >= minimum
+    {
+        let mut content: usize = start;
+
+        if let ?sign = requested_sign(negative, options)
+        {
+            content -= 1;
+            digits[content] = sign;
+        }
+
+        return write_aligned<Destination>(destination, &digits[content..], options);
+    }
+
+    let content_length: usize = integer_content_length(sign_length(negative, options), minimum);
+    let padding: usize = padding_count(options.width, content_length);
     let left: usize = left_padding(padding, options);
 
     try destination.prepare(additional = content_length + padding);
     try write_padding<Destination>(&mut destination.*, left);
-    try write_requested_sign<Destination>(&mut destination.*, negative = false, options = options);
-    try write_leading_zeroes<Destination>(&mut destination.*, digits - natural_digits);
-
-    try write_unsigned_digits<Destination>(&mut destination.*, value, radix, uppercase_digits(options));
+    try write_requested_sign<Destination>(&mut destination.*, negative, options);
+    try write_leading_zeroes<Destination>(&mut destination.*, minimum - natural_digits);
+    try destination.write(&digits[start..]);
 
     return write_padding<Destination>(destination, padding - left);
 }
 
-internal func write_signed_integer<Destination>(
+// One sign and the 128 binary digits of the widest integer.
+internal const WIDE_DIGIT_CAPACITY: usize = 129;
+
+// The largest power of ten that fits a native integer, and its number of zeroes.
+internal const DECIMAL_CHUNK: u128 = 10000000000000000000;
+
+internal const DECIMAL_CHUNK_DIGITS: usize = 19;
+
+internal func render_wide_decimal_digits(pos digits: &mut [u8], pos end: usize, pos value: u128) -> usize
+{
+    let mut start: usize = end;
+    let mut remaining: u128 = value;
+
+    while remaining > std.numeric.U64_MAX as u128
+    {
+        let mut chunk: u64 = std.numeric.truncate_to<u64>(remaining % DECIMAL_CHUNK);
+        let chunk_start: usize = start - DECIMAL_CHUNK_DIGITS;
+
+        while start > chunk_start
+        {
+            start -= 1;
+            digits[start] = b"0"[0] + std.numeric.truncate_to<u8>(chunk % 10);
+            chunk /= 10;
+        }
+
+        remaining /= DECIMAL_CHUNK;
+    }
+
+    return render_decimal_digits(digits, start, std.numeric.truncate_to<u64>(remaining));
+}
+
+internal func render_wide_digits(pos digits: &mut [u8], pos end: usize, pos value: u128, pos options: &Options) -> usize
+{
+    if options.radix matches Decimal
+    {
+        return render_wide_decimal_digits(digits, end, value);
+    }
+
+    let bits: u128 = radix_bits(options) as u128;
+    let mask: u8 = radix_mask(options);
+    let uppercase: bool = uppercase_digits(options);
+    let mut start: usize = end;
+    let mut remaining: u128 = value;
+
+    while remaining > std.numeric.U64_MAX as u128
+    {
+        start -= 1;
+        digits[start] = digit_byte(std.numeric.truncate_to<u8>(remaining) & mask, uppercase);
+        remaining >>= bits;
+    }
+
+    return render_native_digits(digits, start, std.numeric.truncate_to<u64>(remaining), options);
+}
+
+internal func write_wide_integer<Destination>(
     pos destination: &mut Destination,
-    pos value: i128,
+    pos magnitude: u128,
+    pos negative: bool,
     pos options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
-    let negative: bool = value < 0;
-    let radix: i128 = radix_value(options) as i128;
-    let normalized: i128 = normalized_signed_integer(value);
+    let mut digits: bytes<WIDE_DIGIT_CAPACITY> = [0; WIDE_DIGIT_CAPACITY];
+    let start: usize = render_wide_digits(&mut digits[..], WIDE_DIGIT_CAPACITY, magnitude, options);
 
-    let natural_digits: usize = signed_digit_count(normalized, radix);
-    let digits: usize = maximum(natural_digits, minimum_digits(options));
-    let content_length: usize = integer_content_length(sign_length(negative, options), digits);
-    let padding: usize = padding_count(options.width, content_length);
-
-    let left: usize = left_padding(padding, options);
-
-    try destination.prepare(additional = content_length + padding);
-    try write_padding<Destination>(&mut destination.*, left);
-    try write_requested_sign<Destination>(&mut destination.*, negative = negative, options = options);
-    try write_leading_zeroes<Destination>(&mut destination.*, digits - natural_digits);
-
-    try write_signed_digits<Destination>(&mut destination.*, normalized, radix, uppercase_digits(options));
-
-    return write_padding<Destination>(destination, padding - left);
+    return write_integer_digits<Destination>(destination, &mut digits[..], start, negative, options);
 }
 
 internal func write_escape<Destination>(
@@ -595,7 +585,7 @@ impl U8Format = u8(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_unsigned_native_integer<Destination>(destination, self as u64, options);
+        return write_native_integer<Destination>(destination, self as u64, false, options);
     }
 }
 
@@ -604,7 +594,7 @@ impl U16Format = u16(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_unsigned_native_integer<Destination>(destination, self as u64, options);
+        return write_native_integer<Destination>(destination, self as u64, false, options);
     }
 }
 
@@ -613,7 +603,7 @@ impl U32Format = u32(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_unsigned_native_integer<Destination>(destination, self as u64, options);
+        return write_native_integer<Destination>(destination, self as u64, false, options);
     }
 }
 
@@ -622,7 +612,7 @@ impl U64Format = u64(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_unsigned_native_integer<Destination>(destination, self, options);
+        return write_native_integer<Destination>(destination, self, false, options);
     }
 }
 
@@ -631,7 +621,7 @@ impl U128Format = u128(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_unsigned_integer<Destination>(destination, self, options);
+        return write_wide_integer<Destination>(destination, self, false, options);
     }
 }
 
@@ -640,7 +630,7 @@ impl UsizeFormat = usize(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_unsigned_native_integer<Destination>(destination, self as u64, options);
+        return write_native_integer<Destination>(destination, self as u64, false, options);
     }
 }
 
@@ -685,7 +675,15 @@ impl I128Format = i128(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_signed_integer<Destination>(destination, self, options);
+        let negative: bool = self < 0;
+        let mut magnitude: u128 = std.numeric.truncate_to<u128>(self);
+
+        if negative
+        {
+            magnitude = std.numeric.wrapping_subtract<u128>(0, magnitude);
+        }
+
+        return write_wide_integer<Destination>(destination, magnitude, negative, options);
     }
 }
 

@@ -450,6 +450,15 @@ pub enum DiagnosticProfileValidationProblem {
     InvalidNativeCodegenInventory,
 }
 
+/// How the target ended a program that didn't exit by itself.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticProcessTermination {
+    /// A Unix signal ended the program.
+    Signal(i64),
+    /// A Windows exception ended the program.
+    Exception(u32),
+}
+
 /// Exact structured cause of a failed project command operation.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticProjectCommandFailure {
@@ -544,6 +553,13 @@ pub enum DiagnosticProjectCommandFailure {
         native_operation: DiagnosticExternalToolOperation,
         /// Exact stable platform failure, including an I/O category when applicable.
         failure: DiagnosticProjectProcessFailure,
+    },
+    /// The target ended the selected program.
+    ProgramEnded {
+        /// Exact executable path.
+        program: PathBuf,
+        /// Signal or exception that ended the program.
+        termination: DiagnosticProcessTermination,
     },
     /// A child process completed unsuccessfully.
     ProcessExit {

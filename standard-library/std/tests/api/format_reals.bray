@@ -493,3 +493,22 @@ trusted func complex_equality_compares_both_components_with_real_policy()
     assert(nan_real != nan_real);
     assert(nan_imaginary != nan_imaginary);
 }
+
+@test
+trusted func real_precision_reaches_the_last_digit_of_the_extreme_values()
+{
+    let minimum: r64 = 4.9406564584124654e-324;
+    let mut storage: bytes<1076> = [0; 1076];
+    let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
+
+    std.testing.assert_ok<unit, std.format.FixedSinkError>(
+        std.format.Argument<r64>(&minimum, options = std.format.Options(precision = 1074)).write_to<
+            std.format.FixedSink
+        >(&mut sink)
+    );
+
+    assert(sink.finish() == 1076);
+    assert(std.bytes.equals(&storage[..3], "0.0".as_bytes()));
+    assert(std.bytes.equals(&storage[323..345], "0049406564584124654417".as_bytes()));
+    assert(std.bytes.equals(&storage[1056..], "19718265533447265625".as_bytes()));
+}

@@ -231,8 +231,8 @@ pub enum InterfaceValidationField {
     ProtectedFrame,
     /// Runtime ABI version.
     RuntimeAbiVersion,
-    /// Source range of a provenance record.
-    ProvenanceRange,
+    /// Source line of a provenance record.
+    ProvenanceLine,
     /// Generic structural value.
     Value,
     /// Field of an executable template payload.

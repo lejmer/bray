@@ -42,13 +42,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return self.repeated_array(result, *element_type, *length, element).map(Into::into);
         }
 
-        let mut value = self.zeroed_value(result, "aggregate.value")?;
+        let mut value = self.unwritten_value(result, "aggregate.value")?;
 
         match aggregate.kind() {
             MirAggregateKind::Tuple | MirAggregateKind::Range => {
                 let CodegenTypeKind::Aggregate(fields) = &kind else {
                     panic!("checked MIR construction translation violated an established compiler contract");
                 };
+
+                assert_eq!(aggregate.operands().len(), fields.len(), "an aggregate value has every field");
 
                 for (index, operand) in aggregate.operands().iter().enumerate() {
                     let operand = self.operand(operand)?;
@@ -57,6 +59,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 }
             }
             MirAggregateKind::Array => {
+                let CodegenTypeKind::Array { length, .. } = kind else {
+                    panic!("checked MIR construction translation violated an established compiler contract");
+                };
+
+                assert_eq!(aggregate.operands().len() as u64, length, "an array value has every element");
+
                 for (index, operand) in aggregate.operands().iter().enumerate() {
                     let operand = self.operand(operand)?;
 
@@ -241,7 +249,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         // Field layout is shared and must outlive the mapping borrow during operand translation.
         let fields = fields.clone();
 
-        let mut value = self.zeroed_value(result, "construction.product")?;
+        assert_eq!(
+            construction.inputs().len(),
+            fields.len(),
+            "a constructed product has every field"
+        );
+
+        let mut value = self.unwritten_value(result, "construction.product")?;
 
         for construction_input in construction.inputs() {
             let input = construction_input.input();
@@ -334,7 +348,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
             ConversionTarget::Composite(children) => {
                 let target_fields = self.aggregate_fields(conversion.target_type());
-                let mut result = self.zeroed_value(conversion.target_type(), "conversion.value")?;
+                let mut result = self.unwritten_value(conversion.target_type(), "conversion.value")?;
 
                 for (index, child) in children.iter().enumerate() {
                     let child_value = self.aggregate_field_value(value, conversion.source_type(), index)?;
