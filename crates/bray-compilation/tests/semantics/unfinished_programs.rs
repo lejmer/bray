@@ -198,6 +198,13 @@ fn an_array_generator_needs_a_source_that_it_can_iterate() {
 }
 
 #[test]
+fn an_implementation_for_an_unfinished_array_type_gets_a_syntax_error() {
+    let source = format!("{DECLARATIONS}impl ItemsCapacity = [ [Item; N](Capacity) {{ const VALUE: usize = N; }}");
+
+    assert_goal_state_diagnostic_kind(compilation(&source).check_diagnostics(), DiagnosticKind::SyntaxExpectedToken);
+}
+
+#[test]
 fn a_program_with_a_missing_name_gets_a_syntax_error() {
     for declarations in [
         "const = 1;",
