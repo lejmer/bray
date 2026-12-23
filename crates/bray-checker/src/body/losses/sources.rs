@@ -6,7 +6,7 @@ use bray_ir::{
 };
 use bray_symbols::BorrowKind;
 
-use super::{for_each_effect, index_storage, indexes, steps};
+use super::effects::{for_each_effect, index_storage, indexes, steps};
 use crate::body::paths::{MovePaths, PathStep};
 
 /// How a body calculated an index. Two equal sources give the same index for as long as nothing that they read changes.

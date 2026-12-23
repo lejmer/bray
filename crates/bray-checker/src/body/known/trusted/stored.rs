@@ -21,6 +21,7 @@ impl TrustedConditions<'_, '_> {
         let mut found: Vec<UnprovenValue> = Vec::new();
 
         let mut steps = self.steps.iter().collect::<Vec<_>>();
+
         steps.sort_unstable_by_key(|(location, _)| **location);
 
         for (location, step) in steps {
