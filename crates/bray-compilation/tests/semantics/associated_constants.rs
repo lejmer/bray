@@ -746,6 +746,26 @@ fn a_trait_can_leave_out_the_value_of_an_array_constant() {
     assert_eq!(source_errors(source), []);
 }
 
+#[test]
+fn a_constant_in_a_clause_is_not_a_member() {
+    let block = "{ const BYTES: [u8; 3] = [1; 3]; yield true; }";
+
+    for declaration in [
+        format!("impl Item with({block}) {{ const LIMIT: usize = 1; }}"),
+        format!("impl ItemNamed = Item(Named) with({block}) {{ const LIMIT: usize = 1; }}"),
+        format!("struct Kept<T> with({block}) {{ value: T; }}"),
+        format!("trait Kept requires({block}) {{}}"),
+    ] {
+        let source = format!("module app; struct Item {{}} trait Named {{ const LIMIT: usize; }} {declaration}");
+
+        assert_eq!(
+            source_errors(&source),
+            [(DiagnosticKind::CheckingPredicateBlockNotAllowed, block.to_owned())],
+            "{declaration}"
+        );
+    }
+}
+
 fn assert_integer_constants(compilation: &Compilation, expected: &[(&str, u64)]) {
     assert!(
         compilation.check_diagnostics().is_empty(),

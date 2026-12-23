@@ -61,6 +61,8 @@ impl SourceUnitDiscoverer {
 
                 SyntaxWalkControl::Continue
             }
+            // A constant in the block of a clause isn't a member of the type or the implementation.
+            SyntaxKind::Expression => SyntaxWalkControl::SkipChildren,
             kind => {
                 let Some(declaration_kind) = declaration_kind_for_syntax(kind) else {
                     return SyntaxWalkControl::Continue;
