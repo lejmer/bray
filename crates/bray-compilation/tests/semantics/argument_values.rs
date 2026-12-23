@@ -223,3 +223,37 @@ fn a_generic_call_reads_its_types_from_a_function_name() {
         "only(visit = other)",
     );
 }
+
+#[test]
+fn values_and_nullable_values_have_one_nullable_result_in_any_order() {
+    for (first, second) in [
+        ("known", "known"),
+        ("known", "1"),
+        ("1", "known"),
+        ("known", "none"),
+        ("none", "known"),
+        ("known", "absent"),
+        ("absent", "known"),
+    ] {
+        let value = choice(first, second);
+
+        assert_accepted(&format!("optional({value});"));
+        assert_accepted(&format!("on_optional({value});"));
+        assert_accepted(&format!("optional({});", choice("known", &value)));
+        assert_accepted(&format!("let value: i32? = {value};"));
+    }
+
+    for (first, second) in [("known", "absent"), ("absent", "known")] {
+        let value = choice(first, second);
+
+        assert_accepted(&format!("let value = {value}; optional(value);"));
+
+        assert_error(
+            &format!("small({value});"),
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+            "absent",
+        );
+    }
+
+    assert_accepted("optional(loop { if flag() { break known; } break absent; });");
+}

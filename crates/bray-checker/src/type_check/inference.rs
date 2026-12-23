@@ -201,6 +201,24 @@ impl TypeInferenceContext {
         }
     }
 
+    /// Drops the type that a value needed because of other values, once they need a wider type.
+    pub(super) fn withdraw_value_expectation(&mut self, id: InferenceTypeId, ty: TypeId) {
+        let root = self.find(id);
+
+        let Some(index) = root.to_index() else {
+            return;
+        };
+
+        let expectations = &mut self.nodes[index].expectations;
+        let before = expectations.len();
+
+        expectations.retain(|expected| expected.ty != ty || !matches!(expected.origin, ExpectationOrigin::Value(_)));
+
+        if expectations.len() != before {
+            self.revision = self.revision.saturating_add(1);
+        }
+    }
+
     pub(super) fn replace_evidence(&mut self, id: InferenceTypeId, ty: TypeId, site: impl Into<TypeSite>) {
         let root = self.find(id);
 

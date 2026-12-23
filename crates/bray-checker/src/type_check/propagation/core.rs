@@ -539,19 +539,47 @@ fn add_transfer_value<C>(
 
     let actual = inference.sourced_evidence(variable);
     let is_nullable = |ty| matches!(request.semantic_values().type_data(ty), TypeData::Nullable(_));
+    let joined = inference.evidence(target);
+
+    let is_present_joined = |ty| {
+        matches!(request.semantic_values().type_data(ty), TypeData::Nullable(contained)
+            if Some(*contained) == joined)
+    };
 
     let nullable = inference
         .unique_matching_expectation(target, is_nullable)
-        .or_else(|| joined_expectation(target, types, inference).filter(|expected| is_nullable(expected.ty)));
+        .or_else(|| joined_expectation(target, types, inference).filter(|expected| is_nullable(expected.ty)))
+        .or_else(|| {
+            let actual = actual.filter(|actual| is_present_joined(actual.ty))?;
+
+            inference.unique_expectation(target).is_none().then_some(ExpectedType {
+                ty: actual.ty,
+                origin: ExpectationOrigin::Value(actual.site),
+            })
+        });
 
     if let Some(expected) = nullable {
+        let site = match expected.origin {
+            ExpectationOrigin::Value(site) => site,
+            ExpectationOrigin::Place | ExpectationOrigin::Enclosing => transfer.into(),
+        };
+
+        // The join held the type of a present value before anything needed a nullable type.
+        if is_present_joined(expected.ty) {
+            inference.replace_evidence(target, expected.ty, site);
+        }
+
+        if let TypeData::Nullable(contained) = request.semantic_values().type_data(expected.ty) {
+            inference.withdraw_value_expectation(variable, *contained);
+        }
+
         add_operand_expectation(request, Some(operand), Some(expected), variables, inference);
 
         match actual {
             Some(actual) if !inference.accepts(expected.ty, actual.ty) => {
                 inference.add_evidence(target, actual.ty, actual.site);
             }
-            _ => inference.add_evidence(target, expected.ty, transfer),
+            _ => inference.add_evidence(target, expected.ty, site),
         }
 
         return;
