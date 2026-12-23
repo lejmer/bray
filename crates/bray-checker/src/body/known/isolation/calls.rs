@@ -9,7 +9,7 @@ use crate::body::apart::{Overlap, overlap_by_shape};
 use crate::body::dataflow::BodyLocation;
 use crate::body::known::find::BodyPremises;
 use crate::body::known::operations::ContractCall;
-use crate::body::loans::{DeclaredIsolation, EndChanges, LoanId, Loans};
+use crate::body::loans::{DeclaredIsolation, EndChanges, InputPath, LoanId, Loans};
 use crate::execution_guarantees::parts::overlay;
 
 /// An `isolated(...)` condition of a call that the body doesn't establish.
@@ -64,12 +64,34 @@ impl<'body> BodyPremises<'body> {
 
 impl Isolations<'_, '_> {
     fn holds(&self, call: MirOperationId, arguments: &[Option<&MirOperand>], required: &DeclaredIsolation) -> bool {
-        let argument = |position: u32| {
-            usize::try_from(position)
-                .ok()
-                .and_then(|position| arguments.get(position).copied().flatten())
+        self.proves(call, arguments, required)
+            || self
+                .owner_of(arguments, required)
+                .is_some_and(|owner| self.proves(call, arguments, &owner))
+    }
+
+    /// Returns the condition about the whole target of an argument, when the required storage is memory that the target
+    /// owns. A value without references and raw pointers leads on only through boxes.
+    fn owner_of(&self, arguments: &[Option<&MirOperand>], required: &DeclaredIsolation) -> Option<DeclaredIsolation> {
+        let [AccessPathStep::Target, within @ ..] = &*required.storage.steps else {
+            return None;
         };
 
+        let ty = self.type_of(argument(arguments, required.storage.position)?);
+
+        let is_owned =
+            within.contains(&AccessPathStep::Target) && self.is_flat(ty) && !(self.loans().rules.leads_to_pointers)(ty);
+
+        is_owned.then(|| DeclaredIsolation {
+            storage: InputPath {
+                position: required.storage.position,
+                steps: [AccessPathStep::Target].into(),
+            },
+            from: required.from.clone(),
+        })
+    }
+
+    fn proves(&self, call: MirOperationId, arguments: &[Option<&MirOperand>], required: &DeclaredIsolation) -> bool {
         let location = BodyLocation::Operation(call);
         let loans = self.loans();
 
@@ -78,7 +100,7 @@ impl Isolations<'_, '_> {
             return true;
         }
 
-        let Some(storage) = argument(required.storage.position) else {
+        let Some(storage) = argument(arguments, required.storage.position) else {
             return false;
         };
 
@@ -86,7 +108,7 @@ impl Isolations<'_, '_> {
 
         let from = match &required.from {
             None => None,
-            Some(from) => match argument(from.position) {
+            Some(from) => match argument(arguments, from.position) {
                 Some(from) if !self.can_lead(self.type_of(from), by_address()) => return true,
                 Some(from) => Some(from),
                 None => return false,
@@ -220,4 +242,10 @@ impl Isolations<'_, '_> {
                 })
         })
     }
+}
+
+fn argument<'call>(arguments: &[Option<&'call MirOperand>], position: u32) -> Option<&'call MirOperand> {
+    usize::try_from(position)
+        .ok()
+        .and_then(|position| arguments.get(position).copied().flatten())
 }
