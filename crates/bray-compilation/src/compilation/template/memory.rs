@@ -80,7 +80,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         operation: CheckedTemplateOperation,
         result: TypeId,
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
-        let CheckedTemplateOperation::Call { arguments, .. } = &operation else {
+        let (CheckedTemplateOperation::Call { arguments, .. } | CheckedTemplateOperation::CallValue { arguments, .. }) =
+            &operation
+        else {
             return Ok(operation);
         };
 

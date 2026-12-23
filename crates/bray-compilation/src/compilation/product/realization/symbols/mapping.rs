@@ -57,7 +57,7 @@ fn assert_symbol_contract(target: &CodegenTarget, symbol: &CodegenSymbolMapping)
 impl Compilation {
     #[expect(
         clippy::too_many_arguments,
-        reason = "symbol mapping combines checked operations, static storage, host, platform overrides, roots, and reachability"
+        reason = "symbol mapping combines checked operations, static storage, constants, host, platform overrides, roots, and reachability"
     )]
     pub(in crate::compilation::product::realization) fn codegen_symbols(
         &self,
@@ -65,6 +65,7 @@ impl Compilation {
         unit: &CodegenUnit,
         operations: &[CodegenOperationMapping],
         static_storages: &[bray_codegen::CodegenStaticStorageMapping],
+        constant_callables: &[bray_codegen::CodegenConstantCallableMapping],
         executable_host: Option<&ExecutableHostContract>,
         platform_overrides: &BTreeSet<bray_runtime_interface::PlatformServiceRole>,
         target: &CodegenTarget,
@@ -221,7 +222,7 @@ impl Compilation {
             symbols.push(symbol);
         }
 
-        append_frame_data_symbols(unit, operations, static_storages, target, &mut symbols)?;
+        append_frame_data_symbols(unit, operations, static_storages, constant_callables, target, &mut symbols)?;
 
         Ok(symbols)
     }
@@ -231,6 +232,7 @@ fn append_frame_data_symbols(
     unit: &CodegenUnit,
     operations: &[CodegenOperationMapping],
     static_storages: &[bray_codegen::CodegenStaticStorageMapping],
+    constant_callables: &[bray_codegen::CodegenConstantCallableMapping],
     target: &CodegenTarget,
     symbols: &mut Vec<CodegenSymbolMapping>,
 ) -> Result<(), CodegenPreparationError> {
@@ -276,6 +278,11 @@ fn append_frame_data_symbols(
             }
             _ => None,
         }
+    }));
+
+    storage.extend(constant_callables.iter().filter_map(|callable| match callable.symbol() {
+        CodegenSymbolKey::FrameFactory(instance) => Some(instance.clone()),
+        _ => None,
     }));
 
     for instance in storage {

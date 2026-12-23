@@ -659,7 +659,16 @@ impl Compilation {
         }
 
         let Some((subject_type, requirement, witness)) = selected_implementation else {
-            return Ok(None);
+            if !diagnostics.has_errors() {
+                diagnostics.add(super::super::query::member_selection_diagnostic(
+                    unit,
+                    expression,
+                    name,
+                    DiagnosticKind::CheckingNoApplicableCandidate,
+                ));
+            }
+
+            return super::callable::recovered_member(site).map(Some);
         };
 
         self.resolve_selected_trait_member_operation(

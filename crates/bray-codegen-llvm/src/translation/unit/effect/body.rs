@@ -198,7 +198,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
             MirOperationKind::PanicReport(cause) => self.translate_panic_report(id, cause, None)?,
             MirOperationKind::AnonymousCallable(unit) => Some(self.translate_anonymous_callable(id, unit)?),
-            MirOperationKind::DeclaredCallable(callable) => Some(self.translate_declared_callable(id, *callable)?),
+            MirOperationKind::DeclaredCallable(callable) => Some(self.translate_declared_callable(id, callable)?),
             MirOperationKind::AdmitOutgoing { owner, runtime }
             | MirOperationKind::DischargeOutgoing { owner, runtime } => {
                 self.translate_outgoing(id, owner, *runtime)?;
@@ -473,7 +473,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     pub(super) fn translate_declared_callable(
         &self,
         operation: bray_ir::MirOperationId,
-        callable: bray_ir::MirCallableReference,
+        callable: &bray_ir::MirCallableSelection,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let helpers = self.operation_helpers(operation)?;
 
@@ -481,7 +481,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR effect translation violated an established compiler contract");
         };
 
-        if helper.reference() != &MirHelperReference::DeclaredCallable(callable) {
+        if !matches!(helper.reference(), MirHelperReference::DeclaredCallable(selected) if selected.as_ref() == callable)
+        {
             panic!("checked MIR effect translation violated an established compiler contract");
         }
 
@@ -717,6 +718,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | MirAsyncOperation::QuiesceInactiveFrame { frame, runtime }
             | MirAsyncOperation::DestroyInactiveFrame { frame, runtime } => {
                 self.cleanup_inactive_frame(frame, *runtime)?;
+
+                Ok(None)
+            }
+            MirAsyncOperation::RunInactiveFrame { frame, runtime } => {
+                self.run_inactive_frame(frame, *runtime)?;
 
                 Ok(None)
             }

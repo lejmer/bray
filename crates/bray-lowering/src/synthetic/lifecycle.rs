@@ -12,3 +12,4 @@ mod task;
 
 pub use body::lower_lifecycle;
 pub use expansion::expand_lifecycle_continuations;
+pub use frame::synchronous_resolution_waits;

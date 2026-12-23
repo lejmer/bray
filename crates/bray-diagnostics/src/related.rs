@@ -67,6 +67,8 @@ define_diagnostic_categories! {
     RemainingCount,
     /// The constant expression of a generic declaration that has no value for the generic arguments of the reported use.
     ConstantWithoutValue,
+    /// The place in a generic declaration that needs a value with a fixed size.
+    FixedSizeNeeded,
     /// The expression that moved storage before the reported use.
     MoveOrigin,
     /// The place that needs a value that moved out through a raw pointer.
@@ -103,6 +105,7 @@ impl DiagnosticRelatedLocationKind {
             Self::FiniteIteratorPromise => "finite_iterator_promise",
             Self::RemainingCount => "remaining_count",
             Self::ConstantWithoutValue => "constant_without_value",
+            Self::FixedSizeNeeded => "fixed_size_needed",
             Self::MoveOrigin => "move_origin",
             Self::MovedValueNeeded => "moved_value_needed",
             Self::TrustedEvidenceEnd => "trusted_evidence_end",

@@ -95,10 +95,10 @@ impl<'body> CallableUses<'body> {
         result: Option<TypeId>,
     ) -> Result<(), FactQueryError> {
         match kind {
-            MirOperationKind::DeclaredCallable(reference) => {
+            MirOperationKind::DeclaredCallable(selection) => {
                 let result = result.expect("a named function is a value");
 
-                self.visit_reference(reference.instance(), result, source)?;
+                self.visit_reference(selection.reference().instance(), result, source)?;
             }
             MirOperationKind::Construct(construction) => {
                 for input in construction.inputs() {

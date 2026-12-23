@@ -163,6 +163,18 @@ impl HeaderMatcher<'_> {
 
                 self.match_optional_implementation(*pattern_implementation, *actual_implementation)
             }
+            (ConstantTermData::Code(pattern), ConstantTermData::Code(actual)) => {
+                if (pattern.owner, pattern.ordinal) != (actual.owner, actual.ordinal)
+                    || !self.match_substitution(pattern.substitution, actual.substitution)?
+                {
+                    return Ok(false);
+                }
+
+                match (pattern.subject, actual.subject) {
+                    (Some(pattern), Some(actual)) => self.match_type(pattern, actual),
+                    (pattern, actual) => Ok(pattern == actual),
+                }
+            }
             (
                 ConstantTermData::Call {
                     callable: pattern_callable,

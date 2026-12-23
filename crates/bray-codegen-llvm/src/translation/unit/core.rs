@@ -53,11 +53,11 @@ pub(crate) fn translate_instances<'context, 'request>(
 
         let translate = symbol.linkage() != CodegenLinkage::Import;
 
-        let (function, trampoline) = if translate {
-            super::callback::prepare(module, request, symbol, function, types).map_err(TranslationError::Failed)?
-        } else {
-            (function, None)
-        };
+        let trampoline = symbol.native_entry().filter(|_| translate).map(|entry| {
+            module
+                .get_function(entry.name().as_str())
+                .unwrap_or_else(|| panic!("the native entry {:?} must be declared", entry.name()))
+        });
 
         prepared.push(Some(PreparedInstance { symbol, function, trampoline, translate }));
     }

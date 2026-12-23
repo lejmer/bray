@@ -213,6 +213,17 @@ impl Compilation {
             }
         }
 
+        // Synchronous code waits for an async finalizer in a cleanup frame of its own.
+        if self.synchronous_resolution_waits(ty, cancellation)? {
+            let role = bray_ir::MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::LifecycleResolution);
+
+            requirements.push((
+                self.concrete_codegen_lifecycle(MirHelperReference::LifecycleFrame { role, ty }, &target)?,
+                self.codegen_representation_type(RepresentationRole::Unit)?,
+                CallableExecution::Asynchronous,
+            ));
+        }
+
         Ok(requirements)
     }
 
@@ -303,8 +314,10 @@ async func abandon(pos owner: Owner) { panic("body"); }
             .owner_outgoing_calls(owner, &crate::CancellationToken::new())
             .expect("fixture `owner_outgoing_calls` call must succeed");
 
-        assert_eq!(calls.len(), 1);
-        assert_eq!(calls[0].2, bray_symbols::CallableExecution::Asynchronous);
+        // The finalizer, and the frame in which synchronous code waits for it. The owner can still move there.
+        assert_eq!(calls.len(), 2);
+
+        assert!(calls.iter().all(|call| call.2 == bray_symbols::CallableExecution::Asynchronous));
     }
 
     #[test]

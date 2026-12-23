@@ -113,6 +113,23 @@ where
         Ok(())
     }
 
+    /// Makes `Self` in the code of a trait stand for the type that the code runs for.
+    pub(in crate::constant::template::evaluation) fn bind_code_self(
+        &mut self,
+        code: &bray_symbols::ConstantCode,
+    ) -> Result<(), TemplateEvaluationFailure> {
+        if let Some(subject) = code.subject {
+            let context = self
+                .context
+                .enclosing_self_type_context(code.owner)
+                .map_err(|error| self.record_query_failure(error))?;
+
+            self.contextual_self = context.map(|context| (context, subject));
+        }
+
+        Ok(())
+    }
+
     pub(in crate::constant::template::evaluation) fn template(&self) -> &'evaluation CheckedTemplate {
         self.template.expect("node evaluation retains its checked template")
     }
@@ -378,7 +395,24 @@ where
                 self.evaluate_machine_unary(*operation, operand, ty)
             }
             CheckedTemplateOperation::Borrow { kind, operand } => self.evaluate_borrow(*kind, *operand, ty),
-            CheckedTemplateOperation::Declaration { declaration, .. } => self.evaluate_declaration(*declaration, ty),
+            CheckedTemplateOperation::Declaration { declaration, substitution, dispatch } => {
+                self.evaluate_declaration(*declaration, *substitution, dispatch.as_ref(), ty)
+            }
+            CheckedTemplateOperation::Lambda(lambda) => {
+                let ty = self.instantiate_type(lambda.ty)?;
+
+                let lambda = bray_symbols::ConstantCode {
+                    ty,
+                    substitution: self.substitute_arguments(lambda.substitution),
+                    subject: lambda.subject.map(|subject| self.instantiate_type(subject)).transpose()?,
+                    ..*lambda
+                };
+
+                Ok(self.intern_value(ty, ConstantValueKind::Callable(bray_symbols::ConstantCallable::Code(lambda))))
+            }
+            CheckedTemplateOperation::CallValue { callee, arguments, ordinals, memory } => {
+                self.evaluate_value_call(owner, *callee, arguments, ordinals, *memory, ty)
+            }
             CheckedTemplateOperation::Call {
                 callable,
                 substitution,

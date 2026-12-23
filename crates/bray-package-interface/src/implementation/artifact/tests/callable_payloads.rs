@@ -44,7 +44,11 @@ fn artifacts_decode_only_the_requested_constant_body() {
     assert_eq!(artifact.language_revision(), fixture.interface.header().language_revision());
 
     let body = artifact
-        .constant_callable_body(fixture.body.owner(), fixture.bundle.surface())
+        .constant_callable_body(
+            fixture.body.owner(),
+            crate::InterfaceConstantCode::Body,
+            fixture.bundle.surface(),
+        )
         .unwrap_or_else(|error| panic!("requested body must decode: {error:?}"));
 
     assert_eq!(body, Some(fixture.body));
@@ -56,7 +60,11 @@ fn malformed_unrequested_payloads_do_not_block_other_body_lookups() {
 
     let second_owner = InterfaceSymbolId::new(fixture.body.owner().raw().saturating_add(100));
 
-    let second = InterfaceConstantCallableBody::new(second_owner, fixture.body.template().clone());
+    let second = InterfaceConstantCallableBody::new(
+        second_owner,
+        crate::InterfaceConstantCode::Body,
+        fixture.body.template().clone(),
+    );
 
     let identity = super::super::construction::implementation_identity(
         &fixture.interface,
@@ -115,13 +123,17 @@ fn malformed_unrequested_payloads_do_not_block_other_body_lookups() {
     let artifact = PackageImplementationArtifact::try_from_bytes(bytes, InterfaceValidationLimits::default())
         .unwrap_or_else(|error| panic!("directory validation must remain lazy: {error:?}"));
 
-    let first = artifact.constant_callable_body(fixture.body.owner(), fixture.bundle.surface());
+    let first = artifact.constant_callable_body(
+        fixture.body.owner(),
+        crate::InterfaceConstantCode::Body,
+        fixture.bundle.surface(),
+    );
 
     assert_eq!(first.map(|body| body.is_some()), Ok(true));
 
     assert!(
         artifact
-            .constant_callable_body(second_owner, fixture.bundle.surface(),)
+            .constant_callable_body(second_owner, crate::InterfaceConstantCode::Body, fixture.bundle.surface(),)
             .is_err()
     );
 }

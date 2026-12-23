@@ -256,6 +256,7 @@ fn visit_async_operands(operation: &MirAsyncOperation, visit: &mut impl FnMut(&M
         MirAsyncOperation::BroadcastInactiveFrame { frame, .. }
         | MirAsyncOperation::ResolveInactiveFrame { frame, .. }
         | MirAsyncOperation::QuiesceInactiveFrame { frame, .. }
+        | MirAsyncOperation::RunInactiveFrame { frame, .. }
         | MirAsyncOperation::DestroyInactiveFrame { frame, .. } => {
             visit_operand(frame, visit);
         }

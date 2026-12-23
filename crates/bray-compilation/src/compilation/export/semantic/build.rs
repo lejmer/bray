@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::SymbolQueryProvider;
 use bray_package_interface::{
-    InterfaceConstantCallableBody, InterfaceExecutableTemplate, InterfaceNativeBoundary, InterfaceSemantics,
-    InterfaceSymbolReference, PackageInterfaceSurface, commit_interface_semantic_fragments,
+    InterfaceConstantCallableBody, InterfaceConstantCode, InterfaceExecutableTemplate, InterfaceNativeBoundary,
+    InterfaceSemantics, InterfaceSymbolReference, PackageInterfaceSurface, commit_interface_semantic_fragments,
 };
 use bray_symbols::{
     AnySymbolId, CallableConstness, CallableDefinitionId, CallableSignatureQuery, ExternalSymbolKey,
@@ -77,7 +77,9 @@ pub(in crate::compilation::export) fn build_semantics(
         return Err(error);
     }
 
-    let constant_callable_bodies = constant_callable_bodies(compilation, &binder, selected, &mut export)?;
+    let mut constant_callable_bodies = constant_callable_bodies(compilation, &binder, selected, &mut export)?;
+
+    constant_callable_bodies.extend(super::code::lambda_bodies(compilation, graph, selected, &mut export)?);
 
     let (executable_templates, runtime_requirements) = executable_templates(compilation, graph, selected, &mut export)?;
 
@@ -90,6 +92,8 @@ pub(in crate::compilation::export) fn build_semantics(
         execution.value(),
         &mut export,
     )?;
+
+    constant_callable_bodies.extend(super::code::waiting_code_bodies(compilation, &mut export)?);
 
     let semantics = InterfaceSemantics::new()
         .with_contracts([], callable_contracts)
@@ -171,18 +175,27 @@ fn constant_callable_bodies(
             );
         };
 
-        let template = export.value(&template.template)?;
-
-        let InterfaceSymbolReference::Local(owner) = export.symbol_reference(symbol)? else {
-            return Err(super::super::export_contract_error(
-                super::super::PackageInterfaceExportContract::NonLocalConstantCallable,
-            ));
-        };
-
-        bodies.push(InterfaceConstantCallableBody::new(owner, template));
+        bodies.push(exported_code(export, symbol, InterfaceConstantCode::Body, &template.template)?);
     }
 
     Ok(bodies)
+}
+
+pub(super) fn exported_code(
+    export: &mut SemanticExporter<'_>,
+    symbol: AnySymbolId,
+    code: InterfaceConstantCode,
+    template: &bray_bound_tree::CheckedTemplate,
+) -> Result<InterfaceConstantCallableBody, PackageInterfaceExportError> {
+    let template = export.value(template)?;
+
+    let InterfaceSymbolReference::Local(owner) = export.symbol_reference(symbol)? else {
+        return Err(super::super::export_contract_error(
+            super::super::PackageInterfaceExportContract::NonLocalConstantCallable,
+        ));
+    };
+
+    Ok(InterfaceConstantCallableBody::new(owner, code, template))
 }
 
 pub(super) fn exported_declaration_identity(

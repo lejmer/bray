@@ -152,6 +152,51 @@ fn an_implementation_can_call_a_function_that_generic_code_gave_it() {
 }
 
 #[test]
+fn functions_of_types_and_traits_are_checked_by_their_declarations() {
+    let declarations = "
+        struct Links<T>
+        {
+            static func link(pos a: &mut Node, pos b: &mut Node) { a.link = b.link; }
+            static func copy_value(pos a: &mut Node, pos b: &mut Node) writes(a.value) { a.value = b.value; }
+            static func inspect(pos a: &mut Node, pos b: &mut Node) executes(pure) {}
+        }
+
+        trait Joins
+        {
+            static func join(pos a: &mut Node, pos b: &mut Node);
+            static func keep(pos a: &mut Node, pos b: &mut Node) writes(a.value);
+        }
+
+        trait Merges
+        {
+            static func merge(pos a: &mut Self, pos b: &mut Self);
+            static func look(pos a: &mut Self, pos b: &mut Self) executes(pure) {}
+        }
+
+        impl NodeMerges = Node(Merges) { static func merge(pos a: &mut Self, pos b: &mut Self) { a.link = b.link; } }
+    ";
+
+    for (value, is_hidden) in [
+        ("Links<u8>.link", true),
+        ("Links<u8>.copy_value", false),
+        ("Links<u8>.inspect", false),
+        ("T.join", true),
+        ("T(Joins).join", true),
+        ("T.keep", false),
+        ("Node.merge", true),
+        ("Node(Merges).merge", true),
+        ("Node.look", false),
+    ] {
+        let call = format!("ignore<&mut Node>({value})");
+
+        assert_hidden(
+            &format!("{declarations} func hand<T>() with(T: Joins) {{ {call}; }}"),
+            &[call.as_str()][..usize::from(is_hidden)],
+        );
+    }
+}
+
+#[test]
 fn the_error_suggests_stating_what_the_function_changes() {
     let application = compilation(&format!("{DECLARATIONS}func body() {{ ignore<&mut Node>(link); }}"));
 

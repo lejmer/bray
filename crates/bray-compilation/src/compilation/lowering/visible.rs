@@ -7,8 +7,8 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
     BodyClauses, BodyTypes, CalledBody, ConstantCallee, ContainedParts, KnownCallees, Obligations, Postcondition,
-    SelectedResult, TypeRequirements, ViewedTypes, called_constants, declared_facts, gets_trusted_evidence,
-    inputs_in_result, selection_facts, value_facts,
+    SelectedResult, TypeRequirements, ViewedTypes, called_constants, declared_facts, default_result,
+    gets_trusted_evidence, selection_facts, value_facts,
 };
 use bray_checker::{CheckerRequestContext, ConstantCallTarget, TypeNormalizer};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -315,11 +315,12 @@ impl Compilation {
                 let mut facts = obligations.call_facts(boolean).map_err(FactQueryError::SemanticValueStore)?;
 
                 if key.kind() == BoundUnitKind::RuntimeDefault {
-                    let (lent, handed_on) = inputs_in_result(mir, analysis.facts, analysis.loans);
+                    let result = default_result(mir, analysis.facts, analysis.loans);
 
                     facts = self
                         .with_default_properties(facts, analysis, key, &promises, &obligations, cancellation)?
-                        .with_borrowed_inputs(lent, handed_on);
+                        .with_borrowed_inputs(result.lent, result.handed_on)
+                        .with_statics(result.statics);
                 }
 
                 if !has_evidence {

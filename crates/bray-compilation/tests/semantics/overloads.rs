@@ -163,7 +163,7 @@ fn an_overloaded_method_selects_an_arm_that_exists_for_the_receiver() {
         [
             (DiagnosticKind::CheckingInapplicableMember, "cell.size".to_owned()),
             (DiagnosticKind::CheckingIncompatibleCandidate, "cell.read(\"text\")".to_owned()),
-            (DiagnosticKind::CheckingCannotInferExpressionType, "cell.read".to_owned()),
+            (DiagnosticKind::CheckingCallRequired, "cell.read".to_owned()),
         ],
     );
 }

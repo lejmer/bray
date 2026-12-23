@@ -4,10 +4,10 @@ use bray_ir::MirSourceAnchor;
 use bray_symbols::{ConstantTermId, ConstantValueData, ConstantValueId, TypeId};
 
 use crate::{
-    CodegenCallableMapping, CodegenConstantMapping, CodegenConstantTermMapping, CodegenDebugLocation,
-    CodegenInstanceKey, CodegenInstanceTypeMapping, CodegenNativeStaticMapping, CodegenOperationMapping,
-    CodegenProductHostMapping, CodegenStaticStorageMapping, CodegenSymbolKey, CodegenSymbolMapping, CodegenTarget,
-    CodegenTerminatorMapping, CodegenTypeMapping, CodegenUnit, CodegenUnitKey,
+    CodegenCallableMapping, CodegenConstantCallableMapping, CodegenConstantMapping, CodegenConstantTermMapping,
+    CodegenDebugLocation, CodegenInstanceKey, CodegenInstanceTypeMapping, CodegenNativeStaticMapping,
+    CodegenOperationMapping, CodegenProductHostMapping, CodegenStaticStorageMapping, CodegenSymbolKey,
+    CodegenSymbolMapping, CodegenTarget, CodegenTerminatorMapping, CodegenTypeMapping, CodegenUnit, CodegenUnitKey,
 };
 
 /// Canonical code generation mappings demanded by one concrete code generation unit.
@@ -26,6 +26,7 @@ pub struct CodegenMappings {
     native_storages: Arc<[CodegenNativeStaticMapping]>,
     product_host: Option<CodegenProductHostMapping>,
     terminators: Arc<[CodegenTerminatorMapping]>,
+    constant_callables: Arc<[CodegenConstantCallableMapping]>,
     debug_locations: Arc<[CodegenDebugLocation]>,
 }
 
@@ -98,6 +99,7 @@ impl CodegenMappings {
             native_storages: native_storages.into(),
             product_host: None,
             terminators: terminators.into(),
+            constant_callables: Arc::from([]),
             debug_locations: debug_locations.into(),
         }
     }
@@ -167,6 +169,28 @@ impl CodegenMappings {
         self.product_host = Some(product_host);
 
         self
+    }
+
+    /// Attaches the functions that callable values in constants stand for.
+    pub fn with_constant_callables(
+        mut self,
+        callables: impl IntoIterator<Item = CodegenConstantCallableMapping>,
+    ) -> Self {
+        let mut callables = callables.into_iter().collect::<Vec<_>>();
+
+        callables.sort_unstable();
+
+        self.constant_callables = callables.into();
+
+        self
+    }
+
+    /// Returns the symbol whose address a callable value in a constant of `owner` has at run time.
+    pub fn constant_callable(&self, owner: &CodegenInstanceKey, value: ConstantValueId) -> Option<&CodegenSymbolKey> {
+        self.constant_callables
+            .binary_search_by(|mapping| mapping.owner().cmp(owner).then_with(|| mapping.value().cmp(&value)))
+            .ok()
+            .map(|index| self.constant_callables[index].symbol())
     }
 
     /// Returns terminator realization mappings in canonical block order.

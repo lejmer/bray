@@ -4,7 +4,7 @@ use bray_codegen::CodegenFailure;
 use bray_ir::MirHostOperation;
 use bray_runtime_interface::{RootExecution, RuntimeRoleImplementation};
 use inkwell::IntPredicate;
-use inkwell::values::BasicValueEnum;
+use inkwell::values::{BasicValueEnum, PointerValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(in crate::translation::unit::effect) fn translate_host_operation(
@@ -413,15 +413,22 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (kind, payload) = match state {
             bray_ir::MirTaskTerminalState::Completed(value) => {
-                let completion = llvm(self.builder.build_struct_gep(frame_context, pointer, 1, "frame.completion"))?;
+                let completion = llvm(self.builder.build_struct_gep(
+                    frame_context,
+                    pointer,
+                    crate::translation::frame::FRAME_COMPLETION_FIELD,
+                    "frame.completion",
+                ))?;
 
                 let ty = self.operand_type(value);
                 let value = self.operand(value)?;
 
                 self.store_value(completion, value, ty)?;
 
+                let result = self.completed_result_address(pointer, completion)?;
+
                 let payload = llvm(self.builder.build_ptr_to_int(
-                    completion,
+                    result,
                     self.types.context().i64_type(),
                     "frame.completion.handle",
                 ))?;
@@ -447,6 +454,53 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.frame_progress = Some(progress.into());
 
         Ok(())
+    }
+
+    /// Returns the address of the result that the owner of the future takes, which is the `T` inside a completed `T?`
+    /// when the owner knows that the value is present.
+    ///
+    /// The runtime leaves a result in place when this address is already its destination. The `T` of a `T?` isn't
+    /// there, so the runtime moves it.
+    fn completed_result_address(
+        &mut self,
+        frame: PointerValue<'context>,
+        completion: PointerValue<'context>,
+    ) -> Result<PointerValue<'context>, CodegenFailure> {
+        let descriptor = self.unit.frame_descriptor().expect("protected frame retains its descriptor");
+
+        if !descriptor.has_optional_result() {
+            return Ok(completion);
+        }
+
+        let result_type = descriptor.result_type();
+        let context = self.types.context();
+
+        let mapping = self
+            .type_mapping(result_type)
+            .expect("a frame retains the representation of its result type");
+
+        let (_, offset) = crate::translation::frame::present_completion_value(mapping, result_type);
+
+        let flag = crate::translation::frame::present_completion_flag(context, &self.builder, frame)?;
+
+        let flag = llvm(self.builder.build_load(context.i8_type(), flag, "frame.present"))?.into_int_value();
+        let takes_present = crate::translation::unit::nonzero_integer(&self.builder, flag, "frame.takes_present")?;
+
+        let offset = llvm(self.builder.build_select(
+            takes_present,
+            context.i64_type().const_int(offset, false),
+            context.i64_type().const_zero(),
+            "frame.completion.offset",
+        ))?
+        .into_int_value();
+
+        llvm(crate::pointer::build_offset_pointer(
+            context,
+            &self.builder,
+            completion,
+            offset,
+            "frame.completion.result",
+        ))
     }
 
     pub(in crate::translation::unit::effect) fn host_role_implementation(

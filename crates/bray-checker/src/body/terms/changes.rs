@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirStorageId, MirTerminatorKind,
-    MirValueId,
+    MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirStorageId,
+    MirTerminatorKind, MirValueId,
 };
 use bray_symbols::BorrowKind;
 
@@ -11,10 +11,10 @@ use super::reach::{changes, stops_the_body};
 use super::renaming::Route;
 use super::solved::{BodyTerms, TermsAt};
 use crate::ExecutionCondition;
-use crate::body::dataflow::BodyLocation;
+use crate::body::dataflow::{BodyLocation, body_operation};
 use crate::body::dense::DenseIndex;
 use crate::body::liveness::LivenessState;
-use crate::body::loans::{Holder, LoanAnalysis, LoanId, is_behind_reference};
+use crate::body::loans::{Holder, LoanAnalysis, LoanId, LoanOrigin, is_behind_reference};
 use crate::execution_guarantees::parts::with_step;
 
 /// A borrow that goes through a reference, and what holds it.
@@ -76,23 +76,69 @@ impl BodyTerms<'_> {
                 held.union_with(&analysis.operand(state, result));
             }
 
-            for loan in held.iter().map(|loan| loans.loan(loan)) {
-                if loan.is_made_by_body() && loan.kind() == BorrowKind::Mutable {
-                    let place = loan.place();
-
-                    let (storage, projections) = facts.move_paths().named(place.storage(), place.projections());
-
-                    lent.push(WrittenPlace {
-                        storage,
-                        projections: projections.into(),
-                        stored: None,
-                        route: Route::Borrowed,
-                    });
-                }
-            }
+            lent.extend(held.iter().filter_map(|loan| self.lent_place(loan)));
         });
 
         lent
+    }
+
+    /// Returns the places that the body can still write to through a mutable borrow after an operation, although the
+    /// reference on the way to them has another value then. `live` says what the body may still read from there.
+    pub(in crate::body) fn left_places(
+        &self,
+        id: MirOperationId,
+        live: impl FnOnce() -> LivenessState,
+    ) -> Vec<WrittenPlace> {
+        let TermAnalysis { unit, facts, body, .. } = self.analysis;
+
+        let loans = &body.loans;
+        let mut left = Vec::new();
+
+        body_operation(unit, id)
+            .kind()
+            .for_each_place_effect(|storage, projections, effect| {
+                if effect == MirPlaceEffect::Assign && projections.is_empty() {
+                    let borrowed = loans.borrowing(storage).iter().copied();
+
+                    left.extend(borrowed.filter(|loan| loans.loan(*loan).is_behind_reference()));
+                }
+            });
+
+        if left.is_empty() {
+            return Vec::new();
+        }
+
+        let live = live();
+        let location = BodyLocation::Operation(id);
+        let analysis = LoanAnalysis::new(unit, facts, loans);
+
+        body.held.replay(&analysis, unit, facts.block(location), |at, state| {
+            if at == location {
+                left.retain(|loan| state.holders(loans, *loan).iter().any(|holder| live.is_live(holder)));
+            }
+        });
+
+        left.into_iter().filter_map(|loan| self.lent_place(loan)).collect()
+    }
+
+    /// Returns the place that whoever holds a mutable borrow of the body can write to.
+    fn lent_place(&self, loan: LoanId) -> Option<WrittenPlace> {
+        let TermAnalysis { facts, body, .. } = self.analysis;
+
+        let loan = body.loans.loan(loan);
+
+        if !loan.is_made_by_body() || loan.kind() != BorrowKind::Mutable {
+            return None;
+        }
+
+        let (storage, projections) = facts.move_paths().named(loan.place().storage(), loan.place().projections());
+
+        Some(WrittenPlace {
+            storage,
+            projections: projections.into(),
+            stored: None,
+            route: Route::Borrowed,
+        })
     }
 
     /// Returns the storages whose references the body may still use from each location of a block on, given what each
@@ -129,7 +175,10 @@ impl BodyTerms<'_> {
 
             let (named, projections) = paths.named(borrow.place().storage(), borrow.place().projections());
 
-            if borrow.is_made_by_body() && is_behind_reference(&projections) {
+            // An input keeps what is known about the place that it lends, also when the body has moved it.
+            let is_lent = matches!(borrow.origin(), LoanOrigin::Lent(_));
+
+            if is_lent || borrow.is_made_by_body() && is_behind_reference(&projections) {
                 through.entry(named).or_default().push(Through::Loan(loan));
             }
         }

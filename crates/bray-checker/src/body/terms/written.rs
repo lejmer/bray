@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
 use bray_ir::{
-    MirBlockId, MirOperand, MirPlace, MirPlaceEffect, MirProjectionKind, MirStorageId, MirStorageKind, MirUnit,
+    MirBlockId, MirOperand, MirOperationId, MirPlace, MirPlaceEffect, MirProjectionKind, MirStorageId, MirStorageKind,
+    MirUnit,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -16,7 +17,7 @@ use crate::body::dataflow::{BodyLocation, solve_backward};
 use crate::body::dense::{DenseIndex, DenseSet};
 use crate::body::facts::BodyFacts;
 use crate::body::liveness::LivenessAnalysis;
-use crate::body::loans::{BodyLoans, KeptParts, LoanId, LoanState, Loans, SharedChanges};
+use crate::body::loans::{BodyLoans, KeptParts, LoanId, LoanOrigin, LoanState, Loans, SharedChanges};
 
 /// A loan that a location may write through.
 pub(in crate::body) struct WrittenLoan {
@@ -27,6 +28,10 @@ pub(in crate::body) struct WrittenLoan {
     pub(in crate::body) is_settled: bool,
     /// Whether the write goes through a shared borrow, so that it changes only atomic and guarded storage.
     pub(super) is_shared: bool,
+    /// Whether the code can't replace the whole borrowed value, because it only gets something in it or behind it.
+    pub(super) is_inside: bool,
+    /// Whether the types don't tell if the code gets the loan, or only another one that goes through it.
+    pub(super) is_unclear: bool,
     /// Whether the loan is of a reference, and the write changes what the reference reaches.
     is_reached: bool,
     /// The paths to the parts that the write changes, when the loan is shared and they aren't all of the value. Only
@@ -42,15 +47,21 @@ impl WrittenLoan {
             kept,
             is_settled: false,
             is_shared: false,
+            is_inside: false,
+            is_unclear: false,
             is_reached: false,
             changed: None,
             route: Route::Borrowed,
         }
     }
 
-    /// Returns the write to what an input reaches, whose loan is of the storage of the input.
-    pub(super) fn reached(loan: LoanId) -> Self {
-        Self { is_reached: true, ..Self::new(loan, None) }
+    /// Returns the write through a mutable loan. The loan of an input is of its storage, and the write changes what the
+    /// input reaches.
+    fn exclusive(loans: &Loans<'_>, loan: LoanId, kept: Option<Arc<[StorageProjection]>>) -> Self {
+        Self {
+            is_reached: !loans.loan(loan).is_made_by_body(),
+            ..Self::new(loan, kept)
+        }
     }
 
     /// Returns the write through a shared loan, which changes only the atomic and guarded storage that it reaches.
@@ -78,10 +89,20 @@ impl WrittenLoan {
     }
 }
 
-/// The loans that the code at a location gets, with the type of the value that brings them, when it is known.
+/// What brings loans to the code at a location.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) struct Giver {
+    /// The type of the value that brings them, when it is known.
+    pub(super) ty: Option<TypeId>,
+    /// The call that gets them, when its declaration names the parts that it changes. It writes only through the borrows
+    /// of those parts, and all the others lead to them.
+    pub(super) call: Option<MirOperationId>,
+}
+
+/// The loans that the code at a location gets.
 pub(super) struct GivenLoans {
     len: usize,
-    by_type: Vec<(Option<TypeId>, DenseSet<LoanId>)>,
+    by_giver: Vec<(Giver, DenseSet<LoanId>)>,
     /// Whether the code can change what a shared borrow leads to, where its storage allows that.
     pub(super) passes_shared: bool,
     /// Whether the code can reach storage outside the body, and so other borrows of what the inputs reach.
@@ -92,7 +113,7 @@ impl GivenLoans {
     pub(super) fn new(loans: &Loans<'_>, passes_shared: bool, outside: bool) -> Self {
         Self {
             len: loans.len(),
-            by_type: Vec::new(),
+            by_giver: Vec::new(),
             passes_shared,
             outside,
         }
@@ -100,44 +121,56 @@ impl GivenLoans {
 
     /// Returns the loans that come with values of a type.
     pub(super) fn with(&mut self, ty: Option<TypeId>) -> &mut DenseSet<LoanId> {
-        let position = self.by_type.iter().position(|(given, _)| *given == ty).unwrap_or_else(|| {
-            self.by_type.push((ty, DenseSet::empty(self.len)));
+        self.by(Giver { ty, call: None })
+    }
 
-            self.by_type.len() - 1
+    /// Returns the loans that something brings.
+    pub(super) fn by(&mut self, giver: Giver) -> &mut DenseSet<LoanId> {
+        let position = self.by_giver.iter().position(|(given, _)| *given == giver).unwrap_or_else(|| {
+            self.by_giver.push((giver, DenseSet::empty(self.len)));
+
+            self.by_giver.len() - 1
         });
 
-        &mut self.by_type[position].1
+        &mut self.by_giver[position].1
     }
 
-    pub(super) fn all(&self) -> DenseSet<LoanId> {
-        let mut all = DenseSet::empty(self.len);
+    /// Returns the loans that the code can write through, also those of the `inputs` that the body moved. A part stays the
+    /// same when no value lets the code change it.
+    pub(super) fn written(
+        &self,
+        state: &LoanState,
+        loans: &Loans<'_>,
+        inputs: impl Fn(&DenseSet<LoanId>) -> Vec<LoanId>,
+    ) -> Box<[WrittenLoan]> {
+        let changed_type = |loan| WrittenLoan::exclusive(loans, loan, None).place(loans).ty();
 
-        for (_, loans) in &self.by_type {
-            all.union_with(loans);
-        }
-
-        all
-    }
-
-    /// Returns the loans that the code can write through. A part stays the same when no value lets the code change it.
-    pub(super) fn written(&self, state: &LoanState, loans: &Loans<'_>) -> Box<[WrittenLoan]> {
         let mut written = BTreeMap::new();
+        let mut whole = BTreeSet::new();
         let mut shared = BTreeSet::new();
 
-        for (ty, given) in &self.by_type {
-            for loan in state.writable(loans, given, self.passes_shared) {
+        for (Giver { ty, call }, given) in &self.by_giver {
+            for loan in state
+                .writable(loans, given, self.passes_shared)
+                .into_iter()
+                .chain(inputs(given))
+            {
                 if loans.loan(loan).kind() == BorrowKind::Shared {
                     shared.insert(loan);
 
                     continue;
                 }
 
-                let kept = match ty.and_then(|ty| (loans.rules.kept_parts)(loans.loan(loan).place().ty(), ty)) {
+                let kept = match ty.and_then(|ty| (loans.rules.kept_parts)(changed_type(loan), ty)) {
                     // The borrowed value stays, and the code gets the loans of what its references reach separately.
                     Some(KeptParts::Whole) => continue,
                     Some(KeptParts::Fields(fields)) => Some(fields),
                     None => None,
                 };
+
+                if kept.is_none() && call.is_none_or(|call| loans.loan(loan).origin() == LoanOrigin::Borrow(call)) {
+                    whole.insert(loan);
+                }
 
                 written
                     .entry(loan)
@@ -153,16 +186,36 @@ impl GivenLoans {
         // Code can change what an input reaches behind a shared borrow, where its storage allows that. Code that reaches
         // outside the body can do it through other borrows of the same storage, so it needn't get the input.
         shared.extend(
-            self.by_type
+            self.by_giver
                 .iter()
                 .flat_map(|(_, given)| given.iter())
                 .chain((0..loans.len()).map(LoanId::from_index).filter(|_| self.outside))
                 .filter(|loan| self.passes_shared && changes_reached(loans, *loan)),
         );
 
+        // Two borrows of places with the same type are borrows of the same place when one goes through the other.
+        let mut unclear = BTreeSet::new();
+        let mut through = DenseSet::empty(self.len);
+
+        if whole.len() > 1 {
+            for loan in whole.iter().filter(|loan| loans.loan(**loan).is_behind_reference()) {
+                state.referent_loans(loans, *loan, &mut through);
+
+                unclear.extend(
+                    through
+                        .iter()
+                        .filter(|other| whole.contains(other) && changed_type(*other) != changed_type(*loan)),
+                );
+            }
+        }
+
         written
             .into_iter()
-            .map(|(loan, kept)| WrittenLoan::new(loan, kept))
+            .map(|(loan, kept)| WrittenLoan {
+                is_inside: !whole.contains(&loan),
+                is_unclear: unclear.contains(&loan),
+                ..WrittenLoan::exclusive(loans, loan, kept)
+            })
             .chain(shared.into_iter().map(|loan| WrittenLoan::shared(loans, loan)))
             .collect()
     }

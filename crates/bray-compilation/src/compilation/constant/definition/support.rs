@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use bray_bound_tree::{
     AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, BoundUnitKey, BoundUnitRoot,
     BoundWalkControl, BoundWalkEvent, CheckedSemanticSelections, CheckedTemplateOperation,
@@ -86,7 +84,6 @@ pub(in crate::compilation) fn collect_constant_references_from<R>(
     ) -> Result<Option<R>, FactQueryError>,
 ) -> Result<Vec<(BoundExpressionId, R)>, FactQueryError> {
     let mut references = Vec::new();
-    let mut non_value_heads = BTreeSet::new();
     let mut failure = None;
 
     let outcome = walk_bound_unit_view(bound.view(), root, |event| {
@@ -97,32 +94,6 @@ pub(in crate::compilation) fn collect_constant_references_from<R>(
         let Some(bound_expression) = bound.view().expression(expression) else {
             return BoundWalkControl::Continue;
         };
-
-        if let BoundExpression::StructConstruction(construction) = bound_expression
-            && let Some(head) = construction.head()
-        {
-            non_value_heads.insert(head);
-
-            return BoundWalkControl::Continue;
-        }
-
-        match bound_expression {
-            BoundExpression::Call(call) => {
-                non_value_heads.insert(call.callee());
-
-                return BoundWalkControl::Continue;
-            }
-            BoundExpression::ErrorCall(call) => {
-                non_value_heads.insert(call.callee());
-
-                return BoundWalkControl::Continue;
-            }
-            _ => {}
-        }
-
-        if non_value_heads.contains(&expression) {
-            return BoundWalkControl::Continue;
-        }
 
         let target = match bound_expression {
             BoundExpression::Name(name) => match name.target().declared() {

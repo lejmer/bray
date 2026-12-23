@@ -7,8 +7,10 @@ using std.collection.DequeElementIndex;
 using std.collection.DequeMoveCursorFinite;
 using std.collection.DequeMoveCursorIterator;
 using std.collection.DequeMoveIterable;
+using std.collection.DequeReadCursorFinite;
 using std.collection.DequeReadCursorIterator;
 using std.collection.DequeReadIterable;
+using std.collection.DequeWriteCursorFinite;
 using std.collection.DequeWriteCursorIterator;
 using std.collection.DequeWriteIterable;
 using std.collection.HashMapMoveCursorIterator;
@@ -29,9 +31,6 @@ using std.collection.ListSliceIndex;
 using std.collection.ListWriteIterable;
 using std.collection.MoveCursorFinite;
 using std.collection.MoveCursorIterator;
-using std.collection.ReadCursorFinite;
-using std.collection.ReadCursorIterator;
-using std.collection.WriteCursorIterator;
 using std.iteration;
 using std.iteration.EnumerateFinite;
 using std.iteration.EnumerateIterator;
@@ -572,6 +571,96 @@ func an_array_is_filled_from_a_counted_source()
 }
 
 @test
+trusted func an_array_is_filled_from_a_list() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<i32> = try std.collection.List<i32>();
+
+    try values.push(1);
+    try values.push(2);
+    try values.push(3);
+
+    assert(values.length() == 3);
+
+    let shared: [i32; 3] = [
+        each value in values
+        {
+            yield value.*;
+        }
+    ];
+
+    assert(values.length() == 3);
+
+    let updated: [i32; 3] = [
+        each value in mut values
+        {
+            value.* += 1;
+
+            yield value.*;
+        }
+    ];
+
+    assert(values.length() == 3);
+
+    let owned: [i32; 3] = [
+        each value in move values
+        {
+            yield value;
+        }
+    ];
+
+    assert(shared == [1, 2, 3]);
+    assert(updated == [2, 3, 4]);
+    assert(owned == [2, 3, 4]);
+
+    return Ok(unit);
+}
+
+@test
+trusted func an_array_is_filled_from_a_deque() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.Deque<i32> = try std.collection.Deque<i32>();
+
+    try values.push_back(1);
+    try values.push_back(2);
+    try values.push_back(3);
+
+    assert(values.length() == 3);
+
+    let shared: [i32; 3] = [
+        each value in values
+        {
+            yield value.*;
+        }
+    ];
+
+    assert(values.length() == 3);
+
+    let updated: [i32; 3] = [
+        each value in mut values
+        {
+            value.* += 1;
+
+            yield value.*;
+        }
+    ];
+
+    assert(values.length() == 3);
+
+    let owned: [i32; 3] = [
+        each value in move values
+        {
+            yield value;
+        }
+    ];
+
+    assert(shared == [1, 2, 3]);
+    assert(updated == [2, 3, 4]);
+    assert(owned == [2, 3, 4]);
+
+    return Ok(unit);
+}
+
+@test
 trusted func list_mutation_edges() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut values: std.collection.List<i32> = try std.collection.List<i32>();
@@ -632,7 +721,7 @@ trusted func borrowed_list_iteration_preserves_access() -> Result<unit, std.memo
 
     {
         let source: &std.collection.List<i32> = &values;
-        let mut cursor: std.collection.ReadCursor<i32> = source(Iterable).iterate();
+        let mut cursor: (&[i32])(Iterable).Cursor = source(Iterable).iterate();
         let item: (&i32)? = cursor.first();
         let value: &i32 = std.testing.assert_present(item);
 
@@ -641,7 +730,7 @@ trusted func borrowed_list_iteration_preserves_access() -> Result<unit, std.memo
 
     {
         let source: &mut std.collection.List<i32> = &mut values;
-        let mut cursor: std.collection.WriteCursor<i32> = source(Iterable).iterate();
+        let mut cursor: (&mut [i32])(Iterable).Cursor = source(Iterable).iterate();
         let item: (&mut i32)? = cursor(Iterator).next();
         let value: &mut i32 = std.testing.assert_present(item);
 

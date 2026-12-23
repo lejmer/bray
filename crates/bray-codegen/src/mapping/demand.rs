@@ -60,6 +60,7 @@ pub fn child_constants(kind: &ConstantValueKind) -> impl Iterator<Item = Constan
         | ConstantValueKind::Complex { .. }
         | ConstantValueKind::String(_)
         | ConstantValueKind::StaticAddress(_)
+        | ConstantValueKind::Callable(_)
         | ConstantValueKind::Unit
         | ConstantValueKind::NullableAbsent => Vec::new(),
     };
@@ -231,6 +232,7 @@ fn collect_async_values(operation: &MirAsyncOperation, demands: &mut ConstantDem
         MirAsyncOperation::BroadcastInactiveFrame { frame, .. }
         | MirAsyncOperation::ResolveInactiveFrame { frame, .. }
         | MirAsyncOperation::QuiesceInactiveFrame { frame, .. }
+        | MirAsyncOperation::RunInactiveFrame { frame, .. }
         | MirAsyncOperation::DestroyInactiveFrame { frame, .. } => {
             collect_operand_value(frame, demands);
         }

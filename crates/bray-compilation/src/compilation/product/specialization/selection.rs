@@ -256,7 +256,8 @@ impl Compilation {
 
         witnesses.extend(self.concrete_codegen_forwarded_constraint_witnesses(
             owner,
-            &callable,
+            callable.definition().symbol(),
+            callable.substitution(),
             &witnesses,
             cancellation,
         )?);
@@ -430,16 +431,43 @@ impl Compilation {
         target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
+        self.concrete_codegen_constant_function(owner, callable, None, target, cancellation)
+    }
+
+    /// Returns the function that a constant holds. `implementation` is the one that keeps its body from the trait.
+    pub(in crate::compilation::product) fn concrete_codegen_constant_function(
+        &self,
+        owner: &ConcreteCodegenInstance,
+        callable: &CallableInstanceData,
+        implementation: Option<ImplementationInstanceId>,
+        target: &CodegenTarget,
+        cancellation: &CancellationToken,
+    ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
         let binding_context = self.binding_context(cancellation)?;
         let contextual_self = codegen_instance_contextual_self(&binding_context, owner)?;
+
+        let mut witnesses =
+            self.concrete_codegen_demand_witnesses(implementation.as_slice(), owner.substitution(), contextual_self)?;
+
+        let implementation = witnesses.first().copied();
+
+        if let Some(implementation) = implementation {
+            witnesses.extend(self.concrete_codegen_implementation_constraint_witnesses(implementation, cancellation)?);
+        }
 
         let callable = substitute_callable_instance(values, *callable, owner.substitution(), contextual_self)?;
 
         let callable = self.normalize_codegen_callable_arguments(callable, owner, cancellation)?;
 
-        let witnesses = self.concrete_codegen_forwarded_constraint_witnesses(owner, &callable, &[], cancellation)?;
+        witnesses.extend(self.concrete_codegen_forwarded_constraint_witnesses(
+            owner,
+            callable.definition().symbol(),
+            callable.substitution(),
+            &witnesses,
+            cancellation,
+        )?);
 
-        self.concrete_codegen_callable(callable, witnesses, target, cancellation)
+        self.concrete_codegen_callable_with_context(callable, witnesses, implementation, None, target, cancellation)
     }
 }

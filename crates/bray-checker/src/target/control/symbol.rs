@@ -36,7 +36,7 @@ where
 
     // Reference selection records the instance of every callable name it accepts. It reports why it rejects one,
     // such as a wrong generic argument count or an unproven constraint.
-    let Some(SemanticSelection::CallableReference(instance)) = selections.expression(expression) else {
+    let Some(SemanticSelection::CallableReference(reference)) = selections.expression(expression) else {
         return Err(Rejection::Recovered);
     };
 
@@ -44,5 +44,5 @@ where
         panic!("the operand check accepts only callable symbol types, got {expected:?}");
     };
 
-    Ok(InlineAssemblySymbol::new(*instance, callable.abi()))
+    Ok(InlineAssemblySymbol::new(reference.callable(), callable.abi()))
 }

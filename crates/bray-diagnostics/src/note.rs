@@ -161,6 +161,10 @@ define_diagnostic_categories! {
     CopyPackedValueBeforeBorrow,
     /// Take the earlier parameter of a default value by borrow, or let callers pass the argument.
     TakeDefaultSourceByBorrow,
+    /// Name a static in the `borrows(...)` clause.
+    NameStaticInBorrows,
+    /// The `borrows(...)` clause has to name the borrow that a static holds.
+    NameStaticContentsInBorrows,
     /// Iterate over a range in an array generator.
     ArrayGeneratorNeedsCountedSource,
     /// Establish that the range of an array generator has as many elements as the array.
@@ -192,6 +196,10 @@ define_diagnostic_categories! {
     StoredBorrowRequiresOwnedInput,
     /// Recovery guidance for operations that require an asynchronous callable body.
     AsynchronousCallableRequired,
+    /// How to get a callable value that calls a method.
+    WrapMethodInLambda,
+    /// How to get a callable value from an overload.
+    NameOverloadedFunction,
     /// Recovery guidance for executable product entrypoint selection.
     ExecutableEntrypointRequired,
     /// Product-kind requirement for the entrypoint directive.
@@ -440,6 +448,8 @@ impl DiagnosticNoteKind {
             Self::ArrayGeneratorMustNotBreak => "array_generator_must_not_break",
             Self::CopyPackedValueBeforeBorrow => "copy_packed_value_before_borrow",
             Self::TakeDefaultSourceByBorrow => "take_default_source_by_borrow",
+            Self::NameStaticInBorrows => "name_static_in_borrows",
+            Self::NameStaticContentsInBorrows => "name_static_contents_in_borrows",
             Self::ArrayGeneratorNeedsCountedSource => "array_generator_needs_counted_source",
             Self::ArrayGeneratorSourceMustMatchLength => "array_generator_source_must_match_length",
             Self::CallbackStateRequirements => "callback_state_requirements",
@@ -455,6 +465,8 @@ impl DiagnosticNoteKind {
             Self::ResultBorrowRequiresDeclaration => "result_borrow_requires_declaration",
             Self::StoredBorrowRequiresOwnedInput => "stored_borrow_requires_owned_input",
             Self::AsynchronousCallableRequired => "asynchronous_callable_required",
+            Self::WrapMethodInLambda => "wrap_method_in_lambda",
+            Self::NameOverloadedFunction => "name_overloaded_function",
             Self::ExecutableEntrypointRequired => "executable_entrypoint_required",
             Self::EntrypointDirectiveRequiresExecutableProduct => "entrypoint_directive_requires_executable_product",
             Self::ProductEntryRequirements => "product_entry_requirements",

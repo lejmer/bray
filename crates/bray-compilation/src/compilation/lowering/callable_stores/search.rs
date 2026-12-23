@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use bray_checker::body::InputPart;
 use bray_ir::{
-    MirAnonymousCallableReference, MirCallTarget, MirCallableReference, MirOperand, MirOperationKind, MirUnit,
+    MirAnonymousCallableReference, MirCallTarget, MirCallableSelection, MirOperand, MirOperationKind, MirUnit,
 };
 use bray_symbols::{CallableTypeData, ExecutionProperty, TypeData, TypeId};
 
@@ -243,7 +243,7 @@ impl StoreSearch<'_> {
 
         loop {
             return Ok(match produced_by(self.mir, value) {
-                Some(MirOperationKind::DeclaredCallable(reference)) => self.function_source(*reference)?,
+                Some(MirOperationKind::DeclaredCallable(selection)) => self.function_source(selection)?,
                 Some(MirOperationKind::AnonymousCallable(MirAnonymousCallableReference::Bound(key))) => {
                     ValueSource::Callable(self.compilation.anonymous_callable_type(key, self.cancellation)?)
                 }
@@ -271,10 +271,10 @@ impl StoreSearch<'_> {
         }
     }
 
-    fn function_source(&self, reference: MirCallableReference) -> Result<ValueSource<'static>, FactQueryError> {
+    fn function_source(&self, selection: &MirCallableSelection) -> Result<ValueSource<'static>, FactQueryError> {
         Ok(self
             .compilation
-            .function_type(reference.instance(), self.cancellation)?
+            .function_type(selection.reference().instance(), selection.trait_dispatch(), self.cancellation)?
             .map_or(ValueSource::Unknown, ValueSource::Callable))
     }
 }

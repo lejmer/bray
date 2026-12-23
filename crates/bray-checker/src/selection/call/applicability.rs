@@ -38,6 +38,8 @@ pub(super) struct CandidateInput<'input> {
     pub(super) receiver: Option<super::super::ReceiverSelection>,
     pub(super) generic_arguments: &'input [BoundGenericArgument],
     pub(super) arguments: &'input [BoundArgument],
+    /// Whether an argument that has no type by now never gets one.
+    pub(super) is_final: bool,
 }
 
 pub(super) fn check_candidate<C>(
@@ -208,15 +210,7 @@ where
         ReceiverApplicability::Applicable(receiver) => on_receiver(receiver),
     }
 
-    let recovered = match map_arguments(
-        request,
-        input.types,
-        input.mode,
-        input.arguments,
-        callable_type,
-        candidate,
-        on_argument,
-    ) {
+    let recovered = match map_arguments(request, input, callable_type, candidate, on_argument) {
         ArgumentMapping::Mapped { recovered } => recovered,
         ArgumentMapping::Rejected(reason) => {
             return CandidateApplicability::Incompatible(SelectionCandidateRejectionReason::CallableArgument(reason));

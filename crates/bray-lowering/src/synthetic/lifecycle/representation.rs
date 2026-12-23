@@ -62,6 +62,22 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             LifecycleAction::Call(callable) => self
                 .push_checked_lifecycle_call(builder, block, source, place, callable)
                 .map(|(block, _)| block),
+            LifecycleAction::Resolve
+                if self.frame.is_none() && super::frame::synchronous_resolution_waits(self.context, place.ty())? =>
+            {
+                // The frame reports its outcome instead of unwinding, so nothing else can end this owner again.
+                if let Some(retirement) = retirement {
+                    self.push_lifecycle_operation(builder, block, source, retirement)?;
+                }
+
+                self.push_lifecycle_frame(
+                    builder,
+                    block,
+                    source,
+                    bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution),
+                    place,
+                )
+            }
             LifecycleAction::Resolve => self.push_owner_resolution(builder, block, source, place, retirement),
             LifecycleAction::Future => {
                 let outcome = self.cleanup_outcome(builder, block, source)?;

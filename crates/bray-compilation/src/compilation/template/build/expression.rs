@@ -1,10 +1,10 @@
 use crate::fact::FactQueryError;
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedTemplateInput, CheckedTemplateKind,
-    CheckedTemplateNode, CheckedTemplateNodeId, CheckedTemplateOperation, SelectedOperation, SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedTemplateInput, CheckedTemplateNode,
+    CheckedTemplateNodeId, CheckedTemplateOperation, SelectedOperation, SemanticSelection,
 };
-use bray_symbols::{ConstantBinaryOperation, TypeData, TypeId};
+use bray_symbols::{ConstantBinaryOperation, TypeId};
 
 use super::context::{SourceTemplateBuilder, incomplete, index};
 use crate::compilation::template::control::TemplatePath;
@@ -190,14 +190,6 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             return Ok(CheckedTemplateOperation::Constant { term, usage: Default::default() });
         }
 
-        if matches!(
-            self.kind,
-            CheckedTemplateKind::ConstantCallableBody | CheckedTemplateKind::ConstantDefinition
-        ) && matches!(self.context.semantic_values().type_data(ty), TypeData::Callable(_))
-        {
-            return Ok(self.callable_value(expression_id));
-        }
-
         match expression {
             BoundExpression::Literal(_) => self.literal(expression_id),
             BoundExpression::Name(reference) => self.reference(expression_id, reference.target(), ty),
@@ -380,8 +372,24 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 Some(SemanticSelection::Operation(SelectedOperation::Construction(construction))) => {
                     self.construction(construction)
                 }
+                Some(SemanticSelection::CallableReference(reference)) => Ok(self.function(*reference)),
                 _ => Err(incomplete("invalid_member_access_selection")),
             },
+            BoundExpression::TraitQualifiedMember(_)
+                if let Some(SemanticSelection::CallableReference(reference)) =
+                    self.selections.expression(expression_id) =>
+            {
+                Ok(self.function(*reference))
+            }
+            BoundExpression::AnonymousCallable(lambda) if self.kind.runs_code() => {
+                let lambda = self
+                    .context
+                    .compilation()
+                    .constant_code(lambda.unit(), self.context.cancellation())?;
+
+                Ok(CheckedTemplateOperation::Lambda(lambda))
+            }
+            BoundExpression::AnonymousCallable(_) => Ok(self.callable_value(expression_id)),
             _ => Err(incomplete("unsupported_template_expression")),
         }
     }

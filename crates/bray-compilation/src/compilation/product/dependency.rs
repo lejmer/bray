@@ -146,11 +146,23 @@ fn selection_internal_dependency(
                 }
             }
         }
-        SemanticSelection::CallableReference(callable) => {
+        SemanticSelection::CallableReference(reference) => {
+            let callable = reference.callable();
+
             dependencies.push(callable.definition().symbol());
 
             semantic_internal =
-                callable_instance_internal_dependency(*callable, semantic_values, symbols, declarations)?;
+                callable_instance_internal_dependency(callable, semantic_values, symbols, declarations)?;
+
+            if let Some(witness) = reference.witness() {
+                semantic_internal = semantic_internal.or(push_witness_dependencies(
+                    semantic_values,
+                    symbols,
+                    declarations,
+                    witness,
+                    &mut dependencies,
+                )?);
+            }
         }
         SemanticSelection::StaticReference(instance) => {
             dependencies.push(instance.template().declaration().into());

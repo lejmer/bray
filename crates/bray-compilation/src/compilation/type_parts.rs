@@ -80,7 +80,6 @@ impl Compilation {
             .zip(0..)
             .map(|((field, selector, template), position)| {
                 let ty = self.resolve_codegen_type(template, substitution, cancellation)?;
-                let ty = self.with_selected_type_members(ty, cancellation)?;
 
                 Ok(TypePart {
                     field,
@@ -93,7 +92,7 @@ impl Compilation {
     }
 
     /// Returns a type with the type members of traits, such as `T(Source).Input`, replaced by the types that the
-    /// implementations give them. One that no implementation decides yet stays.
+    /// implementations give them, and with the values of its constant expressions. One that isn't decided yet stays.
     pub(in crate::compilation) fn with_selected_type_members(
         &self,
         ty: TypeId,

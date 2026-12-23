@@ -732,6 +732,16 @@ impl DiagnosticKind {
             Self::CheckingMissingViewImplementation => {
                 Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
             }
+            Self::CheckingCallRequired => Self::quality_source(
+                &[ReferencedName],
+                note_components!(
+                    &[ReferencedName],
+                    [
+                        DiagnosticNoteKind::WrapMethodInLambda,
+                        DiagnosticNoteKind::NameOverloadedFunction,
+                    ]
+                ),
+            ),
             Self::CheckingDifferentValueTypes => Self::quality_source(
                 &[FirstValueType, ActualType],
                 related_components!(&[FirstValueType, ActualType], DiagnosticRelatedLocationKind::FirstValue),
@@ -1170,6 +1180,19 @@ impl DiagnosticKind {
                     DiagnosticRelatedLocationKind::DependencyStorageOrigin,
                     DiagnosticNoteKind::EscapingStorageDependencyResolution
                 ),
+            ),
+            Self::CheckingUnnamedStaticInResult => Self::quality_source(
+                &[ReferencedName],
+                &[
+                    DiagnosticComponentContract::PrimaryMessage { args: &[ReferencedName] },
+                    DiagnosticComponentContract::Note {
+                        kinds: &[
+                            DiagnosticNoteKind::NameStaticInBorrows,
+                            DiagnosticNoteKind::NameStaticContentsInBorrows,
+                        ],
+                        args: &[ReferencedName],
+                    },
+                ],
             ),
             Self::CheckingUndeclaredResultBorrow => Self::quality_source(
                 &[],

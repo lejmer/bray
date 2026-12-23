@@ -54,6 +54,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Vec<ConcreteCodegenDemand>, CodegenPreparationError> {
         let mut dependencies = Vec::new();
+        let mut initial_value = None;
 
         for demand in demanded_callable_instances_for_mir(mir) {
             let callee = self.concrete_codegen_callee(owner, &demand, None, target, cancellation)?;
@@ -107,7 +108,9 @@ impl Compilation {
 
             let static_realization = self.concrete_codegen_static(owner, &reference, target, cancellation)?;
 
-            if static_realization.initializer.key() != owner.key() {
+            if static_realization.initializer.key() == owner.key() {
+                initial_value = Some(static_realization.initial_value);
+            } else {
                 dependencies.push(ConcreteCodegenDemand::static_lifecycle(static_realization.initializer));
             }
 
@@ -118,6 +121,16 @@ impl Compilation {
             if let Some(destroy) = static_realization.destroy {
                 dependencies.push(ConcreteCodegenDemand::static_lifecycle(destroy));
             }
+        }
+
+        for callable in self
+            .codegen_constant_callables(owner, mir, initial_value, target, cancellation)?
+            .into_values()
+        {
+            dependencies.push(ConcreteCodegenDemand::definition(
+                callable.instance,
+                NativeDemandReason::AddressedFunction,
+            ));
         }
 
         dependencies.sort_unstable();
@@ -160,11 +173,15 @@ impl Compilation {
 
         let callables = self.codegen_callables(unit, target, reachability, cancellation)?;
 
+        let constant_callables =
+            self.codegen_constant_callable_mappings(unit, &static_storages, target, reachability, cancellation)?;
+
         let symbols = self.codegen_symbols(
             product,
             unit,
             &operations,
             &static_storages,
+            &constant_callables,
             executable_host,
             platform_overrides,
             target,
@@ -273,7 +290,8 @@ impl Compilation {
             native_storages,
             terminators,
             debug_locations,
-        ))
+        )
+        .with_constant_callables(constant_callables))
     }
 
     pub(super) fn codegen_static_storages(
@@ -585,6 +603,7 @@ impl Compilation {
                 | bray_symbols::ConstantValueKind::Real(_)
                 | bray_symbols::ConstantValueKind::Complex { .. }
                 | bray_symbols::ConstantValueKind::String(_)
+                | bray_symbols::ConstantValueKind::Callable(_)
                 | bray_symbols::ConstantValueKind::Unit
                 | bray_symbols::ConstantValueKind::NullableAbsent => {}
             }

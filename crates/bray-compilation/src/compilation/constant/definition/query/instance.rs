@@ -182,6 +182,10 @@ impl Compilation {
             return Ok(DiagnosticResult::new(value, diagnostics));
         }
 
+        if let Some(key) = self.constant_template_key(instance.definition())? {
+            diagnostics = self.evaluation_errors(&key, diagnostics, cancellation)?;
+        }
+
         self.recovered_error_constant_instance(
             ErrorConstantDefinition::new(definition.ty()),
             instance.substitution(),

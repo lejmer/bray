@@ -11,7 +11,7 @@ mod symbol;
 mod ty;
 
 pub use abi::{CodegenAbiPiece, CodegenAbiScalar, CodegenAggregateCoercion};
-pub use constant::{CodegenConstantMapping, CodegenConstantTermMapping};
+pub use constant::{CodegenConstantCallableMapping, CodegenConstantMapping, CodegenConstantTermMapping};
 pub use debug::{CodegenDebugLocation, CodegenSourceFile};
 pub use demand::{ConstantDemands, child_constants, demanded_constants};
 pub use model::{

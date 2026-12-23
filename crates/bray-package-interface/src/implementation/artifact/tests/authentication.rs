@@ -94,7 +94,11 @@ fn unread_corruption_is_rejected_on_selection_and_complete_verification() {
         fixture.bundle.implementation_configuration().clone(),
     );
 
-    let second = InterfaceConstantCallableBody::new(InterfaceSymbolId::new(999), fixture.body.template().clone());
+    let second = InterfaceConstantCallableBody::new(
+        InterfaceSymbolId::new(999),
+        crate::InterfaceConstantCode::Body,
+        fixture.body.template().clone(),
+    );
 
     let bytes = encode_artifact(&identity, &[fixture.body.clone(), second], &[], &[], &[], None, &[], &[])
         .expect("fixture implementation artifact must encode");
@@ -124,13 +128,21 @@ fn unread_corruption_is_rejected_on_selection_and_complete_verification() {
 
     assert!(
         artifact
-            .constant_callable_body(fixture.body.owner(), fixture.bundle.surface())
+            .constant_callable_body(
+                fixture.body.owner(),
+                crate::InterfaceConstantCode::Body,
+                fixture.bundle.surface()
+            )
             .expect("fixture `constant_callable_body` call must succeed")
             .is_some()
     );
 
     assert!(matches!(
-        artifact.constant_callable_body(InterfaceSymbolId::new(999), fixture.bundle.surface()),
+        artifact.constant_callable_body(
+            InterfaceSymbolId::new(999),
+            crate::InterfaceConstantCode::Body,
+            fixture.bundle.surface()
+        ),
         Err(InterfaceValidationError::PayloadChecksumMismatch { .. })
     ));
 

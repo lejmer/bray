@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use bray_bound_tree::{BoundExpression, ConversionTarget, SelectedConversion, SelectedOperation};
+use bray_bound_tree::{ConversionTarget, SelectedConversion, SelectedOperation};
 use bray_compiler_known::{RepresentationRole, ScalarShape};
 use bray_symbols::{
     AccessClauses, AccessPath, AccessPathRoot, CallableConstness, CallableExecutionPromise, CallableTypeData,
@@ -10,35 +10,6 @@ use bray_symbols::{
 
 use crate::execution_guarantees::ExecutionCondition;
 use crate::{CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
-
-pub(in crate::selection) fn implicit_input_conversion<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    expression: bray_bound_tree::BoundExpressionId,
-    source: TypeId,
-    target: TypeId,
-) -> Option<SelectedConversion> {
-    let values = request.semantic_values();
-
-    let is_lambda = matches!(
-        request.view().expression(expression),
-        Some(BoundExpression::AnonymousCallable(_))
-    );
-
-    // A lambda takes the type of its place. Its own contract is compared with that type once all types are known.
-    let has_type = |ty| source == ty || is_lambda && callable_shapes_match(values, source, ty);
-
-    let kind = if has_type(target) || crate::type_check::empty_braces_accept_type(request, expression, target) {
-        ConversionTarget::Identity
-    } else if matches!(values.type_data(target), TypeData::Nullable(contained) if has_type(*contained)) {
-        ConversionTarget::NullablePresent
-    } else if crate::type_check::numeric_literal_accepts_type(request, expression, target) {
-        ConversionTarget::BuiltInScalar
-    } else {
-        return None;
-    };
-
-    Some(SelectedConversion::new(source, target, kind))
-}
 
 /// Resolves the complete compiler-defined conversion plan when one applies.
 pub fn built_in_conversion_plan<C>(
@@ -295,6 +266,13 @@ fn access_clauses_are_compatible<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
+    let names_static = source
+        .phase_behaviors()
+        .body()
+        .clauses()
+        .borrows()
+        .is_some_and(|entries| entries.iter().any(is_static_entry));
+
     let body = target.phase_behaviors().body();
     let met = body.clauses().required();
 
@@ -313,7 +291,10 @@ where
     let limits = body.settled_promises().map(|promise| (promise.entry(), promise.clauses()));
 
     for (entry, limit) in std::iter::once((&[][..], body.clauses())).chain(limits) {
-        if !limit.is_empty() && !access_clauses_stay_within(request, source, target, entry, limit)? {
+        // Without clauses, only a static that the source names has to be named.
+        let limits_source = !limit.is_empty() || entry.is_empty() && names_static;
+
+        if limits_source && !access_clauses_stay_within(request, source, target, entry, limit)? {
             return Ok(false);
         }
     }
@@ -322,7 +303,8 @@ where
 }
 
 /// Checks that what the source's result can depend on and what a call of it can change stay within the clauses `limit`
-/// where the entry predicates `entry` and the target's requirements hold. A limit without a clause allows everything.
+/// where the entry predicates `entry` and the target's requirements hold. A limit without a clause allows everything but
+/// a result that leads to a static that can change.
 fn access_clauses_stay_within<C>(
     request: &C,
     source: &CallableTypeData,
@@ -354,9 +336,20 @@ where
         entries.iter().all(|entry| limit.iter().any(|allowed| allowed.covers(entry)))
     };
 
+    // A result can lead to a static without naming it when nothing can change the static through it.
+    for entry in source_clauses.borrows().unwrap_or_default() {
+        let is_named = limit.borrows().is_some_and(|limit| within(std::slice::from_ref(entry), limit));
+
+        if is_static_entry(entry) && !is_named && request.names_changeable_static(entry)? {
+            return Ok(false);
+        }
+    }
+
     if let Some(limit) = limit.borrows() {
         let is_within = match source_clauses.borrows() {
-            Some(entries) => within(entries, limit),
+            Some(entries) => entries
+                .iter()
+                .all(|entry| is_static_entry(entry) || within(std::slice::from_ref(entry), limit)),
             None => !request.may_contain_borrow(source.result())? || within(&borrowing_inputs(request, source)?, limit),
         };
 
@@ -387,6 +380,11 @@ where
         .isolated()
         .iter()
         .all(|isolation| source_clauses.isolated().contains(isolation)))
+}
+
+/// Whether an entry of a clause names a static or a part of one.
+const fn is_static_entry(entry: &AccessPath) -> bool {
+    matches!(entry.root(), AccessPathRoot::Static(..))
 }
 
 /// Returns an entry for each whole input of a callable type that can contain a borrow. A result can depend on no other

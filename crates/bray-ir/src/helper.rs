@@ -97,7 +97,7 @@ pub enum MirHelperReference {
     /// Independently lowered capture-free anonymous callable.
     AnonymousCallable(MirAnonymousCallableReference),
     /// Declared callable whose stable function address is materialized as a value.
-    DeclaredCallable(crate::MirCallableReference),
+    DeclaredCallable(Arc<crate::MirCallableSelection>),
     /// Selected implementation callable retained by a trait-view table.
     TraitViewEntry(Arc<crate::MirTraitViewEntry>),
     /// Declaration-owned default evaluated before input ownership transfers.
@@ -150,7 +150,7 @@ impl MirHelperReference {
     /// Returns the calling convention required by this helper role.
     pub fn abi(&self) -> CallableAbi {
         match self {
-            Self::DeclaredCallable(callable) => callable.abi(),
+            Self::DeclaredCallable(callable) => callable.reference().abi(),
             Self::TraitViewEntry(entry) => match entry.as_ref() {
                 crate::MirTraitViewEntry::Callable(callable) => callable.reference().abi(),
                 crate::MirTraitViewEntry::DefaultValue { .. } => CallableAbi::Bray,
@@ -239,7 +239,7 @@ impl MirOperationKind {
                 helpers.push(MirHelperReference::AnonymousCallable(unit.clone()));
             }
             Self::DeclaredCallable(callable) => {
-                helpers.push(MirHelperReference::DeclaredCallable(*callable));
+                helpers.push(MirHelperReference::DeclaredCallable(callable.clone()));
             }
             Self::TraitView { owner, entries, .. } => {
                 if let Some(owner) = owner {
