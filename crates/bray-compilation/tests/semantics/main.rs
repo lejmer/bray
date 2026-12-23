@@ -19,6 +19,7 @@ mod array_repetition;
 mod associated_constants;
 mod asynchronous;
 mod atomic_operations;
+mod borrows_between_parts;
 mod borrows_entries;
 mod box_storage;
 mod broken_requirements;

@@ -26,6 +26,7 @@ mod loans;
 mod moves;
 mod obligations;
 mod operators;
+mod part_ends;
 mod parts;
 mod paths;
 mod promises;
@@ -78,6 +79,7 @@ pub use obligations::{
     UnprovenPostcondition, UnprovenRequirement, UnprovenValue, calls_with_evident_requirements,
     calls_with_requirements, calls_with_trusted_guarantees, gets_trusted_evidence, transfers_values, uses_raw_memory,
 };
+pub use part_ends::{PartEnds, borrowed_ended_parts};
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use promises::{
     Breach, BrokenPromise, CalledCode, EndingGuard, EndingPromise, EndingRule, ExecutionPromise, PromiseScan,

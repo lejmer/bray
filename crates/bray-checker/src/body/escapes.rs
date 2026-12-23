@@ -47,6 +47,8 @@ pub enum BorrowExit {
     Hidden,
     /// It is still in use after control left the scope of the borrowed storage.
     Scope,
+    /// It is in a part of a value that ends after the borrowed part of the same value.
+    Part,
     /// It points into the storage of an input, and is in what another input reaches although an `isolated(...)`
     /// postcondition of the declaration says that nothing there does.
     Isolation,
@@ -453,7 +455,7 @@ fn first_broken_isolations(
     found
 }
 
-fn escaping_borrow(
+pub(super) fn escaping_borrow(
     unit: &MirUnit,
     loans: &Loans<'_>,
     loan: LoanId,

@@ -1154,6 +1154,10 @@ const CHECKING_CIRCULAR_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::
     "this stores a borrow in storage that the same borrow reaches",
 )];
 
+const CHECKING_BORROWED_PART_ENDS_FIRST: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a part of this value borrows another part that ends before it",
+)];
+
 const CHECKING_HIDDEN_BORROW_STORE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this stores a borrow behind another borrow that generic code can't see",
 )];
@@ -2052,6 +2056,10 @@ const NOTE_STORE_BORROW_ELSEWHERE: &[MessageTemplatePart] = &[MessageTemplatePar
     "store a copy of the value instead, or keep the borrow in storage that it doesn't lead to",
 )];
 
+const NOTE_PUT_BORROWED_PART_FIRST: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the last part of a value ends first, so put the borrowed part before the part that holds the borrow, or keep the borrow in a variable of its own",
+)];
+
 const NOTE_STATE_SELF_CONTAINED_OR_OWN_STORAGE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "add a `self_contained` condition for the type of the value to `with(...)` if it never holds a borrow, or let the \
      implementing type own the storage",
@@ -2620,6 +2628,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
         | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
         | DiagnosticNoteKind::StoreBorrowElsewhere
+        | DiagnosticNoteKind::PutBorrowedPartFirst
         | DiagnosticNoteKind::StateSelfContainedOrOwnStorage
         | DiagnosticNoteKind::StoreCopyOrOwnStorage
         | DiagnosticNoteKind::LimitCallableWrites
@@ -2998,6 +3007,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingUndeclaredResultBorrow => MessageTemplate::new(CHECKING_UNDECLARED_RESULT_BORROW),
         DiagnosticKind::CheckingStoredLentBorrow => MessageTemplate::new(CHECKING_STORED_LENT_BORROW),
         DiagnosticKind::CheckingCircularBorrow => MessageTemplate::new(CHECKING_CIRCULAR_BORROW),
+        DiagnosticKind::CheckingBorrowedPartEndsFirst => MessageTemplate::new(CHECKING_BORROWED_PART_ENDS_FIRST),
         DiagnosticKind::CheckingHiddenBorrowStore => MessageTemplate::new(CHECKING_HIDDEN_BORROW_STORE),
         DiagnosticKind::CheckingHiddenCallableStore => MessageTemplate::new(CHECKING_HIDDEN_CALLABLE_STORE),
         DiagnosticKind::CheckingUnrestoredRawMove => MessageTemplate::new(CHECKING_UNRESTORED_RAW_MOVE),
@@ -3569,6 +3579,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
         | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
         | DiagnosticNoteKind::StoreBorrowElsewhere
+        | DiagnosticNoteKind::PutBorrowedPartFirst
         | DiagnosticNoteKind::StateSelfContainedOrOwnStorage
         | DiagnosticNoteKind::StoreCopyOrOwnStorage
         | DiagnosticNoteKind::LimitCallableWrites
@@ -3905,6 +3916,7 @@ const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_STORED_BORROW_REQUIRES_OWNED_INPUT)
         }
         DiagnosticNoteKind::StoreBorrowElsewhere => MessageTemplate::new(NOTE_STORE_BORROW_ELSEWHERE),
+        DiagnosticNoteKind::PutBorrowedPartFirst => MessageTemplate::new(NOTE_PUT_BORROWED_PART_FIRST),
         DiagnosticNoteKind::StateSelfContainedOrOwnStorage => {
             MessageTemplate::new(NOTE_STATE_SELF_CONTAINED_OR_OWN_STORAGE)
         }
