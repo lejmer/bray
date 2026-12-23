@@ -168,6 +168,11 @@ fn a_generic_call_reads_its_types_from_a_lambda() {
             "let id: i32 = map(&value, change = lambda(pos value: &Node) -> i64 { return 1; });",
             false,
         ),
+        // Only the body of the lambda sees that its parameter is `mut`.
+        (
+            "let id: i64 = map(&value, change = lambda(pos mut value: &Node) -> i64 { return 1; });",
+            true,
+        ),
         // The parameter of the lambda decides the type of the literal.
         ("let id: i64 = apply(1, visit = lambda(pos value: &mut i64) writes() {});", true),
     ] {
