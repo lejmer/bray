@@ -55,10 +55,6 @@ pub trait SyntheticLoweringContext {
     /// Resolves one recognized standard-library helper under its existing authority checks.
     fn standard_library_callable(&self, helper: MirStandardLibraryHelper) -> Result<CallableInstanceData, Self::Error>;
 
-    /// Returns whether the standard deallocation is total, so generated backing
-    /// releases complete without an outcome.
-    fn standard_deallocation_completes(&self) -> Result<bool, Self::Error>;
-
     /// Demands the checked body and substitutions for a selected consuming source destructor.
     fn destruction_body(&self, callable: CallableInstanceData) -> Result<std::sync::Arc<DestructionBody>, Self::Error>;
 }

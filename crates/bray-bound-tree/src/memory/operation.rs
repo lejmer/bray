@@ -779,17 +779,11 @@ impl CheckedMemoryOperationKind {
         )
     }
 
-    /// Returns whether this operation can propagate a helper's panic outcome.
+    /// Returns whether this operation can propagate a helper's panic outcome. Releasing memory never fails.
     pub const fn requires_checked_outcome(&self) -> bool {
         matches!(
             self,
-            Self::RawAllocate
-                | Self::RawDeallocate
-                | Self::RawBufferAllocate
-                | Self::Allocate
-                | Self::Deallocate
-                | Self::RawBufferRelease { .. }
-                | Self::RawBufferReplace { .. }
+            Self::RawAllocate | Self::RawBufferAllocate | Self::Allocate
         )
     }
 }

@@ -796,7 +796,8 @@ scope StandardRuntimeMemory at std.runtime.memory {
                 pos pointer: DataPointer<u8>,
                 pos bytes: usize,
                 pos align: usize,
-            ) -> unit;
+            ) -> unit
+                executes(total);
         }
     }
 }

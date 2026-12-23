@@ -50,12 +50,12 @@ pub(crate) fn guarantees(operation: &Operation, property: ExecutionProperty) -> 
         | Operation::AtomicCompareExchange { .. }
         | Operation::AtomicFetch { .. }
         | Operation::AtomicNotify { .. } => property == ExecutionProperty::Total,
+        // Releasing memory runs no code of a value and always completes.
+        Operation::RawDeallocate | Operation::Deallocate => property == ExecutionProperty::Total,
         // Allocation, selected disposal, waiting and target-controlled execution need
         // their own checked completion contract. This table supplies no blanket proof.
         Operation::RawAllocate
-        | Operation::RawDeallocate
         | Operation::Allocate
-        | Operation::Deallocate
         | Operation::RawBufferAllocate
         | Operation::RawBufferPop { .. }
         | Operation::RawBufferRelease { .. }
@@ -245,6 +245,15 @@ mod tests {
         assert_eq!(storage_effect(&Operation::RawAllocate), StorageEffect::None);
 
         assert_eq!(storage_effect(&Operation::RawDeallocate), StorageEffect::Unknown);
+    }
+
+    #[test]
+    fn releasing_memory_always_completes() {
+        for operation in [Operation::RawDeallocate, Operation::Deallocate] {
+            assert!(guarantees(&operation, ExecutionProperty::Total));
+            assert!(!guarantees(&operation, ExecutionProperty::Confined));
+            assert!(!guarantees(&operation, ExecutionProperty::Pure));
+        }
     }
 
     #[test]

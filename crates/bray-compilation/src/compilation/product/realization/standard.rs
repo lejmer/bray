@@ -35,52 +35,6 @@ impl Compilation {
             .ok_or_else(|| missing_helper(&MirHelperReference::StandardLibrary(helper)))
     }
 
-    /// Returns whether the declared standard deallocation is total. Total execution
-    /// terminates normally on valid inputs, so releasing backing through it cannot fail.
-    pub(in crate::compilation) fn standard_deallocation_is_total(
-        &self,
-        binding_context: &crate::compilation::binder::CompilationBindingContext<'_>,
-    ) -> Result<bool, crate::fact::FactQueryError> {
-        use bray_binder::BindingQueryContext;
-
-        let callable = match self.declared_standard_library_helper(
-            MirStandardLibraryHelper::MemoryDeallocate,
-            binding_context.cancellation(),
-        ) {
-            Ok(Some(callable)) => callable,
-            // Without a declared standard deallocation there is no total release to rely on.
-            Ok(None) | Err(CodegenPreparationError::MissingStandardLibrary) => return Ok(false),
-            // The implementation coherence query reports the imported dependency's own diagnostics.
-            Err(CodegenPreparationError::Diagnostics(_)) => return Ok(false),
-            Err(CodegenPreparationError::Query(error)) => return Err(error),
-            Err(error) => panic!("a standard library helper lookup fails only on its dependency or a query: {error:?}"),
-        };
-
-        let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
-
-        let Some(signature) = self.resolve_callable_instance_signature(
-            binding_context,
-            callable,
-            &KnownConditions::default(),
-            &mut diagnostics,
-        )?
-        else {
-            return Ok(false);
-        };
-
-        let bray_symbols::TypeData::Callable(behavior) =
-            binding_context.semantic_values().type_data(signature.callable_type())
-        else {
-            return Ok(false);
-        };
-
-        Ok(behavior
-            .phase_behaviors()
-            .invocation()
-            .execution_properties()
-            .contains(&bray_symbols::ExecutionProperty::Total))
-    }
-
     /// Returns the standard-library helper declaration, or `None` when the selected
     /// standard library does not declare it.
     pub(in crate::compilation) fn declared_standard_library_helper(
@@ -225,33 +179,6 @@ mod tests {
                 Err(crate::CodegenPreparationError::MissingStandardLibrary)
             ));
         }
-    }
-
-    #[test]
-    fn standard_deallocation_totality_propagates_query_failures() {
-        let compilation = crate::test_support::compilation("module app; func value() -> u8 { return 1; }");
-        let cancellation = CancellationToken::new();
-
-        let binding_context = compilation
-            .binding_context(&cancellation)
-            .unwrap_or_else(|error| panic!("test binding context must form: {error:?}"));
-
-        cancellation.cancel();
-
-        assert_eq!(
-            compilation.standard_deallocation_is_total(&binding_context),
-            Err(crate::fact::FactQueryError::Cancelled)
-        );
-
-        let missing = crate::test_support::compilation("module app; func value() -> u8 { return 1; }");
-        let cancellation = CancellationToken::new();
-
-        let binding_context = missing
-            .binding_context(&cancellation)
-            .unwrap_or_else(|error| panic!("test binding context must form: {error:?}"));
-
-        // Without a standard library dependency there is no declared deallocation to rely on.
-        assert_eq!(missing.standard_deallocation_is_total(&binding_context), Ok(false));
     }
 
     #[test]

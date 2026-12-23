@@ -167,12 +167,7 @@ impl Lowerer<'_> {
             _ => None,
         };
 
-        let check_outcome = kind.requires_checked_outcome()
-            && !matches!(
-                kind,
-                CheckedMemoryOperationKind::RawBufferRelease { .. }
-                    | CheckedMemoryOperationKind::RawBufferReplace { .. }
-            );
+        let check_outcome = kind.requires_checked_outcome();
 
         let memory = MirMemoryOperation::new(kind, operands, operand_types, result)
             .with_inline_assembly_symbols(inline_assembly_symbols);

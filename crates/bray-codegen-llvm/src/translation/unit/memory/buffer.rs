@@ -214,14 +214,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let done = self.types.context().append_basic_block(self.function, "memory.buffer.released");
 
-        // Even the empty branch publishes the initialized checked-call context. A release
-        // without an outcome check has a total deallocation that never writes it.
-        let outcome = self.checked_call_panic_report_context()?;
-
-        if self.checked_call_operations.contains(&operation) {
-            self.set_pending_call_context(outcome)?;
-        }
-
         llvm(self.builder.build_conditional_branch(present, release, done))?;
 
         self.builder.position_at_end(release);
@@ -233,11 +225,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate),
         );
 
-        self.invoke_helper_with_panic_report_context(
-            helper,
-            &[pointer.into(), bytes.into(), alignment.into()],
-            outcome,
-        )?;
+        self.invoke_helper(helper, &[pointer.into(), bytes.into(), alignment.into()])?;
 
         llvm(self.builder.build_unconditional_branch(done))?;
         self.builder.position_at_end(done);
