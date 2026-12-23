@@ -480,7 +480,8 @@ impl<'body> Loans<'body> {
     /// Returns the rows of the storage that a loan borrows, or of the first reference on the way to it.
     ///
     /// A raw pointer made from a borrow of one element of an array can reach the other elements, so such a borrow counts
-    /// as one of the whole array.
+    /// as one of the whole array. A borrow of a part whose type can't hold a borrow reaches no rows, whatever the value
+    /// around the part holds.
     pub(super) fn reached_rows(&self, loan: LoanId) -> Option<PlaceRows> {
         let first = self.len() - self.separate.len();
 
@@ -493,6 +494,10 @@ impl<'body> Loans<'body> {
 
         if projections.len() == place.projections().len() {
             projections = &projections[..self.first_element(loan).unwrap_or(projections.len())];
+
+            if !self.can_hold(place.storage(), projections) {
+                return None;
+            }
         }
 
         self.rows.place(self.values, place.storage(), projections)
