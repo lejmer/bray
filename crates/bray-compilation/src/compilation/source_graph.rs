@@ -483,7 +483,9 @@ mod tests {
         // Each lambda belongs to the module around it.
         assert_eq!(
             trusted_module_errors(
-                &[&format!("trusted module app {{ func main() {{}} }} trusted module raw {{ {TRUSTED_LAMBDA} }}")],
+                &[&format!(
+                    "trusted module app {{ func main() {{}} }} trusted module raw {{ {TRUSTED_LAMBDA} }}"
+                )],
                 ProductKind::Library
             ),
             [(
@@ -521,7 +523,10 @@ mod tests {
         // The broken header gives the second source another module name.
         assert_eq!(
             trusted_module_errors(
-                &["trusted module app; func main() {}", "trusted modul app; trusted func hello() {}"],
+                &[
+                    "trusted module app; func main() {}",
+                    "trusted modul app; trusted func hello() {}"
+                ],
                 ProductKind::Library
             ),
             []

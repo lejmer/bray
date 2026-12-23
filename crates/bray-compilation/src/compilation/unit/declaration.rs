@@ -105,7 +105,10 @@ impl Compilation {
     }
 
     /// Returns the trusted lambdas of one source in source order.
-    pub(in crate::compilation) fn trusted_lambdas(&self, source_id: SourceId) -> Result<&[SyntaxAnchor], FactQueryError> {
+    pub(in crate::compilation) fn trusted_lambdas(
+        &self,
+        source_id: SourceId,
+    ) -> Result<&[SyntaxAnchor], FactQueryError> {
         Ok(&self.source_bodies(source_id)?.trusted_lambdas)
     }
 

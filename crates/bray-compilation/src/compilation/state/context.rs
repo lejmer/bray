@@ -179,7 +179,7 @@ pub(in crate::compilation) struct CompilationState {
         crate::fact::NativeProductQueryKey,
         Result<Arc<crate::compilation::NativeProductPlan>, Arc<crate::compilation::NativeProductPlanningError>>,
     >,
-    pub(in crate::compilation) source_bodies: 
+    pub(in crate::compilation) source_bodies:
         Vec<FactCell<Result<crate::compilation::unit::SourceBodies, FactQueryError>>>,
     pub(in crate::compilation) declared_units:
         Vec<FactCell<Result<crate::compilation::unit::DeclaredUnitIndex, FactQueryError>>>,

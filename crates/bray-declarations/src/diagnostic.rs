@@ -26,10 +26,7 @@ impl DirectiveDiagnostics {
 }
 
 /// Checks the merged declarations and returns the errors in source order.
-pub(crate) fn declaration_diagnostics(
-    table: &DeclarationTable,
-    directives: DirectiveDiagnostics,
-) -> DiagnosticBag {
+pub(crate) fn declaration_diagnostics(table: &DeclarationTable, directives: DirectiveDiagnostics) -> DiagnosticBag {
     let mut diagnostics = duplicate_name_diagnostics(table, directives);
 
     diagnostics.extend(module_surface_diagnostics(table, directives));

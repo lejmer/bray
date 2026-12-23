@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName, DiagnosticNote,
-    DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
 use bray_syntax::SyntaxKind;
 
@@ -59,7 +59,10 @@ fn first_trusted(part: &DiscoveredModulePart, lambdas: &[SyntaxAnchor]) -> Optio
             .any(|declaration| declaration.syntax_anchor().full_range().contains_range(lambda.full_range()))
     });
 
-    declaration.into_iter().chain(lambda).min_by_key(|anchor| anchor.range().start())
+    declaration
+        .into_iter()
+        .chain(lambda)
+        .min_by_key(|anchor| anchor.range().start())
 }
 
 fn trusted_module_diagnostic(path: &ModulePath, contributions: &[Contribution<'_>]) -> Option<Diagnostic> {
