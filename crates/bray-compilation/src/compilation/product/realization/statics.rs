@@ -473,7 +473,8 @@ impl Compilation {
         .transpose()?;
 
         let evaluated = self.evaluate_static_initializer(
-            &instance,
+            declaration,
+            instance.substitution(),
             template.value().duration(),
             ty,
             bray_checker::ConstantEvaluationLimits::default(),
@@ -586,7 +587,8 @@ impl Compilation {
                 | bray_symbols::ConstantValueKind::Complex { .. }
                 | bray_symbols::ConstantValueKind::String(_)
                 | bray_symbols::ConstantValueKind::Unit
-                | bray_symbols::ConstantValueKind::NullableAbsent => {}
+                | bray_symbols::ConstantValueKind::NullableAbsent
+                | bray_symbols::ConstantValueKind::NullPointer => {}
             }
         }
 

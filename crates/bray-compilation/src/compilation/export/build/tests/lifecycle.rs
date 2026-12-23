@@ -770,7 +770,8 @@ pub(super) fn static_initializer_evaluation(
 
     consumer
         .evaluate_static_initializer(
-            instance,
+            instance.template().declaration(),
+            instance.substitution(),
             template.value().duration(),
             result_type,
             ConstantEvaluationLimits::default(),
