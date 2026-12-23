@@ -194,7 +194,35 @@ impl<'body> LoanAnalysis<'body> {
 
     /// Returns the loans that code may reach through the references in an operand, without those of the operand itself.
     pub(in crate::body) fn reached_through_operand(&self, state: &LoanState, operand: &MirOperand) -> DenseSet<LoanId> {
-        state.reached_through(self.loans, &self.operand_value(state, operand).flat())
+        self.reached_through_value(state, operand, &self.operand_value(state, operand).flat())
+    }
+
+    /// Returns the loans that code may reach through the references in an operand that holds `held`. A borrow of a value
+    /// that can't hold a borrow leads to none, also when the value lies in one that holds borrows.
+    pub(super) fn reached_through_value(
+        &self,
+        state: &LoanState,
+        operand: &MirOperand,
+        held: &Held,
+    ) -> DenseSet<LoanId> {
+        if self.leads_further(operand) {
+            state.reached_through(self.loans, held)
+        } else {
+            self.nothing().own
+        }
+    }
+
+    /// Returns whether the references in an operand can lead to a borrow. A constant holds none of the body.
+    pub(super) fn leads_further(&self, operand: &MirOperand) -> bool {
+        let ty = match operand {
+            MirOperand::Value(value) => (self.unit.value(*value)).expect("an operand belongs to its body").ty(),
+            MirOperand::Copy(place) | MirOperand::Move(place) => place.ty(),
+            MirOperand::Constant { .. } | MirOperand::ConstantTerm { .. } | MirOperand::Immediate { .. } => {
+                return false;
+            }
+        };
+
+        !matches!(self.loans.values.type_data(ty), TypeData::Borrow { target, .. } if !self.loans.carries_borrows(*target))
     }
 
     /// Returns the loans that code may reach when it gets the value in a place.

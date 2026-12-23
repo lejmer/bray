@@ -16,6 +16,15 @@ const DECLARATIONS: &str = r#"
     func fill(pos slots: &mut Slots, pos item: &Item) {}
     func last(pos items: [&Item; 3]) -> &Item { return items[2]; }
     func pair_up(pos item: &Item) -> Pair { return { left = item, right = item }; }
+
+    struct Tag { mut item: &Item; mut number: i32; }
+    struct Label { item: &Item; number: &i32; }
+
+    func tag(pos item: &Item) -> Tag { return { item = item, number = 1 }; }
+    func count(pos slot: &mut Slot, pos number: &i32) {}
+    func raise(pos slot: &mut Slot, pos number: &mut i32) {}
+    func file(pos slot: &mut Slot, pos tag: &Tag) {}
+    func label(pos slot: &mut Slot, pos label: Label) {}
 "#;
 
 /// Checks the bodies of functions that get `outer: &Item` and return a borrow that outlives them.
@@ -143,6 +152,38 @@ fn what_a_call_returns_or_stores_can_be_in_any_part_that_it_reaches() {
              return slots.far.item;",
             "let mut slots: Slots = { near = { item = outer }, far = { item = outer } }; fill(&mut slots, &own);
              return slots.near.item;",
+        ],
+        false,
+    );
+}
+
+#[test]
+fn a_borrow_of_a_part_without_borrows_leads_to_none() {
+    assert_returns(
+        &[
+            "let mut slot: Slot = { item = outer }; let tagged = tag(&own); count(&mut slot, &tagged.number);
+             return slot.item;",
+            "let mut slot: Slot = { item = outer }; let tagged = tag(&own); let number = &tagged.number;
+             count(&mut slot, number); return slot.item;",
+            "let mut slot: Slot = { item = outer }; let tagged = tag(&own); let lent = &tagged;
+             count(&mut slot, &lent.number); return slot.item;",
+            "let mut slot: Slot = { item = outer }; let mut tagged = tag(&own); let lent = &mut tagged;
+             raise(&mut slot, &mut lent.number); return slot.item;",
+            "let mut slot: Slot = { item = outer }; let tags: [Tag; 2] = [tag(&own), tag(&own)];
+             count(&mut slot, &tags[1].number); return slot.item;",
+            "let mut slot: Slot = { item = outer }; let mut other: Item = { id = 2 }; let tagged = tag(&other);
+             label(&mut slot, { item = outer, number = &tagged.number }); other.id = 3; look(slot.item);
+             return outer;",
+        ],
+        true,
+    );
+
+    assert_returns(
+        &[
+            "let mut slot: Slot = { item = outer }; let tagged = tag(&own); file(&mut slot, &tagged);
+             return slot.item;",
+            "let mut slot: Slot = { item = outer }; let pair = (tag(&own), 1); file(&mut slot, &pair.0);
+             return slot.item;",
         ],
         false,
     );
