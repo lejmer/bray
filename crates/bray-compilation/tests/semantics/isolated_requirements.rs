@@ -271,6 +271,8 @@ fn a_box_with_a_copy_of_the_content_does_not_keep_a_required_isolation() {
         format!(
             "struct Holder {{ mut item: box usize; }}
 
+            func replace(pos holder: &mut Holder, pos other: box usize) {{ holder.item = other; }}
+
             func apart_size_of(pos item: &usize, pos raw: &Raw)
                 requires(isolated(storage = item.*, from = raw)) {{}}
 
@@ -285,7 +287,15 @@ fn a_box_with_a_copy_of_the_content_does_not_keep_a_required_isolation() {
     };
 
     assert_accepted(&pass(""));
-    assert_not_isolated(&pass("other.* = holder.item.*; holder.item = other;"));
+
+    for change in [
+        "holder.item = other;",
+        "let place = &mut holder.item; place.* = other;",
+        "replace(holder, other);",
+        "let address = core.memory.address_of_mut<box usize>(&mut holder.item); address.* = other;",
+    ] {
+        assert_not_isolated(&pass(&format!("other.* = holder.item.*; {change}")));
+    }
 }
 
 #[test]
@@ -334,6 +344,69 @@ fn a_replaced_box_behind_another_reference_does_not_keep_an_isolation() {
         checked(&promise(replace)).check_diagnostics(),
         DiagnosticKind::CheckingIsolationPromiseNotProven,
     );
+}
+
+#[test]
+fn a_method_can_require_isolation_of_memory_that_its_receiver_owns() {
+    let start = |inputs: &str, requirement: &str, body: &str| {
+        format!(
+            "struct Buffer {{ mut value: box Bytes; mut spare: box Bytes; }}
+
+            impl Buffer
+            {{
+                mut func fill(pos source: &Slot) requires(isolated(storage = self.value.*, from = source)) {{}}
+
+                func compare(pos source: &Slot) requires(isolated(storage = self.value.*, from = source)) {{}}
+
+                mut func replace(value: box Bytes) {{ self.value = value; }}
+            }}
+
+            func start({inputs}) {requirement} {{ {body} }}"
+        )
+    };
+
+    let local = "let mut buffer: Buffer = { value = box(Bytes { count = 1 }), spare = box(Bytes { count = 1 }) };";
+
+    assert_accepted(&start("pos source: &Slot", "", &format!("{local} buffer.fill(source);")));
+    assert_accepted(&start("pos buffer: &mut Buffer, pos source: &Slot", "", "buffer.fill(source);"));
+
+    assert_not_isolated(&start(
+        "",
+        "",
+        &format!("{local} let source: Slot = {{ item = &buffer.value.* }}; buffer.compare(&source);"),
+    ));
+
+    // A raw pointer can lead into the memory, so the caller has to say that it doesn't.
+    let raw = "struct Raws { mut address: DataPointer<Bytes>; }
+        impl Buffer { mut func fill_raw(pos raw: &Raws) requires(isolated(storage = self.value.*, from = raw)) {} }";
+
+    let raw = |requirement: &str, body: &str| {
+        let inputs = "pos buffer: &mut Buffer, pos raw: &Raws, mut other: box Bytes";
+
+        format!("{raw}{}", start(inputs, requirement, body))
+    };
+
+    for storage in ["buffer.*", "buffer.value.*"] {
+        let requirement = format!("requires(isolated(storage = {storage}, from = raw))");
+
+        assert_accepted(&raw(&requirement, "buffer.fill_raw(raw);"));
+
+        for change in [
+            "buffer.value = other;",
+            "buffer.replace(value = other);",
+            "let place = &mut buffer.value; place.* = other;",
+        ] {
+            assert_not_isolated(&raw(&requirement, &format!("{change} buffer.fill_raw(raw);")));
+        }
+    }
+
+    assert_not_isolated(&raw("", "buffer.fill_raw(raw);"));
+
+    // Another part of the owner says nothing about the memory.
+    assert_not_isolated(&raw(
+        "requires(isolated(storage = buffer.spare.*, from = raw))",
+        "buffer.fill_raw(raw);",
+    ));
 }
 
 #[test]
