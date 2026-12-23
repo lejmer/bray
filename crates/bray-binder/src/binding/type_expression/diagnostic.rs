@@ -53,7 +53,8 @@ pub(super) fn self_outside_type_diagnostic(syntax: &impl SourceSyntaxNode) -> Di
         ))
 }
 
-pub(super) fn cyclic_type_definition_diagnostic(source: &SourceSnapshot, reference: TextRange) -> Diagnostic {
+/// Reports a type definition that names itself in `reference`.
+pub fn cyclic_type_definition_diagnostic(source: &SourceSnapshot, reference: TextRange) -> Diagnostic {
     let span = SourceSpan::new(source.source_id(), reference);
 
     span_diagnostic(span, DiagnosticKind::BindingCyclicTypeDefinition)

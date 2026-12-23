@@ -2,6 +2,7 @@ mod abi;
 mod aggregate;
 mod callable_constants;
 mod cancellation;
+mod cleanup_report;
 mod constants;
 mod contextual_self;
 mod debug;

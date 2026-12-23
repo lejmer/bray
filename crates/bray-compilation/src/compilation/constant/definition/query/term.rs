@@ -135,12 +135,20 @@ impl Compilation {
                 AnyConstantDefinitionId::TraitMember(_) => {
                     Ok(DiagnosticResult::without_diagnostics(ConstantDefinitionState::Required))
                 }
+                // A constant without a value is a syntax error already.
                 AnyConstantDefinitionId::Constant(_) | AnyConstantDefinitionId::TraitFulfillment(_) => {
-                    Err(SemanticQueryFailure::contract(
-                        SemanticQueryContext::Symbol(definition.into_any()),
-                        SemanticQueryViolation::Missing(SemanticDataKind::ConstantDefinition),
-                    )
-                    .into())
+                    let declared =
+                        self.declared_constant_type(&binding_context, definition.into_any(), cancellation)?;
+
+                    let ty = match declared.value() {
+                        Some(ty) => *ty,
+                        None => self.semantic_value_store()?.intern_type(bray_symbols::TypeData::Error)?,
+                    };
+
+                    Ok(DiagnosticResult::new(
+                        ConstantDefinitionState::Error(ErrorConstantDefinition::new(ty)),
+                        declared.diagnostics().clone(),
+                    ))
                 }
             };
         };
@@ -454,5 +462,28 @@ impl Compilation {
         definition: CallableDefinitionId,
     ) -> Result<Option<BoundUnitKey>, FactQueryError> {
         self.declared_unit_key(definition.callable_symbol().into_any(), BoundUnitKind::CallableBody)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_diagnostics::DiagnosticKind;
+
+    use crate::test_support::{compilation, diagnostic_kinds};
+
+    #[test]
+    fn code_that_uses_a_constant_with_an_unknown_type_reports_only_that_type() {
+        for source in [
+            "const MASK: Missing = 2;\nconst OTHER: u32 = MASK;\n",
+            "const MASK: Missing? = 2;\nfunc is_absent() -> bool { return MASK matches none; }\n",
+        ] {
+            let compilation = compilation(&format!("module app;\n{source}"));
+
+            assert_eq!(
+                diagnostic_kinds(compilation.check_diagnostics()),
+                [DiagnosticKind::BindingUnresolvedName],
+                "{source}"
+            );
+        }
     }
 }

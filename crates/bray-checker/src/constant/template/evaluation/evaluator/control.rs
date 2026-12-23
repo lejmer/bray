@@ -376,7 +376,7 @@ where
 
                 let term = self.substitute_term(*term);
 
-                self.evaluate_term(term, ty)
+                self.evaluate_named_constant(term, ty)
             }
             CheckedTemplateOperation::Unary { operation, operand } => {
                 let operand = self.evaluate_exact(*operand)?;

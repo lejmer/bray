@@ -148,6 +148,6 @@ impl NativeStream {
 
         self.captured_exactly(&self.bytes)
             && written.lines().count() == reports
-            && written.lines().all(|line| line.starts_with("cleanup_error type="))
+            && written.lines().all(|line| line.starts_with("cleanup failed: error "))
     }
 }

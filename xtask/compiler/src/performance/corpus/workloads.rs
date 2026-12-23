@@ -174,20 +174,14 @@ func main()
 
     for _ in 0..256
     {
-        match consume std.format.Argument<string>(&literal).write_to<
-            std.format.ByteSink,
-            std.memory.MemoryLayoutError
-        >(&mut sink)
+        match consume std.format.Argument<string>(&literal).write_to<std.format.ByteSink>(&mut sink)
         {
             case Ok(_) {}
             case Error(_) { panic("raw text formatting failed"); }
         }
     }
 
-    match consume std.format.Argument<string>(&long, options = quoted).write_to<
-        std.format.ByteSink,
-        std.memory.MemoryLayoutError
-    >(&mut sink)
+    match consume std.format.Argument<string>(&long, options = quoted).write_to<std.format.ByteSink>(&mut sink)
     {
         case Ok(_) {}
         case Error(_) { panic("escaped text formatting failed"); }
@@ -224,7 +218,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     {
         let formatted: u32 = value;
 
-        try std.format.Argument<u32>(&formatted).write_to<std.format.ByteSink, std.memory.MemoryLayoutError>(&mut sink);
+        try std.format.Argument<u32>(&formatted).write_to<std.format.ByteSink>(&mut sink);
 
         value += 1;
     }
@@ -274,10 +268,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
             escaping = std.format.Escaping.Raw,
         );
 
-        try std.format.Argument<u32>(&value, options = options).write_to<
-            std.format.ByteSink,
-            std.memory.MemoryLayoutError
-        >(&mut sink);
+        try std.format.Argument<u32>(&value, options = options).write_to<std.format.ByteSink>(&mut sink);
         formatted += 1;
     }
 
@@ -397,10 +388,7 @@ func main()
 
         while formatted < 1024
         {
-            match consume std.format.Argument<u32>(&value).write_to<
-                std.io.FormattingSink<ValidatingWriter>,
-                std.io.IoError
-            >(&mut sink)
+            match consume std.format.Argument<u32>(&value).write_to<std.io.FormattingSink<ValidatingWriter>>(&mut sink)
             {
                 case Ok(_) {}
                 case Error(_) { assert(false); }
@@ -440,12 +428,8 @@ func main()
             "platform.standard_output.unlock",
         ],
         retention: RetentionContract {
-            required_symbols: &[
-                "bray_platform_standard_output_write",
-                "bray_platform_standard_output_flush",
-                "bray_platform_standard_output_lock",
-                "bray_platform_standard_output_unlock",
-            ],
+            // Link-time optimization can inline the output providers. The expected output proves that they run.
+            required_symbols: &[],
             forbidden_symbols: &[
                 // Writing text needs no host, so the program must not attach its thread to one.
                 "bray_runtime_synchronous_root_execution",
@@ -462,7 +446,6 @@ func main()
                 "bray_platform_process_pipe_flush",
                 "bray_platform_process_pipe_close",
             ],
-            required_provenance: &["bray_platform_standard_streams"],
             forbidden_provenance: &[
                 "bray_platform_core",
                 "bray_platform_filesystem",
@@ -697,7 +680,6 @@ func main() -> Result<unit, std.io.IoError>
                 "bray_platform_process_pipe_flush",
                 "bray_platform_process_pipe_close",
             ],
-            required_provenance: &[],
             forbidden_provenance: &[
                 "bray_platform_core",
                 "bray_platform_process",
@@ -745,7 +727,6 @@ func main()
                 "bray_platform_context_native_text_width",
                 "bray_platform_context_working_directory",
             ],
-            required_provenance: &[],
             forbidden_provenance: &[
                 "bray_platform_core",
                 "bray_platform_process",

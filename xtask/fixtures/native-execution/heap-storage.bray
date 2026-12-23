@@ -3,6 +3,28 @@ module heap_storage;
 struct Counter
 {
     mut value: i32;
+
+    func current() -> i32
+    {
+        return self.value;
+    }
+
+    mut func add() -> i32
+    {
+        self.value += 1;
+
+        return self.value;
+    }
+
+    consume func finish() -> i32
+    {
+        return self.value;
+    }
+}
+
+struct Holder
+{
+    mut counter: box Counter;
 }
 
 struct Guard
@@ -60,6 +82,34 @@ func increment(pos counter: &mut box Counter)
     {
         case box(value) { value.value += 1; }
     }
+}
+
+func make(value: i32) -> box Counter
+{
+    return box(
+        {
+            value = value
+        }
+    );
+}
+
+func call_through_borrows(mut pos counter: box Counter) -> bool
+{
+    return (&counter).current() == 5 && (&mut counter).add() == 6 && counter.value == 6 && (&make(value = 7)).current(
+    ) == 7 && (&mut make(value = 8)).add() == 9;
+}
+
+func call_methods(mut pos counter: box Counter, pos holder: &mut Holder, pos nested: box box Counter) -> bool
+{
+    if counter.current() != 40 || counter.add() != 41
+    {
+        return false;
+    }
+
+    counter.value = counter.add();
+    holder.counter.value += counter.current();
+
+    return holder.counter.add() == 44 && counter.finish() == 42 && nested.finish() == 3;
 }
 
 func main() -> i32
@@ -194,6 +244,39 @@ func main() -> i32
     if payload.value != 42
     {
         return 8;
+    }
+
+    let single: box Counter = box(
+        {
+            value = 40
+        }
+    );
+
+    let mut holder: Holder =
+    {
+        counter = box(
+            {
+                value = 1
+            }
+        )
+    };
+
+    let doubled: box box Counter = box(
+        box(
+            {
+                value = 3
+            }
+        )
+    );
+
+    if !call_methods(single, &mut holder, doubled)
+    {
+        return 9;
+    }
+
+    if !call_through_borrows(make(value = 5))
+    {
+        return 10;
     }
 
     return 0;

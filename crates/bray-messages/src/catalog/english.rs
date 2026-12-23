@@ -9,10 +9,14 @@ mod language_server;
 mod metric;
 mod profile;
 mod related;
+mod run_report;
 mod storage_report;
 mod suggestion;
 mod test_report;
 
+pub(crate) use run_report::{
+    cleanup_failure as run_report_cleanup_failure, unreadable_value as run_report_unreadable_value,
+};
 pub(crate) use storage_report::message as storage_report_message;
 
 // rust-style: allow(separate-test-module, reason = "the tests check the whole English catalog, not one message module")

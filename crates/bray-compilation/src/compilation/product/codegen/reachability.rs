@@ -207,6 +207,9 @@ impl Compilation {
                                     None => Ok(base),
                                 }
                             })
+                            .and_then(|mir| {
+                                bray_lowering::join_moved_slots(mir).map_err(CodegenPreparationError::MirCapacity)
+                            })
                     }
                 };
 

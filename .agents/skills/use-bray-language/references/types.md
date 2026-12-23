@@ -487,7 +487,7 @@ impl Vec2Add = Vec2(Add<Vec2>)
 }
 ```
 
-Overloadable tokens use a closed built-in trait set whose shared-receiver operations preserve both operands. `==` calls `Equatable<Rhs>.equals`, `!=` uses its Boolean inverse, and `<`, `<=`, `>`, and `>=` derive from `Comparable<Rhs>.compare` and its `Ordering` result.
+Overloadable tokens use a closed built-in trait set whose shared-receiver operations preserve both operands. `==` calls `Equatable<Rhs>.equals`, `!=` uses its Boolean inverse, and `<`, `<=`, `>`, and `>=` derive from `Comparable<Rhs>.compare` and its `Ordering` result. The built-in methods `reverse` and `then` of `Ordering` exchange the operands of a comparison and add a comparison that decides ties, such as `left_name.compare(&right_name).then(left_age.compare(&right_age))`.
 
 ## Choose the type form by intent
 

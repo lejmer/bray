@@ -948,6 +948,11 @@ fn a_computation_whose_inputs_cant_move_stays_on_its_thread() {
                 _ = raw;
             }
 
+            async func unused(pos raw: Raw)
+            {
+                await pause();
+            }
+
             async func free(pos count: u64)
             {
                 await pause();
@@ -957,6 +962,7 @@ fn a_computation_whose_inputs_cant_move_stays_on_its_thread() {
             async func main() -> i32
             {
                 try await pinned({ address = core.memory.null<u8>() }).start().join();
+                try await unused({ address = core.memory.null<u8>() }).start().join();
                 try await free(3).start().join();
 
                 return 0;
@@ -975,11 +981,13 @@ fn a_computation_whose_inputs_cant_move_stays_on_its_thread() {
         })
         .collect::<Vec<_>>();
 
-    let [pinned] = frames.as_slice() else {
-        panic!("only the computation with an input that can't move stays on its thread: {frames:?}");
-    };
+    assert_eq!(
+        frames.len(),
+        2,
+        "only the computations with an input that can't move stay on their thread, also when they don't use it"
+    );
 
-    for state in pinned.states() {
+    for state in frames.iter().flat_map(|frame| frame.states()) {
         assert!(
             state.retention().operation_requirements()[0]
                 .contains(&bray_runtime_interface::ExecutionLaneRequirement::SameThread),

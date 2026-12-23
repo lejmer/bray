@@ -57,6 +57,11 @@ pub fn synchronous_body(unit: &MirUnit) -> Result<MirUnit, MirCapacityError> {
     unit.synchronous_body(MirConstructionCapability::obtain())
 }
 
+/// Lets temporaries that only pass one value along share one storage.
+pub fn join_moved_slots(unit: MirUnit) -> Result<MirUnit, MirCapacityError> {
+    bray_ir::join_moved_slots(MirConstructionCapability::obtain(), unit)
+}
+
 /// Realizes callback execution requirements without changing control flow or identity.
 pub fn with_frame_execution_requirements(
     unit: MirUnit,

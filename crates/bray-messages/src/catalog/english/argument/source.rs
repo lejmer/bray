@@ -9,7 +9,7 @@ use std::path::Path;
 /// Separates the element type of an array type from its length, as in source.
 const ARRAY_LENGTH_SEPARATOR: char = ';';
 
-pub(super) fn format_english_type(ty: &bray_diagnostics::DiagnosticType) -> String {
+pub(crate) fn format_english_type(ty: &bray_diagnostics::DiagnosticType) -> String {
     use bray_diagnostics::DiagnosticType;
 
     match ty {

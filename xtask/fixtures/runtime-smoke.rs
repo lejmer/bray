@@ -358,12 +358,7 @@ fn main() {
     assert!(bray_runtime_execution_shutdown() == Status::SUCCESS);
     assert!(bray_runtime_structured_shutdown() == Status::SUCCESS);
 
-    let failure = 42_i32;
-
-    assert!(
-        bray_runtime_entry_failure_reporting((&raw const failure).addr(), size_of::<i32>(),)
-            == Status::SUCCESS
-    );
+    assert!(bray_runtime_entry_failure_reporting(0) == Status::SUCCESS);
 
     assert!(bray_runtime_initialization() == Status::SUCCESS);
 

@@ -49,11 +49,15 @@ impl FulfilledMember {
         let application = values.trait_application_data(application);
 
         let name = match context.symbols().member_name(fulfillment.into_any()) {
-            Some(name) => name,
+            Some(name) => Some(name),
             None => context
                 .imported_symbols()?
-                .and_then(|symbols| symbols.member_name(fulfillment.into_any()))
-                .expect("an implementation member has a name"),
+                .and_then(|symbols| symbols.member_name(fulfillment.into_any())),
+        };
+
+        // A member without a name is a syntax error already.
+        let Some(name) = name else {
+            return Ok(None);
         };
 
         let MemberLookupResult::Found(requirement) =

@@ -89,6 +89,8 @@ fn a_type_without_the_member_is_reported() {
             "impl Hidden { type Loop = Buffer<Hidden.Loop>.Cursor; }",
             DiagnosticKind::BindingCyclicTypeDefinition,
         ),
+        // The members of a type depend on what each implementation is for.
+        ("impl Plain.Id { func shown() {} }", DiagnosticKind::BindingCyclicTypeDefinition),
     ] {
         assert_eq!(error_kinds(declarations), [kind], "{declarations}");
     }

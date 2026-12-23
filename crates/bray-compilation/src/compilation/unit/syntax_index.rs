@@ -170,8 +170,12 @@ impl SemanticSyntaxIndex {
             {
                 let expression_depth = depth - active_depth;
 
+                // The length in an array type isn't the value of what has the type.
                 if node.kind() == SyntaxKind::Expression
                     && entry.surface_expression_depth.is_none_or(|current| expression_depth < current)
+                    && !parents[*active_depth..]
+                        .iter()
+                        .any(|parent| parent.syntax_kind() == SyntaxKind::TypeExpression)
                 {
                     entry.surface_expression = Some(anchor);
                     entry.surface_expression_depth = Some(expression_depth);

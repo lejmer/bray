@@ -121,7 +121,7 @@ where
         });
 
         match input.kind() {
-            CheckedTemplateInputKind::Parameter(ordinal) => Ok(ordinal
+            CheckedTemplateInputKind::Parameter(ordinal) => ordinal
                 .to_index()
                 .and_then(|index| {
                     self.arguments.get(
@@ -135,9 +135,8 @@ where
                     )
                 })
                 .copied()
-                .unwrap_or_else(|| {
-                    panic!("checked constant parameter ordinal {ordinal:?} must exist in the application")
-                })),
+                // The check of an implementation reports a member that takes more parameters than its trait declares.
+                .ok_or(TemplateEvaluationFailure::Diagnosed),
             CheckedTemplateInputKind::GenericConstant(parameter) => {
                 let AnySymbolId::GenericConstParameter(parameter) = *parameter else {
                     panic!("constant template parameter must name a generic constant, actual: {parameter:?}");
@@ -437,7 +436,19 @@ where
         }
 
         let Some(representation) = type_representation_for_context(self.context, target) else {
-            panic!("checked constant conversion must have a scalar target representation, target: {target:?}");
+            let values = self.context.semantic_values();
+
+            let error = values
+                .intern_type(bray_symbols::TypeData::Error)
+                .expect("the error type is always available");
+
+            assert!(
+                values.names_type(target, error),
+                "checked constant conversion must have a scalar target representation, target: {target:?}"
+            );
+
+            // The declaration that gives the target its type reports the error.
+            return Err(TemplateEvaluationFailure::Diagnosed);
         };
 
         if representation.complex_component().is_some()

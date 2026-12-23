@@ -258,6 +258,9 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
         (ImplementationHook::ScalarCompare | ImplementationHook::StringCompare, [left, right]) => {
             return scalar_ordering(context, *left, *right, result_type);
         }
+        (ImplementationHook::OrderingReverse | ImplementationHook::OrderingThen, [receiver, next @ ..]) => {
+            return ordering_method(context, *receiver, next.first().copied(), result_type);
+        }
         (ImplementationHook::StringEquals, [left, right]) => {
             let left = values.constant_value_data(values.observed_constant_value(*left));
             let right = values.constant_value_data(values.observed_constant_value(*right));
@@ -358,6 +361,53 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
     };
 
     Ok(Some(value))
+}
+
+/// Returns the value of `receiver.then(next)`, or of `receiver.reverse()` when there is no `next`.
+fn ordering_method<C: CheckerRequestContext + ?Sized>(
+    context: &C,
+    receiver: ConstantValueId,
+    next: Option<ConstantValueId>,
+    result_type: TypeId,
+) -> Result<Option<ConstantValueId>, SemanticValueStoreError> {
+    let values = context.semantic_values();
+
+    // The receiver is a borrow, and the result is the value that it reaches.
+    let receiver = values.observed_constant_value(receiver);
+
+    let ConstantValueKind::Union { variant, .. } = values.constant_value_data(receiver).kind() else {
+        return Ok(None);
+    };
+
+    let representation = context
+        .available_compiler_known_symbols()
+        .ordering_representation()
+        .expect("a method of `Ordering` has the built-in `Ordering`");
+
+    if let Some(next) = next {
+        let is_equal = *variant == representation.equal_variant();
+
+        return Ok(Some(if is_equal {
+            next
+        } else {
+            receiver
+        }));
+    }
+
+    let reversed = if *variant == representation.less_variant() {
+        representation.greater_variant()
+    } else if *variant == representation.greater_variant() {
+        representation.less_variant()
+    } else {
+        return Ok(Some(receiver));
+    };
+
+    let reversed = values.intern_constant_value(ConstantValueData::new(
+        result_type,
+        ConstantValueKind::Union { variant: reversed, fields: Default::default() },
+    ))?;
+
+    Ok(Some(reversed))
 }
 
 /// Returns whether `operator` holds between two scalar or string values, or nothing when one of them isn't known yet as

@@ -232,7 +232,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         self.symbol_as(I::try_from_any)
     }
 
-    fn callable_definition(&mut self) -> Result<CallableDefinitionId, ExecutableTemplateDecodeError> {
+    pub(super) fn callable_definition(&mut self) -> Result<CallableDefinitionId, ExecutableTemplateDecodeError> {
         self.symbol_as(CallableDefinitionId::try_new)
     }
 

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use bray_messages::LanguageServerMessage;
-use bray_source::{SourceEditError, SourceOrigin, SourceUriError, TextSizeOverflow};
+use bray_source::{SourceOrigin, SourceUriError, TextSizeOverflow};
 use bray_symbols::ProductIdentity;
 
 use crate::panic::ContainedPanic;
@@ -35,7 +35,6 @@ pub(crate) enum WorkspaceError {
     },
     MissingDocumentUri,
     InvalidEdit,
-    SourceEdit(SourceEditError),
     InvalidVersion {
         actual: i64,
     },
@@ -81,7 +80,7 @@ impl WorkspaceError {
             | Self::InvalidSourceOrigin { .. }
             | Self::InvalidDocumentPath { .. }
             | Self::MissingDocumentUri => LanguageServerMessage::InvalidDocumentUri,
-            Self::InvalidEdit | Self::SourceEdit(_) => LanguageServerMessage::InvalidDocumentEdit,
+            Self::InvalidEdit => LanguageServerMessage::InvalidDocumentEdit,
             Self::InvalidVersion { .. } | Self::NonIncreasingVersion { .. } | Self::VersionExhausted { .. } => {
                 LanguageServerMessage::InvalidDocumentVersion
             }
@@ -143,10 +142,6 @@ impl WorkspaceError {
             }),
             Self::MissingDocumentUri => json!({ "reason": "missing_document_uri" }),
             Self::InvalidEdit => json!({ "reason": "invalid_edit" }),
-            Self::SourceEdit(cause) => json!({
-                "reason": "source_edit",
-                "cause": format!("{cause:?}"),
-            }),
             Self::InvalidVersion { actual } => json!({
                 "reason": "invalid_version",
                 "actual": actual,

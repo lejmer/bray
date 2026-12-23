@@ -163,13 +163,6 @@ pub fn run_build_request(
         Ok(None)
     };
 
-    if export_interface {
-        on_phase(BuildPhase::ExportingInterface);
-
-        // This build requests the interface before checking releases its source prerequisites.
-        let _ = compilation.package_interface_export_bundle();
-    }
-
     on_phase(BuildPhase::Checking);
 
     let diagnostics = compilation.check_diagnostics();
@@ -179,6 +172,13 @@ pub fn run_build_request(
         let diagnostics = diagnostics.clone();
 
         return driver_result_from_compilation(compilation, diagnostics, output_format, ExitCode::FAILURE);
+    }
+
+    if export_interface {
+        on_phase(BuildPhase::ExportingInterface);
+
+        // Publication reports a failure of the export.
+        let _ = compilation.package_interface_export_bundle();
     }
 
     let native = match native {
@@ -932,6 +932,36 @@ mod tests {
 
         std::fs::remove_dir(&output)
             .unwrap_or_else(|error| panic!("build output directory must be removed: {error:?}"));
+    }
+
+    #[test]
+    fn library_build_reports_errors_in_declarations() {
+        for (declaration, expected) in [
+            ("func measure(pos value: Missing) {}", DiagnosticKind::BindingUnresolvedName),
+            (
+                "struct Item {}\nimpl ItemMissing = Item(Missing) {}",
+                DiagnosticKind::BindingUnresolvedName,
+            ),
+        ] {
+            let source = TemporaryFile::write("library.bray", format!("module library;\n\n{declaration}\n").as_bytes());
+
+            let output = source
+                .path()
+                .parent()
+                .unwrap_or_else(|| panic!("temporary source must have a parent"))
+                .join("out");
+
+            let result = run_result([
+                OsString::from("brayc"),
+                OsString::from("build"),
+                OsString::from("--output"),
+                output.as_os_str().to_os_string(),
+                source.path().as_os_str().to_os_string(),
+            ]);
+
+            assert_eq!(result.exit_code(), ExitCode::FAILURE);
+            assert_eq!(result.diagnostics().by_kind(expected).count(), 1, "{:#?}", result.diagnostics());
+        }
     }
 
     #[test]

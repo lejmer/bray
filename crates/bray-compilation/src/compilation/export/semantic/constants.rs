@@ -1,7 +1,7 @@
 use bray_package_interface::{
     DependencyInterfaceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceSymbolReference,
 };
-use bray_symbols::{AnySymbolId, ConstantTermId, ConstantValueId, ConstantValueKind, SymbolKeyData};
+use bray_symbols::{AnySymbolId, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, SymbolKeyData};
 
 use super::super::PackageInterfaceExportError;
 
@@ -24,7 +24,10 @@ impl<'a> SemanticExporter<'a> {
             id,
             bray_package_interface::InterfaceSemanticTableKind::ConstantTerm,
             {
-                let term = self.value(self.values.constant_term_data(id))?;
+                let term = match self.borrowed_term(id)? {
+                    Some(term) => self.value(&term)?,
+                    None => self.value(self.values.constant_term_data(id))?,
+                };
 
                 let exported = InterfaceConstantTermId::new(index(self.constant_terms.len())?);
 
@@ -34,6 +37,27 @@ impl<'a> SemanticExporter<'a> {
                 Ok(exported)
             }
         )
+    }
+
+    /// Returns a term for a borrow of a closed value, such as the argument of `equals(&2)`. An interface keeps no
+    /// borrowed values, so the term states the value that the borrow reaches and the type of the borrow.
+    fn borrowed_term(&self, id: ConstantTermId) -> Result<Option<ConstantTermData>, PackageInterfaceExportError> {
+        let ConstantTermData::Value(value) = self.values.constant_term_data(id) else {
+            return Ok(None);
+        };
+
+        let value = self.values.constant_value_data(*value);
+
+        let ConstantValueKind::Borrowed(reached) = value.kind() else {
+            return Ok(None);
+        };
+
+        let reached = self
+            .values
+            .intern_constant_term(ConstantTermData::Value(*reached))
+            .map_err(|cause| super::super::fact_query_export_error(cause.into()))?;
+
+        Ok(Some(ConstantTermData::typed(reached, value.ty())))
     }
 
     pub(in crate::compilation::export) fn constant_value_id(

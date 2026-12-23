@@ -159,8 +159,9 @@ pub(super) fn async_operation(
 
             "destroy_inactive_frame"
         }
-        MirAsyncOperation::ReportCleanupIncident { incident, runtime } => {
+        MirAsyncOperation::ReportCleanupIncident { incident, declaration, runtime } => {
             runtime_reference("runtime", *runtime, parts);
+            parts.symbol("declaration", declaration.symbol(), context.symbols);
             parts.place("incident", incident, context)?;
 
             "report_cleanup_incident"

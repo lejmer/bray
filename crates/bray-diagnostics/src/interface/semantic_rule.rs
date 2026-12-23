@@ -137,8 +137,8 @@ define_interface_rules! {
         CoherenceEmpty => "coherence_empty";
         /// Coherence implementations are not in strictly increasing order.
         CoherenceImplementationOrder => "coherence_implementation_order";
-        /// A provenance range starts after it ends.
-        ProvenanceRange => "provenance_range";
+        /// A provenance line is zero.
+        ProvenanceLine => "provenance_line";
         /// An exported runtime requirement names a runtime.
         RuntimeRequirementRuntime => "runtime_requirement_runtime";
         /// An exported runtime requirement names runtime roles.

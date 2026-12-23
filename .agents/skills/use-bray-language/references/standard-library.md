@@ -37,11 +37,9 @@ func write_numbers(pos destination: &mut [u8]) -> Result<usize, std.format.Fixed
     let mut sink: std.format.FixedSink = std.format.FixedSink(destination);
     let precision: std.format.Options = std.format.Options(precision = 2);
 
-    try std.format.Argument<r64>(&real, options = precision).write_to<std.format.FixedSink, std.format.FixedSinkError>(
-        &mut sink
-    );
+    try std.format.Argument<r64>(&real, options = precision).write_to<std.format.FixedSink>(&mut sink);
 
-    try std.format.Argument<c128>(&complex).write_to<std.format.FixedSink, std.format.FixedSinkError>(&mut sink);
+    try std.format.Argument<c128>(&complex).write_to<std.format.FixedSink>(&mut sink);
 
     return Ok(sink.finish());
 }
@@ -53,7 +51,7 @@ Use `string` methods for text: `length`, `is_empty`, `get`, `slice`, `characters
 
 Use `char.is_alphabetic`, `is_numeric`, and `is_whitespace` for allocation-free Unicode 17.0.0 classification. Results are independent of the host locale and target. Numeric classification includes Decimal, Digit and Numeric values. Construct a character from external integers with `char.from_code_point` and handle `none` for invalid scalars. See the authoritative [text and character contract](https://github.com/lejmer/bray/blob/develop/docs/language/core-data-standard-library.md#text-and-characters).
 
-Import `std.iteration.IteratorDefaultOperations` to use `first`, `nth`, `take`, `skip`, and `enumerate` as methods on any iterator. Import `std.order.OrderingDefaultOperations` to use `reverse` and `then` on an `Ordering`. Import the implementation of `std.order.OrderedSequence` for a container to use `find`, `binary_search`, `sort_stable`, and `sort_unstable` as methods: `std.collection.ListOrderedSequence`, `std.collection.DequeOrderedSequence`, `std.order.SliceOrderedSequence`, or `std.order.ArrayOrderedSequence`. The elements need `TotalOrder`. Both sorts work in place without allocating. `std.numeric` supplies wrapping, saturating, and checked integer arithmetic as functions such as `std.numeric.checked_add`.
+Import `std.iteration.IteratorDefaultOperations` to use `first`, `nth`, `take`, `skip`, and `enumerate` as methods on any iterator. Import the implementation of `std.order.OrderedSequence` for a container to use `find`, `binary_search`, `sort_stable`, and `sort_unstable` as methods: `std.collection.ListOrderedSequence`, `std.collection.DequeOrderedSequence`, `std.order.SliceOrderedSequence`, or `std.order.ArrayOrderedSequence`. The elements need `TotalOrder`. Both sorts work in place without allocating. `std.numeric` supplies wrapping, saturating, and checked integer arithmetic as functions such as `std.numeric.checked_add`.
 
 For shared mutable state, use `std.sync` guards or `std.atomic` operations. Synchronous waits announce that they block and defer pending cancellation to the next checkpoint. Use `std.channel.bounded<T>` for cancellation-safe async transfer with explicit backpressure, including capacity-zero rendezvous.
 

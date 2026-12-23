@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
+use std::iter::successors;
 
 use bray_bound_tree::{BoundSourceAnchor, StorageAccessId};
 use bray_ir::{
     MirBlockId, MirOperand, MirOperationKind, MirPatternPredicate, MirPlace, MirPlaceEffect, MirProjection,
     MirSourceAnchor, MirStorageId, MirUnit,
 };
-use bray_symbols::{SemanticValueStoreError, UnionVariantSymbolId};
+use bray_symbols::SemanticValueStoreError;
 
 use super::apart::{Overlap, conflict_overlap, overlap_by_shape, stores_beside_borrowed_element};
 use super::conflicts::{LoanConflicts, loan_conflicts};
@@ -14,6 +15,8 @@ use super::facts::BodyFacts;
 use super::loans::{BodyLoans, LoanId, LoanOrigin};
 use super::moves::{Move, missing_values};
 use super::obligations::Obligations;
+use super::paths::MovePaths;
+use super::reached::replaced_owners;
 
 /// Which parts of a body's storage hold a value and who holds each borrow, at every point of the body, and where the
 /// body uses a place against a borrow of it.
@@ -36,8 +39,9 @@ impl<'body> BodyOwnership<'body> {
         }
     }
 
-    /// Whether an access is only valid with a proof: one into the payload of a union, one that conflicts with a borrow
-    /// unless they reach different elements, or one that stores a borrow of what one element leads to behind another.
+    /// Whether an access is only valid with a proof: one into the payload of a union or the value of a nullable, one
+    /// that conflicts with a borrow unless they reach different elements, or one that stores a borrow of what one
+    /// element leads to behind another.
     pub fn needs_proofs(&self) -> bool {
         let reaches_borrowed_elements = self.conflicts.accesses.iter().any(|conflict| {
             let (_, accessed) = self.facts.move_paths().named(conflict.storage, &conflict.projections);
@@ -48,7 +52,7 @@ impl<'body> BodyOwnership<'body> {
         });
 
         reaches_borrowed_elements
-            || accesses_union_payload(self.unit)
+            || accesses_conditional_part(self.unit, self.facts.move_paths())
             || stores_beside_borrowed_element(self.unit, self.facts, &self.loans.loans)
     }
 
@@ -84,6 +88,8 @@ pub enum AccessRejection {
     },
     /// The union may hold another variant than the one that the access reaches into.
     InactivePayload,
+    /// The nullable may be `none` where the access reaches into its value.
+    AbsentValue,
 }
 
 /// The earlier operation that makes a body reject an access.
@@ -111,7 +117,7 @@ pub fn rejected_accesses(
 
     let mut rejected = BTreeMap::new();
 
-    for access in inactive_payloads(unit, facts, obligations)? {
+    for access in missing_parts(unit, facts, obligations)? {
         rejected.entry(access.access).or_insert(access);
     }
 
@@ -134,7 +140,10 @@ pub fn rejected_accesses(
     let mut borrowed = BTreeMap::<_, (MirPlaceEffect, Vec<Option<BoundSourceAnchor>>, bool)>::new();
 
     for conflict in &conflicts.accesses {
-        if let Some(access) = planned_access(unit, conflict.location, conflict.storage, &conflict.projections) {
+        let access = planned_access(unit, conflict.location, conflict.storage, &conflict.projections)
+            .or_else(|| access_through(unit, conflict.storage).filter(|_| conflict.projections.is_empty()));
+
+        if let Some(access) = access {
             let (borrow, overlap) = match loans.loan(conflict.loan).origin() {
                 LoanOrigin::Borrow(borrow) => (
                     source(unit, BodyLocation::Operation(borrow)),
@@ -166,6 +175,16 @@ pub fn rejected_accesses(
         }
     }
 
+    for replaced in replaced_owners(unit, facts, loans) {
+        if let Some(access) = planned_access(unit, replaced.location, replaced.storage, &replaced.projections) {
+            let (_, borrows, unknown_elements) =
+                borrowed.entry(access).or_insert_with(|| (replaced.effect, Vec::new(), true));
+
+            borrows.push(source(unit, BodyLocation::Operation(replaced.made)));
+            *unknown_elements &= replaced.unknown_elements;
+        }
+    }
+
     for (access, (effect, borrows, unknown_elements)) in borrowed {
         let mut origins = Vec::with_capacity(borrows.len());
 
@@ -185,84 +204,75 @@ pub fn rejected_accesses(
     Ok(rejected.into_values().collect())
 }
 
-/// Returns whether the program reaches into the payload of a union, which needs a proof of the active variant.
-fn accesses_union_payload(unit: &MirUnit) -> bool {
+/// Returns whether the program reaches a part that its owner holds only in one state, which needs a proof of the state.
+fn accesses_conditional_part(unit: &MirUnit, paths: &MovePaths) -> bool {
     unit.blocks_with_ids()
         .flat_map(|(block, _)| locations(unit, block))
         .any(|location| {
             let mut found = false;
 
-            for_each_planned_place(unit, location, |place, _| found |= planned_payload(place).is_some());
+            for_each_planned_place(unit, location, |place, _| {
+                found |= place.access().is_some() && !required_states(paths, place).is_empty();
+            });
 
             found
         })
 }
 
-/// Finds the accesses into a union's payload where the union isn't known to hold that variant.
-fn inactive_payloads(
+/// Finds the accesses into a union's payload or a nullable's value where the owner isn't known to hold it.
+fn missing_parts(
     unit: &MirUnit,
     facts: &BodyFacts,
     obligations: &Obligations<'_>,
 ) -> Result<Vec<RejectedAccess>, SemanticValueStoreError> {
-    let mut inactive = Vec::new();
+    let mut missing = Vec::new();
 
     for block in facts.order() {
         for location in locations(unit, *block) {
             let mut accesses = Vec::new();
 
             for_each_planned_place(unit, location, |place, effect| {
-                if let Some(access) = planned_payload(place) {
-                    accesses.push((access, place.clone(), effect));
+                if let Some(access) = place.access() {
+                    accesses.push((access, required_states(facts.move_paths(), place), effect));
                 }
             });
 
-            for (access, place, effect) in accesses {
-                if !payload_is_active(obligations, location, &place)? {
-                    inactive.push(RejectedAccess {
-                        access,
-                        effect,
-                        reason: AccessRejection::InactivePayload,
-                    });
+            for (access, states, effect) in accesses {
+                for (owner, state) in states {
+                    if !obligations.matches_pattern(location, owner, state)? {
+                        let reason = if state == MirPatternPredicate::NullablePresent {
+                            AccessRejection::AbsentValue
+                        } else {
+                            AccessRejection::InactivePayload
+                        };
+
+                        missing.push(RejectedAccess { access, effect, reason });
+
+                        break;
+                    }
                 }
             }
         }
     }
 
-    Ok(inactive)
+    Ok(missing)
 }
 
-fn payload_is_active(
-    obligations: &Obligations<'_>,
-    location: BodyLocation,
-    place: &MirPlace,
-) -> Result<bool, SemanticValueStoreError> {
-    for (depth, projection) in place.projections().iter().enumerate() {
-        let Some(variant) = active_variant(projection) else {
-            continue;
-        };
+/// Returns the owners on the way to a place that hold the next part only in one state, with that state. A place behind
+/// a pointer that lowering made has the owners of the place that the pointer addresses.
+fn required_states(paths: &MovePaths, place: &MirPlace) -> Vec<(MirPlace, MirPatternPredicate)> {
+    let (storage, projections) = paths.named(place.storage(), place.projections());
 
-        let union = MirPlace::new(
-            place.storage(),
-            place.projections()[..depth].iter().cloned(),
-            projection.source_type(),
-        );
+    projections
+        .iter()
+        .enumerate()
+        .filter_map(|(depth, projection)| {
+            let state = projection.kind().required_pattern()?;
+            let owner = MirPlace::new(storage, projections[..depth].iter().cloned(), projection.source_type());
 
-        if !obligations.holds_variant(location, &union, variant)? {
-            return Ok(false);
-        }
-    }
-
-    Ok(true)
-}
-
-/// Returns the planned access of a place inside the payload of a union.
-fn planned_payload(place: &MirPlace) -> Option<StorageAccessId> {
-    place.access().filter(|_| {
-        place
-            .projections()
-            .iter()
-            .any(|projection| active_variant(projection).is_some())
-    })
+            Some((owner, state))
+        })
+        .collect()
 }
 
 /// Returns the operations of a block and its terminator, in execution order.
@@ -273,13 +283,6 @@ fn locations(unit: &MirUnit, block: MirBlockId) -> impl Iterator<Item = BodyLoca
         .iter()
         .map(|operation| BodyLocation::Operation(*operation))
         .chain([BodyLocation::Terminator(block)])
-}
-
-fn active_variant(projection: &MirProjection) -> Option<UnionVariantSymbolId> {
-    match projection.kind().required_pattern() {
-        Some(MirPatternPredicate::ActiveUnionVariant(variant)) => Some(variant),
-        _ => None,
-    }
 }
 
 /// Returns the source construct of a location, in a body that has source.
@@ -320,6 +323,26 @@ pub(super) fn planned_access(
     });
 
     planned
+}
+
+/// Returns the planned access of the place that a pointer of lowering leads to.
+fn access_through(unit: &MirUnit, pointer: MirStorageId) -> Option<StorageAccessId> {
+    let addressed = |storage| unit.storage(storage).expect("a storage belongs to its body").addresses();
+    let mut access = None;
+
+    addressed(pointer)?;
+
+    for location in unit.blocks_with_ids().flat_map(|(block, _)| locations(unit, block)) {
+        for_each_planned_place(unit, location, |place, _| {
+            let mut storages = successors(Some(place.storage()), |storage| Some(addressed(*storage)?.storage()));
+
+            if storages.any(|storage| storage == pointer) {
+                access = access.or(place.access());
+            }
+        });
+    }
+
+    access
 }
 
 /// Visits the places that the program itself can name at a location: the operands, what an operation borrows and where

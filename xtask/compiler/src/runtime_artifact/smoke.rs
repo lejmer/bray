@@ -271,7 +271,7 @@ fn smoke_test_bootstrap(package: &Package, target: NativeTarget, directory: &Pat
 
     let mut expected = (0..16385).map(|index| b'a' + (index % 26) as u8).collect::<Vec<_>>();
 
-    expected.extend_from_slice(b"\nentry returned an error\n");
+    expected.extend_from_slice(b"\nentry returned an error\nentry was cancelled\n");
 
     if !output.stderr.windows(expected.len()).any(|bytes| bytes == expected) {
         return Err(CommandError::BootstrapSmokeOutput);

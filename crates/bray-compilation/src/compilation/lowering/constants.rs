@@ -214,7 +214,12 @@ impl Compilation {
 
         let mut diagnostics = DiagnosticBag::new();
 
-        let resolved = self.resolve_constant_instance_reference(instance, cancellation, &mut diagnostics)?;
+        let resolved = self.resolve_constant_instance_reference(
+            instance,
+            bray_checker::ConstantEvaluationLimits::default().call_depth(),
+            cancellation,
+            &mut diagnostics,
+        )?;
 
         if diagnostics.has_errors() {
             return Ok(None);

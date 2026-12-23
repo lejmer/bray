@@ -36,7 +36,7 @@ The built-in surface consists of:
 - the built-in `RangeElement` marker implemented only by target-available integer scalar types,
 - the built-in operator traits defined by the type rules, including `Add<Rhs>`, `Equatable<Rhs>`, and `Comparable<Rhs>`,
   and the built-in refinement `TotalOrder<Rhs>`,
-- the built-in `Ordering` result used by relational comparison,
+- the built-in `Ordering` result used by relational comparison, with its methods `reverse` and `then`,
 - the [built-in implementations](built-in-trait-implementations.md#built-in-implementations) of `Equatable` and
   `Comparable` for scalar types, `string`, and type forms, of the arithmetic operator traits for numeric types, and of
   `CheckedConvertTo` between integer types,

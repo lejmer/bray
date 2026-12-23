@@ -148,6 +148,11 @@ impl Client {
         }
     }
 
+    /// Returns whether a message that `accepts` accepts arrived while the client waited for others.
+    pub(super) fn has_received(&self, accepts: impl Fn(&Value) -> bool) -> bool {
+        self.waiting.iter().any(|message| accepts(&message.content))
+    }
+
     /// Ends the server and waits for it to exit.
     pub(super) fn shut_down(mut self) -> Result<(), String> {
         let request = self.request("shutdown", Value::Null)?;

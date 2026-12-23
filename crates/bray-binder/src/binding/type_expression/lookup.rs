@@ -120,7 +120,14 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         &mut self,
         path: &PathSyntax,
     ) -> BindingQueryResult<MemberLookupResult<crate::lookup::ResolvedTypeName, ResolvedName>, Upstream> {
-        let lookup = self.bind_path(path)?.classify(classify_type);
+        let lookup = self.bind_path(path);
+
+        // The members of a type depend on the subjects of its implementations.
+        let Some(lookup) = self.reported_cycle(lookup, path.source(), path.range())? else {
+            return Ok(MemberLookupResult::Malformed(Box::new([])));
+        };
+
+        let lookup = lookup.classify(classify_type);
 
         self.report_lookup(path, DiagnosticNameKind::Type, &lookup);
 

@@ -5,11 +5,11 @@ mod message_catalog;
 pub use generator::DiagnosticProjectGeneratorFailure;
 
 pub use command::{
-    DiagnosticPathRequirement, DiagnosticProfileComparisonProblem, DiagnosticProfileContext,
-    DiagnosticProfileDescriptorKind, DiagnosticProfileValidationProblem, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation, DiagnosticProjectProcessFailure, DiagnosticProjectSelectionProblem,
-    DiagnosticReusableBuildIdentityPart, DiagnosticTestBatchProblem, DiagnosticTestExecutionPlanProblem,
-    DiagnosticTestSchedulingProblem, DiagnosticToolStream,
+    DiagnosticPathRequirement, DiagnosticProcessTermination, DiagnosticProfileComparisonProblem,
+    DiagnosticProfileContext, DiagnosticProfileDescriptorKind, DiagnosticProfileValidationProblem,
+    DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectProcessFailure,
+    DiagnosticProjectSelectionProblem, DiagnosticReusableBuildIdentityPart, DiagnosticTestBatchProblem,
+    DiagnosticTestExecutionPlanProblem, DiagnosticTestSchedulingProblem, DiagnosticToolStream,
 };
 pub use manifest::{DiagnosticProjectDependencyCycleMember, DiagnosticProjectManifestField};
 pub use message_catalog::DiagnosticMessageCatalogProblem;

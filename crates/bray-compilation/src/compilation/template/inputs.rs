@@ -134,11 +134,6 @@ pub(in crate::compilation) fn generic_template_inputs(
                         .symbol_type_template(symbol)?
                         .expect("checked generic constant input has its declared type");
 
-                    assert!(
-                        !template.diagnostics().has_errors(),
-                        "checked generic constant input has a valid type"
-                    );
-
                     (
                         CheckedTemplateInputKind::GenericConstant(symbol),
                         Some(BoundReferenceTarget::Surface(symbol)),

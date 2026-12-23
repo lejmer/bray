@@ -174,7 +174,7 @@ impl SemanticValueStore {
     }
 
     /// Whether `outer` is `inner` or is written with it.
-    fn contains_type(&self, outer: TypeId, inner: TypeId) -> bool {
+    pub fn contains_type(&self, outer: TypeId, inner: TypeId) -> bool {
         self.reaches_type(outer, inner, |reference, report| self.written_references(reference, report))
     }
 

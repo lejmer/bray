@@ -132,7 +132,7 @@ mod tests {
     use super::{completion, definition, document_symbols, hover, references, resolve_completion, signature_help};
     use crate::model::Position;
     use crate::query::semantic::diagnostics;
-    use crate::test_support::{document, document_after, feature_document};
+    use crate::test_support::{apply, document, document_after, feature_document, open_change};
     use crate::workspace::{DocumentSnapshot, Workspace};
 
     #[test]
@@ -605,10 +605,11 @@ mod tests {
 
         let mut workspace = Workspace::new(&root, std::sync::Arc::new(graph), target, None, WorkerBudget::default());
 
+        apply(&mut workspace, vec![open_change(&uri, &text)]);
+
         let document = workspace
-            .open_document(uri, 1, text)
-            .unwrap_or_else(|error| panic!("standard library source should open: {error:?}"))
-            .current;
+            .document(&uri)
+            .unwrap_or_else(|| panic!("standard library source should be open"));
 
         assert_served_diagnostics_match_check(&document);
     }
