@@ -5,9 +5,11 @@ use bray_testing::assert_goal_state_diagnostic_kind;
 use crate::test_support::compilation;
 
 const DECLARATIONS: &str = r#"
-    module app;
+    trusted module app;
 
     using core.memory;
+
+    trusted predicate witnessed();
 
     struct Bytes { mut count: usize; }
     struct Slot { mut item: &Bytes; }

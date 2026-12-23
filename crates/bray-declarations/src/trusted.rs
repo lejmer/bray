@@ -10,6 +10,7 @@ use bray_syntax::SyntaxKind;
 use crate::chunk::{DiscoveredDeclaration, DiscoveredModulePart};
 use crate::diagnostic::{DirectiveDiagnostics, PendingDiagnostic};
 use crate::name::ModulePath;
+use crate::record::DeclarationKind;
 use crate::surface::{DeclarationSurface, SyntaxAnchor};
 
 /// Reports each module whose header and declarations disagree about `trusted`.
@@ -50,9 +51,12 @@ fn trusted_module_diagnostic(
         return None;
     }
 
-    let trusted = parts
-        .iter()
-        .find_map(|part| Some((part, first_with(part.declarations(), SyntaxKind::TrustedKeyword)?)));
+    let trusted = parts.iter().find_map(|part| {
+        Some((
+            part,
+            first_where(part.declarations(), &|declaration| is_trusted(declaration.surface()))?,
+        ))
+    });
 
     if let Some((part, declaration)) = trusted {
         if trusted_module {
@@ -73,10 +77,10 @@ fn trusted_module_diagnostic(
         )));
     }
 
-    // An external declaration has to be trusted, so one without `trusted` has an error of its own.
+    // A declaration that has to be trusted and isn't has an error of its own.
     let lacks_trusted = parts
         .iter()
-        .any(|part| first_with(part.declarations(), SyntaxKind::ExternKeyword).is_some());
+        .any(|part| first_where(part.declarations(), &has_to_be_trusted).is_some());
 
     (trusted_module && !lacks_trusted).then(|| {
         pending_diagnostic(
@@ -89,14 +93,29 @@ fn trusted_module_diagnostic(
     })
 }
 
-fn first_with(declarations: &[DiscoveredDeclaration], modifier: SyntaxKind) -> Option<&DiscoveredDeclaration> {
+fn first_where<'part>(
+    declarations: &'part [DiscoveredDeclaration],
+    applies: &impl Fn(&DiscoveredDeclaration) -> bool,
+) -> Option<&'part DiscoveredDeclaration> {
     declarations.iter().find_map(|declaration| {
-        if declaration.surface().modifiers().contains(&modifier) {
+        if applies(declaration) {
             Some(declaration)
         } else {
-            first_with(declaration.children(), modifier)
+            first_where(declaration.children(), applies)
         }
     })
+}
+
+/// Whether a declaration is an external static or a function with a foreign ABI.
+fn has_to_be_trusted(declaration: &DiscoveredDeclaration) -> bool {
+    let surface = declaration.surface();
+
+    surface.modifiers().contains(&SyntaxKind::ExternKeyword)
+        && (declaration.kind() == DeclarationKind::Static
+            || surface
+                .directives()
+                .iter()
+                .any(|directive| directive.syntax_kind() == SyntaxKind::AbiDirective))
 }
 
 fn is_trusted(surface: &DeclarationSurface) -> bool {
@@ -250,8 +269,19 @@ mod tests {
     }
 
     #[test]
-    fn an_external_declaration_without_trusted_gives_no_second_error() {
-        assert_eq!(kinds_of(["trusted module app; extern func read() -> Int;"]), []);
+    fn a_foreign_declaration_without_trusted_gives_no_second_error() {
+        for declaration in [
+            "@abi(c) extern func read() -> Int;",
+            "extern static COUNT: Int;",
+        ] {
+            assert_eq!(kinds_of([format!("trusted module app; {declaration}").as_str()]), []);
+        }
+
+        // Only a foreign function has to be trusted.
+        assert_eq!(
+            kinds_of(["trusted module app; extern func read() -> Int;"]),
+            [DiagnosticKind::DeclarationTrustedModuleWithoutTrusted]
+        );
     }
 
     #[test]
