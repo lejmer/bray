@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use bray_codegen::{CodegenInstance, CodegenInstanceKey, CodegenTarget};
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirGeneratedLifecycleRole, MirOperand, MirOperationId, MirOperationKind,
-    MirStorageKind, MirTerminatorKind, MirUnit, MirValueOrigin,
+    MirTerminatorKind, MirUnit, MirValueOrigin,
 };
 use bray_runtime_interface::ExecutionLaneRequirement;
 use bray_symbols::TypeCondition;
@@ -143,7 +143,7 @@ impl Compilation {
 
         let mut result = BTreeMap::new();
 
-        for (instance, _) in frames {
+        for (instance, owner) in frames {
             cancellation.check()?;
 
             if instance.mir().frame_descriptor().is_none() {
@@ -152,6 +152,7 @@ impl Compilation {
 
             let states = self.frame_entry_requirements(
                 instance.mir(),
+                owner,
                 &roots[instance.key()],
                 &helper_requirements,
                 &mut calls,
@@ -229,6 +230,7 @@ impl Compilation {
     fn frame_entry_requirements(
         &self,
         mir: &MirUnit,
+        owner: &ConcreteCodegenInstance,
         operations: &BTreeMap<MirOperationId, Vec<CodegenInstanceKey>>,
         helpers: &BTreeMap<&CodegenInstanceKey, &'static [ExecutionLaneRequirement]>,
         calls: &mut BTreeMap<bray_symbols::CallableInstanceData, Vec<ExecutionLaneRequirement>>,
@@ -281,13 +283,10 @@ impl Compilation {
         let ordinary = close_requirements(local.clone(), &callback_edges(mir, false));
         let cancelled = close_requirements(local, &callback_edges(mir, true));
 
-        // A computation whose inputs or result can't move to another thread stays on the thread that started it.
-        let inputs = mir
-            .storages_with_ids()
-            .filter(|(_, data)| {
-                matches!(data.kind(), MirStorageKind::Parameter(_) | MirStorageKind::BorrowedParameter(_))
-            })
-            .map(|(_, data)| data.ty());
+        // A computation whose inputs or result can't move to another thread stays on the thread that started it. The
+        // body has no storage for an input that it doesn't use, but that input counts too.
+        let signature = self.codegen_instance_signature(owner, cancellation)?;
+        let inputs = super::support::parameter_types(&signature);
 
         let mut pinned = false;
 

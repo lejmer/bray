@@ -102,17 +102,7 @@ impl Compilation {
 
         let signature = self.codegen_instance_signature(instance, cancellation)?;
 
-        let parameters = signature
-            .parameters()
-            .iter()
-            .map(|parameter| match parameter {
-                bray_codegen::CodegenParameterMapping::Direct { ty, .. } => *ty,
-                bray_codegen::CodegenParameterMapping::Indirect { pointee, .. } => *pointee,
-                bray_codegen::CodegenParameterMapping::Ignore => {
-                    panic!("compiler-provided callable parameter has represented storage")
-                }
-            })
-            .collect::<Vec<_>>();
+        let parameters = super::support::parameter_types(&signature).collect::<Vec<_>>();
 
         let result = match signature.result() {
             bray_codegen::CodegenResultMapping::Direct { ty, .. } => *ty,
