@@ -94,7 +94,7 @@ trusted internal func read_service<T>(
     ensures(
         trusted bray.runtime.bootstrap.execution.retained(owner = owner),
         trusted bray.runtime.bootstrap.execution.retiring(owner = owner),
-        trusted std.sync.once.valid(&result.prepared.instance),
+        trusted std.sync.once.valid(&result.instance),
         trusted core.memory.valid_write<std.sync.Once<T>>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<std.sync.Once<T>>(pointer = pointer)
     )
@@ -121,7 +121,7 @@ trusted internal func release_services(pos owner: &bray.runtime.bootstrap.execut
                 trusted bray.runtime.bootstrap.execution.retained(owner = owner),
                 trusted bray.runtime.bootstrap.execution.retiring(owner = owner)
             )
-            ensures(trusted std.sync.once.valid(&result.prepared.instance))
+            ensures(trusted std.sync.once.valid(&result.instance))
             uses(raw_memory, unchecked_init)
         {
             let pointer = std.memory.address_of<std.sync.Once<bray.runtime.bootstrap.deadline.Reference>>(
@@ -160,7 +160,7 @@ trusted internal func release_services(pos owner: &bray.runtime.bootstrap.execut
 
             trusted std.memory.write<std.sync.Once<bray.runtime.bootstrap.deadline.Reference>>(
                 pointer,
-                std.sync.Once<bray.runtime.bootstrap.deadline.Reference>.empty()
+                std.sync.Once<bray.runtime.bootstrap.deadline.Reference>()
             );
 
             return cell;
@@ -201,7 +201,7 @@ trusted internal func release_services(pos owner: &bray.runtime.bootstrap.execut
                 trusted bray.runtime.bootstrap.execution.retained(owner = owner),
                 trusted bray.runtime.bootstrap.execution.retiring(owner = owner)
             )
-            ensures(trusted std.sync.once.valid(&result.prepared.instance))
+            ensures(trusted std.sync.once.valid(&result.instance))
             uses(raw_memory, unchecked_init)
         {
             let pointer = std.memory.address_of<std.sync.Once<bray.runtime.bootstrap.worker.Reference>>(
@@ -240,7 +240,7 @@ trusted internal func release_services(pos owner: &bray.runtime.bootstrap.execut
 
             trusted std.memory.write<std.sync.Once<bray.runtime.bootstrap.worker.Reference>>(
                 pointer,
-                std.sync.Once<bray.runtime.bootstrap.worker.Reference>.empty()
+                std.sync.Once<bray.runtime.bootstrap.worker.Reference>()
             );
 
             return cell;

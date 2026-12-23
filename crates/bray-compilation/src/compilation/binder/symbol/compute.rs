@@ -1,14 +1,14 @@
 use crate::compilation::binder::BindingQueryResult;
-use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    AnySymbolId, CallableContractTypeQuery, CallableSignatureQuery, CallableSymbolId, ConstantDeclaredTypeQuery,
-    ExactSymbolId, GenericConstParameterDeclaredTypeQuery, GenericConstParameterSymbolId, ImplementationCoherenceKey,
-    ImplementationCoherenceQuery, ImplementationSubjectQuery, ImplementationSubjectTemplate, ImplementationSymbolId,
-    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, RefinedTraitApplicationQuery,
-    StaticDeclaredTypeQuery, StructFieldTypeQuery, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
-    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery,
-    UnionPayloadFieldTypeQuery,
+    AnySymbolId, CallableConstness, CallableContractTypeQuery, CallableSignatureQuery, CallableSymbolId,
+    ConstantDeclaredTypeQuery, ExactSymbolId, GenericConstParameterDeclaredTypeQuery, GenericConstParameterSymbolId,
+    ImplementationCoherenceKey, ImplementationCoherenceQuery, ImplementationSubjectQuery,
+    ImplementationSubjectTemplate, ImplementationSymbolId, ImplementedTraitApplicationQuery,
+    InherentTypeMemberValueQuery, RefinedTraitApplicationQuery, StaticDeclaredTypeQuery, StructFieldTypeQuery,
+    SymbolOrigin, SymbolQueryContract, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
+    TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, UnionPayloadFieldTypeQuery,
 };
 use bray_syntax::{
     CallableContractDeclarationSyntax, ConstantDeclarationSyntax, GenericConstParameterSyntax,
@@ -725,7 +725,23 @@ fn bind_callable_signature(
         false
     };
 
-    let (signature, mut diagnostics) = result.into_parts();
+    let (mut signature, mut diagnostics) = result.into_parts();
+
+    let is_constant = signature
+        .constness(context.semantic_values)
+        .is_ok_and(|constness| constness == CallableConstness::Constant);
+
+    // Securing cleanup capacity can fail, so `const` implies nothing about a call whose result can need it.
+    if is_constant
+        && context
+            .compilation()
+            .declares_owner_with_capacity(signature.result(), context.cancellation())
+            .map_err(super::binding::binder_error)?
+    {
+        signature = signature
+            .with_body_execution_properties(context.semantic_values, surface.stated_properties)
+            .map_err(BindingQueryError::SemanticValue)?;
+    }
 
     let (access_paths, clause_diagnostics) = surface.access_paths.into_parts();
 

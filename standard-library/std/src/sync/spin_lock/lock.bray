@@ -6,23 +6,14 @@ using core.memory;
 using internal std.sync.spin_lock;
 
 struct SpinLock<T>
-    requires(trusted std.sync.spin_lock.valid(&self.prepared.instance))
+    requires(trusted std.sync.spin_lock.valid(&self.instance))
 {
-    prepared: std.sync.spin_lock.Prepared<T>;
+    instance: std.sync.spin_lock.Marker;
+    locked: core.atomic.Atomic<u32>;
+    value: core.memory.Guarded<T>;
 
-    trusted construct(pos value: T) -> Self
-        ensures(trusted std.sync.spin_lock.valid(&result.prepared.instance))
-        writes()
-    {
-        return
-        {
-            prepared = SpinLock<T>.prepare(value)
-        };
-    }
-
-    /// Prepares an immutable witness and storage carrier for ownership formation.
-    static trusted const func prepare(pos value: T) -> std.sync.spin_lock.Prepared<T>
-        ensures(trusted std.sync.spin_lock.valid(marker = &result.instance))
+    trusted const construct(pos value: T) -> Self
+        ensures(trusted std.sync.spin_lock.valid(&result.instance))
         writes()
     {
         return
@@ -40,18 +31,14 @@ struct SpinLock<T>
         // A fixed order would make the lock wait for threads that have no processor.
         while true
         {
-            let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(
-                &self.prepared.locked,
-                expected = 0,
-                desired = 1
-            );
+            let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(&self.locked, expected = 0, desired = 1);
 
             if acquired
             {
                 break;
             }
 
-            while core.atomic.load<u32, 0>(&self.prepared.locked) != 0
+            while core.atomic.load<u32, 0>(&self.locked) != 0
             {
                 internal spin_loop();
             }
@@ -67,7 +54,7 @@ struct SpinLock<T>
     trusted func try_lock() -> SpinLockGuard<T>?
         ensures(result matches none || trusted std.sync.spin_lock.acquired(std.sync.spin_lock.marker<T>(&result)))
     {
-        let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(&self.prepared.locked, expected = 0, desired = 1);
+        let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(&self.locked, expected = 0, desired = 1);
 
         if !acquired
         {

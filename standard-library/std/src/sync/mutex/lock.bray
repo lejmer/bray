@@ -14,7 +14,7 @@ struct Mutex<T>
     interrupted: core.atomic.Atomic<u32>;
     value: core.memory.Guarded<T>;
 
-    trusted construct(pos value: T) -> Self
+    trusted const construct(pos value: T) -> Self
         ensures(trusted std.sync.mutex.valid(&result.instance))
     {
         return

@@ -1772,6 +1772,7 @@ constructor-member-modifiers =
 
 constructor-member-modifier =
       visibility-modifier
+    | "const"
     | "trusted" ;
 ```
 
@@ -1782,7 +1783,8 @@ constructor-member-modifier =
 The result clause is required. Semantic checking accepts `Self` or `Result<Self, E>` according to lifecycle rules.
 
 Constructors are synchronous. Trusted constructors use the same `trusted` modifier and callable contract clauses as
-other trusted declarations.
+other trusted declarations. Const constructors use the same `const` modifier as
+[const functions](callables/const-functions.md).
 
 ### Lifecycle members
 

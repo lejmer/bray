@@ -125,6 +125,7 @@ pub(super) enum ConditionJson {
         variant: String,
     },
     StaticAddress(Vec<String>),
+    NullPointer,
     Elided,
 }
 
@@ -162,6 +163,7 @@ impl ConditionJson {
                 variant: variant.as_str().to_owned(),
             },
             Condition::StaticAddress(path) => Self::StaticAddress(path.iter().map(String::from).collect()),
+            Condition::NullPointer => Self::NullPointer,
             Condition::Elided => Self::Elided,
         }
     }

@@ -37,6 +37,7 @@ mod conditional_promises;
 mod confined_execution;
 mod const_bodies;
 mod const_changes;
+mod const_constructors;
 mod constant_evaluation;
 mod constant_initializers;
 mod constant_patterns;

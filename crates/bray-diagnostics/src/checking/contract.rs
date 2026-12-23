@@ -107,6 +107,8 @@ pub enum DiagnosticCondition {
     },
     /// A pointer to statically owned storage.
     StaticAddress(Vec<crate::DiagnosticName>),
+    /// A pointer that addresses nothing.
+    NullPointer,
     /// A subtree omitted by the diagnostic display work bound.
     Elided,
 }

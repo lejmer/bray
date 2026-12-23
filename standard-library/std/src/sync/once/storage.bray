@@ -8,18 +8,12 @@ using internal std.sync.once;
 
 impl Once<T>
 {
-    internal trusted func state() -> &std.sync.once.State<T>
-        executes(pure, total)
-    {
-        return &self.prepared.state;
-    }
-
     internal trusted func initialized() -> bool
-        ensures(!result || trusted std.sync.once.ready(&self.prepared.instance))
+        ensures(!result || trusted std.sync.once.ready(&self.instance))
         writes()
         executes(total)
     {
-        return core.atomic.load<u32, 1>(&self.state().phase) == std.sync.once.INITIALIZED;
+        return core.atomic.load<u32, 1>(&self.state.phase) == std.sync.once.INITIALIZED;
     }
 
     internal func try_get() -> (&T)?
@@ -40,7 +34,7 @@ impl Once<T>
     {
         if !self.initialized()
         {
-            if core.atomic.load<u32, 1>(&self.state().phase) != std.sync.once.EMPTY
+            if core.atomic.load<u32, 1>(&self.state.phase) != std.sync.once.EMPTY
             {
                 // Unique ownership excludes a live initialization attempt.
                 trusted core.target.abort();
@@ -49,22 +43,16 @@ impl Once<T>
             return none;
         }
 
-        let state = self.state();
+        let state = &self.state;
 
         let take = trusted lambda(pos owner: &std.sync.Once<T>) -> T
-            requires(
-                trusted std.sync.once.valid(&owner.prepared.instance),
-                trusted std.sync.once.ready(&owner.prepared.instance)
-            )
+            requires(trusted std.sync.once.valid(&owner.instance), trusted std.sync.once.ready(&owner.instance))
             uses(raw_memory)
         {
-            let pointer = std.sync.once.value_address<T>(owner.state());
+            let pointer = std.sync.once.value_address<T>(&owner.state);
 
             let permit = trusted lambda(pos owner: &std.sync.Once<T>, pos pointer: DataPointer<T>)
-                requires(
-                    trusted std.sync.once.valid(&owner.prepared.instance),
-                    trusted std.sync.once.ready(&owner.prepared.instance)
-                )
+                requires(trusted std.sync.once.valid(&owner.instance), trusted std.sync.once.ready(&owner.instance))
                 ensures(
                     trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
                     trusted core.memory.aligned_for<T>(pointer = pointer),

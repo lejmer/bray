@@ -3757,7 +3757,7 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
         using core.memory;
         using std.sync;
         using internal std.sync.spin_lock;
-        static LOCK: std.sync.SpinLock<u32> = { prepared = std.sync.SpinLock<u32>.prepare(0) };
+        static LOCK: std.sync.SpinLock<u32> = std.sync.SpinLock<u32>(0);
         trusted func acquire() -> std.sync.SpinLockGuard<u32>
             ensures(trusted std.sync.spin_lock.acquired(&result.acquisition)) { return LOCK.lock(); }
         func static_caller(pos callback: func() -> unit) {
@@ -3775,32 +3775,27 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
             let mut guard = lock.lock();
             change(access(&mut guard), callback);
         }
-        func prepared_caller() {
-            let prepared = std.sync.SpinLock<u32>.prepare(7);
-            let moved = prepared;
-            let owner: std.sync.SpinLock<u32> = { prepared = moved };
+        func moved_caller() {
+            let constructed = std.sync.SpinLock<u32>(7);
+            let owner = constructed;
             let mut guard = owner.lock();
             let value = guard.get();
             value.* += 1;
         }
-        func reconstructed_preparation() {
-            let original = std.sync.SpinLock<u32>.prepare(7);
+        func reconstructed_owner() {
+            let original = std.sync.SpinLock<u32>(7);
             let owner: std.sync.SpinLock<u32> = {
-                prepared = {
-                    instance = original.instance,
-                    locked = core.atomic.initialize<u32>(0),
-                    value = core.memory.guarded<u32>(7),
-                },
+                instance = original.instance,
+                locked = core.atomic.initialize<u32>(0),
+                value = core.memory.guarded<u32>(7),
             };
             _ = owner.lock();
         }
         func fabricated_owner() {
             let owner: std.sync.SpinLock<u32> = {
-                prepared = {
-                    instance = std.sync.spin_lock.Marker {},
-                    locked = core.atomic.initialize<u32>(0),
-                    value = core.memory.guarded<u32>(7),
-                },
+                instance = std.sync.spin_lock.Marker {},
+                locked = core.atomic.initialize<u32>(0),
+                value = core.memory.guarded<u32>(7),
             };
             _ = owner.lock();
         }
@@ -3813,14 +3808,14 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
         }
         func replaced_storage() {
             let mut owner = std.sync.SpinLock<u32>(7);
-            owner.prepared.value = core.memory.guarded<u32>(8);
+            owner.value = core.memory.guarded<u32>(8);
             _ = owner.lock();
         }
     "#;
 
     let source = memory_library_compilation(declarations.into_iter().chain([caller]));
 
-    for name in ["caller", "static_caller", "prepared_caller"] {
+    for name in ["caller", "static_caller", "moved_caller"] {
         let checked = crate::test_support::source_function_lowering(&source, name);
 
         assert!(!checked.diagnostics().has_errors(), "{name}: {:?}", checked.diagnostics());
@@ -3829,7 +3824,7 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
     let provider = memory_library_compilation(declarations);
     let consumer = super::fixtures::execution_consumer(&provider, caller);
 
-    for name in ["caller", "static_caller", "prepared_caller"] {
+    for name in ["caller", "static_caller", "moved_caller"] {
         let checked = crate::test_support::source_function_lowering(&consumer, name);
 
         assert!(!checked.diagnostics().has_errors(), "{name}: {:?}", checked.diagnostics());
@@ -3838,7 +3833,7 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
     for application in [&source, &consumer] {
         for (name, kind) in [
             (
-                "reconstructed_preparation",
+                "reconstructed_owner",
                 bray_diagnostics::DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
             ),
             (

@@ -7,7 +7,7 @@ struct ManualResetEvent
 {
     internal state: core.atomic.Atomic<u32>;
 
-    construct(set: bool = false) -> Self
+    const construct(set: bool = false) -> Self
     {
         let state: u32 = if set
         {
@@ -57,7 +57,7 @@ struct AutoResetEvent
 {
     internal state: core.atomic.Atomic<u32>;
 
-    construct(set: bool = false) -> Self
+    const construct(set: bool = false) -> Self
     {
         let state: u32 = if set
         {

@@ -11,6 +11,7 @@ use bray_symbols::BorrowKind;
 
 use super::model::{Cycle, PromisedEffect};
 use super::scan::PromiseScan;
+use crate::body::writes::WriteSet;
 
 impl PromiseScan<'_> {
     /// Returns the blocks where an execution that keeps a limit so far can be, in the order in which they are found.
@@ -31,9 +32,11 @@ impl PromiseScan<'_> {
             match effect {
                 // A call that promises to be `total` never fails, and one that doesn't is a breach of its own. The same
                 // goes for a call to a `const` function.
-                PromisedEffect::Total | PromisedEffect::Constant => self.for_each_completing_successor(block, visit),
+                PromisedEffect::Total | PromisedEffect::Capacity | PromisedEffect::Constant => {
+                    self.for_each_completing_successor(block, visit)
+                }
                 PromisedEffect::Confined | PromisedEffect::Writes(_) => {
-                    self.for_each_possible_successor(block, visit);
+                    self.for_each_possible_successor(block, effect, visit);
                 }
             }
         }
@@ -54,26 +57,45 @@ impl PromiseScan<'_> {
     }
 
     /// Visits where a block leads in an execution that can fail.
-    fn for_each_possible_successor(&self, block: MirBlockId, mut visit: impl FnMut(MirBlockId)) {
+    fn for_each_possible_successor(
+        &self,
+        block: MirBlockId,
+        effect: &PromisedEffect,
+        mut visit: impl FnMut(MirBlockId),
+    ) {
         let kind = self.routes.get(&block).unwrap_or_else(|| terminator(self.unit, block));
 
         match kind {
-            MirTerminatorKind::CheckCallOutcome { completed, .. } if self.ends_with_total_operation(block) => {
+            MirTerminatorKind::CheckCallOutcome { completed, .. } if self.ends_with_total_operation(block, effect) => {
                 visit(completed.target());
             }
             kind => kind.for_each_successor(visit),
         }
     }
 
-    /// Whether the last operation of a block, which a check of its outcome follows, never fails.
-    fn ends_with_total_operation(&self, block: MirBlockId) -> bool {
+    /// Whether the last operation of a block, which a check of its outcome follows, never fails in an execution that the
+    /// limit speaks of.
+    fn ends_with_total_operation(&self, block: MirBlockId, effect: &PromisedEffect) -> bool {
         let block = self.unit.block(block).expect("a reached block belongs to its body");
 
         block.operations().last().is_some_and(|id| {
             let kind = self.unit.operation(*id).expect("a block lists operations of its body").kind();
 
             self.operation(*id, kind, &PromisedEffect::Total).is_none()
+                && (self.ignores_missing_capacity(effect)
+                    || self.operation(*id, kind, &PromisedEffect::Capacity).is_none())
         })
+    }
+
+    /// Whether a limit leaves out an execution in which cleanup capacity is missing. The program supplies the capacity for
+    /// a static, and what `const` alone implies doesn't cover a call that needs capacity.
+    fn ignores_missing_capacity(&self, effect: &PromisedEffect) -> bool {
+        self.initializes_static()
+            || self.is_constant
+                && match effect {
+                    PromisedEffect::Writes(permitted) => *permitted == WriteSet::mutable_inputs(),
+                    _ => true,
+                }
     }
 
     /// Whether the panic of a block leaves the body. The other panics on the way are breaches of their own.

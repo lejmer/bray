@@ -16,7 +16,7 @@ struct Duration
 {
     internal state: DurationState;
 
-    construct(pos seconds: i64, pos nanoseconds: u32) -> Result<Self, ClockError>
+    const construct(pos seconds: i64, pos nanoseconds: u32) -> Result<Self, ClockError>
     {
         if nanoseconds >= NANOSECONDS_PER_SECOND
         {
@@ -134,7 +134,7 @@ struct Timestamp
     internal state: TimestampState;
 
     /// Creates a validated timestamp from Unix time components.
-    construct(pos seconds: i64, nanoseconds: u32 = 0) -> Result<Self, ClockError>
+    const construct(pos seconds: i64, nanoseconds: u32 = 0) -> Result<Self, ClockError>
     {
         if nanoseconds >= NANOSECONDS_PER_SECOND
         {
@@ -366,7 +366,7 @@ trusted async func sleep_async(pos duration: Duration) -> Result<unit, ClockErro
     return sleep(duration);
 }
 
-internal func timestamp_from_parts(seconds: i64, nanoseconds: u32) -> Timestamp
+internal const func timestamp_from_parts(seconds: i64, nanoseconds: u32) -> Timestamp
 {
     return
     {

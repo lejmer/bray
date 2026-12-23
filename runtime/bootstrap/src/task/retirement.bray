@@ -119,7 +119,7 @@ internal struct RetiredCell
     arena: ArenaReference;
 }
 
-internal predicate retired_cell(owner: &RetiredCell) = std.sync.spin_lock.valid(&owner.control.prepared.instance) &&
+internal predicate retired_cell(owner: &RetiredCell) = std.sync.spin_lock.valid(&owner.control.instance) &&
     bray.runtime.bootstrap.execution.optional_pin(owner = &owner.execution) && arena_retained(owner = &owner.arena);
 
 internal predicate optional_retired_cell(owner: &(RetiredCell?)) = owner matches none || retired_cell(

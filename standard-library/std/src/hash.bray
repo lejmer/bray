@@ -20,7 +20,7 @@ struct StableHasher
 {
     internal mut state: u128;
 
-    construct() -> Self
+    const construct() -> Self
     {
         return
         {

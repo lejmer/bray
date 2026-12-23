@@ -15,7 +15,7 @@ struct ConditionVariable
     instance: std.sync.condition.Marker;
     storage: Uninit<SpinLock<std.sync.condition.Queue>>;
 
-    trusted construct() -> Self
+    trusted const construct() -> Self
         ensures(trusted std.sync.condition.valid(&result.instance))
     {
         return
@@ -67,7 +67,7 @@ struct ConditionVariable
         let queue = trusted std.memory.read<SpinLock<std.sync.condition.Queue>>(pointer);
 
         let authorize_queue = trusted lambda(pos queue: &SpinLock<std.sync.condition.Queue>)
-            ensures(trusted std.sync.spin_lock.valid(&queue.prepared.instance))
+            ensures(trusted std.sync.spin_lock.valid(&queue.instance))
             executes(pure, total) {};
 
         authorize_queue(&queue);
@@ -111,7 +111,7 @@ struct ConditionVariable
         let queue = trusted &pointer.*;
 
         let authorize_queue = trusted lambda(pos queue: &SpinLock<std.sync.condition.Queue>)
-            ensures(trusted std.sync.spin_lock.valid(&queue.prepared.instance))
+            ensures(trusted std.sync.spin_lock.valid(&queue.instance))
             executes(pure, total) {};
 
         authorize_queue(queue);
@@ -271,7 +271,7 @@ struct ConditionVariable
         let queue = trusted &pointer.*;
 
         let authorize_queue = trusted lambda(pos queue: &SpinLock<std.sync.condition.Queue>)
-            ensures(trusted std.sync.spin_lock.valid(&queue.prepared.instance))
+            ensures(trusted std.sync.spin_lock.valid(&queue.instance))
             executes(pure, total) {};
 
         authorize_queue(queue);

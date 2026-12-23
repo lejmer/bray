@@ -28,7 +28,7 @@ struct OpenOptions
     access: FileAccess;
     creation: FileCreation;
 
-    construct(access: FileAccess, creation: FileCreation) -> Self
+    const construct(access: FileAccess, creation: FileCreation) -> Self
     {
         return
         {

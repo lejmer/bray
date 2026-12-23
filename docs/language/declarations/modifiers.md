@@ -26,7 +26,7 @@ function has no Bray body. An extern static has provider-owned storage and no Br
 can itself contain separately compiled Bray. The selected ABI and symbol contract determine whether the boundary is
 foreign.
 
-`const` marks a callable body as valid in constant-evaluation context.
+`const` marks the body of a callable, including a constructor, as valid in constant-evaluation context.
 
 `async` marks a callable or lifecycle declaration as asynchronous where that declaration form permits asynchronous
 execution.

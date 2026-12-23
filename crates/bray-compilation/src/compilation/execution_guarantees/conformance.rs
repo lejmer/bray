@@ -5,8 +5,8 @@ use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey};
 use bray_checker::{ExecutionObligation, execution_condition_is_implied, remap_execution_condition_inputs};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AccessClauses, AccessPath, AnySymbolId, CallableConstness, CallableDefinitionId, CallableSignatureQuery,
-    CallableSymbolId, GenericSubstitutionId, ProofOutcome, SymbolQueryRequest, TraitCondition,
+    AccessClauses, AccessPath, AnySymbolId, CallableDefinitionId, CallableSignatureQuery, CallableSymbolId,
+    GenericSubstitutionId, ProofOutcome, SymbolQueryRequest, TraitCondition,
 };
 
 use crate::compilation::Compilation;
@@ -61,11 +61,16 @@ impl Compilation {
             .or_else(|| graph.declaration_syntax_anchor(requirement))
             .map(|anchor| bray_source::SourceSpan::new(anchor.source_id(), anchor.range()));
 
-        // A fulfillment of a `const` member is `const` too, which the comparison of the signatures checks.
-        let implied = match CallableDefinitionId::try_new(requirement) {
-            Some(definition) if self.declares_constant_callable(definition, cancellation)? => {
-                CallableConstness::Constant.execution_properties()
+        // A fulfillment of a `const` member is `const` too, which the comparison of the signatures checks. Its result can
+        // still hold an owner that needs cleanup capacity, and then `const` implies less for it than for the member.
+        let implied = match (
+            CallableDefinitionId::try_new(requirement),
+            CallableDefinitionId::try_new(fulfillment),
+        ) {
+            (_, Some(fulfillment)) if self.declares_constant_callable(fulfillment, cancellation)? => {
+                self.implied_execution_properties(fulfillment, cancellation)?
             }
+            (Some(requirement), _) => self.implied_execution_properties(requirement, cancellation)?,
             _ => &[],
         };
 

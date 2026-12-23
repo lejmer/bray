@@ -750,6 +750,6 @@ struct DeclaredContract {
     ensures: Vec<Postcondition>,
 }
 
-fn definition(callable: CallableSymbolId) -> CallableDefinitionId {
+pub(super) fn definition(callable: CallableSymbolId) -> CallableDefinitionId {
     CallableDefinitionId::try_new(callable.into_any()).expect("a declared callable has a definition")
 }

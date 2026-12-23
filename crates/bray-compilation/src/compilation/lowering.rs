@@ -3,6 +3,7 @@ mod borrows;
 mod bounds;
 mod callable_stores;
 mod callees;
+mod capacity;
 mod clauses;
 mod cleanup;
 mod conditions;

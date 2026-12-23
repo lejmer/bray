@@ -74,7 +74,12 @@ impl PromiseScan<'_> {
         let effects = promises.iter().map(|promise| &promise.effect).collect::<BTreeSet<_>>();
         let mut found = Vec::new();
 
-        for effect in effects {
+        for effect in &effects {
+            // A `const` function also promises to end normally, so an end that can report something breaks that promise.
+            if **effect == PromisedEffect::Constant && effects.contains(&PromisedEffect::Total) {
+                continue;
+            }
+
             let reached = self.reached_blocks(effect).into_iter().collect::<BTreeSet<_>>();
 
             for exit in plan.exits() {
@@ -89,7 +94,7 @@ impl PromiseScan<'_> {
                 let mut breach = |location, excuse| {
                     found.push(Breach {
                         location,
-                        effect: effect.clone(),
+                        effect: (*effect).clone(),
                         cause: Cause::Unproven,
                         excuse,
                     });

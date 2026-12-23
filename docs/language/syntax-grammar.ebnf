@@ -1107,6 +1107,7 @@ constructor-member-modifiers =
 
 constructor-member-modifier =
       visibility-modifier
+    | "const"
     | "trusted" ;
 
 type-lifecycle-member-declaration =

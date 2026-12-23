@@ -255,6 +255,34 @@ impl CallableSignatureTemplate {
         }
     }
 
+    /// Replaces the promises of body execution.
+    pub fn with_body_execution_properties(
+        mut self,
+        semantic_values: &SemanticValueStore,
+        properties: Vec<crate::ExecutionProperty>,
+    ) -> Result<Self, crate::SemanticValueStoreError> {
+        self.callable_type = match self.callable_type {
+            TypeExpressionTemplate::Callable(callable) => {
+                let phases = callable.phase_behaviors().clone().with_execution_properties(properties);
+
+                TypeExpressionTemplate::Callable(callable.with_phase_behaviors(phases))
+            }
+            TypeExpressionTemplate::Resolved(ty) => {
+                let TypeData::Callable(callable) = semantic_values.type_data(ty) else {
+                    panic!("a callable signature has a callable type");
+                };
+
+                let phases = callable.phase_behaviors().clone().with_execution_properties(properties);
+                let callable = callable.clone().with_phase_behaviors(phases);
+
+                TypeExpressionTemplate::Resolved(semantic_values.intern_type(TypeData::Callable(callable))?)
+            }
+            other => panic!("a callable signature has a callable type, not {other:?}"),
+        };
+
+        Ok(self)
+    }
+
     /// Returns the callable execution mode carried by this signature.
     pub fn execution(
         &self,

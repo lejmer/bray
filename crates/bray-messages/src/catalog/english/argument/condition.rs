@@ -96,6 +96,7 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
             format!("{} matches {}", format_condition(value), bounded_snippet(variant.as_str()))
         }
         DiagnosticCondition::StaticAddress(path) => format!("address_of({})", format_path(path)),
+        DiagnosticCondition::NullPointer => "null".to_owned(),
         DiagnosticCondition::Unknown => "unknown value".to_owned(),
         DiagnosticCondition::Elided => "...".to_owned(),
     }

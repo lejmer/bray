@@ -8,7 +8,7 @@ use bray_ir::{
     MirOperationId, MirOperationKind, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirStorageKind,
     MirTerminatorKind, MirTextOperationKind, MirUnit, possible_routes,
 };
-use bray_symbols::{BorrowKind, ExecutionProperty, TypeData};
+use bray_symbols::{BorrowKind, CallFacts, ExecutionProperty, TypeData};
 
 use super::endings::EndingRule;
 use super::model::{
@@ -21,7 +21,7 @@ use crate::body::facts::BodyFacts;
 use crate::body::loans::{
     BodyLoans, LoanAnalysis, LoanId, LoanOrigin, LoanState, is_behind_reference, reference_depth,
 };
-use crate::body::terms::{BodyTerms, calculates_exactly, changes, stops_the_body};
+use crate::body::terms::{BodyTerms, calculates_exactly, calls_constant, changes, stops_the_body};
 use crate::body::writes::{WriteSet, changed_operands};
 use crate::memory::execution::{StorageEffect, storage_effect};
 
@@ -39,6 +39,8 @@ pub struct PromiseScan<'body> {
     pub(super) quiet_routes: BTreeMap<MirBlockId, MirTerminatorKind>,
     /// The terminators with other routes in any execution.
     pub(super) routes: BTreeMap<MirBlockId, MirTerminatorKind>,
+    /// Whether the body is that of a `const` function.
+    pub(super) is_constant: bool,
 }
 
 impl<'body> PromiseScan<'body> {
@@ -67,7 +69,13 @@ impl<'body> PromiseScan<'body> {
                     MirCleanupReport::Failure
                 }
             }),
+            is_constant: false,
         }
+    }
+
+    /// Records whether the body is that of a `const` function.
+    pub fn with_constness(self, is_constant: bool) -> Self {
+        Self { is_constant, ..self }
     }
 
     /// Finds what could break some promises, apart from the ends of values.
@@ -79,6 +87,7 @@ impl<'body> PromiseScan<'body> {
             match effect {
                 PromisedEffect::Constant => self.constant(effects.contains(&PromisedEffect::Total), &mut found),
                 PromisedEffect::Total => self.total(&mut found),
+                PromisedEffect::Capacity => self.capacity(&mut found),
                 PromisedEffect::Confined => self.confined(&mut found),
                 PromisedEffect::Writes(permitted) => self.writes(permitted, &mut found),
             }
@@ -88,7 +97,7 @@ impl<'body> PromiseScan<'body> {
     }
 
     /// Returns the properties that the body keeps when only the limits in `broken` are broken, apart from the ends of
-    /// values. Those have to keep a property for every value.
+    /// values and from cleanup capacity. The ends have to keep a property for every value.
     pub fn kept_properties<E>(
         &self,
         broken: &BTreeSet<PromisedEffect>,
@@ -103,7 +112,7 @@ impl<'body> PromiseScan<'body> {
 
             let mut is_kept = true;
 
-            for effect in PromisedEffect::of(property) {
+            for effect in PromisedEffect::apart_from_capacity(property) {
                 is_kept = is_kept && !broken.contains(&effect) && self.ends_keep(&effect, rule)?;
             }
 
@@ -211,6 +220,28 @@ impl<'body> PromiseScan<'body> {
             let start = self.facts.first(cycle.keys().copied());
 
             add(BodyLocation::Terminator(start), (Cause::UnboundedLoop, Excuse::Ends(cycle)));
+        }
+    }
+
+    /// Finds what could need cleanup capacity for an owner that it creates.
+    fn capacity(&self, found: &mut Vec<Breach>) {
+        let effect = PromisedEffect::Capacity;
+
+        for block in self.reached_blocks(&effect) {
+            let data = self.unit.block(block).expect("a reached block belongs to its body");
+
+            for id in data.operations() {
+                let kind = self.unit.operation(*id).expect("a block lists operations of its body").kind();
+
+                if let Some((cause, excuse)) = self.operation(*id, kind, &effect) {
+                    found.push(Breach {
+                        location: BodyLocation::Operation(*id),
+                        effect: effect.clone(),
+                        cause,
+                        excuse,
+                    });
+                }
+            }
         }
     }
 
@@ -416,16 +447,16 @@ impl<'body> PromiseScan<'body> {
 
         let keeps = match kind {
             MirOperationKind::Call(call) => return self.call(id, call, effect),
+            MirOperationKind::AdmitOutgoing { .. } | MirOperationKind::DischargeOutgoing { .. } => {
+                *effect != PromisedEffect::Capacity
+            }
+            _ if *effect == PromisedEffect::Capacity => true,
             MirOperationKind::Memory(memory) => crate::memory::execution::guarantees(memory.kind(), property),
             // These allocate or release text.
             MirOperationKind::Text(text) => !matches!(
                 text.kind(),
                 MirTextOperationKind::ScalarSlice | MirTextOperationKind::FromUtf8 | MirTextOperationKind::Release
             ),
-            // The program does what the end of a static needs, so the initializer doesn't.
-            MirOperationKind::AdmitOutgoing { .. } | MirOperationKind::DischargeOutgoing { .. } => {
-                self.initializes_static()
-            }
             // An async body hands over its result this way.
             MirOperationKind::Async(MirAsyncOperation::PublishTerminalState { .. }) => true,
             MirOperationKind::Async(_)
@@ -472,7 +503,13 @@ impl<'body> PromiseScan<'body> {
 
         let Some(behaviors) = call.phase_behaviors() else {
             // A default value keeps what its body keeps, also one that a call reads from the table of a trait view.
-            let keeps = self.code.defaults.get(&id).is_some_and(|facts| facts.keeps(property));
+            let facts = self.code.defaults.get(&id);
+
+            let keeps = if *effect == PromisedEffect::Capacity {
+                !facts.is_some_and(CallFacts::needs_capacity)
+            } else {
+                facts.is_some_and(|facts| facts.keeps_apart_from_capacity(property))
+            };
 
             return (!keeps).then_some((Cause::MissingEvidence, Excuse::Unreached));
         };
@@ -486,6 +523,16 @@ impl<'body> PromiseScan<'body> {
 
         if body.promises(property) {
             return None;
+        }
+
+        let is_constant = calls_constant(self.unit, self.loans.loans.values(), call);
+
+        // Only cleanup capacity keeps a `const` function from ending normally or from being `confined`. Any other callee
+        // that needs capacity doesn't promise to end normally either.
+        match effect {
+            PromisedEffect::Capacity if !is_constant => return None,
+            PromisedEffect::Total | PromisedEffect::Confined if is_constant => return None,
+            _ => {}
         }
 
         // The declaration that the call selects has promises of its own.

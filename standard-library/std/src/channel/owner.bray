@@ -68,7 +68,7 @@ struct Owner<T>
                 let retired = trusted std.memory.read<std.channel.ChannelCore<T>>(pointer);
 
                 let authorize_lock = trusted lambda(pos retired: &std.channel.ChannelCore<T>)
-                    ensures(trusted std.sync.spin_lock.valid(&retired.state.prepared.instance))
+                    ensures(trusted std.sync.spin_lock.valid(&retired.state.instance))
                     executes(pure, total) {};
 
                 authorize_lock(&retired);

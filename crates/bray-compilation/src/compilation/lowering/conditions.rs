@@ -81,8 +81,9 @@ impl Compilation {
             .unwrap_or_default())
     }
 
-    /// Whether the check of a constant's initializer finds errors that nothing else reports. One with a term
-    /// contains only what the evaluation can compute, and always ends.
+    /// Whether the check of a constant's initializer finds errors that nothing else reports. One with a term contains only
+    /// what the evaluation can compute, and always ends. The evaluation doesn't end values, so the check finds an owner
+    /// that the initializer leaves behind.
     pub(in crate::compilation) fn initializer_needs_check(
         &self,
         key: &BoundUnitKey,
@@ -94,7 +95,8 @@ impl Compilation {
 
         let term = self.symbolic_constant_term_with_cancellation(key.clone(), cancellation)?;
 
-        Ok(term.result().value().is_none() && !term.result().diagnostics().has_errors())
+        Ok(!term.result().diagnostics().has_errors()
+            && (term.result().value().is_none() || self.uses_owner(key, cancellation)?))
     }
 
     /// Whether a condition does more than read its inputs and compare numbers, so the body check could reject it.

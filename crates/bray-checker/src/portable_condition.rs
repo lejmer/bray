@@ -391,6 +391,7 @@ fn literal<C: CheckerRequestContext + ?Sized>(
         ConstantValueKind::StaticAddress(selection) => {
             Condition::StaticAddress(declaration_path(scope.context(), selection.template().declaration().into())?)
         }
+        ConstantValueKind::NullPointer => Condition::NullPointer,
         ConstantValueKind::Place { .. } => Condition::Elided,
         ConstantValueKind::Borrowed(value) => {
             let value = scope.context().semantic_values().constant_value_data(*value);

@@ -14,6 +14,7 @@ pub struct CallFacts<I: SemanticIds = SymbolIds> {
     inputs: u32,
     changes_inputs: bool,
     is_constant: bool,
+    needs_capacity: bool,
     #[semantic(set)]
     properties: Arc<[ExecutionProperty]>,
     lent: Option<Arc<[u32]>>,
@@ -30,13 +31,14 @@ impl<I: SemanticIds> CallFacts<I> {
             inputs: u32::try_from(inputs).expect("the inputs of a callable fit in u32"),
             changes_inputs,
             is_constant: false,
+            needs_capacity: false,
             properties: Arc::default(),
             lent: None,
             handed_on: None,
         }
     }
 
-    /// Adds the execution properties that the body keeps.
+    /// Adds the execution properties that the body keeps, apart from the cleanup capacity that it may need.
     pub fn with_properties(self, properties: impl IntoIterator<Item = ExecutionProperty>) -> Self {
         Self {
             properties: sorted_unique_shared_slice(properties),
@@ -57,6 +59,11 @@ impl<I: SemanticIds> CallFacts<I> {
     /// Records whether the compiler can evaluate the body.
     pub fn with_constness(self, is_constant: bool) -> Self {
         Self { is_constant, ..self }
+    }
+
+    /// Records whether the body may create an owner that needs cleanup capacity.
+    pub fn with_capacity_need(self, needs_capacity: bool) -> Self {
+        Self { needs_capacity, ..self }
     }
 
     /// Adds trusted conditions about the result. They hold only for a value that the body has really given.
@@ -94,7 +101,18 @@ impl<I: SemanticIds> CallFacts<I> {
     /// Whether the body keeps an execution property. A function declares what it promises, so only a default value keeps
     /// any here.
     pub fn keeps(&self, property: ExecutionProperty) -> bool {
+        !self.needs_capacity && self.keeps_apart_from_capacity(property)
+    }
+
+    /// Whether the body keeps an execution property as long as cleanup capacity is there for the owners that it creates.
+    pub fn keeps_apart_from_capacity(&self, property: ExecutionProperty) -> bool {
         self.properties.iter().any(|kept| kept.implies(property))
+    }
+
+    /// Whether the body may create an owner that needs cleanup capacity. The result type of a function tells that, so this
+    /// speaks of a default value only.
+    pub const fn needs_capacity(&self) -> bool {
+        self.needs_capacity
     }
 
     /// Returns the inputs whose own storage the result of a default value can borrow, or nothing when it can be any.

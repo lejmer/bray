@@ -23,6 +23,7 @@ use super::super::Compilation;
 use super::clauses::source_span;
 use super::elaboration::BodyAnalysis;
 use super::limited::BodyScope;
+use super::visible::definition;
 use crate::compilation::execution_guarantees::{guarantee_diagnostic, hinted_guarantee_diagnostic};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -125,13 +126,14 @@ impl OwnPromises {
     }
 
     /// Adds what `const` promises: the compiler can evaluate the code, and it has the properties of a `const` function.
-    fn add_constant(&mut self, source: SourceSpan) {
+    /// `effects` returns the limits that such a property stands for.
+    fn add_constant(&mut self, source: SourceSpan, effects: fn(ExecutionProperty) -> Vec<PromisedEffect>) {
         self.add(&[], [PromisedEffect::Constant], PromiseSource::Constant(source));
 
         for property in CallableConstness::Constant.execution_properties() {
             let obligation = ExecutionObligation::Property(*property, None);
 
-            self.add(&[], PromisedEffect::of(*property), PromiseSource::Property(obligation, source));
+            self.add(&[], effects(*property), PromiseSource::Property(obligation, source));
         }
     }
 
@@ -175,12 +177,16 @@ impl Compilation {
         } else if matches!(key.kind(), BoundUnitKind::ConstantTemplate | BoundUnitKind::EmbeddedConstant) {
             let source = PromiseSource::Constant(source_span(key.source().syntax()));
 
+            // A static supplies the cleanup capacity for its value. Every other constant rejects a value that needs some.
+            let effects = PromisedEffect::apart_from_capacity(ExecutionProperty::Pure);
+
             own.add(&[], [PromisedEffect::Constant], source);
-            own.add(&[], PromisedEffect::of(ExecutionProperty::Pure), source);
+            own.add(&[], effects, source);
         } else if key.kind() == BoundUnitKind::RuntimeDefault
             && self.unit_requires_constant_evaluation(key, cancellation)?
         {
-            own.add_constant(source_span(key.source().syntax()));
+            // The callable takes over what the default value creates.
+            own.add_constant(source_span(key.source().syntax()), PromisedEffect::apart_from_capacity);
         }
 
         if !matches!(key.kind(), BoundUnitKind::CallableBody | BoundUnitKind::AnonymousCallable) {
@@ -256,7 +262,21 @@ impl Compilation {
         if is_constant {
             let source = source_span(key.source().syntax());
 
-            own.add_constant(source);
+            // The caller takes over an owner in the result, and it knows from the declared result that there can be one.
+            let returns_owner = match self.body_callable(key)? {
+                Some(callable) => self
+                    .implied_execution_properties(definition(callable), cancellation)?
+                    .is_empty(),
+                None => false,
+            };
+
+            let effects = if returns_owner {
+                PromisedEffect::apart_from_capacity
+            } else {
+                PromisedEffect::of
+            };
+
+            own.add_constant(source, effects);
 
             // Without a clause, a `const` function may change what its parameters and its receiver lead to.
             if declared_writes.is_none() {
@@ -393,9 +413,11 @@ impl Compilation {
             }
 
             let is_constant = !broken.contains(&PromisedEffect::Constant);
+            let needs_capacity = broken.contains(&PromisedEffect::Capacity);
 
             Ok(facts
                 .with_properties(scan.kept_properties(&broken, rule)?)
+                .with_capacity_need(needs_capacity)
                 .with_constness(is_constant))
         })
     }
@@ -483,7 +505,10 @@ impl Compilation {
         let mut rule =
             |ty, ending, effect: &PromisedEffect| self.ending_promise(ty, ending, effect, checked, cancellation);
 
-        check(&PromiseScan::new(mir, facts, loans, terms, &code), &mut rule)
+        let scan = PromiseScan::new(mir, facts, loans, terms, &code)
+            .with_constness(self.unit_requires_constant_evaluation(key, cancellation)?);
+
+        check(&scan, &mut rule)
     }
 }
 

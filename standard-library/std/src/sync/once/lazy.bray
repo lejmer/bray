@@ -7,11 +7,11 @@ struct Lazy<T>
     once: Once<T>;
     initializer: func() -> T;
 
-    construct(pos initializer: func() -> T) -> Self
+    const construct(pos initializer: func() -> T) -> Self
     {
         return
         {
-            once = Once<T>.empty(),
+            once = Once<T>(),
             initializer = initializer
         };
     }

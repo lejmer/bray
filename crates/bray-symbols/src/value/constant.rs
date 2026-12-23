@@ -277,6 +277,9 @@ pub enum ConstantValueKind<I: SemanticIds = SymbolIds> {
         /// The way from the variable to the part that is borrowed.
         path: Arc<[ConstantPlaceStep<I>]>,
     },
+    /// A raw pointer that addresses nothing.
+    #[semantic(tag = 18)]
+    NullPointer,
 }
 
 /// One step from a place to a part of it.

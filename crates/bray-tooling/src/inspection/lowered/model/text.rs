@@ -23,6 +23,7 @@ pub(super) fn constant_text(value: bray_symbols::ConstantValueId, semantic_value
         ConstantValueKind::String(value) => format!("\"{}\"", value.escape_debug()),
         ConstantValueKind::Unit => String::from("()"),
         ConstantValueKind::StaticAddress(_) => String::from("<static-address>"),
+        ConstantValueKind::NullPointer => String::from("null"),
         ConstantValueKind::Borrowed(_) => String::from("<constant-observation>"),
         ConstantValueKind::Place { .. } => String::from("<constant-place>"),
         ConstantValueKind::NullableAbsent => String::from("none"),

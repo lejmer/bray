@@ -217,6 +217,12 @@ cover one input domain while the same body performs effects for other inputs. Te
 Checked `const` eligibility establishes the corresponding `confined` and `total` properties on its valid input domain.
 A `const` function whose write set is empty is also `pure`.
 
+`const` does not establish these properties for a callable whose declared result can contain an owner that requires
+[cleanup capacity](../async-and-concurrency/async-representation-and-storage.md#cleanup-capacity), because securing
+that capacity in ordinary execution has effects and can fail. A value of a type parameter in the declared result is not
+such an owner, because only the caller can supply it. An implementation of a `const` trait member must keep the
+properties that the member's declaration establishes. Such a callable can still state properties with `executes(...)`.
+
 Note: `executes(pure)` is not conditional `const`. Even `executes(pure, total)` leaves constant-evaluation and
 predicate-call eligibility subject to their own rules.
 

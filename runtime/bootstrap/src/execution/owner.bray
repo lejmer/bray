@@ -118,7 +118,7 @@ trusted internal func owned_context(pos owner: &bray.runtime.bootstrap.host.Exec
     requires(trusted bray.runtime.bootstrap.host.execution_owned(owner = owner))
     ensures(
         trusted bray.runtime.bootstrap.host.execution_owned(owner = owner),
-        trusted std.sync.spin_lock.valid(&result.pending.prepared.instance)
+        trusted std.sync.spin_lock.valid(&result.pending.instance)
     )
     executes(pure, total)
     uses(raw_memory, unchecked_alias, layout_reinterpret)

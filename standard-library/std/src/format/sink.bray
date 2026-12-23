@@ -101,7 +101,7 @@ struct CountingSink
 {
     internal mut length: usize;
 
-    construct() -> Self
+    const construct() -> Self
     {
         return
         {

@@ -152,7 +152,7 @@ trusted internal func borrow_reference(
 
 trusted internal func domain(pos owner: &Reference) -> &Domain
     requires(trusted retained(owner = owner))
-    ensures(trusted std.sync.spin_lock.valid(&result.state.prepared.instance))
+    ensures(trusted std.sync.spin_lock.valid(&result.state.instance))
     executes(pure, total)
     uses(raw_memory, unchecked_alias)
 {
@@ -177,9 +177,9 @@ trusted internal func domain(pos owner: &Reference) -> &Domain
 }
 
 trusted internal func lock(pos value: &Domain) -> std.sync.SpinLockGuard<State>
-    requires(trusted std.sync.spin_lock.valid(&value.state.prepared.instance))
+    requires(trusted std.sync.spin_lock.valid(&value.state.instance))
     ensures(
-        trusted std.sync.spin_lock.valid(&value.state.prepared.instance),
+        trusted std.sync.spin_lock.valid(&value.state.instance),
         trusted std.sync.spin_lock.acquired(&result.acquisition)
     )
 {
@@ -228,7 +228,7 @@ trusted internal func destroy_reference(pos reference: Reference)
     // Only the actual retiring reference can transfer allocation ownership.
     let take = trusted lambda(pos owner: &Reference) -> Domain
         requires(trusted retained(owner = owner), trusted retiring(owner = owner))
-        ensures(trusted std.sync.spin_lock.valid(&result.state.prepared.instance))
+        ensures(trusted std.sync.spin_lock.valid(&result.state.instance))
         uses(raw_memory)
     {
         let permit = trusted lambda(pos owner: &Reference)

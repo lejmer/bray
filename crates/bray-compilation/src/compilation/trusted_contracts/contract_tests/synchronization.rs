@@ -155,7 +155,7 @@ fn production_owner_transport_and_async_observations_check_without_errors() {
         using std.path;
         using std.sync;
         using std.testing;
-        static ONCE: std.sync.Once<u32> = { prepared = std.sync.Once<u32>.prepare() };
+        static ONCE: std.sync.Once<u32> = std.sync.Once<u32>();
         func initialized_value() -> u32
         {
             return 37;
@@ -181,7 +181,7 @@ fn production_owner_transport_and_async_observations_check_without_errors() {
         }
         func once_case(pos callback: func() -> u32)
         {
-            let once = std.sync.Once<u32>.empty();
+            let once = std.sync.Once<u32>();
             _ = once.get_or_init(callback);
         }
         async func channel_wait_case()
