@@ -2,7 +2,7 @@ use bray_bound_tree::BoundCallResult;
 use bray_diagnostics::DiagnosticKind;
 use bray_ir::{MirAggregateKind, MirOperationKind};
 use bray_symbols::TypeData;
-use bray_testing::assert_goal_state_diagnostic_kind;
+use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostic_outcome};
 
 use crate::support::fixtures::source_errors;
 use crate::test_support::{
@@ -861,4 +861,77 @@ fn a_body_that_breaks_a_guarded_borrows_promise_is_reported() {
         errors,
         [(DiagnosticKind::CheckingUndeclaredResultBorrow, "return item".to_owned())]
     );
+}
+
+#[test]
+fn proofs_follow_a_member_that_returns_the_value_of_an_optional_trait_result() {
+    let declarations = "
+        module app;
+
+        trait Sized { const func size() -> usize? executes(pure, total); }
+        trait AlwaysSized = Sized { const func size() -> usize executes(pure, total); }
+
+        struct Bag { mut count: usize; }
+
+        impl BagSized = Bag(Sized)
+        {
+            const func size() -> usize ensures(result == self.count) executes(pure, total) { return self.count; }
+        }
+
+        func has_size<T>(pos value: &T) -> bool with(T: Sized) ensures(result == (value.size() matches ?_))
+        {
+            return value.size() matches ?_;
+        }
+
+        func known_size_of<T>(pos value: &T) -> usize with(T: AlwaysSized) ensures(result == value.size())
+        {
+            return value.size();
+        }
+    ";
+
+    for (function, valid) in [
+        // The declaration names the member, and the body has a value whose field it reads.
+        (
+            "func make(pos n: usize) -> Bag ensures(result.size() == n) { return Bag { count = n }; }",
+            true,
+        ),
+        (
+            "func make(pos n: usize) -> Bag ensures(result.size() == n) { return Bag { count = 1 }; }",
+            false,
+        ),
+        // The body calls the member.
+        (
+            "func read(pos bag: &Bag) -> usize ensures(result == bag.count) { return bag.size(); }",
+            true,
+        ),
+        (
+            "func read(pos bag: &Bag) -> usize ensures(result == bag.count + 1) { return bag.size(); }",
+            false,
+        ),
+        // Generic code calls the trait's member.
+        (
+            "func read(pos bag: &Bag) -> bool ensures(result) { return has_size(bag); }",
+            true,
+        ),
+        (
+            "func read(pos bag: &Bag) -> bool ensures(!result) { return has_size(bag); }",
+            false,
+        ),
+        (
+            "func read(pos bag: &Bag) -> usize ensures(result == bag.count) { return known_size_of(bag); }",
+            true,
+        ),
+        (
+            "func read(pos bag: &Bag) -> usize ensures(result == 1) { return known_size_of(bag); }",
+            false,
+        ),
+    ] {
+        let source = format!("{declarations}{function}");
+
+        assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingPostconditionNotProven),
+            &source,
+        );
+    }
 }

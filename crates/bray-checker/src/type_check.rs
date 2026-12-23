@@ -14,7 +14,7 @@ mod session;
 mod unresolved;
 
 pub(crate) use array::{inferred_byte_array_type, inferred_byte_arrays};
-pub(crate) use cardinality::{array_generator_diagnostic, iteration_problem, source_length_problem};
+pub(crate) use cardinality::{array_generator_diagnostic, iteration_problem, source_problem};
 #[cfg(test)]
 pub(crate) use check::check_expression_types;
 pub(crate) use check::diagnostic_type;

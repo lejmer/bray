@@ -927,6 +927,14 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::ShrinkCursorBeforeElement
                 ),
             ),
+            Self::CheckingInexactRemainingCount => Self::quality_source(
+                &[],
+                related_note_components!(
+                    &[],
+                    DiagnosticRelatedLocationKind::RemainingCount,
+                    DiagnosticNoteKind::KeepRemainingExact
+                ),
+            ),
             Self::CheckingFiniteIteratorWithoutIterator
             | Self::CheckingIterableCursorNotIterator
             | Self::CheckingFoldElementNotBool => {

@@ -1,12 +1,12 @@
 use bray_bound_tree::{
-    BoundExecutionSite, BoundExpression, BoundExpressionId, CheckedMemoryOperationKind, IterationSourceMode,
-    SelectedCall, SemanticSelection, StorageAccessPurpose, StorageIdentity,
+    BoundExecutionSite, BoundExpression, BoundExpressionId, IterationSourceMode, SelectedCall, SemanticSelection,
+    StorageAccessPurpose, StorageIdentity,
 };
-use bray_compiler_known::{ImplementationHook, RepresentationRole};
+use bray_compiler_known::ImplementationHook;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCallableReference, MirEdge, MirMemoryOperation, MirOperand,
-    MirOperationKind, MirPatternPredicate, MirPlace, MirProjection, MirProjectionKind, MirRequiredProof,
-    MirSourceAnchor, MirStoreKind, MirTerminatorKind,
+    MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirCallableReference, MirEdge, MirOperand, MirOperationKind,
+    MirPatternPredicate, MirPlace, MirProjection, MirProjectionKind, MirRequiredProof, MirSourceAnchor, MirStoreKind,
+    MirTerminatorKind,
 };
 use bray_symbols::{BorrowKind, CallableAbi, ReceiverMode, TypeData, TypeId};
 
@@ -160,13 +160,6 @@ impl Lowerer<'_> {
 
         let generated = self.filled_array(id);
 
-        let count = match iterate_hook {
-            Some(ImplementationHook::SequenceIterate | ImplementationHook::ArrayMoveIterate) if generated.is_some() => {
-                Some(self.sequence_count(id, current, &source_operand, selection.source_type())?)
-            }
-            _ => None,
-        };
-
         let cursor_value = if direct_range_source {
             source_operand
         } else if let Some(
@@ -251,9 +244,10 @@ impl Lowerer<'_> {
         );
 
         if let Some(array) = generated {
-            let proof = match count {
-                Some(count) => MirRequiredProof::ElementsFillArray { count, array },
-                None => MirRequiredProof::RangeFillsArray { range: cursor.storage(), array },
+            let proof = MirRequiredProof::SourceFillsArray {
+                cursor: cursor.storage(),
+                source: selection.source_type(),
+                array,
             };
 
             self.builder.require_proof(current, proof);
@@ -307,43 +301,6 @@ impl Lowerer<'_> {
         let generated = self.yield_targets.last()?.filled_by(iteration)?;
 
         matches!(self.input.semantic_values().type_data(generated), TypeData::Array { .. }).then_some(generated)
-    }
-
-    /// Returns how many elements an iterated array or slice has.
-    fn sequence_count(
-        &mut self,
-        id: BoundExpressionId,
-        block: MirBlockId,
-        operand: &MirOperand,
-        source_type: TypeId,
-    ) -> Result<MirOperand, LoweringError> {
-        let integer = self.representation_type(RepresentationRole::ScalarUsize)?;
-        let values = self.input.semantic_values();
-
-        if let TypeData::Array { length, .. } = values.type_data(values.unborrowed_type(source_type)) {
-            return Ok(MirOperand::ConstantTerm { term: *length, ty: integer });
-        }
-
-        let slice = match operand {
-            MirOperand::Move(place) => MirOperand::Copy(Self::retained_place(place)),
-            operand => Self::retained_operand(operand),
-        };
-
-        let slice_type = self.builder.operand_type(&slice);
-        let source = self.expression_source(id);
-
-        self.push_typed_value_operation(
-            id,
-            block,
-            source,
-            MirOperationKind::Memory(Box::new(MirMemoryOperation::new(
-                CheckedMemoryOperationKind::SequenceLength,
-                [slice],
-                [slice_type],
-                Some(integer),
-            ))),
-            integer,
-        )
     }
 
     /// Stores what one step of an iteration gives.
@@ -404,7 +361,8 @@ impl Lowerer<'_> {
                 receiver_type,
             )?;
 
-            let call = protocol_call(selection.iterator(), receiver, step_type);
+            let call = protocol_call(selection.iterator(), receiver, step_type)
+                .with_presented_result(self.input.presents_result(selection.next().definition()));
 
             self.push_checked_call(id, header, Self::retained_source(&source), call, step_type)?
         };

@@ -56,6 +56,13 @@ scope Ambient at ambient {
         surface { impl SequenceSharedCursorFinite = SequenceSharedCursor<T>(FiniteIterator) {} }
     }
 
+    declaration SequenceSharedCursorFiniteRemaining {
+        owner SequenceSharedCursorFiniteImplementation;
+        implementation SequenceRemaining;
+
+        surface { const func remaining() -> usize executes(pure, total) {} }
+    }
+
     declaration SequenceMutableCursor {
         surface { internal struct SequenceMutableCursor<T> {} }
     }
@@ -91,6 +98,13 @@ scope Ambient at ambient {
 
     declaration SequenceMutableCursorFiniteImplementation {
         surface { impl SequenceMutableCursorFinite = SequenceMutableCursor<T>(FiniteIterator) {} }
+    }
+
+    declaration SequenceMutableCursorFiniteRemaining {
+        owner SequenceMutableCursorFiniteImplementation;
+        implementation SequenceRemaining;
+
+        surface { const func remaining() -> usize executes(pure, total) {} }
     }
 
     declaration ArrayMoveCursor {
@@ -130,6 +144,13 @@ scope Ambient at ambient {
         surface { impl ArrayMoveCursorFinite = ArrayMoveCursor<T, N>(FiniteIterator) {} }
     }
 
+    declaration ArrayMoveCursorFiniteRemaining {
+        owner ArrayMoveCursorFiniteImplementation;
+        implementation ArrayMoveRemaining;
+
+        surface { const func remaining() -> usize executes(pure, total) {} }
+    }
+
     declaration ArraySharedIterableImplementation {
         surface { impl ArraySharedIterable = &[T; N](Iterable) {} }
     }
@@ -150,7 +171,12 @@ scope Ambient at ambient {
         owner ArraySharedIterableImplementation;
         implementation SequenceIterate;
 
-        surface { const consume func iterate() -> SequenceSharedCursor<T> executes(pure, total) {} }
+        surface {
+            const consume func iterate() -> SequenceSharedCursor<T>
+                executes(pure, total)
+                ensures(result.remaining() == self.length())
+            {}
+        }
     }
 
     declaration ArrayMutableIterableImplementation {
@@ -173,7 +199,12 @@ scope Ambient at ambient {
         owner ArrayMutableIterableImplementation;
         implementation SequenceIterate;
 
-        surface { const consume func iterate() -> SequenceMutableCursor<T> executes(pure, total) {} }
+        surface {
+            const consume func iterate() -> SequenceMutableCursor<T>
+                executes(pure, total)
+                ensures(result.remaining() == self.length())
+            {}
+        }
     }
 
     declaration ArrayMoveIterableImplementation {
@@ -196,7 +227,12 @@ scope Ambient at ambient {
         owner ArrayMoveIterableImplementation;
         implementation ArrayMoveIterate;
 
-        surface { const consume func iterate() -> ArrayMoveCursor<T, N> executes(pure, total) {} }
+        surface {
+            const consume func iterate() -> ArrayMoveCursor<T, N>
+                executes(pure, total)
+                ensures(result.remaining() == N)
+            {}
+        }
     }
 
     declaration SliceSharedIterableImplementation {
@@ -219,7 +255,12 @@ scope Ambient at ambient {
         owner SliceSharedIterableImplementation;
         implementation SequenceIterate;
 
-        surface { const consume func iterate() -> SequenceSharedCursor<T> executes(pure, total) {} }
+        surface {
+            const consume func iterate() -> SequenceSharedCursor<T>
+                executes(pure, total)
+                ensures(result.remaining() == self.length())
+            {}
+        }
     }
 
     declaration SliceMutableIterableImplementation {
@@ -242,6 +283,11 @@ scope Ambient at ambient {
         owner SliceMutableIterableImplementation;
         implementation SequenceIterate;
 
-        surface { const consume func iterate() -> SequenceMutableCursor<T> executes(pure, total) {} }
+        surface {
+            const consume func iterate() -> SequenceMutableCursor<T>
+                executes(pure, total)
+                ensures(result.remaining() == self.length())
+            {}
+        }
     }
 }

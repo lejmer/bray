@@ -9,11 +9,14 @@ use bray_ir::{
     MirStorageKind, MirUnit,
 };
 use bray_symbols::{
-    CallableInstanceData, ConstantValueId, ImplementationInstanceId, SemanticValueStore, SizeChange, TypeData, TypeId,
+    CallImplementation, CallableInstanceData, ConstantValueId, SemanticValueStore, SizeChange, TypeData, TypeId,
 };
 
+use crate::ExecutionCondition;
+use crate::body::callees::ConstantCallee;
 use crate::body::dataflow::BodyLocation;
 use crate::body::parts::component;
+use crate::execution_guarantees::ExecutionCallResult;
 
 /// Something about the inputs of a declaration that can't get smaller forever.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -266,13 +269,39 @@ impl CalledWith {
     }
 }
 
-/// The function that says how many elements a cursor returns at most.
-#[derive(Clone, Copy, Debug)]
+/// The function that says how many elements a cursor still returns.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RemainingFunction {
     pub callable: CallableInstanceData,
-    pub implementation: ImplementationInstanceId,
+    pub implementation: CallImplementation,
     /// The type of its result.
     pub result: TypeId,
+}
+
+impl RemainingFunction {
+    /// Returns the function as something that proofs speak of.
+    pub const fn callee(&self) -> ConstantCallee {
+        ConstantCallee::Function(self.callable, Some(self.implementation))
+    }
+
+    /// Returns what it returns for a cursor.
+    pub(in crate::body) fn call(&self, values: &SemanticValueStore, cursor: ExecutionCondition) -> ExecutionCondition {
+        ExecutionCondition::call(
+            self.callable,
+            Some(self.implementation),
+            self.implementation.selected(),
+            vec![cursor],
+            Some(ExecutionCallResult::new(values, self.result)),
+        )
+    }
+
+    /// Returns the type of the number.
+    pub(in crate::body) fn count_type(&self, values: &SemanticValueStore) -> TypeId {
+        match *values.type_data(self.result) {
+            TypeData::Nullable(count) => count,
+            _ => self.result,
+        }
+    }
 }
 
 /// How everything that each input of some code contains compares to what each input of other code contains, which leads to

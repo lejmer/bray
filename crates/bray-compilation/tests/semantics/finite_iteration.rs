@@ -208,53 +208,114 @@ fn once(next: &str, remaining: &str) -> String {
 #[test]
 fn a_cursor_ends_when_fewer_elements_remain() {
     let next = "if self.used { return none; } self.used = true; return true;";
-    let counted = "const func remaining() -> usize? executes(pure, total) { if self.used { return 0; } return 1; }";
+    let counted = "const func remaining() -> usize? { if self.used { return 0; } return 1; }";
+    let always = "const func remaining() -> usize { if self.used { return 0; } return 1; }";
 
-    for (next, remaining, valid) in [
-        (next, counted, true),
-        (
-            next,
-            "func remaining() -> usize?
-                executes(pure, total)
-                ensures(self.used || result matches ?1, !self.used || result matches ?0)
-            {
-                if self.used { return 0; }
+    let unending = Some(DiagnosticKind::CheckingUnendingFiniteIterator);
 
-                return 1;
-            }",
-            true,
-        ),
-        // The last element can leave a cursor that doesn't say how many are left.
+    for (next, remaining, expected) in [
+        (next, counted, None),
+        (next, always, None),
+        (next, "", unending),
+        ("return true;", counted, unending),
+        ("self.used = true; return true;", counted, unending),
+        (next, "const func remaining() -> usize? { return 1; }", unending),
         (
             next,
-            "const func remaining() -> usize? executes(pure, total) { if self.used { return none; } return 1; }",
-            true,
-        ),
-        (next, "", false),
-        ("return true;", counted, false),
-        ("self.used = true; return true;", counted, false),
-        (
-            next,
-            "const func remaining() -> usize? executes(pure, total) { return 1; }",
-            false,
-        ),
-        (
-            next,
-            "const func remaining() -> usize? executes(pure, total) { if self.used { return 0; } return none; }",
-            false,
-        ),
-        // Without a promise, nothing is known about the result.
-        (
-            next,
-            "func remaining() -> usize? executes(pure, total) { if self.used { return 0; } return 1; }",
-            false,
+            "const func remaining() -> usize? { if self.used { return 0; } return none; }",
+            unending,
         ),
     ] {
         let source = once(next, remaining);
 
+        assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), expected, &source);
+    }
+}
+
+#[test]
+fn next_follows_the_exact_number_that_remaining_returns() {
+    let counting = "if self.left == 0 { return none; } self.left -= 1; return true;";
+    let exact = "const func remaining() -> usize { return self.left; }";
+
+    for (next, remaining, valid) in [
+        (counting, exact, true),
+        (counting, "const func remaining() -> usize? { return self.left; }", true),
+        (counting, "const func remaining() -> usize? { return none; }", true),
+        // Only some values say how many elements are left.
+        (
+            counting,
+            "const func remaining() -> usize? { if self.left > 9 { return none; } return self.left; }",
+            true,
+        ),
+        // An upper bound isn't exact.
+        (counting, "const func remaining() -> usize { return self.left / 2; }", false),
+        ("if self.left < 2 { return none; } self.left -= 1; return true;", exact, false),
+        (
+            "if self.left < 2 { self.left = 0; return none; } self.left -= 2; return true;",
+            exact,
+            false,
+        ),
+        (
+            "if self.left > 9 { self.left = 0; return none; }
+            if self.left == 0 { return none; }
+
+            self.left -= 1;
+
+            return true;",
+            exact,
+            false,
+        ),
+    ] {
+        let source = format!(
+            "module app;
+
+            struct Counted {{ mut left: usize; }}
+
+            impl CountedNext = Counted(Iterator)
+            {{
+                type Element = bool;
+
+                mut func next() -> bool? executes(total) {{ {next} }}
+            }}
+
+            impl CountedFinite = Counted(FiniteIterator) {{ {remaining} }}"
+        );
+
         assert_goal_state_diagnostic_outcome(
             compilation(&source).check_diagnostics(),
-            (!valid).then_some(DiagnosticKind::CheckingUnendingFiniteIterator),
+            (!valid).then_some(DiagnosticKind::CheckingInexactRemainingCount),
+            &source,
+        );
+    }
+}
+
+#[test]
+fn a_cursor_that_always_knows_its_count_meets_counted_iterator() {
+    for (remaining, valid) in [
+        ("const func remaining() -> usize { return self.left; }", true),
+        ("const func remaining() -> usize? { return self.left; }", false),
+        ("", false),
+    ] {
+        let source = countdown(
+            "self.left -= 1; return true;",
+            &format!(
+                "impl CountdownFinite = Countdown(FiniteIterator) {{ {remaining} }}
+
+                func count<I>(pos cursor: &I) -> usize
+                    with(I: CountedIterator)
+                {{
+                    return cursor.remaining();
+                }}
+
+                func run(pos cursor: &Countdown) -> usize {{ return count(cursor); }}"
+            ),
+        )
+        .replace("left: u32", "left: usize")
+        .replace("count: u32", "count: usize");
+
+        assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingNoApplicableCandidate),
             &source,
         );
     }

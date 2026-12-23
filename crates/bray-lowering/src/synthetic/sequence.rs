@@ -1,11 +1,11 @@
 use bray_bound_tree::{ConstructionInputId, ConstructionTarget};
-use bray_compiler_known::RepresentationRole;
+use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
 use bray_ir::{
     MirBinaryOperator, MirBlockId, MirBlockKind, MirConstruction, MirConstructionInput, MirEdge, MirFieldReference,
     MirImmediateValue, MirOperand, MirOperationKind, MirPlace, MirProjectionKind, MirStorageKind, MirStoreKind,
     MirTerminatorKind,
 };
-use bray_symbols::{BorrowKind, GenericArgument, NamedTypeSymbolId, TypeData, TypeId};
+use bray_symbols::{BorrowKind, ConstantTermId, GenericArgument, NamedTypeSymbolId, TypeData, TypeId};
 
 use super::iteration::IterationLowerer;
 use crate::lowering::LoweringError;
@@ -200,21 +200,7 @@ impl IterationLowerer<'_> {
         cursor: &MirPlace,
         result: TypeId,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
-        let TypeData::Named { substitution, .. } = *self.values.type_data(cursor.ty()) else {
-            panic!("the cursor over an array is a built-in struct");
-        };
-
-        let length = self
-            .values
-            .generic_substitution_data(substitution)
-            .bindings()
-            .iter()
-            .find_map(|binding| match binding.argument() {
-                GenericArgument::Constant(length) => Some(length),
-                GenericArgument::Type(_) => None,
-            })
-            .expect("the cursor over an array has its length as an argument");
-
+        let length = self.cursor_length(cursor);
         let elements = self.values.intern_type(TypeData::Array { element: result, length })?;
         let integer = self.representation_type(RepresentationRole::ScalarUsize)?;
 
@@ -243,6 +229,101 @@ impl IterationLowerer<'_> {
 
             Ok(MirOperand::Move(taken))
         })
+    }
+
+    /// Counts the elements that a cursor over borrowed elements still gives.
+    pub(super) fn sequence_remaining(
+        &mut self,
+        block: MirBlockId,
+        cursor: &MirPlace,
+    ) -> Result<MirOperand, LoweringError> {
+        let TypeData::Named { definition, substitution } = *self.values.type_data(cursor.ty()) else {
+            panic!("the cursor over a sequence is a built-in struct");
+        };
+
+        let mutable =
+            CompilerKnownDeclarationKey::try_new("SequenceMutableCursor").expect("a cursor uses a catalog key");
+
+        let kind = if self.symbols.declaration_symbol(&mutable).map(NamedTypeSymbolId::Struct) == Some(definition) {
+            BorrowKind::Mutable
+        } else {
+            BorrowKind::Shared
+        };
+
+        let element = self
+            .values
+            .generic_substitution_data(substitution)
+            .bindings()
+            .iter()
+            .find_map(|binding| match binding.argument() {
+                GenericArgument::Type(element) => Some(element),
+                GenericArgument::Constant(_) => None,
+            })
+            .expect("the cursor over a sequence has its element type as an argument");
+
+        let slice = self.values.intern_type(TypeData::Slice(element))?;
+        let elements = self.values.intern_type(TypeData::Borrow { kind, target: slice })?;
+        let integer = self.representation_type(RepresentationRole::ScalarUsize)?;
+
+        let [values, index] = cursor_fields(kind);
+
+        let values = self.cursor_part(cursor, values, elements);
+        let index = self.cursor_part(cursor, index, integer);
+        let length = self.sequence_length(block, &values, integer)?;
+
+        self.elements_after(block, index, length)
+    }
+
+    /// Counts the elements that a cursor which owns the elements of an array still gives.
+    pub(super) fn array_remaining(
+        &mut self,
+        block: MirBlockId,
+        cursor: &MirPlace,
+    ) -> Result<MirOperand, LoweringError> {
+        let integer = self.representation_type(RepresentationRole::ScalarUsize)?;
+        let index = self.cursor_part(cursor, "ArrayMoveCursorIndex", integer);
+
+        let length = MirOperand::ConstantTerm { term: self.cursor_length(cursor), ty: integer };
+
+        self.elements_after(block, index, length)
+    }
+
+    /// Counts the elements from the position of a cursor on. The position never passes the length.
+    fn elements_after(
+        &mut self,
+        block: MirBlockId,
+        index: MirPlace,
+        length: MirOperand,
+    ) -> Result<MirOperand, LoweringError> {
+        let integer = index.ty();
+
+        self.push_typed_value_operation(
+            block,
+            self.source.clone(),
+            MirOperationKind::Binary {
+                operator: MirBinaryOperator::Subtract,
+                left: length,
+                right: MirOperand::Copy(index),
+            },
+            integer,
+        )
+    }
+
+    /// Returns the length of the array whose elements a cursor owns.
+    fn cursor_length(&self, cursor: &MirPlace) -> ConstantTermId {
+        let TypeData::Named { substitution, .. } = *self.values.type_data(cursor.ty()) else {
+            panic!("the cursor over an array is a built-in struct");
+        };
+
+        self.values
+            .generic_substitution_data(substitution)
+            .bindings()
+            .iter()
+            .find_map(|binding| match binding.argument() {
+                GenericArgument::Constant(length) => Some(length),
+                GenericArgument::Type(_) => None,
+            })
+            .expect("the cursor over an array has its length as an argument")
     }
 
     fn cursor_part(&self, cursor: &MirPlace, field: &str, ty: TypeId) -> MirPlace {

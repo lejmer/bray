@@ -174,6 +174,12 @@ fn intrinsic_value<C: CheckerRequestContext + ?Sized>(
         (ImplementationHook::SequenceIterate | ImplementationHook::ArrayMoveIterate, [source]) => {
             return sequence::cursor(context, hook, *source, result_type);
         }
+        (ImplementationHook::SequenceRemaining | ImplementationHook::ArrayMoveRemaining, [cursor]) => {
+            return sequence::remaining(context, *cursor, result_type);
+        }
+        (ImplementationHook::UnknownRemaining, [_]) => {
+            values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::NullableAbsent))?
+        }
         (ImplementationHook::StringScalarCount | ImplementationHook::StringIsEmpty, [argument]) => {
             let argument = values.constant_value_data(values.observed_constant_value(*argument));
 

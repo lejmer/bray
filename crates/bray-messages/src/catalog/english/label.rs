@@ -378,6 +378,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::ElementWithoutProgress => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this returns an element without getting closer to the end",
         )]),
+        DiagnosticLabelKind::InexactRemainingCount => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this return doesn't fit the number that `remaining` returned before",
+        )]),
         DiagnosticLabelKind::FiniteIteratorWithoutIterator => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this type has no `Iterator` implementation here",
         )]),

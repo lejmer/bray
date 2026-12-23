@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::body::{
-    BodyOwnership, BodyTypes, ConstantCallee, ContainedParts, KnownCallees, Obligations,
+    BodyOwnership, BodyTypes, ConstantCallee, ContainedParts, KnownCallees, Obligations, SourceCount,
     calls_with_evident_requirements, calls_with_requirements, calls_with_trusted_guarantees, changed_types,
     cleanups_promise, evaluates_trusted, gets_trusted_evidence, limits_writes, transfers_values, uses_raw_memory,
 };
@@ -125,7 +125,18 @@ impl Compilation {
         };
 
         let (types, callees) = if needs_proofs {
-            self.proof_types(analysis, &mut own_clauses, compile_time, used.named(), cancellation)?
+            let counts = self.source_counts(mir, analysis.context, cancellation)?;
+
+            let counting = counts.values().filter_map(|count| match count {
+                SourceCount::Remaining(remaining) => Some(remaining.callee()),
+                SourceCount::Range => None,
+            });
+
+            let named = counting.chain(used.named()).collect::<Vec<_>>();
+
+            let (types, callees) = self.proof_types(analysis, &mut own_clauses, compile_time, &named, cancellation)?;
+
+            (types.with_source_counts(counts), callees)
         } else {
             Default::default()
         };
@@ -158,7 +169,7 @@ impl Compilation {
         analysis: &BodyAnalysis<'_>,
         own_clauses: &mut OwnClauses,
         compile_time: bool,
-        named: Option<ConstantCallee>,
+        named: &[ConstantCallee],
         cancellation: &CancellationToken,
     ) -> Result<(BodyTypes, KnownCallees), FactQueryError> {
         let BodyAnalysis { mir, loans, predicates, .. } = *analysis;
