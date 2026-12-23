@@ -541,6 +541,11 @@ fn where_a_raw_pointer_from_a_caller_leads_is_only_known_from_a_requirement() {
             func aside_box(pos address: DataPointer<Bytes>, pos item: box Bytes)
                 requires(isolated(storage = address.*, from = item)) {{}}
 
+            func aside_owned(pos item: &Bytes, pos boxed: Boxed)
+                requires(isolated(storage = item.*, from = boxed)) {{}}
+
+            extern trusted func at(pos address: DataPointer<Bytes>) -> &Bytes;
+
             func pass(pos address: DataPointer<Bytes>, {inputs}) {requirement} {{ {call} }}"
         )
     };
@@ -561,13 +566,15 @@ fn where_a_raw_pointer_from_a_caller_leads_is_only_known_from_a_requirement() {
         // The pointer can lead to memory that a value from the caller owns.
         ("pos boxed: Boxed", "aside_boxed(address, &boxed);"),
         ("pos item: box Bytes", "aside(address, &item.*);"),
+        ("pos boxed: Boxed", "aside_owned(at(address), boxed);"),
     ] {
         assert_not_isolated(&pass(inputs, "", call));
     }
 
-    assert_accepted(&pass(
-        "pos count: usize",
-        "",
-        "let item: Bytes = { count = 1 }; aside(address, &item);",
-    ));
+    for (inputs, call) in [
+        ("pos count: usize", "let item: Bytes = { count = 1 }; aside(address, &item);"),
+        ("pos item: &Bytes, pos boxed: Boxed", "aside_owned(item, boxed);"),
+    ] {
+        assert_accepted(&pass(inputs, "", call));
+    }
 }

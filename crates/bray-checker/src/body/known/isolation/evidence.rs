@@ -87,13 +87,25 @@ impl<'body> Isolations<'_, 'body> {
         self.target_type(ty).is_some_and(|target| !self.loans().carries_borrows(target))
     }
 
-    /// Whether a value of type `from` can lead to storage that a value of type `storage` leads to. A box leads only to
-    /// memory that it owns, and then only a raw pointer can lead there too.
-    pub(super) fn can_lead(&self, from: TypeId, storage: TypeId) -> bool {
-        let rules = &self.loans().rules;
-
+    /// Whether a value of a type can lead to some storage, when `by_address` says whether a raw pointer may lead there. A
+    /// box leads only to memory that it owns, and then only a raw pointer can lead there too.
+    pub(super) fn can_lead(&self, from: TypeId, by_address: bool) -> bool {
         self.loans().carries_borrows(from)
-            || (rules.leads_to_pointers)(storage) && (rules.end_changes)(from) != EndChanges::Nothing
+            || by_address && (self.loans().rules.end_changes)(from) != EndChanges::Nothing
+    }
+
+    /// Whether an operand is a raw pointer or leads to one, or the body made it from one. What an input borrows is apart
+    /// from the memory that another input owns, because the caller can't lend out what it gives away.
+    pub(super) fn comes_from_address(&self, location: BodyLocation, operand: &MirOperand) -> bool {
+        let loans = self.loans();
+        let leads_to_pointers = loans.rules.leads_to_pointers;
+
+        leads_to_pointers(self.type_of(operand))
+            || self.names.may_reach(location, Some(operand)).into_iter().any(|loan| {
+                let loan = loans.loan(loan);
+
+                loan.is_behind_reference() && leads_to_pointers(self.storage_type(loan.place().storage()))
+            })
     }
 
     /// Whether the body's declaration requires that nothing an input reaches points into the storage, or nothing outside
@@ -427,7 +439,10 @@ impl<'body> Search<'_, 'body> {
 
         let from = self.isolations.input_type(position);
 
-        !self.isolations.can_lead(from, self.isolations.input_type(storage.position))
+        let by_address =
+            (self.isolations.loans().rules.leads_to_pointers)(self.isolations.input_type(storage.position));
+
+        !self.isolations.can_lead(from, by_address)
             || self.isolations.is_declared(storage, Some(&InputPath::whole(position)))
     }
 

@@ -1,6 +1,6 @@
 use bray_bound_tree::BoundSourceAnchor;
 use bray_ir::{MirOperand, MirOperationId, MirStorageId};
-use bray_symbols::{AccessPathStep, CallableInstanceData, TypeId};
+use bray_symbols::{AccessPathStep, CallableInstanceData};
 
 use super::evidence::IsolatedStorage;
 use super::storage::Isolations;
@@ -82,10 +82,12 @@ impl Isolations<'_, '_> {
             return false;
         };
 
+        let by_address = || self.comes_from_address(location, storage);
+
         let from = match &required.from {
             None => None,
             Some(from) => match argument(from.position) {
-                Some(from) if !self.can_lead(self.type_of(from), self.type_of(storage)) => return true,
+                Some(from) if !self.can_lead(self.type_of(from), by_address()) => return true,
                 Some(from) => Some(from),
                 None => return false,
             },
@@ -144,7 +146,7 @@ impl Isolations<'_, '_> {
         if let Some(from) = from
             && nested.is_none()
             && (self.is_exclusive(isolated, self.type_of(from), &reached)
-                || self.leads_into_body_only(location, from, self.type_of(storage)))
+                || self.leads_into_body_only(location, from, by_address()))
         {
             return true;
         }
@@ -174,10 +176,11 @@ impl Isolations<'_, '_> {
         }
     }
 
-    /// Whether an operand only leads to storage of the body, which no input of type `input` can lead to.
-    fn leads_into_body_only(&self, location: BodyLocation, operand: &MirOperand, input: TypeId) -> bool {
+    /// Whether an operand only leads to storage of the body, which nothing from elsewhere can lead to. A raw pointer may
+    /// lead to memory that the storage owns.
+    fn leads_into_body_only(&self, location: BodyLocation, operand: &MirOperand, by_address: bool) -> bool {
         self.target_type(self.type_of(operand))
-            .is_some_and(|target| !self.can_lead(target, input))
+            .is_some_and(|target| !self.can_lead(target, by_address))
             && self
                 .named_storage(operand, &self.target_name(location, operand))
                 .is_some_and(|named| !named.is_behind())
