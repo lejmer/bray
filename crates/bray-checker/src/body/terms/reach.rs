@@ -2,9 +2,9 @@ use std::collections::{HashMap, HashSet};
 
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirOperand, MirOperation, MirOperationId,
-    MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorage, MirStorageId,
-    MirStorageKind, MirTerminatorKind, MirUnit,
+    MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirOperand, MirOperation, MirOperationId, MirOperationKind,
+    MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorage, MirStorageId, MirStorageKind,
+    MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallFacts, CallableConstness, CallablePhaseBehaviors, ExecutionProperty,

@@ -543,7 +543,10 @@ mod tests {
 
         let errors = opened.compilation.check_diagnostics();
 
-        assert!(!errors.has_errors(), "a dependency gives the bodies of its const functions: {errors:?}");
+        assert!(
+            !errors.has_errors(),
+            "a dependency gives the bodies of its const functions: {errors:?}"
+        );
 
         let dependency_source = vendor.join("src").join("math.bray");
 
