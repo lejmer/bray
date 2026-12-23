@@ -260,7 +260,9 @@ where
             return Ok(None);
         };
 
-        let allowed = !self.changes_unnamed_value(plan) && self.bindings_allow_mutation(plan) && self.storage_allows_mutation(changed)?;
+        let allowed = !self.changes_unnamed_value(plan)
+            && self.bindings_allow_mutation(plan)
+            && self.storage_allows_mutation(changed)?;
 
         Ok((!allowed).then_some(DiagnosticKind::CheckingMissingMutationAuthority))
     }

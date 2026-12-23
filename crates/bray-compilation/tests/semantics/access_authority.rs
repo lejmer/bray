@@ -224,10 +224,10 @@ fn an_assignment_to_an_unnamed_value_says_that_nothing_keeps_it() {
         ("(first, second) = (second, first);", DiagnosticNoteKind::AssignToNamedStorage),
         ("make().value = 3;", DiagnosticNoteKind::AssignToNamedStorage),
         ("fixed.value = 3;", DiagnosticNoteKind::MakeStorageMutable),
-        ("shared().value = 3;", DiagnosticNoteKind::MakeStorageMutable),
+        ("shared.value = 3;", DiagnosticNoteKind::MakeStorageMutable),
     ] {
         let source = format!(
-            "func run(pos fixed: Counter)\n{{\n    let shared = lambda() -> &Counter borrows(&fixed) {{ return &fixed; }};\n    let mut first = 1;\n    let mut second = 2;\n    {change}\n}}"
+            "func run(pos fixed: Counter, pos shared: &Counter)\n{{\n    let mut first = 1;\n    let mut second = 2;\n    {change}\n}}"
         );
 
         let compilation = program(&source);

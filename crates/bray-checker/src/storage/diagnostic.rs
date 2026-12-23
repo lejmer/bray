@@ -10,7 +10,7 @@ use bray_diagnostics::{
     SeverityKind,
 };
 use bray_ir::MirPlaceEffect;
-use bray_symbols::{AnySymbolId, BorrowKind, TypeData};
+use bray_symbols::{AnySymbolId, BorrowKind};
 
 use crate::body::{AccessRejection, RejectedAccess, RejectionOrigin, UnrestoredMove};
 use crate::diagnostic::diagnostic_type;
