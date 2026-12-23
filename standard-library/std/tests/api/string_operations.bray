@@ -84,6 +84,16 @@ func utf8_conversion_and_scalar_iteration()
         std.testing.assert_error<string, std.string.Utf8Error>(rejected) matches std.string.Utf8Error.InvalidEncoding
     );
 
+    // A scalar of four bytes needs three continuation bytes. Each of these values has one that isn't valid.
+    let broken_third: bytes = b"\xF0\x9FA\x80";
+
+    let broken_fourth: bytes = b"\xF0\x9F\x98A";
+    let third: Result<string, std.string.Utf8Error> = string.from_utf8(&broken_third[..]);
+    let fourth: Result<string, std.string.Utf8Error> = string.from_utf8(&broken_fourth[..]);
+
+    assert(third matches Error(_));
+    assert(fourth matches Error(_));
+
     let mut cursor: std.string.ScalarCursor = value.characters();
     let first: char? = cursor(Iterator).next();
     let second: char? = cursor(Iterator).next();
