@@ -12,7 +12,7 @@ use super::find::{BodyPremises, Fact, KnownFacts, OperationFacts};
 use super::inputs::BodyInput;
 use super::operations::ContractCall;
 use super::owners::CallInputs;
-use super::requirements::{UnprovenGoal, ValuePoint};
+use super::requirements::{OtherChanges, UnprovenGoal, ValuePoint, or};
 use super::trusted::{Completions, conjuncts};
 use crate::body::accesses::source;
 use crate::body::callees::visit_parts;
@@ -190,19 +190,23 @@ impl BodyPremises<'_> {
         Ok(unproven)
     }
 
-    /// Returns the conditions about storage that a type requires of its values, with the domain of each.
+    /// Returns the conditions about storage that a type requires of its values, with the domain of each. The search for
+    /// what an ordinary condition says of the contents leaves out a condition about storage, so all of it counts here.
     fn storage_conditions<'a>(
         &'a self,
         requirement: &'a TypeRequirement,
     ) -> impl Iterator<Item = (ConstantTermId, PredicateDomain)> + 'a {
-        [PredicateDomain::Value, PredicateDomain::Trusted]
-            .into_iter()
-            .flat_map(|domain| {
-                let conditions = requirement.of(domain).iter().flatten();
+        [
+            (PredicateDomain::Value, PredicateDomain::Storage),
+            (PredicateDomain::Trusted, PredicateDomain::Trusted),
+        ]
+        .into_iter()
+        .flat_map(|(stated, domain)| {
+            let conditions = requirement.of(stated).iter().flatten();
 
-                conditions.map(move |condition| (*condition, domain))
-            })
-            .filter(|(condition, _)| self.names_storage(*condition))
+            conditions.map(move |condition| (*condition, domain))
+        })
+        .filter(|(condition, _)| self.names_storage(*condition))
     }
 
     /// Returns the calls that need two places to be the same storage, or to be apart.
@@ -378,21 +382,32 @@ impl Storages<'_, '_> {
         let mut unproven = Vec::new();
         let mut reported = Vec::new();
 
-        for (at, ValuePoint { value, is_released }) in premises.changed_values(&self.terms, named, None) {
+        for (at, ValuePoint { value, is_released }) in
+            premises.changed_values(&self.terms, named, OtherChanges::Storage)
+        {
             if premises.is_own_value(&value.term) {
                 continue;
             }
 
             let requirement = &premises.clauses.types[&value.ty];
             let owner = value.owner.as_ref().expect("the search reads the terms of storage");
+            let before = overlay(&value.term).0;
             let mut facts = premises.at(known, at);
+
+            // What the value was before the body changed it satisfied the requirements too, and a value that isn't there
+            // needs to satisfy nothing.
+            premises.add_implied(&mut facts, before);
+
+            let missing = premises.missing(before).unwrap_or_default();
 
             for (condition, domain) in premises.storage_conditions(requirement) {
                 let goals = self.goals(condition, domain, NamedInputs::value(&value.term, owner))?;
 
                 // The first place where a value lacks what its type requires says all there is to say, also when the value
                 // then moves.
-                if goals.iter().all(|(_, goal)| self.prove(&mut facts, goal))
+                if goals
+                    .iter()
+                    .all(|(_, goal)| self.prove(&mut facts, &or(missing.clone(), goal.clone())))
                     || reported.contains(&(value.term.clone(), condition))
                 {
                     continue;

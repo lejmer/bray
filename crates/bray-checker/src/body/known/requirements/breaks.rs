@@ -7,7 +7,7 @@ use bray_symbols::{ConstantTermId, SemanticValueStoreError, TypeId};
 
 use super::super::find::BodyPremises;
 use super::super::merges::replace;
-use super::changed::{ChangedValue, ChangedValues, Seen, ValueTerms, Where};
+use super::changed::{ChangedValue, ChangedValues, OtherChanges, Seen, ValueTerms, Where};
 use crate::body::accesses::{locations, source};
 use crate::body::completion::completion_at;
 use crate::body::dataflow::{BodyLocation, body_block};
@@ -229,7 +229,7 @@ impl BodyPremises<'_> {
     /// Returns the changed values of a type that the body has at a location, wherever it has them.
     fn values_of(&self, terms: &TermsAt<'_>, ty: TypeId) -> ChangedValues<'_> {
         let terms = ValueTerms { contents: terms, owners: None };
-        let mut found = ChangedValues::new(None);
+        let mut found = ChangedValues::new(OtherChanges::None);
 
         terms.contents.visit_held(|_, held, term| {
             let seen = terms.readable(&Seen { term: term.clone(), owner: None });

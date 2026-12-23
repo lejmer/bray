@@ -579,3 +579,92 @@ fn a_received_value_tells_that_its_places_are_the_storage_that_its_type_requires
         assert_errors(&format!("{PAIRS} func read(pos {input}) {{ {body} }}"), expected.as_slice());
     }
 }
+
+#[test]
+fn every_part_of_a_condition_about_storage_is_required_where_a_body_makes_or_changes_a_value() {
+    let error = DiagnosticKind::CheckingRequirementNotProven;
+
+    for (body, wrong) in [
+        ("let made: Sized = { size = 1, left = state, right = state };", None),
+        (
+            "let made: Sized = { size = 0, left = state, right = state };",
+            Some("{ size = 0, left = state, right = state }"),
+        ),
+        ("sized.size = 2;", None),
+        ("sized.size = 0;", Some("sized.size = 0")),
+        ("sized.left = state; sized.right = state;", None),
+        ("let mut kept = maybe; kept = none;", None),
+    ] {
+        let expected = wrong.map(|text| (error, text));
+
+        assert_errors(
+            &format!(
+                r#"
+                    struct Sized
+                        requires(self.size > 0 && same(self.left.*, self.right.*))
+                    {{
+                        mut size: u32;
+                        mut left: &State;
+                        mut right: &State;
+                    }}
+
+                    func change(pos state: &State, pos sized: &mut Sized, pos maybe: Sized?) {{ {body} }}
+                "#
+            ),
+            expected.as_slice(),
+        );
+    }
+}
+
+#[test]
+fn a_place_with_the_same_content_is_not_the_storage_that_a_type_requires() {
+    let numbers = r#"
+        struct Numbers
+            requires(same(self.left.*, self.right.*))
+        {
+            mut left: &u32;
+            mut right: &u32;
+        }
+
+        struct Outer { mut inner: Numbers; }
+
+        func use_it(pos numbers: &Numbers) {}
+        func use_all(pos numbers: &[Numbers; 2]) {}
+    "#;
+
+    let errors = |inputs: &str, body: &str| {
+        let errors = source_errors(&format!("{HELPERS}{numbers} func change({inputs}) {{ {body} }}"));
+
+        errors.into_iter().map(|(kind, _)| kind).collect::<Vec<_>>()
+    };
+
+    for (inputs, body) in [
+        (
+            "pos given: Numbers",
+            "let number = given.left.*; let mut mine = given; mine.left = &number; use_it(&mine);",
+        ),
+        (
+            "pos given: Outer",
+            "let number = given.inner.left.*; let mut mine = given; mine.inner.left = &number; use_it(&mine.inner);",
+        ),
+        (
+            "pos given: Numbers, flag: bool",
+            "let number = given.left.*; let mut mine = given; if flag { mine.left = &number; } use_it(&mine);",
+        ),
+        (
+            "pos given: Numbers",
+            "let number = given.left.*; let made: Numbers = { left = &number, right = given.right };",
+        ),
+        (
+            "pos given: [Numbers; 2]",
+            "let number = given[0].left.*; let mut mine = given; mine[0].left = &number; use_all(&mine);",
+        ),
+    ] {
+        assert_eq!(errors(inputs, body), [DiagnosticKind::CheckingRequirementNotProven], "{body}");
+    }
+
+    let restored =
+        "let number = given.left.*; let mut mine = given; mine.left = &number; mine.left = mine.right; use_it(&mine);";
+
+    assert_eq!(errors("pos given: Numbers", restored), []);
+}

@@ -16,7 +16,7 @@ use crate::body::known::find::BodyPremises;
 use crate::body::known::inputs::BodyInput;
 use crate::body::known::origins::{Extent, Origin, Origins};
 use crate::body::known::promises::{compare, integer};
-use crate::body::known::requirements::{MayBreak, UnprovenGoal, ValuePoint};
+use crate::body::known::requirements::{MayBreak, OtherChanges, UnprovenGoal, ValuePoint};
 use crate::body::terms::{BodyTerms, BodyValueName, NamePoint, value_name};
 use crate::execution_guarantees::Facts;
 use crate::execution_guarantees::parts::{original, part_of};
@@ -152,10 +152,15 @@ impl TrustedConditions<'_, '_> {
         };
 
         let may_break = |value: &ExecutionCondition, ty| !breakable(value, ty).is_empty();
-        let may_break = (!changes.is_empty() || may_deny).then_some(&may_break as MayBreak<'_>);
+
+        let others = if !changes.is_empty() || may_deny {
+            OtherChanges::Memory(&may_break as MayBreak<'_>)
+        } else {
+            OtherChanges::None
+        };
 
         // The ordinary parts of a condition speak of what a value contains, and the trusted parts of its owners.
-        let mut points = premises.changed_values(owners, |point| premises.owned_at(point), may_break);
+        let mut points = premises.changed_values(owners, |point| premises.owned_at(point), others);
 
         // The body can't rely on the requirement that it states itself, and trusted evidence can't prove it either.
         points.retain(|(_, ValuePoint { value, .. })| {

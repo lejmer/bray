@@ -266,6 +266,65 @@ fn memory_owned_through_a_box_is_isolated_like_the_storage_of_the_box() {
 }
 
 #[test]
+fn a_box_with_a_copy_of_the_content_does_not_keep_a_required_isolation() {
+    let pass = |change: &str| {
+        format!(
+            "struct Holder {{ mut item: box usize; }}
+
+            func apart_size_of(pos item: &usize, pos raw: &Raw)
+                requires(isolated(storage = item.*, from = raw)) {{}}
+
+            func pass(pos holder: &mut Holder, pos raw: &Raw, mut other: box usize)
+                requires(isolated(storage = holder.*, from = raw))
+            {{
+                {change}
+
+                apart_size_of(&holder.item.*, raw);
+            }}"
+        )
+    };
+
+    assert_accepted(&pass(""));
+    assert_not_isolated(&pass("other.* = holder.item.*; holder.item = other;"));
+}
+
+#[test]
+fn a_change_of_other_storage_keeps_a_required_isolation() {
+    assert_accepted(
+        "struct Lent { mut target: &mut Bytes; }
+
+        func pass(pos lent: Lent, pos raw: &Raw, pos number: &mut usize)
+            requires(isolated(storage = lent.target.*, from = raw))
+        {
+            number.* = 2;
+
+            apart_raw(&lent.target.*, raw);
+        }",
+    );
+}
+
+#[test]
+fn a_borrow_of_a_moved_box_reaches_what_the_box_contained_before() {
+    let pass = |borrowed: &str| {
+        format!(
+            "struct Positive requires(self.count > 0) {{ count: usize; }}
+
+            func pass(pos given: box Bytes, pos positive: &Positive, pos slot: &Slot)
+            {{
+                let spare: box Bytes = box(Bytes {{ count = 1 }});
+                let local = given;
+                let other: Slot = {{ item = {borrowed} }};
+
+                apart(&local.*, &other);
+            }}"
+        )
+    };
+
+    assert_accepted(&pass("&spare.*"));
+    assert_not_isolated(&pass("&local.*"));
+}
+
+#[test]
 fn memory_that_an_input_owns_through_a_box_keeps_a_required_isolation() {
     let pass = |requirement: &str, change: &str| {
         format!(

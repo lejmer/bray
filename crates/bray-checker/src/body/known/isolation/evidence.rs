@@ -231,6 +231,11 @@ impl<'body> Isolations<'_, 'body> {
             return false;
         }
 
+        // Another box can contain the same as the one that it replaces.
+        if owns_memory && self.replaces_owned(location) {
+            return false;
+        }
+
         // Only a borrow, a raw pointer or something that owns memory can lead the path elsewhere.
         let leads_on = |ty| {
             self.loans().carries_borrows(ty)

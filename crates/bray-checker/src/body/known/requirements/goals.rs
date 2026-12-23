@@ -7,7 +7,7 @@ use bray_symbols::{PredicateDomain, SemanticValueStoreError};
 use super::super::find::{BodyPremises, KnownFacts};
 use super::super::operations::BlockPass;
 use super::breaks::{EarlierValue, PathPoint, UnprovenGoal};
-use super::changed::{ChangedValue, MayBreak, ValueTerms};
+use super::changed::{ChangedValue, OtherChanges, ValueTerms};
 use super::implied::or;
 use super::points::{ValuePoint, ValuePoints};
 use crate::ExecutionCondition;
@@ -54,7 +54,7 @@ impl<'find, 'body> ValueChecks<'find, 'body> {
     pub(in crate::body::known) fn new(premises: &'find BodyPremises<'body>, block: MirBlockId) -> Self {
         Self {
             decided: DecidedValues::default(),
-            points: ValuePoints::new(premises, block, None),
+            points: ValuePoints::new(premises, block, OtherChanges::None),
         }
     }
 }
@@ -152,12 +152,12 @@ impl BodyPremises<'_> {
         &self,
         owners: &BodyTerms<'_>,
         named: impl Fn(NamePoint) -> Rc<[NamedValue]>,
-        may_break: Option<MayBreak<'_>>,
+        others: OtherChanges<'_>,
     ) -> Vec<(BodyLocation, ValuePoint)> {
         let mut found = Vec::new();
 
         for block in self.facts.order() {
-            let mut values = ValuePoints::new(self, *block, may_break);
+            let mut values = ValuePoints::new(self, *block, others);
 
             self.terms.visit_block_with_owners(owners, *block, |location, contents, owned| {
                 let terms = ValueTerms { contents, owners: Some(owned) };
@@ -169,7 +169,7 @@ impl BodyPremises<'_> {
             // Where paths meet, the terms of owners name the values, and each edge says what they contain.
             for target in self.meeting_targets(*block) {
                 let named = named(NamePoint::Meeting(target));
-                let changed = self.meeting_values(owners, &named, *block, target, Some(self.terms), may_break);
+                let changed = self.meeting_values(owners, &named, *block, target, Some(self.terms), others);
                 let end = BodyLocation::Terminator(*block);
 
                 found.extend(changed.into_iter().map(|value| (end, ValuePoint::concerned(value))));
@@ -192,7 +192,7 @@ impl BodyPremises<'_> {
 
         for target in self.meeting_targets(block) {
             let named = self.named_at(NamePoint::Meeting(target));
-            let changed = self.meeting_values(self.terms, &named, block, target, None, None);
+            let changed = self.meeting_values(self.terms, &named, block, target, None, OtherChanges::None);
 
             let undecided = changed
                 .into_iter()

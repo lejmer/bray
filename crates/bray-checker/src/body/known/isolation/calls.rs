@@ -198,7 +198,7 @@ impl Isolations<'_, '_> {
                 .is_some_and(|named| !named.is_behind() && !(named.is_owned && by_address))
     }
 
-    /// Whether a loan borrows storage of the body that overlaps what the operand `storage` borrows of it.
+    /// Whether a loan borrows storage of the body that overlaps what the operand `storage` borrows, which `named` names.
     fn reaches_place(
         &self,
         loans: &Loans<'_>,
@@ -209,21 +209,15 @@ impl Isolations<'_, '_> {
     ) -> bool {
         let own = self.names.reached_at(location, storage);
 
-        let places = own
-            .iter()
-            .filter(|place| place.storage() == named)
-            .map(|place| place.projections())
-            .collect::<Vec<_>>();
+        // A name can stand for what a box contained before it moved to where the operand reaches it now.
+        let is_named = own.iter().any(|place| place.storage() == named);
 
-        reached
-            .iter()
-            .map(|loan| loans.loan(*loan).place())
-            .filter(|place| place.storage() == named)
-            .any(|reached| {
-                places.is_empty()
-                    || places
-                        .iter()
-                        .any(|place| overlap_by_shape(place, reached.projections()) != Overlap::Apart)
-            })
+        reached.iter().map(|loan| loans.loan(*loan).place()).any(|reached| {
+            !is_named && reached.storage() == named
+                || own.iter().any(|place| {
+                    place.storage() == reached.storage()
+                        && overlap_by_shape(place.projections(), reached.projections()) != Overlap::Apart
+                })
+        })
     }
 }
