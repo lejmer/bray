@@ -44,7 +44,7 @@ pub(crate) fn source_layout(root: &GreenNode) -> SourceLayout {
             GreenElement::Node(node) => {
                 let is_in_block = || pending.iter().any(|(outer, _)| outer.kind() == SyntaxKind::BlockItem);
 
-                if body.is_none() && is_body(parent, node) && !is_in_block() {
+                if body.is_none() && is_body(parent.kind(), node) && !is_in_block() {
                     builder.end_region();
 
                     body = Some(Body { kind: node.kind(), outer_depth: pending.len() });
@@ -78,12 +78,12 @@ impl Body {
 /// Returns whether `node` below `parent` is a body, unless a block item contains it.
 ///
 /// A body with no text before its closing brace has nothing to hide, so it belongs to the surface.
-pub(crate) fn is_body(parent: &GreenNode, node: &GreenNode) -> bool {
+pub(crate) fn is_body(parent: SyntaxKind, node: &GreenNode) -> bool {
     let has_body_kind = match node.kind() {
         // A lambda outside a body is part of a signature.
-        SyntaxKind::CallableBodyBlockExpression => parent.kind() != SyntaxKind::LambdaExpression,
+        SyntaxKind::CallableBodyBlockExpression => parent != SyntaxKind::LambdaExpression,
         SyntaxKind::Expression => matches!(
-            parent.kind(),
+            parent,
             SyntaxKind::ConstantDeclaration
                 | SyntaxKind::StaticDeclaration
                 | SyntaxKind::PredicateDeclaration

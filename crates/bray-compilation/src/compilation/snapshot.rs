@@ -747,6 +747,11 @@ func after(pos value: i32) -> i32
     }
 
     #[test]
+    fn a_syntax_error_in_a_body_keeps_the_results_of_other_bodies() {
+        assert_eq!(kept_functions("return before(value);", "return before(;"), ["before", "after"]);
+    }
+
+    #[test]
     fn a_changed_signature_keeps_no_results() {
         assert_eq!(
             kept_functions("func edited(pos value: i32)", "func edited(value: i32)"),
@@ -1041,7 +1046,10 @@ func after(pos value: i32) -> i32
 
     #[test]
     fn a_long_chain_of_edits_starts_over() {
-        let mut snapshot = compilation([source(10, 0, CHANGED_CONSTANT), source(11, 0, STABLE_FUNCTION)]);
+        let mut snapshot = compilation([
+            source(10, 0, CHANGED_CONSTANT),
+            source(11, 0, STABLE_FUNCTION),
+        ]);
 
         let starts_over = (1..=200).any(|version| {
             snapshot.check_diagnostics();

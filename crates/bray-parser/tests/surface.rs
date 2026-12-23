@@ -122,8 +122,8 @@ fn a_constant_in_a_signature_belongs_to_the_surface() {
 }
 
 #[test]
-fn a_body_that_breaks_changes_the_content_of_the_surface() {
-    assert_same_surface("return self.x;", "return self.;", false);
+fn a_body_that_breaks_keeps_the_content_of_the_surface() {
+    assert_same_surface("return self.x;", "return self.;", true);
 }
 
 fn assert_same_surface(before: &str, after: &str, expected: bool) {

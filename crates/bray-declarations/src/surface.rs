@@ -467,8 +467,7 @@ mod tests {
         walk_syntax_node(source_unit, |event| {
             match event {
                 SyntaxWalkEvent::EnterNode(node) => nodes.push(SyntaxAnchor::from_node(&node)),
-                // A second, missing token tells that the hidden body is broken.
-                SyntaxWalkEvent::Token(token) if token.kind() == SyntaxKind::HiddenBodyToken && !token.is_missing() => {
+                SyntaxWalkEvent::Token(token) if token.kind() == SyntaxKind::HiddenBodyToken => {
                     nodes.pop();
                 }
                 _ => {}
