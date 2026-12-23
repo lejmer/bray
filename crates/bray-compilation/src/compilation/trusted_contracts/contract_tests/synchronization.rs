@@ -53,7 +53,7 @@ using core.target;
     let mut selected = 0;
 
     for key in compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("fixture declarations must resolve their units")
     {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody {

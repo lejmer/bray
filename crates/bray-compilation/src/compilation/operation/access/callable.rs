@@ -125,7 +125,7 @@ pub(super) fn member_call_generic_arguments(
         .map(|argument| {
             argument
                 .syntax()
-                .find_descendant::<GenericArgumentSyntax>(compilation.syntax_tree())
+                .find_descendant::<GenericArgumentSyntax>(|anchor| compilation.syntax(anchor))
                 .ok_or_else(|| {
                     expression_contract_failure(
                         unit.key(),

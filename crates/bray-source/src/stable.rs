@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use crate::text::{TextRange, TextSize};
 
 /// Position in the significant tokens of a source.
@@ -126,6 +128,23 @@ impl LayoutToken {
 }
 
 impl SourceLayout {
+    /// Returns the number of bodies, which have the odd regions of the source.
+    pub fn body_count(&self) -> usize {
+        self.tokens.last().map_or(0, |last| last.region.div_ceil(2) as usize)
+    }
+
+    /// Returns the regions of the tokens that a range covers or touches.
+    pub fn touched_regions(&self, range: TextRange) -> RangeInclusive<u32> {
+        let region = |index: usize| self.tokens.get(index).map(|token| token.region);
+
+        let first = self.tokens.partition_point(|token| token.full_end < range.start());
+        let end = self.tokens.partition_point(|token| token.full_start <= range.end());
+
+        let last = end.checked_sub(1).and_then(region).unwrap_or(0);
+
+        region(first).unwrap_or(last)..=last
+    }
+
     /// Returns the stable form of a range that starts and ends between tokens, with the trivia around it.
     pub fn stable_full_range(&self, range: TextRange) -> StableRange {
         if range.is_empty() {
@@ -418,6 +437,15 @@ mod tests {
 
             assert_eq!(layout.text_range(layout.stable_range(range)), range);
         }
+    }
+
+    #[test]
+    fn a_range_touches_the_regions_of_the_tokens_beside_it() {
+        let layout = layout("func name |{ x + yy |} z");
+
+        assert_eq!(layout.touched_regions(range(0, 4)), 0..=0);
+        assert_eq!(layout.touched_regions(range(12, 13)), 1..=1);
+        assert_eq!(layout.touched_regions(range(19, 19)), 1..=2);
     }
 
     #[test]

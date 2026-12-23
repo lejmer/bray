@@ -522,7 +522,7 @@ fn allocation_owner_ends_balance_their_admissions() {
 
     // The allocation destructor republishes its receiver into deallocation.
     let destructors = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .expect("fixture declarations must resolve their units")
         .into_iter()
         .filter(|key| {

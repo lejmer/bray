@@ -263,7 +263,7 @@ pub(super) fn validate_entry(
     };
 
     let syntax = anchor
-        .find_descendant::<FunctionDeclarationSyntax>(binder.compilation().syntax_tree())
+        .find_descendant::<FunctionDeclarationSyntax>(|anchor| binder.compilation().syntax(anchor))
         .expect("a function of the source has its declaration");
 
     // Each part that an entry function can't have, with the error about it.
@@ -401,7 +401,7 @@ fn trusted_caller_obligation(
             let condition = expression
                 .expression()
                 .syntax()
-                .find_descendant::<TrustBoundaryExpressionSyntax>(binder.compilation().syntax_tree())?;
+                .find_descendant::<TrustBoundaryExpressionSyntax>(|anchor| binder.compilation().syntax(anchor))?;
 
             Some(condition.range())
         })

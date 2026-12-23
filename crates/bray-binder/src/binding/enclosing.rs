@@ -199,12 +199,8 @@ where
             })
             .filter(|declaration| declaration.source_id() == position.source_id())
             .and_then(|declaration| {
-                context.syntax().find_node(
-                    declaration.source_id(),
-                    declaration.syntax_kind(),
-                    declaration.full_range(),
-                    declaration.is_recovered(),
-                )
+                // The tree around the position also holds the body that it may lie in.
+                declaration.find_node(|_| context.syntax(position))
             });
 
         let Some(declaration) = declaration else {

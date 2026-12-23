@@ -20,7 +20,7 @@ where
     // A lambda in a default value or a clause has a body too, and stands before the body of the declaration.
     let body = key
         .source()
-        .find_child::<CallableBodyBlockExpressionSyntax>(binding_context.syntax())
+        .find_child::<CallableBodyBlockExpressionSyntax>(|anchor| binding_context.syntax(anchor))
         .ok_or_else(|| missing_syntax(&key))?;
 
     let mut binder = super::support::create_binder(binding_context, unit, key)?;

@@ -35,7 +35,11 @@ impl SourceUnitSyntax {
     pub fn changed_bodies(&self, other: &Self) -> impl Iterator<Item = u32> {
         let (left, right) = (Bodies::of(self), Bodies::of(other));
 
-        assert_eq!(left.0.len(), right.0.len(), "source units with the same surface have the same bodies");
+        assert_eq!(
+            left.0.len(),
+            right.0.len(),
+            "source units with the same surface have the same bodies"
+        );
 
         left.0
             .into_iter()
@@ -95,9 +99,7 @@ fn hide_bodies(root: &GreenNode) -> GreenNode {
             None => {
                 let finished = parents.pop().expect("the current node is on the stack");
 
-                let changed = finished
-                    .changed
-                    .map(|children| GreenNode::new(finished.node.kind(), children));
+                let changed = finished.changed.map(|children| GreenNode::new(finished.node.kind(), children));
 
                 let Some(parent) = parents.last_mut() else {
                     // A source unit without bodies is its own surface.

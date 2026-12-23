@@ -153,7 +153,7 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
         {
             let Some(syntax) = declaration
                 .syntax_anchor()
-                .find_descendant::<UsingDeclarationSyntax>(context.syntax())
+                .find_descendant::<UsingDeclarationSyntax>(|anchor| context.syntax(anchor))
             else {
                 continue;
             };
@@ -207,7 +207,7 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
         {
             let Some(syntax) = declaration
                 .syntax_anchor()
-                .find_descendant::<ExportDeclarationSyntax>(context.syntax())
+                .find_descendant::<ExportDeclarationSyntax>(|anchor| context.syntax(anchor))
             else {
                 continue;
             };

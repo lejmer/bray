@@ -133,7 +133,7 @@ pub(crate) fn push_callable_input_names_for<C>(
         let name = context.symbols().member_name(symbol).cloned().or_else(|| {
             let anchor = context.symbols().declaration_syntax_anchor(symbol)?;
 
-            let parameter = anchor.find_descendant::<bray_syntax::ParameterSyntax>(context.syntax())?;
+            let parameter = anchor.find_descendant::<bray_syntax::ParameterSyntax>(|anchor| context.syntax(anchor))?;
 
             let token = parameter.identifier_token();
 
@@ -316,7 +316,7 @@ where
     C: BindingQueryContext + ?Sized,
     T: bray_syntax::SyntaxCast,
 {
-    anchor.find_descendant(binding_context.syntax())
+    anchor.find_descendant(|anchor| binding_context.syntax(anchor))
 }
 
 pub(super) fn map_binding_error<Upstream>(error: BindingError<Upstream>) -> BoundUnitBindingError<Upstream> {

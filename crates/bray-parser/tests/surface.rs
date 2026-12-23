@@ -56,11 +56,7 @@ fn broken_bodies_keep_the_anchors_around_them() {
 fn surfaces_hold_nothing_of_a_body() {
     let surface = parse(SOURCE).surface();
 
-    assert!(
-        nodes(&surface)
-            .iter()
-            .all(|(kind, ..)| *kind != SyntaxKind::ReturnExpression)
-    );
+    assert!(nodes(&surface).iter().all(|(kind, ..)| *kind != SyntaxKind::ReturnExpression));
 }
 
 #[test]
@@ -135,10 +131,7 @@ fn assert_same_surface(before: &str, after: &str, expected: bool) {
 
     assert_ne!(edited, SOURCE, "the source contains {before}");
 
-    assert_eq!(
-        parse(SOURCE).surface().has_same_content(&parse(&edited).surface()),
-        expected
-    );
+    assert_eq!(parse(SOURCE).surface().has_same_content(&parse(&edited).surface()), expected);
 }
 
 fn changed_bodies(edited: &str) -> Vec<u32> {
@@ -150,10 +143,7 @@ fn nodes(source: &SourceUnitSyntax) -> BTreeSet<(SyntaxKind, StableRange, Stable
 
     walk_source_unit(source, |event| {
         if let SyntaxWalkEvent::EnterNode(node) = event {
-            let (full, text) = source
-                .source()
-                .layout()
-                .stable_node_ranges(node.full_range(), node.range());
+            let (full, text) = source.source().layout().stable_node_ranges(node.full_range(), node.range());
 
             nodes.insert((node.kind(), full, text, node.is_recovered()));
         }

@@ -98,6 +98,8 @@ impl FactTaskContext {
         })
     }
 
+    /// Ends the task without a value. The evaluation that asked for it takes over what it depends on, because it may
+    /// recover from the failure and then depends on the same.
     pub(crate) fn discard(&self) {
         // Preserve an existing unwind if task cleanup also encounters poisoned state.
         let Ok(mut state) = self.data.state.lock() else {
@@ -106,9 +108,55 @@ impl FactTaskContext {
             return;
         };
 
+        let was_recording = state.phase == FactTaskPhase::Recording;
+
         state.phase = FactTaskPhase::Discarded;
-        state.dependencies.clear();
-        state.inputs.clear();
+
+        let dependencies = std::mem::take(&mut state.dependencies);
+        let inputs = std::mem::take(&mut state.inputs);
+
+        drop(state);
+
+        if !was_recording || std::thread::panicking() {
+            return;
+        }
+
+        // Cleanup cannot return a task-local failure.
+        let _ = local_evaluations(TaskLocalOperation::Current, |active| {
+            let requester = active
+                .last()
+                .filter(|context| context.data.runtime == self.data.runtime && !Arc::ptr_eq(&context.data, &self.data));
+
+            if let Some(requester) = requester {
+                requester.take_over(dependencies, inputs, &self.data);
+            }
+
+            Ok(())
+        });
+    }
+
+    fn take_over(
+        &self,
+        dependencies: Vec<FactNumber>,
+        inputs: BTreeMap<CompilationInputKey, InputFingerprint>,
+        failed: &FactTaskData,
+    ) {
+        let mut state = self.state();
+
+        if state.phase != FactTaskPhase::Recording {
+            return;
+        }
+
+        state.dependencies.extend(dependencies);
+        state.inputs.extend(inputs);
+
+        self.data
+            .fixed_inputs
+            .fetch_or(failed.fixed_inputs.load(Ordering::Acquire), Ordering::AcqRel);
+
+        self.data
+            .frozen_facts
+            .fetch_or(failed.frozen_facts.load(Ordering::Acquire), Ordering::AcqRel);
     }
 
     pub(crate) fn run<T>(&self, operation: impl FnOnce() -> Result<T, FactQueryError>) -> Result<T, FactQueryError> {
@@ -217,24 +265,15 @@ pub(crate) struct RuntimeIdentity(pub(crate) usize);
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(crate) struct FactTaskIdentity(pub(crate) u64);
 
-pub(crate) fn check_request_cycle(
+/// Returns the cycle that a request for `cycle_key` closes, and the fact on the active evaluations that it leads back to.
+pub(crate) fn request_cycle(
     runtime: RuntimeIdentity,
     cycle_key: &CompilationFactKey,
-) -> Result<(), FactQueryError> {
+) -> Result<Option<(FactCycle, Arc<CompilationFactKey>)>, FactQueryError> {
     local_evaluations(TaskLocalOperation::Cycle, |active| {
-        let Some(context) = active.last() else {
-            return Ok(());
-        };
+        let is_current = active.last().is_some_and(|context| context.data.runtime == runtime);
 
-        if context.data.runtime != runtime {
-            return Ok(());
-        }
-
-        if let Some(cycle) = task_cycle(active, runtime, cycle_key) {
-            return Err(FactQueryError::Cycle(cycle));
-        }
-
-        Ok(())
+        Ok(is_current.then(|| task_cycle(active, runtime, cycle_key)).flatten())
     })
 }
 
@@ -358,23 +397,6 @@ pub(crate) fn active_facts<T>(
     })
 }
 
-pub(crate) fn current_cycle(runtime: RuntimeIdentity, key: &CompilationFactKey) -> Result<FactCycle, FactQueryError> {
-    local_evaluations(TaskLocalOperation::Cycle, |active| {
-        task_cycle(active, runtime, key).ok_or_else(|| {
-            panic!(
-                "query runtime MissingCycle contract failed: runtime={:?}, fact={:?}, active={:?}",
-                runtime,
-                key,
-                active
-                    .iter()
-                    .filter(|context| context.data.runtime == runtime)
-                    .map(FactTaskContext::cycle_key)
-                    .collect::<Vec<_>>()
-            )
-        })
-    })
-}
-
 fn local_evaluations<T>(
     operation_kind: TaskLocalOperation,
     operation: impl FnOnce(&mut Vec<FactTaskContext>) -> Result<T, FactQueryError>,
@@ -400,18 +422,27 @@ fn local_evaluations<T>(
         })
 }
 
-fn task_cycle(active: &[FactTaskContext], runtime: RuntimeIdentity, key: &CompilationFactKey) -> Option<FactCycle> {
-    let mut facts = active
+fn task_cycle(
+    active: &[FactTaskContext],
+    runtime: RuntimeIdentity,
+    key: &CompilationFactKey,
+) -> Option<(FactCycle, Arc<CompilationFactKey>)> {
+    let mut contexts = active
         .iter()
         .filter(|context| context.data.runtime == runtime)
-        .map(FactTaskContext::cycle_key)
-        .skip_while(|active_key| *active_key != key)
+        .skip_while(|context| context.cycle_key() != key)
         .peekable();
 
-    facts.peek()?;
+    let first = Arc::clone(contexts.peek()?.key());
 
     // Cycle reporting owns its path after the task-local stack is released.
-    Some(FactCycle::new(facts.chain([key]).cloned().collect::<Box<[_]>>()))
+    let facts = contexts
+        .map(FactTaskContext::cycle_key)
+        .chain([key])
+        .cloned()
+        .collect::<Box<[_]>>();
+
+    Some((FactCycle::new(facts), first))
 }
 
 fn remove_duplicates(facts: &mut Vec<FactNumber>) {

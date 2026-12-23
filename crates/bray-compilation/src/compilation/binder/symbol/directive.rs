@@ -21,7 +21,7 @@ use crate::compilation::Compilation;
 use crate::compilation::binder::{
     CompilationBindingContext, binding_query_error, symbol_query_contract_binding_error as query_contract,
 };
-use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryViolation};
+use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::{FactQueryError, SymbolQueryCache};
 
 impl CompilationSymbolQueryEvaluator<DeclarationDirectivesQuery> for CompilationSymbolSemantics {
@@ -281,7 +281,7 @@ fn bind_directive_argument_diagnostics(
             let syntax = argument.expression().syntax();
 
             // Bare words such as `c` and `stable` are interpreted by the directive's checker.
-            if directive_argument_is_bare_symbol(context, syntax)? {
+            if directive_argument_is_bare_symbol(context, syntax) {
                 continue;
             }
 
@@ -302,23 +302,8 @@ fn bind_directive_argument_diagnostics(
     Ok(())
 }
 
-fn directive_argument_is_bare_symbol(
-    context: &CompilationBindingContext<'_>,
-    syntax: SyntaxAnchor,
-) -> BindingQueryResult<bool> {
-    let source = context.compilation().source(syntax.source_id()).ok_or_else(|| {
-        crate::compilation::binder::semantic_contract_binding_error(
-            SemanticQueryContext::Source(syntax.source_id()),
-            SemanticQueryViolation::Missing(SemanticDataKind::SourceSnapshot),
-        )
-    })?;
-
-    Ok(crate::compilation::directive::bare_directive_argument_name(
-        context.compilation().syntax_tree_result().syntax_tree(),
-        source,
-        syntax,
-    )
-    .is_some())
+fn directive_argument_is_bare_symbol(context: &CompilationBindingContext<'_>, syntax: SyntaxAnchor) -> bool {
+    crate::compilation::directive::bare_directive_argument_name(context.compilation(), syntax).is_some()
 }
 
 fn bind_compiler_known_directives(

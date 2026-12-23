@@ -403,10 +403,7 @@ fn production_completion_predicates_match_returned_booleans() {
     let mut failures = Vec::new();
     let mut bodies = 0;
 
-    for key in compilation
-        .declared_unit_keys_for_test()
-        .expect("production bodies are declared")
-    {
+    for key in compilation.declared_unit_keys().expect("production bodies are declared") {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody
             || !symbols
                 .symbol_for_key(key.declared_owner())

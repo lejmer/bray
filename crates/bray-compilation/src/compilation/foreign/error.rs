@@ -1,5 +1,4 @@
 use bray_compiler_known::RepresentationRole;
-use bray_declarations::SyntaxAnchor;
 use bray_runtime_interface::{PlatformServiceRole, RuntimeAbiRole};
 use bray_symbols::{AnySymbolId, FunctionSymbolId, GenericSubstitutionId, StaticSymbolId, TypeId};
 
@@ -38,7 +37,6 @@ pub(crate) enum ForeignQueryContext {
     Symbol(AnySymbolId),
     Function(FunctionSymbolId),
     Static(StaticSymbolId),
-    Directive(SyntaxAnchor),
     Substitution(GenericSubstitutionId),
     CompilerKnownRepresentation {
         role: RepresentationRole,
@@ -56,8 +54,6 @@ pub(crate) enum ForeignDataKind {
     StaticBindingRecord,
     FunctionDeclarationSyntax,
     StaticDeclarationSyntax,
-    SourceSnapshot,
-    SourceText,
     StructureRecord,
     UnionRecord,
     UnionVariantRecord,

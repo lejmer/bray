@@ -271,7 +271,6 @@ pub(crate) enum SemanticDataKind {
     OperationSelection,
     RuntimeDefault,
     SourceAnchor,
-    SourceSnapshot,
     Symbol,
     SymbolKey,
     SymbolQuery(SymbolQueryKind),

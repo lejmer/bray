@@ -1,7 +1,7 @@
 use bray_source::{SourceId, SourceLayout, SourceSnapshot, SourceSpan, StableRange, TextRange};
 use bray_syntax::{
-    SourceSyntaxNode, SyntaxCast, SyntaxKind, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent, walk_direct_child_nodes,
-    walk_syntax_node,
+    SourceSyntaxNode, SyntaxCast, SyntaxKind, SyntaxNodeView, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent,
+    walk_direct_child_nodes, walk_syntax_node,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -84,6 +84,17 @@ impl SyntaxAnchor {
         }
     }
 
+    /// Returns the region of the body that holds the anchored syntax node, none for a node of the surface.
+    pub const fn body_region(self) -> Option<u32> {
+        let start = self.full_range.start();
+
+        if start.is_in_body() {
+            Some(start.region())
+        } else {
+            None
+        }
+    }
+
     /// Returns the source snapshot that contains the anchored syntax node.
     pub const fn source_id(self) -> SourceId {
         self.source_id
@@ -136,36 +147,39 @@ impl SyntaxAnchor {
         self.is_recovered
     }
 
-    /// Resolves the first direct child of `T` within this exact anchored syntax node.
-    pub fn find_child<T: SyntaxCast>(self, syntax: &SyntaxTree) -> Option<T> {
-        let root = syntax.find_node(self.source_id, self.syntax_kind, self.full_range, self.is_recovered)?;
+    /// Resolves this exact anchored syntax node in the tree that `syntax` returns for it.
+    pub fn find_node<'syntax>(self, syntax: impl Fn(Self) -> &'syntax SyntaxTree) -> Option<SyntaxNodeView<'syntax>> {
+        syntax(self).find_node(self.source_id, self.syntax_kind, self.full_range, self.is_recovered)
+    }
 
+    /// Resolves the first direct child of `T` within this exact anchored syntax node.
+    pub fn find_child<'syntax, T: SyntaxCast>(self, syntax: impl Fn(Self) -> &'syntax SyntaxTree) -> Option<T> {
         let mut result = None;
 
-        walk_direct_child_nodes(&root, |child| {
-            result = child.cast();
-
-            if result.is_some() {
-                SyntaxWalkControl::Stop
-            } else {
-                SyntaxWalkControl::Continue
+        walk_direct_child_nodes(&self.find_node(&syntax)?, |child| {
+            if child.kind() != T::KIND {
+                return SyntaxWalkControl::Continue;
             }
+
+            result = self.resolve(child, &syntax);
+
+            SyntaxWalkControl::Stop
         });
 
         result
     }
 
     /// Resolves the first descendant of `T` within this exact anchored syntax node.
-    pub fn find_descendant<T: SyntaxCast>(self, syntax: &SyntaxTree) -> Option<T> {
-        let root = syntax.find_node(self.source_id, self.syntax_kind, self.full_range, self.is_recovered)?;
-
+    ///
+    /// The search does not enter a body from the surface around it.
+    pub fn find_descendant<'syntax, T: SyntaxCast>(self, syntax: impl Fn(Self) -> &'syntax SyntaxTree) -> Option<T> {
         let mut result = None;
 
-        walk_syntax_node(&root, |event| {
+        walk_syntax_node(&self.find_node(&syntax)?, |event| {
             if let SyntaxWalkEvent::EnterNode(node) = event
                 && node.kind() == T::KIND
             {
-                result = node.cast();
+                result = self.resolve(node, &syntax);
 
                 return SyntaxWalkControl::Stop;
             }
@@ -174,6 +188,21 @@ impl SyntaxAnchor {
         });
 
         result
+    }
+
+    /// Returns `node`, which lies within this one. The surface hides what a body holds, so a body comes from its own tree.
+    fn resolve<'syntax, T: SyntaxCast>(
+        self,
+        node: SyntaxNodeView<'_>,
+        syntax: impl Fn(Self) -> &'syntax SyntaxTree,
+    ) -> Option<T> {
+        let found = Self::from_node(&node);
+
+        if found.body_region() == self.body_region() {
+            node.cast()
+        } else {
+            found.find_node(syntax)?.cast()
+        }
     }
 }
 
@@ -305,8 +334,8 @@ impl DeclarationSurface {
 #[cfg(test)]
 mod tests {
     use bray_syntax::{
-        CallableBodyBlockExpressionSyntax, SourceUnitSyntax, SyntaxKind, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent,
-        walk_syntax_node,
+        CallableBodyBlockExpressionSyntax, SourceUnitSyntax, SyntaxKind, SyntaxTree, SyntaxWalkControl,
+        SyntaxWalkEvent, walk_syntax_node,
     };
     use bray_testing::{test_source_at, test_source_store};
 
@@ -334,9 +363,17 @@ mod tests {
         let second = SyntaxAnchor::from_node(second);
         let syntax = SyntaxTree::compilation_unit([source_unit]);
 
-        assert!(first.find_descendant::<CallableBodyBlockExpressionSyntax>(&syntax).is_some());
+        assert!(
+            first
+                .find_descendant::<CallableBodyBlockExpressionSyntax>(|_| &syntax)
+                .is_some()
+        );
 
-        assert!(second.find_descendant::<CallableBodyBlockExpressionSyntax>(&syntax).is_none());
+        assert!(
+            second
+                .find_descendant::<CallableBodyBlockExpressionSyntax>(|_| &syntax)
+                .is_none()
+        );
     }
 
     #[test]
@@ -395,7 +432,10 @@ mod tests {
         for token in tokens {
             let (start, end) = (token.start().bytes() as usize, token.end().bytes() as usize);
 
-            for broken in [text[..start].to_owned(), [&text[..start], &text[end..]].concat()] {
+            for broken in [
+                text[..start].to_owned(),
+                [&text[..start], &text[end..]].concat(),
+            ] {
                 assert_bodies_have_their_own_regions(&broken);
             }
         }
@@ -428,9 +468,7 @@ mod tests {
             match event {
                 SyntaxWalkEvent::EnterNode(node) => nodes.push(SyntaxAnchor::from_node(&node)),
                 // A second, missing token tells that the hidden body is broken.
-                SyntaxWalkEvent::Token(token)
-                    if token.kind() == SyntaxKind::HiddenBodyToken && !token.is_missing() =>
-                {
+                SyntaxWalkEvent::Token(token) if token.kind() == SyntaxKind::HiddenBodyToken && !token.is_missing() => {
                     nodes.pop();
                 }
                 _ => {}
@@ -446,6 +484,8 @@ mod tests {
         let sources = test_source_store([text]);
 
         // The syntax keeps its immutable source text alive.
-        bray_parser::parse_source_unit(test_source_at(&sources, 0)).source_unit().clone()
+        bray_parser::parse_source_unit(test_source_at(&sources, 0))
+            .source_unit()
+            .clone()
     }
 }

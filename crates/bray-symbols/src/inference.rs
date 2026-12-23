@@ -116,18 +116,19 @@ fn infer_parameters(
 
     match declaration.kind() {
         DeclarationKind::InherentImplementation => {
-            if let Some(declaration) = anchor.find_descendant::<InherentImplementationDeclarationSyntax>(syntax) {
+            if let Some(declaration) = anchor.find_descendant::<InherentImplementationDeclarationSyntax>(|_| syntax) {
                 collector.collect_type_expression(declaration.implementation_subject().type_expression());
             }
         }
         DeclarationKind::UnnamedTraitImplementation => {
-            if let Some(declaration) = anchor.find_descendant::<UnnamedTraitImplementationDeclarationSyntax>(syntax) {
+            if let Some(declaration) = anchor.find_descendant::<UnnamedTraitImplementationDeclarationSyntax>(|_| syntax)
+            {
                 collector.collect_type_expression(declaration.implementation_subject().type_expression());
                 collector.collect_trait_application(&declaration.trait_application());
             }
         }
         DeclarationKind::NamedTraitImplementation => {
-            if let Some(declaration) = anchor.find_descendant::<NamedTraitImplementationDeclarationSyntax>(syntax) {
+            if let Some(declaration) = anchor.find_descendant::<NamedTraitImplementationDeclarationSyntax>(|_| syntax) {
                 collector.collect_type_expression(declaration.implementation_subject().type_expression());
                 collector.collect_trait_application(&declaration.trait_application());
             }

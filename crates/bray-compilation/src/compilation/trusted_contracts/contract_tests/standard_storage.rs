@@ -305,10 +305,7 @@ fn production_channel_endpoints_preserve_loop_and_cleanup_authority() {
     let mut failures = Vec::new();
     let mut bodies = 0;
 
-    for key in compilation
-        .declared_unit_keys_for_test()
-        .expect("production bodies are declared")
-    {
+    for key in compilation.declared_unit_keys().expect("production bodies are declared") {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody {
             continue;
         }

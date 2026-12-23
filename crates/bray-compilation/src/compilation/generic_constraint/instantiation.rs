@@ -19,7 +19,7 @@ use bray_symbols::{
     TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery,
     TypeData, TypeExpressionTemplate, TypeId,
 };
-use bray_syntax::{CallableResultClauseSyntax, SyntaxTree, TypeExpressionSyntax, TypedIdentifierSyntax};
+use bray_syntax::{CallableResultClauseSyntax, TypeExpressionSyntax, TypedIdentifierSyntax};
 
 use super::application::TypePlace;
 use super::failed_uses::FailedUseSearch;
@@ -48,7 +48,7 @@ impl Compilation {
             self.report_type_applications(place, types, span, cancellation, &mut diagnostics)?;
         }
 
-        for (template, span) in written_types(self.syntax_tree(), bound, declared) {
+        for (template, span) in self.written_types(bound, declared) {
             self.report_written_type(place, template, span, cancellation, &mut diagnostics)?;
         }
 
@@ -410,7 +410,7 @@ impl Compilation {
     pub(super) fn written_type_span(&self, declaration: AnySymbolId) -> Result<Option<SourceSpan>, FactQueryError> {
         let anchor = self.symbol_graph()?.declaration_syntax_anchor(declaration);
 
-        Ok(anchor.map(|anchor| span_of(written_type(self.syntax_tree(), anchor))))
+        Ok(anchor.map(|anchor| span_of(self.written_type(anchor))))
     }
 
     /// Reports the parts of a type written in `declaration` that its arguments don't allow, and what fails for them.
@@ -447,101 +447,103 @@ pub(super) fn storage_members(storage: &DeclaredStorageShape) -> Vec<(Option<Any
     }
 }
 
-/// Returns the types that a body writes for its own declarations and conversions, with their places. The parameters and
-/// the result of a lambda belong to its body.
-pub(super) fn written_types<'unit>(
-    syntax: &SyntaxTree,
-    bound: &BoundUnit,
-    declared: &'unit DeclaredValueTypeTemplates,
-) -> Vec<(&'unit TypeExpressionTemplate, SourceSpan)> {
-    let mut written = BTreeMap::new();
+impl Compilation {
+    /// Returns the types that a body writes for its own declarations and conversions, with their places. The parameters and
+    /// the result of a lambda belong to its body.
+    pub(super) fn written_types<'unit>(
+        &self,
+        bound: &BoundUnit,
+        declared: &'unit DeclaredValueTypeTemplates,
+    ) -> Vec<(&'unit TypeExpressionTemplate, SourceSpan)> {
+        let mut written = BTreeMap::new();
 
-    for (_, block) in bound.tree().blocks() {
-        for item in block.items() {
-            match item {
-                BoundBlockItem::LocalBinding(binding) => {
-                    if let Some(reference) = binding.declared_type() {
-                        written.insert(DeclaredValueTypeTerm::Pattern(binding.pattern()), reference.syntax());
+        for (_, block) in bound.tree().blocks() {
+            for item in block.items() {
+                match item {
+                    BoundBlockItem::LocalBinding(binding) => {
+                        if let Some(reference) = binding.declared_type() {
+                            written.insert(DeclaredValueTypeTerm::Pattern(binding.pattern()), reference.syntax());
+                        }
+                    }
+                    BoundBlockItem::LocalConstant(constant) => {
+                        if let Some(symbol) = constant.symbol() {
+                            written.insert(
+                                DeclaredValueTypeTerm::Value(BoundReferenceTarget::Local(symbol.into())),
+                                constant.declared_type().syntax(),
+                            );
+                        }
+                    }
+                    BoundBlockItem::Expression(_) => {}
+                }
+            }
+        }
+
+        for (expression, node) in bound.tree().expressions() {
+            match node {
+                BoundExpression::BoxConstruction(construction) => {
+                    if let Some(policy) = construction.policy() {
+                        written.insert(DeclaredValueTypeTerm::BoxStoragePolicy(expression), policy.syntax());
                     }
                 }
-                BoundBlockItem::LocalConstant(constant) => {
-                    if let Some(symbol) = constant.symbol() {
-                        written.insert(
-                            DeclaredValueTypeTerm::Value(BoundReferenceTarget::Local(symbol.into())),
-                            constant.declared_type().syntax(),
-                        );
+                BoundExpression::Conversion(conversion) => {
+                    written.insert(DeclaredValueTypeTerm::Expression(expression), conversion.target_syntax());
+                }
+                BoundExpression::Structured(structured) if structured.kind() == BoundStructuredExpressionKind::With => {
+                    for pattern in structured.patterns() {
+                        written.insert(DeclaredValueTypeTerm::Pattern(*pattern), structured.origin().source_anchor());
                     }
                 }
-                BoundBlockItem::Expression(_) => {}
+                _ => {}
             }
         }
-    }
 
-    for (expression, node) in bound.tree().expressions() {
-        match node {
-            BoundExpression::BoxConstruction(construction) => {
-                if let Some(policy) = construction.policy() {
-                    written.insert(DeclaredValueTypeTerm::BoxStoragePolicy(expression), policy.syntax());
-                }
+        let mut types = Vec::new();
+
+        if let BoundUnitRoot::AnonymousCallable { callable, .. } = bound.root() {
+            let symbols = bound.local_symbols();
+
+            let lambda = symbols.anonymous_callable(callable).expect("the unit of a lambda declares it");
+
+            for parameter in lambda.parameters() {
+                let anchor = symbols
+                    .anonymous_parameter(*parameter)
+                    .and_then(|parameter| parameter.key().anchors().first())
+                    .expect("a lambda writes its parameters");
+
+                written.insert(
+                    DeclaredValueTypeTerm::Value(BoundReferenceTarget::Local((*parameter).into())),
+                    self.written_type(*anchor),
+                );
             }
-            BoundExpression::Conversion(conversion) => {
-                written.insert(DeclaredValueTypeTerm::Expression(expression), conversion.target_syntax());
-            }
-            BoundExpression::Structured(structured) if structured.kind() == BoundStructuredExpressionKind::With => {
-                for pattern in structured.patterns() {
-                    written.insert(DeclaredValueTypeTerm::Pattern(*pattern), structured.origin().source_anchor());
-                }
-            }
-            _ => {}
-        }
-    }
 
-    let mut types = Vec::new();
+            let result = declared.callable_result().expect("a lambda has a result type");
 
-    if let BoundUnitRoot::AnonymousCallable { callable, .. } = bound.root() {
-        let symbols = bound.local_symbols();
-
-        let lambda = symbols.anonymous_callable(callable).expect("the unit of a lambda declares it");
-
-        for parameter in lambda.parameters() {
-            let anchor = symbols
-                .anonymous_parameter(*parameter)
-                .and_then(|parameter| parameter.key().anchors().first())
-                .expect("a lambda writes its parameters");
-
-            written.insert(
-                DeclaredValueTypeTerm::Value(BoundReferenceTarget::Local((*parameter).into())),
-                written_type(syntax, *anchor),
-            );
+            types.push((result, span_of(self.written_type(bound.key().source()))));
         }
 
-        let result = declared.callable_result().expect("a lambda has a result type");
+        types.extend(declared.evidence().iter().filter_map(|evidence| {
+            let syntax = written.get(&evidence.term())?;
 
-        types.push((result, span_of(written_type(syntax, bound.key().source()))));
+            Some((evidence.template(), span_of(*syntax)))
+        }));
+
+        types
     }
 
-    types.extend(declared.evidence().iter().filter_map(|evidence| {
-        let syntax = written.get(&evidence.term())?;
+    /// Returns the type that a declaration or a lambda writes, or all of it when it leaves the type out.
+    fn written_type(&self, declaration: SyntaxAnchor) -> SyntaxAnchor {
+        let ty = declaration
+            .find_child::<CallableResultClauseSyntax>(|anchor| self.syntax(anchor))
+            .map(|result| result.type_expression())
+            .or_else(|| {
+                let named = declaration.find_child::<TypedIdentifierSyntax>(|anchor| self.syntax(anchor))?;
 
-        Some((evidence.template(), span_of(*syntax)))
-    }));
+                Some(named.type_expression())
+            })
+            .or_else(|| declaration.find_child::<TypeExpressionSyntax>(|anchor| self.syntax(anchor)));
 
-    types
-}
-
-/// Returns the type that a declaration or a lambda writes, or all of it when it leaves the type out.
-fn written_type(syntax: &SyntaxTree, declaration: SyntaxAnchor) -> SyntaxAnchor {
-    let ty = declaration
-        .find_child::<CallableResultClauseSyntax>(syntax)
-        .map(|result| result.type_expression())
-        .or_else(|| {
-            let named = declaration.find_child::<TypedIdentifierSyntax>(syntax)?;
-
-            Some(named.type_expression())
-        })
-        .or_else(|| declaration.find_child::<TypeExpressionSyntax>(syntax));
-
-    ty.map_or(declaration, |ty| SyntaxAnchor::from_node(&ty))
+        ty.map_or(declaration, |ty| SyntaxAnchor::from_node(&ty))
+    }
 }
 
 pub(super) fn span_of(anchor: SyntaxAnchor) -> SourceSpan {

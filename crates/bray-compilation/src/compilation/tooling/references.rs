@@ -272,14 +272,8 @@ impl Compilation {
             return origin;
         }
 
-        let node = self
-            .syntax_tree()
-            .find_node(
-                origin.source_id(),
-                origin.syntax_kind(),
-                origin.full_range(),
-                origin.is_recovered(),
-            )
+        let node = origin
+            .find_node(|anchor| self.syntax(anchor))
             .expect("a bound reference retains its source syntax");
 
         SyntaxAnchor::from_node(&node)

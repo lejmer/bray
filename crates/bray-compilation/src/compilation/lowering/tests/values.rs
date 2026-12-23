@@ -153,7 +153,7 @@ fn anonymous_callable_values_and_nested_bodies_lower_independently() {
     let compilation = compilation(UNIT_ROOT_LOWERING_SOURCE);
 
     let (outer, nested) = compilation
-        .declared_unit_keys_for_test()
+        .declared_unit_keys()
         .unwrap_or_else(|error| panic!("declared units must be available: {error:?}"))
         .into_iter()
         .filter(|key| key.kind() == BoundUnitKind::CallableBody)

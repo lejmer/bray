@@ -56,6 +56,7 @@ mod copy_contracts;
 mod counted_iteration;
 mod default_borrows;
 mod destructor_borrows;
+mod edit_sequences;
 mod element_conditions;
 mod element_contracts;
 mod every_element;

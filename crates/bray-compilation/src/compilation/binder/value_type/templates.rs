@@ -176,7 +176,7 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
                 let anchor = expression.origin().source_anchor();
 
                 let syntax = anchor
-                    .find_descendant::<WithExpressionSyntax>(self.context.syntax())
+                    .find_descendant::<WithExpressionSyntax>(|anchor| self.context.syntax(anchor))
                     .expect("bound with occurrence retains its source syntax");
 
                 if let Some(annotation) = syntax.type_annotation() {
@@ -242,7 +242,7 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
         &mut self,
         anchor: bray_declarations::SyntaxAnchor,
     ) -> BindingQueryResult<TypeExpressionTemplate> {
-        let Some(syntax) = anchor.find_descendant::<TypeExpressionSyntax>(self.context.syntax()) else {
+        let Some(syntax) = anchor.find_descendant::<TypeExpressionSyntax>(|anchor| self.context.syntax(anchor)) else {
             return self.error_type_template();
         };
 

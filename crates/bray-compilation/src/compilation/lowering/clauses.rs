@@ -449,7 +449,6 @@ impl Compilation {
         let clause = Self::clause_key(owner, anchor);
         let bound = self.bound_unit_with_cancellation(clause.clone(), cancellation)?;
         let inputs = self.execution_unit_inputs(&clause, cancellation)?;
-        let syntax = self.syntax_tree();
 
         let mentions = bound.result().value().tree().expressions().filter_map(|(_, expression)| {
             let BoundExpression::Name(name) = expression else {
@@ -469,8 +468,8 @@ impl Compilation {
             let input = inputs.iter().position(|input| *input == name.target())?;
             let name = origin;
 
-            let node = syntax
-                .find_node(name.source_id(), name.syntax_kind(), name.full_range(), name.is_recovered())
+            let node = name
+                .find_node(|anchor| self.syntax(anchor))
                 .expect("a bound source name retains its syntax");
 
             // A selection path such as `item.count` binds its leading name to the input.

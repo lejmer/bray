@@ -65,7 +65,7 @@ impl ExpressionBinder {
                 let syntax = call
                     .origin()
                     .source_anchor()
-                    .find_descendant::<CallOperationSyntax>(binder.binding_context().syntax())
+                    .find_descendant::<CallOperationSyntax>(|anchor| binder.binding_context().syntax(anchor))
                     .expect("trait qualifier retains its call syntax");
 
                 for arguments in syntax.generic_argument_lists() {

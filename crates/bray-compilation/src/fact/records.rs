@@ -17,14 +17,21 @@ struct FactRecord {
     key: Arc<CompilationFactKey>,
     facts: Arc<[FactNumber]>,
     inputs: Arc<[(CompilationInputKey, InputFingerprint)]>,
+    is_published: bool,
 }
 
 /// A source whose text an update replaces.
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 pub(crate) struct SourceEdit {
     pub(crate) source: SourceId,
-    /// Whether the content of its surface is the same as before.
-    pub(crate) keeps_surface: bool,
+    /// The recorded surface and bodies whose content is the same as before.
+    pub(crate) kept: Vec<CompilationFactKey>,
+}
+
+impl SourceEdit {
+    pub(crate) fn keeps_surface(&self) -> bool {
+        self.kept.contains(&CompilationFactKey::SurfaceSyntax(self.source))
+    }
 }
 
 /// The dependency records of the facts that a snapshot has published.
@@ -44,19 +51,39 @@ impl FactRecords {
         facts: impl Into<Arc<[FactNumber]>>,
         inputs: BTreeMap<CompilationInputKey, InputFingerprint>,
     ) -> FactNumber {
-        let number = *self.numbers.entry(Arc::clone(&key)).or_insert_with(|| {
-            self.unused.pop().unwrap_or_else(|| {
-                self.records.push(None);
-
-                FactNumber(self.records.len() - 1)
-            })
-        });
+        let number = self.reserve(&key);
 
         self.records[number.0] = Some(FactRecord {
             key,
             facts: facts.into(),
             inputs: inputs.into_iter().collect(),
+            is_published: true,
         });
+
+        number
+    }
+
+    /// Returns the number of a fact that may still be in evaluation. A fact without a value never holds after an update.
+    pub(super) fn reserve(&mut self, key: &Arc<CompilationFactKey>) -> FactNumber {
+        if let Some(number) = self.number(key) {
+            return number;
+        }
+
+        let record = FactRecord {
+            key: Arc::clone(key),
+            facts: Arc::default(),
+            inputs: Arc::default(),
+            is_published: false,
+        };
+
+        let number = self.unused.pop().unwrap_or_else(|| {
+            self.records.push(None);
+
+            FactNumber(self.records.len() - 1)
+        });
+
+        self.records[number.0] = Some(record);
+        self.numbers.insert(Arc::clone(key), number);
 
         number
     }
@@ -71,8 +98,8 @@ impl FactRecords {
 
     /// Splits the facts into the ones that still hold with `inputs` and the keys of the ones that don't.
     ///
-    /// `edits` name the sources that are parsed already. The surface of such a source keeps its number when its content
-    /// is still the same, so what depends on nothing else of the source holds too.
+    /// `edits` name the sources that are parsed already. The surface or a body of such a source keeps its number when its
+    /// content is still the same, so what depends on nothing else of the source holds too.
     pub(super) fn retained(
         &self,
         inputs: &CompilationInputs,
@@ -81,8 +108,8 @@ impl FactRecords {
     ) -> (Self, BTreeSet<CompilationFactKey>) {
         let kept = edits
             .iter()
-            .filter(|edit| edit.keeps_surface)
-            .filter_map(|edit| self.number(&CompilationFactKey::SurfaceSyntax(edit.source)))
+            .flat_map(|edit| &edit.kept)
+            .filter_map(|key| self.number(key))
             .collect::<BTreeSet<_>>();
 
         let dependents = self.dependents();
@@ -130,12 +157,8 @@ impl FactRecords {
             BTreeMap::from([(input, fingerprint)]),
         );
 
-        if edit.keeps_surface {
-            self.insert(
-                Arc::new(CompilationFactKey::SurfaceSyntax(edit.source)),
-                [syntax],
-                BTreeMap::new(),
-            );
+        for key in &edit.kept {
+            self.insert(Arc::new(key.clone()), [syntax], BTreeMap::new());
         }
     }
 
@@ -189,7 +212,8 @@ impl FactRecords {
 
 /// Whether the inputs that `record` depends on directly have changed, or its key means something else with new inputs.
 fn is_outdated(record: &FactRecord, inputs: &CompilationInputs, identity_namespace_matches: bool) -> bool {
-    (!identity_namespace_matches && !record.key.has_stable_snapshot_identity())
+    !record.is_published
+        || (!identity_namespace_matches && !record.key.has_stable_snapshot_identity())
         || record.inputs.iter().any(|(key, value)| inputs.get(key) != Some(*value))
 }
 
@@ -216,20 +240,38 @@ mod tests {
 
         let outdated = insert(
             &mut records,
-            CompilationFactKey::DeclaredUnits,
+            CompilationFactKey::CheckDiagnostics,
             BTreeMap::from([(CompilationInputKey::ProductKind, input)]),
         );
 
         let (mut updated, invalidated) = records.retained(&CompilationInputs::default(), true, &[]);
 
-        assert_eq!(invalidated, BTreeSet::from([CompilationFactKey::DeclaredUnits]));
-        assert_eq!(updated.number(&CompilationFactKey::DeclaredUnits), None);
+        assert_eq!(invalidated, BTreeSet::from([CompilationFactKey::CheckDiagnostics]));
+        assert_eq!(updated.number(&CompilationFactKey::CheckDiagnostics), None);
         assert_eq!(updated.number(&CompilationFactKey::SyntaxTree), Some(kept));
 
         let new = insert(&mut updated, CompilationFactKey::DeclarationTable, BTreeMap::new());
 
         assert_eq!(new, outdated);
-        assert_eq!(records.number(&CompilationFactKey::DeclaredUnits), Some(outdated));
+        assert_eq!(records.number(&CompilationFactKey::CheckDiagnostics), Some(outdated));
+    }
+
+    #[test]
+    fn a_fact_that_depends_on_an_unpublished_one_does_not_hold_after_an_update() {
+        let mut records = FactRecords::default();
+        let unpublished = records.reserve(&Arc::new(CompilationFactKey::SyntaxTree));
+
+        records.insert(Arc::new(CompilationFactKey::CheckDiagnostics), [unpublished], BTreeMap::new());
+
+        let (_, invalidated) = records.retained(&CompilationInputs::default(), true, &[]);
+
+        assert_eq!(
+            invalidated,
+            BTreeSet::from([
+                CompilationFactKey::SyntaxTree,
+                CompilationFactKey::CheckDiagnostics
+            ])
+        );
     }
 
     #[test]
@@ -280,15 +322,16 @@ mod tests {
 
         records.insert(Arc::new(CompilationFactKey::SyntaxTree), [syntax], BTreeMap::new());
 
-        let surface = records.insert(
-            Arc::new(CompilationFactKey::SurfaceSyntax(source)),
-            [syntax],
-            BTreeMap::new(),
-        );
+        let surface = records.insert(Arc::new(CompilationFactKey::SurfaceSyntax(source)), [syntax], BTreeMap::new());
 
         records.insert(Arc::new(CompilationFactKey::DeclarationTable), [surface], BTreeMap::new());
 
-        let (updated, invalidated) = records.retained(&after, true, &[SourceEdit { source, keeps_surface }]);
+        let kept = keeps_surface
+            .then_some(CompilationFactKey::SurfaceSyntax(source))
+            .into_iter()
+            .collect();
+
+        let (updated, invalidated) = records.retained(&after, true, &[SourceEdit { source, kept }]);
 
         // The update replaces the syntax of the source, so its record is there again.
         assert!(updated.number(&CompilationFactKey::SourceUnitSyntax(source)).is_some());

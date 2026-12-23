@@ -249,11 +249,7 @@ impl Compilation {
                 return Ok(Vec::new());
             }
 
-            let mut keys = self
-                .declared_unit_keys()?
-                .iter()
-                .filter(|key| key.source().source_id() == source_id)
-                .collect::<Vec<_>>();
+            let mut keys = self.source_unit_keys(source_id)?;
 
             keys.sort_by_key(|key| {
                 let source = key.source();
@@ -265,7 +261,7 @@ impl Compilation {
 
             for key in keys {
                 // Family traversal owns a shared identity while expanding nested units.
-                units.extend(self.bound_unit_family_with_cancellation(key.clone(), cancellation)?);
+                units.extend(self.bound_unit_family_with_cancellation(key, cancellation)?);
             }
 
             Ok(units)

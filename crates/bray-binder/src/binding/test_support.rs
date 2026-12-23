@@ -12,7 +12,10 @@ pub(crate) fn binder_and_block<C>(binding_context: &C) -> (Binder<'_, C>, BlockE
 where
     C: BindingQueryContext + ?Sized,
 {
-    let source_unit = match binding_context.syntax().source_units() {
+    let source_unit = match binding_context
+        .syntax(crate::query::test_support::root_anchor(binding_context))
+        .source_units()
+    {
         [source_unit] => source_unit,
         source_units => panic!("test must contain one source unit: {}", source_units.len()),
     };

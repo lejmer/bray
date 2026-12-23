@@ -251,10 +251,8 @@ fn infers_constant_parameter(
         });
     }
 
-    let written = context
-        .compilation()
-        .syntax_source(syntax.source_id())
-        .and_then(|source| source.text_slice(syntax.text_range(source)));
+    let source = context.compilation().anchor_source(syntax);
+    let written = source.text_slice(syntax.text_range(source));
 
     parameter.inferred_name().is_some_and(|name| written == Some(name.as_str()))
 }

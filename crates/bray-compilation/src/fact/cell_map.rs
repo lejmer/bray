@@ -155,7 +155,7 @@ mod tests {
 
         let keys = [
             CompilationFactKey::SyntaxTree,
-            CompilationFactKey::DeclaredUnits,
+            CompilationFactKey::CheckDiagnostics,
         ];
 
         for (index, key) in keys.iter().enumerate() {

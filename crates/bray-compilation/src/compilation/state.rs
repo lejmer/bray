@@ -2,6 +2,7 @@ mod construction;
 mod context;
 mod inputs;
 
+pub(super) use construction::{ParsedSource, surface_tree};
 pub use context::Compilation;
-pub(super) use construction::{parse_profiled_source, surface_tree};
 pub(super) use context::CompilationState;
+pub(super) use inputs::catalog_fragment;

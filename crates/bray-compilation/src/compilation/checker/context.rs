@@ -239,11 +239,7 @@ impl TargetValidityContext for CompilationTargetValidityContext<'_> {
 }
 
 pub(super) fn checker_source(compilation: &Compilation, anchor: SyntaxAnchor) -> CheckerSource<'_> {
-    let source_id = anchor.source_id();
-
-    let source = compilation
-        .syntax_source(source_id)
-        .unwrap_or_else(|| panic!("bound source {source_id:?} must exist in the immutable compilation snapshot"));
+    let source = compilation.anchor_source(anchor);
 
     CheckerSource::new(source, anchor.text_range(source))
 }

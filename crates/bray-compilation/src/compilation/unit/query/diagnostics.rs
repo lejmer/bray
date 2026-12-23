@@ -101,7 +101,7 @@ impl Compilation {
             }
 
             let syntax = anchor
-                .find_descendant::<BlockExpressionSyntax>(self.syntax_tree())
+                .find_descendant::<BlockExpressionSyntax>(|anchor| self.syntax(anchor))
                 .expect("source block retains its syntax in the compilation snapshot");
 
             for (index, syntax) in syntax.block_items().enumerate() {

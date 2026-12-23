@@ -389,15 +389,13 @@ impl Compilation {
 
         let anchor = reference.origin().source_anchor();
 
-        let source = self
-            .syntax_source(anchor.source_id())
-            .expect("bound trait qualifier belongs to a compilation source");
+        let source = self.anchor_source(anchor);
 
         let arguments = reference
             .generic_argument_list()
             .map(|anchor| {
                 anchor
-                    .find_descendant::<GenericArgumentListSyntax>(binding_context.syntax())
+                    .find_descendant::<GenericArgumentListSyntax>(|anchor| binding_context.syntax(anchor))
                     .ok_or_else(|| {
                         expression_contract_failure(
                             unit.key(),

@@ -760,12 +760,7 @@ impl Compilation {
             let declaration = symbols.declaration_syntax_anchor(callable.into_any())?;
             let mut header = None;
 
-            let root = self.syntax_tree().find_node(
-                declaration.source_id(),
-                declaration.syntax_kind(),
-                declaration.full_range(),
-                declaration.is_recovered(),
-            )?;
+            let root = declaration.find_node(|anchor| self.syntax(anchor))?;
 
             walk_direct_child_nodes(&root, |child| {
                 if child.kind() == SyntaxKind::ParameterList {

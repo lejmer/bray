@@ -1,13 +1,13 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use bray_source::SourceInput;
-use bray_source::SourceStore;
-use bray_symbols::ImportedInterfaceId;
 use bray_parser::SourceUnitSyntaxResult;
+use bray_source::{SourceId, SourceInput, SourceSnapshot, SourceStore};
+use bray_symbols::ImportedInterfaceId;
 use bray_syntax::SyntaxTree;
 
 use super::Compilation;
+use super::state::ParsedSource;
 use crate::fact::{CompilationFactKey, FactCell, SourceEdit};
 use crate::profile::ProfileSession;
 use crate::request::CompilationRequest;
@@ -88,10 +88,7 @@ fn reuse_resolved_queries(previous: &super::state::CompilationState, updated: &m
 
     let edits = edited
         .iter()
-        .map(|edited| SourceEdit {
-            source: edited.syntax.source_id(),
-            keeps_surface: edited.kept_surface.is_some(),
-        })
+        .map(|edited| SourceEdit { source: edited.source, kept: edited.kept.clone() })
         .collect::<Vec<_>>();
 
     let (runtime, reusable) = previous.fact_runtime.updated(worker_budget, inputs, profile, &edits);
@@ -105,14 +102,17 @@ fn reuse_resolved_queries(previous: &super::state::CompilationState, updated: &m
         |index| CompilationFactKey::SourceUnitSyntax(bray_source::SourceId::new(index)),
     );
 
-    reuse_indexed_cells(
-        &previous.surface_syntax,
-        &mut updated.surface_syntax,
-        &reusable,
-        |index| CompilationFactKey::SurfaceSyntax(bray_source::SourceId::new(index)),
-    );
+    reuse_indexed_cells(&previous.surface_syntax, &mut updated.surface_syntax, &reusable, |index| {
+        CompilationFactKey::SurfaceSyntax(bray_source::SourceId::new(index))
+    });
 
     replace_edited_syntax(updated, edited);
+
+    reuse_bodies(previous, updated, &reusable);
+
+    updated.bound_unit_identities = previous
+        .bound_unit_identities
+        .updated(|anchor| keeps_unit(&edits, &updated.sources, anchor));
 
     reuse_indexed_cells(
         &previous.declaration_chunks,
@@ -121,18 +121,19 @@ fn reuse_resolved_queries(previous: &super::state::CompilationState, updated: &m
         |index| CompilationFactKey::DeclarationChunk(bray_source::SourceId::new(index)),
     );
 
+    reuse_indexed_cells(&previous.declared_units, &mut updated.declared_units, &reusable, |index| {
+        CompilationFactKey::DeclaredUnits(SourceId::new(index))
+    });
+
+    reuse_indexed_cells(&previous.body_units, &mut updated.body_units, &reusable, |index| {
+        CompilationFactKey::BodyUnits(SourceId::new(index))
+    });
+
     reuse_indexed_cells(
         &previous.source_reference_indexes,
         &mut updated.source_reference_indexes,
         &reusable,
         |index| CompilationFactKey::SourceReferenceIndex(bray_source::SourceId::new(index)),
-    );
-
-    reuse_indexed_cells(
-        &previous.semantic_syntax_indexes,
-        &mut updated.semantic_syntax_indexes,
-        &reusable,
-        |index| CompilationFactKey::SemanticSyntaxIndex(bray_source::SourceId::new(index)),
     );
 
     reuse_indexed_cells(
@@ -156,27 +157,52 @@ fn reuse_resolved_queries(previous: &super::state::CompilationState, updated: &m
         imported_semantic_graph_key,
     );
 
-    // A reused constant can have code in it. A template that is built again records its own.
-    let code = previous
-        .constant_code_units
-        .lock()
-        .expect("no thread panics while it holds the source of the constant code")
-        .clone();
+    // A reused constant can have code in it. A template that is built again records its own. The owners of the code have
+    // other numbers in another symbol graph, but then no such constant is reused.
+    if reusable.contains(&CompilationFactKey::SymbolGraph) {
+        let code = previous
+            .constant_code_units
+            .lock()
+            .expect("no thread panics while it holds the source of the constant code")
+            .iter()
+            .filter(|(_, unit)| keeps_unit(&edits, &updated.sources, unit.source()))
+            // The snapshots share the Arc-backed keys.
+            .map(|(code, unit)| (*code, unit.clone()))
+            .collect();
 
-    updated.constant_code_units = std::sync::Mutex::new(code);
+        updated.constant_code_units = std::sync::Mutex::new(code);
+    }
 
     reuse_fixed_cells(previous, updated, &reusable);
     reuse_mapped_cells(previous, updated, &reusable);
 }
 
-/// The syntax of a source whose text an update replaces.
-struct EditedSource {
-    syntax: SourceUnitSyntaxResult,
-    /// The new surface, if its content is the same as before.
-    kept_surface: Option<SyntaxTree>,
+/// Returns whether a unit keeps its number. A unit inside a changed body does not, because the edit may have moved it.
+fn keeps_unit(edits: &[SourceEdit], sources: &SourceStore, anchor: bray_declarations::SyntaxAnchor) -> bool {
+    let source = anchor.source_id();
+
+    match edits.iter().find(|edit| edit.source == source) {
+        Some(edit) => {
+            edit.keeps_surface()
+                && anchor
+                    .body_region()
+                    .is_none_or(|region| edit.kept.contains(&CompilationFactKey::BodySyntax(source, region)))
+        }
+        None => source.is_generated() || sources.get(source).is_some(),
+    }
 }
 
-/// Parses the changed sources whose previous version was parsed too, so that their surfaces can be compared.
+/// The syntax of a source whose text an update replaces.
+struct EditedSource {
+    source: SourceId,
+    syntax: ParsedSource,
+    /// The new surface, if its content is the same as before.
+    kept_surface: Option<SyntaxTree>,
+    /// The recorded surface and bodies whose content is the same as before.
+    kept: Vec<CompilationFactKey>,
+}
+
+/// Parses the changed sources whose previous version was parsed too, so that both can be compared.
 fn edited_sources(
     previous: &super::state::CompilationState,
     updated: &super::state::CompilationState,
@@ -192,27 +218,81 @@ fn edited_sources(
                 return None;
             }
 
-            previous.source_unit_syntax.get(index)?.get()?;
+            let previous_syntax = previous.source_unit_syntax.get(index)?.get()?;
+            let syntax = ParsedSource::new(source, profile);
 
-            let syntax = super::state::parse_profiled_source(source, profile);
+            // A syntax error has a place in the text, so nothing with one is kept.
+            let mut broken = BTreeSet::new();
 
-            let kept_surface = previous.surface_syntax[index].get().and_then(|previous| {
-                let surface = super::state::surface_tree(syntax.source_unit());
+            broken_regions(source, syntax.result(), &mut broken);
+            broken_regions(previous.sources.get(source.source_id())?, previous_syntax.result(), &mut broken);
 
-                previous.source_units()[0]
-                    .has_same_content(&surface.source_units()[0])
-                    .then_some(surface)
-            });
+            let kept_surface =
+                previous.surface_syntax[index]
+                    .get()
+                    .filter(|_| !broken.contains(&0))
+                    .and_then(|previous| {
+                        let surface = super::state::surface_tree(syntax.result().source_unit());
 
-            Some(EditedSource { syntax, kept_surface })
+                        previous.source_units()[0]
+                            .has_same_content(&surface.source_units()[0])
+                            .then_some(surface)
+                    });
+
+            let kept = if kept_surface.is_some() {
+                broken.extend(
+                    syntax
+                        .result()
+                        .source_unit()
+                        .changed_bodies(previous_syntax.result().source_unit()),
+                );
+
+                let bodies = previous.body_syntax[index].get().into_iter().flatten();
+
+                (1..)
+                    .step_by(2)
+                    .zip(bodies)
+                    .filter(|(region, body)| body.get().is_some() && !broken.contains(region))
+                    .map(|(region, _)| CompilationFactKey::BodySyntax(source.source_id(), region))
+                    .chain([CompilationFactKey::SurfaceSyntax(source.source_id())])
+                    .collect()
+            } else {
+                Vec::new()
+            };
+
+            Some(EditedSource {
+                source: source.source_id(),
+                syntax,
+                kept_surface,
+                kept,
+            })
         })
         .collect()
 }
 
+/// Adds the bodies with a syntax error to `broken`, and region 0 for an error in the surface.
+fn broken_regions(source: &SourceSnapshot, syntax: &SourceUnitSyntaxResult, broken: &mut BTreeSet<u32>) {
+    for diagnostic in syntax.diagnostics().iter() {
+        let Some(span) = diagnostic.primary_span() else {
+            broken.insert(0);
+
+            continue;
+        };
+
+        let regions = source.layout().touched_regions(span.resolve(source).range());
+
+        // An error that starts at the end of a body also touches the closing brace, which belongs to the surface.
+        if regions.start().is_multiple_of(2) {
+            broken.insert(0);
+        }
+
+        broken.extend(regions.filter(|region| !region.is_multiple_of(2)));
+    }
+}
+
 /// Replaces the syntax of edited sources. A kept surface moves to the new text, so no result holds on to the old one.
 fn replace_edited_syntax(updated: &mut super::state::CompilationState, edited: Vec<EditedSource>) {
-    for EditedSource { syntax, kept_surface } in edited {
-        let source = syntax.source_id();
+    for EditedSource { source, syntax, kept_surface, .. } in edited {
         let index = source.to_index().expect("an edited source has a cache");
 
         updated.source_unit_syntax[index] = updated
@@ -223,6 +303,33 @@ fn replace_edited_syntax(updated: &mut super::state::CompilationState, edited: V
             updated.surface_syntax[index] = updated
                 .fact_runtime
                 .recorded_cell(CompilationFactKey::SurfaceSyntax(source), surface);
+        }
+    }
+}
+
+/// Keeps the bodies that the update recorded. A source with the same surface has the same number of bodies.
+fn reuse_bodies(
+    previous: &super::state::CompilationState,
+    updated: &mut super::state::CompilationState,
+    reusable: &BTreeSet<CompilationFactKey>,
+) {
+    for (index, (previous, updated)) in previous.body_syntax.iter().zip(&mut updated.body_syntax).enumerate() {
+        let source = SourceId::new(u32::try_from(index).expect("a loaded source has a compact identity"));
+
+        let Some(bodies) = previous.get() else {
+            continue;
+        };
+
+        let is_kept = |region| reusable.contains(&CompilationFactKey::BodySyntax(source, region));
+
+        if (1..).step_by(2).zip(bodies).any(|(region, _)| is_kept(region)) {
+            *updated = std::sync::OnceLock::from(
+                (1..)
+                    .step_by(2)
+                    .zip(bodies)
+                    .map(|(region, body)| body.updated(&CompilationFactKey::BodySyntax(source, region), reusable))
+                    .collect::<Box<[_]>>(),
+            );
         }
     }
 }
@@ -303,8 +410,6 @@ fn reuse_fixed_cells(
         execution_guarantee_diagnostics,
         CompilationFactKey::ExecutionGuaranteeDiagnostics
     );
-
-    reuse!(declared_units, CompilationFactKey::DeclaredUnits);
 
     reuse!(check_diagnostics, CompilationFactKey::CheckDiagnostics);
 
@@ -509,7 +614,7 @@ mod tests {
 
     use super::Compilation;
     use crate::request::{CompilationOptions, CompilationRequest};
-    use crate::test_support::{package_identity, source_callable_body_key};
+    use crate::test_support::{package_identity, source_callable_body_key, source_function_body_key};
     use crate::{SelectedTarget, WorkerBudget};
 
     /// The source unit that edits replace, declaring one constant.
@@ -517,6 +622,25 @@ mod tests {
 
     /// The source unit that edits leave untouched, declaring one empty function.
     const STABLE_FUNCTION: &str = "module app.stable;\n\nfunc stable()\n{\n}\n";
+
+    /// Three functions that each call the one before.
+    const CALL_CHAIN: &str = r"module app;
+
+func before(pos value: i32) -> i32
+{
+    return value;
+}
+
+func edited(pos value: i32) -> i32
+{
+    return before(value);
+}
+
+func after(pos value: i32) -> i32
+{
+    return edited(value);
+}
+";
 
     #[test]
     fn variable_width_source_edits_reuse_only_unaffected_source_results() {
@@ -563,43 +687,11 @@ mod tests {
         assert!(previous.state.declaration_chunks[1].shares_storage_with(&updated.state.declaration_chunks[1]));
 
         assert!(
-            !previous
+            previous
                 .state
                 .bound_units
                 .shares_cell_with(&updated.state.bound_units, &stable_unit)
         );
-    }
-
-    #[test]
-    fn source_edits_reuse_the_semantic_syntax_index_of_unchanged_sources() {
-        let previous = compilation([
-            source(10, 0, CHANGED_CONSTANT),
-            source(11, 0, STABLE_FUNCTION),
-        ]);
-
-        demand_declared_units(&previous);
-
-        let updated = previous.updated(request(
-            [
-                source(10, 1, "module app.changed;\n\nconst value: i32 = 2_000_000;\n"),
-                source(11, 0, STABLE_FUNCTION),
-            ],
-            options(ProductKind::Library, SelectedTarget::baseline()),
-        ));
-
-        demand_declared_units(&updated);
-
-        let previous_indexes = &previous.state.semantic_syntax_indexes;
-        let updated_indexes = &updated.state.semantic_syntax_indexes;
-
-        assert!(previous_indexes[1].shares_storage_with(&updated_indexes[1]));
-        assert!(!previous_indexes[0].shares_storage_with(&updated_indexes[0]));
-    }
-
-    fn demand_declared_units(compilation: &Compilation) {
-        compilation
-            .declared_unit_keys_for_test()
-            .unwrap_or_else(|error| panic!("declared units must be available: {error:?}"));
     }
 
     #[test]
@@ -625,11 +717,40 @@ mod tests {
         let updated = previous.updated_sources(vec![source(10, 1, edited), source(11, 0, STABLE_FUNCTION)]);
 
         assert_eq!(
-            previous
-                .state
-                .symbol_graph
-                .shares_storage_with(&updated.state.symbol_graph),
+            previous.state.symbol_graph.shares_storage_with(&updated.state.symbol_graph),
             expected
+        );
+    }
+
+    #[test]
+    fn a_body_edit_keeps_the_results_of_other_bodies() {
+        assert_eq!(
+            kept_functions("return before(value);", "let first = value;\n    return before(first);"),
+            ["before", "after"]
+        );
+    }
+
+    #[test]
+    fn a_comment_between_declarations_keeps_every_result() {
+        assert_eq!(
+            kept_functions("func edited", "// Ä note.\n\nfunc edited"),
+            ["before", "edited", "after"]
+        );
+    }
+
+    #[test]
+    fn a_comment_in_a_body_keeps_the_results_of_other_bodies() {
+        assert_eq!(
+            kept_functions("return before(value);", "// Ä note.\n    return before(value);"),
+            ["before", "after"]
+        );
+    }
+
+    #[test]
+    fn a_changed_signature_keeps_no_results() {
+        assert_eq!(
+            kept_functions("func edited(pos value: i32)", "func edited(value: i32)"),
+            [""; 0]
         );
     }
 
@@ -916,6 +1037,28 @@ mod tests {
         drop(updated);
 
         assert_eq!(newest.state.source_unit_syntax[0].storage_reference_count(), 1);
+    }
+
+    /// Returns the functions whose bound bodies move to the next snapshot when an edit replaces `from` with `to`.
+    fn kept_functions(from: &str, to: &str) -> Vec<&'static str> {
+        let names = ["before", "edited", "after"];
+        let previous = compilation([source(0, 0, CALL_CHAIN)]);
+        let keys = names.map(|name| source_function_body_key(&previous, name));
+
+        for key in &keys {
+            previous
+                .bound_unit(key.clone())
+                .unwrap_or_else(|error| panic!("the function must bind: {error:?}"));
+        }
+
+        let updated = previous.updated_sources(vec![source(0, 1, &CALL_CHAIN.replacen(from, to, 1))]);
+
+        names
+            .into_iter()
+            .zip(&keys)
+            .filter(|(_, key)| previous.state.bound_units.shares_cell_with(&updated.state.bound_units, key))
+            .map(|(name, _)| name)
+            .collect()
     }
 
     fn compilation<const N: usize>(sources: [SourceInput; N]) -> Compilation {

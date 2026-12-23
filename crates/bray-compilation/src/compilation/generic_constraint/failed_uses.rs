@@ -24,7 +24,7 @@ use bray_symbols::{
 };
 
 use super::application::{concrete_application, type_applications};
-use super::instantiation::{span_of, storage_members, written_types};
+use super::instantiation::{span_of, storage_members};
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::checker::CompilationCheckerContext;
@@ -488,7 +488,7 @@ impl<'compilation> FailedUseSearch<'compilation> {
             }
         }
 
-        for (template, span) in written_types(compilation.syntax_tree(), bound, declared.result().value()) {
+        for (template, span) in compilation.written_types(bound, declared.result().value()) {
             if let Err(failed) = self.search_written_type(template, Some(span), arguments)? {
                 return Ok(Err(failed));
             }
@@ -629,7 +629,7 @@ impl Compilation {
         let mut search = FailedUseSearch::new(self, cancellation)?;
         let mut diagnostics = DiagnosticBag::new();
 
-        for (template, span) in written_types(self.syntax_tree(), bound, declared) {
+        for (template, span) in self.written_types(bound, declared) {
             let ty = self.resolve_declared_type(template, cancellation)?;
 
             search.report_types(ty, span, &mut diagnostics)?;

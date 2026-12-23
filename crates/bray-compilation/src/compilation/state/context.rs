@@ -9,9 +9,8 @@ use bray_codegen::{CodegenConfiguration, CodegenOutcome};
 use bray_declarations::{DeclarationChunkResult, DeclarationTableResult, ModulePartId};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_package_interface::{ImportedSemanticRecord, ImportedSemantics, PackageInterfaceExportBundle};
-use bray_parser::{SourceUnitSyntaxResult, SyntaxTreeResult};
+use bray_parser::SyntaxTreeResult;
 use bray_source::SourceStore;
-use bray_syntax::SyntaxTree;
 use bray_symbols::{
     AnySymbolId, CallableTypeDirectiveKey, CompilerKnownSymbolProvider, ConstantExpressionExpectedType,
     ConstantExpressionOccurrenceKey, ConstantTermId, DeclaredTypeRepresentation, DirectiveSurface,
@@ -22,6 +21,7 @@ use bray_symbols::{
     SemanticValueStore, SemanticValueStoreCreateError, StaticSymbolId, SymbolGraph,
     TraitImplementationConformanceQuery, TypeAssociatedSurface, TypeId,
 };
+use bray_syntax::SyntaxTree;
 
 use crate::fact::{
     BoundUnitIdentityMap, CancellationToken, ConstantInstanceQueryKey, FactCell, FactCellMap, FactQueryError,
@@ -33,6 +33,8 @@ use crate::compilation::binder::CompilationSymbolSemantics;
 use crate::compilation::lowering::VisibleBody;
 use crate::compilation::source_graph::ProductSourceGraph;
 use crate::compilation::testing::TestDiscovery;
+
+use super::construction::ParsedSource;
 
 /// Durable immutable compilation context and demand-driven query entrypoint.
 #[derive(Clone)]
@@ -57,14 +59,15 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) runtime_roles: Box<[bray_runtime_interface::RuntimeRoleSourceBinding]>,
     pub(in crate::compilation) fact_runtime: FactRuntime,
     pub(in crate::compilation) cancellation: CancellationToken,
-    pub(in crate::compilation) source_unit_syntax: Vec<FactCell<SourceUnitSyntaxResult>>,
+    pub(in crate::compilation) source_unit_syntax: Vec<FactCell<ParsedSource>>,
     /// The syntax of each source unit with every body hidden.
     pub(in crate::compilation) surface_syntax: Vec<FactCell<SyntaxTree>>,
+    /// Whether each body of a source unit has been read. The bodies have the odd regions of their source.
+    pub(in crate::compilation) body_syntax: Vec<OnceLock<Box<[FactCell<()>]>>>,
     pub(in crate::compilation) syntax_tree_result: FactCell<SyntaxTreeResult>,
     pub(in crate::compilation) declaration_chunks: Vec<FactCell<DeclarationChunkResult>>,
     pub(in crate::compilation) source_reference_indexes:
         Vec<FactCell<crate::compilation::tooling::SourceReferenceIndex>>,
-    pub(in crate::compilation) semantic_syntax_indexes: Vec<FactCell<crate::compilation::unit::SemanticSyntaxIndex>>,
     pub(in crate::compilation) declaration_table_result: FactCell<DeclarationTableResult>,
     pub(in crate::compilation) product_source_graph: FactCell<Result<ProductSourceGraph, FactQueryError>>,
     pub(in crate::compilation) product_semantics: FactCell<DiagnosticResult<ProductSemantics>>,
@@ -176,8 +179,9 @@ pub(in crate::compilation) struct CompilationState {
         crate::fact::NativeProductQueryKey,
         Result<Arc<crate::compilation::NativeProductPlan>, Arc<crate::compilation::NativeProductPlanningError>>,
     >,
+    pub(in crate::compilation) body_units: Vec<FactCell<Result<Box<[bray_bound_tree::BoundUnitKey]>, FactQueryError>>>,
     pub(in crate::compilation) declared_units:
-        FactCell<Result<crate::compilation::unit::DeclaredUnitIndex, FactQueryError>>,
+        Vec<FactCell<Result<crate::compilation::unit::DeclaredUnitIndex, FactQueryError>>>,
     pub(in crate::compilation) symbolic_constant_terms: UnitQueryCache<Option<ConstantTermId>>,
     pub(in crate::compilation) embedded_constant_values: UnitQueryCache<bray_checker::EvaluatedConstantCall>,
     pub(in crate::compilation) embedded_constant_expectations:

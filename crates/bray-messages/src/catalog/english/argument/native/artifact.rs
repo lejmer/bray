@@ -529,7 +529,6 @@ const fn format_english_semantic_data(data: bray_diagnostics::DiagnosticSemantic
         Data::OperationSelection => "operation selections",
         Data::RuntimeDefault => "runtime defaults",
         Data::SourceAnchor => "source anchors",
-        Data::SourceSnapshot => "source snapshots",
         Data::Symbol => "symbols",
         Data::SymbolKey => "symbol keys",
         Data::SymbolQuery => "symbol lookups",

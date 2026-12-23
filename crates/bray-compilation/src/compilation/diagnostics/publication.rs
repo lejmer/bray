@@ -268,12 +268,7 @@ impl Compilation {
         }
 
         // Scheduled diagnostics retain shared identities independently of the inventory.
-        let mut roots = self
-            .declared_unit_keys()?
-            .iter()
-            .cloned()
-            .map(unit_order_key)
-            .collect::<Vec<_>>();
+        let mut roots = self.declared_unit_keys()?.into_iter().map(unit_order_key).collect::<Vec<_>>();
 
         // Larger units usually take longer to check. Starting them first keeps
         // the longest work from trailing the batch. Publication restores
