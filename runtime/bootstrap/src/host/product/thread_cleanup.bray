@@ -211,17 +211,17 @@ trusted internal func cleanup_domains(pos identity: u64)
                     {
                         let rows = trusted std.memory.initialized_slice_mut<ThreadDomain>(&mut domains);
 
-                        for index in 0..rows.length()
+                        for row in mut rows.*
                         {
-                            if rows[index].identity != 0
+                            if row.identity != 0
                             {
-                                if rows[index].busy || rows[index].closing
+                                if row.busy || row.closing
                                 {
                                     trusted core.target.abort();
                                 }
 
-                                rows[index].depth = 0;
-                                selected = rows[index].key;
+                                row.depth = 0;
+                                selected = row.key;
 
                                 break;
                             }
@@ -282,10 +282,8 @@ trusted internal func drain_detaching_domains(pos attachment: &bray.runtime.boot
                     {
                         let rows = trusted std.memory.initialized_slice<ThreadDomain>(&domains);
 
-                        for index in 0..rows.length()
+                        for row in rows.*
                         {
-                            let row = &rows[index];
-
                             if row.identity != 0 && row.worker && row.depth == 0 && !row.busy && !row.closing &&
                                 detaching_product(&host.products, row.key)
                             {
@@ -325,11 +323,11 @@ trusted internal func detaching_product(pos products: &(std.memory.RawBuffer<Pro
     {
         let rows = trusted std.memory.initialized_slice<Product>(&entries);
 
-        for index in 0..rows.length()
+        for row in rows.*
         {
-            if rows[index].key == key
+            if row.key == key
             {
-                return rows[index].state.phase matches Detaching | WaitingForWorkers;
+                return row.state.phase matches Detaching | WaitingForWorkers;
             }
         }
     }

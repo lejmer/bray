@@ -52,16 +52,16 @@ trusted internal func registration_slot_locked(
         {
             let entries = trusted std.memory.initialized_slice_mut<StaticOwner>(&mut statics);
 
-            for index in 0..entries.length()
+            for entry in mut entries.*
             {
-                if let Product(owner) = entries[index]
+                if let Product(owner) = entry.*
                 {
                     if same_identity(owner.identity, identity)
                     {
                         return 1;
                     }
                 }
-                else if let ExactThread(selected, _) = entries[index]
+                else if let ExactThread(selected, _) = entry.*
                 {
                     if same_identity(selected, identity)
                     {
@@ -77,7 +77,7 @@ trusted internal func registration_slot_locked(
                                 {
                                     let mut value = StaticOwner.Product(owner);
 
-                                    internal std.memory.swap_values<StaticOwner>(&mut entries[index], &mut value);
+                                    internal std.memory.swap_values<StaticOwner>(entry, &mut value);
                                 }
                                 case none {}
                             }
@@ -121,9 +121,9 @@ trusted internal func declared_thread_registration(pos key: usize, pos identity:
             {
                 let entries = trusted std.memory.initialized_slice_mut<StaticOwner>(&mut statics);
 
-                for index in 0..entries.length()
+                for entry in entries.*
                 {
-                    if let ExactThread(selected, _) = entries[index]
+                    if let ExactThread(selected, _) = entry.*
                     {
                         if same_identity(selected, identity)
                         {
@@ -401,9 +401,9 @@ trusted internal func prepare_thread_templates(
                 let entries = trusted std.memory.initialized_slice_mut<StaticOwner>(&mut statics);
                 let mut count: usize = 0;
 
-                for index in 0..entries.length()
+                for entry in entries.*
                 {
-                    if entries[index] matches ExactThread(_, _)
+                    if entry.* matches ExactThread(_, _)
                     {
                         count += 1;
                     }
@@ -421,9 +421,9 @@ trusted internal func prepare_thread_templates(
                         trusted core.target.abort();
                     }
 
-                    for index in 0..entries.length()
+                    for entry in entries.*
                     {
-                        if let ExactThread(identity, order) = entries[index]
+                        if let ExactThread(identity, order) = entry.*
                         {
                             trusted internal std.memory.raw_buffer_push<StaticOwner>(
                                 &mut buffer,

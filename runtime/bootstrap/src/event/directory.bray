@@ -95,11 +95,11 @@ trusted internal func try_publish(
     {
         let rows = trusted std.memory.initialized_slice_mut<DirectoryEntry>(&mut buffer);
 
-        for index in 0..rows.length()
+        for row in mut rows.*
         {
-            if rows[index].owner matches none
+            if row.owner matches none
             {
-                rows[index] =
+                row.* =
                 {
                     identity = identity,
                     runtime = runtime,
@@ -154,9 +154,9 @@ trusted internal func names_live(pos directory: &(std.memory.RawBuffer<Directory
     {
         let rows = trusted std.memory.initialized_slice<DirectoryEntry>(&buffer);
 
-        for index in 0..rows.length()
+        for row in rows.*
         {
-            if rows[index].owner matches ?_
+            if row.owner matches ?_
             {
                 return true;
             }

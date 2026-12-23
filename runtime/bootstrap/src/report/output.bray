@@ -299,11 +299,11 @@ trusted internal func typed(pos source: bray.runtime.bootstrap.report.incident.S
 
 internal func first_failure(pos statuses: &[u32]) -> u32
 {
-    for index in 0..statuses.length()
+    for status in statuses.*
     {
-        if statuses[index] != 0
+        if status.* != 0
         {
-            return statuses[index];
+            return status.*;
         }
     }
 

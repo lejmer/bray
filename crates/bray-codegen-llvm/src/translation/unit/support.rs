@@ -170,7 +170,7 @@ pub(super) fn aggregate_value_length(value: BasicValueEnum<'_>) -> u32 {
 pub(super) fn physical_aggregate_element(
     fields: &[bray_codegen::CodegenFieldLayout],
     semantic_index: usize,
-    field_size: impl Fn(&bray_codegen::CodegenFieldLayout) -> Result<u64, CodegenFailure>,
+    field_layout: impl Fn(&bray_codegen::CodegenFieldLayout) -> bray_target::TargetValueLayout,
 ) -> Result<u32, CodegenFailure> {
     if semantic_index >= fields.len() {
         panic!(
@@ -183,7 +183,9 @@ pub(super) fn physical_aggregate_element(
     let mut previous_end = 0_u64;
 
     for (index, field) in fields.iter().enumerate() {
-        if field.offset_bytes() > previous_end {
+        let layout = field_layout(field);
+
+        if crate::mapping::explicit_padding(previous_end, field, layout) != 0 {
             element = element.checked_add(1).ok_or_else(|| {
                 CodegenFailure::resource_limit(
                     bray_diagnostics::DiagnosticCodegenResource::AggregateElementIndex,
@@ -203,12 +205,10 @@ pub(super) fn physical_aggregate_element(
             )
         })?;
 
-        let field_size = field_size(field)?;
-
-        previous_end = field.offset_bytes().checked_add(field_size).ok_or_else(|| {
+        previous_end = field.offset_bytes().checked_add(layout.size()).ok_or_else(|| {
             CodegenFailure::resource_limit(
                 bray_diagnostics::DiagnosticCodegenResource::FieldEndOffset,
-                u128::from(field.offset_bytes()) + u128::from(field_size),
+                u128::from(field.offset_bytes()) + u128::from(layout.size()),
             )
         })?;
     }
@@ -352,8 +352,11 @@ pub(super) const fn float_predicate(operator: MirBinaryOperator) -> FloatPredica
 
 #[cfg(test)]
 mod tests {
+    use std::num::NonZeroU64;
+
     use bray_codegen::CodegenFieldLayout;
     use bray_symbols::{SemanticValueStore, TypeData};
+    use bray_target::{TargetLayoutContract, TargetValueLayout};
 
     use super::{integer_words, physical_aggregate_element};
 
@@ -363,7 +366,7 @@ mod tests {
     }
 
     #[test]
-    fn aggregate_elements_account_for_field_size_before_padding() {
+    fn aggregate_elements_count_only_padding_that_llvm_does_not_add() {
         let Ok(store) = SemanticValueStore::try_new() else {
             panic!("test semantic value store must be available");
         };
@@ -382,11 +385,23 @@ mod tests {
             CodegenFieldLayout::new(None, ty, 8),
         ];
 
-        assert_eq!(physical_aggregate_element(&adjacent, 1, |_| Ok(4)), Ok(1));
+        let layout = |alignment| {
+            move |_: &CodegenFieldLayout| {
+                TargetValueLayout::new(
+                    4,
+                    NonZeroU64::new(alignment).expect("test alignment must be nonzero"),
+                    TargetLayoutContract::Default,
+                )
+            }
+        };
 
-        assert_eq!(physical_aggregate_element(&padded, 1, |_| Ok(4)), Ok(2));
+        assert_eq!(physical_aggregate_element(&adjacent, 1, layout(4)), Ok(1));
 
-        let panic = std::panic::catch_unwind(|| physical_aggregate_element(&adjacent, 2, |_| Ok(4)))
+        assert_eq!(physical_aggregate_element(&padded, 1, layout(4)), Ok(2));
+
+        assert_eq!(physical_aggregate_element(&padded, 1, layout(8)), Ok(1));
+
+        let panic = std::panic::catch_unwind(|| physical_aggregate_element(&adjacent, 2, layout(4)))
             .expect_err("out-of-range aggregate field must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());

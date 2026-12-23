@@ -116,6 +116,13 @@ impl Compilation {
             }
         };
 
+        let mir = bray_lowering::expand_sequence_calls(
+            mir,
+            self.semantic_value_store()?,
+            self.available_compiler_known_symbols(),
+        )
+        .map_err(lowering_error)?;
+
         let mir = self.prune_lowered_cleanup(mir, cleanup.result().value(), cancellation)?;
         let mir = self.lay_out_receiver_record(mir)?;
         let mir = bray_lowering::record_assumed_targets(mir, targets);
