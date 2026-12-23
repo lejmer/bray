@@ -6,7 +6,7 @@ use bray_ir::{
     MirMemoryOperation, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect,
     MirProjection, MirProjectionKind, MirStorageId, MirSuccessor, MirTerminatorKind, MirUnit, MirValue,
 };
-use bray_symbols::{BorrowKind, ExecutionProperty, SemanticValueStore, TypeData};
+use bray_symbols::{ExecutionProperty, SemanticValueStore, TypeData};
 
 use super::super::dataflow::{ForwardAnalysis, ForwardResults, solve_forward};
 use super::super::dense::{DenseIndex, DenseSet};
@@ -82,7 +82,7 @@ impl<'body> LoanAnalysis<'body> {
     }
 
     /// Returns the loans that a copy of a place may hold.
-    fn copy(&self, state: &LoanState, storage: MirStorageId, projections: &[MirProjection]) -> HeldValue {
+    pub(super) fn copy(&self, state: &LoanState, storage: MirStorageId, projections: &[MirProjection]) -> HeldValue {
         let Some(dereference) =
             (projections.iter()).position(|projection| matches!(projection.kind(), MirProjectionKind::Dereference))
         else {
@@ -303,8 +303,7 @@ impl<'body> LoanAnalysis<'body> {
         into.union_with(&held.inside);
     }
 
-    /// Adds the loans through which code that gets an operand may write. It can't write through a shared borrow unless it
-    /// `passes_shared` borrows to change what they reach, but it may through what lies inside the borrowed value.
+    /// Adds the loans through which code that gets an operand may write, as `Held::add_written` does.
     pub(in crate::body) fn add_written_loans(
         &self,
         state: &LoanState,
@@ -316,19 +315,7 @@ impl<'body> LoanAnalysis<'body> {
 
         self.add_operand(state, operand, &mut held);
 
-        let keeps_target = self.unit.operand_type(operand).is_some_and(|ty| {
-            matches!(
-                self.loans.values.type_data(ty),
-                TypeData::Borrow { kind: BorrowKind::Shared, target }
-                    if !(passes_shared && (self.loans.rules.changes_shared)(*target))
-            )
-        });
-
-        if !keeps_target {
-            into.union_with(&held.own);
-        }
-
-        into.union_with(&held.inside);
+        held.add_written(self.loans, self.unit.operand_type(operand), passes_shared, into);
     }
 
     /// Adds the loans that the operands of an operation may hold.
@@ -508,7 +495,9 @@ impl<'body> LoanAnalysis<'body> {
         };
 
         let isolated = declared.as_ref().map_or(&[][..], |declared| &declared.isolated);
-        let given = self.hand_over(state, inputs, writes, isolated, Some(operation));
+        let mut given = self.hand_over(state, inputs, writes, isolated, Some(operation));
+
+        self.add_statics(state, operation, &mut given);
 
         if is_async {
             // The frame keeps every argument until the child completes.
@@ -551,7 +540,12 @@ impl<'body> LoanAnalysis<'body> {
                 stores_behind: declared.stores_behind(position),
             });
 
-            self.hand_over(state, inputs, declared.writes.as_ref(), &declared.isolated, Some(operation))
+            let mut given =
+                self.hand_over(state, inputs, declared.writes.as_ref(), &declared.isolated, Some(operation));
+
+            self.add_statics(state, operation, &mut given);
+
+            given
         } else {
             let kind = memory.kind();
 

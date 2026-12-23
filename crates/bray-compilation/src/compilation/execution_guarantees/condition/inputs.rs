@@ -202,7 +202,10 @@ impl Compilation {
 
                 let place = bray_checker::ExecutionPlace::constant_reference(term);
 
-                each(ConstantPlace { key: place.clone(), constant: place }, evaluated(resolution));
+                each(
+                    ConstantPlace { key: place.clone(), constant: place },
+                    evaluated(resolution, diagnostics),
+                );
 
                 continue;
             }
@@ -215,7 +218,7 @@ impl Compilation {
                     )) => {
                         let resolution = self.block_constant_reference(bound, constant, cancellation, diagnostics)?;
 
-                        if let Some(value) = evaluated(resolution) {
+                        if let Some(value) = evaluated(resolution, diagnostics) {
                             let key = bray_checker::ExecutionPlace::from(target);
 
                             each(ConstantPlace { key: key.clone(), constant: key }, Some(value));
@@ -252,7 +255,7 @@ impl Compilation {
                 continue;
             };
 
-            if let Some(value) = evaluated(resolution) {
+            if let Some(value) = evaluated(resolution, diagnostics) {
                 each(ConstantPlace { key: key.clone(), constant: key }, Some(value));
             }
         }
@@ -336,13 +339,22 @@ struct ConstantPlace {
     constant: bray_checker::ExecutionPlace,
 }
 
-/// The value of a resolved constant reference, with the target facts it read.
-fn evaluated(resolution: bray_checker::ConstantReferenceResolution) -> Option<bray_checker::EvaluatedConstantCall> {
+/// The value of a resolved constant reference, with the target facts it read. Reports a constant that depends on what is
+/// being worked out with it.
+fn evaluated(
+    resolution: bray_checker::ConstantReferenceResolution,
+    diagnostics: &mut DiagnosticBag,
+) -> Option<bray_checker::EvaluatedConstantCall> {
     match resolution {
         bray_checker::ConstantReferenceResolution::Value(value) => {
             Some(bray_checker::EvaluatedConstantCall::new(value, Default::default()))
         }
         bray_checker::ConstantReferenceResolution::Evaluated(value) => Some(value),
+        bray_checker::ConstantReferenceResolution::Cycle { definition: Some(definition) } => {
+            diagnostics.add(bray_checker::constant_cycle_diagnostic(definition));
+
+            None
+        }
         _ => None,
     }
 }

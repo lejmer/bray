@@ -14,7 +14,7 @@ use super::changed::{ChangedValue, ChangedValues, MayBreak, Seen, ValueTerms, Wh
 use crate::body::completion::completion_at;
 use crate::body::dataflow::{BodyLocation, solve_backward};
 use crate::body::initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
-use crate::body::liveness::LivenessAnalysis;
+use crate::body::liveness::{LivenessAnalysis, LivenessState};
 use crate::body::loans::is_behind_reference;
 use crate::body::parts::step_component;
 use crate::body::terms::{BodyTerms, NamedValue, WrittenPlace};
@@ -431,6 +431,11 @@ impl BodyPremises<'_> {
             BodyLocation::Operation(id) => {
                 let operation = self.operation(id);
 
+                // The body forgets what these places are a part of, so any later value of theirs has to do.
+                for left in self.terms.left_places(id, || self.live_in(block)[&location].clone()) {
+                    self.add_around(&left, 0, terms, used);
+                }
+
                 // An assignment ends the value that it replaces.
                 operation.kind().for_each_place_effect(|storage, inside, effect| match effect {
                     MirPlaceEffect::Assign if inside.is_empty() => {
@@ -686,6 +691,11 @@ impl BodyPremises<'_> {
     /// Returns the storages whose references the body may still use from each location of a block on: those that it
     /// reads again, and those that a borrow which it still uses goes through.
     fn references_in_use(&self, block: MirBlockId) -> HashMap<BodyLocation, HashSet<MirStorageId>> {
+        self.terms.references_in_use(block, &self.live_in(block))
+    }
+
+    /// Returns what the body may still read from each location of a block on.
+    fn live_in(&self, block: MirBlockId) -> HashMap<BodyLocation, LivenessState> {
         let end_reads = |_: MirStorageId| true;
         let analysis = LivenessAnalysis::new(self.unit, self.terms.loans(), &end_reads);
 
@@ -700,6 +710,6 @@ impl BodyPremises<'_> {
             live.insert(location, state.clone());
         });
 
-        self.terms.references_in_use(block, &live)
+        live
     }
 }

@@ -142,10 +142,13 @@ impl Compilation {
         let mut defaults = Vec::new();
 
         for &member in members {
-            if self
+            // A borrowed view can't give away its value, so it has no use for a method that consumes it.
+            let is_callable = self
                 .trait_view_signature(context, member, *application, result_type, diagnostics)?
-                .is_none()
-            {
+                .and_then(|(_, signature)| signature.receiver())
+                .is_some_and(|receiver| values.is_owned_view(result_type) || !receiver.mode().consumes());
+
+            if !is_callable {
                 methods.push(None);
 
                 defaults.extend(view_member(context, member)?.parameters().iter().map(|_| None));
@@ -410,14 +413,7 @@ impl Compilation {
             return Ok(None);
         };
 
-        let Some(receiver) = callable.signature.receiver() else {
-            return Ok(None);
-        };
-
-        if matches!(
-            receiver.mode(),
-            bray_symbols::ReceiverMode::Consuming | bray_symbols::ReceiverMode::ConsumingMutable
-        ) {
+        if callable.signature.receiver().is_none() {
             return Ok(None);
         }
 

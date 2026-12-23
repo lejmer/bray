@@ -29,7 +29,7 @@ impl Lowerer<'_> {
 
         let nullable_type = receiver.target_type();
 
-        let (lowered, operand_type) = self.lower_selected_receiver_input(id, receiver, current, &source)?;
+        let (lowered, operand_type) = self.lower_selected_receiver_input(id, selection, receiver, current, &source)?;
 
         let Some(current) = lowered.block else {
             return Ok(lowered);

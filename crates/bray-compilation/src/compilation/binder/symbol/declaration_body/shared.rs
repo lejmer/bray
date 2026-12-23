@@ -33,7 +33,7 @@ pub(super) fn checked_bound_contract(
     }
 
     let input = bray_checker::DefaultExpressionSemanticChecker
-        .prepare_expression_check(request, declared, &[], candidates.value())
+        .prepare_expression_check(request, declared, &[], &[], candidates.value())
         .map_err(crate::fact::FactQueryError::from)
         .map_err(super::super::binding::binder_error)?;
 

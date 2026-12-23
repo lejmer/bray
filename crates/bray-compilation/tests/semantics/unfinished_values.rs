@@ -696,6 +696,28 @@ fn trusted_evidence_makes_a_value_a_part_after_cleanup_writes_a_field() {
 }
 
 #[test]
+fn a_finalizer_that_waits_unless_a_part_is_disposable_waits_for_a_part_that_can_fail() {
+    let body = |part: &str| {
+        format!(
+            "struct Fails {{ finalize() -> Result<unit, i32> {{ return .ok(unit); }} }}
+            struct Part<T> {{ value: T; async finalize() when(disposable<T>()) {{ executes(pure, total) }} {{}} }}
+            trusted func vouch(pos value: &Part<{part}>)
+                ensures(trusted core.memory.finished<Part<{part}>>(value = value))
+                executes(pure, total)
+            {{}}
+            trusted func end(pos value: Part<{part}>) {{ vouch(&value); }}"
+        )
+    };
+
+    assert_eq!(errors(&body("i32")), []);
+
+    assert_eq!(
+        errors(&body("Fails")),
+        [(DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable, 7)]
+    );
+}
+
+#[test]
 fn a_finished_value_still_waits_for_an_async_finalizer() {
     let body = |execution: &str| {
         format!(

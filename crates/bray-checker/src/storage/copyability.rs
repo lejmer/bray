@@ -39,7 +39,7 @@ pub(crate) fn copyable_types<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let mut resolver = CopyabilityResolver::for_context(context, semantic_context);
+    let mut resolver = CopyabilityResolver::with_premises(context, CopyPremises::Unit(semantic_context));
 
     for ty in types {
         resolver.resolve(ty)?;
@@ -75,9 +75,27 @@ where
         return CheckerOutcome::Cancelled;
     }
 
-    let mut resolver = CopyabilityResolver::for_context(context, semantic_context);
+    let mut resolver = CopyabilityResolver::with_premises(context, CopyPremises::Unit(semantic_context));
 
     copyability_outcome(&mut resolver, ty)
+}
+
+/// Checks whether a type has a copy contract where the types in `known` have one.
+pub(crate) fn type_is_copyable_with<C>(
+    context: &C,
+    known: &[TypeId],
+    ty: TypeId,
+    diagnostics: &mut DiagnosticBag,
+) -> CheckerQueryResult<bool, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let mut resolver = CopyabilityResolver::with_premises(context, CopyPremises::Types(known));
+    let copyable = resolver.resolve(ty)?;
+
+    diagnostics.extend(resolver.diagnostics);
+
+    Ok(copyable)
 }
 
 /// Checks whether one closed semantic type has a copy contract.
@@ -89,7 +107,7 @@ where
         return CheckerOutcome::Cancelled;
     }
 
-    let mut resolver = CopyabilityResolver::without_context(context);
+    let mut resolver = CopyabilityResolver::with_premises(context, CopyPremises::Types(&[]));
 
     copyability_outcome(&mut resolver, ty)
 }
@@ -112,12 +130,21 @@ where
     }
 }
 
+/// What says that a type that depends on generic parameters is copyable.
+#[derive(Clone, Copy)]
+enum CopyPremises<'analysis> {
+    /// The constraints in force in a unit.
+    Unit(&'analysis SemanticUnitContext),
+    /// These types are copyable, and no others.
+    Types(&'analysis [TypeId]),
+}
+
 struct CopyabilityResolver<'analysis, C>
 where
     C: CheckerRequestContext + ?Sized,
 {
     context: &'analysis C,
-    semantic_context: Option<&'analysis SemanticUnitContext>,
+    premises: CopyPremises<'analysis>,
     cache: BTreeMap<TypeId, bool>,
     active: BTreeSet<TypeId>,
     diagnostics: DiagnosticBag,
@@ -128,23 +155,13 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     fn new(request: CheckerUnitView<'analysis, C>) -> Self {
-        Self::for_context(request.context(), request.semantic_context())
+        Self::with_premises(request.context(), CopyPremises::Unit(request.semantic_context()))
     }
 
-    fn for_context(context: &'analysis C, semantic_context: &'analysis SemanticUnitContext) -> Self {
+    fn with_premises(context: &'analysis C, premises: CopyPremises<'analysis>) -> Self {
         Self {
             context,
-            semantic_context: Some(semantic_context),
-            cache: BTreeMap::new(),
-            active: BTreeSet::new(),
-            diagnostics: DiagnosticBag::new(),
-        }
-    }
-
-    fn without_context(context: &'analysis C) -> Self {
-        Self {
-            context,
-            semantic_context: None,
+            premises,
             cache: BTreeMap::new(),
             active: BTreeSet::new(),
             diagnostics: DiagnosticBag::new(),
@@ -244,9 +261,9 @@ where
                 }
             }
             TypeData::TypeParameter(_) | TypeData::ContextualSelf(_) | TypeData::TypeValuedMemberProjection { .. } => {
-                match self.semantic_context {
-                    Some(semantic_context) => self.context.statically_establishes_copyability(semantic_context, ty),
-                    None => Ok(false),
+                match self.premises {
+                    CopyPremises::Unit(unit) => self.context.statically_establishes_copyability(unit, ty),
+                    CopyPremises::Types(known) => Ok(known.contains(&ty)),
                 }
             }
             TypeData::FlexibleArray(_)

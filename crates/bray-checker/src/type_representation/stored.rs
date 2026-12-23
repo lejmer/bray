@@ -40,12 +40,21 @@ pub fn invalid_stored_type_diagnostic(
     span: SourceSpan,
     problem: DiagnosticStoredTypeProblem,
 ) -> Diagnostic {
+    let label = match problem {
+        DiagnosticStoredTypeProblem::Slice | DiagnosticStoredTypeProblem::TraitView => {
+            DiagnosticLabelKind::UnsizedValue
+        }
+        DiagnosticStoredTypeProblem::FlexibleArrayRequiresFinalCStructField
+        | DiagnosticStoredTypeProblem::FlexibleArrayElementRequiresPlainCStorage
+        | DiagnosticStoredTypeProblem::ContextualSelf
+        | DiagnosticStoredTypeProblem::ReferencedTypeHasNoFiniteRepresentation => {
+            DiagnosticLabelKind::InvalidTypeRepresentationContract
+        }
+    };
+
     Diagnostic::new(id, DiagnosticKind::CheckingInvalidStoredType, SeverityKind::Error)
         .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(
-            DiagnosticLabelKind::InvalidTypeRepresentationContract,
-            span,
-        ))
+        .with_label(DiagnosticLabel::primary(label, span))
         .with_arg(DiagnosticArg::stored_type_problem(problem))
         .with_note(DiagnosticNote::new(DiagnosticNoteKind::StoredTypeRequiresIndirection))
 }

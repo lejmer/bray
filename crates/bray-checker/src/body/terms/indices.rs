@@ -35,6 +35,19 @@ impl BodyTerms<'_> {
     }
 }
 
+/// Returns the indices and the bounds of slices that choose elements on the way to a place.
+pub(super) fn indices(projections: &[MirProjection]) -> impl Iterator<Item = &MirOperand> {
+    projections.iter().flat_map(|projection| {
+        match projection.kind() {
+            MirProjectionKind::Index(index) => [Some(index), None],
+            MirProjectionKind::Slice { start, end } => [start.as_ref(), end.as_ref()],
+            _ => [None, None],
+        }
+        .into_iter()
+        .flatten()
+    })
+}
+
 /// Returns the indices that lead to the places which each location of a body reads or writes.
 pub(in crate::body) fn indices_by_location(
     unit: &MirUnit,
@@ -43,10 +56,8 @@ pub(in crate::body) fn indices_by_location(
     let mut found = HashMap::<BodyLocation, Vec<MirOperand>>::new();
 
     let mut add = |location, projections: &[MirProjection]| {
-        for projection in projections {
-            if let MirProjectionKind::Index(index) = projection.kind() {
-                found.entry(location).or_default().push(index.clone());
-            }
+        for index in indices(projections) {
+            found.entry(location).or_default().push(index.clone());
         }
     };
 

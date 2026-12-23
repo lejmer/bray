@@ -90,7 +90,10 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
         result_type: bray_symbols::TypeId,
     ) -> Result<Option<bray_ir::MirFrameStateId>, LoweringError> {
-        let Some(_) = self.input_cleanup_phases(result_type) else {
+        // A body that returns the present state of a `T?` completes with a value, so the end of the `T` is all it needs.
+        let declared_type = self.input.expression_types().callable_result_type().unwrap_or(result_type);
+
+        let Some(_) = self.input_cleanup_phases(declared_type) else {
             return Ok(None);
         };
 
@@ -105,7 +108,11 @@ impl Lowerer<'_> {
             result_type,
         )?;
 
-        let place = bray_ir::MirPlace::new(storage, [], result_type);
+        let mut place = bray_ir::MirPlace::new(storage, [], result_type);
+
+        if declared_type != result_type {
+            place = place.project(bray_ir::MirProjectionKind::NullableValue, declared_type);
+        }
 
         self.completion_cleanup = Some(Self::retained_place(&place));
 

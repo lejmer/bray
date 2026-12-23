@@ -62,15 +62,14 @@ where
     let mut memory = None;
 
     let evaluated = (|| {
-        if let Some(witness) = request.selected_implementation() {
+        if let crate::ConstantCallTarget::Code(code) = request.target() {
+            evaluator.bind_code_self(code)?;
+        } else if let Some(witness) = request.selected_implementation() {
             let symbol = match request.target() {
                 crate::ConstantCallTarget::Declaration(callable) => callable.definition().symbol(),
                 crate::ConstantCallTarget::Default(provider, _) => provider.symbol(),
                 crate::ConstantCallTarget::Predicate(predicate) => predicate.definition().into_any(),
-                crate::ConstantCallTarget::Anonymous(unit, _) => context
-                    .symbols()
-                    .symbol_for_key(unit.declared_owner())
-                    .expect("anonymous invocation retains its lexical owner"),
+                crate::ConstantCallTarget::Code(_) => unreachable!("code knows its own `Self`"),
             };
 
             evaluator.bind_implementation_self(symbol, Some(witness))?;
@@ -115,14 +114,15 @@ where
             return Ok(None);
         }
 
+        let kind = evaluator.template().kind();
+
         evaluator
             .evaluate_result(
                 match request.target() {
                     crate::ConstantCallTarget::Default(_, _) => CheckedTemplateKind::RuntimeDefault,
                     crate::ConstantCallTarget::Predicate(_) => CheckedTemplateKind::PredicateDefinition,
-                    crate::ConstantCallTarget::Declaration(_) | crate::ConstantCallTarget::Anonymous(_, _) => {
-                        CheckedTemplateKind::ConstantCallableBody
-                    }
+                    crate::ConstantCallTarget::Declaration(_) => CheckedTemplateKind::ConstantCallableBody,
+                    crate::ConstantCallTarget::Code(_) => kind,
                 },
                 request.result_type(),
             )
@@ -335,7 +335,10 @@ where
             evaluator.bind_implementation_self(instance.definition().into_any(), instance.selected_implementation())?;
         }
 
-        evaluator.evaluate_generic_inputs()?;
+        // Without generic arguments, nothing in the template reads a generic parameter.
+        if substitution.is_some() {
+            evaluator.evaluate_generic_inputs()?;
+        }
 
         let ty = evaluator.instantiate_type(result_type)?;
 

@@ -46,8 +46,8 @@ func set_default_flag(pos flag: &mut DefaultFlag) -> bool
 }
 
 func mutate_default_storage(
-    pos mut first: DefaultFlag,
-    borrowed: &mut DefaultFlag = &mut first,
+    pos first: &mut DefaultFlag,
+    borrowed: &mut DefaultFlag = &mut first.*,
     changed: bool = set_default_flag(borrowed),
 ) -> bool
 {

@@ -5,7 +5,7 @@ use super::model::{Assumptions, TrustedConditions};
 use crate::body::accesses::source;
 use crate::body::known::find::{BodyPremises, KnownFacts};
 use crate::body::known::requirements::EarlierValue;
-use crate::body::obligations::{UnprovenClauses, UnprovenPostcondition, UnprovenRequirement};
+use crate::body::obligations::{UnprovenClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
 
 impl BodyPremises<'_> {
     /// Returns the trusted requirements of the body's calls, the trusted promises of its own declaration and the trusted
@@ -82,7 +82,10 @@ impl BodyPremises<'_> {
                 // several values of a type at the same place.
                 let contents = &goal.value.as_ref().expect("a goal about a value names it").contents;
 
-                let unproven = self.unproven_value(value, Some(ends), is_shown)?;
+                let unproven = UnprovenValue {
+                    is_only_reached: goal.assumed.is_some(),
+                    ..self.unproven_value(value, Some(ends), is_shown)?
+                };
 
                 if !unproven.adds_to(&mut clauses.values) && !reported_values.contains(&(contents, value.condition)) {
                     clauses.values.push(unproven);

@@ -116,6 +116,9 @@ impl MirCallableSelection {
 pub enum MirTraitViewEntry {
     /// Selected callable fulfillment or instantiated trait default body.
     Callable(MirCallableSelection),
+    /// Selected callable that takes the hidden value itself. The table entry gets the address of the value and passes on
+    /// what lies there, because a caller doesn't know how to pass a value whose type the view hides.
+    Consuming(MirCallableSelection),
     /// Parameter initializer owned by the trait declaration and its selected witness.
     DefaultValue {
         /// Trait callable context selecting substitutions and the implementation witness.
@@ -129,14 +132,14 @@ impl MirTraitViewEntry {
     /// Returns the exact declared callable context of this table entry.
     pub const fn callable(&self) -> &MirCallableSelection {
         match self {
-            Self::Callable(callable) | Self::DefaultValue { callable, .. } => callable,
+            Self::Callable(callable) | Self::Consuming(callable) | Self::DefaultValue { callable, .. } => callable,
         }
     }
 
     /// Returns the parameter provider when this entry evaluates an omitted argument.
     pub const fn default_provider(&self) -> Option<bray_symbols::DefaultValueProvider> {
         match self {
-            Self::Callable(_) => None,
+            Self::Callable(_) | Self::Consuming(_) => None,
             Self::DefaultValue { provider, .. } => {
                 Some(bray_symbols::DefaultValueProvider::CallableParameter(*provider))
             }
@@ -147,7 +150,8 @@ impl MirTraitViewEntry {
 /// What a box of a trait view keeps from the box of the stored value, whose type the view hides.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct MirHiddenOwner {
-    /// The type of the box of the stored value. The view ends its value by destroying a box of this type.
+    /// The type of the box of the stored value. The view ends its value by destroying a box of this type, and once the
+    /// value has left, it releases the storage of such a box.
     pub ty: bray_symbols::TypeId,
     /// The shared and the mutable borrow with which the storage policy reaches the stored value.
     pub borrows: [MirCallableSelection; 2],
@@ -294,6 +298,7 @@ pub struct MirCall {
     dispatch_witnesses: Arc<[ImplementationInstanceId]>,
     trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
     conversion: Option<bray_symbols::TypeId>,
+    takes_present_completion: bool,
     witnesses: Arc<[SelectedImplementationWitness]>,
 }
 
@@ -498,6 +503,7 @@ impl MirCall {
             dispatch_witnesses: sorted_unique_shared_slice(dispatch_witnesses),
             trait_dispatch,
             conversion,
+            takes_present_completion: false,
             witnesses: sorted_unique_shared_slice(witnesses),
         }
     }
@@ -541,6 +547,7 @@ impl MirCall {
             dispatch_witnesses: Arc::from([]),
             trait_dispatch: None,
             conversion: None,
+            takes_present_completion: false,
             witnesses: sorted_unique_shared_slice(witnesses),
         }
     }
@@ -550,6 +557,19 @@ impl MirCall {
         self.trait_dispatch = Some(dispatch);
 
         self
+    }
+
+    /// Returns a call whose future produces `T`, while the frame of the async function that it calls completes with the
+    /// present state of a `T?`.
+    pub const fn with_present_completion(mut self) -> Self {
+        self.takes_present_completion = true;
+
+        self
+    }
+
+    /// Whether the future of the call takes the `T` out of the `T?` that the called async function completes with.
+    pub const fn takes_present_completion(&self) -> bool {
+        self.takes_present_completion
     }
 
     /// Returns a protocol call that a built-in conversion to `target` realizes after specialization.
@@ -587,6 +607,7 @@ impl MirCall {
             dispatch_witnesses: sorted_unique_shared_slice(dispatch_witnesses),
             trait_dispatch,
             conversion: None,
+            takes_present_completion: false,
             witnesses: sorted_unique_shared_slice(witnesses),
         }
     }

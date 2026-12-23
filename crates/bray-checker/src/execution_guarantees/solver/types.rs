@@ -115,8 +115,6 @@ pub(crate) struct ValueTypes {
     pub(crate) parts: BTreeMap<(TypeId, StorageProjection), TypeId>,
     /// The components that are references, by the type that has them.
     pub(crate) references: BTreeSet<(TypeId, StorageProjection)>,
-    /// The components that neither the body nor its conditions select, by the type that has them.
-    pub(crate) unnamed: BTreeSet<(TypeId, StorageProjection)>,
     pub(crate) scalars: BTreeMap<TypeId, ScalarType>,
     /// All variants of a union, by each of them.
     pub(crate) variants: BTreeMap<UnionVariantSymbolId, Arc<[UnionVariantSymbolId]>>,
@@ -141,7 +139,6 @@ impl Ord for ValueTypes {
                 types.result,
                 &types.parts,
                 &types.references,
-                &types.unnamed,
                 &types.scalars,
                 &types.variants,
                 &types.memory,
@@ -584,17 +581,6 @@ impl ValueTypes {
     /// Returns the type of a part of a value.
     pub(crate) fn part(&self, owner: TypeId, part: StorageProjection) -> Option<TypeId> {
         self.parts.get(&(owner, any_element(part))).copied()
-    }
-
-    /// Whether a term leads to a part that neither the body nor its conditions select.
-    pub(crate) fn is_unnamed(&self, value: &ExecutionCondition) -> bool {
-        let (part, owner) = match value.kind() {
-            K::Projection(part, owner) => (any_element(*part), owner),
-            K::Element(owner, _) => (StorageProjection::AnyElement, owner),
-            _ => return false,
-        };
-
-        self.type_of(owner).is_some_and(|ty| self.unnamed.contains(&(ty, part))) || self.is_unnamed(owner)
     }
 
     /// Returns the type of the part that a path leads to in a value, unless the path leads through a reference.

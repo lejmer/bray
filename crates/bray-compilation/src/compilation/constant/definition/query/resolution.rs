@@ -248,7 +248,20 @@ impl Compilation {
             return Ok(None);
         };
 
-        let definition_result = self.constant_definition_with_cancellation(definition, cancellation)?;
+        let definition_result = match self.constant_definition_with_cancellation(definition, cancellation) {
+            // The value depends on what is being worked out here, as when the guard of a function reads a constant that
+            // the function computes.
+            Err(FactQueryError::Cycle(_)) => {
+                let span = self
+                    .constant_definition_span(definition)?
+                    .expect("only a constant with source code depends on what this compilation works out");
+
+                diagnostics.add(bray_checker::constant_cycle_diagnostic(span));
+
+                return Ok(None);
+            }
+            result => result?,
+        };
 
         *diagnostics = diagnostics.merged(definition_result.diagnostics());
 

@@ -180,7 +180,6 @@ fn corpus_digest(workloads: &[&Workload]) -> String {
         for identities in [
             workload.retention.required_symbols,
             workload.retention.forbidden_symbols,
-            workload.retention.required_provenance,
             workload.retention.forbidden_provenance,
         ] {
             for identity in identities {

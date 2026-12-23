@@ -420,6 +420,33 @@ where
         })
     }
 
+    /// Normalizes the types that a constraint names, even where no types are equal to each other.
+    pub fn normalize_constraint_types(
+        &mut self,
+        constraint: bray_symbols::CheckedConstraintKind,
+    ) -> Result<bray_symbols::CheckedConstraintKind, CheckerQueryError<C::UpstreamError>> {
+        use bray_symbols::CheckedConstraintKind;
+
+        Ok(match constraint {
+            CheckedConstraintKind::Predicate(predicate) => {
+                CheckedConstraintKind::Predicate(self.normalize_predicate(predicate)?)
+            }
+            CheckedConstraintKind::TypeEquality { left, right } => CheckedConstraintKind::TypeEquality {
+                left: self.normalize_type(left)?,
+                right: self.normalize_type(right)?,
+            },
+            CheckedConstraintKind::Condition { condition, subject } => {
+                CheckedConstraintKind::Condition { condition, subject: self.normalize_type(subject)? }
+            }
+            CheckedConstraintKind::TraitSatisfaction { subject, application } => {
+                CheckedConstraintKind::TraitSatisfaction {
+                    subject: self.normalize_type(subject)?,
+                    application: self.normalize_trait_application(application)?,
+                }
+            }
+        })
+    }
+
     /// Normalizes a checked predicate under the same type aliases as source expressions.
     pub(crate) fn normalize_predicate(
         &mut self,

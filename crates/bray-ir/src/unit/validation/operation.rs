@@ -196,6 +196,7 @@ fn allows_operation(block_kind: MirBlockKind, kind: &MirOperationKind) -> bool {
         MirOperationKind::Async(
             MirAsyncOperation::ResolveInactiveFrame { .. }
             | MirAsyncOperation::QuiesceInactiveFrame { .. }
+            | MirAsyncOperation::RunInactiveFrame { .. }
             | MirAsyncOperation::DestroyInactiveFrame { .. },
         ) => block_kind != MirBlockKind::CleanupBroadcast,
         MirOperationKind::Async(MirAsyncOperation::RequestTaskCancellation { .. }) => {
@@ -306,6 +307,7 @@ fn validate_operation_result(
                     | MirAsyncOperation::DestroyInactiveFrame { .. }
                     | MirAsyncOperation::ResolveInactiveFrame { .. }
                     | MirAsyncOperation::QuiesceInactiveFrame { .. }
+                    | MirAsyncOperation::RunInactiveFrame { .. }
                     | MirAsyncOperation::ReportCleanupIncident { .. }
                     | MirAsyncOperation::DestroyTerminalTask { .. }
             )
@@ -369,6 +371,7 @@ fn validate_call(
             if !matches!(
                 role,
                 crate::MirGeneratedLifecycleRole::Quiesce
+                    | crate::MirGeneratedLifecycleRole::Cleanup(crate::MirCleanupPhase::LifecycleResolution)
                     | crate::MirGeneratedLifecycleRole::ReleaseBuffer
                     | crate::MirGeneratedLifecycleRole::Destroy(crate::MirDestructionDisposition::Dynamic)
             ) {
@@ -588,6 +591,10 @@ fn validate_async_operation(
         MirAsyncOperation::QuiesceInactiveFrame { frame, runtime } => {
             validate_operand(unit, frame, block, Some(operation_id))?;
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameQuiescence, site)?;
+        }
+        MirAsyncOperation::RunInactiveFrame { frame, runtime } => {
+            validate_operand(unit, frame, block, Some(operation_id))?;
+            validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameExecution, site)?;
         }
         MirAsyncOperation::DestroyInactiveFrame { frame, runtime } => {
             validate_operand(unit, frame, block, Some(operation_id))?;

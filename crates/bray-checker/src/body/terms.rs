@@ -16,6 +16,7 @@ mod renaming;
 mod solved;
 mod solving;
 mod storage;
+mod supports;
 mod written;
 
 pub(super) use analysis::calculates_exactly;

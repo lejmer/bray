@@ -188,6 +188,19 @@ pub trait CheckerRequestContext: Sync {
         Ok(DiagnosticResult::without_diagnostics(signature))
     }
 
+    /// Decides a condition on types or constants where the unit of the context and some `given` conditions hold.
+    fn static_condition_outcome(
+        &self,
+        condition: bray_symbols::CheckedConstraintKind,
+        given: &[bray_symbols::CheckedConstraintKind],
+    ) -> CheckerQueryResult<bray_symbols::ProofOutcome, Self::UpstreamError> {
+        Ok(if given.contains(&condition) {
+            bray_symbols::ProofOutcome::Proven
+        } else {
+            bray_symbols::ProofOutcome::Unknown
+        })
+    }
+
     /// Resolves an abstract method using captured witnesses before the active context.
     fn witness_callable(
         &self,
@@ -309,6 +322,13 @@ pub trait CheckerRequestContext: Sync {
 
     /// Returns whether a value of a type can contain a borrow or a raw pointer, so that it can depend on storage.
     fn may_contain_borrow(&self, ty: TypeId) -> CheckerQueryResult<bool, Self::UpstreamError>;
+
+    /// Returns whether an entry of a `borrows(...)` clause names a static, or a part of one, that code can change with only
+    /// a shared borrow of it.
+    fn names_changeable_static(
+        &self,
+        entry: &bray_symbols::AccessPath,
+    ) -> CheckerQueryResult<bool, Self::UpstreamError>;
 
     /// Returns compiler-known symbols available for the current target.
     fn available_compiler_known_symbols(&self) -> &AvailableCompilerKnownSymbols;
@@ -508,6 +528,13 @@ pub trait CheckerRequestContext: Sync {
         DiagnosticResult<Option<(bray_symbols::CallableInstanceData, bray_symbols::CallableSignature)>>,
         Self::UpstreamError,
     >;
+
+    /// Whether a selected finalizer with this completion type has nothing to do for any value of its type.
+    fn finalizer_always_completes(
+        &self,
+        finalizer: bray_symbols::CallableInstanceData,
+        result: TypeId,
+    ) -> CheckerQueryResult<bool, Self::UpstreamError>;
 
     /// Returns the declared whole-value cleanup category before represented-part expansion.
     fn declared_type_lifecycle(

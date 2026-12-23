@@ -729,7 +729,7 @@ mod tests {
         assert_eq!(
             invocation.response_files()[0].contents(),
             format!(
-                "\"--build-id=none\"\n\"--pie\"\n\"-o\"\n\"{}\"\n\"--entry=_bray_host_start\"\n\"{}\"\n\"{}\"\n",
+                "\"--build-id=none\"\n\"--pie\"\n\"-o\"\n\"{}\"\n\"--strip-all\"\n\"--entry=_bray_host_start\"\n\"{}\"\n\"{}\"\n",
                 escaped_output, escaped_input, escaped_input,
             )
             .as_bytes()

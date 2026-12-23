@@ -736,6 +736,16 @@ impl DiagnosticKind {
                 &[DeclarationName, ActualType],
                 primary_components!(&[DeclarationName, ActualType]),
             ),
+            Self::CheckingCallRequired => Self::quality_source(
+                &[ReferencedName],
+                note_components!(
+                    &[ReferencedName],
+                    [
+                        DiagnosticNoteKind::WrapMethodInLambda,
+                        DiagnosticNoteKind::NameOverloadedFunction,
+                    ]
+                ),
+            ),
             Self::CheckingDifferentValueTypes => Self::quality_source(
                 &[FirstValueType, ActualType],
                 related_components!(&[FirstValueType, ActualType], DiagnosticRelatedLocationKind::FirstValue),
@@ -1106,6 +1116,7 @@ impl DiagnosticKind {
                     &[ContractObligation],
                     [
                         DiagnosticNoteKind::TrustedObligationEvidenceRequired,
+                        DiagnosticNoteKind::ReachedValueRequirement,
                         DiagnosticNoteKind::RequireConditionOfSubjectType,
                     ]
                 ),
@@ -1159,6 +1170,10 @@ impl DiagnosticKind {
                 &[StorageAccess],
                 note_components!(&[StorageAccess], DiagnosticNoteKind::CheckActiveVariant),
             ),
+            Self::CheckingAbsentNullableValue => Self::quality_source(
+                &[StorageAccess],
+                note_components!(&[StorageAccess], DiagnosticNoteKind::CheckValuePresence),
+            ),
             Self::CheckingConflictingBorrow => Self::quality_source(
                 &[StorageAccess],
                 related_note_components!(
@@ -1174,6 +1189,19 @@ impl DiagnosticKind {
                     DiagnosticRelatedLocationKind::DependencyStorageOrigin,
                     DiagnosticNoteKind::EscapingStorageDependencyResolution
                 ),
+            ),
+            Self::CheckingUnnamedStaticInResult => Self::quality_source(
+                &[ReferencedName],
+                &[
+                    DiagnosticComponentContract::PrimaryMessage { args: &[ReferencedName] },
+                    DiagnosticComponentContract::Note {
+                        kinds: &[
+                            DiagnosticNoteKind::NameStaticInBorrows,
+                            DiagnosticNoteKind::NameStaticContentsInBorrows,
+                        ],
+                        args: &[ReferencedName],
+                    },
+                ],
             ),
             Self::CheckingUndeclaredResultBorrow => Self::quality_source(
                 &[],

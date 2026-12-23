@@ -186,6 +186,10 @@ const MISSING_STORAGE_OWNERSHIP: &[MessageTemplatePart] = &[MessageTemplatePart:
 const ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this value carries a dependency beyond the referenced storage's scope",
 )];
+const UNPROVEN_TYPE_REQUIREMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "nothing proves the requirement of the type after this",
+)];
+
 const OUTLIVING_LENT_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "the borrow outlives the call here",
 )];
@@ -278,6 +282,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::HiddenCallableStore => MessageTemplate::new(&[MessageTemplatePart::Text(
             "generic code gets the function here",
         )]),
+        DiagnosticLabelKind::ChangeableStaticResult => {
+            MessageTemplate::new(&[MessageTemplatePart::Text("this result leads to the static")])
+        }
         DiagnosticLabelKind::IncompatibleExpressionType => MessageTemplate::new(INCOMPATIBLE_EXPRESSION_TYPE),
         DiagnosticLabelKind::DifferentValueType => MessageTemplate::new(DIFFERENT_VALUE_TYPE),
         DiagnosticLabelKind::SelectionFailure => MessageTemplate::new(SELECTION_FAILURE),
@@ -316,9 +323,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::UnestablishedCondition => MessageTemplate::new(&[MessageTemplatePart::Text(
             "the required condition is not established here",
         )]),
-        DiagnosticLabelKind::UnprovenTypeRequirement => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "nothing proves the requirement of the type after this",
-        )]),
+        DiagnosticLabelKind::UnprovenTypeRequirement => MessageTemplate::new(UNPROVEN_TYPE_REQUIREMENT),
         DiagnosticLabelKind::TrustedCallable => MessageTemplate::new(&[
             MessageTemplatePart::Text("trusted requirement of "),
             MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
@@ -445,6 +450,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::UnsizedValue => MessageTemplate::new(UNSIZED_VALUE),
         DiagnosticLabelKind::InactiveUnionPayload => MessageTemplate::new(&[MessageTemplatePart::Text(
             "match this variant before using its fields",
+        )]),
+        DiagnosticLabelKind::AbsentNullableValue => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "the nullable may hold nothing here",
         )]),
         DiagnosticLabelKind::EscapingStorageDependency => MessageTemplate::new(ESCAPING_STORAGE_DEPENDENCY),
         DiagnosticLabelKind::OutlivingLentBorrow => MessageTemplate::new(OUTLIVING_LENT_BORROW),

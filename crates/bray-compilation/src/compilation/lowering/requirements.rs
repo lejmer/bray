@@ -21,6 +21,7 @@ use bray_symbols::{
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::template::{explicit_parameters, parameter_names};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -98,8 +99,12 @@ impl Compilation {
                         (call.constness(), call.phase_behaviors().clone())
                     }
                     _ => {
-                        let signature =
-                            self.resolve_callable_instance_signature(&context, *callable, &mut diagnostics)?;
+                        let signature = self.resolve_callable_instance_signature(
+                            &context,
+                            *callable,
+                            &KnownConditions::default(),
+                            &mut diagnostics,
+                        )?;
 
                         let Some(signature) = signature else {
                             continue;
@@ -263,7 +268,7 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Option<AssertedPostconditions>>, FactQueryError> {
-        let declared = self.execution_unit_declaration(key)?;
+        let declared = self.execution_unit_declaration(key, cancellation)?;
         let mut diagnostics = declared.diagnostics().clone();
 
         let anchors = declared

@@ -144,3 +144,65 @@ fn an_error_is_not_repeated_as_an_unknown_type() {
         ],
     );
 }
+
+#[test]
+fn an_error_in_a_variable_is_not_repeated_where_the_variable_is_used() {
+    assert_errors(
+        r#"
+            func show<T>(pos value: &T) {}
+
+            func unmatched_pattern()
+            {
+                let (a, b) = 5;
+                let negative = -a;
+                let sum = a + b;
+                let pair = (-a, 1);
+                let nested = 1 + (2 * -b);
+
+                a.run();
+                show(&a);
+                show(&-b);
+            }
+
+            func wrong_value()
+            {
+                let count: u32 = "text";
+                let negative = -count;
+
+                show(&count);
+            }
+
+            func missing_value()
+            {
+                let value = missing;
+                let negative = -value;
+
+                show(&negative);
+            }
+
+            func missing_elements()
+            {
+                let (values, count) = 5;
+
+                for value in values
+                {
+                    show(&value);
+                }
+            }
+
+            func another_error()
+            {
+                let (a, b) = 5;
+                let unknown = (-a, none);
+            }
+        "#,
+        &[
+            (DiagnosticKind::CheckingIncompatiblePattern, "(a, b)"),
+            (DiagnosticKind::CheckingIncompatibleExpressionType, "\"text\""),
+            (DiagnosticKind::BindingUnresolvedName, "missing"),
+            (DiagnosticKind::CheckingIncompatiblePattern, "(values, count)"),
+            (DiagnosticKind::CheckingIncompatiblePattern, "(a, b)"),
+            (DiagnosticKind::CheckingCannotInferExpressionType, "none"),
+        ],
+    );
+}

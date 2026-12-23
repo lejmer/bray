@@ -1,3 +1,5 @@
+use bray_symbols::{BorrowKind, TypeData, TypeId};
+
 use super::super::dense::DenseSet;
 use super::model::LoanId;
 use super::places::Loans;
@@ -21,6 +23,31 @@ impl Held {
         inside.subtract(&own);
 
         inside
+    }
+
+    /// Adds the loans through which code that gets a value of a type, which holds this, may write. It can't write through
+    /// a shared borrow unless it `passes_shared` borrows to change what they reach, but it may through what lies inside
+    /// the borrowed value.
+    pub(super) fn add_written(
+        &self,
+        loans: &Loans<'_>,
+        ty: Option<TypeId>,
+        passes_shared: bool,
+        into: &mut DenseSet<LoanId>,
+    ) {
+        let keeps_target = ty.is_some_and(|ty| {
+            matches!(
+                loans.values().type_data(ty),
+                TypeData::Borrow { kind: BorrowKind::Shared, target }
+                    if !(passes_shared && (loans.rules.changes_shared)(*target))
+            )
+        });
+
+        if !keeps_target {
+            into.union_with(&self.own);
+        }
+
+        into.union_with(&self.inside);
     }
 
     pub(super) fn nothing(loans: &Loans<'_>) -> Self {

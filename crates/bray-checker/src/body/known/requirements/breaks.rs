@@ -93,6 +93,7 @@ impl BodyPremises<'_> {
             declaration: self.clauses.types[&goal.value.ty].declaration,
             condition: goal.condition,
             trusted,
+            is_only_reached: false,
         })
     }
 

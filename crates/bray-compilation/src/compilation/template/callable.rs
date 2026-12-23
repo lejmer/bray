@@ -91,14 +91,8 @@ impl Compilation {
                         .symbol_for_key(key.declared_owner())
                         .expect("an initializer has its declaration");
 
-                    // An expression in a type or a block runs only when it needs no generic argument.
-                    let inputs = if key.kind() == bray_bound_tree::BoundUnitKind::EmbeddedConstant {
-                        Vec::new()
-                    } else {
-                        let parameters = crate::compilation::binder::visible_generic_parameters(symbols, owner);
-
-                        super::generic_template_inputs(self, parameters)?
-                    };
+                    let parameters = crate::compilation::binder::visible_generic_parameters(symbols, owner);
+                    let inputs = super::generic_template_inputs(self, parameters)?;
 
                     let template = self.checked_source_template(
                         key.clone(),

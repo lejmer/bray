@@ -24,6 +24,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         }
 
         self.ty(frame.result_type())?;
+        write_bool(&mut self.wire, frame.has_optional_result());
 
         match frame.completion_state() {
             Some(state) => {
@@ -197,6 +198,11 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             }
             Operation::QuiesceInactiveFrame { frame, runtime } => {
                 self.wire.write_u32(16);
+                self.operand(frame)?;
+                self.runtime_reference(*runtime);
+            }
+            Operation::RunInactiveFrame { frame, runtime } => {
+                self.wire.write_u32(17);
                 self.operand(frame)?;
                 self.runtime_reference(*runtime);
             }

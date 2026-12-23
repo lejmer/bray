@@ -1,12 +1,13 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    BoundExpression, CheckedExpressionTypes, CheckedLiteralValues, CheckedPatterns, CheckedSemanticSelections,
-    DeclaredValueTypeTemplates, ExpressionCandidateSet, SemanticSelection, SemanticSelectionEntry,
+    BoundExpression, BoundExpressionId, CheckedExpressionTypes, CheckedLiteralValues, CheckedPatterns,
+    CheckedSemanticSelections, DeclaredValueTypeTemplates, ExpressionCandidateSet, SemanticSelection,
+    SemanticSelectionEntry,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    CallableSignatureQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery, StructFieldTypeQuery,
+    CallableSignatureQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery, StructFieldTypeQuery, TypeId,
     UnionPayloadFieldTypeQuery,
 };
 
@@ -39,6 +40,7 @@ impl ExpressionCheckInput {
         request: CheckerUnitView<'_, C>,
         declared_types: &DeclaredValueTypeTemplates,
         nested_callables: &[NestedCallableEvidence],
+        function_types: &[(BoundExpressionId, TypeId)],
         candidate_sets: &[ExpressionCandidateSet],
     ) -> CheckerQueryResult<Self, C::UpstreamError>
     where
@@ -52,7 +54,7 @@ impl ExpressionCheckInput {
             [("declared value types", (declared_types.unit(), declared_types.kind()))],
         );
 
-        let declared = prepare_declared_types(request, declared_types, nested_callables)?
+        let declared = prepare_declared_types(request, declared_types, nested_callables, function_types)?
             .into_value()
             .ok_or(CheckerQueryError::Cancelled)?;
 
@@ -262,19 +264,23 @@ where
     let iteration_sources = operation_input.iteration_sources();
     let operation_selections = operation_input.operation_selections();
 
-    let type_result =
-        match finish_expression_types_with_deferred(request, session, prepared.deferred(), &input.declared.byte_arrays)
-        {
-            CheckerOutcome::Complete(result) => result,
-            CheckerOutcome::Cancelled => return CheckerOutcome::Cancelled,
-            CheckerOutcome::UpstreamFailure(error) => {
-                return CheckerOutcome::UpstreamFailure(error);
-            }
-        };
+    let type_result = match finish_expression_types_with_deferred(
+        request,
+        session,
+        prepared.deferred(),
+        &references.deferred,
+        &input.declared.byte_arrays,
+    ) {
+        CheckerOutcome::Complete(result) => result,
+        CheckerOutcome::Cancelled => return CheckerOutcome::Cancelled,
+        CheckerOutcome::UpstreamFailure(error) => {
+            return CheckerOutcome::UpstreamFailure(error);
+        }
+    };
 
     let (types, mut type_diagnostics) = type_result.into_parts();
 
-    let selected = final_selections(request, &types, &mut type_diagnostics, &references.diagnostics, &prepared);
+    let selected = final_selections(request, &types, &mut type_diagnostics, &references, &prepared);
 
     let (mut entries, selection_diagnostics) = match selected {
         Ok(Some(result)) => result,
@@ -389,8 +395,13 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &semantic_context, &context);
 
-        let _ =
-            ExpressionCheckInput::prepare(request, &declared, &[], &[ExpressionCandidateSet::NotApplicable(foreign)]);
+        let _ = ExpressionCheckInput::prepare(
+            request,
+            &declared,
+            &[],
+            &[],
+            &[ExpressionCandidateSet::NotApplicable(foreign)],
+        );
     }
 
     fn literal_unit(unit: BoundUnitId) -> (BoundUnit, BoundExpressionId) {

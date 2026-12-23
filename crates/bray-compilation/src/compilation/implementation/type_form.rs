@@ -11,6 +11,7 @@ use super::fulfillment::{
 };
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -189,8 +190,12 @@ impl Compilation {
 
         let selected = self.part_call(binding_context, part)?.map(|(fulfillment, _)| fulfillment);
 
-        let Some(signature) =
-            self.resolve_callable_instance_signature(binding_context, selected.unwrap_or(part.member), diagnostics)?
+        let Some(signature) = self.resolve_callable_instance_signature(
+            binding_context,
+            selected.unwrap_or(part.member),
+            &KnownConditions::default(),
+            diagnostics,
+        )?
         else {
             return Ok(Vec::new());
         };

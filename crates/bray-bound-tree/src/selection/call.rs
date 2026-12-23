@@ -38,7 +38,8 @@ impl SelectedReceiver {
         }
     }
 
-    /// Returns the receiver expression occurrence.
+    /// Returns the receiver expression occurrence. For `job.*.run()` that consumes a trait view, this is `job`, because
+    /// the call takes the whole box.
     pub const fn expression(&self) -> BoundExpressionId {
         self.expression
     }
@@ -314,12 +315,6 @@ impl SelectedCall {
 
     /// Retains the implementation supplying the member body, separate from generic proofs.
     pub fn with_member_dispatch(mut self, member: Option<&crate::MemberTarget>) -> Self {
-        self.set_member_dispatch(member);
-
-        self
-    }
-
-    fn set_member_dispatch(&mut self, member: Option<&crate::MemberTarget>) {
         self.view_requirement = member
             .and_then(crate::MemberTarget::trait_view_dispatch)
             .map(|dispatch| dispatch.requirement);
@@ -329,6 +324,8 @@ impl SelectedCall {
             [witness] => Some(witness.witness()),
             witnesses => panic!("selected member has one dispatch witness, actual: {witnesses:?}"),
         };
+
+        self
     }
 
     /// Returns the implementation supplying the callable body, excluding generic proof witnesses.
@@ -349,15 +346,12 @@ impl SelectedCall {
         &self.witnesses
     }
 
-    pub(crate) fn set_declaration_source(&mut self, callable: bray_symbols::CallableInstanceData) {
-        self.resolution.set_declaration_source(callable);
-    }
-
-    pub(crate) fn set_trait_view_source(&mut self, method: &crate::MemberTarget) {
-        self.set_member_dispatch(Some(method));
-
-        self.resolution.set_trait_view_source(method);
-        self.witnesses = sorted_unique_shared_slice(method.witnesses().iter().copied());
+    /// Retains the function that the called value is known to stand for.
+    pub(crate) fn set_declaration_source(&mut self, reference: crate::SelectedCallableReference) {
+        self.view_requirement = None;
+        self.dispatch_implementation = reference.witness().map(|witness| witness.witness());
+        self.resolution.set_declaration_source(reference);
+        self.witnesses = reference.witness().into_iter().collect();
     }
 
     /// Returns the exact declared, anonymous, or indirect call target.

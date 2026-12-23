@@ -3,12 +3,14 @@ use bray_diagnostics::DiagnosticBag;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_symbols::{
-    AnySymbolId, CallableSymbolId, CheckedConstraint, CheckedConstraintKind, GenericDeclarationTemplateQuery,
-    GenericOwnerId, GenericTypeConstraintsQuery, ImplementationSymbolId, SelfTypeContext, SymbolOrdinal,
-    SymbolQueryRequest, TraitApplicationData, TypeData,
+    AnySymbolId, CheckedConstraint, CheckedConstraintKind, GenericDeclarationTemplateQuery, GenericOwnerId,
+    GenericTypeConstraintsQuery, ImplementationSymbolId, SelfTypeContext, SymbolOrdinal, SymbolQueryRequest,
+    TraitApplicationData, TypeData,
 };
 
-use crate::compilation::binder::{CompilationBindingContext, binding_query_error, symbol_ancestry};
+use crate::compilation::binder::{
+    CompilationBindingContext, binding_query_error, enclosing_static_guards, symbol_ancestry,
+};
 use crate::compilation::generic_constraint::{enclosing_header_constraints, implementation_header_constraints};
 use crate::compilation::substitution::identity_substitution;
 use crate::fact::FactQueryError;
@@ -33,7 +35,7 @@ pub(super) fn unit_generic_constraints(
 
 /// Returns the constraints that hold in a unit because of its place, numbered from `first`. Inside a trait, `Self`
 /// implements the trait. Inside an implementation, the clauses of the types in its header hold. A contract clause inside
-/// `when(...)` groups has the trait conditions of their static guards.
+/// `when(...)` groups has the conditions of their static guards.
 pub(in crate::compilation) fn placement_constraints(
     binding_context: &CompilationBindingContext<'_>,
     key: &BoundUnitKey,
@@ -44,7 +46,11 @@ pub(in crate::compilation) fn placement_constraints(
         .symbol_for_key(key.declared_owner())
         .expect("a checked unit retains its declaration");
 
-    let mut found = static_guards(binding_context, key)?;
+    let mut found = if key.kind() == BoundUnitKind::ContractClause || key.callable_type_header().is_some() {
+        enclosing_static_guards(binding_context, key).map_err(binding_query_error)?
+    } else {
+        Vec::new()
+    };
 
     // The constraints of the trait's own parameters come before anything that implements it.
     if key.kind() != BoundUnitKind::Constraint {
@@ -113,43 +119,6 @@ fn own_trait(
     let subject = values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(definition)))?;
 
     Ok(Some(CheckedConstraintKind::TraitSatisfaction { subject, application }))
-}
-
-/// Returns the trait conditions of the static guards of the `when(...)` groups around a contract clause.
-fn static_guards(
-    binding_context: &CompilationBindingContext<'_>,
-    key: &BoundUnitKey,
-) -> Result<Vec<CheckedConstraintKind>, FactQueryError> {
-    if key.kind() != BoundUnitKind::ContractClause {
-        return Ok(Vec::new());
-    }
-
-    let Some(callable) = binding_context
-        .symbols()
-        .symbol_for_key(key.declared_owner())
-        .and_then(CallableSymbolId::try_from_any)
-    else {
-        return Ok(Vec::new());
-    };
-
-    let clause = key.source().syntax();
-    let mut guards = Vec::new();
-
-    for chain in
-        crate::compilation::binder::static_guard_groups(binding_context, callable).map_err(binding_query_error)?
-    {
-        for (group, subject, application) in chain {
-            let around = group.source_id() == clause.source_id() && group.range().contains_range(clause.range());
-
-            let guard = CheckedConstraintKind::TraitSatisfaction { subject, application };
-
-            if around && !guards.contains(&guard) {
-                guards.push(guard);
-            }
-        }
-    }
-
-    Ok(guards)
 }
 
 /// Returns the constraints of a declaration and of the declarations around it, with the types that they make equal

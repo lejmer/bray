@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use crate::{
     BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundStructuredExpressionKind, BoundUnit,
-    CheckedExpressionTypes, ConstructionTarget, SelectedArgument, SelectedCall, SelectedConstructionInput,
-    SelectedIterationSource, SelectedOperation, SelectedPropagation,
+    CheckedExpressionTypes, ConstructionTarget, SelectedArgument, SelectedCall, SelectedCallableReference,
+    SelectedConstructionInput, SelectedIterationSource, SelectedOperation, SelectedPropagation,
 };
 use bray_symbols::StaticReferenceSelection;
 
@@ -13,8 +13,8 @@ use bray_symbols::StaticReferenceSelection;
 pub enum SemanticSelection {
     /// The exact value selected for a subject-dependent pattern reference.
     Reference(BoundReferenceTarget),
-    /// The exact generic callable instance selected for a declared callable value.
-    CallableReference(bray_symbols::CallableInstanceData),
+    /// The declared function that a name or a member path stands for as a value.
+    CallableReference(SelectedCallableReference),
     /// The exact closed generic static instance selected for a source reference.
     StaticReference(StaticReferenceSelection),
     /// An exact callable, ABI, witness set, and argument mapping.
@@ -202,11 +202,11 @@ fn retain_callable_value_sources(unit: &BoundUnit, entries: &mut [SemanticSelect
     let references = entries
         .iter()
         .filter_map(|entry| {
-            let SemanticSelection::CallableReference(instance) = entry.selection() else {
+            let SemanticSelection::CallableReference(reference) = entry.selection() else {
                 return None;
             };
 
-            Some((entry.expression(), *instance))
+            Some((entry.expression(), *reference))
         })
         .collect::<std::collections::BTreeMap<_, _>>();
 
@@ -243,7 +243,9 @@ fn retain_callable_value_sources(unit: &BoundUnit, entries: &mut [SemanticSelect
                     if let Some(Some(method)) = methods.get(usize::try_from(slot.raw()).expect("view slot fits host"))
                         && !method.witnesses().is_empty()
                     {
-                        call.set_trait_view_source(method);
+                        let callable = method.callable_instance().expect("view entry retains its selected callable");
+
+                        call.set_declaration_source(method.callable_reference(callable));
                     }
 
                     break;
@@ -301,8 +303,8 @@ fn retain_callable_value_sources(unit: &BoundUnit, entries: &mut [SemanticSelect
             origin = *initializer;
         }
 
-        if let Some(instance) = references.get(&origin) {
-            call.set_declaration_source(*instance);
+        if let Some(reference) = references.get(&origin) {
+            call.set_declaration_source(*reference);
         }
     }
 }
@@ -351,13 +353,17 @@ fn selection_matches_expression(
         (SemanticSelection::Reference(target), BoundExpression::PatternReference(source)) => {
             *target == BoundReferenceTarget::Local(source.binding().into())
         }
-        (SemanticSelection::CallableReference(instance), BoundExpression::Name(source)) => {
+        (SemanticSelection::CallableReference(reference), BoundExpression::Name(source)) => {
             matches!(
                 source.target(),
                 BoundReferenceTarget::Surface(symbol)
-                    if instance.definition().symbol() == symbol
+                    if reference.callable().definition().symbol() == symbol
             )
         }
+        (
+            SemanticSelection::CallableReference(_),
+            BoundExpression::MemberAccess(_) | BoundExpression::TraitQualifiedMember(_),
+        ) => true,
         (SemanticSelection::StaticReference(instance), BoundExpression::Name(source)) => {
             matches!(
                 source.target(),
@@ -540,11 +546,22 @@ fn call_matches_expression(
         crate::BoundCallableTarget::Declaration(_) | crate::BoundCallableTarget::TraitView { .. }
     );
 
-    let source_receiver = declaration_backed
+    let mut source_receiver = declaration_backed
         .then(|| source_call_receiver(unit, selections, source.callee()))
         .flatten();
 
-    if call.receiver().map(crate::SelectedReceiver::expression) != source_receiver {
+    let selected_receiver = call.receiver().map(crate::SelectedReceiver::expression);
+
+    // A call that consumes the value of a box can take the whole box, which `job` gives in `job.*.run()`.
+    while source_receiver != selected_receiver
+        && let Some(BoundExpression::MemberAccess(access)) =
+            source_receiver.and_then(|receiver| unit.view().expression(receiver))
+        && access.selector() == Some(&crate::BoundMemberSelector::Target)
+    {
+        source_receiver = Some(access.receiver());
+    }
+
+    if selected_receiver != source_receiver {
         return false;
     }
 

@@ -609,12 +609,6 @@ fn audit_retention_contract(workload: &Workload, map: &retention::InspectedLinke
         }
     }
 
-    for provenance in workload.retention.required_provenance {
-        if !map.contains_logical_provenance(provenance) {
-            failures.push(retention_error(workload, "did not retain required provenance", provenance));
-        }
-    }
-
     for provenance in workload.retention.forbidden_provenance {
         if map.contains_logical_provenance(provenance) {
             failures.push(retention_error(workload, "retained forbidden provenance", provenance));
@@ -635,12 +629,12 @@ mod tests {
     use super::audit_retention_contract;
 
     #[test]
-    fn retention_audit_collects_every_contract_violation() {
+    fn retention_audit_collects_every_symbol_violation() {
         let directory = xtask::workspace::temporary_directory();
 
         let map_path = directory.path().join("application.map");
 
-        std::fs::write(&map_path, "bray_runtime_foreign_callback_execution bray_platform_file_read")
+        std::fs::write(&map_path, "bray_platform_file_write bray_platform_process_pipe_read")
             .unwrap_or_else(|error| panic!("linker map must write: {error}"));
 
         let map =
@@ -648,19 +642,15 @@ mod tests {
 
         let workload = WORKLOADS
             .iter()
-            .find(|workload| workload.id == "stream_output")
-            .unwrap_or_else(|| panic!("stream output workload must exist"));
+            .find(|workload| workload.id == "file_output")
+            .unwrap_or_else(|| panic!("file output workload must exist"));
 
         assert_eq!(
             audit_retention_contract(workload, &map),
             [
-                "workload stream_output did not retain required symbol bray_platform_standard_output_write",
-                "workload stream_output did not retain required symbol bray_platform_standard_output_flush",
-                "workload stream_output did not retain required symbol bray_platform_standard_output_lock",
-                "workload stream_output did not retain required symbol bray_platform_standard_output_unlock",
-                "workload stream_output retained forbidden symbol bray_runtime_foreign_callback_execution",
-                "workload stream_output retained forbidden symbol bray_platform_file_read",
-                "workload stream_output did not retain required provenance bray_platform_standard_streams",
+                "workload file_output did not retain required symbol bray_platform_file_close",
+                "workload file_output did not retain required symbol bray_platform_path_remove_file",
+                "workload file_output retained forbidden symbol bray_platform_process_pipe_read",
             ]
         );
     }

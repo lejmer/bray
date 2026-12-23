@@ -14,6 +14,7 @@ use crate::body::known::find::{BlockFacts, BodyPremises, KnownFacts};
 use crate::body::known::memory::MemoryOrigins;
 use crate::body::known::operations::StartedCall;
 use crate::body::known::origins::{Extent, Origin, Origins};
+use crate::body::known::pointed::MemoryOwner;
 use crate::body::obligations::UnprovenRequirement;
 use crate::body::terms::{MetEdge, NamePoint};
 use crate::execution_guarantees::Dependence;
@@ -68,8 +69,8 @@ pub(super) struct Claim {
     /// Whether those values are storage that is valid whatever it holds.
     pub(super) is_storage: bool,
     pub(super) is_ownership: bool,
-    /// Whether the value that requires it owns the memory.
-    pub(super) is_owned: bool,
+    /// The value that requires it, when that value owns the memory.
+    pub(super) owner: Option<MemoryOwner>,
     /// The values from a pointer on that it speaks of, when the predicate says which.
     pub(super) extent: Option<Extent>,
 }

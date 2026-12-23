@@ -281,7 +281,6 @@ internal static ROOT_CALLBACKS: Uninit<bray.runtime.bootstrap.provider.Callbacks
 
 trusted internal func prepare_root_callbacks() -> DataPointer<bray.runtime.bootstrap.provider.Callbacks>
     requires(trusted native_host())
-    uses(raw_memory, unchecked_init)
 {
     let pointer = std.memory.uninit_pointer<bray.runtime.bootstrap.provider.Callbacks>(&ROOT_CALLBACKS);
     let lease = bray.runtime.bootstrap.host.host_access();
@@ -310,7 +309,25 @@ trusted internal func prepare_root_callbacks() -> DataPointer<bray.runtime.boots
             return std.memory.uninit_pointer<bray.runtime.bootstrap.provider.Callbacks>(storage);
         };
 
-        trusted std.memory.write<bray.runtime.bootstrap.provider.Callbacks>(
+        // The write gets only the pointer, so it leaves the borrowed host storage alone.
+        let store = trusted lambda(
+            pos destination: DataPointer<bray.runtime.bootstrap.provider.Callbacks>,
+            pos callbacks: bray.runtime.bootstrap.provider.Callbacks
+        )
+            requires(
+                trusted core.memory.valid_write<bray.runtime.bootstrap.provider.Callbacks>(
+                    pointer = destination,
+                    count = 1
+                ),
+                trusted core.memory.aligned_for<bray.runtime.bootstrap.provider.Callbacks>(pointer = destination)
+            )
+            executes(total)
+            uses(raw_memory, unchecked_init)
+        {
+            trusted std.memory.write<bray.runtime.bootstrap.provider.Callbacks>(destination, callbacks);
+        };
+
+        trusted store(
             trusted destination(&ROOT_CALLBACKS, &lease),
             {
                 retain = root_retain,

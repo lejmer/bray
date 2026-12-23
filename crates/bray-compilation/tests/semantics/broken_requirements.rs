@@ -163,6 +163,20 @@ fn assert_broken(functions: &[(&str, &str, &str)]) {
     }
 }
 
+/// Asserts that a function has errors about trusted conditions at exactly these places. One place can lack several.
+fn assert_unproven_at(function: &str, sources: &[&str]) {
+    let mut found = located_errors(&format!("{HEADER}{function}"));
+
+    found.dedup();
+
+    let expected = sources
+        .iter()
+        .map(|source| (DiagnosticKind::CheckingTrustedObligationNotProven, (*source).to_owned()))
+        .collect::<Vec<_>>();
+
+    assert_eq!(found, expected, "{function}");
+}
+
 fn assert_accepted(functions: &[&str]) {
     for function in functions {
         assert_eq!(errors(function), [], "{function}");
@@ -472,6 +486,7 @@ fn values_inside_other_values_count_although_the_body_does_not_name_them() {
     let body = format!("{{ {overwrite} }}");
 
     let declarations = "struct Pair { first: u32; second: Ending; }
+        struct Owner { id: u32; nodes: std.memory.RawBuffer<Node>; }
         struct Generic<T> { value: T; }
         union Choice { Nothing; Something(value: Ending); }
         union Chain { End; More(value: Ending, next: box[Heap] Chain); }";
@@ -493,6 +508,7 @@ fn values_inside_other_values_count_although_the_body_does_not_name_them() {
         "Generic<Ending>",
         "box[Heap] Ending",
         "[(u32, Generic<Pair?>); 2]",
+        "Owner",
     ];
 
     let broken = holders.map(|ty| program(ty, &body));
@@ -509,13 +525,331 @@ fn values_inside_other_values_count_although_the_body_does_not_name_them() {
 
     let look = "func look<T>(pos value: &T) executes(pure, total) {}";
 
-    let borrowed = ["&mut Pair", "&mut [Ending]", "&mut [Ending; 2]", "&Ending?"].map(|ty| {
+    let borrowed = [
+        "&mut Pair",
+        "&mut [Ending]",
+        "&mut [Ending; 2]",
+        "&Ending?",
+        "&mut Owner",
+    ]
+    .map(|ty| {
         let body = format!("{{ look(&value.*); {overwrite} }}");
 
         format!("{look} {}", program(ty, &body))
     });
 
     assert_broken(&borrowed.each_ref().map(|source| (source.as_str(), write, "}")));
+}
+
+/// Values that own the memory of a node, and evidence that memory holds a value.
+const OWNERS: &str = "
+    struct Owner
+        requires(
+            trusted core.memory.valid_read<Node>(pointer = self.address, count = 1),
+            trusted core.memory.valid_write<Node>(pointer = self.address, count = 1),
+            trusted core.memory.aligned_for<Node>(pointer = self.address),
+            trusted core.memory.initialized_as<Node>(pointer = self.address),
+            trusted core.memory.owned_allocation(
+                pointer = core.memory.byte_address<Node>(self.address),
+                bytes = 4,
+                align = 4,
+            ),
+        )
+    {
+        address: DataPointer<Node>;
+    }
+
+    struct Slots { mut free: std.memory.RawBuffer<Uninit<Node>>; mut used: Owner; }
+
+    trusted func look<T>(pos pointer: DataPointer<T>)
+        ensures(
+            trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
+            trusted core.memory.valid_write<T>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<T>(pointer = pointer),
+            trusted core.memory.initialized_as<T>(pointer = pointer),
+        )
+        executes(pure, total) {}
+
+    func use_owner(pos owner: &Owner) executes(pure, total) {}
+
+";
+
+#[test]
+fn a_value_never_lies_in_the_memory_that_its_type_describes() {
+    assert_accepted(&[
+        &format!(
+            "{OWNERS} trusted func f(owner: Owner, pointer: DataPointer<Owner>) uses(raw_memory, unchecked_init) {{
+                look(pointer);
+                trusted core.memory.write<Owner>(pointer, owner);
+            }}"
+        ),
+        &format!(
+            "{OWNERS} trusted func f(pointer: DataPointer<Owner>)
+                uses(raw_memory, unchecked_init, layout_reinterpret)
+            {{
+                look(pointer);
+                let owner = trusted core.memory.read<Owner>(pointer);
+                let words = trusted std.memory.reinterpret<u32, Owner>(pointer);
+                look(words);
+                trusted core.memory.write<u32>(words, 7);
+            }}"
+        ),
+    ]);
+}
+
+#[test]
+fn values_that_exist_at_the_same_time_own_different_memory() {
+    let program = |input: &str, address: &str, used: &str| {
+        format!(
+            "{OWNERS} trusted func f({input}, i: usize, j: usize) requires(i < 2, j < 2)
+                uses(raw_memory, unchecked_init, layout_reinterpret)
+            {{
+                let address = {address};
+                let words = trusted std.memory.reinterpret<u32, Node>(address);
+                look(words);
+                trusted core.memory.write<u32>(words, 7);
+                use_owner({used});
+                trusted core.memory.write<Node>(address, make());
+            }}"
+        )
+    };
+
+    let take = |index: &str| {
+        format!(
+            "{OWNERS} trusted func f(slots: &mut Slots, index: usize) -> Node
+                requires(slots.free.initialized > index, slots.free.initialized > 0)
+                uses(raw_memory)
+            {{
+                let free: &mut [Uninit<Node>] =
+                    trusted std.memory.initialized_slice_mut<Uninit<Node>>(&mut slots.free);
+                let pointer = std.memory.uninit_pointer_mut<Node>(&mut free[{index}]);
+                look(pointer);
+                return trusted core.memory.read<Node>(pointer);
+            }}"
+        )
+    };
+
+    assert_accepted(&[
+        &program("a: Owner, b: Owner", "a.address", "&b"),
+        &program("pair: (Owner, Owner)", "pair.0.address", "&pair.1"),
+        &take("0"),
+        &take("index"),
+    ]);
+
+    // Two shared references may lead to one value, and two indexes to one element.
+    assert_unproven_at(
+        &program("a: &Owner, b: &Owner", "a.address", "b"),
+        &["core.memory.write<u32>(words, 7)"],
+    );
+
+    let elements = located_errors(&format!(
+        "{HEADER}{}",
+        program("pair: [Owner; 2]", "pair[i].address", "&pair[j]")
+    ));
+
+    assert!(
+        elements.contains(&(
+            DiagnosticKind::CheckingTrustedObligationNotProven,
+            "use_owner(&pair[j])".to_owned()
+        )),
+        "{elements:?}"
+    );
+}
+
+#[test]
+fn a_value_that_moved_to_another_place_still_owns_its_memory() {
+    let body = "{
+        let address = pair.first.address;
+        let first = std.memory.replace<Owner>(&mut pair.first, get_owner());
+        let second = std.memory.replace<Owner>(&mut pair.second, first);
+        pair.first = second;
+        let words = trusted std.memory.reinterpret<u32, Node>(address);
+        look(words);
+        trusted core.memory.write<u32>(words, 7);
+    }";
+
+    let source = format!(
+        "{OWNERS}
+        struct Pair {{ mut first: Owner; mut second: Owner; }}
+        trusted func get_owner() -> Owner {{ panic(\"no owner\"); }}
+        trusted func f(pair: &mut Pair) uses(raw_memory, unchecked_init, layout_reinterpret) {body}"
+    );
+
+    assert_broken(&[(&source, "core.memory.write<u32>(words, 7)", "}")]);
+}
+
+/// Memory for a pointer to a node, and calls that change only what their inputs lead to.
+const CELLS: &str = "
+    trusted func cell(pos memory: DataPointer<u8>) -> DataPointer<DataPointer<Node>>
+        executes(pure, total)
+        uses(layout_reinterpret)
+    {
+        return trusted std.memory.reinterpret<DataPointer<Node>, u8>(memory);
+    }
+
+    trusted const func fill(pos cell: DataPointer<DataPointer<Node>>, pos value: DataPointer<Node>) {}
+
+    trusted const func change(pos cell: DataPointer<DataPointer<Node>>) {}
+";
+
+#[test]
+fn a_value_read_back_from_memory_leads_where_it_led_before() {
+    let program = |body: &str| {
+        format!(
+            "{OWNERS} trusted func f(kept: Kept) uses(manual_alloc, raw_memory, unchecked_init, layout_reinterpret) {{
+                let address = kept.address;
+                let raw = trusted core.memory.allocate(bytes = 8, align = 8);
+                let memory = trusted std.memory.reinterpret<Kept, u8>(raw);
+                look(memory);
+                trusted core.memory.write<Kept>(memory, kept);
+                let back = trusted core.memory.read<Kept>(memory);
+                {body}
+            }}"
+        )
+    };
+
+    assert_accepted(&[
+        &program("use_kept(&back); trusted core.memory.deallocate(raw, bytes = 8, align = 8);"),
+        &program(
+            "let node = trusted core.memory.read<Node>(back.address);
+             trusted core.memory.write<Node>(back.address, node);
+             use_kept(&back);",
+        ),
+    ]);
+
+    assert_unproven_at(
+        &program(
+            "look(address);
+             let first = trusted core.memory.read<Node>(address);
+             let second = trusted core.memory.read<Node>(back.address);
+             trusted core.memory.write<Node>(back.address, first);",
+        ),
+        &["core.memory.read<Node>(back.address)"],
+    );
+}
+
+#[test]
+fn a_call_changes_what_the_pointers_in_its_memory_lead_to() {
+    let program = |stored: &str, changed: &str| {
+        format!(
+            "{OWNERS} {CELLS} trusted func f(node: DataPointer<Node>) uses(manual_alloc, raw_memory, unchecked_init) {{
+                let first = cell(trusted core.memory.allocate(bytes = 8, align = 8));
+                let second = cell(trusted core.memory.allocate(bytes = 8, align = 8));
+                look(first);
+                look(second);
+                {stored}
+                look(node);
+                change({changed});
+                let value = trusted core.memory.read<Node>(node);
+            }}"
+        )
+    };
+
+    // The node stays as it is when the call gets other memory.
+    assert_accepted(&[&program(
+        "trusted core.memory.write<DataPointer<Node>>(first, node);",
+        "second",
+    )]);
+
+    let stores = [
+        "trusted core.memory.write<DataPointer<Node>>(first, node);",
+        "trusted core.memory.write<DataPointer<Node>>(second, core.memory.null<Node>());
+         fill(first, node);",
+        "trusted core.memory.write<DataPointer<Node>>(second, node);
+         let loaded = trusted core.memory.read<DataPointer<Node>>(second);
+         trusted core.memory.write<DataPointer<Node>>(first, loaded);",
+    ];
+
+    for stored in stores {
+        assert_unproven_at(&program(stored, "first"), &["core.memory.read<Node>(node)"]);
+    }
+}
+
+#[test]
+fn memory_holds_only_what_an_earlier_store_left_there() {
+    let program = |before: &str, after: &str| {
+        format!(
+            "{OWNERS} {CELLS} trusted func f(node: DataPointer<Node>, is_kept: bool)
+                uses(manual_alloc, raw_memory, unchecked_init)
+            {{
+                let memory = cell(trusted core.memory.allocate(bytes = 8, align = 8));
+                look(memory);
+                look(node);
+                {before}
+                change(memory);
+                let value = trusted core.memory.read<Node>(node);
+                {after}
+            }}"
+        )
+    };
+
+    let store = "trusted core.memory.write<DataPointer<Node>>(memory, node);";
+
+    assert_accepted(&[
+        &program(
+            "let mut count: u32 = 0; while count < 2 { count += 1; }",
+            &format!("look(memory); {store}"),
+        ),
+        &program(&format!("if is_kept {{ {store} return; }}"), ""),
+    ]);
+
+    assert_unproven_at(
+        &program(&format!("if is_kept {{ {store} }}"), ""),
+        &["core.memory.read<Node>(node)"],
+    );
+}
+
+#[test]
+fn a_pointer_from_a_call_may_lead_to_memory_that_other_code_got() {
+    let program = |given: &str| {
+        format!(
+            "{OWNERS}
+            trusted func keep(pos pointer: DataPointer<Node>) {{}}
+            trusted func give() -> DataPointer<Node> {{ return core.memory.null<Node>(); }}
+            trusted const func change(pos pointer: DataPointer<Node>) {{}}
+            trusted func f() uses(manual_alloc, raw_memory, layout_reinterpret) {{
+                let raw = trusted core.memory.allocate(bytes = 4, align = 4);
+                let node = trusted std.memory.reinterpret<Node, u8>(raw);
+                {given}
+                let other = give();
+                look(node);
+                change(other);
+                let value = trusted core.memory.read<Node>(node);
+            }}"
+        )
+    };
+
+    assert_accepted(&[&program("")]);
+    assert_unproven_at(&program("keep(node);"), &["core.memory.read<Node>(node)"]);
+}
+
+#[test]
+fn an_input_pointer_may_lead_to_the_memory_of_another() {
+    let program = |requirement: &str| {
+        format!(
+            "{OWNERS} trusted func f(pos first: DataPointer<Node>, pos second: DataPointer<Node>)
+                requires(
+                    trusted core.memory.valid_read<Node>(pointer = first, count = 1),
+                    trusted core.memory.aligned_for<Node>(pointer = first),
+                    trusted core.memory.initialized_as<Node>(pointer = first),
+                    trusted core.memory.valid_read<Node>(pointer = second, count = 1),
+                    trusted core.memory.aligned_for<Node>(pointer = second),
+                    trusted core.memory.initialized_as<Node>(pointer = second),
+                    {requirement}
+                )
+                uses(raw_memory)
+            {{
+                let one = trusted core.memory.read<Node>(first);
+                let two = trusted core.memory.read<Node>(second);
+            }}"
+        )
+    };
+
+    assert_unproven_at(&program(""), &["core.memory.read<Node>(second)"]);
+
+    assert_accepted(&[&program(
+        "trusted core.memory.non_overlapping<Node>(left = first, left_count = 1, right = second, right_count = 1)",
+    )]);
 }
 
 #[test]

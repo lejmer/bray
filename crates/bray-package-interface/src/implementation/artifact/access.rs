@@ -8,8 +8,9 @@ use crate::implementation::payload::{
     decode_native_binding, decode_native_boundary, decode_pre_specialized_mir, specialization_discriminator,
 };
 use crate::implementation::{
-    InterfaceConstantCallableBody, InterfaceExecutableTemplate, InterfaceNativeBinding, InterfaceNativeBoundary,
-    PackageImplementationConfiguration, PackageImplementationSpecializationKey, PreSpecializedMirDecodeError,
+    InterfaceConstantCallableBody, InterfaceConstantCode, InterfaceExecutableTemplate, InterfaceNativeBinding,
+    InterfaceNativeBoundary, PackageImplementationConfiguration, PackageImplementationSpecializationKey,
+    PreSpecializedMirDecodeError,
 };
 use crate::semantic::decode_template_payload;
 use crate::{
@@ -20,7 +21,8 @@ use crate::{
 use super::construction::check_body_owner;
 use super::decoding::decode_entry_payload;
 use super::{
-    ImplementationDirectoryEntry, ImplementationPayloadKind, PackageImplementationArtifact, executable_discriminator,
+    ImplementationDirectoryEntry, ImplementationPayloadKind, PackageImplementationArtifact, constant_discriminator,
+    executable_discriminator,
 };
 
 impl PackageImplementationArtifact {
@@ -176,21 +178,26 @@ impl PackageImplementationArtifact {
     pub fn constant_callable_body(
         &self,
         owner: InterfaceSymbolId,
+        code: InterfaceConstantCode,
         surface: &PackageInterfaceSurface,
     ) -> Result<Option<InterfaceConstantCallableBody>, InterfaceValidationError> {
-        let Some((index, entry)) = self.entry(owner, ImplementationPayloadKind::ConstantCallableBody, [0; 32]) else {
+        let Some((index, entry)) = self.entry(
+            owner,
+            ImplementationPayloadKind::ConstantCallableBody,
+            constant_discriminator(code),
+        ) else {
             return Ok(None);
         };
 
         let payload = self.payload(index, entry)?;
         let template = decode_template_payload(&payload, self.limits)?;
 
-        check_body_owner(surface, owner, &template).map_err(|cause| InterfaceValidationError::Malformed {
+        check_body_owner(surface, owner, code, &template).map_err(|cause| InterfaceValidationError::Malformed {
             context: crate::InterfaceValidationContext::Artifact,
             cause,
         })?;
 
-        Ok(Some(InterfaceConstantCallableBody::new(owner, template)))
+        Ok(Some(InterfaceConstantCallableBody::new(owner, code, template)))
     }
 
     /// Returns a validated executable identity remapped to its consumer without loading the body.

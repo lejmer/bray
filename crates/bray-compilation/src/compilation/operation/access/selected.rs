@@ -670,9 +670,16 @@ impl Compilation {
                 let subjects = [receiver_type, dereferenced_type];
 
                 diagnostics.add(self.missing_implementation_diagnostic(site, &subjects, application)?);
+            } else if !diagnostics.has_errors() {
+                diagnostics.add(super::super::query::member_selection_diagnostic(
+                    unit,
+                    expression,
+                    name,
+                    DiagnosticKind::CheckingNoApplicableCandidate,
+                ));
             }
 
-            return Ok(None);
+            return super::callable::recovered_member(site).map(Some);
         };
 
         self.resolve_selected_trait_member_operation(

@@ -344,6 +344,8 @@ define_diagnostic_categories! {
     CheckingMissingViewImplementation,
     /// A type would implement a trait if a `using` declaration named an implementation of another package.
     CheckingImplementationNotImported,
+    /// A path to a method or an overload is used as a value, although only a call can use it.
+    CheckingCallRequired,
     /// An internal checker contract failed for one exact source construct.
     CheckingCapacityExceeded,
     /// Available constraints cannot establish an expression's canonical type.
@@ -555,10 +557,14 @@ define_diagnostic_categories! {
     CheckingUnsizedValue,
     /// An operation reaches a union payload whose variant is not proven to be active.
     CheckingInactiveUnionPayload,
+    /// An operation reaches the value in a nullable that is not proven to be present.
+    CheckingAbsentNullableValue,
     /// A value leaving a scope retains a dependency on storage owned by that scope.
     CheckingEscapingStorageDependency,
     /// The result holds a borrow that the declaration only borrows for the call.
     CheckingUndeclaredResultBorrow,
+    /// Code can change a static through a result whose declaration doesn't name the static.
+    CheckingUnnamedStaticInResult,
     /// A borrow that is only lent to a call is stored where it outlives the call.
     CheckingStoredLentBorrow,
     /// A trait implementation omits a required member fulfillment.
@@ -1002,6 +1008,7 @@ impl DiagnosticKind {
             Self::CheckingDifferentValueTypes => 7184,
             Self::CheckingMissingViewImplementation => 7195,
             Self::CheckingImplementationNotImported => 7200,
+            Self::CheckingCallRequired => 7280,
             Self::CheckingCapacityExceeded => 7114,
             Self::CheckingCannotInferExpressionType => 7002,
             Self::CheckingTypeNotConstructible => 7155,
@@ -1020,6 +1027,7 @@ impl DiagnosticKind {
             Self::CheckingCopyContractImplemented => 7193,
             Self::CheckingMisalignedPackedBorrow => 7173,
             Self::CheckingDefaultChangesArgument => 7192,
+            Self::CheckingUnnamedStaticInResult => 7300,
             Self::CheckingBorrowsEntryMutableThroughShared => 7174,
             Self::CheckingBorrowsEntryOwnedInput => 7175,
             Self::CheckingBrokenIsolation => 7176,
@@ -1108,6 +1116,7 @@ impl DiagnosticKind {
             Self::CheckingMissingStorageOwnership => 7039,
             Self::CheckingUnsizedValue => 7190,
             Self::CheckingInactiveUnionPayload => 7141,
+            Self::CheckingAbsentNullableValue => 7198,
             Self::CheckingEscapingStorageDependency => 7113,
             Self::CheckingUndeclaredResultBorrow => 7151,
             Self::CheckingStoredLentBorrow => 7152,
@@ -1419,6 +1428,7 @@ impl DiagnosticKind {
             Self::CheckingDifferentValueTypes => "checking_different_value_types",
             Self::CheckingMissingViewImplementation => "checking_missing_view_implementation",
             Self::CheckingImplementationNotImported => "checking_implementation_not_imported",
+            Self::CheckingCallRequired => "checking_call_required",
             Self::CheckingCapacityExceeded => "checking_capacity_exceeded",
             Self::CheckingCannotInferExpressionType => "checking_cannot_infer_expression_type",
             Self::CheckingTypeNotConstructible => "checking_type_not_constructible",
@@ -1525,8 +1535,10 @@ impl DiagnosticKind {
             Self::CheckingMissingStorageOwnership => "checking_missing_storage_ownership",
             Self::CheckingUnsizedValue => "checking_unsized_value",
             Self::CheckingInactiveUnionPayload => "checking_inactive_union_payload",
+            Self::CheckingAbsentNullableValue => "checking_absent_nullable_value",
             Self::CheckingEscapingStorageDependency => "checking_escaping_storage_dependency",
             Self::CheckingUndeclaredResultBorrow => "checking_undeclared_result_borrow",
+            Self::CheckingUnnamedStaticInResult => "checking_unnamed_static_in_result",
             Self::CheckingStoredLentBorrow => "checking_stored_lent_borrow",
             Self::CheckingMissingTraitFulfillment => "checking_missing_trait_fulfillment",
             Self::CheckingExtraTraitFulfillment => "checking_extra_trait_fulfillment",

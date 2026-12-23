@@ -53,16 +53,21 @@ impl Compilation {
                 continue;
             }
 
+            // An operation reports its own error although another one has an error too.
+            let mut operation_diagnostics = DiagnosticBag::new();
+
             if let Some(resolution) = self.resolve_operation_selection(
                 &operation_key,
                 binding_context,
                 bound,
                 semantics,
                 cancellation,
-                &mut diagnostics,
+                &mut operation_diagnostics,
             )? {
                 resolutions.insert(expression, resolution);
             }
+
+            diagnostics.add_range(operation_diagnostics);
         }
 
         Ok((resolutions, diagnostics))

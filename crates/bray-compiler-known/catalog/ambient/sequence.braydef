@@ -202,7 +202,7 @@ scope Ambient at ambient {
         surface {
             const consume func iterate() -> SequenceMutableCursor<T>
                 executes(pure, total)
-                ensures(result.remaining() == self.length())
+                ensures(result.remaining() == old.self.length())
             {}
         }
     }
@@ -286,7 +286,7 @@ scope Ambient at ambient {
         surface {
             const consume func iterate() -> SequenceMutableCursor<T>
                 executes(pure, total)
-                ensures(result.remaining() == self.length())
+                ensures(result.remaining() == old.self.length())
             {}
         }
     }

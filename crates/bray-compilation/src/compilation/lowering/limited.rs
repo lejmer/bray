@@ -14,7 +14,7 @@ use bray_lowering::EndCalls;
 use bray_source::SourceSpan;
 use bray_symbols::{
     AccessClauses, CallableExecutionDomain, CallablePhaseBehaviors, CallableSignatureQuery, CallableSymbolId,
-    ConditionalExecutionContract, ConstantTermId, SymbolQueryRequest,
+    CheckedConstraintKind, ConditionalExecutionContract, ConstantTermId, SymbolQueryRequest,
 };
 
 use super::super::Compilation;
@@ -25,6 +25,7 @@ use super::elaboration::BodyAnalysis;
 use super::guarded::StaticGuardScope;
 use super::proofs::{BodyProofs, ProofUse};
 use crate::compilation::binder::binding_query_error;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::FulfilledMember;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -38,11 +39,26 @@ pub(super) struct BodyScope<'a> {
 }
 
 impl<'a> BodyScope<'a> {
+    /// Returns the part of a declaration that a `when(...)` group with a static guard is about.
+    pub(super) const fn of_group(guard: &'a StaticGuardScope) -> Self {
+        Self { guard: Some(guard), limit: None }
+    }
+
     /// Returns what a call can keep and change, when that isn't what the declaration allows for every call.
     pub(super) fn clauses(self) -> Option<&'a AccessClauses> {
         self.limit
             .map(|limit| &limit.clauses)
             .or_else(|| self.guard.map(|guard| &guard.clauses))
+    }
+
+    /// Returns what the static guards of the group require.
+    pub(super) fn guards(self) -> &'a [CheckedConstraintKind] {
+        self.guard.map_or(&[], |guard| guard.known.guards())
+    }
+
+    /// Returns what the body knows about its generic parameters.
+    pub(super) fn known(self, key: &BoundUnitKey) -> KnownConditions {
+        KnownConditions::of_unit(key).with_guards(self.guards().iter().copied())
     }
 }
 
@@ -77,8 +93,7 @@ pub(super) fn limiting_domains(
 fn promised_limits(behaviors: &CallablePhaseBehaviors) -> Vec<GuardedClauses> {
     behaviors
         .body()
-        .execution_promises()
-        .iter()
+        .settled_promises()
         .filter(|promise| !promise.clauses().is_empty())
         .filter_map(|promise| {
             // Nothing proves a guard that no condition expresses.
@@ -99,6 +114,7 @@ impl Compilation {
         scope: BodyScope<'_>,
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, FactQueryError> {
+        let known = scope.known(key);
         let mut domains = Vec::new();
         let called_values = self.called_values(&mir);
 
@@ -109,7 +125,7 @@ impl Compilation {
 
             if let Some(value) = called_value(&called_values, operation.kind()) {
                 domains.extend(
-                    self.value_limits(&value, cancellation)?
+                    self.value_limits(&value, &known, cancellation)?
                         .into_iter()
                         .map(|(entry, clauses)| (id, entry, clauses)),
                 );
@@ -144,7 +160,7 @@ impl Compilation {
                 continue;
             };
 
-            for held in self.holding_contracts(callee.instance, cancellation)? {
+            for held in self.holding_contracts(callee.instance, &known, cancellation)? {
                 limits.extend(limiting_domains(&held).cloned());
             }
 
@@ -219,6 +235,7 @@ impl Compilation {
     fn value_limits(
         &self,
         value: &CalleeSource,
+        known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<Vec<GuardedClauses>, FactQueryError> {
         let ty = match value {
@@ -227,7 +244,9 @@ impl Compilation {
             CalleeSource::Declared(_) => return Ok(Vec::new()),
         };
 
-        Ok(promised_limits(self.value_type(ty)?.phase_behaviors()))
+        let settled = self.settled_behaviors(self.value_type(ty)?.phase_behaviors(), known, cancellation)?;
+
+        Ok(promised_limits(&settled))
     }
 
     /// Returns the errors of a body that keeps or changes more than the `when(...)` groups with runtime guards allow. In
@@ -284,19 +303,17 @@ impl Compilation {
             let symbols = self.symbol_graph()?;
 
             return self.check_unit(key, cancellation, |request| {
-                Ok(escaping_borrow_diagnostics(
+                escaping_borrow_diagnostics(
                     request,
                     &escaping,
                     |position| own.and_then(|own| self.input_span(symbols, own, position)),
                     |_| false,
-                ))
+                )
             });
         }
 
         // The check of the whole declaration reports a cleanup that it can't plan.
-        let plan = self
-            .planned_cleanup(key, analysis.mir, proofs, cancellation)?
-            .map(|(plan, _)| plan);
+        let plan = self.planned_cleanup(key, analysis, proofs, cancellation)?.map(|(plan, _)| plan);
 
         self.promise_errors(analysis, key, &own_clauses.promises, obligations, plan.as_ref(), cancellation)
     }
@@ -310,7 +327,7 @@ impl Compilation {
         guard: Option<&StaticGuardScope>,
         cancellation: &CancellationToken,
     ) -> Result<Vec<EntryLimit>, FactQueryError> {
-        let declaration = self.execution_unit_declaration(key)?;
+        let declaration = self.execution_unit_declaration(key, cancellation)?;
 
         // The check of the declaration reports these errors.
         if declaration.diagnostics().has_errors() {

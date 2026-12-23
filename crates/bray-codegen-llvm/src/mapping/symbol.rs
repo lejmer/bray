@@ -38,9 +38,7 @@ pub(crate) fn declare_symbols<'context, 'mappings>(
 
         declare_symbol(module, mapping, target, defines_symbol, types)?;
 
-        if !defines_symbol {
-            declare_native_entry(module, mapping, target, false, types)?;
-        }
+        declare_native_entry(module, mapping, target, defines_symbol, types)?;
     }
 
     super::static_storage::declare_static_storages(module, mappings, target, types)?;
@@ -98,7 +96,31 @@ fn declare_symbol<'context>(
     Ok(function)
 }
 
-pub(crate) fn declare_native_entry<'context>(
+/// Returns the address that a callable value for a declared symbol has at run time.
+pub(crate) fn callable_address<'context>(
+    module: &Module<'context>,
+    mappings: &CodegenMappings,
+    key: &bray_codegen::CodegenSymbolKey,
+) -> inkwell::values::PointerValue<'context> {
+    let symbol = mappings
+        .symbol(key)
+        .unwrap_or_else(|| panic!("a callable value needs the declared symbol {key:?}"));
+
+    if matches!(key, bray_codegen::CodegenSymbolKey::FrameFactory(_)) {
+        return module
+            .get_global(symbol.name().as_str())
+            .unwrap_or_else(|| panic!("an asynchronous callable value needs the factory record {key:?}"))
+            .as_pointer_value();
+    }
+
+    module
+        .get_function(symbol.callable_address_name().as_str())
+        .unwrap_or_else(|| panic!("a callable value needs the declared function {key:?}"))
+        .as_global_value()
+        .as_pointer_value()
+}
+
+fn declare_native_entry<'context>(
     module: &Module<'context>,
     mapping: &CodegenSymbolMapping,
     target: &CodegenTarget,

@@ -137,6 +137,7 @@ impl Compilation {
                     declaration,
                     condition: requirement.condition(),
                     trusted: requirement.domain() == PredicateDomain::Trusted,
+                    is_only_reached: false,
                 }
             })
             .collect::<Vec<_>>();

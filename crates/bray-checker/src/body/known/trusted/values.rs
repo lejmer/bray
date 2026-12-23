@@ -289,25 +289,16 @@ impl TrustedConditions<'_, '_> {
         changes: &[&MemoryChange],
         shared: &Origins,
     ) -> bool {
-        // A value that owns memory shares it with nobody. The body can't tell where the memory of a value lies that it
-        // doesn't name, so it needs no proof that its changes are somewhere else.
-        let is_unnamed = self.premises.groups.types().is_unnamed(value);
-
-        if is_unnamed && self.claims_ownership(condition) {
-            return false;
-        }
-
         let plain = &self.premises.trusted.plain;
 
         self.requirement_claims(value, condition)
             .iter()
-            .filter(|claim| !(is_unnamed && claim.is_owned))
             .any(|claim| changes.iter().any(|change| claim.ends_at(change, shared, &[], plain)))
     }
 
     /// Whether the type of a value also requires that the value owns the memory at a pointer, wherever a claim about
     /// `count` values there says something.
-    fn requires_ownership(&self, value: &ExecutionCondition, extent: &Extent) -> bool {
+    pub(super) fn requires_ownership(&self, value: &ExecutionCondition, extent: &Extent) -> bool {
         let types = self.premises.groups.types();
         let ty = types.type_of(value).map(|ty| self.premises.constants.unborrowed_type(ty));
 
@@ -368,12 +359,14 @@ impl TrustedConditions<'_, '_> {
         }
 
         for claim in &mut claims {
-            claim.is_owned = claim
-                .extent
-                .as_ref()
-                .is_some_and(|extent| self.requires_ownership(value, extent));
+            let is_owned = claim.is_ownership
+                || claim
+                    .extent
+                    .as_ref()
+                    .is_some_and(|extent| self.requires_ownership(value, extent));
 
-            if claim.is_owned {
+            if is_owned {
+                claim.owner = Some(self.memory_owner(&value.without_owners()));
                 claim.memory.retain(|origin| !matches!(origin, Origin::Storage(_)));
             }
         }
@@ -493,7 +486,7 @@ impl TrustedConditions<'_, '_> {
     }
 
     /// Returns the pointers that a condition says someone owns memory at.
-    fn owned_pointers<'a>(&self, condition: &'a ExecutionCondition) -> Vec<&'a ExecutionCondition> {
+    pub(super) fn owned_pointers<'a>(&self, condition: &'a ExecutionCondition) -> Vec<&'a ExecutionCondition> {
         if let ExecutionConditionKind::Trusted(claimed) = condition.kind()
             && let ExecutionConditionKind::Predicate(predicate, arguments) = claimed.kind()
         {

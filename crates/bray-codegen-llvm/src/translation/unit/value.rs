@@ -252,6 +252,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | ConstantValueKind::StaticAddress(_) => {
                 panic!("checked MIR value translation violated an established compiler contract")
             }
+            ConstantValueKind::Callable(_) => {
+                let owner = self.instance.key();
+                let mappings = self.request.mappings();
+
+                let symbol = mappings.constant_callable(owner, mapping.value()).unwrap_or_else(|| {
+                    panic!("the callable value {:?} in {owner:?} needs a function", mapping.value())
+                });
+
+                Ok(crate::mapping::callable_address(self.module, mappings, symbol).into())
+            }
             ConstantValueKind::Boolean(value) => {
                 let BasicTypeEnum::IntType(ty) = self.types.map(ty)? else {
                     panic!("checked MIR value translation violated an established compiler contract");

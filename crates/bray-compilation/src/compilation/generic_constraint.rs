@@ -1,8 +1,9 @@
 mod application;
 mod candidate;
+mod condition;
 mod context;
 mod evaluation;
-mod failed_constants;
+mod failed_uses;
 mod growth;
 mod header;
 mod instantiation;
@@ -14,8 +15,9 @@ mod query;
 mod tests;
 
 pub(super) use candidate::ConstraintEvidence;
+pub(super) use condition::KnownConditions;
 pub(super) use context::{generic_constraint_scope, lexical_type_equalities};
-pub(super) use failed_constants::selected_callables;
+pub(super) use failed_uses::selected_callables;
 pub(super) use header::{
     enclosing_header_constraints, enclosing_header_type_constraints, implementation_header_constraints,
 };

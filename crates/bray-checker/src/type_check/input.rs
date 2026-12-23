@@ -68,7 +68,7 @@ pub struct ExpressionTypeInput {
     evidence: Arc<[ExpressionTypeEvidence]>,
     expectations: Arc<[ExpressionTypeExpectation]>,
     box_storage_policies: Arc<[(BoundExpressionId, TypeId)]>,
-    lambda_types: Arc<[(BoundExpressionId, TypeId)]>,
+    own_types: Arc<[(BoundExpressionId, TypeId)]>,
     repeated_array_lengths: Arc<[(BoundExpressionId, Option<ConstantTermId>)]>,
     iteration_sources: Arc<[SelectedIterationSource]>,
     operation_selections: Arc<[SemanticSelectionEntry]>,
@@ -95,15 +95,15 @@ impl ExpressionTypeInput {
         &self.box_storage_policies
     }
 
-    /// Replaces the types that lambdas have when their context expects no other type that they can take.
-    pub(crate) fn with_lambda_types(mut self, types: impl IntoIterator<Item = (BoundExpressionId, TypeId)>) -> Self {
-        self.lambda_types = sorted_unique_shared_slice(types);
+    /// Replaces the types that lambdas and functions have by themselves, which their context can replace.
+    pub(crate) fn with_own_types(mut self, types: impl IntoIterator<Item = (BoundExpressionId, TypeId)>) -> Self {
+        self.own_types = sorted_unique_shared_slice(types);
 
         self
     }
 
-    pub(crate) fn lambda_types(&self) -> &[(BoundExpressionId, TypeId)] {
-        &self.lambda_types
+    pub(crate) fn own_types(&self) -> &[(BoundExpressionId, TypeId)] {
+        &self.own_types
     }
 
     /// Supplies normalized compile-time extents for repeated-array occurrences. A count that has an error gives none.
@@ -161,7 +161,7 @@ impl ExpressionTypeInput {
             evidence: entries_of(&self.evidence, expressions, |entry| entry.expression()),
             expectations: entries_of(&self.expectations, expressions, |entry| entry.expression()),
             box_storage_policies: entries_of(&self.box_storage_policies, expressions, |entry| entry.0),
-            lambda_types: entries_of(&self.lambda_types, expressions, |entry| entry.0),
+            own_types: entries_of(&self.own_types, expressions, |entry| entry.0),
             callable_result_type: self.callable_result_type,
             ..Self::default()
         }

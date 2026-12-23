@@ -4,23 +4,26 @@ use std::collections::{BTreeSet, HashSet};
 
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
-use bray_checker::body::{ConstantCallee, ValueEnding};
+use bray_checker::body::{ConstantCallee, ValueEnding, condition_callees};
 use bray_checker::semantic_unit_context;
+use bray_codegen::{child_constants, demanded_constants};
 use bray_ir::{
     MirAnonymousCallableReference, MirAsyncOperation, MirCallableSelection, MirEndAction, MirFrameInitializer,
     MirHelperReference, MirOperation, MirOperationKind, MirStorage, MirStorageKind, MirUnit, MirValue, MirValueEnd,
 };
 use bray_lowering::TypeFormPart;
 use bray_symbols::{
-    AnySymbolId, CallableInstanceData, CallableSymbolId, DefaultValueProvider, ExactSymbolId, GenericOwnerId,
-    GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
-    ImplementationSymbolId, SelfTypeContext, TraitCallableMemberSymbolId, TypeData, TypeId,
+    AnySymbolId, CallableInstanceData, CallableSymbolId, ConstantCallable, ConstantCode, ConstantTermData,
+    ConstantValueKind, DefaultValueProvider, ExactSymbolId, GenericOwnerId, GenericSubstitutionId,
+    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId,
+    SelfTypeContext, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 
 use super::super::super::Compilation;
 use super::super::super::operation::trait_declaration;
 use super::super::reports::ReachedByEnd;
 use crate::compilation::binder::binding_query_error;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::{
     ConstraintRequirement, implementation_callable_instance, implementation_fulfillments,
     implementation_instance_requirement, matching_implementation_witness, witness_callable,
@@ -170,7 +173,7 @@ impl Compilation {
                     reached.add_body(lambda, Inputs::Anything);
                 }
                 MirHelperReference::DeclaredCallable(callable) => {
-                    self.add_callable(callable.instance(), &[], Inputs::Anything, reached, cancellation)?;
+                    self.add_selection(&callable, Inputs::Anything, reached, cancellation)?;
                 }
                 MirHelperReference::TypeForm(callable) | MirHelperReference::Conversion(callable) => {
                     self.add_callable(callable, &[], Inputs::Anything, reached, cancellation)?;
@@ -222,15 +225,98 @@ impl Compilation {
 
         for implemented in traits {
             for callee in self.requirement_calls(implemented, cancellation)? {
-                match callee {
-                    ConstantCallee::Function(function, _) => {
-                        self.add_callable(function, &[], Inputs::Anything, reached, cancellation)?;
+                self.add_constant_callee(callee, reached, cancellation)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Adds the functions that the constants of a body hold.
+    pub(super) fn add_constants(
+        &self,
+        mir: &MirUnit,
+        reached: &mut Reached,
+        cancellation: &CancellationToken,
+    ) -> Result<(), FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let mut pending = demanded_constants([mir]).values().iter().copied().collect::<Vec<_>>();
+        let mut visited = HashSet::new();
+
+        while let Some(value) = pending.pop() {
+            if !visited.insert(value) {
+                continue;
+            }
+
+            let data = values.constant_value_data(value);
+
+            if let ConstantValueKind::Callable(callable) = data.kind() {
+                match callable {
+                    ConstantCallable::Declaration { callable, implementation } => {
+                        let callable = *values.callable_instance_data(*callable);
+
+                        match implementation {
+                            Some(witness) => {
+                                self.add_member(*witness, callable, &[], Inputs::Anything, reached, cancellation)?;
+                            }
+                            None => self.add_callable(callable, &[], Inputs::Anything, reached, cancellation)?,
+                        }
                     }
-                    ConstantCallee::Default(provider, ..) => self.add_default(provider, reached)?,
-                    // A predicate has no body that runs here.
-                    ConstantCallee::Constant(_) | ConstantCallee::Predicate(_) => {}
+                    ConstantCallable::Code(code) => self.add_constant_code(code, reached),
                 }
             }
+
+            pending.extend(child_constants(data.kind()));
+        }
+
+        // A constant that depends on a generic argument has no value yet.
+        for term in mir.referenced_constant_terms().into_keys() {
+            for callee in condition_callees(values, term).map_err(FactQueryError::SemanticValueStore)? {
+                self.add_constant_callee(callee, reached, cancellation)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    fn add_constant_callee(
+        &self,
+        callee: ConstantCallee,
+        reached: &mut Reached,
+        cancellation: &CancellationToken,
+    ) -> Result<(), FactQueryError> {
+        match callee {
+            ConstantCallee::Function(function, _) => {
+                self.add_callable(function, &[], Inputs::Anything, reached, cancellation)
+            }
+            ConstantCallee::Default(provider, ..) => self.add_default(provider, reached),
+            // What a constraint gets covers the constants of its trait.
+            ConstantCallee::Constant(constant) => match self.semantic_value_store()?.constant_term_data(constant) {
+                ConstantTermData::DefinitionApplication { definition, .. } => {
+                    self.add_constant_initializer((*definition).into_any(), reached)
+                }
+                ConstantTermData::Code(code) => {
+                    self.add_constant_code(code, reached);
+
+                    Ok(())
+                }
+                _ => Ok(()),
+            },
+            // A predicate has no body that runs here.
+            ConstantCallee::Predicate(_) => Ok(()),
+        }
+    }
+
+    fn add_constant_code(&self, code: &ConstantCode, reached: &mut Reached) {
+        if let Some(unit) = self.constant_code_unit(code) {
+            reached.add_body(unit, Inputs::Anything);
+        }
+    }
+
+    /// Adds the initializer of a constant. A body that uses the constant can call what the initializer names.
+    fn add_constant_initializer(&self, constant: AnySymbolId, reached: &mut Reached) -> Result<(), FactQueryError> {
+        if let Some(initializer) = self.declared_unit_key(constant, BoundUnitKind::ConstantTemplate)? {
+            reached.add_body(initializer, Inputs::Anything);
         }
 
         Ok(())
@@ -505,6 +591,8 @@ impl Compilation {
                         let codes = members.iter().filter_map(|(_, code)| code.as_ref());
 
                         reached.bodies.extend(codes.filter_map(Code::body).cloned());
+
+                        self.add_constant_members(witness, reached, cancellation)?;
                     }
 
                     let instance = self.semantic_value_store()?.implementation_instance_data(witness);
@@ -539,6 +627,23 @@ impl Compilation {
         }
 
         Ok(found)
+    }
+
+    /// Adds what an implementation has for the constants of its trait.
+    fn add_constant_members(
+        &self,
+        witness: ImplementationInstanceId,
+        reached: &mut Reached,
+        cancellation: &CancellationToken,
+    ) -> Result<(), FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+        let instance = self.semantic_value_store()?.implementation_instance_data(witness);
+
+        for constant in implementation_fulfillments(&context, instance.definition())?.constants {
+            self.add_constant_initializer((*constant).into(), reached)?;
+        }
+
+        Ok(())
     }
 
     /// Returns the code of a callable.
@@ -633,7 +738,7 @@ impl Compilation {
 
             let mut own = ReachedByEnd::default();
 
-            self.own_end_effects(ty, ending, &mut own, cancellation)?;
+            self.own_end_effects(ty, ending, &mut own, &KnownConditions::default(), cancellation)?;
 
             for callable in own.release {
                 self.add_callable(callable, &[], Inputs::Anything, reached, cancellation)?;

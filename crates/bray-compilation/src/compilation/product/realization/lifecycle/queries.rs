@@ -3,6 +3,7 @@ use bray_symbols::{TypeAssociatedLifecycleSlot, TypeData, TypeId};
 
 use crate::compilation::CodegenPreparationError;
 use crate::compilation::Compilation;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::CancellationToken;
 use bray_compiler_known::CompilerKnownDeclarationKey;
 
@@ -21,7 +22,7 @@ impl Compilation {
             return Ok(None);
         };
 
-        let selected = self.selected_lifecycle_signature(ty, slot, cancellation)?;
+        let selected = self.selected_lifecycle_signature(ty, slot, &KnownConditions::default(), cancellation)?;
 
         if selected.diagnostics().has_errors() {
             // The failure retains selected lifecycle diagnostics after the query result drops.

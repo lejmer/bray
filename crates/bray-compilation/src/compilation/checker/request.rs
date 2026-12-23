@@ -16,6 +16,7 @@ use super::context::{
     CheckerQueryResult, CompilationCheckerContext, checker_binder_error, checker_query_error, checker_result,
     checker_source, checker_syntax_source,
 };
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::{
     TypeValuedMemberResolution, implementation_fulfillments, selected_type_valued_member,
 };
@@ -115,6 +116,23 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(checker_query_error)
     }
 
+    fn static_condition_outcome(
+        &self,
+        condition: bray_symbols::CheckedConstraintKind,
+        given: &[bray_symbols::CheckedConstraintKind],
+    ) -> CheckerQueryResult<bray_symbols::ProofOutcome> {
+        let known = self.unit.as_ref().map(KnownConditions::of_unit).unwrap_or_default();
+
+        self.binding_context
+            .compilation()
+            .static_condition_outcome(
+                condition,
+                &known.with_guards(given.iter().copied()),
+                self.binding_context.cancellation(),
+            )
+            .map_err(checker_query_error)
+    }
+
     fn with_declared_promises(
         &self,
         signature: bray_symbols::CallableSignature,
@@ -125,7 +143,13 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         let signature = self
             .binding_context
             .compilation()
-            .with_declared_promises(&self.binding_context, signature, instance, &mut diagnostics)
+            .with_declared_promises(
+                &self.binding_context,
+                signature,
+                instance,
+                &KnownConditions::default(),
+                &mut diagnostics,
+            )
             .map_err(checker_query_error)?;
 
         Ok(bray_diagnostics::DiagnosticResult::new(signature, diagnostics))
@@ -572,6 +596,13 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(bray_checker::CheckerQueryError::Upstream)
     }
 
+    fn names_changeable_static(&self, entry: &bray_symbols::AccessPath) -> CheckerQueryResult<bool> {
+        self.binding_context
+            .compilation()
+            .names_changeable_static(entry, self.binding_context.cancellation())
+            .map_err(bray_checker::CheckerQueryError::Upstream)
+    }
+
     fn declared_type_representation(
         &self,
         subject: NamedTypeSymbolId,
@@ -686,7 +717,18 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     > {
         self.binding_context
             .compilation()
-            .selected_lifecycle_signature(ty, slot, self.binding_context.cancellation())
+            .selected_lifecycle_signature(ty, slot, &KnownConditions::default(), self.binding_context.cancellation())
+            .map_err(checker_query_error)
+    }
+
+    fn finalizer_always_completes(
+        &self,
+        finalizer: bray_symbols::CallableInstanceData,
+        result: TypeId,
+    ) -> CheckerQueryResult<bool> {
+        self.binding_context
+            .compilation()
+            .finalizer_always_completes(finalizer, result, self.binding_context.cancellation())
             .map_err(checker_query_error)
     }
 

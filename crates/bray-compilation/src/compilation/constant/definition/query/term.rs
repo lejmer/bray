@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
-use bray_bound_tree::{BoundUnit, BoundUnitKey, BoundUnitKind, CheckedExpressionSemantics, CheckedTemplateKind};
+use bray_bound_tree::{
+    BoundExpression, BoundUnit, BoundUnitKey, BoundUnitKind, CheckedExpressionSemantics, CheckedTemplateKind,
+    SemanticSelection,
+};
 use bray_checker::{
     ConstantChecker, ConstantForm, ConstantTermInput, DefaultConstantChecker, resolve_type_expression_template,
     semantic_unit_context,
@@ -204,11 +207,34 @@ impl Compilation {
         bound: &BoundUnit,
         semantics: &CheckedExpressionSemantics,
         terms: &[ConstantTermId],
+        cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         let values = self.semantic_value_store()?;
 
         if terms.iter().any(|term| !values.constant_term_is_closed(*term)) {
             return Ok(true);
+        }
+
+        // The value of a lambda expression or of a named function keeps the generic arguments that it runs with.
+        for (expression, node) in bound.tree().expressions() {
+            let is_open = match (node, semantics.selections().expression(expression)) {
+                (BoundExpression::AnonymousCallable(lambda), _) => {
+                    let code = self.constant_code(lambda.unit(), cancellation)?;
+
+                    code.subject.is_some() || !values.substitution_is_concrete(code.substitution)
+                }
+                (_, Some(SemanticSelection::CallableReference(reference))) => {
+                    !values.substitution_is_concrete(reference.callable().substitution())
+                        || reference
+                            .trait_dispatch()
+                            .is_some_and(|requirement| !values.type_is_concrete(requirement.subject()))
+                }
+                _ => false,
+            };
+
+            if is_open {
+                return Ok(true);
+            }
         }
 
         Ok(bound.tree().expressions().any(|(expression, _)| {
@@ -218,9 +244,10 @@ impl Compilation {
                 .is_some_and(|ty| !values.type_is_concrete(ty.ty()));
 
             let runs_open_callable = semantics.selections().expression(expression).is_some_and(|selection| {
-                selected_callables(selection)
-                    .iter()
-                    .any(|(callable, _)| !values.substitution_is_concrete(callable.substitution()))
+                selected_callables(selection).iter().any(|(callable, requirement)| {
+                    !values.substitution_is_concrete(callable.substitution())
+                        || requirement.is_some_and(|requirement| !values.type_is_concrete(requirement.subject()))
+                })
             });
 
             has_open_type || runs_open_callable
@@ -229,8 +256,8 @@ impl Compilation {
 
     /// Returns the checked term of an initializer or of a constant expression in a type or a block.
     ///
-    /// It has no term when its value can only come from running its template. An expression in a type or a block then
-    /// depends on no generic argument, because the type or the code around it needs a term to wait for the argument.
+    /// It has no term when its value can only come from running its template. The type or the code around an expression
+    /// needs a term to wait for a generic argument, so such an expression has its code as the term.
     pub(in crate::compilation) fn symbolic_constant_term_with_cancellation(
         &self,
         key: BoundUnitKey,
@@ -311,21 +338,26 @@ impl Compilation {
 
                 let (term, term_diagnostics) = checked.into_parts();
 
-                let mut diagnostics = diagnostics.merged(&term_diagnostics);
+                let diagnostics = diagnostics.merged(&term_diagnostics);
 
                 let term = match term {
                     ConstantForm::Term(term) => Some(term),
-                    ConstantForm::Code(inexpressible)
+                    ConstantForm::Code(_)
                         if key.kind() == BoundUnitKind::EmbeddedConstant
                             && self.depends_on_arguments(
                                 bound.result().value(),
                                 semantics.result().value(),
                                 &terms,
+                                cancellation,
                             )? =>
                     {
-                        diagnostics.add(inexpressible);
+                        let code = ConstantTermData::Code(self.constant_code(&key, cancellation)?);
 
-                        return failed(diagnostics);
+                        Some(
+                            self.semantic_value_store()?
+                                .intern_constant_term(code)
+                                .map_err(FactQueryError::SemanticValueStore)?,
+                        )
                     }
                     ConstantForm::Code(_) => None,
                 };

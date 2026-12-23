@@ -348,9 +348,7 @@ impl<'body> PromiseScan<'body> {
         }
 
         // The loans don't tell which memory a raw pointer leads to.
-        writes
-            .passes_shared_borrows()
-            .then_some((Cause::InputMutation, Excuse::InWriteSet))
+        Some((Cause::InputMutation, Excuse::InWriteSet))
     }
 
     /// Returns the loans through which a memory operation changes storage.
@@ -492,8 +490,7 @@ impl<'body> PromiseScan<'body> {
         let declared = self.code.promised.get(&(id, property)).into_iter().flatten().cloned();
 
         let stated = body
-            .execution_promises()
-            .iter()
+            .settled_promises()
             .filter(|promise| promise.promises(property))
             .filter_map(|promise| promise.entry().iter().map(|entry| entry.condition()).collect());
 

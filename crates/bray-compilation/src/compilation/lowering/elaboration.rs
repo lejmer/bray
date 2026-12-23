@@ -179,27 +179,37 @@ impl Compilation {
         let (call_parts, body_parts) =
             self.placed_parts(&mir, own_inputs.as_deref(), &callee, &declared, cancellation)?;
 
+        let defaults = self.default_values(&mir, key, cancellation)?;
+
+        let (body, call_statics) = self.with_reached_statics(&mir, &callee, &declared, &defaults, cancellation)?;
+
         let part_types = call_parts
             .iter()
             .flat_map(|(_, parts)| parts.iter())
             .chain(body_parts.iter())
-            .flat_map(|part| part.path.iter().map(MirProjection::result_type));
+            .flat_map(|part| part.path.iter())
+            .chain(
+                call_statics
+                    .iter()
+                    .flat_map(|(_, parts)| parts.iter())
+                    .flat_map(|part| part.place.projections()),
+            )
+            .map(MirProjection::result_type);
 
-        let types = self.body_borrow_types(&mir, part_types, key, cancellation)?;
-        let kept = self.kept_fields(&mir, &types, cancellation)?;
+        let types = self.body_borrow_types(&body, part_types, key, scope, cancellation)?;
+        let kept = self.kept_fields(&body, &types, cancellation)?;
 
         let pointers = self.written_pointers(&mir, &callee, &declared)?;
-
-        let defaults = self.default_values(&mir, key, cancellation)?;
+        let returned_targets = self.returned_targets(&mir)?;
 
         let default_borrows = match own {
             Some(own) => self.default_borrows(own, cancellation)?,
             None => Vec::new(),
         };
 
-        let isolated = self.isolated_types(&mir, &callee, &declared)?;
-        let ends = self.end_changes(&mir, calls, isolated, key, cancellation)?;
-        let thread_bound = self.thread_bound_statics(&mir, key)?;
+        let isolated = self.isolated_types(&body, &callee, &declared)?;
+        let ends = self.end_changes(&mir, calls, isolated, key, &scope.known(key), cancellation)?;
+        let thread_bound = self.thread_bound_statics(&body, key)?;
 
         let hidden_inputs = match own {
             Some(own) => self.hidden_inputs(own, cancellation)?,
@@ -222,6 +232,7 @@ impl Compilation {
             hidden_inputs: &hidden_inputs,
             guards_borrows: &|ty| types.guarded.known(ty),
             changes_shared: &|ty| types.shared.known(ty),
+            changes_target: &|ty| returned_targets[&ty],
             raw_pointer_target: &|ty| raw_pointer_target(self, constants, ty),
             leads_to_pointers: &|ty| pointers.known(ty),
             declared: &|operation| callee(operation).map(|callee| Arc::clone(&declared[&callee])),
@@ -234,32 +245,36 @@ impl Compilation {
             body: own_inputs.as_deref(),
             call_parts: &call_parts,
             body_parts: &body_parts,
+            call_statics: &call_statics,
         };
 
         let predicates = self.predicate_conditions(&mir, cancellation)?;
         let conditions = |predicate: &MirPredicateReference| predicates.get(predicate).cloned();
 
-        let mir = if has_raw_accesses(&mir) {
-            let facts = BodyFacts::new(&mir);
-            let loans = BodyLoans::new(&mir, &facts, constants, rules);
-            let terms = BodyTerms::new(&mir, &facts, constants, &loans, &conditions);
-            let accesses = raw_accesses(&mir, &facts, &terms);
+        let (mir, body) = if has_raw_accesses(&mir) {
+            let facts = BodyFacts::new(&body);
+            let loans = BodyLoans::new(&body, &facts, constants, rules);
+            let terms = BodyTerms::new(&body, &facts, constants, &loans, &conditions);
+            let accesses = raw_accesses(&body, &facts, &terms);
 
-            bray_lowering::record_raw_accesses(mir, accesses)
+            (
+                bray_lowering::record_raw_accesses(mir, accesses.clone()),
+                bray_lowering::record_raw_accesses(body, accesses),
+            )
         } else {
-            mir
+            (mir, body)
         };
 
-        let facts = BodyFacts::new(&mir);
-        let loans = BodyLoans::new(&mir, &facts, constants, rules);
-        let terms = BodyTerms::new(&mir, &facts, constants, &loans, &conditions);
+        let facts = BodyFacts::new(&body);
+        let loans = BodyLoans::new(&body, &facts, constants, rules);
+        let terms = BodyTerms::new(&body, &facts, constants, &loans, &conditions);
 
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
         let context = semantic_unit_context(self.symbol_graph()?, bound.result().value());
 
         let checked = check(&BodyAnalysis {
             context: &context,
-            mir: &mir,
+            mir: &body,
             own,
             facts: &facts,
             loans: &loans,
@@ -336,12 +351,12 @@ impl Compilation {
 
             return self
                 .check_unit(key, cancellation, |request| {
-                    Ok(escaping_borrow_diagnostics(
+                    escaping_borrow_diagnostics(
                         request,
                         &escaping,
                         |position| own.and_then(|own| self.input_span(symbols, own, position)),
                         |ty| unknown.contains(&ty),
-                    ))
+                    )
                 })
                 .map(Err);
         }
@@ -372,7 +387,7 @@ impl Compilation {
         if !ended_parts.is_empty() {
             return self
                 .check_unit(key, cancellation, |request| {
-                    Ok(escaping_borrow_diagnostics(request, &ended_parts, |_| None, |_| false))
+                    escaping_borrow_diagnostics(request, &ended_parts, |_| None, |_| false)
                 })
                 .map(Err);
         }
@@ -383,7 +398,7 @@ impl Compilation {
             return Ok(Err(terminal));
         }
 
-        let kept = self.untransferable_kept_values(key, ownership, mir, cancellation)?;
+        let kept = self.untransferable_kept_values(key, analysis.scope.guards(), ownership, mir, cancellation)?;
 
         if !kept.is_empty() {
             return self
@@ -391,10 +406,10 @@ impl Compilation {
                 .map(Err);
         }
 
-        let (plan, unfinished) = self.planned_cleanup(key, mir, proofs, cancellation)?.unzip();
+        let (plan, unfinished) = self.planned_cleanup(key, analysis, proofs, cancellation)?.unzip();
 
         if let Some(unfinished) = unfinished.filter(|unfinished| !unfinished.is_empty()) {
-            let unfinished = self.unfinished_end_causes(key, unfinished, cancellation)?;
+            let unfinished = self.unfinished_end_causes(key, analysis.scope, unfinished, cancellation)?;
 
             return self
                 .check_unit(key, cancellation, |request| {

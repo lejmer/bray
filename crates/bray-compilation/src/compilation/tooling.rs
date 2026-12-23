@@ -1,6 +1,7 @@
 mod completion;
 mod diagnostics;
 mod documentation;
+mod identifiers;
 mod keyword;
 mod lookup;
 mod position;
@@ -12,6 +13,7 @@ mod semantic;
 mod tests;
 
 pub use completion::CompletionCandidate;
+pub use identifiers::IdentifierMeaning;
 pub use lookup::SemanticAvailability;
 pub(super) use lookup::declaration_for_syntax;
 pub use position::CompletionPosition;

@@ -9,6 +9,7 @@ use bray_symbols::{
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -148,10 +149,12 @@ impl Compilation {
             })
     }
 
+    /// Returns the signature of an instance, with what its declaration promises where some conditions are known.
     pub(in crate::compilation) fn resolve_callable_instance_signature(
         &self,
         binding_context: &CompilationBindingContext<'_>,
         instance: CallableInstanceData,
+        known: &KnownConditions,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<CallableSignature>, FactQueryError> {
         let Some(signature) = self.resolve_callable_signature_types(
@@ -164,16 +167,18 @@ impl Compilation {
             return Ok(None);
         };
 
-        self.with_declared_promises(binding_context, signature, instance, diagnostics)
+        self.with_declared_promises(binding_context, signature, instance, known, diagnostics)
             .map(Some)
     }
 
-    /// Adds what the declaration of an instance requires and promises for its generic arguments to its signature.
+    /// Adds what the declaration of an instance requires and promises for its generic arguments, where some conditions
+    /// are known, to its signature.
     pub(in crate::compilation) fn with_declared_promises(
         &self,
         binding_context: &CompilationBindingContext<'_>,
         signature: CallableSignature,
         instance: CallableInstanceData,
+        known: &KnownConditions,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<CallableSignature, FactQueryError> {
         let callable = instance.definition().callable_symbol();
@@ -190,7 +195,11 @@ impl Compilation {
 
         // A `when(...)` group whose static guards hold promises its `ensures` clauses, and the properties that no runtime
         // guard limits.
-        let holding = self.holding_contracts(instance, binding_context.cancellation())?;
+        let holding = if binding_context.is_guard() {
+            Vec::new()
+        } else {
+            self.holding_contracts(instance, known, binding_context.cancellation())?
+        };
 
         let properties = holding
             .iter()

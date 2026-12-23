@@ -21,8 +21,8 @@ use crate::implementation::{
 
 use super::{
     ARTIFACT_HASH_OFFSET, BYTE_ORDER_MARKER, CONTENT_HASH_OFFSET, DIRECTORY_ENTRY_LENGTH, HEADER_LENGTH,
-    ImplementationDirectoryEntry, ImplementationPayloadKind, MAGIC, REQUIRED_FLAGS, executable_discriminator,
-    native_index_discriminator,
+    ImplementationDirectoryEntry, ImplementationPayloadKind, MAGIC, REQUIRED_FLAGS, constant_discriminator,
+    executable_discriminator, native_index_discriminator,
 };
 
 #[expect(
@@ -51,7 +51,7 @@ pub(super) fn encode_artifact(
         EncodedImplementationPayload::new(
             body.owner(),
             ImplementationPayloadKind::ConstantCallableBody,
-            [0; 32],
+            constant_discriminator(body.code()),
             0,
             encode_template_payload(body.template()),
         )

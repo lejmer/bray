@@ -481,7 +481,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 result
             }
-            CheckedTemplateOperation::Declaration { declaration, substitution } => {
+            CheckedTemplateOperation::Declaration { declaration, substitution, .. } => {
                 (block, self.context.predicate_declaration(*declaration, *substitution, ty)?)
             }
             CheckedTemplateOperation::Convert { value, target } => {

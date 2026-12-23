@@ -12,6 +12,7 @@ use bray_symbols::{
 use super::Compilation;
 use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext, binding_query_error};
 use crate::compilation::execution_guarantees::ContractComparison;
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::FulfilledMember;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -98,7 +99,7 @@ impl Compilation {
     ) -> Result<bool, FactQueryError> {
         let binding_context = self.binding_context(cancellation)?;
 
-        let groups = crate::compilation::binder::present_result_guards(&binding_context, declaration)
+        let groups = crate::compilation::binder::present_result_guards(&binding_context, declaration.into_any())
             .map_err(binding_query_error)?;
 
         let values = self.semantic_value_store()?;
@@ -108,9 +109,15 @@ impl Compilation {
         for group in groups {
             let mut holds = true;
 
-            for (subject, application) in &group {
+            for (_, condition) in &group {
                 for substitution in &substitutions {
-                    holds = holds && self.trait_condition_holds(subject, application, *substitution, cancellation)?;
+                    holds = holds
+                        && self.static_condition_holds(
+                            *condition,
+                            *substitution,
+                            &KnownConditions::default(),
+                            cancellation,
+                        )?;
                 }
             }
 

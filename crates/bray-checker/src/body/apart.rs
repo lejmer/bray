@@ -49,6 +49,8 @@ fn overlap<E>(
     second: &[MirProjection],
     mut relate: impl FnMut(&MirProjectionKind, &MirProjectionKind) -> Result<Elements, E>,
 ) -> Result<Overlap, E> {
+    let mut meeting = Overlap::Meeting;
+
     for (first, second) in first.iter().zip(second) {
         let (first, second) = (first.kind(), second.kind());
 
@@ -56,8 +58,14 @@ fn overlap<E>(
             match relate(first, second)? {
                 Elements::Apart => return Ok(Overlap::Apart),
                 Elements::Same => continue,
+                // Different parts of two elements are apart, whether the elements are the same or not.
+                Elements::Unknown if !is_range(first) && !is_range(second) => {
+                    meeting = Overlap::UnknownElements;
+
+                    continue;
+                }
                 Elements::Unknown => return Ok(Overlap::UnknownElements),
-                Elements::Meeting => return Ok(Overlap::Meeting),
+                Elements::Meeting => return Ok(meeting),
             }
         }
 
@@ -69,11 +77,15 @@ fn overlap<E>(
                 MirProjectionKind::ActiveUnionPayloadField { variant: first, .. },
                 MirProjectionKind::ActiveUnionPayloadField { variant: second, .. },
             ) if first == second => return Ok(Overlap::Apart),
-            _ => return Ok(Overlap::Meeting),
+            _ => return Ok(meeting),
         }
     }
 
-    Ok(Overlap::Meeting)
+    Ok(meeting)
+}
+
+const fn is_range(projection: &MirProjectionKind) -> bool {
+    matches!(projection, MirProjectionKind::Slice { .. })
 }
 
 /// Compares what two places select from a sequence without looking at any value.

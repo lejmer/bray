@@ -1,3 +1,4 @@
+use crate::compilation::generic_constraint::KnownConditions;
 use crate::test_support::CLEANUP_TAKEOVER_SOURCE;
 use bray_bound_tree::CheckedTemplateKind;
 use bray_checker::ConstantEvaluationLimits;
@@ -695,6 +696,7 @@ fn aggregate_static_initializers_export_for_source_independent_consumers() {
         }
 
         func atomic_value() -> &example.package.api.AtomicState
+            borrows(&example.package.api.Atomic)
         {
             return &example.package.api.Atomic;
         }
@@ -938,7 +940,7 @@ fn source_and_imported_scope_lifecycle_self_matches_the_concrete_generic_subject
             bray_symbols::TypeAssociatedLifecycleSlot::ScopeExit,
         ] {
             let selected = compilation
-                .selected_lifecycle_signature(ty, slot, &cancellation)
+                .selected_lifecycle_signature(ty, slot, &KnownConditions::default(), &cancellation)
                 .expect("fixture `selected_lifecycle_signature` call must succeed");
 
             assert!(selected.diagnostics().is_empty(), "{:?}", selected.diagnostics());
@@ -1788,7 +1790,7 @@ fn static_initializers_cannot_read_runtime_values_through_helpers() {
 }
 
 #[test]
-fn source_and_imported_static_callable_values_report_invalid_constant_expressions() {
+fn source_and_imported_statics_can_hold_a_function() {
     let provider = compilation(
         r#"
         module api;
@@ -1841,10 +1843,7 @@ fn source_and_imported_static_callable_values_report_invalid_constant_expression
     for checked in [&provider, &consumer] {
         let evaluated = static_initializer_evaluation(checked, "observe");
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            evaluated.diagnostics(),
-            bray_diagnostics::DiagnosticKind::CheckingInvalidConstantExpression,
-        );
+        assert!(evaluated.diagnostics().is_empty(), "{:?}", evaluated.diagnostics());
     }
 }
 

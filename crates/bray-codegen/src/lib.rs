@@ -31,8 +31,8 @@ pub use capability::{
 };
 pub use mapping::{
     CodegenAbiPiece, CodegenAbiScalar, CodegenAggregateCoercion, CodegenCallSite, CodegenCallableMapping,
-    CodegenCallableSignature, CodegenCallableTarget, CodegenCleanupRequirement, CodegenConstantMapping,
-    CodegenConstantTermMapping, CodegenDebugLocation, CodegenFieldLayout, CodegenHelperMapping,
+    CodegenCallableSignature, CodegenCallableTarget, CodegenCleanupRequirement, CodegenConstantCallableMapping,
+    CodegenConstantMapping, CodegenConstantTermMapping, CodegenDebugLocation, CodegenFieldLayout, CodegenHelperMapping,
     CodegenIndirectParameterKind, CodegenInstanceTypeMapping, CodegenIntegerExtension, CodegenMappings,
     CodegenNativeEntryMapping, CodegenNativeStaticMapping, CodegenOperationMapping, CodegenParameterMapping,
     CodegenProductHostMapping, CodegenProductHostStatic, CodegenResultMapping, CodegenSourceFile,

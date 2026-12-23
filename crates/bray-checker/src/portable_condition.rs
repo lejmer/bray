@@ -2,7 +2,7 @@ use bray_bound_tree::{BoundReferenceTarget, StorageProjection};
 use bray_diagnostics::{
     DiagnosticCondition as Condition, DiagnosticConditionProjection as Projection, DiagnosticName, DiagnosticType,
 };
-use bray_symbols::{AnySymbolId, ConstantValueKind, SymbolName};
+use bray_symbols::{AnySymbolId, ConstantTermData, ConstantValueKind, SymbolName};
 
 use crate::diagnostic::{declaration_path, diagnostic_type_within};
 use crate::execution_guarantees::ExecutionCallee;
@@ -320,7 +320,18 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
             }
         }
         ValueOrigin::Argument(ordinal) => scope.argument(ordinal.raw()),
-        ValueOrigin::Initial(PlaceRoot::Constant(term)) => term_value(scope, *term, budget)?,
+        ValueOrigin::Initial(PlaceRoot::Constant(term)) => {
+            match scope.context().semantic_values().constant_term_data(*term) {
+                ConstantTermData::DefinitionApplication { definition, .. } => {
+                    Condition::Named(declaration_path(scope.context(), definition.into_any())?)
+                }
+                ConstantTermData::TraitConstant { member, .. } => {
+                    Condition::Named(declaration_path(scope.context(), (*member).into())?)
+                }
+                ConstantTermData::Code(_) => Condition::Elided,
+                _ => term_value(scope, *term, budget)?,
+            }
+        }
         ValueOrigin::Initial(PlaceRoot::Static(selection)) => {
             Condition::Named(declaration_path(scope.context(), selection.template().declaration().into())?)
         }
@@ -404,7 +415,7 @@ fn literal<C: CheckerRequestContext + ?Sized>(
         ConstantValueKind::StaticAddress(selection) => {
             Condition::StaticAddress(declaration_path(scope.context(), selection.template().declaration().into())?)
         }
-        ConstantValueKind::Place { .. } => Condition::Elided,
+        ConstantValueKind::Place { .. } | ConstantValueKind::Callable(_) => Condition::Elided,
         ConstantValueKind::Borrowed(value) => {
             let value = scope.context().semantic_values().constant_value_data(*value);
 

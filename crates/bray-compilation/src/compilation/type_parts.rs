@@ -80,7 +80,6 @@ impl Compilation {
             .zip(0..)
             .map(|((field, selector, template), position)| {
                 let ty = self.resolve_codegen_type(template, substitution, cancellation)?;
-                let ty = self.with_selected_type_members(ty, cancellation)?;
 
                 Ok(TypePart {
                     field,
@@ -93,7 +92,7 @@ impl Compilation {
     }
 
     /// Returns a type with the type members of traits, such as `T(Source).Input`, replaced by the types that the
-    /// implementations give them. One that no implementation decides yet stays.
+    /// implementations give them, and with the values of its constant expressions. One that isn't decided yet stays.
     pub(in crate::compilation) fn with_selected_type_members(
         &self,
         ty: TypeId,
@@ -143,11 +142,7 @@ impl Compilation {
                 }
 
                 match self.available_compiler_known_symbols().type_representation(values, ty) {
-                    Some(
-                        RepresentationRole::RawPointer
-                        | RepresentationRole::DevicePointer
-                        | RepresentationRole::FunctionPointer,
-                    ) => Vec::new(),
+                    Some(role) if is_raw_pointer(role) => Vec::new(),
                     Some(RepresentationRole::Future) => self.type_arguments(*substitution)?,
                     _ => match self.type_fields(*definition, *substitution, cancellation)? {
                         Some(fields) => fields.into_iter().map(|part| part.ty).collect(),
@@ -223,6 +218,12 @@ impl Compilation {
         let values = self.semantic_value_store()?;
 
         if let TypeData::Named { definition, substitution } = values.type_data(ty) {
+            let role = self.available_compiler_known_symbols().type_representation(values, ty);
+
+            if role.is_some_and(is_raw_pointer) {
+                return Ok(Vec::new());
+            }
+
             return Ok(match self.basic_content_of(*definition, *substitution)? {
                 Some((basic, _)) if basic.may_be_empty || basic.location == ContentLocation::Addressed => Vec::new(),
                 Some((_, content)) => vec![(StorageProjection::OwnedTarget, content)],
@@ -269,4 +270,12 @@ impl Compilation {
             })
             .collect())
     }
+}
+
+/// Whether a value of a type with this representation only addresses what its type names, without holding it.
+const fn is_raw_pointer(role: RepresentationRole) -> bool {
+    matches!(
+        role,
+        RepresentationRole::RawPointer | RepresentationRole::DevicePointer | RepresentationRole::FunctionPointer
+    )
 }

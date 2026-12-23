@@ -1,29 +1,32 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::{BindingQueryContext, BindingQueryError, bind_callable_type_clause};
 use bray_bound_tree::{BoundSourceAnchor, BoundUnitId, BoundUnitKey};
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AccessClauses, AnySymbolId, CallablePhaseBehaviors, CallableTypeData, ConstantTermId, PredicateDomain,
-    PredicateSemanticSummary, SymbolName, TypeData, TypeExpressionTemplate, TypeId,
+    AccessClauses, AnySymbolId, CallableExecutionPromise, CallablePhaseBehaviors, CallableTypeData, ConstantTermId,
+    PredicateDomain, PredicateSemanticSummary, SymbolName, TypeData, TypeExpressionTemplate, TypeId,
 };
 use bray_syntax::{SyntaxKind, SyntaxNodeView};
 
 use super::super::clause_path::{ClauseInputs, resolve_access_clauses, resolve_group_clauses};
+use super::super::contract::{
+    ContractOwner, StaticGroups, static_groups, static_guard_groups, type_guard_errors, with_errors,
+};
 use super::clause::{ContractClauseEntries, ContractClauseEntry};
 
 use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
 
+/// Checks the contract of a callable type or a lambda and returns what each phase of a call requires and promises.
 pub(in crate::compilation) fn checked_callable_type_contracts(
     context: &CompilationBindingContext<'_>,
     owner: AnySymbolId,
     syntax: SyntaxNodeView<'_>,
     template: &TypeExpressionTemplate,
-    selected_clauses: Option<&[bray_declarations::SyntaxAnchor]>,
 ) -> BindingQueryResult<DiagnosticResult<CallablePhaseBehaviors>> {
-    let compilation = context.compilation();
-
-    let constants = compilation
+    let constants = context
+        .compilation()
         .checked_constant_terms_for_templates_with_cancellation([template], context.cancellation)
         .map_err(super::super::binding::binder_error)?;
 
@@ -39,58 +42,23 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
         panic!("callable clause checking must receive a callable type");
     };
 
-    let (parameters, mut clauses) = callable_type_clauses(syntax);
-
-    if let Some(selected) = selected_clauses {
-        clauses.retain(|(anchor, ..)| selected.contains(anchor));
-
-        for anchor in selected {
-            if anchor.syntax_kind() == bray_syntax::SyntaxKind::WhenClause {
-                let guard = anchor
-                    .find_descendant::<bray_syntax::WhenClauseSyntax>(context.syntax())
-                    .expect("selected guard has its source syntax");
-
-                clauses.push((*anchor, vec![guard.condition()], false, Vec::new()));
-            }
-        }
-    }
+    let header = BoundSourceAnchor::new(SyntaxAnchor::from_node(&syntax), syntax.source().version());
+    let contract = ContractOwner::callable_type(owner, header);
+    let static_groups = static_groups(context, contract)?;
+    let parameters = parameter_list(syntax);
 
     let mut requirements = Vec::new();
     let mut guarantees = Vec::new();
+    let mut static_guarantees = BTreeMap::<_, Vec<_>>::new();
     let mut diagnostics = constants.into_parts().1;
 
-    let boolean = compilation
-        .target_property_type(bray_target::TargetPropertyKind::ScalarBool)
-        .map_err(super::super::binding::binder_error)?;
+    for clause in callable_type_clauses(syntax, &static_groups) {
+        let predicates = clause_predicates(context, contract, clause.anchor, &mut diagnostics)?;
 
-    let owner_key = context.symbols().symbol_key(owner).expect("contract type has a lexical owner");
-    let header = BoundSourceAnchor::new(bray_declarations::SyntaxAnchor::from_node(&syntax), syntax.source().version());
-
-    for (clause, _, postcondition, _) in clauses {
-        let key = BoundUnitKey::callable_type_clause(
-            owner_key.clone(),
-            header,
-            BoundSourceAnchor::new(clause, syntax.source().version()),
-        );
-
-        let clause = compilation
-            .contract_clause_entries(key, context.cancellation)
-            .map_err(super::super::binding::binder_error)?;
-
-        let entries = clause.result().value();
-
-        diagnostics.add_range(clause.result().diagnostics().iter().cloned());
-
-        for (entry, term, domain) in callable_clause_conditions(context, entries, boolean)? {
-            let predicate = PredicateSemanticSummary::new()
-                .with_condition(term, domain)
-                .with_assertion(entry.message);
-
-            if postcondition {
-                guarantees.push(predicate);
-            } else {
-                requirements.push(predicate);
-            }
+        match clause.static_group {
+            Some(group) => static_guarantees.entry(group).or_default().extend(predicates),
+            None if clause.is_postcondition => guarantees.extend(predicates),
+            None => requirements.extend(predicates),
         }
     }
 
@@ -100,13 +68,7 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
         super::super::contract::direct_contract_clauses(syntax)
             .into_iter()
             .filter_map(|clause| match clause {
-                super::super::contract::ContractClauseSyntax::Uses(clause)
-                    if selected_clauses.is_none_or(|selected| {
-                        selected.contains(&bray_declarations::SyntaxAnchor::from_node(&clause))
-                    }) =>
-                {
-                    Some(clause)
-                }
+                super::super::contract::ContractClauseSyntax::Uses(clause) => Some(clause),
                 _ => None,
             }),
         Some(&parameters),
@@ -121,38 +83,39 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
         &mut diagnostics,
     )?;
 
-    // A guard only adds a condition for the clauses around it.
-    let (clauses, execution_promises) = if selected_clauses.is_none() {
-        let (clauses, clause_diagnostics) = bray_binder::bind_access_path_clauses(
-            syntax,
-            false,
-            callable.constness() == bray_symbols::CallableConstness::Constant,
-            &parameters,
-        )
-        .into_parts();
+    let (clauses, clause_diagnostics) = bray_binder::bind_access_path_clauses(
+        syntax,
+        false,
+        callable.constness() == bray_symbols::CallableConstness::Constant,
+        &parameters,
+    )
+    .into_parts();
 
-        diagnostics.add_range(clause_diagnostics);
+    diagnostics.add_range(clause_diagnostics);
 
-        let inputs = ClauseInputs::of_type(callable);
+    let inputs = ClauseInputs::of_type(callable);
 
-        let clauses =
-            resolve_access_clauses(context, owner, &inputs, &AccessClauses::default(), &clauses, &mut diagnostics)?;
+    let clauses =
+        resolve_access_clauses(context, owner, &inputs, &AccessClauses::default(), &clauses, &mut diagnostics)?;
 
-        let promises = checked_callable_execution_promises(context, owner, syntax, template, callable, &clauses)?;
-
-        diagnostics.add_range(promises.diagnostics().iter().cloned());
-
-        (clauses, promises.into_parts().0)
-    } else {
-        (AccessClauses::default(), Vec::new())
-    };
+    let promises = ExecutionPromises {
+        context,
+        contract,
+        owner,
+        syntax,
+        callable,
+        clauses: &clauses,
+        static_groups: &static_groups,
+        guarantees: static_guarantees,
+    }
+    .check(&mut diagnostics)?;
 
     let phases = callable
         .phase_behaviors()
         .clone()
         .with_clauses(clauses)
         .with_predicates(requirements, guarantees)
-        .with_execution_promises(execution_promises)
+        .with_execution_promises(promises)
         .with_trusted_capabilities(capabilities.value().iter().map(|capability| capability.requirement()));
 
     let normalized = bray_checker::normalize_numeric_phase_requirements(
@@ -163,6 +126,35 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
     .map_err(super::super::binding::binder_error)?;
 
     Ok(DiagnosticResult::new(normalized.unwrap_or(phases), diagnostics))
+}
+
+/// Returns what the entries of a clause or the guard of a group say about the inputs of a call.
+fn clause_predicates(
+    context: &CompilationBindingContext<'_>,
+    contract: ContractOwner,
+    clause: SyntaxAnchor,
+    diagnostics: &mut DiagnosticBag,
+) -> BindingQueryResult<Vec<PredicateSemanticSummary>> {
+    let compilation = context.compilation();
+
+    let boolean = compilation
+        .target_property_type(bray_target::TargetPropertyKind::ScalarBool)
+        .map_err(super::super::binding::binder_error)?;
+
+    let clause = compilation
+        .contract_clause_entries(contract.clause_key(context, clause)?, context.cancellation)
+        .map_err(super::super::binding::binder_error)?;
+
+    diagnostics.add_range(clause.result().diagnostics().iter().cloned());
+
+    Ok(callable_clause_conditions(context, clause.result().value(), boolean)?
+        .into_iter()
+        .map(|(entry, term, domain)| {
+            PredicateSemanticSummary::new()
+                .with_condition(term, domain)
+                .with_assertion(entry.message)
+        })
+        .collect())
 }
 
 /// Returns the entries of a callable type's clause with their conditions. The guards of the `when` groups around a
@@ -201,43 +193,88 @@ pub(in crate::compilation) fn callable_clause_conditions<'clause>(
     Ok(conditions)
 }
 
-fn checked_callable_execution_promises(
-    context: &CompilationBindingContext<'_>,
+/// What the `when(...)` groups of a callable type or a lambda promise.
+struct ExecutionPromises<'a> {
+    context: &'a CompilationBindingContext<'a>,
+    contract: ContractOwner,
     owner: AnySymbolId,
-    syntax: SyntaxNodeView<'_>,
-    template: &TypeExpressionTemplate,
-    callable: &CallableTypeData,
-    outer: &AccessClauses,
-) -> BindingQueryResult<DiagnosticResult<Vec<bray_symbols::CallableExecutionPromise>>> {
-    let declared = bray_checker::declared_execution_properties(syntax);
-    let mut diagnostics = declared.diagnostics().clone();
-    let mut execution_promises = Vec::new();
+    syntax: SyntaxNodeView<'a>,
+    callable: &'a CallableTypeData,
+    /// What a call can keep and change without any group.
+    clauses: &'a AccessClauses,
+    static_groups: &'a StaticGroups,
+    /// What holds at completion in each group with a static guard, without what the groups inside it add.
+    guarantees: BTreeMap<SyntaxAnchor, Vec<PredicateSemanticSummary>>,
+}
 
-    for domain in declared.value().domains().iter().filter(|domain| !domain.guards.is_empty()) {
-        let checked = checked_callable_type_contracts(context, owner, syntax, template, Some(&domain.guards))?;
+impl ExecutionPromises<'_> {
+    fn check(mut self, diagnostics: &mut DiagnosticBag) -> BindingQueryResult<Vec<CallableExecutionPromise>> {
+        let declared = bray_checker::declared_execution_properties(self.syntax, self.static_groups);
 
-        diagnostics.add_range(checked.diagnostics().iter().cloned());
+        diagnostics.add_range(declared.diagnostics().iter().cloned());
 
-        let group = *domain.guards.last().expect("a guarded domain has a group");
+        let guards = static_guard_groups(self.context, self.contract)?;
+        let mut promises = Vec::new();
 
-        let clauses = match domain.access_clause {
-            Some(_) => type_group_clauses(context, owner, syntax, callable, outer, group, &mut diagnostics)?,
-            None => AccessClauses::default(),
-        };
+        let domains = declared.value().domains().iter().chain(declared.value().static_domains());
 
-        if domain.properties.is_empty() && clauses.is_empty() {
-            continue;
+        for domain in domains {
+            let Some(group) = domain.group() else {
+                continue;
+            };
+
+            let mut entry = Vec::new();
+
+            for guard in &domain.guards {
+                entry.extend(clause_predicates(self.context, self.contract, *guard, diagnostics)?);
+            }
+
+            let clauses = match domain.access_clause {
+                Some(_) => type_group_clauses(
+                    self.context,
+                    self.owner,
+                    self.syntax,
+                    self.callable,
+                    self.clauses,
+                    group,
+                    diagnostics,
+                )?,
+                None => AccessClauses::default(),
+            };
+
+            let promise =
+                CallableExecutionPromise::new(entry, domain.properties.iter().map(|property| property.property))
+                    .with_clauses(clauses);
+
+            let Some(static_group) = domain.static_guards.last() else {
+                promises.extend((!promise.is_empty()).then_some(promise));
+
+                continue;
+            };
+
+            // The unit of a guard without a meaning reports it.
+            let Some(chain) = guards
+                .iter()
+                .find(|chain| chain.last().is_some_and(|(group, _)| group == static_group))
+            else {
+                continue;
+            };
+
+            let guarantees = if domain.guards.is_empty() {
+                self.guarantees.remove(static_group).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+
+            let promise = promise
+                .with_conditions(chain.iter().map(|(_, condition)| *condition))
+                .with_guarantees(guarantees);
+
+            promises.extend((!promise.is_empty()).then_some(promise));
         }
 
-        let promise = bray_symbols::CallableExecutionPromise::new(
-            checked.value().invocation().predicate_requirements().iter().cloned(),
-            domain.properties.iter().map(|property| property.property),
-        );
-
-        execution_promises.push(promise.with_clauses(clauses));
+        Ok(promises)
     }
-
-    Ok(DiagnosticResult::new(execution_promises, diagnostics))
 }
 
 /// Returns the clauses of a callable type or a lambda where the guard of the `when(...)` group at `group` holds. They
@@ -248,11 +285,10 @@ pub(in crate::compilation) fn type_group_clauses(
     syntax: SyntaxNodeView<'_>,
     callable: &CallableTypeData,
     outer: &AccessClauses,
-    group: bray_declarations::SyntaxAnchor,
+    group: SyntaxAnchor,
     diagnostics: &mut DiagnosticBag,
 ) -> BindingQueryResult<AccessClauses> {
-    let (parameters, _) = callable_type_clauses(syntax);
-
+    let parameters = parameter_list(syntax);
     let is_constant = callable.constness() == bray_symbols::CallableConstness::Constant;
     let groups = super::super::surface::group_access_path_clauses(syntax, group, false, is_constant, &parameters);
 
@@ -260,44 +296,76 @@ pub(in crate::compilation) fn type_group_clauses(
         .map(AccessClauses::without_isolated)
 }
 
-type CallableTypeClause = (
-    bray_declarations::SyntaxAnchor,
-    Vec<bray_syntax::ExpressionSyntax>,
-    bool,
-    Vec<bray_syntax::ExpressionSyntax>,
-);
+/// A `requires(...)` or an `ensures(...)` clause of a callable type or a lambda.
+struct CallableTypeClause {
+    anchor: SyntaxAnchor,
+    conditions: Vec<bray_syntax::ExpressionSyntax>,
+    is_postcondition: bool,
+    /// The guards on inputs of the groups around the clause, outermost first.
+    guards: Vec<bray_syntax::ExpressionSyntax>,
+    /// The innermost group with a static guard around the clause.
+    static_group: Option<SyntaxAnchor>,
+}
 
-fn callable_type_clauses(syntax: SyntaxNodeView<'_>) -> (bray_syntax::ParameterListSyntax, Vec<CallableTypeClause>) {
-    let mut parameter_list = None;
-    let mut clauses = Vec::new();
+fn parameter_list(syntax: SyntaxNodeView<'_>) -> bray_syntax::ParameterListSyntax {
+    let mut parameters = None;
 
     bray_syntax::walk_direct_child_nodes(&syntax, |child| {
-        if let Some(parameters) = child.cast::<bray_syntax::ParameterListSyntax>() {
-            parameter_list = Some(parameters);
-        } else if let Some(clause) = child.cast::<bray_syntax::RequiresClauseSyntax>() {
-            clauses.push((
-                bray_declarations::SyntaxAnchor::from_node(&clause),
-                conditions(clause.expressions()),
-                false,
-                Vec::new(),
-            ));
-        } else if let Some(clause) = child.cast::<bray_syntax::EnsuresClauseSyntax>() {
-            clauses.push(postcondition_clause(&clause, Vec::new()));
-        }
+        parameters = parameters.take().or_else(|| child.cast::<bray_syntax::ParameterListSyntax>());
 
         bray_syntax::SyntaxWalkControl::SkipChildren
     });
 
-    for (guards, clause) in super::super::contract::conditional_postconditions(syntax) {
-        clauses.push(postcondition_clause(
-            &clause,
-            guards.into_iter().map(|guard| guard.condition()).collect(),
-        ));
+    parameters.expect("callable type has parameters")
+}
+
+/// Returns the clauses of a callable type or a lambda with conditions on a call, in source order.
+fn callable_type_clauses(syntax: SyntaxNodeView<'_>, static_groups: &StaticGroups) -> Vec<CallableTypeClause> {
+    fn visit(
+        node: &SyntaxNodeView<'_>,
+        static_groups: &StaticGroups,
+        guards: &[bray_syntax::ExpressionSyntax],
+        static_group: Option<SyntaxAnchor>,
+        clauses: &mut Vec<CallableTypeClause>,
+    ) {
+        bray_syntax::walk_direct_child_nodes(node, |child| {
+            let anchor = SyntaxAnchor::from_node(&child);
+
+            if let Some(clause) = child.cast::<bray_syntax::RequiresClauseSyntax>() {
+                clauses.push(CallableTypeClause {
+                    anchor,
+                    conditions: conditions(clause.expressions()),
+                    is_postcondition: false,
+                    guards: Vec::new(),
+                    static_group,
+                });
+            } else if let Some(clause) = child.cast::<bray_syntax::EnsuresClauseSyntax>() {
+                clauses.push(CallableTypeClause {
+                    anchor,
+                    conditions: conditions(clause.expressions()),
+                    is_postcondition: true,
+                    guards: guards.to_vec(),
+                    static_group,
+                });
+            } else if let Some(group) = child.cast::<bray_syntax::WhenClauseSyntax>() {
+                if static_groups.contains(&anchor) {
+                    visit(&child, static_groups, guards, Some(anchor), clauses);
+                } else {
+                    let guards = guards.iter().cloned().chain([group.condition()]).collect::<Vec<_>>();
+
+                    visit(&child, static_groups, &guards, static_group, clauses);
+                }
+            }
+
+            bray_syntax::SyntaxWalkControl::SkipChildren
+        });
     }
 
-    let parameter_list = parameter_list.expect("callable type has parameters");
+    let mut clauses = Vec::new();
 
-    (parameter_list, clauses)
+    visit(&syntax, static_groups, &[], None, &mut clauses);
+
+    clauses
 }
 
 /// Returns the conditions of a clause. The storage predicate `isolated` takes access paths, so it isn't one.
@@ -307,31 +375,25 @@ fn conditions(expressions: impl Iterator<Item = bray_syntax::ExpressionSyntax>) 
         .collect()
 }
 
-/// Returns an `ensures` clause with its conditions.
-fn postcondition_clause(
-    clause: &bray_syntax::EnsuresClauseSyntax,
-    guards: Vec<bray_syntax::ExpressionSyntax>,
-) -> CallableTypeClause {
-    (
-        bray_declarations::SyntaxAnchor::from_node(clause),
-        conditions(clause.expressions()),
-        true,
-        guards,
-    )
-}
-
 /// Returns the expressions of the `when` guards that the unit `bound` of the clause `clause` of
 /// the callable type or anonymous callable `syntax` binds before its own entries.
 pub(super) fn callable_clause_guards(
+    context: &CompilationBindingContext<'_>,
     syntax: SyntaxNodeView<'_>,
     bound: &bray_bound_tree::BoundUnit,
-    clause: bray_declarations::SyntaxAnchor,
-) -> BTreeSet<bray_bound_tree::BoundExpressionId> {
-    let count = callable_type_clauses(syntax)
-        .1
+    clause: SyntaxAnchor,
+) -> BindingQueryResult<BTreeSet<bray_bound_tree::BoundExpressionId>> {
+    // Which groups have a static guard depends on the units of the guards, and those have no guards of their own.
+    if clause.syntax_kind() == SyntaxKind::WhenClause {
+        return Ok(BTreeSet::new());
+    }
+
+    let static_groups = static_groups(context, ContractOwner::of_unit(context, bound.key()))?;
+
+    let count = callable_type_clauses(syntax, &static_groups)
         .into_iter()
-        .find(|(anchor, ..)| *anchor == clause)
-        .map_or(0, |(.., guards)| guards.len());
+        .find(|candidate| candidate.anchor == clause)
+        .map_or(0, |clause| clause.guards.len());
 
     let bray_bound_tree::BoundUnitRoot::ExpressionSequence(block) = bound.root() else {
         panic!("callable type clause must retain its expression roots");
@@ -361,7 +423,7 @@ pub(super) fn callable_clause_guards(
         }
     }
 
-    guard_expressions
+    Ok(guard_expressions)
 }
 
 /// Reconstructs only the outer callable header, before its predicate contract is established.
@@ -419,78 +481,89 @@ pub(super) fn bind_callable_clause_unit(
         .execution_declaration_node(key.callable_type_header().expect("clause retains its header").syntax())
         .map_err(bray_binder::BoundUnitBindingError::Upstream)?;
 
-    let (parameters, clauses) = callable_type_clauses(syntax);
-
     let inputs = header
         .value()
         .parameters()
         .iter()
-        .zip(parameters.parameters())
+        .zip(parameter_list(syntax).parameters())
         .map(|(parameter, syntax)| {
             (
                 SymbolName::try_new(parameter.name().as_str()).expect("checked callable parameter has a nonempty name"),
                 parameter.ty(),
-                bray_declarations::SyntaxAnchor::from_node(&syntax),
+                SyntaxAnchor::from_node(&syntax),
             )
         })
         .collect::<Vec<_>>();
 
     let anchor = key.source().syntax();
 
-    let expressions = if anchor.syntax_kind() == bray_syntax::SyntaxKind::WhenClause {
-        let guard = anchor
-            .find_descendant::<bray_syntax::WhenClauseSyntax>(context.syntax())
-            .expect("guard retains its syntax");
+    let mut errors = header.diagnostics().clone();
 
-        vec![guard.condition()]
+    let expressions = if anchor.syntax_kind() == SyntaxKind::WhenClause {
+        let type_errors = type_guard_errors(context, &key)
+            .map_err(crate::compilation::binder::binding_query_error)
+            .map_err(bray_binder::BoundUnitBindingError::Upstream)?;
+
+        match type_errors {
+            // A guard about types has no value.
+            Some(found) => {
+                errors.add_range(found);
+
+                Vec::new()
+            }
+            None => {
+                let guard = anchor
+                    .find_descendant::<bray_syntax::WhenClauseSyntax>(context.syntax())
+                    .expect("guard retains its syntax");
+
+                vec![guard.condition()]
+            }
+        }
     } else {
-        let (_, expressions, _, guards) = clauses
+        let static_groups = static_groups(context, ContractOwner::of_unit(context, &key))
+            .map_err(crate::compilation::binder::binding_query_error)
+            .map_err(bray_binder::BoundUnitBindingError::Upstream)?;
+
+        let clause = callable_type_clauses(syntax, &static_groups)
             .into_iter()
-            .find(|(clause, ..)| *clause == anchor)
+            .find(|clause| clause.anchor == anchor)
             .expect("header owns its selected clause");
 
-        guards.into_iter().chain(expressions).collect()
+        clause.guards.into_iter().chain(clause.conditions).collect()
     };
 
     let (bound, _) =
         bind_callable_type_clause(context, unit, key, &inputs, Some(header.value().result()), expressions)?;
 
-    let (result, dependencies) = bound.into_parts();
-
-    let (bound, diagnostics) = result.into_parts();
-
-    Ok(bray_binder::BoundUnitComputation::new(
-        DiagnosticResult::new(bound, diagnostics.merged(header.diagnostics())),
-        dependencies,
-    ))
+    Ok(with_errors(bound, &errors))
 }
 
 pub(in crate::compilation) fn callable_requirement_source(
     syntax: SyntaxNodeView<'_>,
     index: usize,
-) -> (bray_declarations::SyntaxAnchor, bray_declarations::SyntaxAnchor) {
-    callable_type_clauses(syntax)
-        .1
+) -> (SyntaxAnchor, SyntaxAnchor) {
+    // Only the clauses outside the groups require something, whatever the guards of the groups are.
+    callable_type_clauses(syntax, &StaticGroups::new())
         .into_iter()
-        .filter(|(_, _, postcondition, _)| !postcondition)
-        .flat_map(|(clause, expressions, _, _)| {
-            expressions
+        .filter(|clause| !clause.is_postcondition)
+        .flat_map(|clause| {
+            let anchor = clause.anchor;
+
+            clause
+                .conditions
                 .into_iter()
-                .map(move |expression| (clause, bray_declarations::SyntaxAnchor::from_node(&expression)))
+                .map(move |expression| (anchor, SyntaxAnchor::from_node(&expression)))
         })
         .nth(index)
         .expect("selected callable requirement retains its source expression")
 }
 
-/// Returns the `ensures` clauses of a callable type or anonymous callable.
-pub(in crate::compilation) fn callable_postcondition_sources(
-    syntax: SyntaxNodeView<'_>,
-) -> Vec<bray_declarations::SyntaxAnchor> {
-    callable_type_clauses(syntax)
-        .1
+/// Returns the `ensures` clauses of a callable type or a lambda, in and outside its groups.
+pub(in crate::compilation) fn callable_postcondition_sources(syntax: SyntaxNodeView<'_>) -> Vec<SyntaxAnchor> {
+    callable_type_clauses(syntax, &StaticGroups::new())
         .into_iter()
-        .filter(|(_, _, postcondition, _)| *postcondition)
-        .map(|(clause, ..)| clause)
+        .filter(|clause| clause.is_postcondition)
+        .map(|clause| clause.anchor)
         .collect()
 }
 
@@ -499,24 +572,22 @@ pub(in crate::compilation) fn callable_postcondition_sources(
 /// values, so only what is in it counts.
 pub(in crate::compilation) fn clauses_in_force(
     contract: SyntaxNodeView<'_>,
-    clause: bray_declarations::SyntaxAnchor,
-) -> Vec<bray_declarations::SyntaxAnchor> {
+    static_groups: &StaticGroups,
+    clause: SyntaxAnchor,
+) -> Vec<SyntaxAnchor> {
     let mut clauses = Vec::new();
 
     bray_syntax::walk_direct_child_nodes(&contract, |child| {
-        let anchor = bray_declarations::SyntaxAnchor::from_node(&child);
+        let anchor = SyntaxAnchor::from_node(&child);
 
         match child.kind() {
             SyntaxKind::RequiresClause | SyntaxKind::EnsuresClause => clauses.push(anchor),
             SyntaxKind::WhenClause if anchor.range().contains_range(clause.range()) => {
-                if !child
-                    .cast::<bray_syntax::WhenClauseSyntax>()
-                    .is_some_and(|group| group.is_static())
-                {
+                if !static_groups.contains(&anchor) {
                     clauses.push(anchor);
                 }
 
-                clauses.extend(clauses_in_force(child, clause));
+                clauses.extend(clauses_in_force(child, static_groups, clause));
             }
             _ => {}
         }

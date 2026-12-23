@@ -195,7 +195,7 @@ impl Compilation {
         }
     }
 
-    fn expression_symbol(
+    pub(super) fn expression_symbol(
         &self,
         bound: &BoundUnit,
         expression: BoundExpressionId,
@@ -283,21 +283,91 @@ fn declaration_at_syntax(declarations: &DeclarationTable, syntax: SyntaxAnchor) 
 }
 
 fn expression_for_syntax(bound: &BoundUnit, syntax: SyntaxAnchor) -> Option<BoundExpressionId> {
-    bound
-        .tree()
-        .expressions()
-        .filter_map(|(expression_id, expression)| {
-            let origin = expression.origin();
-            let anchor = origin.source_anchor().syntax();
+    expression_containers(bound).innermost(syntax).copied()
+}
 
-            syntax_contains(anchor, syntax).then_some((expression_id, anchor, origin.synthesized_origin().is_some()))
-        })
-        .min_by(|left, right| {
-            compare_syntax_ranges(left.1, right.1)
-                .then_with(|| left.2.cmp(&right.2))
-                .then_with(|| left.0.cmp(&right.0))
-        })
-        .map(|(expression, _, _)| expression)
+/// Indexes the expressions of a bound unit by their syntax. Among expressions of one syntax node, the written one
+/// comes before the ones that binding synthesized for it.
+pub(super) fn expression_containers(bound: &BoundUnit) -> SyntaxContainers<BoundExpressionId> {
+    let mut expressions = bound.tree().expressions().collect::<Vec<_>>();
+
+    expressions.sort_by_key(|(id, expression)| (expression.origin().synthesized_origin().is_some(), *id));
+
+    SyntaxContainers::new(
+        expressions
+            .into_iter()
+            .map(|(id, expression)| (expression.origin().source_anchor().syntax(), id)),
+    )
+}
+
+/// Values that belong to syntax nodes of one source, indexed to find the innermost node that contains another one.
+///
+/// Syntax nodes are either nested or disjoint, so the containers of a node form a chain.
+pub(super) struct SyntaxContainers<T> {
+    /// The containers in source order. An outer container precedes the ones inside it.
+    entries: Vec<SyntaxContainer<T>>,
+}
+
+struct SyntaxContainer<T> {
+    syntax: SyntaxAnchor,
+    value: T,
+    parent: Option<usize>,
+}
+
+impl<T> SyntaxContainers<T> {
+    /// Indexes `values` by their syntax. For values of the same syntax, the first one is the innermost.
+    pub(super) fn new(values: impl IntoIterator<Item = (SyntaxAnchor, T)>) -> Self {
+        let mut values = values.into_iter().collect::<Vec<_>>();
+
+        // The stable sort places the first value of a syntax node last, where the lookup starts.
+        values.reverse();
+
+        values.sort_by(|(left, _), (right, _)| {
+            let start = |syntax: &SyntaxAnchor| syntax.full_range().start();
+
+            start(left)
+                .cmp(&start(right))
+                .then_with(|| compare_syntax_ranges(*right, *left))
+        });
+
+        let mut entries = Vec::<SyntaxContainer<T>>::with_capacity(values.len());
+
+        for (syntax, value) in values {
+            let mut parent = entries.len().checked_sub(1);
+
+            while let Some(index) = parent
+                && !syntax_contains(entries[index].syntax, syntax)
+            {
+                parent = entries[index].parent;
+            }
+
+            entries.push(SyntaxContainer { syntax, value, parent });
+        }
+
+        Self { entries }
+    }
+
+    /// Returns the value of the innermost node that contains `syntax`, which may be `syntax` itself.
+    pub(super) fn innermost(&self, syntax: SyntaxAnchor) -> Option<&T> {
+        let start = syntax.full_range().start();
+
+        let mut candidate = self
+            .entries
+            .partition_point(|entry| entry.syntax.full_range().start() <= start)
+            .checked_sub(1);
+
+        while let Some(index) = candidate {
+            let entry = &self.entries[index];
+
+            if syntax_contains(entry.syntax, syntax) {
+                return Some(&entry.value);
+            }
+
+            candidate = entry.parent;
+        }
+
+        None
+    }
 }
 
 pub(super) fn compare_syntax_ranges(left: SyntaxAnchor, right: SyntaxAnchor) -> Ordering {

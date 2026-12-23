@@ -279,6 +279,8 @@ impl Compilation {
 
         let (value, diagnostics) = evaluated.into_parts();
 
+        let diagnostics = self.evaluation_errors(key, diagnostics, cancellation)?;
+
         let value = match value {
             Some(value) => value,
             None => self.error_constant(ty)?,
@@ -295,6 +297,16 @@ impl Compilation {
     ) -> Result<DiagnosticBag, FactQueryError> {
         let term = self.embedded_unit_term(key.clone(), cancellation)?;
         let values = self.semantic_value_store()?;
+
+        if !term.diagnostics().has_errors()
+            && !values.constant_term_is_closed(*term.value())
+            && matches!(values.constant_term_data(*term.value()), ConstantTermData::Code(_))
+        {
+            // The code runs once the generic arguments are known, but its own errors don't depend on them.
+            let template = self.constant_body_template(key, cancellation)?;
+
+            return Ok(term.diagnostics().merged(template.result().diagnostics()));
+        }
 
         if term.diagnostics().has_errors()
             || matches!(

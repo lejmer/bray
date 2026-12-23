@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
-use bray_ir::{MirOperationId, MirOperationKind, MirProjection};
-use bray_symbols::{AccessPathStep, CallFacts, StaticSymbolId, TypeId};
+use bray_ir::{MirOperationId, MirOperationKind, MirPlace, MirProjection};
+use bray_symbols::{AccessPath, AccessPathStep, CallFacts, StaticSymbolId, TypeId};
 
 use crate::body::writes::WriteSet;
 
@@ -58,6 +58,8 @@ pub struct DeclaredInputs {
     /// The parts of lent inputs that the clauses name, for the inputs that a clause names only parts of. Each part is
     /// the steps of a clause entry after its root.
     pub parts: Box<[InputPart<Arc<[AccessPathStep]>>]>,
+    /// The entries of the `borrows(...)` clause with a static as their root.
+    pub statics: Box<[AccessPath]>,
     /// What a call may change, when a clause of the declaration says it.
     pub writes: Option<WriteSet>,
     /// The `isolated(...)` conditions that a call requires.
@@ -171,10 +173,11 @@ pub enum EndChanges {
     Anything,
 }
 
-/// What stays the same in a struct when code that gets a value of another type writes to it through a mutable borrow.
+/// What stays the same in a value when code that gets a value of another type, which can't replace the whole one, writes
+/// to it through a mutable borrow.
 #[derive(Clone, Debug)]
 pub enum KeptParts {
-    /// These immutable fields, which only a write to the whole value changes.
+    /// These immutable fields of a struct, which only a write to the whole value changes. There can be none.
     Fields(Arc<[StorageProjection]>),
     /// The whole value, because every field is such a field. Only what its references reach can change.
     Whole,
@@ -220,6 +223,9 @@ pub struct BorrowRules<'body> {
     /// Whether code that gets only a shared borrow of a value of a type can change the value, because it has atomic or
     /// guarded storage, in it or behind a borrow in it.
     pub changes_shared: &'body dyn Fn(TypeId) -> bool,
+    /// Whether a result of a type holds a mutable borrow or a raw pointer, so code that gets it can change what it leads
+    /// to. Only for the types of what the body returns.
+    pub changes_target: &'body dyn Fn(TypeId) -> bool,
     /// The type of the target of a raw pointer type, or nothing for any other type.
     pub raw_pointer_target: &'body dyn Fn(TypeId) -> Option<TypeId>,
     /// Whether a value of a type that a call with a declared write set gets leads to raw memory.
@@ -228,7 +234,7 @@ pub struct BorrowRules<'body> {
     /// known declaration the callee may return and store whatever it gets.
     pub declared: &'body dyn Fn(&MirOperationKind) -> Option<Arc<DeclaredInputs>>,
     /// What stays as it is in a value of the first type when code that gets a value of the second type writes to it
-    /// through a mutable borrow.
+    /// through a mutable borrow. `None` when that code may replace the whole value.
     pub kept_parts: &'body dyn Fn(TypeId, TypeId) -> Option<KeptParts>,
     /// The paths to the parts of a struct that code can change through a shared borrow. Only they hold atomic or guarded
     /// storage. `None` for every other type, whose values change whole.
@@ -249,6 +255,20 @@ pub struct BorrowRules<'body> {
     pub call_parts: &'body [(MirOperationId, Box<[PlacedPart]>)],
     /// The parts of its inputs that the body's declaration names.
     pub body_parts: &'body [PlacedPart],
+    /// The parts of statics that the results of operations can lead to, as the declarations of the callables and the
+    /// bodies of the default values that they run say.
+    pub call_statics: &'body [(MirOperationId, Box<[StaticPart]>)],
+}
+
+/// A part of a static that the result of an operation can lead to.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StaticPart {
+    /// The part, in storage of the body for the static.
+    pub place: MirPlace,
+    /// Whether the result can hold a borrow of the part. Otherwise it holds only the borrows in it.
+    pub is_borrowed: bool,
+    /// Whether a reference in the result can lead to where another borrow of the part is stored.
+    pub is_behind: bool,
 }
 
 /// An input that can borrow from an earlier one, because the default of its parameter does.
@@ -275,6 +295,7 @@ impl BorrowRules<'static> {
         hidden_inputs: &[],
         guards_borrows: &|_| false,
         changes_shared: &|_| false,
+        changes_target: &|_| false,
         raw_pointer_target: &|_| None,
         leads_to_pointers: &|_| false,
         declared: &|_| None,
@@ -287,6 +308,7 @@ impl BorrowRules<'static> {
         body: None,
         call_parts: &[],
         body_parts: &[],
+        call_statics: &[],
     };
 }
 

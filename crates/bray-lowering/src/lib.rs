@@ -32,7 +32,7 @@ pub use input::{
 };
 pub use lowering::{
     EndCall, EndCalls, EndedPart, LoweringError, TypeEndCalls, elaborate_cleanup, expose_end_calls,
-    lay_out_receiver_record, lower_empty_body, lower_execution_requirements, lower_unit, prune_cleanup,
+    lay_out_receiver_record, lower_empty_body, lower_execution_requirements, lower_unit, name_static, prune_cleanup,
     record_assumed_targets, record_call_behaviors, record_decided_checks, record_raw_accesses,
 };
 pub use predicate::{PredicateLoweringContext, lower_predicate};
@@ -44,5 +44,5 @@ pub use result::{CompileTimeUnit, LoweredUnit};
 pub use synthetic::{
     DestructionBody, HeapStorageLoweringInput, HeapStorageMethod, SyntheticLoweringContext, SyntheticLoweringError,
     TypeFormPart, expand_lifecycle_continuations, expand_sequence_calls, lower_heap_storage, lower_iteration_callable,
-    lower_lifecycle, lower_numeric_callable, lower_type_form_comparison,
+    lower_lifecycle, lower_numeric_callable, lower_type_form_comparison, synchronous_resolution_waits,
 };

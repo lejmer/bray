@@ -378,6 +378,10 @@ where
 
     let expressions = anchored_expression_sequence(binding_context, syntax).ok_or_else(|| missing_syntax(&key))?;
 
+    if expressions.is_empty() && !holds_only_storage_predicates(binding_context, syntax) {
+        return Err(missing_syntax(&key));
+    }
+
     bind_expression_sequence(
         binding_context,
         unit,
@@ -488,10 +492,6 @@ where
 {
     let source = key.source();
     let syntax = source.syntax();
-
-    if expressions.is_empty() && !holds_only_storage_predicates(binding_context, syntax) {
-        return Err(missing_syntax(&key));
-    }
 
     let origin = BoundNodeOrigin::source(source);
     let is_recovered = syntax.is_recovered();

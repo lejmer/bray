@@ -4,7 +4,7 @@ use std::sync::{Mutex, OnceLock};
 
 use bray_symbols::InterfaceSymbolId;
 
-use crate::implementation::PackageImplementationIdentity;
+use crate::implementation::{InterfaceConstantCode, PackageImplementationIdentity};
 use crate::{InterfaceValidationError, InterfaceValidationLimits};
 
 pub(in crate::implementation) const ARTIFACT_HASH_OFFSET: usize = 80;
@@ -110,6 +110,27 @@ impl std::hash::Hash for PackageImplementationArtifact {
         self.identity.hash(state);
         self.limits.hash(state);
     }
+}
+
+/// Returns the discriminator of some constant code: its number in the declaration, or zero for the declaration
+/// itself, and then the position of a requirement counted from one, or zero for a body.
+pub(in crate::implementation) fn constant_discriminator(code: InterfaceConstantCode) -> [u8; 32] {
+    let (nested, requirement) = match code {
+        InterfaceConstantCode::Body => (0, 0),
+        InterfaceConstantCode::Nested(nested) => (nested, 0),
+        InterfaceConstantCode::NestedRequirement { code, index } => (
+            code,
+            index
+                .checked_add(1)
+                .expect("a lambda expression has fewer conditions than its source has bytes"),
+        ),
+    };
+
+    let mut discriminator = executable_discriminator(nested);
+
+    discriminator[4..8].copy_from_slice(&requirement.to_le_bytes());
+
+    discriminator
 }
 
 pub(in crate::implementation) const fn executable_discriminator(raw: u32) -> [u8; 32] {

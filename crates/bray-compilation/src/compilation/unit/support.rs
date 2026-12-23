@@ -1,7 +1,7 @@
 use bray_binder::{
     BindingQueryContext, BoundUnitBindingError, BoundUnitComputation, bind_anonymous_callable, bind_callable_body,
-    bind_constant_template, bind_constraint, bind_contract_clause, bind_embedded_constant, bind_predicate_definition,
-    bind_runtime_default, bind_target_gate,
+    bind_constant_template, bind_constraint, bind_embedded_constant, bind_predicate_definition, bind_runtime_default,
+    bind_target_gate,
 };
 use bray_bound_tree::ExpressionCandidateSet;
 use bray_bound_tree::{
@@ -36,7 +36,9 @@ pub(super) fn bind_unit(
         BoundUnitKind::EmbeddedConstant => bind_embedded_constant(binding_context, unit, key),
         BoundUnitKind::PredicateDefinition => bind_predicate_definition(binding_context, unit, key),
         BoundUnitKind::Constraint => bind_constraint(binding_context, unit, key),
-        BoundUnitKind::ContractClause => bind_contract_clause(binding_context, unit, key),
+        BoundUnitKind::ContractClause => {
+            crate::compilation::binder::bind_declared_clause_unit(binding_context, unit, key)
+        }
         BoundUnitKind::TargetGate => bind_target_gate(binding_context, unit, key),
     }
 }

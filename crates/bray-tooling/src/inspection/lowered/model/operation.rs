@@ -181,7 +181,7 @@ fn operation_parts(
             "anonymous_callable"
         }
         MirOperationKind::DeclaredCallable(callable) => {
-            callable_reference("callable", *callable, parts, context);
+            callable_reference("callable", callable.reference(), parts, context);
 
             "declared_callable"
         }
@@ -434,6 +434,10 @@ fn trait_view_entries(
         };
 
         callable_reference(&role, entry.callable().reference(), parts, context);
+
+        if matches!(entry, bray_ir::MirTraitViewEntry::Consuming(_)) {
+            parts.attribute(format!("{role}_receiver"), "consumed");
+        }
 
         if let Some(bray_symbols::DefaultValueProvider::CallableParameter(provider)) = entry.default_provider() {
             parts.symbol(format!("{role}_provider"), provider.into(), context.symbols);

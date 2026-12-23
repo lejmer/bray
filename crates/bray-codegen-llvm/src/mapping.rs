@@ -1,6 +1,7 @@
 mod attribute;
 pub(crate) mod cleanup;
 pub(crate) mod constant;
+mod consuming;
 mod debug;
 pub(crate) mod frame;
 pub(crate) mod incident;
@@ -10,9 +11,10 @@ mod symbol;
 mod ty;
 
 pub(crate) use attribute::{enum_attribute, read_only_memory_attribute, type_attribute};
+pub(crate) use consuming::consuming_entry;
 pub(crate) use debug::{LlvmDebugInfo, create_debug_metadata};
 pub(crate) use symbol::{
-    apply_instance_optimization_attributes, apply_signature_call_attributes, call_convention, declare_native_entry,
+    apply_instance_optimization_attributes, apply_signature_call_attributes, call_convention, callable_address,
     declare_symbols, invoke_with_outcome, project_fallbacks,
 };
 pub(crate) use ty::{LlvmTypeMappings, explicit_padding};

@@ -9,12 +9,14 @@ use bray_diagnostics::{
 use crate::diagnostic::{diagnostic_id, expression_category, expression_span};
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-/// Reports each expression whose type nothing decides.
+/// Reports each expression whose type nothing decides. The declarations of the variables that `untyped_names` name have an
+/// error already.
 pub(super) fn add_unresolved_diagnostics<C>(
     request: CheckerUnitView<'_, C>,
     unresolved: &[BoundExpressionId],
     results: &[(BoundExpressionId, ExpressionTypeResult)],
     deferred: &BTreeSet<BoundExpressionId>,
+    untyped_names: &BTreeSet<BoundExpressionId>,
     diagnostics: &mut Vec<Diagnostic>,
 ) where
     C: CheckerRequestContext + ?Sized,
@@ -54,15 +56,33 @@ pub(super) fn add_unresolved_diagnostics<C>(
         has_reported_error.remove(expression);
     }
 
-    // An operand with an error leaves the expression without a type, and an argument without a type leaves the call and
-    // its callee without one too.
+    has_reported_error.extend(untyped_names);
+
+    // A part with an error leaves the whole without a type, and so on outwards.
+    let without_type = unresolved.iter().copied().collect::<BTreeSet<_>>();
+    let mut wholes = BTreeSet::new();
+
+    for cause in has_reported_error.iter().chain(&reportable) {
+        let mut part = *cause;
+
+        while let Some(whole) = request.view().expression_parent(part)
+            && without_type.contains(&whole)
+            && wholes.insert(whole)
+        {
+            part = whole;
+        }
+    }
+
+    // An argument without a type leaves the call and its callee without one too.
     let is_explained = |expression| {
-        follows_error(request, expression, unresolved, &has_reported_error)
+        wholes.contains(&expression)
             || call_of(request, expression).is_some_and(|call| {
-                call.arguments().iter().any(|argument| {
-                    reportable.contains(&argument.expression())
-                        || is_unknown_variant(argument.expression())
-                        || has_reported_part(request, argument.expression(), diagnostics.iter())
+                call.arguments().iter().map(|argument| argument.expression()).any(|argument| {
+                    has_reported_error.contains(&argument)
+                        || wholes.contains(&argument)
+                        || reportable.contains(&argument)
+                        || is_unknown_variant(argument)
+                        || has_reported_part(request, argument, diagnostics.iter())
                 })
             })
     };
@@ -94,27 +114,6 @@ pub(super) fn add_unresolved_diagnostics<C>(
             .with_note(DiagnosticNote::new(DiagnosticNoteKind::TypeInferenceNeedsConstraint)),
         );
     }
-}
-
-/// Whether an operand of an expression has an error, or has no type because of an error in turn.
-fn follows_error<C>(
-    request: CheckerUnitView<'_, C>,
-    expression: BoundExpressionId,
-    unresolved: &[BoundExpressionId],
-    has_reported_error: &BTreeSet<BoundExpressionId>,
-) -> bool
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let bound = request
-        .view()
-        .expression(expression)
-        .expect("an unresolved expression has a committed node");
-
-    bound.child_expressions().into_iter().any(|operand| {
-        has_reported_error.contains(&operand)
-            || unresolved.contains(&operand) && follows_error(request, operand, unresolved, has_reported_error)
-    })
 }
 
 /// Whether an error about a part of the expression is reported: one of the given errors, or one from name binding.

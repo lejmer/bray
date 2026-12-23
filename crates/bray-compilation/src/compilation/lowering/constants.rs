@@ -4,9 +4,9 @@ use bray_checker::body::{CalledBody, value_facts};
 use bray_checker::{ConstantReferenceResolution, TypeNormalizer};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    AnyConstantDefinitionId, AnySymbolId, CallFacts, CheckedConstraintKind, ConstantDefinitionState,
+    AnyConstantDefinitionId, AnySymbolId, CallFacts, CheckedConstraintKind, ConstantCode, ConstantDefinitionState,
     ConstantInstanceKey, ConstantTermData, ConstantTermId, GenericSubstitutionId, ImplementationRequirementKey,
-    SelfTypeContext, TypeId,
+    SelfTypeContext, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -29,6 +29,10 @@ impl Compilation {
         constant: ConstantTermId,
         cancellation: &CancellationToken,
     ) -> Result<CalledBody, FactQueryError> {
+        if let ConstantTermData::Code(code) = self.semantic_value_store()?.constant_term_data(constant) {
+            return self.waiting_code(code, cancellation);
+        }
+
         let named = self.constant_declaration(constant, &[], cancellation)?;
 
         self.constant_body(&named, CallFacts::new([], 0, false), cancellation)
@@ -42,6 +46,10 @@ impl Compilation {
         constraints: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<CalledBody, FactQueryError> {
+        if let ConstantTermData::Code(code) = self.semantic_value_store()?.constant_term_data(constant) {
+            return self.waiting_code(code, cancellation);
+        }
+
         let named = self.constant_declaration(constant, constraints, cancellation)?;
 
         let facts = match self.constant_value(&named, cancellation)? {
@@ -52,6 +60,26 @@ impl Compilation {
         };
 
         self.constant_body(&named, facts, cancellation)
+    }
+
+    /// Returns the type of a constant expression that waits for generic arguments. Its value is unknown until then.
+    fn waiting_code(
+        &self,
+        code: &ConstantCode,
+        cancellation: &CancellationToken,
+    ) -> Result<CalledBody, FactQueryError> {
+        let TypeData::Callable(callable) = self.semantic_value_store()?.type_data(code.ty) else {
+            panic!("code has a callable type: {code:?}");
+        };
+
+        let checker = self.checker_context(cancellation)?;
+
+        Ok(CalledBody {
+            body: code.owner,
+            constant_type: Some(TypeNormalizer::new(&checker, None).normalize_type(callable.result())?),
+            facts: CallFacts::new([], 0, false),
+            is_selection: false,
+        })
     }
 
     fn constant_body(
