@@ -92,20 +92,11 @@ internal struct ThreadStorage<T>
     mut report: Uninit<PanicReport>;
 }
 
-// The allocation travels with its initialized value. Moving the value out of
-// this owner leaves the exact allocation to be released by ordinary cleanup.
-@layout(stable)
-internal struct TransferredThreadValue<T>
-{
-    mut value: T;
-    allocation: std.memory.RawAllocation;
-}
-
 internal struct ThreadStart<State, T>
 {
     entry: Entry<State, T>;
     state: State;
-    storage: DataPointer<TransferredThreadValue<ThreadStorage<T>>>;
+    storage: DataPointer<ThreadStorage<T>>;
 }
 
 @copy
@@ -120,12 +111,12 @@ internal struct NativeThreadStart<State, T>
 {
     // The non-generic OS entry reads this prefix to reach the typed owner.
     dispatch: NativeThreadDispatch;
-    mut work: DataPointer<TransferredThreadValue<ThreadStart<State, T>>>;
-    storage: DataPointer<TransferredThreadValue<ThreadStorage<T>>>;
+    mut work: DataPointer<ThreadStart<State, T>>;
+    storage: DataPointer<ThreadStorage<T>>;
 
     trusted destruct()
     {
-        if !std.memory.is_null<TransferredThreadValue<ThreadStart<State, T>>>(self.work)
+        if !std.memory.is_null<ThreadStart<State, T>>(self.work)
         {
             let work = internal take_transferred_value<ThreadStart<State, T>>(self.work);
 
@@ -145,17 +136,17 @@ internal struct NativeThreadStart<State, T>
 
 internal struct ThreadConstruction<State, T>
 {
-    mut storage: DataPointer<TransferredThreadValue<ThreadStorage<T>>>;
-    mut native: DataPointer<TransferredThreadValue<NativeThreadStart<State, T>>>;
+    mut storage: DataPointer<ThreadStorage<T>>;
+    mut native: DataPointer<NativeThreadStart<State, T>>;
 
     trusted destruct()
     {
-        if !std.memory.is_null<TransferredThreadValue<NativeThreadStart<State, T>>>(self.native)
+        if !std.memory.is_null<NativeThreadStart<State, T>>(self.native)
         {
             _ = internal take_transferred_value<NativeThreadStart<State, T>>(self.native);
         }
 
-        if !std.memory.is_null<TransferredThreadValue<ThreadStorage<T>>>(self.storage)
+        if !std.memory.is_null<ThreadStorage<T>>(self.storage)
         {
             _ = internal take_transferred_value<ThreadStorage<T>>(self.storage);
         }
@@ -166,7 +157,7 @@ struct Thread<T>
 {
     internal owner: u64;
     // The handle releases the storage, and the running thread puts its outcome into it.
-    internal storage: core.memory.SharedOwner<TransferredThreadValue<ThreadStorage<T>>>;
+    internal storage: core.memory.SharedOwner<ThreadStorage<T>>;
     internal identity: Id;
     internal mut active: bool;
 

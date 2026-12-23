@@ -1695,34 +1695,20 @@ trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_
     }
 }
 #[test]
-fn native_thread_payloads_keep_their_allocation_owner() {
-    let types = include_str!("../../../../../../../standard-library/std/src/thread/types.bray").replace("\r\n", "\n");
-
-    let boundary = include_str!("../../../../../../../standard-library/std/src/thread/boundary.bray");
-
-    let owner = types
-        .split_once("@layout(stable)\ninternal struct TransferredThreadValue")
-        .expect("native thread allocation owner must exist")
-        .1
-        .split_once("internal struct ThreadStart")
-        .expect("native thread owner must terminate")
-        .0;
-
-    let operations = boundary
-        .split_once("trusted internal func allocate_thread_value")
-        .expect("native thread allocation producer must exist")
+fn native_thread_payloads_move_into_memory_and_back() {
+    let operations = include_str!("../../../../../../../standard-library/std/src/thread/boundary.bray")
+        .split_once("trusted internal func take_transferred_value")
+        .expect("native threads must take their payload out of memory")
         .1
         .split_once("@abi(c)")
-        .expect("native thread allocation operations must terminate")
+        .expect("native thread memory operations must terminate")
         .0;
 
     let thread = format!(
         r#"trusted internal module std.thread;
 using core.memory;
 using std.memory;
-@layout(stable)
-internal struct TransferredThreadValue{owner}
-trusted internal func allocate_thread_value{operations}"#
+trusted internal func take_transferred_value{operations}"#
     );
 
     for (ty, value, capabilities) in [
@@ -1742,7 +1728,7 @@ using std.memory;
 
 using internal std.thread;
 
- trusted func round_trip() -> {ty} {capabilities} {{ return internal std.thread.take_transferred_value<{ty}>(internal std.thread.allocate_thread_value<{ty}>({value})); }}"#
+ trusted func round_trip() -> {ty} {capabilities} {{ return internal std.thread.take_transferred_value<{ty}>(internal std.memory.allocate_value<{ty}>({value})); }}"#
         );
 
         let compilation = memory_library_compilation([thread.as_str(), source.as_str()]);
