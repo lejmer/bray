@@ -14,7 +14,7 @@ use bray_diagnostics::{
 use bray_symbols::TypeId;
 
 use super::array::{append_inferred_bytes_diagnostics, check_repeated_array_copyability};
-use super::conflict::{add_lambda_conflicts, conflict_diagnostics};
+use super::conflict::{add_absence_diagnostics, add_lambda_conflicts, conflict_diagnostics};
 use super::session::ExpressionTypeSession;
 use super::unresolved::add_unresolved_diagnostics;
 
@@ -62,7 +62,9 @@ pub(crate) fn finish_expression_types_with_deferred<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let mut finished = session.finish();
+    let Some(mut finished) = session.finish().into_value() else {
+        return CheckerOutcome::Cancelled;
+    };
 
     if let Err(error) = add_lambda_conflicts(request, &mut finished) {
         return CheckerOutcome::from_query_error(error);
@@ -72,6 +74,10 @@ where
         Ok(diagnostics) => diagnostics,
         Err(error) => return CheckerOutcome::from_query_error(error),
     };
+
+    if let Err(error) = add_absence_diagnostics(request, &finished.absences, deferred, &mut diagnostics) {
+        return CheckerOutcome::from_query_error(error);
+    }
 
     add_unresolved_diagnostics(
         request,
@@ -311,7 +317,9 @@ mod tests {
 
         assert!(matches!(session.propagate(), SessionProgress::Complete(())));
 
-        let finished = session.finish();
+        let SessionProgress::Complete(finished) = session.finish() else {
+            panic!("expression type session must end");
+        };
 
         assert!(finished.conflicts.places.is_empty());
         assert!(finished.conflicts.values.is_empty());
