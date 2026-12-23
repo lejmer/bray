@@ -2,6 +2,7 @@ module bray.standard_library_tests.order;
 
 using std.order;
 using std.testing;
+using std.order.OrderingDefaultOperations;
 using std.order.OrderingEquatable;
 
 struct NumberSequence
@@ -64,13 +65,13 @@ impl NumberSequenceOrdering = NumberSequence(std.order.OrderedSequence)
 @test
 func ordering_helpers()
 {
-    assert(std.order.reverse(Ordering.Less) == Ordering.Greater);
-    assert(std.order.then(Ordering.Equal, Ordering.Greater) == Ordering.Greater);
+    assert(Ordering.Less.reverse() == Ordering.Greater);
+    assert(Ordering.Equal.then(Ordering.Greater) == Ordering.Greater);
     assert(std.order.minimum(3, 7) == 3);
     assert(std.order.maximum(3, 7) == 7);
     assert(std.order.clamp(8, minimum = 2, maximum = 5) == 5);
-    assert(std.order.reverse(Ordering.Equal) == Ordering.Equal);
-    assert(std.order.then(Ordering.Less, Ordering.Greater) == Ordering.Less);
+    assert(Ordering.Equal.reverse() == Ordering.Equal);
+    assert(Ordering.Less.then(Ordering.Greater) == Ordering.Less);
     assert(std.order.clamp(1, minimum = 2, maximum = 5) == 2);
     assert(std.order.clamp(4, minimum = 2, maximum = 5) == 4);
 }

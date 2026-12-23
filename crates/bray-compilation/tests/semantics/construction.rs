@@ -507,3 +507,26 @@ fn a_construction_makes_only_the_type_that_it_names() {
         bray_testing::assert_goal_state_diagnostic_outcome(compilation.check_diagnostics(), expected, &source);
     }
 }
+
+#[test]
+fn a_method_is_called_directly_on_a_union_variant() {
+    let errors = source_errors(concat!(
+        "module app;\n",
+        "@copy\n",
+        "union Switch\n",
+        "{\n",
+        "    On;\n",
+        "    Off;\n",
+        "    func is_on() -> bool\n",
+        "    {\n",
+        "        return self matches Switch.On;\n",
+        "    }\n",
+        "}\n",
+        "func main() -> bool\n",
+        "{\n",
+        "    return Switch.On.is_on();\n",
+        "}\n",
+    ));
+
+    assert_eq!(errors, []);
+}

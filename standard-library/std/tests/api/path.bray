@@ -106,8 +106,8 @@ trusted func owned_paths_keep_a_terminated_native_view() -> Result<unit, std.pat
 
 trusted func assert_terminated(pos path: &std.path.Path)
 {
-    let logical: &[u8] = internal std.path.native_bytes(path.to_native());
-    let terminated: &[u8] = internal std.path.terminated_native_bytes(path.to_native());
+    let logical: &[u8] = internal std.path.native_bytes(path.as_native());
+    let terminated: &[u8] = internal std.path.terminated_native_bytes(path.as_native());
     let width: usize = internal std.platform.native_text_width() / 8;
 
     assert(terminated.length() == logical.length() + width);
@@ -153,7 +153,7 @@ trusted func native_paths_preserve_non_utf8_units() -> Result<unit, std.path.Pat
 
     let native: std.path.NativeText = try internal std.path.native_text_from_bytes(&bytes[0..width]);
     let path: std.path.Path = try std.path.Path.from_native(native);
-    let actual: &[u8] = internal std.path.native_bytes(path.to_native());
+    let actual: &[u8] = internal std.path.native_bytes(path.as_native());
 
     assert(std.bytes.equals(actual, &bytes[0..width]));
     assert_terminated(&path);

@@ -113,6 +113,7 @@ using std.format.StringFormat;
 using std.hash;
 using std.hash.StableHasherSink;
 using std.hash.StringHashable;
+using std.memory;
 using std.numeric;
 using std.string;
 
@@ -164,8 +165,6 @@ func main()
         case Error(_) { panic("text sink allocation failed"); }
     };
 
-    let mut index: usize = 0;
-
     assert(middle.length() == byte_count - 2);
     assert(literal == duplicate);
     assert(owned == "owned text");
@@ -173,27 +172,28 @@ func main()
     assert(std.hash.stable_hash(&literal) != std.hash.stable_hash(&long));
     assert(parsed_literal());
 
-    while index < 256
+    for _ in 0..256
     {
-        match consume std.format.write<string>(&mut sink, std.format.Argument<string>(&literal))
+        match consume std.format.Argument<string>(&literal).write_to<
+            std.format.ByteSink,
+            std.memory.MemoryLayoutError
+        >(&mut sink)
         {
             case Ok(_) {}
             case Error(_) { panic("raw text formatting failed"); }
         }
-
-        index += 1;
     }
 
-    match consume std.format.write<string>(
-        &mut sink,
-        std.format.Argument<string>(&long, options = quoted),
-    )
+    match consume std.format.Argument<string>(&long, options = quoted).write_to<
+        std.format.ByteSink,
+        std.memory.MemoryLayoutError
+    >(&mut sink)
     {
         case Ok(_) {}
         case Error(_) { panic("escaped text formatting failed"); }
     }
 
-    assert(std.format.bytes(&sink).length() > 0);
+    assert(sink.as_bytes().length() > 0);
 }
 "#,
         expected_output: ExpectedOutput::Empty,
@@ -224,14 +224,12 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     {
         let formatted: u32 = value;
 
-        {
-            try std.format.write<u32>(&mut sink, std.format.Argument<u32>(&formatted));
-        }
+        try std.format.Argument<u32>(&formatted).write_to<std.format.ByteSink, std.memory.MemoryLayoutError>(&mut sink);
 
         value += 1;
     }
 
-    assert(std.format.bytes(&sink).length() == 2986);
+    assert(sink.as_bytes().length() == 2986);
 
     return Ok(unit);
 }
@@ -276,11 +274,14 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
             escaping = std.format.Escaping.Raw,
         );
 
-        try std.format.write<u32>(&mut sink, std.format.Argument<u32>(&value, options = options));
+        try std.format.Argument<u32>(&value, options = options).write_to<
+            std.format.ByteSink,
+            std.memory.MemoryLayoutError
+        >(&mut sink);
         formatted += 1;
     }
 
-    let output: &[u8] = std.format.bytes(&sink);
+    let output: &[u8] = sink.as_bytes();
     let length: usize = output.length();
     let mut index: usize = 0;
 
@@ -396,10 +397,10 @@ func main()
 
         while formatted < 1024
         {
-            match consume std.format.write_to<u32, std.io.FormattingSink<ValidatingWriter>, std.io.IoError>(
-                &mut sink,
-                std.format.Argument<u32>(&value)
-            )
+            match consume std.format.Argument<u32>(&value).write_to<
+                std.io.FormattingSink<ValidatingWriter>,
+                std.io.IoError
+            >(&mut sink)
             {
                 case Ok(_) {}
                 case Error(_) { assert(false); }
@@ -884,7 +885,7 @@ mod tests {
 
         assert!(workload.source.contains("std.io.FormattingSink<ValidatingWriter>"));
 
-        assert!(workload.source.contains("std.format.write_to<"));
+        assert!(workload.source.contains(".write_to<"));
         assert!(workload.source.contains("source[index] != 52"));
         assert_eq!(storage.allocation_count, 0);
         assert_eq!(storage.allocated_bytes, 0);

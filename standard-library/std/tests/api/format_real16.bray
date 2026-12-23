@@ -23,27 +23,21 @@ func optional_real_and_complex_formatting_use_the_canonical_sink()
     let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
 
     std.testing.assert_ok<unit, std.format.FixedSinkError>(
-        std.format.write_to<r16, std.format.FixedSink, std.format.FixedSinkError>(
-            &mut sink,
-            std.format.Argument<r16>(&value, options = std.format.Options(precision = 2))
-        )
+        std.format.Argument<r16>(&value, options = std.format.Options(precision = 2)).write_to<
+            std.format.FixedSink,
+            std.format.FixedSinkError
+        >(&mut sink)
     );
 
     std.testing.assert_ok<unit, std.format.FixedSinkError>(
-        std.format.write_to<c32, std.format.FixedSink, std.format.FixedSinkError>(
-            &mut sink,
-            std.format.Argument<c32>(&complex)
-        )
+        std.format.Argument<c32>(&complex).write_to<std.format.FixedSink, std.format.FixedSinkError>(&mut sink)
     );
 
     std.testing.assert_ok<unit, std.format.FixedSinkError>(
-        std.format.write_to<c32, std.format.FixedSink, std.format.FixedSinkError>(
-            &mut sink,
-            std.format.Argument<c32>(&positive)
-        )
+        std.format.Argument<c32>(&positive).write_to<std.format.FixedSink, std.format.FixedSinkError>(&mut sink)
     );
 
-    let length: usize = std.format.finish_fixed(sink);
+    let length: usize = sink.finish();
 
     assert(std.bytes.equals(&storage[0..length], "1.501.5-2.25i1.5+2.25i".as_bytes()));
 }

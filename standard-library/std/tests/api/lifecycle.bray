@@ -25,9 +25,9 @@ func imported_format_sinks_are_destroyed() -> Result<unit, std.memory.MemoryLayo
 {
     let sink: std.format.ByteSink = try std.format.ByteSink(capacity = 2);
     let mut text: std.format.TextSink = try std.format.TextSink(capacity = 2);
-    let text_bytes: &mut std.format.ByteSink = std.format.text_bytes(&mut text);
+    let text_bytes: &mut std.format.ByteSink = text.as_byte_sink_mut();
 
-    assert(std.format.bytes(&sink).is_empty());
+    assert(sink.as_bytes().is_empty());
 
     return Ok(unit);
 }
