@@ -4,22 +4,25 @@ use std::collections::{BTreeMap, HashMap};
 use bray_bound_tree::BoundOperator;
 use bray_ir::MirOperationId;
 use bray_symbols::{
-    ConstantTermData, ConstantTermId, PredicateDefinitionSymbolId, PredicateDomain, PredicateInstanceData,
-    PredicateSemanticSummary, SemanticValueStore, SemanticValueStoreError, TypeData,
+    CallFacts, ConstantTermData, ConstantTermId, ConstantUnaryOperation, PredicateDefinitionSymbolId, PredicateDomain,
+    PredicateInstanceData, PredicateSemanticSummary, SemanticValueStore, SemanticValueStoreError, TypeData,
 };
 
 use super::find::{BodyPremises, Fact, KnownFacts, OperationFacts};
 use super::inputs::BodyInput;
 use super::operations::ContractCall;
 use super::owners::CallInputs;
+use super::requirements::{UnprovenGoal, ValuePoint};
 use super::trusted::{Completions, conjuncts};
 use crate::body::accesses::source;
+use crate::body::callees::visit_parts;
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::block_index;
 use crate::body::terms::BodyTerms;
-use crate::body::unproven::{UnprovenPostcondition, UnprovenRequirement};
+use crate::body::unproven::{UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
+use crate::body::values::TypeRequirement;
 use crate::execution_guarantees::parts::overlay;
-use crate::execution_guarantees::{OwnerInputs, TrustedArguments, decode_trusted, only_type_argument};
+use crate::execution_guarantees::{Facts, OwnerInputs, TrustedArguments, decode_trusted, only_type_argument};
 use crate::{ExecutionCondition, ExecutionConditionKind as K};
 
 /// The conditions about storage that a body has to prove and doesn't.
@@ -27,6 +30,7 @@ use crate::{ExecutionCondition, ExecutionConditionKind as K};
 pub(in crate::body) struct UnprovenStorage {
     pub(in crate::body) requirements: Vec<UnprovenRequirement>,
     pub(in crate::body) postconditions: Vec<UnprovenPostcondition>,
+    pub(in crate::body) values: Vec<UnprovenValue>,
 }
 
 /// Whether a condition says that two places name the same storage, or that they don't. `same` is the built-in predicate
@@ -99,7 +103,13 @@ impl BodyPremises<'_> {
             return Ok(unproven);
         };
 
-        if calls.is_empty() && promises.is_empty() {
+        let require_of_values = self
+            .clauses
+            .types
+            .values()
+            .any(|requirement| self.storage_conditions(requirement).next().is_some());
+
+        if calls.is_empty() && promises.is_empty() && !require_of_values {
             return Ok(unproven);
         }
 
@@ -114,8 +124,9 @@ impl BodyPremises<'_> {
                 .collect(),
         };
 
-        let speaks = |_: MirOperationId, operation: &bray_ir::MirOperation| {
-            ContractCall::of(operation).is_some_and(|call| self.speaks_of_storage(&call))
+        let speaks = |id: MirOperationId, operation: &bray_ir::MirOperation| {
+            self.returned_borrow(id).is_some()
+                || ContractCall::of(operation).is_some_and(|call| self.speaks_of_storage(&call))
         };
 
         let contents = self.owners_of_calls(self.terms, speaks);
@@ -132,7 +143,7 @@ impl BodyPremises<'_> {
                 let goals = storages.goals(condition, requirement.domain(), inputs)?;
                 let count = goals.len();
 
-                let Some((part, _)) = goals.into_iter().find(|(_, goal)| !self.prove(&mut facts, goal)) else {
+                let Some((part, _)) = goals.into_iter().find(|(_, goal)| !storages.prove(&mut facts, goal)) else {
                     continue;
                 };
 
@@ -150,6 +161,10 @@ impl BodyPremises<'_> {
             }
         }
 
+        if require_of_values {
+            unproven.values = storages.unproven_values(&known)?;
+        }
+
         if promises.is_empty() {
             return Ok(unproven);
         }
@@ -162,7 +177,7 @@ impl BodyPremises<'_> {
             for (clause, condition, domain) in &promises {
                 let goals = storages.goals(*condition, *domain, inputs)?;
 
-                if !goals.iter().all(|(_, goal)| self.prove(&mut facts, goal)) {
+                if !goals.iter().all(|(_, goal)| storages.prove(&mut facts, goal)) {
                     unproven.postconditions.push(UnprovenPostcondition {
                         clause: *clause,
                         source: source(self.unit, location),
@@ -173,6 +188,21 @@ impl BodyPremises<'_> {
         }
 
         Ok(unproven)
+    }
+
+    /// Returns the conditions about storage that a type requires of its values, with the domain of each.
+    fn storage_conditions<'a>(
+        &'a self,
+        requirement: &'a TypeRequirement,
+    ) -> impl Iterator<Item = (ConstantTermId, PredicateDomain)> + 'a {
+        [PredicateDomain::Value, PredicateDomain::Trusted]
+            .into_iter()
+            .flat_map(|domain| {
+                let conditions = requirement.of(domain).iter().flatten();
+
+                conditions.map(move |condition| (*condition, domain))
+            })
+            .filter(|(condition, _)| self.names_storage(*condition))
     }
 
     /// Returns the calls that need two places to be the same storage, or to be apart.
@@ -193,6 +223,16 @@ impl BodyPremises<'_> {
         let requirements = call.behaviors.invocation().predicate_requirements().iter();
 
         requirements.filter(|requirement| requirement.condition().is_some_and(|term| self.names_storage(term)))
+    }
+
+    /// Returns what the body of a `const` function establishes, when a call of it returns a borrow. A value that isn't a
+    /// borrow is a copy with storage of its own, also when it has the same owner as an input.
+    fn returned_borrow(&self, id: MirOperationId) -> Option<&CallFacts> {
+        let operation = self.operation(id);
+
+        self.callees
+            .body_of(id, operation)
+            .filter(|_| self.is_borrow(operation.result()))
     }
 
     fn speaks_of_storage(&self, call: &ContractCall<'_>) -> bool {
@@ -240,6 +280,26 @@ impl Storages<'_, '_> {
                 named: &named.after,
                 named_entry: Some(&named.before),
             };
+
+            if let Some(body) = premises.returned_borrow(*operation) {
+                let owners = OwnerInputs {
+                    current: &named.after,
+                    entry: Some(&named.before),
+                    trusted: None,
+                };
+
+                let said =
+                    premises
+                        .callees
+                        .of_operation(*operation, body, &contents.before, &contents.after, Some(owners))?;
+
+                let said = said.into_iter().filter(|(condition, _)| condition.names_owner());
+
+                completed
+                    .entry(completion)
+                    .or_default()
+                    .extend(said.map(|fact| premises.cleanups.promised(*operation, fact)));
+            }
 
             let promises = call.behaviors.body().predicate_guarantees().iter();
 
@@ -302,6 +362,112 @@ impl Storages<'_, '_> {
         }
 
         Ok(known)
+    }
+
+    /// Returns the conditions about storage that the types of values require and that the body doesn't prove where it makes
+    /// or changes the values.
+    fn unproven_values(&self, known: &KnownFacts) -> Result<Vec<UnprovenValue>, SemanticValueStoreError> {
+        let premises = self.premises;
+
+        let named = |point| {
+            self.terms
+                .named_values(point, |storage| premises.may_hold_at(point, storage))
+                .into()
+        };
+
+        let mut unproven = Vec::new();
+        let mut reported = Vec::new();
+
+        for (at, ValuePoint { value, is_released }) in premises.changed_values(&self.terms, named, None) {
+            if premises.is_own_value(&value.term) {
+                continue;
+            }
+
+            let requirement = &premises.clauses.types[&value.ty];
+            let owner = value.owner.as_ref().expect("the search reads the terms of storage");
+            let mut facts = premises.at(known, at);
+
+            for (condition, domain) in premises.storage_conditions(requirement) {
+                let goals = self.goals(condition, domain, NamedInputs::value(&value.term, owner))?;
+
+                // The first place where a value lacks what its type requires says all there is to say, also when the value
+                // then moves.
+                if goals.iter().all(|(_, goal)| self.prove(&mut facts, goal))
+                    || reported.contains(&(value.term.clone(), condition))
+                {
+                    continue;
+                }
+
+                reported.push((value.term.clone(), condition));
+
+                let goal = UnprovenGoal {
+                    value: value.clone(),
+                    condition: Some(condition),
+                    at,
+                    is_released,
+                };
+
+                // What an earlier value contains doesn't say which storage its parts name.
+                let value = premises.unproven_value(&goal, None, |_, _| false)?;
+
+                if !value.adds_to(&mut unproven) {
+                    unproven.push(value);
+                }
+            }
+        }
+
+        Ok(unproven)
+    }
+
+    /// Whether facts prove a condition about storage, with what the types of the values that it names require.
+    fn prove(&self, facts: &mut Facts, goal: &ExecutionCondition) -> bool {
+        let premises = self.premises;
+        let mut named = Vec::new();
+
+        visit_parts(goal, &mut |part| {
+            let value = part.without_owners();
+
+            if let Some(ty) = premises.groups.types().type_of(&value)
+                && let Some(requirement) = premises.clauses.types.get(&premises.constants.unborrowed_type(ty))
+                && premises.relies_on(&value)
+            {
+                named.push((value, requirement));
+            }
+        });
+
+        for (value, requirement) in named {
+            let conditions = premises.storage_conditions(requirement);
+
+            // Other parts of a condition can depend on what the value contains, which its name here doesn't tell.
+            let relations = conditions
+                .flat_map(|(condition, _)| conjuncts(premises.constants, condition))
+                .filter(|part| self.is_relation(*part));
+
+            for relation in relations {
+                let fact = self
+                    .fact(relation, NamedInputs::value(&value, &value))
+                    .expect("checked conditions belong to this semantic store");
+
+                if let Some((condition, _)) = fact {
+                    facts.add(&(condition, true));
+                }
+            }
+        }
+
+        premises.prove(facts, goal)
+    }
+
+    /// Whether a condition only says that two places name the same storage.
+    fn is_relation(&self, condition: ConstantTermId) -> bool {
+        match self.premises.constants.constant_term_data(condition) {
+            ConstantTermData::Typed { term, .. } => self.is_relation(*term),
+            ConstantTermData::Unary {
+                operation: ConstantUnaryOperation::PredicateTrust,
+                operand,
+            } => self.is_relation(*operand),
+            ConstantTermData::PredicateCall { predicate, .. } => predicate.definition() == self.same,
+            _ => false,
+        }
     }
 
     /// Returns what a condition that holds says about storage.
@@ -407,6 +573,16 @@ impl<'a> NamedInputs<'a> {
             contents: &contents.before,
             entry: None,
             named: &named.before,
+            named_entry: None,
+        }
+    }
+
+    /// Returns the inputs of a condition over one value.
+    const fn value(contents: &'a ExecutionCondition, named: &'a ExecutionCondition) -> Self {
+        Self {
+            contents: std::slice::from_ref(contents),
+            entry: None,
+            named: std::slice::from_ref(named),
             named_entry: None,
         }
     }

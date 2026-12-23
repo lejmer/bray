@@ -286,7 +286,7 @@ impl BodyPremises<'_> {
 
     /// Whether a storage may hold a value where paths meet. Nothing uses a value again that ended on every path, so the
     /// body neither proves nor assumes there what its type requires. Everywhere else, each storage counts.
-    fn may_hold_at(&self, point: NamePoint, storage: MirStorageId) -> bool {
+    pub(in crate::body::known) fn may_hold_at(&self, point: NamePoint, storage: MirStorageId) -> bool {
         let NamePoint::Meeting(block) = point else {
             return true;
         };

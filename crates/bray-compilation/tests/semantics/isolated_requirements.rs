@@ -243,10 +243,56 @@ fn the_storage_of_a_parameter_is_new_in_each_call() {
 }
 
 #[test]
-fn storage_owned_through_a_box_is_not_known_to_be_isolated() {
+fn memory_owned_through_a_box_is_isolated_like_the_storage_of_the_box() {
+    let owned = |body: &str| {
+        format!("func pass(pos slot: &mut Slot) {{ let item: box Bytes = box(Bytes {{ count = 1 }}); {body} }}")
+    };
+
+    assert_accepted(&owned("apart(&item.*, &slot.*);"));
+    assert_not_isolated(&owned("let other: Slot = { item = &item.* }; apart(&item.*, &other);"));
+
+    // A raw pointer or a reference can lead to the memory that a caller hands over in a box.
+    assert_not_isolated("func pass(pos raw: &Raw, item: box Bytes) { apart_raw(&item.*, raw); }");
+
     assert_not_isolated(
-        "func pass(pos slot: &Slot) { let item: box[Heap] Bytes = box[Heap](Bytes { count = 1 }); apart(&item.*, slot); }",
+        "func pass(pos address: DataPointer<Bytes>, item: box Bytes)
+        {
+            aside(address, &item.*);
+        }
+
+        func aside(pos address: DataPointer<Bytes>, pos item: &Bytes)
+            requires(isolated(storage = address.*, from = item)) {}",
     );
+}
+
+#[test]
+fn memory_that_an_input_owns_through_a_box_keeps_a_required_isolation() {
+    let pass = |requirement: &str, change: &str| {
+        format!(
+            "struct Holder {{ mut item: box Bytes; }}
+
+            func pass(pos holder: &mut Holder, pos raw: &Raw, mut other: box Bytes) {requirement}
+            {{
+                {change}
+
+                apart_raw(&holder.item.*, raw);
+            }}"
+        )
+    };
+
+    let whole = "requires(isolated(storage = holder.*, from = raw))";
+    let memory = "requires(isolated(storage = holder.item.*, from = raw))";
+
+    for requirement in [whole, memory] {
+        assert_accepted(&pass(requirement, ""));
+
+        // The requirement says nothing about memory that the holder owns only later, also when its content is the same.
+        assert_not_isolated(&pass(requirement, "holder.item = other;"));
+
+        assert_not_isolated(&pass(requirement, "other.*.count = holder.item.*.count; holder.item = other;"));
+    }
+
+    assert_not_isolated(&pass("", ""));
 }
 
 #[test]
