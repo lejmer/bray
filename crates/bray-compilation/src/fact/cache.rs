@@ -103,6 +103,7 @@ impl<T> FactCell<T> {
         }
     }
 
+    #[cfg(any(test, debug_assertions))]
     pub(crate) fn get(&self) -> Option<&T> {
         self.storage.publication.get().map(|publication| &publication.value)
     }

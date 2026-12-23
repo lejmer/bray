@@ -19,7 +19,7 @@ use bray_syntax::SyntaxKind;
 use super::obligations::{MissingProof, Postcondition, TransferredWitness, UnprovenPostcondition, UnprovenRequirement};
 use crate::diagnostic::{expression_category, expression_snippet, expression_span};
 use crate::portable_condition::{body_condition, condition_over, portable_condition};
-use crate::type_check::{array_generator_diagnostic, iteration_problem, source_length_problem};
+use crate::type_check::{array_generator_diagnostic, iteration_problem, source_problem};
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 /// Returns the requirement of the call at `source` as the callee states it, and the part `missing` of it that the call
@@ -210,11 +210,12 @@ pub fn missing_proof_diagnostics<C: CheckerRequestContext + ?Sized>(
                     .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::CallableResultRequired, span))
                     .with_note(DiagnosticNote::new(DiagnosticNoteKind::ReturnRequiredResult))
             }
-            MirRequiredProof::RangeFillsArray { array, .. } | MirRequiredProof::ElementsFillArray { array, .. } => {
-                let problem = source_length_problem(request, *array, *elements)?;
+            MirRequiredProof::SourceFillsArray { source: iterated, array, .. } => {
+                let (problem, note) = source_problem(request, *iterated, *array, *elements)?;
+
                 let span = expression_span(request, iterated_expression(request, *source));
 
-                array_generator_diagnostic(id, span, problem, DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength)
+                array_generator_diagnostic(id, span, problem, note)
             }
             MirRequiredProof::OneYield { array, .. } => array_generator_diagnostic(
                 id,

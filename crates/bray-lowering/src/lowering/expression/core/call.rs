@@ -228,7 +228,9 @@ impl Lowerer<'_> {
             (selection.resolution().result(), result_type)
         };
 
-        let call = self.selected_mir_call(selection, target, result, arguments);
+        let call = self
+            .selected_mir_call(selection, target, result, arguments)
+            .with_presented_result(presented);
 
         let (current, value) =
             self.lower_call_operation(id, current, Self::retained_source(&source), call, call_type)?;

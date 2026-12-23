@@ -286,6 +286,7 @@ pub struct MirCall {
     cleanup: bool,
     target: MirCallTarget,
     result: BoundCallResult,
+    presents_result: bool,
     arguments: Arc<[MirCallArgument]>,
     phase_behaviors: Option<Arc<CallablePhaseBehaviors>>,
     contract: Option<Arc<CallableContractTemplate>>,
@@ -360,6 +361,19 @@ impl MirCall {
         self.constant = constant.map(Arc::new);
 
         self
+    }
+
+    /// Keeps whether the call returns the `T?` of a trait member where the declaration that it selected says `T`.
+    pub const fn with_presented_result(mut self, presents_result: bool) -> Self {
+        self.presents_result = presents_result;
+
+        self
+    }
+
+    /// Whether the call returns the `T?` of a trait member where the declaration that it selected says `T`. The contract
+    /// of that declaration speaks of the `T`.
+    pub const fn presents_result(&self) -> bool {
+        self.presents_result
     }
 
     /// Returns which `const` function the call selected, if it selected one.
@@ -476,6 +490,7 @@ impl MirCall {
             invocation: bray_symbols::CallableInvocation::for_abi(target.abi()),
             target,
             result,
+            presents_result: false,
             arguments: shared_slice(arguments),
             phase_behaviors: phase_behaviors.map(Arc::new),
             contract: None,
@@ -516,6 +531,7 @@ impl MirCall {
             invocation: bray_symbols::CallableInvocation::for_abi(target.abi()),
             target,
             result,
+            presents_result: false,
             arguments: shared_slice(arguments.into_iter().enumerate().map(|(ordinal, value)| {
                 MirCallArgument::positional(u32::try_from(ordinal).unwrap_or(u32::MAX), value)
             })),
@@ -563,6 +579,7 @@ impl MirCall {
             invocation: bray_symbols::CallableInvocation::for_abi(target.abi()),
             target,
             result,
+            presents_result: false,
             arguments: shared_slice(arguments),
             phase_behaviors: Some(Arc::new(phase_behaviors)),
             contract: contract.map(Arc::new),

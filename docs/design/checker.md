@@ -406,6 +406,11 @@ A loop that takes elements from a cursor can use the number of elements that the
 cursor's implementation of `FiniteIterator` carries the proof that this number exists. A `for` loop lowers to the same
 calls of `next` as a loop written by hand, so the check treats the two alike.
 
+When an implementation declares `remaining`, the check also proves at each return of `next` that the number is exact.
+Other bodies can then rely on it. An array generator has one proof, that the number which its cursor's `remaining`
+returns is the length of the array, and what `iterate` guarantees leads to it. Only a range is counted from its bounds,
+because it can have more elements than `usize` can hold.
+
 ## Fixed points and bounded work
 
 Shared worklist machinery owns scheduling. Each analysis owns its state meaning, direction, boundaries, merge,

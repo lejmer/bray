@@ -13,6 +13,7 @@ use num_bigint::BigInt;
 use super::find::{BodyPremises, Fact, KnownFacts, OperationFacts};
 use super::promises::{all_of, integer};
 use super::requirements::{DecidedValues, ValueChecks};
+use super::results::declared_call_result;
 use crate::ExecutionCondition;
 use crate::body::accesses::source;
 use crate::body::completion::{Completion, completion_at};
@@ -22,7 +23,7 @@ use crate::body::obligations::{UnprovenPostcondition, UnprovenRequirement, needs
 use crate::body::suspension::ObservedTask;
 use crate::body::terms::{ArgumentTerm, TermsAt, calculates_exactly};
 use crate::execution_guarantees::parts::{follow, part_of, part_within};
-use crate::execution_guarantees::{ExecutionCallResult, Facts, Range, decode_completion, decode_condition};
+use crate::execution_guarantees::{Facts, Range, decode_completion, decode_condition};
 
 /// What one block says and leaves unproven.
 pub(super) struct FoundInBlock {
@@ -132,7 +133,7 @@ impl StartedCall {
                 StorageProjection::ActiveUnionPayloadField { variant: completed, field },
             ),
             Some(ObservedTask { result: None, .. }) => ExecutionCondition::unknown(),
-            None => awaited,
+            None => declared_call_result(premises.operation(self.operation), awaited),
         };
 
         self.arguments
@@ -315,11 +316,9 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         let before = inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
         let mut after = inputs.iter().map(|input| input.completed(terms)).collect::<Vec<_>>();
 
-        after.push(
-            completion
-                .result
-                .map_or_else(ExecutionCondition::unknown, |result| terms.observed(result)),
-        );
+        after.push(completion.result.map_or_else(ExecutionCondition::unknown, |result| {
+            self.premises.declared_result(terms.observed(result))
+        }));
 
         for (clause, promise) in promises {
             let promised = match promise.condition {
@@ -649,32 +648,6 @@ fn operands(call: &MirCall) -> Vec<&MirOperand> {
     });
 
     arguments.into_iter().map(MirCallArgument::value).collect()
-}
-
-impl BodyPremises<'_> {
-    /// Returns the result of an operation that calls a `const` function, and the call that a condition means when it names
-    /// the same function and the same arguments.
-    pub(super) fn named_call(
-        &self,
-        operation: &MirOperation,
-        arguments: Vec<ExecutionCondition>,
-    ) -> Option<(ExecutionCondition, ExecutionCondition)> {
-        let call = ContractCall::of(operation)?;
-
-        let (constant, result) = (call.constant()?, operation.result()?);
-
-        let ty = self.unit.value(result).expect("a result belongs to its body").ty();
-
-        let named = ExecutionCondition::call(
-            constant.callable(),
-            constant.implementation(),
-            constant.witnesses().iter().copied(),
-            arguments,
-            Some(ExecutionCallResult::new(self.constants, ty)),
-        );
-
-        (!named.contains_unknown()).then(|| (self.terms.value(result), named))
-    }
 }
 
 /// A call of an operation to something with a contract.

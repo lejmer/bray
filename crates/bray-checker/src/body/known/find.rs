@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use bray_ir::{MirBlock, MirBlockId, MirOperation, MirOperationId, MirTerminatorKind, MirUnit};
 use bray_symbols::{CallableInstanceData, SemanticValueStore, SemanticValueStoreError, TypeId};
@@ -12,6 +12,7 @@ use super::requirements::{DecidedValues, ImpliedFacts};
 use crate::ExecutionCondition;
 use crate::body::dataflow::BodyLocation;
 use crate::body::facts::{BodyFacts, block_index};
+use crate::body::filled_arrays::SourceCount;
 use crate::body::obligations::{BodyClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
 use crate::body::suspension::ObservedTask;
 use crate::body::terms::BodyTerms;
@@ -98,6 +99,8 @@ pub(in crate::body) struct BodyPremises<'body> {
     pub(in crate::body) reference_free: BTreeSet<TypeId>,
     /// The calls that take an element from a cursor that ends.
     pub(in crate::body) finite_steps: BTreeSet<MirOperationId>,
+    /// How to count the elements of the sources of array generators, by the type of the cursor.
+    pub(in crate::body) source_counts: BTreeMap<TypeId, SourceCount>,
     /// What the conditions in the body's proofs say by naming calls to `const` functions.
     pub(in crate::body) callees: CalleeBodies<'body>,
     pub(in crate::body) implied: ImpliedFacts,

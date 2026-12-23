@@ -45,8 +45,8 @@ mod writes;
 
 pub use accesses::{AccessRejection, BodyOwnership, RejectedAccess, RejectionOrigin, rejected_accesses};
 pub use callees::{
-    CalledBody, ConstantCallee, KnownCallees, ViewedTypes, called_constants, condition_callees, declared_facts,
-    evaluates_trusted, selection_facts, trusted_predicates, value_facts,
+    CalledBody, ConstantCallee, KnownCallees, SelectedResult, ViewedTypes, called_constants, condition_callees,
+    declared_facts, evaluates_trusted, selection_facts, trusted_predicates, value_facts,
 };
 pub use cleanup::{CleanupReceiver, PathCleanup, ValueEnd, cleanup_order};
 pub use completion::changed_inputs;
@@ -62,6 +62,7 @@ pub use elaboration::{CleanupTypes, MutualBorrow, UnfinishedEnd, cleanup_plan, m
 pub use emptied::{MovedTypes, UnrestoredMove, unrestored_moves};
 pub use escapes::{BorrowExit, BorrowLimit, EscapingBorrow, escaping_borrows, escaping_results_from, inputs_in_result};
 pub use facts::BodyFacts;
+pub use filled_arrays::{SourceCount, SourceElements};
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 pub use isolation_diagnostic::unproven_isolation_diagnostics;
 pub use known::{UnprovenIsolation, cleanups_promise, names_storage, predicate_facts};

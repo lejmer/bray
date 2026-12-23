@@ -7,8 +7,8 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::body::{
     BodyClauses, BodyTypes, CalledBody, ConstantCallee, ContainedParts, KnownCallees, Obligations, Postcondition,
-    TypeRequirements, ViewedTypes, called_constants, declared_facts, gets_trusted_evidence, inputs_in_result,
-    selection_facts, value_facts,
+    SelectedResult, TypeRequirements, ViewedTypes, called_constants, declared_facts, gets_trusted_evidence,
+    inputs_in_result, selection_facts, value_facts,
 };
 use bray_checker::{CheckerRequestContext, ConstantCallTarget, TypeNormalizer};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -23,6 +23,7 @@ use bray_symbols::{
 use bray_target::TargetPropertyKind;
 
 use super::super::Compilation;
+use super::super::implementation::presents_optional_trait_result;
 use super::borrows::{TypeContents, declared_callee};
 use super::clauses::{postcondition, predicates};
 use super::elaboration::BodyAnalysis;
@@ -31,6 +32,7 @@ use super::promises::possible_promises;
 use crate::compilation::binder::{
     binding_query_error, contract_target_inputs, imported_call_facts, imported_target_inputs,
 };
+use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
 
 /// The lowered body of a `const` function, of a default value or of a static's initializer, with what those who get its
@@ -228,6 +230,11 @@ impl Compilation {
             None => (DeclaredContract::default(), self.default_inputs(key, cancellation)?),
         };
 
+        let presents_result = match self.body_callable(key)? {
+            Some(callable) => presents_optional_trait_result(&self.binding_context(cancellation)?, callable)?,
+            None => false,
+        };
+
         // A default value states no promises, so its body tells which ones it keeps.
         let promises = if key.kind() == BoundUnitKind::RuntimeDefault {
             possible_promises()
@@ -241,6 +248,7 @@ impl Compilation {
             types: &TypeRequirements::new(),
             requires: &contract.requires,
             ensures: &contract.ensures,
+            presents_result,
             vouched: &[],
             completion: None,
             promises: &promises,
@@ -456,12 +464,12 @@ impl Compilation {
     }
 
     /// Returns what is known about the `const` functions, the default values and the statics that the proofs of a body
-    /// speak of. The proofs also speak of the function that `named` has.
+    /// speak of. The proofs also speak of the functions in `named`.
     pub(super) fn known_callees(
         &self,
         analysis: &BodyAnalysis<'_>,
         clauses: &BodyClauses<'_>,
-        named: Option<ConstantCallee>,
+        named: &[ConstantCallee],
         cancellation: &CancellationToken,
     ) -> Result<KnownCallees, FactQueryError> {
         let constants = self.semantic_value_store()?;
@@ -469,7 +477,7 @@ impl Compilation {
         let mut called = called_constants(constants, analysis.mir, clauses, analysis.predicates.values())
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        called.extend(named);
+        called.extend(named.iter().copied());
 
         let own = analysis.own.map(CallableSymbolId::into_any);
 
@@ -641,10 +649,31 @@ impl Compilation {
             normalizer.normalize_trait_application(requirement.trait_application())?,
         );
 
+        let binding_context = self.binding_context(cancellation)?;
+
+        // The implementation of the refined trait provides the members that a refinement restates. Inside generic code,
+        // the caller chooses the implementation.
+        let refined = applied_refined_trait_application(&binding_context, requirement.trait_application())
+            .map_err(binding_query_error)?;
+
+        let requirement = match refined {
+            Some(_)
+                if constraints.contains(&CheckedConstraintKind::TraitSatisfaction {
+                    subject: requirement.subject(),
+                    application: requirement.trait_application(),
+                }) =>
+            {
+                return Ok(None);
+            }
+            Some(application) => ImplementationRequirementKey::new(requirement.subject(), application),
+            None => requirement,
+        };
+
         let Some(implementation) = self.selected_implementation(requirement, constraints, cancellation)? else {
             return Ok(None);
         };
 
+        let named = callable.definition().callable_symbol();
         let callable = constants.intern_callable_instance(callable)?;
 
         let Some((function, ..)) = context.witness_callable(callable, requirement, &[implementation])? else {
@@ -663,11 +692,20 @@ impl Compilation {
             return Ok(None);
         };
 
+        // A function that declares `T` presents it as the `T?` of the trait.
+        let presents = |callable| presents_optional_trait_result(&binding_context, callable);
+
+        let compared = match (presents(named)?, presents(function.definition().callable_symbol())?) {
+            (false, true) => SelectedResult::Presented,
+            (true, false) => SelectedResult::Unwrapped,
+            _ => SelectedResult::Same,
+        };
+
         let facts = selection_facts(
             constants,
             (function, implementation),
             contract.inputs().len(),
-            contract.result(),
+            (contract.result(), compared),
             declared,
         )
         .map_err(FactQueryError::SemanticValueStore)?;
@@ -707,6 +745,7 @@ impl Compilation {
             types: &TypeRequirements::new(),
             requires: &contract.requires,
             ensures: &contract.ensures,
+            presents_result: false,
             vouched: &[],
             completion: None,
             promises: &[],

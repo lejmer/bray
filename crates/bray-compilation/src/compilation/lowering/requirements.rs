@@ -32,7 +32,6 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<BTreeMap<CallableInstanceData, InvokedDeclaration>>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
-        let checker = crate::compilation::checker::CompilationCheckerContext::new(context);
         let mut declarations = BTreeMap::new();
         let mut diagnostics = DiagnosticBag::new();
         let mut invocations = Vec::new();
@@ -100,7 +99,7 @@ impl Compilation {
                     }
                     _ => {
                         let signature =
-                            self.resolve_callable_signature_types(&context, *callable, &checker, &mut diagnostics)?;
+                            self.resolve_callable_instance_signature(&context, *callable, &mut diagnostics)?;
 
                         let Some(signature) = signature else {
                             continue;

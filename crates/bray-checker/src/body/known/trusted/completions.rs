@@ -134,9 +134,9 @@ fn completed_values(
                 return;
             };
 
-            let result = completion
-                .result
-                .map_or_else(ExecutionCondition::unknown, |result| terms.observed(result));
+            let result = completion.result.map_or_else(ExecutionCondition::unknown, |result| {
+                premises.declared_result(terms.observed(result))
+            });
 
             let values = inputs.iter().map(|input| input.completed(terms)).chain([result]);
 

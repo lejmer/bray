@@ -333,7 +333,8 @@ mod tests {
             kinds,
             [
                 SymbolKind::GenericTypeParameter,
-                SymbolKind::GenericConstParameter
+                SymbolKind::GenericConstParameter,
+                SymbolKind::TraitCallableFulfillment
             ]
         );
     }

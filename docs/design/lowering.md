@@ -69,9 +69,9 @@ backend.
 Calls retain the selected target, argument mapping, substitutions, defaults, conversions, ownership modes, and dispatch
 contract. Lowering chooses an execution sequence for those established decisions without repeating selection or proof.
 
-An operation that makes or advances a cursor over an array or a slice stays a call until the body check is done, so the
-check relies on what the operation declares. Afterwards, lowering replaces the call with the few operations that it
-stands for.
+An operation that makes, advances or counts a cursor over an array or a slice stays a call until the body check is done,
+so the check relies on what the operation declares. Afterwards, lowering replaces the call with the few operations that
+it stands for.
 
 Lowering places cleanup candidates. After the body check, cleanup elaboration decides from its initialization and move
 results which candidates run, under which guards and in which order. [Cleanup storage and

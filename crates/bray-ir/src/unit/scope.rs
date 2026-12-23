@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bray_symbols::TypeId;
 
-use crate::{MirBlockId, MirOperand, MirStorageId};
+use crate::{MirBlockId, MirStorageId};
 
 /// A point of a body where control leaves a lexical scope, so nothing may reach the storage of that scope anymore.
 ///
@@ -47,18 +47,13 @@ pub enum MirRequiredProof {
     /// Control never reaches the block, which stands in for the missing result at the end of a callable body that has to
     /// return one.
     NoResult,
-    /// The range that an array generator iterates over has as many elements as the array.
-    RangeFillsArray {
-        /// The storage that holds the range.
-        range: MirStorageId,
+    /// The source that an array generator iterates over has as many elements as the array.
+    SourceFillsArray {
+        /// The storage of the cursor over the source, which hasn't given an element yet where the block ends.
+        cursor: MirStorageId,
+        /// The type of the source.
+        source: TypeId,
         /// The type of the array.
-        array: TypeId,
-    },
-    /// The array or slice that an array generator iterates over has as many elements as the generated array.
-    ElementsFillArray {
-        /// How many elements the source has.
-        count: MirOperand,
-        /// The type of the generated array.
         array: TypeId,
     },
     /// The iteration of an array generator that ends with the block added exactly one element.

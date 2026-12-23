@@ -153,7 +153,14 @@ impl<'unit> Merge<'unit> {
                 .is_some_and(|collection| collection.retention().is_some())
         });
 
-        if suspends {
+        // The count of a source is proven before the cursor gives its first element.
+        let counts_source = self
+            .unit
+            .required_proofs()
+            .iter()
+            .any(|(block, proof)| *block == id && matches!(proof, MirRequiredProof::SourceFillsArray { .. }));
+
+        if suspends || counts_source {
             return None;
         }
 
@@ -175,8 +182,7 @@ impl<'unit> Merge<'unit> {
     fn rebuild(&self) -> Result<MirUnit, MirCapacityError> {
         let mut joined = rebuild_unit(self.unit, &self.runs, |_| true, &BTreeSet::new(), &BTreeMap::new(), self)?;
 
-        // Joining only appends blocks that nothing else reaches, and no step changes an iterated range before
-        // the block that takes its first element ends.
+        // Joining only appends blocks that nothing else reaches.
         joined.required_proofs = self
             .runs
             .iter()
@@ -185,15 +191,7 @@ impl<'unit> Merge<'unit> {
                     .required_proofs()
                     .iter()
                     .filter(|(block, _)| run.contains(block))
-                    .map(|(_, proof)| {
-                        let mut proof = proof.clone();
-
-                        if let MirRequiredProof::ElementsFillArray { count, .. } = &mut proof {
-                            self.remap_operand(count);
-                        }
-
-                        (self.blocks[&run[0]], proof)
-                    })
+                    .map(|(_, proof)| (self.blocks[&run[0]], proof.clone()))
             })
             .collect();
 
