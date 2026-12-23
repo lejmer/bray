@@ -60,6 +60,11 @@ fn a_result_names_the_external_storage_that_can_change_through_it() {
             "func pass(pos given: &mut Holder) -> &mut Holder borrows(given) { return named(); }",
             UNNAMED,
         ),
+        (
+            "struct Registry { id: usize; }
+            impl Registry { func entry() -> &mut Holder { return named(); } }",
+            UNNAMED,
+        ),
         ("func pass() -> &mut Holder borrows(external) { return named(); }", None),
         ("func pass() -> Deep borrows(external) { return { holder = named() }; }", None),
         // Nothing can change through these results.
@@ -84,6 +89,7 @@ fn borrows_of_inputs_and_of_storage_outside_the_program_stay_apart() {
             "func keep(pos given: &mut Holder) { named().item = given.item; }",
             STORED_OUTSIDE,
         ),
+        ("func keep(pos given: Holder) { named().item = given.item; }", STORED_OUTSIDE),
         (
             "func keep() { let number: u32 = 5; named().item = &number; }",
             Some(DiagnosticKind::CheckingEscapingStorageDependency),
@@ -103,6 +109,24 @@ fn borrows_of_inputs_and_of_storage_outside_the_program_stay_apart() {
     ] {
         assert_checked(function, error);
     }
+}
+
+#[test]
+fn a_new_value_without_the_entry_can_store_borrows_of_local_variables() {
+    assert_checked(
+        "struct Slot { mut holder: (&mut Holder)?; }
+        impl Slot { mut func set(pos lent: Deep) { self.holder = lent.holder; } }
+        func empty() -> Slot { return { holder = none }; }
+        func run()
+        {
+            let number: u32 = 1;
+            let mut holder: Holder = { item = &number };
+            let mut slot = empty();
+
+            slot.set({ holder = &mut holder });
+        }",
+        None,
+    );
 }
 
 #[test]
