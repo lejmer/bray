@@ -8,10 +8,13 @@ using std.collection.DequeWriteCursorIterator;
 using std.collection.QueueMoveIterable;
 using std.collection.QueueReadIterable;
 using std.collection.QueueWriteIterable;
+using std.collection.StackMoveCursorFinite;
 using std.collection.StackMoveCursorIterator;
 using std.collection.StackMoveIterable;
+using std.collection.StackReadCursorFinite;
 using std.collection.StackReadCursorIterator;
 using std.collection.StackReadIterable;
+using std.collection.StackWriteCursorFinite;
 using std.collection.StackWriteCursorIterator;
 using std.collection.StackWriteIterable;
 using std.memory;
@@ -142,6 +145,47 @@ trusted func empty_queue_iteration_yields_nothing() -> Result<unit, std.memory.M
 }
 
 /// Creates a stack with 3 on top of 2 on top of 1.
+@test
+trusted func an_array_is_filled_from_a_stack() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.Stack<i32> = try three_value_stack();
+
+    assert(values.length() == 3);
+
+    let shared: [i32; 3] = [
+        each value in values
+        {
+            yield value.*;
+        }
+    ];
+
+    assert(values.length() == 3);
+
+    let updated: [i32; 3] = [
+        each value in mut values
+        {
+            value.* += 1;
+
+            yield value.*;
+        }
+    ];
+
+    assert(values.length() == 3);
+
+    let owned: [i32; 3] = [
+        each value in move values
+        {
+            yield value;
+        }
+    ];
+
+    assert(shared == [3, 2, 1]);
+    assert(updated == [4, 3, 2]);
+    assert(owned == [4, 3, 2]);
+
+    return Ok(unit);
+}
+
 trusted func three_value_stack() -> Result<std.collection.Stack<i32>, std.memory.MemoryLayoutError>
 {
     let mut stack: std.collection.Stack<i32> = try std.collection.Stack<i32>();
