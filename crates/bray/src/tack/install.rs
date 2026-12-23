@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bray_diagnostics::{
-    DiagnosticBag, DiagnosticIoErrorKind, DiagnosticPathRequirement, DiagnosticProjectCommandFailure,
-    DiagnosticProjectOperation, DiagnosticProjectSelectionProblem,
+    DiagnosticBag, DiagnosticIoErrorKind, DiagnosticPathRequirement, DiagnosticProcessTermination,
+    DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectSelectionProblem,
 };
 use bray_platform::{NativeExitStatus, NativeProcessCommand};
 use bray_project::ProjectPath;
@@ -124,6 +124,18 @@ pub(crate) fn run_project_process(
         return Ok(ExitCode::SUCCESS);
     }
 
+    let termination = status
+        .target_termination()
+        .map(DiagnosticProcessTermination::Signal)
+        .or_else(|| status.exception().map(DiagnosticProcessTermination::Exception));
+
+    if let Some(termination) = termination {
+        return Err(operation_diagnostics(DiagnosticProjectCommandFailure::ProgramEnded {
+            program: program.to_owned(),
+            termination,
+        }));
+    }
+
     let code = status.code().and_then(|code| u8::try_from(code).ok()).unwrap_or(1);
 
     Ok(ExitCode::from(code))
@@ -212,7 +224,9 @@ mod tests {
     use std::ffi::OsStr;
     use std::path::Path;
 
-    use super::{GitInstallPlan, prepare_install_destination};
+    use bray_diagnostics::{DiagnosticProcessTermination, DiagnosticProjectCommandFailure};
+
+    use super::{GitInstallPlan, operation_diagnostics, prepare_install_destination};
 
     #[cfg(unix)]
     fn create_vendor_symlink(workspace: &Path, external: &Path) -> bool {
@@ -228,6 +242,36 @@ mod tests {
             Ok(()) => true,
             Err(_) => false,
         }
+    }
+
+    #[test]
+    fn a_crashed_program_is_reported_with_its_signal_or_exception() {
+        let (program, arguments): (_, &[&str]) = if cfg!(windows) {
+            ("cmd", &["/D", "/C", "exit -1073741819"])
+        } else {
+            ("sh", &["-c", "kill -SEGV $$"])
+        };
+
+        let diagnostics = super::run_project_process(
+            Path::new(program),
+            &arguments.iter().map(Into::into).collect::<Vec<_>>(),
+            bray_testing::temporary_directory().path(),
+        )
+        .expect_err("a crash is a failure");
+
+        let termination = if cfg!(windows) {
+            DiagnosticProcessTermination::Exception(0xC000_0005)
+        } else {
+            DiagnosticProcessTermination::Signal(11)
+        };
+
+        assert_eq!(
+            diagnostics,
+            operation_diagnostics(DiagnosticProjectCommandFailure::ProgramEnded {
+                program: program.into(),
+                termination,
+            })
+        );
     }
 
     #[test]

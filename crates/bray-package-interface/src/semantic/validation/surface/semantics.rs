@@ -388,9 +388,9 @@ impl InterfaceSemantics {
 
             limits.check(InterfaceLimit::StringLength, saturating_u64(provenance.document.as_str().len()))?;
 
-            if provenance.start > provenance.end {
+            if provenance.line == 0 {
                 return Err(broken_declaration_rule(
-                    Rule::ProvenanceRange,
+                    Rule::ProvenanceLine,
                     declaration_subject(&provenance.symbol),
                 ));
             }

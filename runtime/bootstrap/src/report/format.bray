@@ -1,0 +1,340 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.report.format;
+
+using core.memory;
+using core.target;
+using std.memory;
+using std.numeric;
+using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.report.output;
+
+// The compiler composed the format of `length` bytes for the value at `payload`. Both stay readable until the report
+// returns. `NativeReportFormat` in the runtime ABI describes the instructions.
+trusted internal predicate composed(program: DataPointer<u8>, length: usize, payload: usize);
+
+struct Cursor
+{
+    program: DataPointer<u8>;
+    payload: DataPointer<u8>;
+    mut position: usize;
+}
+
+// Writes the text that the format composes from the value at `payload` to standard error.
+trusted internal func write_report(pos program: DataPointer<u8>, pos length: usize, pos payload: usize) -> u32
+    requires(trusted composed(program = program, length = length, payload = payload))
+    uses(intrinsic)
+{
+    let mut cursor: Cursor =
+    {
+        program = program,
+        payload = trusted core.target.from_exposed_address<u8>(address = payload),
+        position = 0
+    };
+
+    let locked = bray.runtime.bootstrap.report.output.lock();
+
+    if locked != bray.runtime.bootstrap.STATUS_SUCCESS
+    {
+        return locked;
+    }
+
+    while cursor.position < length
+    {
+        let status = instruction(&mut cursor);
+
+        if status != bray.runtime.bootstrap.STATUS_SUCCESS
+        {
+            return bray.runtime.bootstrap.report.output.unlock(status);
+        }
+    }
+
+    return bray.runtime.bootstrap.report.output.unlock(bray.runtime.bootstrap.STATUS_SUCCESS);
+}
+
+trusted func instruction(pos cursor: &mut Cursor) -> u32
+    uses(intrinsic)
+{
+    match operand(cursor, 1)
+    {
+        case 1 { return literal(cursor); }
+        case 2
+        {
+            let width = size_operand(cursor, 1);
+
+            return bray.runtime.bootstrap.report.output.number(field(cursor, width));
+        }
+        case 3
+        {
+            let width = size_operand(cursor, 1);
+            let value = signed(field(cursor, width), width);
+
+            return bray.runtime.bootstrap.report.output.signed_number(value);
+        }
+        case 4
+        {
+            if field(cursor, 1) == 0
+            {
+                return bray.runtime.bootstrap.report.output.write(&b"false"[..]);
+            }
+
+            return bray.runtime.bootstrap.report.output.write(&b"true"[..]);
+        }
+        case 5 { return character(std.numeric.truncate_to<u32>(field(cursor, 4))); }
+        case 6 { return quoted(cursor); }
+        case 7
+        {
+            choose(cursor);
+
+            return bray.runtime.bootstrap.STATUS_SUCCESS;
+        }
+        case 8
+        {
+            let distance = size_operand(cursor, 4);
+
+            cursor.position += distance;
+
+            return bray.runtime.bootstrap.STATUS_SUCCESS;
+        }
+        case _ { trusted core.target.abort(); }
+    }
+}
+
+// Text that doesn't depend on the value.
+trusted func literal(pos cursor: &mut Cursor) -> u32
+{
+    let length = size_operand(cursor, 4);
+    let start = cursor.position;
+
+    cursor.position += length;
+
+    return write_part(cursor.program, start, length);
+}
+
+// Continues at the alternative whose number the value holds, or behind all of them.
+trusted func choose(pos cursor: &mut Cursor)
+{
+    let width = size_operand(cursor, 1);
+    let selected = field(cursor, width);
+    let count = size_operand(cursor, 4);
+    let mut distance = size_operand(cursor, 4);
+
+    for _ in 0..count
+    {
+        let number = operand(cursor, 8);
+        let candidate = size_operand(cursor, 4);
+
+        if number == selected
+        {
+            distance = candidate;
+        }
+    }
+
+    cursor.position += distance;
+}
+
+trusted func quoted(pos cursor: &mut Cursor) -> u32
+    uses(intrinsic)
+{
+    let width = size_operand(cursor, 1);
+    let address = std.numeric.truncate_to<usize>(field(cursor, width));
+    let length = std.numeric.truncate_to<usize>(field(cursor, width));
+    let text = trusted core.target.from_exposed_address<u8>(address = address);
+    let mut status = bray.runtime.bootstrap.report.output.write(&b"\""[..]);
+    let mut written: usize = 0;
+
+    for index in 0..length
+    {
+        if status != bray.runtime.bootstrap.STATUS_SUCCESS
+        {
+            return status;
+        }
+
+        let byte = std.numeric.truncate_to<u8>(little_endian(at(text, index), 1));
+
+        if byte >= 32 && byte != 127 && byte != 34 && byte != 92
+        {
+            continue;
+        }
+
+        status = write_part(text, written, index - written);
+        written = index + 1;
+
+        if status == bray.runtime.bootstrap.STATUS_SUCCESS
+        {
+            status = escaped(byte);
+        }
+    }
+
+    if status == bray.runtime.bootstrap.STATUS_SUCCESS
+    {
+        status = write_part(text, written, length - written);
+    }
+
+    if status != bray.runtime.bootstrap.STATUS_SUCCESS
+    {
+        return status;
+    }
+
+    return bray.runtime.bootstrap.report.output.write(&b"\""[..]);
+}
+
+trusted func write_part(pos text: DataPointer<u8>, pos offset: usize, pos length: usize) -> u32
+{
+    let part = bray.runtime.bootstrap.report.output.part(text, offset, length as u64);
+
+    return trusted bray.runtime.bootstrap.report.output.write_from(part, length as u64);
+}
+
+trusted func character(pos value: u32) -> u32
+{
+    let quote = bray.runtime.bootstrap.report.output.write(&b"'"[..]);
+
+    if quote != bray.runtime.bootstrap.STATUS_SUCCESS
+    {
+        return quote;
+    }
+
+    let status = if value < 32 || value == 127 || value == 39 || value == 92
+    {
+        yield escaped(std.numeric.truncate_to<u8>(value));
+    }
+    else
+    {
+        yield encoded(value);
+    };
+
+    if status != bray.runtime.bootstrap.STATUS_SUCCESS
+    {
+        return status;
+    }
+
+    return bray.runtime.bootstrap.report.output.write(&b"'"[..]);
+}
+
+// Writes the UTF-8 bytes of a Unicode scalar value.
+trusted func encoded(pos value: u32) -> u32
+{
+    let mut bytes: bytes<4> = [0; 4];
+
+    if value < 128
+    {
+        bytes[3] = std.numeric.truncate_to<u8>(value);
+
+        return bray.runtime.bootstrap.report.output.write(&bytes[3..]);
+    }
+
+    bytes[3] = 128 + std.numeric.truncate_to<u8>(value % 64);
+
+    if value < 2048
+    {
+        bytes[2] = 192 + std.numeric.truncate_to<u8>(value / 64);
+
+        return bray.runtime.bootstrap.report.output.write(&bytes[2..]);
+    }
+
+    bytes[2] = 128 + std.numeric.truncate_to<u8>(value / 64 % 64);
+
+    if value < 65536
+    {
+        bytes[1] = 224 + std.numeric.truncate_to<u8>(value / 4096);
+
+        return bray.runtime.bootstrap.report.output.write(&bytes[1..]);
+    }
+
+    bytes[1] = 128 + std.numeric.truncate_to<u8>(value / 4096 % 64);
+    bytes[0] = 240 + std.numeric.truncate_to<u8>(value / 262144);
+
+    return bray.runtime.bootstrap.report.output.write(&bytes[..]);
+}
+
+// Writes an ASCII character as its escape sequence, so that a report stays on one line.
+trusted func escaped(pos byte: u8) -> u32
+{
+    match byte
+    {
+        case 9 { return bray.runtime.bootstrap.report.output.write(&b"\\t"[..]); }
+        case 10 { return bray.runtime.bootstrap.report.output.write(&b"\\n"[..]); }
+        case 13 { return bray.runtime.bootstrap.report.output.write(&b"\\r"[..]); }
+        case 34 { return bray.runtime.bootstrap.report.output.write(&b"\\\""[..]); }
+        case 39 { return bray.runtime.bootstrap.report.output.write(&b"\\'"[..]); }
+        case 92 { return bray.runtime.bootstrap.report.output.write(&b"\\\\"[..]); }
+        case _
+        {
+            let digits: bytes<16> = [48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102];
+
+            // The bytes of `\u{00}`.
+            let mut sequence: bytes<6> = [92, 117, 123, 48, 48, 125];
+
+            sequence[3] = digits[(byte / 16) as usize];
+            sequence[4] = digits[(byte % 16) as usize];
+
+            return bray.runtime.bootstrap.report.output.write(&sequence[..]);
+        }
+    }
+}
+
+// Reads the next operand of the format.
+trusted func operand(pos cursor: &mut Cursor, pos width: usize) -> u64
+{
+    let value = little_endian(at(cursor.program, cursor.position), width);
+
+    cursor.position += width;
+
+    return value;
+}
+
+trusted func size_operand(pos cursor: &mut Cursor, pos width: usize) -> usize
+{
+    return std.numeric.truncate_to<usize>(operand(cursor, width));
+}
+
+// Reads the part of the value whose offset is the next operand.
+trusted func field(pos cursor: &mut Cursor, pos width: usize) -> u64
+{
+    let offset = size_operand(cursor, 4);
+
+    return little_endian(at(cursor.payload, offset), width);
+}
+
+func at(pos pointer: DataPointer<u8>, pos offset: usize) -> DataPointer<u8>
+{
+    return std.memory.offset<u8>(pointer, elements = std.numeric.truncate_to<isize, usize>(offset));
+}
+
+// Reads byte by byte, because neither operands nor the fields of packed values are aligned.
+trusted func little_endian(pos source: DataPointer<u8>, pos width: usize) -> u64
+    uses(raw_memory)
+{
+    let readable = trusted lambda(pos pointer: DataPointer<u8>) -> DataPointer<u8>
+        ensures(
+            trusted core.memory.valid_read<u8>(pointer = result, count = 1),
+            trusted core.memory.aligned_for<u8>(pointer = result),
+            trusted core.memory.initialized_as<u8>(pointer = result)
+        )
+        executes(pure, total)
+    {
+        return pointer;
+    };
+
+    let mut value: u64 = 0;
+
+    for index in 0..width
+    {
+        let byte = trusted std.memory.read<u8>(readable(at(source, width - 1 - index)));
+
+        value = value << 8 | byte as u64;
+    }
+
+    return value;
+}
+
+func signed(pos value: u64, pos width: usize) -> i64
+{
+    match width
+    {
+        case 1 { return std.numeric.truncate_to<i8>(value) as i64; }
+        case 2 { return std.numeric.truncate_to<i16>(value) as i64; }
+        case 4 { return std.numeric.truncate_to<i32>(value) as i64; }
+        case _ { return std.numeric.truncate_to<i64>(value); }
+    }
+}

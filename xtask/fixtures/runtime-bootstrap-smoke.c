@@ -487,7 +487,7 @@ static void release_streamed_message(uintptr_t message, uintptr_t length, RunOut
     ++streamed_releases;
 }
 
-extern uint32_t bray_runtime_entry_failure_reporting(uintptr_t, uintptr_t);
+extern uint32_t bray_runtime_entry_failure_reporting(uint32_t);
 
 static int stream_without_allocation(void)
 {
@@ -511,13 +511,14 @@ static int stream_without_allocation(void)
 
     uint32_t status = bray_runtime_panic_reporting(&report);
 
-    // An unknown error object is opaque, even when its address cannot be read.
-    uint32_t entry = bray_runtime_entry_failure_reporting(1, SIZE_MAX);
+    uint32_t entry = bray_runtime_entry_failure_reporting(0);
+    uint32_t cancelled = bray_runtime_entry_failure_reporting(1);
 
     atomic_store(&reject_allocations, 0);
 
     if (status != 0 ||
         entry != 0 ||
+        cancelled != 0 ||
         streamed_releases != 1 ||
         streamed_chunks != 33 ||
         atomic_load(&allocation_attempts) != before)

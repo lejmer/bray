@@ -1425,11 +1425,21 @@ fn imported_incident_report_keeps_the_error_and_ends_it_after_the_report() {
     let mut transferred = 0;
 
     for operation in mir.operations() {
-        let MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident { incident: place, .. }) =
-            operation.kind()
+        let MirOperationKind::Async(bray_ir::MirAsyncOperation::ReportCleanupIncident {
+            incident: place,
+            declaration,
+            ..
+        }) = operation.kind()
         else {
             continue;
         };
+
+        let (_, line) = consumer
+            .cleanup_declaration_location(declaration.symbol(), &crate::CancellationToken::new())
+            .expect("the interface's source locations must decode")
+            .expect("the interface tells where the finalizer is declared");
+
+        assert_eq!(line, 5, "the report names the line of the imported finalizer");
 
         assert!(mir.operations().iter().any(
             |operation| matches!(operation.kind(), MirOperationKind::Store { destination, .. } if destination == place)

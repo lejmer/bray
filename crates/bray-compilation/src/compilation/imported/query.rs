@@ -155,6 +155,29 @@ impl super::super::Compilation {
         .map(Some)
     }
 
+    /// Returns where a compiled dependency declares the finalizers and `exit` bodies that it exports.
+    pub(in crate::compilation) fn imported_source_provenance(
+        &self,
+        interface: ImportedInterfaceId,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<[bray_package_interface::InterfaceSourceProvenance]>, crate::CodegenPreparationError> {
+        let loaded = self
+            .loaded_dependency_interface_with_cancellation(interface, cancellation)?
+            .unwrap_or_else(|| panic!("an imported declaration has its loaded interface: {interface:?}"));
+
+        let validated = loaded
+            .validated()
+            .unwrap_or_else(|| panic!("an imported declaration has a valid interface: {interface:?}"));
+
+        validated.decode_source_provenance().map_err(|error| {
+            let input = self
+                .dependency_interface_input(interface)
+                .unwrap_or_else(|| panic!("a loaded interface has its input: {interface:?}"));
+
+            crate::CodegenPreparationError::Diagnostics(validation_diagnostics(error, input))
+        })
+    }
+
     pub(in crate::compilation) fn dependency_interface_input(
         &self,
         interface: ImportedInterfaceId,

@@ -166,7 +166,7 @@ impl fmt::Display for CommandError {
                 write!(formatter, "{name} runtime smoke link failed")
             }
             Self::BootstrapSmokeOutput => formatter.write_str(
-                "bootstrap report output did not preserve the complete streamed message and opaque entry failure",
+                "bootstrap report output did not preserve the complete streamed message and the entry reports",
             ),
             Self::ObservationSmoke(detail) => {
                 write!(formatter, "observation runtime smoke failed: {detail}")

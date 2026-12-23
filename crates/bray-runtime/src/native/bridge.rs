@@ -71,6 +71,8 @@ extern "C" fn observe(kind: u32, primary: &bray_runtime_abi::NativePanicPrimary)
     match kind {
         0 => super::host::record_report(primary),
         1 => super::host::record_returned_error(),
+        // The recorded outcome already tells the test host that the test was cancelled.
+        2 => NativeRuntimeStatus::SUCCESS,
         _ => panic!("unknown host report observation kind {kind}"),
     }
     .code()

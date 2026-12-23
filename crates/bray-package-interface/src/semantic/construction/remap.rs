@@ -268,7 +268,6 @@ mod tests {
         let provenance = InterfaceSourceProvenance::try_new(
             InterfaceSymbolReference::Local(InterfaceSymbolId::new(1)),
             "src/example.bray",
-            0,
             1,
         )
         .unwrap_or_else(|rule| panic!("test provenance must be valid: {rule:?}"));

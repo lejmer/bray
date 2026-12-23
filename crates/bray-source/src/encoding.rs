@@ -1,4 +1,5 @@
 use std::str::Utf8Error;
+use std::sync::Arc;
 
 use crate::TextSize;
 
@@ -56,16 +57,17 @@ pub(crate) fn decode_source_bytes(mut bytes: Vec<u8>) -> Result<String, Utf8Erro
     }
 }
 
-pub(crate) fn normalize_source_text(mut text: String) -> String {
-    if text.starts_with(UTF8_BOM_CHARACTER) {
-        text.drain(..UTF8_BOM_CHARACTER.len_utf8());
+pub(crate) fn normalize_source_text(text: Arc<str>) -> Arc<str> {
+    match text.strip_prefix(UTF8_BOM_CHARACTER) {
+        Some(text) => Arc::from(text),
+        None => text,
     }
-
-    text
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::{decode_source_bytes, leading_utf8_bom_len, normalize_source_text};
 
     #[test]
@@ -104,11 +106,11 @@ mod tests {
 
     #[test]
     fn source_text_strips_leading_bom_character() {
-        assert_eq!(normalize_source_text(String::from("\u{feff}abc")), "abc");
+        assert_eq!(normalize_source_text(Arc::from("\u{feff}abc")).as_ref(), "abc");
     }
 
     #[test]
     fn source_text_preserves_non_initial_bom_character() {
-        assert_eq!(normalize_source_text(String::from("a\u{feff}b")), "a\u{feff}b");
+        assert_eq!(normalize_source_text(Arc::from("a\u{feff}b")).as_ref(), "a\u{feff}b");
     }
 }

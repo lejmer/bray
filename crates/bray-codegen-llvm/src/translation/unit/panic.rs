@@ -1,9 +1,10 @@
 use bray_codegen::{CodegenCallableSignature, CodegenFailure, CodegenResultMapping};
 use bray_ir::{MirCallReportEdge, MirEdge, MirOperand, MirOperation};
-use inkwell::values::{BasicValueEnum, FunctionValue, PointerValue};
+use inkwell::module::Linkage;
+use inkwell::values::{BasicValueEnum, FunctionValue, PointerValue, UnnamedAddress};
 
 use super::core::UnitTranslator;
-use super::support::{llvm, native_run_outcome_value, native_run_state_is, pointer_value};
+use super::support::{insert_value, llvm, native_run_outcome_value, native_run_state_is, pointer_value};
 use crate::translation::clear_storage;
 
 use bray_runtime_abi::NativeRunState;
@@ -51,18 +52,46 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         incident: &bray_ir::MirPlace,
         runtime: bray_ir::MirRuntimeReference,
     ) -> Result<(), CodegenFailure> {
-        let identity = self
+        let payload = self.place(incident)?;
+
+        let format = self
             .request
             .mappings()
             .operation(self.instance.key(), operation)
-            .and_then(bray_codegen::CodegenOperationMapping::incident_type_identity)
-            .expect("a reported failure has its concrete type identity");
+            .and_then(bray_codegen::CodegenOperationMapping::cleanup_report_format)
+            .expect("a reported failure has the format of its report");
 
-        let payload = self.place(incident)?;
-        let source = self.native_source_anchor(operation)?.into_struct_value();
+        let context = self.types.context();
+        let usize = crate::native::pointer_integer_type(context, self.types.target());
+        let text = context.const_string(format, false);
+        let global = self.module.add_global(text.get_type(), None, "cleanup.report.format");
 
-        let record =
-            crate::mapping::incident::record_value(self.module, &self.builder, identity, source, payload, self.types)?;
+        global.set_linkage(Linkage::Private);
+        global.set_constant(true);
+        global.set_unnamed_address(UnnamedAddress::Global);
+        global.set_initializer(&text);
+
+        let payload = self
+            .builder
+            .build_ptr_to_int(payload, usize, "incident.payload")
+            .map_err(CodegenFailure::backend_library)?;
+
+        let length = usize.const_int(format.len() as u64, false);
+
+        let fields: [BasicValueEnum<'context>; 3] = [
+            payload.into(),
+            global.as_pointer_value().into(),
+            length.into(),
+        ];
+
+        let mut record = context
+            .struct_type(&fields.map(|field| field.get_type()), false)
+            .const_zero()
+            .into();
+
+        for (index, field) in fields.into_iter().enumerate() {
+            record = insert_value(&self.builder, record, field, index)?;
+        }
 
         let address = self.allocate_temporary(record.get_type(), "incident.record")?;
 

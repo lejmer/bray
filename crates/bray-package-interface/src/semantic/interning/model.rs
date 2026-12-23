@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use bray_base::NonEmptySharedStr;
 use bray_bound_tree::CheckedTemplate;
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_symbols::{
@@ -78,7 +77,6 @@ pub struct ImportedSemantics {
     pub(super) target_dependencies: Arc<[ImportedTargetProperty]>,
     pub(super) abi_dependencies: Arc<[ImportedAbiDependency]>,
     pub(super) runtime_requirements: Arc<[ImportedRuntimeRequirement]>,
-    pub(super) provenance: Arc<[ImportedSourceProvenance]>,
 }
 
 /// One exact imported symbol-owned semantic record.
@@ -225,32 +223,6 @@ impl ImportedRuntimeRequirement {
     /// Returns target-specific private runtime requirements.
     pub const fn requirements(&self) -> &bray_runtime_interface::RuntimeRequirements {
         &self.requirements
-    }
-}
-
-/// Optional source provenance resolved to one local symbol identity.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ImportedSourceProvenance {
-    pub(super) symbol: AnySymbolId,
-    pub(super) document: NonEmptySharedStr,
-    pub(super) start: u32,
-    pub(super) end: u32,
-}
-
-impl ImportedSourceProvenance {
-    /// Returns the resolved symbol correlated with this source range.
-    pub const fn symbol(&self) -> AnySymbolId {
-        self.symbol
-    }
-
-    /// Returns the normalized source document identity.
-    pub fn document(&self) -> &str {
-        self.document.as_str()
-    }
-
-    /// Returns the half-open source range.
-    pub const fn range(&self) -> std::ops::Range<u32> {
-        self.start..self.end
     }
 }
 
@@ -624,11 +596,6 @@ impl ImportedSemantics {
     /// Returns imported private runtime requirements in canonical owner order.
     pub fn runtime_requirements(&self) -> &[ImportedRuntimeRequirement] {
         &self.runtime_requirements
-    }
-
-    /// Returns optional imported source provenance.
-    pub fn provenance(&self) -> &[ImportedSourceProvenance] {
-        &self.provenance
     }
 }
 

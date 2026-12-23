@@ -349,10 +349,9 @@ pub(super) fn decode_provenance(
         let symbol = read_symbol_reference(&mut reader, context)?;
         let document = read_string(&mut reader, context)?;
 
-        let start = read_u32(&mut reader, crate::InterfaceValidationField::ProvenanceRange)?;
-        let end = read_u32(&mut reader, crate::InterfaceValidationField::ProvenanceRange)?;
+        let line = read_u32(&mut reader, crate::InterfaceValidationField::ProvenanceLine)?;
 
-        let value = InterfaceSourceProvenance::try_new(symbol, document, start, end)
+        let value = InterfaceSourceProvenance::try_new(symbol, document, line)
             .map_err(|rule| crate::semantic::codec::broken_declaration_rule(rule, None))?;
 
         values.push(value);

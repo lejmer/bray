@@ -2,8 +2,8 @@ use std::io::{self, Write};
 
 use bray_diagnostics::DiagnosticProjectCommandFailure;
 use bray_messages::{
-    DiagnosticLocale, DiagnosticRenderer, LanguageServerDocumentNotification, LanguageServerMessage,
-    LanguageServerMessageRenderer,
+    DiagnosticLocale, DiagnosticRenderer, LanguageServerMessage, LanguageServerMessageRenderer,
+    LanguageServerNotification,
 };
 use bray_project::{PACKAGE_MANIFEST_FILE_NAME, WORKSPACE_MANIFEST_FILE_NAME};
 use bray_tooling::MessageCatalogSelection;
@@ -76,7 +76,7 @@ impl ClientConfiguration {
 
 pub(super) fn log_invalid_notification(
     output: &mut dyn Write,
-    notification: LanguageServerDocumentNotification,
+    notification: LanguageServerNotification,
     error: &serde_json::Error,
 ) -> io::Result<()> {
     let problem = bray_diagnostics::DiagnosticDocumentParseKind::from(error.classify());
@@ -266,12 +266,8 @@ mod tests {
 
         let mut output = Vec::new();
 
-        super::log_invalid_notification(
-            &mut output,
-            bray_messages::LanguageServerDocumentNotification::DidOpen,
-            &error,
-        )
-        .expect("an in-memory log message is written");
+        super::log_invalid_notification(&mut output, bray_messages::LanguageServerNotification::DidOpen, &error)
+            .expect("an in-memory log message is written");
 
         let message = read_message(&mut output.as_slice())
             .expect("the log message is framed")

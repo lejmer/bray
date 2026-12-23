@@ -407,7 +407,7 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::InnerIterations => Diagnostic::InnerIterations,
         Field::ProtectedFrame => Diagnostic::ProtectedFrame,
         Field::RuntimeAbiVersion => Diagnostic::RuntimeAbiVersion,
-        Field::ProvenanceRange => Diagnostic::ProvenanceRange,
+        Field::ProvenanceLine => Diagnostic::ProvenanceLine,
         Field::Value => Diagnostic::Value,
         Field::ExecutableTemplate(field) => Diagnostic::ExecutableTemplate(field.diagnostic()),
     }
