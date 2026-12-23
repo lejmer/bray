@@ -2,7 +2,7 @@ use std::slice;
 
 use bray_source::{TextRange, TextSize};
 
-use crate::green::{GreenElement, GreenNode, GreenToken, checked_add, hidden_tokens};
+use crate::green::{GreenElement, GreenNode, GreenToken, checked_add, hidden_token};
 use crate::layout::is_body;
 use crate::node::GreenSyntaxNode;
 use crate::{SourceSyntaxNode, SourceUnitSyntax, SyntaxKind};
@@ -10,7 +10,7 @@ use crate::{SourceSyntaxNode, SourceUnitSyntax, SyntaxKind};
 impl SourceUnitSyntax {
     /// Returns this source unit with the content of every body hidden.
     ///
-    /// Each body keeps its kind, its extent and whether it is broken. Every node outside a body has the same anchor in
+    /// Each body keeps its kind and its extent. Every node outside a body has the same anchor in
     /// both trees.
     pub fn surface(&self) -> Self {
         Self::from_green(
@@ -19,6 +19,27 @@ impl SourceUnitSyntax {
             hide_bodies(self.green_node()),
             TextSize::ZERO,
         )
+    }
+
+    /// Returns whether the source unit contains missing tokens or skipped syntax, also in its bodies.
+    pub fn has_syntax_errors(&self) -> bool {
+        let mut pending = vec![self.green_node()];
+
+        while let Some(node) = pending.pop() {
+            if node.kind() == SyntaxKind::SkippedSyntax {
+                return true;
+            }
+
+            for child in node.children() {
+                match child {
+                    GreenElement::Token(token) if token.presence().is_missing() => return true,
+                    GreenElement::Token(_) => {}
+                    GreenElement::Node(node) => pending.push(node),
+                }
+            }
+        }
+
+        false
     }
 
     /// Returns whether two source units have the same nodes and tokens.
@@ -92,7 +113,7 @@ fn hide_bodies(root: &GreenNode) -> GreenNode {
             Some(GreenElement::Token(_)) => parent.finish_child(None),
             // A block in a signature belongs to the surface with all that it declares.
             Some(GreenElement::Node(child)) if child.kind() == SyntaxKind::BlockItem => parent.finish_child(None),
-            Some(GreenElement::Node(child)) if is_body(parent.node, child) => {
+            Some(GreenElement::Node(child)) if is_body(parent.node.kind(), child) => {
                 parent.finish_child(Some(hidden_body(child)));
             }
             Some(GreenElement::Node(child)) => parents.push(Parent::new(child)),
@@ -113,7 +134,7 @@ fn hide_bodies(root: &GreenNode) -> GreenNode {
 }
 
 fn hidden_body(body: &GreenNode) -> GreenNode {
-    GreenNode::new(body.kind(), hidden_tokens(body.children()))
+    GreenNode::new(body.kind(), hidden_token(body.children()))
 }
 
 #[derive(Clone, Copy)]
@@ -134,7 +155,7 @@ impl<'syntax> Bodies<'syntax> {
         while let Some((parent, mut offset)) = pending.pop() {
             for child in parent.children() {
                 if let GreenElement::Node(node) = child {
-                    if is_body(parent, node) {
+                    if is_body(parent.kind(), node) {
                         bodies.push(Body { text: source_unit.source().text(), offset, node });
                     } else if node.kind() != SyntaxKind::BlockItem {
                         pending.push((node, offset));

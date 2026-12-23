@@ -1106,7 +1106,7 @@ fn repository_programs_remain_valid_and_idempotent() {
         );
 
         assert!(
-            !parsed.source_unit().is_recovered(),
+            !parsed.source_unit().has_syntax_errors(),
             "formatted repository program {name} required recovery"
         );
 
@@ -1845,7 +1845,7 @@ fn separates_binary_operators_from_prefix_operands() {
     let parsed = parse_source_unit(&snapshot);
 
     assert!(parsed.diagnostics().is_empty());
-    assert!(!parsed.source_unit().is_recovered());
+    assert!(!parsed.source_unit().has_syntax_errors());
     assert!(!formatted(output.text()).changed());
 }
 
@@ -1873,7 +1873,7 @@ fn formats_half_open_ranges_and_slices_without_spaces() {
     let parsed = parse_source_unit(&snapshot);
 
     assert!(parsed.diagnostics().is_empty());
-    assert!(!parsed.source_unit().is_recovered());
+    assert!(!parsed.source_unit().has_syntax_errors());
     assert!(!formatted(output.text()).changed());
 }
 
@@ -3068,7 +3068,7 @@ fn assert_valid_and_idempotent(output: &FormattedSource) {
 
     assert!(parsed.diagnostics().is_empty(), "{:#?}", parsed.diagnostics());
 
-    assert!(!parsed.source_unit().is_recovered());
+    assert!(!parsed.source_unit().has_syntax_errors());
 
     let second = formatted(output.text());
 

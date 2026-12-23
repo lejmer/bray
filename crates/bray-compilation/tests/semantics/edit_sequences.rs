@@ -82,7 +82,7 @@ public func <name>(pos value: i32<parameter>) -> i32 <clauses>
         },
         Slot {
             name: "limit",
-            texts: &["3", "1 + 2", "true", "OTHER", "LIMIT", ""],
+            texts: &["3", "1 + 2", "true", "OTHER", "LIMIT", "1 +", ""],
         },
         Slot {
             name: "constant",
@@ -305,6 +305,7 @@ async func all() -> i32
                 "sum = square.side;",
                 "let step = later;",
                 "continue; // A note.",
+                "sum = ;",
             ],
         },
         Slot {

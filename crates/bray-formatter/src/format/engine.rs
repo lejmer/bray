@@ -80,7 +80,7 @@ pub fn format_source_unit(
 ) -> Result<FormattedSource, SourceSyntaxErrors> {
     let source_unit = parsed.source_unit();
 
-    if source_unit.is_recovered() {
+    if source_unit.has_syntax_errors() {
         return Err(SourceSyntaxErrors::new(
             source_unit.source().clone(),
             parsed.diagnostics().clone(),
@@ -842,7 +842,7 @@ mod tests {
         let parsed = parse_source_unit(&snapshot);
 
         assert!(parsed.diagnostics().is_empty());
-        assert!(!parsed.source_unit().is_recovered());
+        assert!(!parsed.source_unit().has_syntax_errors());
         assert!(!format(output.text()).changed());
     }
 

@@ -459,7 +459,7 @@ mod tests {
                 let parsed = crate::parse_source_unit(&source(&sources, 0));
 
                 assert_eq!(parsed.source_unit().full_text(), text);
-                assert!(!parsed.source_unit().is_recovered(), "{text}");
+                assert!(!parsed.source_unit().has_syntax_errors(), "{text}");
 
                 assert!(parsed.source_unit().function_declarations().next().is_some());
 
