@@ -1,6 +1,8 @@
 use bray_compilation::Compilation;
+use bray_diagnostics::DiagnosticKind;
 use bray_symbols::ConstantValueKind;
 
+use super::support::fixtures::source_errors;
 use crate::test_support::{compilation, source_constant_value};
 
 #[test]
@@ -714,6 +716,21 @@ fn constant_invocations_preserve_generic_proofs_and_default_dispatch() {
 
 /// Asserts that the program checks cleanly and that each named constant has its integer value.
 #[track_caller]
+#[test]
+fn a_constant_that_needs_ever_larger_types_is_reported() {
+    let source = "module app;
+        struct Wrap<T> { value: T; }
+        struct Grow<T> { value: T; }
+        trait Sized { const SIZE: usize; }
+        impl WrapSized = Wrap<T>(Sized) with(T: Sized) { const SIZE: usize = T(Sized).SIZE; }
+        impl GrowSized = Grow<T>(Sized) { const SIZE: usize = Wrap<Grow<Wrap<T>>>(Sized).SIZE; }
+        func f() -> [u8; Grow<u32>(Sized).SIZE] { panic(\"no value\"); }";
+
+    let kinds = source_errors(source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
+
+    assert_eq!(kinds, [DiagnosticKind::CheckingConstantEvaluationStepLimitExceeded]);
+}
+
 fn assert_integer_constants(compilation: &Compilation, expected: &[(&str, u64)]) {
     assert!(
         compilation.check_diagnostics().is_empty(),

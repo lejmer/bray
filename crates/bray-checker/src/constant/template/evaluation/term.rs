@@ -11,7 +11,7 @@ use super::support::{TemplateEvaluationFailure, integer_index, operation_failure
 use crate::CheckerRequestContext;
 use crate::constant::ConstantReferenceResolution;
 use crate::constant::call::ConstantCallRequest;
-use crate::constant::diagnostic::{ConstantDiagnostic, ConstantLimitKind, diagnostic_operation};
+use crate::constant::diagnostic::{ConstantDiagnostic, diagnostic_operation};
 use crate::constant::integer::fits_integer_representation;
 use crate::constant::operation::fold_binary;
 use crate::execution_guarantees::{ExecutionCondition, ExecutionConditionKind, ValueName};
@@ -107,9 +107,7 @@ where
             .map(|(argument, ty)| self.evaluate_term(*argument, *ty))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let limits = self.budget.remaining_limits(self.limits).nested_call().ok_or_else(|| {
-            TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::limit(ConstantLimitKind::EvaluationSteps, 1, 0))
-        })?;
+        let limits = self.nested_limits()?;
 
         let request = ConstantCallRequest::new(target, implementation, arguments, contract.result(), limits)
             .with_implementation_witnesses(witnesses);
@@ -622,10 +620,13 @@ fn evaluate_constant_reference<C: CheckerRequestContext + ?Sized>(
     ty: TypeId,
 ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
     let data = evaluator.context.semantic_values().constant_term_data(reference);
+    let call_depth = evaluator.nested_limits()?.call_depth();
 
     let result = match data {
         ConstantTermData::TraitConstant { requirement, member } => {
-            evaluator.resolver.resolve_trait_constant(*requirement, *member, None)
+            evaluator
+                .resolver
+                .resolve_trait_constant(*requirement, *member, None, call_depth)
         }
         ConstantTermData::DefinitionApplication { definition, substitution, selected_implementation } => {
             let witness = selected_implementation.or_else(|| {
@@ -636,7 +637,7 @@ fn evaluate_constant_reference<C: CheckerRequestContext + ?Sized>(
 
             evaluator
                 .resolver
-                .resolve_constant(ConstantInstanceKey::new(*definition, *substitution, witness))
+                .resolve_constant(ConstantInstanceKey::new(*definition, *substitution, witness), call_depth)
         }
         _ => unreachable!("constant reference evaluation receives a selected declaration or trait member"),
     }
