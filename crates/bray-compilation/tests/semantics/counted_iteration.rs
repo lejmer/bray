@@ -228,3 +228,18 @@ fn constants_can_count_what_is_left_of_a_cursor() {
         assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), None, &source);
     }
 }
+
+#[test]
+fn the_cursor_of_a_mutable_slice_starts_with_the_length_of_the_slice() {
+    let source = "module app;
+
+        func count(pos values: &mut [i32]) -> usize
+            ensures(result == old.values.length())
+        {
+            let cursor: (&mut [i32])(Iterable).Cursor = values.iterate();
+
+            return cursor.remaining();
+        }";
+
+    assert_goal_state_diagnostic_outcome(compilation(source).check_diagnostics(), None, source);
+}
