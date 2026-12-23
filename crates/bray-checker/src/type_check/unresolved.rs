@@ -134,17 +134,14 @@ fn add_misused_name_diagnostics<C>(
         let span = expression_span(request, expression);
 
         diagnostics.push(
-            Diagnostic::new(
-                DiagnosticKind::BindingWrongNameKind,
-                SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
-            .with_arg(DiagnosticArg::spelling(
-                DiagnosticArgName::ReferencedName,
-                expression_snippet(request, expression),
-            ))
-            .with_arg(DiagnosticArg::expected_name_kind(DiagnosticNameKind::Value)),
+            Diagnostic::new(DiagnosticKind::BindingWrongNameKind, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
+                .with_arg(DiagnosticArg::spelling(
+                    DiagnosticArgName::ReferencedName,
+                    expression_snippet(request, expression),
+                ))
+                .with_arg(DiagnosticArg::expected_name_kind(DiagnosticNameKind::Value)),
         );
     }
 }
