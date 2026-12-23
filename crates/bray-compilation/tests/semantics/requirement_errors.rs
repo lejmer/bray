@@ -7,7 +7,8 @@ const DECLARATIONS: &str = "trusted module app;
     struct Truck { mut front: Crate; mut back: Crate; }
     struct Marker {}
     trusted predicate live(owner: &Marker);
-    struct Owner requires(trusted live(owner = &self.marker)) { marker: Marker; }
+    struct Owner requires(trusted live(owner = &self.marker)) { mut marker: Marker; mut count: usize = 0; }
+    trusted func open() -> Marker ensures(trusted live(owner = &result)) executes(total) { return {}; }
     trusted func close(pos owner: &Owner) ensures(!trusted live(owner = &owner.marker)) executes(total) {}
     func look(pos crate: &Crate) executes(total) {}
     func look_at(pos owner: &Owner) executes(total) {}
@@ -165,9 +166,54 @@ fn each_change_that_breaks_a_requirement_gives_one_error() {
 
 #[test]
 fn an_error_about_trusted_evidence_points_at_the_call_that_ended_it() {
-    assert_locations(
+    for function in [
         "func f(pos owner: Owner) { close(&owner); _ = total(); look_at(&owner); }",
+        // The requirement doesn't depend on the count.
+        "func f(pos mut owner: Owner) { close(&owner); owner.count = 1; look_at(&owner); }",
+        // A repair on one path doesn't break anything.
+        "func f(pos mut owner: Owner, pos flag: bool) {
+            close(&owner);
+            if flag { owner.marker = open(); }
+            look_at(&owner);
+        }",
+    ] {
+        assert_locations(
+            function,
+            DiagnosticKind::CheckingTrustedObligationNotProven,
+            &[("close(&owner)", USE, "&owner")],
+        );
+    }
+
+    assert_locations(
+        "func f(pos mut owner: Owner) { owner.marker = {}; owner.count = 1; look_at(&owner); }",
         DiagnosticKind::CheckingTrustedObligationNotProven,
-        &[("close(&owner)", USE, "&owner")],
+        &[("owner.marker = {}", USE, "&owner")],
     );
+}
+
+#[test]
+fn an_error_about_a_call_names_the_call_that_denied_its_requirement() {
+    let source = format!(
+        "{DECLARATIONS}
+        trusted func shut(pos marker: &Marker) ensures(!trusted live(owner = marker)) executes(total) {{}}
+        trusted func needs(pos marker: &Marker) requires(trusted live(owner = marker)) executes(total) {{}}
+        trusted func f(pos marker: &Marker) requires(trusted live(owner = marker)) {{ shut(marker); trusted needs(marker); }}"
+    );
+
+    let compilation = compilation(&source);
+    let text = |span: bray_source::SourceSpan| span.range().slice_str(&source).expect("an error lies in the source");
+
+    let [diagnostic] = compilation.check_diagnostics().iter().collect::<Vec<_>>()[..] else {
+        panic!("one call has one error: {:?}", compilation.check_diagnostics());
+    };
+
+    let ends = diagnostic
+        .related_locations()
+        .iter()
+        .filter(|related| related.kind() == DiagnosticRelatedLocationKind::TrustedEvidenceEnd)
+        .map(|related| text(related.span()))
+        .collect::<Vec<_>>();
+
+    assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingTrustedObligationNotProven);
+    assert_eq!(ends, ["shut(marker)"], "{diagnostic:?}");
 }

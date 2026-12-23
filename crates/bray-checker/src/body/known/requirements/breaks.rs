@@ -37,12 +37,17 @@ impl BodyPremises<'_> {
         trusted: bool,
         ended: impl IntoIterator<Item = BodyLocation>,
     ) -> Result<UnprovenValue, SemanticValueStoreError> {
+        let mut changes = ended.into_iter().collect::<Vec<_>>();
+
+        // Where evidence ended is what broke the requirement, whatever else changed. Other changes count without it.
+        if changes.is_empty() {
+            changes = self.last_changes(known, goal)?;
+        }
+
         // Without an earlier change, the value is new where the body has to prove the condition.
-        let change = self
-            .last_changes(known, goal)?
+        let change = changes
             .into_iter()
             .filter(|change| *change != goal.at)
-            .chain(ended)
             .max_by_key(|location| self.source_start(*location))
             .unwrap_or(goal.at);
 

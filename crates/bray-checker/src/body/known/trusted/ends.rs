@@ -1,17 +1,17 @@
 use std::collections::{BTreeSet, HashSet};
 
+use bray_bound_tree::BoundOperator;
 use bray_ir::MirBlockId;
 
 use super::flow::EvidenceFlow;
 use super::kept::{MergeCondition, body_name};
 use super::model::{EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions};
-use super::proof::add_trusted_parts;
-use crate::ExecutionCondition;
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
 use crate::body::known::merges::replace;
 use crate::body::paths::MovePathId;
 use crate::body::terms::{BodyTerms, BodyValueName};
+use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What a goal requires at each point before its call.
 struct EarlierConditions {
@@ -26,6 +26,14 @@ struct ConditionWrite {
     /// The condition with the value from before the write.
     before: ExecutionCondition,
     after: ExecutionCondition,
+}
+
+/// A trusted condition inside another condition.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+struct TrustedPart<'a> {
+    condition: &'a ExecutionCondition,
+    /// Whether the whole condition says that it holds, and not that it doesn't.
+    holds: bool,
 }
 
 impl EvidenceFlow<'_, '_> {
@@ -48,13 +56,17 @@ impl EvidenceFlow<'_, '_> {
             .flat_map(trusted_parts)
             .collect::<HashSet<_>>();
 
-        let shows = |part: &ExecutionCondition| {
-            required.iter().any(
-                |required| match (self.conditions.reached(part), self.conditions.reached(required)) {
-                    (Some(known), Some(wanted)) => known.claim == wanted.claim && known.base() == wanted.base(),
-                    _ => part == *required,
-                },
-            )
+        let shows = |part: &TrustedPart<'_>| {
+            required.iter().any(|required| {
+                part.holds == required.holds
+                    && match (
+                        self.conditions.reached(part.condition),
+                        self.conditions.reached(required.condition),
+                    ) {
+                        (Some(known), Some(wanted)) => known.claim == wanted.claim && known.base() == wanted.base(),
+                        _ => part == required,
+                    }
+            })
         };
 
         let matching = (0..evidence.len())
@@ -81,7 +93,7 @@ impl EvidenceFlow<'_, '_> {
             })
             .collect::<Vec<_>>();
 
-        let is_renewed = |location: BodyLocation, ended: &ExecutionCondition| {
+        let is_renewed = |location: BodyLocation, ended: &TrustedPart<'_>| {
             let promised = self
                 .conditions
                 .steps
@@ -91,10 +103,10 @@ impl EvidenceFlow<'_, '_> {
                 .flat_map(|id| trusted_parts(&evidence[id.index()].condition))
                 .collect::<Vec<_>>();
 
-            promised.contains(&ended)
+            promised.contains(ended)
                 || written
                     .iter()
-                    .any(|(at, before, after)| *at == location && *before == ended && promised.contains(after))
+                    .any(|(at, before, after)| *at == location && *before == *ended && promised.contains(after))
         };
 
         // What evidence says of an old value doesn't hold of the value that a write leaves.
@@ -247,12 +259,26 @@ fn add_written(condition: &ExecutionCondition, into: &mut Vec<(ExecutionConditio
     }
 }
 
-fn trusted_parts(condition: &ExecutionCondition) -> Vec<&ExecutionCondition> {
+/// Returns the trusted conditions that a condition is made of. Where it denies one, evidence for that one doesn't show it.
+fn trusted_parts(condition: &ExecutionCondition) -> Vec<TrustedPart<'_>> {
     let mut parts = Vec::new();
 
-    add_trusted_parts(condition, &mut parts);
+    add_trusted_parts(condition, true, &mut parts);
 
     parts
+}
+
+fn add_trusted_parts<'a>(condition: &'a ExecutionCondition, holds: bool, into: &mut Vec<TrustedPart<'a>>) {
+    match condition.kind() {
+        ExecutionConditionKind::Trusted(_) => into.push(TrustedPart { condition, holds }),
+        ExecutionConditionKind::Operation(BoundOperator::LogicalNot, parts) => {
+            parts.iter().for_each(|part| add_trusted_parts(part, !holds, into));
+        }
+        ExecutionConditionKind::Operation(_, parts) => {
+            parts.iter().for_each(|part| add_trusted_parts(part, holds, into));
+        }
+        _ => {}
+    }
 }
 
 fn stands(standing: &Standing, id: EvidenceId) -> bool {
