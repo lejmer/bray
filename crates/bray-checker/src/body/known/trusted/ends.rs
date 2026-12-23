@@ -5,7 +5,7 @@ use bray_ir::MirBlockId;
 
 use super::flow::EvidenceFlow;
 use super::kept::{MergeCondition, body_name};
-use super::model::{EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions};
+use super::model::{AssumptionId, EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions};
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
 use crate::body::known::merges::replace;
@@ -45,7 +45,7 @@ impl EvidenceFlow<'_, '_> {
         goal: &Goal,
         owners: &BodyTerms<'_>,
     ) -> BTreeSet<BodyLocation> {
-        let TrustedConditions { premises, evidence, .. } = self.conditions;
+        let TrustedConditions { premises, evidence, assumptions, .. } = self.conditions;
 
         let held = self.held_in(&found.standing_at(self, goal.location));
         let is_held = |condition: &&ExecutionCondition| holds_in(condition, &held);
@@ -90,7 +90,20 @@ impl EvidenceFlow<'_, '_> {
             .filter(|(_, part)| shows(part))
             .collect::<Vec<_>>();
 
-        if matching.is_empty() && goal.assumed.is_none() {
+        // A value that the body changed itself still had what its type requires until something broke that.
+        let assumed = (0..assumptions.len())
+            .map(AssumptionId)
+            .filter(|id| {
+                let condition = assumptions[id.0].condition.without_owners();
+
+                goal.assumed == Some(*id)
+                    || required
+                        .iter()
+                        .any(|part| part.holds && part.condition.without_owners() == condition)
+            })
+            .collect::<Vec<_>>();
+
+        if matching.is_empty() && assumed.is_empty() {
             return BTreeSet::new();
         }
 
@@ -154,6 +167,11 @@ impl EvidenceFlow<'_, '_> {
                 let standing = state.as_ref().expect("an ordered block is reachable");
                 let mut after = standing.clone();
 
+                // An earlier round of a loop may have broken what the goal assumes at the same place.
+                assumed.iter().for_each(|id| {
+                    after.broken.remove(id);
+                });
+
                 match location {
                     BodyLocation::Operation(id) => {
                         self.run(&mut after, id);
@@ -172,9 +190,7 @@ impl EvidenceFlow<'_, '_> {
                     }
                 }
 
-                let breaks_assumed = goal
-                    .assumed
-                    .is_some_and(|id| !standing.broken.contains(&id) && after.broken.contains(&id));
+                let breaks_assumed = assumed.iter().any(|id| after.broken.contains(id));
 
                 if breaks_assumed
                     || matching

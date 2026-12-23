@@ -304,3 +304,36 @@ fn an_error_about_a_call_names_the_call_that_denied_its_requirement() {
         assert_eq!(ends, [end], "{function}");
     }
 }
+
+#[test]
+fn a_change_to_an_element_gives_one_error_in_and_outside_of_loops() {
+    let cases = [
+        ("close(&owners[i]); look_at(&owners[i]);", "look_at(&owners[i])"),
+        ("close(&owners[1]); owners[1].count = 1; look_at(&owners[1]);", "&owners[1]"),
+        (
+            "if flag { close(&owners[i]); } owners[i].count = 1; look_at(&owners[i]);",
+            "&owners[i]",
+        ),
+        // Each round is about another element, and the call only happens in some rounds.
+        (
+            "let mut j: usize = 0;
+            while j < 4 { if flag { close(&owners[j]); } owners[j].count = 1; look_at(&owners[j]); j = j + 1; }",
+            "&owners[j]",
+        ),
+        (
+            "let mut j: usize = 0; while j < 4 { if flag { close(&owners[j]); } look_at(&owners[j]); j = j + 1; }",
+            "}",
+        ),
+    ];
+
+    for (body, required_at) in cases {
+        let start = body.find("close").expect("each body closes an element");
+        let end = body[start..].find(';').expect("the call is a statement") + start;
+
+        assert_locations(
+            &format!("func f(pos owners: &mut [Owner; 4], pos flag: bool, i: usize) requires(i < 4) {{ {body} }}"),
+            DiagnosticKind::CheckingTrustedObligationNotProven,
+            &[(&body[start..end], USE, required_at)],
+        );
+    }
+}

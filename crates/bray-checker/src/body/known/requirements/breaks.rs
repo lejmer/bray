@@ -156,13 +156,16 @@ impl BodyPremises<'_> {
         let mut followed = HashSet::new();
         let mut found = Vec::new();
 
-        while let Some(step) = pending.pop() {
-            // Only what a value of the body has at the end of a block is followed further, so there is an end to this.
-            if !followed.insert(step.clone()) {
+        while let Some(Step { end, wanted, is_named, is_repaired }) = pending.pop() {
+            let is_untouched = wanted.is_untouched();
+
+            // A changed value is followed only as long as the body has it. An untouched one can have another name in each
+            // round of a loop, as `items[i]` does, so it counts once for each block. That puts an end to this.
+            let changed = (!is_untouched).then(|| wanted.clone());
+
+            if !followed.insert((end, changed, is_named, is_repaired)) {
                 continue;
             }
-
-            let Step { end, wanted, is_named, is_repaired } = step;
 
             let block = self.facts.block(end);
             let mut last_ended = None;
@@ -195,7 +198,7 @@ impl BodyPremises<'_> {
             // read. A value that is new in the body counts from the start.
             let is_named = is_named || last_unnamed.is_none_or(|(_, location)| location != end);
 
-            let last_unnamed = last_unnamed.filter(|_| !wanted.is_untouched() || is_named && wanted.parts.is_empty());
+            let last_unnamed = last_unnamed.filter(|_| !is_untouched || is_named && wanted.parts.is_empty());
 
             if let Some((_, at)) = last_ended.max(last_unnamed) {
                 found.push(LastChange { at, is_repaired });
@@ -239,7 +242,6 @@ impl BodyPremises<'_> {
 }
 
 /// A part of the way back from a goal: what is wanted at the end of a block.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 struct Step {
     end: BodyLocation,
     wanted: ReadParts,
