@@ -5,7 +5,9 @@ use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 const DECLARATIONS: &str = r#"
-    module app;
+    trusted module app;
+
+    trusted predicate witnessed();
 
     struct Number { mut value: usize; }
     struct Holder { mut item: &Number; }
@@ -159,14 +161,13 @@ fn an_unproven_isolation_is_reported_where_its_group_states_it() {
 
     assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingIsolationPromiseNotProven);
 
-    let range = diagnostics
+    let span = diagnostics
         .iter()
         .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingIsolationPromiseNotProven)
         .and_then(|diagnostic| diagnostic.primary_span())
-        .expect("the error names its clause")
-        .range();
+        .expect("the error names its clause");
 
-    let text = source.get(range.start().bytes() as usize..range.end().bytes() as usize);
+    let text = application.text_span(span).range().slice_str(&source);
 
     assert_eq!(text, Some("isolated(storage = second.*, from = holder)"));
 }

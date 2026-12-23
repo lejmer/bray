@@ -580,7 +580,7 @@ pub(in crate::compilation) fn isolation_postcondition_sources(
 
     bray_syntax::walk_direct_child_nodes(&syntax, |child| {
         if child.kind() == SyntaxKind::WhenClause
-            && group.is_some_and(|group| child.range().contains_range(group.range()))
+            && group.is_some_and(|group| child.range().contains_range(group.text_range(child.source())))
         {
             inner = isolation_postcondition_sources(child, group);
         }
