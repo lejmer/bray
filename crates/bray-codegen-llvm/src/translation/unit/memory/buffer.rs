@@ -1,11 +1,11 @@
 use bray_codegen::CodegenFailure;
-use bray_ir::{MirHelperReference, MirMemoryOperation, MirOperation, MirOperationId, MirStandardLibraryHelper};
+use bray_ir::{MirMemoryOperation, MirOperation, MirOperationId};
 use inkwell::IntPredicate;
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValueEnum, PointerValue};
 
 use super::super::core::UnitTranslator;
-use super::super::support::{extract_value, llvm, next_helper};
+use super::super::support::{extract_value, llvm};
 use super::support::LoadedMemoryAggregate;
 use crate::translation::clear_storage;
 
@@ -218,14 +218,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.builder.position_at_end(release);
 
-        let helpers = self.operation_helpers(operation)?;
-
-        let helper = next_helper(
-            &mut helpers.iter(),
-            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate),
-        );
-
-        self.invoke_helper(helper, &[pointer.into(), bytes.into(), alignment.into()])?;
+        self.free_memory(operation, pointer, bytes, alignment)?;
 
         llvm(self.builder.build_unconditional_branch(done))?;
         self.builder.position_at_end(done);

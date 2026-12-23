@@ -1,12 +1,12 @@
 use bray_codegen::{CodegenFailure, CodegenTypeBehavior, CodegenTypeKind};
-use bray_ir::{MirHelperReference, MirOperationId, MirStandardLibraryHelper, MirTextOperation, MirTextOperationKind};
+use bray_ir::{MirOperationId, MirStandardLibraryHelper, MirTextOperation, MirTextOperationKind};
 use inkwell::AtomicOrdering;
 use inkwell::IntPredicate;
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValueEnum, IntValue, PointerValue};
 
 use super::super::core::UnitTranslator;
-use super::super::support::{extract_value, integer_constant, llvm, next_helper};
+use super::super::support::{extract_value, integer_constant, llvm};
 use crate::translation::clear_storage;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
@@ -179,20 +179,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ))?;
 
         let alignment = integer.const_int(u64::from(integer.get_bit_width() / 8), false);
-        let helpers = self.operation_helpers(operation_id)?;
-        let mut helpers = helpers.iter();
 
-        let helper = next_helper(
-            &mut helpers,
-            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate),
-        );
-
-        if self
-            .invoke_helper(helper, &[owner.into(), bytes.into(), alignment.into()])?
-            .is_some()
-        {
-            panic!("checked MIR text translation violated an established compiler contract");
-        }
+        self.free_memory(operation_id, owner, bytes, alignment)?;
 
         llvm(self.builder.build_unconditional_branch(done))?;
 
