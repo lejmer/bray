@@ -271,6 +271,7 @@ states that it made no such connection with an `isolated` postcondition:
 
 ```bray
 func lock(pos mutex: &Mutex) -> Guard
+    requires(isolated(storage = mutex.*, from = external))
     borrows(mutex)
     ensures(isolated(storage = mutex.*, from = external))
 {
