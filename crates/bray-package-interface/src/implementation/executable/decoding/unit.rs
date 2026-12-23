@@ -2,7 +2,7 @@ use bray_ir::{
     MirBlockId, MirBlockKind, MirExecutableTemplateId, MirImportedExecutableKey, MirOperationKind, MirSourceAnchor,
     MirStorageKind, MirTargetContract, MirUnit, MirUnitBuilder, MirUnitId, MirUnitKind,
 };
-use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
+use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
 use bray_symbols::AnySymbolId;
 
 use crate::semantic::SemanticDecodeContext;
@@ -251,12 +251,12 @@ enum ValueRecordOrigin {
 struct OperationRecord {
     result: Option<u32>,
     kind: MirOperationKind,
-    source: Option<([u8; 32], SourceSpan, SourceVersion)>,
+    source: Option<([u8; 32], TextSpan, SourceVersion)>,
 }
 
 fn read_panic_source(
     reader: &mut WireReader<'_>,
-) -> Result<Option<([u8; 32], SourceSpan, SourceVersion)>, ExecutableTemplateDecodeError> {
+) -> Result<Option<([u8; 32], TextSpan, SourceVersion)>, ExecutableTemplateDecodeError> {
     let raw = read_optional(reader, ExecutableTemplateField::PanicSource, |reader| {
         Ok((
             reader
@@ -289,7 +289,7 @@ fn read_panic_source(
 
         Ok((
             namespace,
-            SourceSpan::new(source, TextRange::new(start, end)),
+            TextSpan::new(source, TextRange::new(start, end)),
             SourceVersion::new(version),
         ))
     })
@@ -770,6 +770,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
 #[cfg(test)]
 mod tests {
+    use bray_source::{SourceVersion, TextSpan};
     use bray_symbols::{SemanticDecoder, SemanticValueStore, SymbolIds};
 
     use super::{BlockRecord, ExecutableTemplateDecodeError, ValueRecord, ValueRecordOrigin};
@@ -794,6 +795,10 @@ mod tests {
 
     impl super::super::super::encoding::ExecutableTemplateEncodeContext for ProjectionSymbols {
         type Error = ();
+
+        fn source_text(&self, _: bray_declarations::SyntaxAnchor) -> (TextSpan, SourceVersion) {
+            unreachable!("projections have no source")
+        }
 
         fn type_id(&mut self, _: bray_symbols::TypeId) -> Result<crate::InterfaceTypeId, ()> {
             Err(())

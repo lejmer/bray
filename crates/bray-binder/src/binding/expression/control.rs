@@ -7,7 +7,6 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{LocalScopeBoundary, LocalScopeId};
 use bray_syntax::{
     ForExpressionSyntax, MatchExpressionSyntax, PanicExpressionSyntax, SourceSyntaxNode, SyntaxNodeView,
@@ -43,7 +42,7 @@ impl ExpressionBinder {
                     u64::try_from(count).expect("source argument count fits diagnostic counts"),
                 ),
                 DiagnosticNoteKind::PanicRequiresOneMessage,
-                SourceSpan::new(source.source_id(), list.range()),
+                source.span(list.range()),
             )
         } else {
             let first = first.expect("one panic argument retains its syntax");
@@ -59,7 +58,7 @@ impl ExpressionBinder {
                     bray_diagnostics::DiagnosticSnippet::from_source(source, name.range()),
                 ),
                 DiagnosticNoteKind::PanicMessageRequiresPositionalArgument,
-                SourceSpan::new(source.source_id(), name.range()),
+                source.span(name.range()),
             )
         };
 
@@ -90,7 +89,6 @@ impl ExpressionBinder {
             scope,
             LocalScopeBoundary::PatternArm,
             SyntaxAnchor::from_node(&pattern_syntax),
-            pattern_syntax.full_range().start(),
         )?;
 
         let pattern = binder.bind_irrefutable_pattern(
@@ -142,7 +140,6 @@ impl ExpressionBinder {
             scope,
             LocalScopeBoundary::PatternArm,
             SyntaxAnchor::from_node(&pattern_syntax),
-            pattern_syntax.full_range().start(),
         )?;
 
         let pattern = binder.bind_irrefutable_pattern(
@@ -242,7 +239,6 @@ impl ExpressionBinder {
                 scope,
                 LocalScopeBoundary::PatternArm,
                 SyntaxAnchor::from_node(&pattern_syntax),
-                pattern_syntax.full_range().start(),
             )?;
 
             let pattern = binder.bind_case_pattern(

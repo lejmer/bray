@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use bray_source::{SourceInputKind, SourceSpan, TextSize};
+use bray_source::{SourceInputKind, TextSize};
 use bray_syntax::SyntaxKind;
 
 use super::{
@@ -301,8 +301,6 @@ pub enum DiagnosticArgName {
     TextOffset,
     /// Exact token source text that participates in the diagnostic.
     TokenText,
-    /// Source span that participates in the diagnostic.
-    SourceSpan,
     /// Worker count requested at the driver or compilation boundary.
     WorkerCount,
 }
@@ -452,7 +450,6 @@ impl DiagnosticArgName {
             Self::SourceInput => "source_input",
             Self::TextOffset => "text_offset",
             Self::TokenText => "token_text",
-            Self::SourceSpan => "source_span",
             Self::WorkerCount => "worker_count",
         }
     }
@@ -610,8 +607,6 @@ pub enum DiagnosticArgValue {
     TextOffset(TextSize),
     /// Exact token source text.
     TokenText(DiagnosticSnippet),
-    /// Source span.
-    SourceSpan(SourceSpan),
     /// Requested worker count.
     WorkerCount(u64),
     /// Interface or language revision.

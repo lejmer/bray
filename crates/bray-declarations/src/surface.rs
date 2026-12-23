@@ -1,4 +1,4 @@
-use bray_source::{SourceId, TextRange};
+use bray_source::{SourceId, SourceLayout, SourceSnapshot, SourceSpan, StableRange, TextRange};
 use bray_syntax::{
     SourceSyntaxNode, SyntaxCast, SyntaxKind, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent, walk_direct_child_nodes,
     walk_syntax_node,
@@ -16,23 +16,28 @@ pub(crate) enum DeclarationBodyKind {
 /// The source ID, syntax kind, and full range correlate a declaration with parsed syntax. The
 /// trivia-free range locates the anchored construct in diagnostics and other reported positions.
 /// For a postfix operation, that construct is the whole expression the operation completes.
+///
+/// Both ranges are stable, so an anchor stays equal when an edit changes only trivia or another body.
+/// [`SyntaxAnchor::text_range`] and [`SyntaxAnchor::full_text_range`] find the text of the anchor.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct SyntaxAnchor {
     source_id: SourceId,
     syntax_kind: SyntaxKind,
-    full_range: TextRange,
-    range: TextRange,
+    full_range: StableRange,
+    range: StableRange,
     is_recovered: bool,
 }
 
 impl SyntaxAnchor {
     /// Creates a stable source-backed reference to one typed syntax node.
     pub fn from_node(node: &impl SourceSyntaxNode) -> Self {
+        let (full_range, range) = node.source().layout().stable_node_ranges(node.full_range(), node.range());
+
         Self {
             source_id: node.source().source_id(),
             syntax_kind: node.kind(),
-            full_range: node.full_range(),
-            range: node.range(),
+            full_range,
+            range,
             is_recovered: node.is_recovered(),
         }
     }
@@ -44,16 +49,15 @@ impl SyntaxAnchor {
     /// covers its callee and a member access covers its qualifier.
     pub fn from_postfix_operation(expression: &impl SourceSyntaxNode, operation: &impl SourceSyntaxNode) -> Self {
         let operation = Self::from_node(operation);
-        let start = expression.range().start();
+        let expression = Self::from_node(expression);
 
         assert!(
-            start <= operation.range.start(),
-            "postfix chain {:?} starts after its operation {operation:?}",
-            expression.range(),
+            expression.range.start() <= operation.range.start(),
+            "postfix chain {expression:?} starts after its operation {operation:?}",
         );
 
         Self {
-            range: TextRange::new(start, operation.range.end()),
+            range: StableRange::new(expression.range.start(), operation.range.end()),
             ..operation
         }
     }
@@ -75,7 +79,7 @@ impl SyntaxAnchor {
         );
 
         Self {
-            range: TextRange::new(self.range.start(), operation.range.end()),
+            range: StableRange::new(self.range.start(), operation.range.end()),
             ..self
         }
     }
@@ -94,7 +98,7 @@ impl SyntaxAnchor {
     /// attached to its first and last tokens.
     ///
     /// Use it to correlate syntax by position. Use [`SyntaxAnchor::range`] for source locations.
-    pub const fn full_range(self) -> TextRange {
+    pub const fn full_range(self) -> StableRange {
         self.full_range
     }
 
@@ -102,8 +106,29 @@ impl SyntaxAnchor {
     ///
     /// It spans the anchored node's first token text to its last token text. A postfix operation
     /// anchor created by [`SyntaxAnchor::from_postfix_operation`] starts at its expression instead.
-    pub const fn range(self) -> TextRange {
+    pub const fn range(self) -> StableRange {
         self.range
+    }
+
+    /// Returns the span that reports the anchored construct.
+    pub const fn span(self) -> SourceSpan {
+        SourceSpan::new(self.source_id, self.range)
+    }
+
+    /// Returns the trivia-free text range of the anchored construct in `source`.
+    pub fn text_range(self, source: &SourceSnapshot) -> TextRange {
+        self.layout(source).text_range(self.range)
+    }
+
+    /// Returns the full text range of the anchored syntax node in `source`.
+    pub fn full_text_range(self, source: &SourceSnapshot) -> TextRange {
+        self.layout(source).full_text_range(self.full_range)
+    }
+
+    fn layout(self, source: &SourceSnapshot) -> &SourceLayout {
+        assert_eq!(self.source_id, source.source_id(), "an anchor belongs to its own source");
+
+        source.layout()
     }
 
     /// Returns whether the anchored syntax node contains parser recovery.
@@ -322,7 +347,8 @@ mod tests {
         );
 
         let sources = test_source_store([text]);
-        let parsed = bray_parser::parse_source_unit(test_source_at(&sources, 0));
+        let source = test_source_at(&sources, 0);
+        let parsed = bray_parser::parse_source_unit(source);
         let source_unit = parsed.source_unit().clone();
 
         let Some(function) = source_unit.function_declarations().next() else {
@@ -337,10 +363,10 @@ mod tests {
                 .unwrap_or_else(|| panic!("anchor range {range:?} must slice the source"))
         };
 
-        assert_eq!(slice(anchor.range()), "func main() {}");
+        assert_eq!(slice(anchor.text_range(source)), "func main() {}");
 
         assert_eq!(
-            slice(anchor.full_range()),
+            slice(anchor.full_text_range(source)),
             "\n// documents the function\nfunc main() {} // trailing note\n"
         );
     }

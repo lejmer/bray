@@ -418,8 +418,8 @@ mod tests {
                     .next()
                     .expect("fixture iterator must provide its expected item")
                     .primary_span()
-                    .expect("fixture `primary_span` call must succeed")
-                    .range()
+                    .and_then(|span| span.text())
+                    .expect("a syntax error covers text")
                     .start()
                     .bytes(),
                 offset

@@ -113,7 +113,7 @@ pub(super) fn export_constant_semantics(
             .map_err(super::super::fact_query_export_error)?
             .ok_or_else(|| incomplete(symbol))?;
 
-        let expression = key.source().syntax();
+        let expression = key.source();
 
         let inputs = generic_template_inputs(compilation, generic_parameters(binder, symbol)?)
             .map_err(super::super::fact_query_export_error)?;
@@ -163,7 +163,7 @@ pub(super) fn export_static_semantics(
         .map_err(super::super::fact_query_export_error)?
         .ok_or_else(|| incomplete(symbol))?;
 
-    let expression = key.source().syntax();
+    let expression = key.source();
 
     let inputs = generic_template_inputs(compilation, generic_parameters(binder, symbol)?)
         .map_err(super::super::fact_query_export_error)?;

@@ -788,10 +788,9 @@ fn compact_slot(index: usize) -> Result<u32, MirCapacityError> {
 
 #[cfg(test)]
 mod tests {
-    use bray_bound_tree::{BoundNodeOrigin, BoundSourceAnchor, CheckedMemoryOperationKind};
+    use bray_bound_tree::{BoundNodeOrigin, CheckedMemoryOperationKind};
     use bray_diagnostics::DiagnosticMirValidationRule;
     use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion};
-    use bray_source::SourceVersion;
     use bray_symbols::BorrowKind;
     use bray_testing::test_bound_unit;
 
@@ -1442,12 +1441,10 @@ mod tests {
 
         let mut builder = unit_builder(&bound, MirUnitKind::Synchronous);
 
-        let foreign = BoundSourceAnchor::new(source.syntax(), SourceVersion::new(source.source_version().raw() + 1));
-
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 builder.push_block(
-                    MirSourceAnchor::source(BoundNodeOrigin::source(foreign)),
+                    MirSourceAnchor::source(BoundNodeOrigin::source(bray_testing::test_foreign_source_anchor())),
                     MirBlockKind::Ordinary,
                 )
             }))

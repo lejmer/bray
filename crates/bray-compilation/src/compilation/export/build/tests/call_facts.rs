@@ -277,7 +277,9 @@ fn unproven_calls(checked: &Compilation, source: &str, kind: DiagnosticKind) -> 
         .map(|diagnostic| {
             assert_eq!(diagnostic.kind(), kind, "{diagnostics:#?}");
 
-            diagnostic.primary_span().expect("the error names a call").range()
+            checked
+                .text_span(diagnostic.primary_span().expect("the error names a call"))
+                .range()
         })
         .collect::<Vec<_>>();
 

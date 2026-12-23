@@ -173,7 +173,7 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
                     panic!("with occurrence {id:?} retains its sole capability pattern");
                 };
 
-                let anchor = expression.origin().source_anchor().syntax();
+                let anchor = expression.origin().source_anchor();
 
                 let syntax = anchor
                     .find_descendant::<WithExpressionSyntax>(self.context.syntax())

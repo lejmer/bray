@@ -45,12 +45,11 @@ fn storage_errors_in_both_branches_publish_in_graph_order() {
             assert_eq!(origin.kind(), DiagnosticRelatedLocationKind::MoveOrigin);
 
             (
-                diagnostic
-                    .primary_span()
-                    .expect("rejected move has a source span")
+                compilation
+                    .text_span(diagnostic.primary_span().expect("rejected move has a source span"))
                     .start()
                     .bytes() as usize,
-                origin.span().start().bytes() as usize,
+                compilation.text_span(origin.span()).start().bytes() as usize,
             )
         })
         .collect::<Vec<_>>();
@@ -140,9 +139,8 @@ fn scoped_exit_requirements_check_the_borrow_assigned_before_an_early_return() {
             assert_eq!(error.kind(), DiagnosticKind::CheckingExecutionGuaranteeNotProven);
 
             assert_eq!(
-                error
-                    .primary_span()
-                    .expect("totality rejection has a source span")
+                compilation
+                    .text_span(error.primary_span().expect("totality rejection has a source span"))
                     .start()
                     .bytes() as usize,
                 source.rfind("executes(total)").expect("caller declares totality") + "executes(".len(),

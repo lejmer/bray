@@ -6,7 +6,8 @@ use crate::kind::SyntaxKind;
 /// Returns the stable position table for the syntax of a whole source.
 ///
 /// The block of a callable and the defining expression of a constant, a static or a predicate are bodies. The closing
-/// brace of a block belongs to the surface, so the end of the block stays in place when its content changes.
+/// brace of a block belongs to the surface, so the end of the block stays in place when its content changes. An
+/// expression in a signature belongs to the surface with all that it declares.
 pub(crate) fn source_layout(root: &GreenNode) -> SourceLayout {
     let mut builder = SourceLayoutBuilder::default();
     let mut offset = TextSize::ZERO;
@@ -41,7 +42,9 @@ pub(crate) fn source_layout(root: &GreenNode) -> SourceLayout {
                 offset = full_end;
             }
             GreenElement::Node(node) => {
-                if body.is_none() && is_body(parent.kind(), node.kind()) {
+                let is_in_block = || pending.iter().any(|(outer, _)| outer.kind() == SyntaxKind::BlockItem);
+
+                if body.is_none() && is_body(parent, node) && !is_in_block() {
                     builder.end_region();
 
                     body = Some(Body { kind: node.kind(), outer_depth: pending.len() });
@@ -72,11 +75,15 @@ impl Body {
     }
 }
 
-fn is_body(parent: SyntaxKind, node: SyntaxKind) -> bool {
-    match node {
-        SyntaxKind::CallableBodyBlockExpression => true,
+/// Returns whether `node` below `parent` is a body, unless a block item contains it.
+///
+/// A body with no text before its closing brace has nothing to hide, so it belongs to the surface.
+fn is_body(parent: &GreenNode, node: &GreenNode) -> bool {
+    let has_body_kind = match node.kind() {
+        // A lambda outside a body is part of a signature.
+        SyntaxKind::CallableBodyBlockExpression => parent.kind() != SyntaxKind::LambdaExpression,
         SyntaxKind::Expression => matches!(
-            parent,
+            parent.kind(),
             SyntaxKind::ConstantDeclaration
                 | SyntaxKind::StaticDeclaration
                 | SyntaxKind::PredicateDeclaration
@@ -84,5 +91,20 @@ fn is_body(parent: SyntaxKind, node: SyntaxKind) -> bool {
                 | SyntaxKind::TraitPredicateMemberDeclaration
         ),
         _ => false,
-    }
+    };
+
+    has_body_kind && has_hidden_text(node)
+}
+
+/// Returns whether a body has text before the brace that ends it.
+fn has_hidden_text(body: &GreenNode) -> bool {
+    let children = match body.children() {
+        [GreenElement::Node(block)] if body.kind() == SyntaxKind::CallableBodyBlockExpression => block.children(),
+        children => children,
+    };
+
+    children.iter().any(|child| {
+        child.full_width() > TextSize::ZERO
+            && !matches!(child, GreenElement::Token(token) if token.kind() == SyntaxKind::CloseBraceToken)
+    })
 }

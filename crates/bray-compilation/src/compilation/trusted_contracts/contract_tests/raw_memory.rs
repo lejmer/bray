@@ -668,7 +668,7 @@ fn raw_extraction_moves_the_value_out_of_its_storage() {
         bray_testing::assert_goal_state_diagnostic_outcome(diagnostics, expected, &source);
 
         if let Some(expected) = expected {
-            let source_id = source_function_body_key(&application, "caller").source().syntax().source_id();
+            let source_id = source_function_body_key(&application, "caller").source().source_id();
 
             let site = "core.memory.read<T>(pointer)";
 
@@ -676,7 +676,7 @@ fn raw_extraction_moves_the_value_out_of_its_storage() {
                 diagnostics
                     .iter()
                     .filter(|diagnostic| diagnostic.kind() == expected)
-                    .all(|diagnostic| diagnostic_at_call(diagnostic, source_id, &source, site)),
+                    .all(|diagnostic| diagnostic_at_call(&application, diagnostic, source_id, &source, site)),
                 "the invalid operation must be rejected at its owning boundary: {diagnostics:#?}"
             );
         }
@@ -744,6 +744,7 @@ fn checked_raw_primitives_complete_only_on_their_required_storage_domains() {
                     .any(|diagnostic| {
                         diagnostic.primary_span().is_some_and(|span| {
                             crate::test_support::diagnostic_at_call(
+                                &compilation,
                                 diagnostic,
                                 span.source_id(),
                                 &source,

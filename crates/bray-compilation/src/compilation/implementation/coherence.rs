@@ -7,7 +7,6 @@ use bray_diagnostics::{
     DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
     DiagnosticType,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, ImplementationCoherenceDomainKey, ImplementationParticipationKind, ImplementationSymbolId,
     ImportedSymbolSkeleton, MemberLookupResult, NamedTraitImplementationSymbolId, SemanticValueStore,
@@ -332,7 +331,7 @@ impl Compilation {
                         crate::compilation::SemanticQueryViolation::Missing(
                             crate::compilation::SemanticDataKind::Syntax,
                         ),
-                        SourceSpan::new(family_anchor.source_id(), family_anchor.range()),
+                        family_anchor.span(),
                     )
                 })?;
 
@@ -361,7 +360,7 @@ impl Compilation {
                         crate::compilation::SemanticQueryViolation::Missing(
                             crate::compilation::SemanticDataKind::Syntax,
                         ),
-                        SourceSpan::new(arm_anchor.source_id(), arm_anchor.range()),
+                        arm_anchor.span(),
                     )
                 })?;
 
@@ -408,7 +407,7 @@ impl Compilation {
                         crate::compilation::SemanticQueryViolation::Missing(
                             crate::compilation::SemanticDataKind::ImplementationCandidate,
                         ),
-                        SourceSpan::new(arm_anchor.source_id(), arm_anchor.range()),
+                        arm_anchor.span(),
                     )
                 })?;
 
@@ -560,7 +559,7 @@ fn implementation_overload_diagnostic(
     problem: DiagnosticImplementationOverloadProblem,
     previous: &[SyntaxAnchor],
 ) -> Diagnostic {
-    let span = SourceSpan::new(anchor.source_id(), anchor.range());
+    let span = anchor.span();
 
     let label = if kind == DiagnosticKind::CheckingDuplicateImplementationOverloadArm {
         DiagnosticLabelKind::DuplicateOverloadArm
@@ -579,7 +578,7 @@ fn implementation_overload_diagnostic(
     previous.iter().copied().fold(diagnostic, |diagnostic, previous| {
         diagnostic.with_related_location(DiagnosticRelatedLocation::new(
             DiagnosticRelatedLocationKind::FirstDeclaration,
-            SourceSpan::new(previous.source_id(), previous.range()),
+            previous.span(),
         ))
     })
 }
@@ -657,7 +656,7 @@ fn participant_diagnostic(
         _ => unreachable!("participant diagnostics must describe implementation conflicts"),
     };
 
-    let span = SourceSpan::new(anchor.source_id(), anchor.range());
+    let span = anchor.span();
 
     let diagnostic = source_diagnostic(anchor, kind)
         .with_label(DiagnosticLabel::primary(label, span))
@@ -670,7 +669,7 @@ fn participant_diagnostic(
 
     diagnostic.with_related_location(DiagnosticRelatedLocation::new(
         DiagnosticRelatedLocationKind::ConflictingDeclaration,
-        SourceSpan::new(related.source_id(), related.range()),
+        related.span(),
     ))
 }
 

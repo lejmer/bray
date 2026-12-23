@@ -975,7 +975,7 @@ mod tests {
                 BoundExpression::Structured(expression)
                     if expression.kind() == BoundStructuredExpressionKind::GeneralGenerator =>
                 {
-                    generator_region = Some(expression.origin().source_anchor().syntax());
+                    generator_region = Some(expression.origin().source_anchor());
                 }
                 BoundExpression::ControlTransfer(expression)
                     if expression.kind() == BoundControlTransferKind::Yield =>

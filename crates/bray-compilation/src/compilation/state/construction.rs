@@ -613,7 +613,7 @@ fn record_source_metrics(profile: &crate::profile::ProfileSession, sources: &Sou
 
 #[cfg(test)]
 mod tests {
-    use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey, BoundUnitKind};
+    use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
     use bray_compiler_known::CompilerKnownDeclarationKey;
     use bray_declarations::{DeclarationKind, ModulePath};
     use bray_diagnostics::{
@@ -624,7 +624,6 @@ mod tests {
         SourceId, SourceIdentity, SourceInput, SourceInputKind, SourceOriginKind, SourceVersion, TextSize,
     };
     use bray_symbols::{FunctionSymbolId, PackageIdentity, StructSymbolId, SymbolGraph, SymbolOrigin};
-    use bray_syntax::SourceSyntaxNode;
 
     use crate::fact::CompilationFactKey;
     use crate::request::{CompilationOptions, CompilationRequest};
@@ -1176,7 +1175,7 @@ mod tests {
             Err(error) => panic!("foreign test symbol graph must build: {error:?}"),
         };
 
-        let foreign_key = source_callable_body_key_from_symbols(&compilation, &foreign_symbols);
+        let foreign_key = source_callable_body_key_from_symbols(&foreign_symbols);
 
         let panic =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compilation.bound_unit(foreign_key.clone())))
@@ -1330,10 +1329,7 @@ mod tests {
             panic!("constant declaration must contain an expression");
         };
 
-        let source = BoundSourceAnchor::new(
-            bray_declarations::SyntaxAnchor::from_node(&expression),
-            expression.source().version(),
-        );
+        let source = bray_declarations::SyntaxAnchor::from_node(&expression);
 
         match BoundUnitKey::constant_template(constant.key().clone(), source) {
             Some(key) => key,

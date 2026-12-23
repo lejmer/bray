@@ -702,6 +702,7 @@ func caller(pos mut value: Value)
                     .any(|diagnostic| {
                         diagnostic.primary_span().is_some_and(|span| {
                             crate::test_support::diagnostic_at_call(
+                                &application,
                                 diagnostic,
                                 span.source_id(),
                                 &source,

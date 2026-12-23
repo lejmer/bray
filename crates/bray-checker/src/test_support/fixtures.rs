@@ -2,8 +2,8 @@ use crate::{CheckerOutcome, CheckerUnitView, DeclaredUnitContext, ExpressionType
 use bray_bound_tree::testing::push_expression;
 use bray_bound_tree::{
     BoundBlock, BoundBlockItem, BoundCallableBody, BoundCallableBodyId, BoundExpression, BoundExpressionId,
-    BoundLiteralExpression, BoundLiteralKind, BoundNameExpression, BoundNodeOrigin, BoundReferenceTarget,
-    BoundSourceAnchor, BoundTree, BoundTreeBuilder, BoundUnit, BoundUnitId, BoundUnitKey, BoundUnitRoot,
+    BoundLiteralExpression, BoundLiteralKind, BoundNameExpression, BoundNodeOrigin, BoundReferenceTarget, BoundTree,
+    BoundTreeBuilder, BoundUnit, BoundUnitId, BoundUnitKey, BoundUnitRoot,
 };
 use bray_declarations::{DeclarationId, SyntaxAnchor, discover_source_unit_declarations, merge_declaration_chunks};
 use bray_parser::{SyntaxTreeResult, parse_source_unit};
@@ -16,8 +16,9 @@ use bray_symbols::{
     LocalSymbolSnapshotBuilder, ModulePathKey, PackageIdentity, SemanticValueStore, SymbolGraph, SymbolId, SymbolKey,
     SymbolKind, SymbolName, SymbolRootKey, TargetSizedIntegerType, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
-use bray_target::TargetProfile;
 use std::sync::OnceLock;
+
+use bray_target::TargetProfile;
 
 use super::context::TestCheckerContext;
 
@@ -131,7 +132,7 @@ pub(crate) fn callable_key() -> BoundUnitKey {
         panic!("test source must contain one module part");
     };
 
-    let source = BoundSourceAnchor::new(part.syntax_anchor(), snapshot.version());
+    let source = part.syntax_anchor();
 
     let Some(package) = PackageIdentity::try_new("example.package") else {
         panic!("test package identity must be non-empty");
@@ -171,7 +172,7 @@ pub(crate) fn callable_unit(key: &BoundUnitKey, tree: BoundTree, root: BoundCall
     let Some(region_key) = LocalSymbolRegionKey::try_new(
         key.declared_owner().clone(),
         LocalSymbolRegionRole::CallableBody,
-        [key.source().syntax()],
+        [key.source()],
         None,
     ) else {
         panic!("callable test keys must form local symbol regions");
@@ -179,12 +180,7 @@ pub(crate) fn callable_unit(key: &BoundUnitKey, tree: BoundTree, root: BoundCall
 
     let mut symbols = LocalSymbolSnapshotBuilder::new(region, region_key);
 
-    if let Err(error) = symbols.push_scope(
-        None,
-        LocalScopeBoundary::Root,
-        key.source().syntax(),
-        key.source().syntax().full_range().start(),
-    ) {
+    if let Err(error) = symbols.push_scope(None, LocalScopeBoundary::Root, key.source()) {
         panic!("callable test root scope must validate: {error:?}");
     }
 
@@ -252,7 +248,7 @@ pub(crate) fn literal_expression(
 ) -> BoundExpression {
     BoundExpression::Literal(BoundLiteralExpression::new(
         origin,
-        origin.source_anchor().syntax().full_range(),
+        origin.source_anchor().full_range(),
         kind,
         ty,
         false,
@@ -378,11 +374,11 @@ pub(crate) fn test_source_origins() -> [BoundNodeOrigin; 3] {
         panic!("test source must contain its function declaration");
     };
 
-    let source = BoundSourceAnchor::new(SyntaxAnchor::from_node(source_unit), source_snapshot().version());
+    let source = SyntaxAnchor::from_node(source_unit);
 
-    let module = BoundSourceAnchor::new(SyntaxAnchor::from_node(&module), source_snapshot().version());
+    let module = SyntaxAnchor::from_node(&module);
 
-    let function = BoundSourceAnchor::new(SyntaxAnchor::from_node(&function), source_snapshot().version());
+    let function = SyntaxAnchor::from_node(&function);
 
     [
         BoundNodeOrigin::source(source),

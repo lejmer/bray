@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use bray_binder::BindingQueryContext;
-use bray_bound_tree::BoundSourceAnchor;
 use bray_checker::{CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, ImplementationHookResolution};
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     AnySymbolId, AvailableCompilerKnownSymbols, CheckedConstraintKind, DeclaredTypeRepresentation, GenericOwnerId,
@@ -14,7 +14,7 @@ use bray_target::{TargetAtomicRepresentation, TargetProfile};
 
 use super::context::{
     CheckerQueryResult, CompilationCheckerContext, checker_binder_error, checker_query_error, checker_result,
-    checker_source, checker_syntax_source,
+    checker_source,
 };
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::{
@@ -777,12 +777,8 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(checker_query_error)
     }
 
-    fn source(&self, anchor: BoundSourceAnchor) -> CheckerSource<'_> {
+    fn source(&self, anchor: SyntaxAnchor) -> CheckerSource<'_> {
         checker_source(self.binding_context.compilation(), anchor)
-    }
-
-    fn source_syntax(&self, anchor: bray_declarations::SyntaxAnchor) -> CheckerSource<'_> {
-        checker_syntax_source(self.binding_context.compilation(), anchor)
     }
 
     fn cancellation(&self) -> &dyn bray_base::Cancellation {

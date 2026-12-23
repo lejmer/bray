@@ -3,8 +3,9 @@ use crate::test_support::{compilation, source_callable_body_key};
 use bray_bound_tree::{
     BoundUnitKind, DeclaredValueTypeConstraintKind, DeclaredValueTypeTemplates, DeclaredValueTypeTerm,
 };
-use bray_symbols::{SymbolKind, TypeExpressionTemplate};
 use std::sync::Arc;
+
+use bray_symbols::{SymbolKind, TypeExpressionTemplate};
 
 #[test]
 fn declared_value_type_templates_publish_lazy_source_evidence_and_constraints() {
@@ -508,7 +509,9 @@ fn self_dependent_type_member_bindings_report_one_cycle_at_the_reference() {
             .unwrap_or_else(|| panic!("test source must bind Cursor to itself"));
 
         assert_eq!(
-            diagnostic.primary_span().map(|span| span.range().start().bytes()),
+            diagnostic
+                .primary_span()
+                .map(|span| compilation.text_span(span).start().bytes()),
             Some(u32::try_from(reference).expect("test source offset fits in u32")),
             "{source}"
         );

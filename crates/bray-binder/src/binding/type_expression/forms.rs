@@ -250,7 +250,7 @@ pub(in crate::binding) fn box_storage_policy(
             )
             .with_label(bray_diagnostics::DiagnosticLabel::primary(
                 bray_diagnostics::DiagnosticLabelKind::BoxStoragePolicy,
-                bray_source::SourceSpan::new(syntax.source().source_id(), syntax.range()),
+                syntax.source().span(syntax.range()),
             ))
             .with_arg(bray_diagnostics::DiagnosticArg::token_text(
                 bray_diagnostics::DiagnosticSnippet::from_source(syntax.source(), syntax.range()),

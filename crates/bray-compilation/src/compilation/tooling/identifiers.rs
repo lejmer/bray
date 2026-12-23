@@ -135,7 +135,7 @@ impl Compilation {
         }
 
         let keys = self.declared_unit_keys()?.iter().filter_map(|key| {
-            let syntax = key.source().syntax();
+            let syntax = key.source();
 
             // The index retains Arc-backed unit identities after the query result is dropped.
             (syntax.source_id() == source_id).then(|| (syntax, key.clone()))
@@ -202,7 +202,7 @@ impl Compilation {
                     .value()
                     .nested_units()
                     .iter()
-                    .map(|nested| (nested.source().syntax(), nested.clone())),
+                    .map(|nested| (nested.source(), nested.clone())),
             ),
             bound,
         })

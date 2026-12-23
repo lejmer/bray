@@ -1,12 +1,11 @@
 use std::collections::BTreeMap;
 
-use bray_bound_tree::{BoundSourceAnchor, BoundUnitKey};
+use bray_bound_tree::BoundUnitKey;
 use bray_checker::{
     CheckedConstantTerms, closed_type_is_copyable, resolve_trait_application_template,
     resolve_type_expression_template, type_is_copyable_in_context,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_source::SourceSpan;
 use bray_symbols::{
     ConstantExpressionOccurrence, GenericConstraintObligationKey, GenericConstraintTemplate,
     GenericDeclarationTemplate, GenericSubstitutionId, ImplementationRequirementKey, ImplementationSelection,
@@ -561,21 +560,11 @@ impl Compilation {
             )
         })?;
 
-        let source = self.syntax_source(syntax.source_id()).ok_or_else(|| {
-            SemanticQueryFailure::located_contract(
-                SemanticQueryContext::Symbol(owner),
-                SemanticQueryViolation::Missing(SemanticDataKind::SourceAnchor),
-                SourceSpan::new(syntax.source_id(), syntax.range()),
-            )
-        })?;
-
-        let source = BoundSourceAnchor::new(syntax, source.version());
-
-        BoundUnitKey::constraint(owner_key.clone(), source).ok_or_else(|| {
+        BoundUnitKey::constraint(owner_key.clone(), syntax).ok_or_else(|| {
             SemanticQueryFailure::located_contract(
                 SemanticQueryContext::Symbol(owner),
                 SemanticQueryViolation::Missing(SemanticDataKind::BoundUnit),
-                SourceSpan::new(syntax.source_id(), syntax.range()),
+                syntax.span(),
             )
             .into()
         })

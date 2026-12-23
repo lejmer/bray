@@ -46,7 +46,7 @@ fn witness_transfer_failures_name_the_operation_and_owning_guarantee() {
 
 #[test]
 fn execution_proof_failures_identify_the_promised_behavior_and_cause() {
-    let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     for (kind, name, expected) in [
         (
@@ -93,7 +93,7 @@ fn execution_proof_failures_identify_the_promised_behavior_and_cause() {
 fn execution_failure_labels_render_source_level_causes() {
     use bray_diagnostics::DiagnosticExecutionProofFailure as Cause;
 
-    let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     for (cause, expected) in [
         (Cause::UnboundedLoop, "cannot prove this loop terminates"),
@@ -138,7 +138,7 @@ fn pattern_conditions_binding_diagnostic_explains_the_available_forms() {
 
 #[test]
 fn destructor_ownership_rejections_identify_the_operation_and_obligation() {
-    let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     let owner = bray_diagnostics::DiagnosticType::Named(bray_diagnostics::DiagnosticNamedType::new(
         [crate::test_support::name("Owner")],
@@ -177,7 +177,7 @@ fn destructor_ownership_rejections_identify_the_operation_and_obligation() {
 
 #[test]
 fn constant_call_requirements_identify_the_call_and_required_correction() {
-    let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     let diagnostic = Diagnostic::new(DiagnosticKind::CheckingConstantCallRequirementNotProven, SeverityKind::Error)
         .with_primary_span(span)
@@ -211,8 +211,8 @@ fn constant_call_requirements_identify_the_call_and_required_correction() {
 
 #[test]
 fn an_asserted_postcondition_under_total_names_both_places() {
-    let assertion = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::new(4)));
-    let promise = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
+    let assertion = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::new(4)));
+    let promise = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     let diagnostic = Diagnostic::new(DiagnosticKind::CheckingContractAssertionUnderTotal, SeverityKind::Error)
         .with_primary_span(assertion)
@@ -244,8 +244,8 @@ fn an_asserted_postcondition_under_total_names_both_places() {
 
 #[test]
 fn an_exceeded_write_set_names_the_write_and_its_limit() {
-    let write = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::new(4)));
-    let limit = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
+    let write = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::new(4)));
+    let limit = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     let diagnostic = Diagnostic::new(DiagnosticKind::CheckingWriteSetExceeded, SeverityKind::Error)
         .with_primary_span(write)
@@ -274,7 +274,7 @@ fn an_exceeded_write_set_names_the_write_and_its_limit() {
 
 #[test]
 fn repeated_array_copy_failure_names_the_element_type_and_alternative() {
-    let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     let owner = bray_diagnostics::DiagnosticType::Named(bray_diagnostics::DiagnosticNamedType::new(
         [crate::test_support::name("Owner")],
@@ -309,7 +309,7 @@ fn repeated_array_copy_failure_names_the_element_type_and_alternative() {
 
 #[test]
 fn forbidden_predicate_blocks_name_the_syntax_and_const_helper_remedy() {
-    let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     for (kind, expected) in [
         (
@@ -345,7 +345,7 @@ fn forbidden_predicate_blocks_name_the_syntax_and_const_helper_remedy() {
 
 #[test]
 fn uncheckable_contract_assertions_name_the_kind_of_condition() {
-    let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     for (condition, message, label) in [
         (
@@ -381,7 +381,7 @@ fn uncheckable_contract_assertions_name_the_kind_of_condition() {
 
 #[test]
 fn changed_owned_inputs_name_the_parameter_and_how_the_body_leaves_it() {
-    let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     for (change, expected) in [
         (
@@ -417,7 +417,7 @@ fn unproven_contract_labels_name_the_actual_condition() {
         DiagnosticContractObligationKind,
     };
 
-    let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
+    let span = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     let obligation = DiagnosticContractObligation {
         kind: DiagnosticContractObligationKind::Postcondition,

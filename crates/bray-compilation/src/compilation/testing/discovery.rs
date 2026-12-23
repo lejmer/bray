@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use bray_base::lowercase_hex;
 use bray_diagnostics::DiagnosticResult;
-use bray_source::SourceSpan;
 use bray_symbols::{FunctionSymbolId, ProductIdentity, ProductKind};
 use bray_test_protocol::{
     TestCatalog, TestDeclarationPath, TestEntryMetadata, TestErrorTypeIdentity, TestIdentity, TestSourceAnchor,
@@ -108,11 +107,8 @@ impl Compilation {
 
                 let identity = TestIdentity::new(product.clone(), declaration);
 
-                let source = TestSourceAnchor::new(
-                    product.source_namespace(),
-                    SourceSpan::new(anchor.source_id(), anchor.range()),
-                    source.version(),
-                );
+                let source =
+                    TestSourceAnchor::new(product.source_namespace(), anchor.span().resolve(source), source.version());
 
                 let error_type = test
                     .error_type()

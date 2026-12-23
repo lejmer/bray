@@ -73,7 +73,7 @@ fn suggestion_actions(
             continue;
         }
 
-        let Some(range) = lines.range(source, span.range()) else {
+        let Some(range) = lines.range(source, span.resolve(source).range()) else {
             continue;
         };
 
@@ -177,7 +177,7 @@ fn lsp_diagnostic(
         return None;
     }
 
-    let range = lines.range(source, span.range())?;
+    let range = lines.range(source, span.resolve(source).range())?;
     let rendered = renderer.render(diagnostic);
 
     let mut related_information = Vec::new();
@@ -246,7 +246,7 @@ fn append_distinct_message(message: &mut String, addition: &str) {
 fn lsp_location(lines: &mut LineIndexes, sources: &SourceStore, span: SourceSpan) -> Option<Location> {
     let source = sources.get(span.source_id())?;
     let uri = source.origin().document_uri().ok()??;
-    let range = lines.range(source, span.range())?;
+    let range = lines.range(source, span.resolve(source).range())?;
 
     Some(Location { uri, range })
 }
@@ -451,7 +451,7 @@ mod tests {
         assert_eq!(
             diagnostic.related_information[0].location.range,
             super::LineIndexes::default()
-                .range(source, related.span().range())
+                .range(source, related.span().resolve(source).range())
                 .unwrap_or_else(|| panic!("related declaration range should map to LSP"))
         );
     }
@@ -528,12 +528,12 @@ mod tests {
             .get(SourceId::new(0))
             .unwrap_or_else(|| panic!("test source should exist"));
 
-        let primary = bray_source::SourceSpan::new(
+        let primary = bray_source::SourceSpan::from_text(
             SourceId::new(0),
             bray_source::TextRange::new(bray_source::TextSize::ZERO, bray_source::TextSize::new(4)),
         );
 
-        let secondary = bray_source::SourceSpan::new(
+        let secondary = bray_source::SourceSpan::from_text(
             SourceId::new(0),
             bray_source::TextRange::new(bray_source::TextSize::new(5), bray_source::TextSize::new(10)),
         );

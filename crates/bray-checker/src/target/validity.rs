@@ -1,8 +1,8 @@
 use std::num::NonZeroU64;
 use std::sync::Arc;
 
-use bray_bound_tree::BoundSourceAnchor;
 use bray_compiler_known::RepresentationRole;
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticAlignmentKind, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel,
     DiagnosticLabelKind, DiagnosticTargetRepresentation, SeverityKind,
@@ -18,7 +18,7 @@ pub trait TargetValidityContext {
     fn selected_target(&self) -> &TargetProfile;
 
     /// Resolves a source anchor when a diagnostic is required.
-    fn source(&self, anchor: BoundSourceAnchor) -> CheckerSource<'_>;
+    fn source(&self, anchor: SyntaxAnchor) -> CheckerSource<'_>;
 
     /// Returns request cancellation state.
     fn cancellation(&self) -> &dyn bray_base::Cancellation;
@@ -32,7 +32,7 @@ where
         crate::CheckerRequestContext::selected_target(self)
     }
 
-    fn source(&self, anchor: BoundSourceAnchor) -> CheckerSource<'_> {
+    fn source(&self, anchor: SyntaxAnchor) -> CheckerSource<'_> {
         crate::CheckerRequestContext::source(self, anchor)
     }
 
@@ -181,18 +181,18 @@ pub enum TargetValidityRequirement {
 /// A source-correlated post-selection target-validity request.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TargetValidityRequest {
-    source: BoundSourceAnchor,
+    source: SyntaxAnchor,
     requirement: TargetValidityRequirement,
 }
 
 impl TargetValidityRequest {
     /// Creates a target-validity request for one selected semantic requirement.
-    pub const fn new(source: BoundSourceAnchor, requirement: TargetValidityRequirement) -> Self {
+    pub const fn new(source: SyntaxAnchor, requirement: TargetValidityRequirement) -> Self {
         Self { source, requirement }
     }
 
     /// Returns the source construct that introduced the requirement.
-    pub const fn source(&self) -> BoundSourceAnchor {
+    pub const fn source(&self) -> SyntaxAnchor {
         self.source
     }
 
@@ -577,13 +577,7 @@ mod tests {
             DiagnosticKind::CheckingTargetRepresentationUnavailable,
         );
 
-        assert_eq!(
-            diagnostic.primary_span(),
-            Some(bray_source::SourceSpan::new(
-                request.source().syntax().source_id(),
-                request.source().syntax().range(),
-            ))
-        );
+        assert_eq!(diagnostic.primary_span(), Some(request.source().span()));
     }
 
     #[test]

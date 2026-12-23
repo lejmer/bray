@@ -204,15 +204,14 @@ impl Compilation {
             SyntaxWalkControl::Continue
         });
 
-        clauses
+        Ok(clauses
             .into_iter()
             .map(|clause| {
                 let owner = symbols.symbol_key(declaration).expect("a declared type has a key");
 
-                Ok(BoundUnitKey::contract_clause(owner.clone(), self.bound_source(clause)?)
-                    .expect("a type or a trait owns its requirements"))
+                BoundUnitKey::contract_clause(owner.clone(), clause).expect("a type or a trait owns its requirements")
             })
-            .collect()
+            .collect())
     }
 
     fn find_type_requirements(

@@ -387,7 +387,7 @@ impl Compilation {
             ));
         };
 
-        let anchor = reference.origin().source_anchor().syntax();
+        let anchor = reference.origin().source_anchor();
 
         let source = self
             .syntax_source(anchor.source_id())
@@ -410,7 +410,7 @@ impl Compilation {
 
         let bound = type_binder(binding_context, owner)
             .map_err(binding_query_error)?
-            .bind_trait_reference(definition, source, anchor.range(), arguments.as_ref())
+            .bind_trait_reference(definition, source, anchor.text_range(source), arguments.as_ref())
             .map_err(binding_query_error)?;
 
         *diagnostics = diagnostics.merged(bound.diagnostics());

@@ -2,10 +2,11 @@ use std::hash::Hash;
 use std::sync::Arc;
 
 use bray_base::StableDigestHasher;
+use bray_declarations::SyntaxAnchor;
 
 use bray_bound_tree::BoundUnitKey;
 use bray_ir::{MirBlockKind, MirOperationKind, MirSourceAnchor, MirStorageKind, MirUnit, MirUnitKind, MirValueOrigin};
-use bray_source::SourceSpan;
+use bray_source::{SourceVersion, TextSpan};
 use bray_symbols::{
     AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId, TraitApplicationId,
     TypeId,
@@ -55,6 +56,9 @@ pub trait ExecutableTemplateEncodeContext {
 
     /// Maps one source-owned nested executable unit into its artifact-local identity.
     fn nested_executable_id(&mut self, key: &BoundUnitKey) -> Result<bray_ir::MirExecutableTemplateId, Self::Error>;
+
+    /// Returns the text of one source anchor and the version of its source.
+    fn source_text(&self, source: SyntaxAnchor) -> (TextSpan, SourceVersion);
 }
 
 /// Failure while encoding one checked executable template.
@@ -165,14 +169,9 @@ fn encode_unit<C: ExecutableTemplateEncodeContext>(
         if matches!(operation.kind(), MirOperationKind::PanicReport(_)) {
             let source = match operation.source() {
                 MirSourceAnchor::Source(origin) => {
-                    let anchor = origin.source_anchor();
-                    let syntax = anchor.syntax();
+                    let (span, version) = encoder.context.source_text(origin.source_anchor());
 
-                    Some((
-                        source_namespace,
-                        SourceSpan::new(syntax.source_id(), syntax.range()),
-                        anchor.source_version(),
-                    ))
+                    Some((source_namespace, span, version))
                 }
                 MirSourceAnchor::ImportedSource { namespace, span, version, .. } => Some((*namespace, *span, *version)),
                 _ => None,

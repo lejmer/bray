@@ -448,7 +448,7 @@ fn trusted_obligation_diagnostics_retain_the_condition_and_its_role() {
                 );
 
                 // The failure points at where the body makes the owner.
-                let range = failure.primary_span().expect("the failure has a source").range();
+                let range = application.text_span(failure.primary_span().expect("the failure has a source"));
                 let made = source.find("value = 42").expect("fixture makes the owner");
                 let start = usize::try_from(range.start().bytes()).expect("source offset fits host");
                 let end = usize::try_from(range.end().bytes()).expect("source offset fits host");
@@ -524,7 +524,7 @@ fn invalidated_trusted_conditions_identify_the_argument_change() {
         .unwrap_or_else(|| panic!("the known argument change must survive: {failure:#?}"));
 
     let operation = source.find("opaque(&mut owner)").expect("fixture has its modifying call");
-    let range = change.span();
+    let range = application.text_span(change.span());
 
     assert!(usize::try_from(range.start().bytes()).expect("source offset fits host") >= operation);
 

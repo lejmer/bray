@@ -1,7 +1,7 @@
 use crate::panic::ContainedPanic;
 use crate::workspace::WorkspaceError;
-use bray_bound_tree::BoundSourceAnchor;
 use bray_compilation::FactQueryError;
+use bray_declarations::SyntaxAnchor;
 use bray_source::SourceId;
 use bray_symbols::CallableSymbolId;
 
@@ -10,12 +10,9 @@ pub(crate) enum QueryError {
     Cancelled,
     Evaluation(FactQueryError),
     MissingSyntax(SourceId),
-    MissingLocation(BoundSourceAnchor),
+    MissingLocation(SyntaxAnchor),
     MissingCallableParameters(CallableSymbolId),
-    MissingSource {
-        source: SourceId,
-        expected_version: Option<u64>,
-    },
+    MissingSource(SourceId),
     Workspace(WorkspaceError),
     Serialization(serde_json::Error),
     Panicked(ContainedPanic),
@@ -49,10 +46,9 @@ impl QueryError {
                 "reason": "missing_callable_parameters",
                 "callable": format!("{callable:?}"),
             }),
-            Self::MissingSource { source, expected_version } => json!({
+            Self::MissingSource(source) => json!({
                 "reason": "missing_source",
                 "source": source.raw(),
-                "expected_version": expected_version,
             }),
             Self::Workspace(error) => error.data(),
             Self::Serialization(cause) => json!({

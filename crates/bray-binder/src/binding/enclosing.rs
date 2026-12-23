@@ -2,7 +2,7 @@
 //! the body around them aren't scopes of theirs.
 
 use bray_declarations::SyntaxAnchor;
-use bray_source::{SourceSpan, TextRange};
+use bray_source::{SourceSpan, TextRange, TextSize};
 use bray_symbols::{CallableSymbolId, LocalScopeId, SymbolOrdinal};
 use bray_syntax::{
     BlockExpressionSyntax, BlockItemSyntax, ParameterSyntax, SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxToken,
@@ -30,7 +30,9 @@ where
         let mut constants = Vec::new();
 
         self.walk_enclosing_declaration(position, |node| {
-            if !encloses(node.full_range(), position.full_range()) {
+            let place = position.full_text_range(node.source());
+
+            if !encloses(node.full_range(), place) {
                 return SyntaxWalkControl::SkipChildren;
             }
 
@@ -39,7 +41,7 @@ where
                     block
                         .block_items()
                         .filter_map(|item| item.constant_declaration())
-                        .filter(|constant| constant.full_range().end() <= position.full_range().start()),
+                        .filter(|constant| constant.full_range().end() <= place.start()),
                 );
             }
 
@@ -114,22 +116,21 @@ where
 
     /// Finds the parameter or the local with this name whose scope holds this unit.
     fn enclosing_runtime_name(&self, name: &str) -> Option<SourceSpan> {
-        let position = self.unit().key().source().syntax();
+        let position = self.unit().key().source();
         let mut declaration = None;
         let mut out_of_scope = Vec::<TextRange>::new();
 
         self.walk_enclosing_declaration(position, |node| {
+            let place = position.full_text_range(node.source());
             let range = node.full_range();
 
-            if encloses(range, position.full_range()) {
-                out_of_scope.extend(ended_scope(node, position));
+            if encloses(range, place) {
+                out_of_scope.extend(ended_scope(node, place.start()));
 
                 return SyntaxWalkControl::Continue;
             }
 
-            if range.end() > position.full_range().start()
-                || out_of_scope.iter().any(|ended| ended.contains_range(range))
-            {
+            if range.end() > place.start() || out_of_scope.iter().any(|ended| ended.contains_range(range)) {
                 return SyntaxWalkControl::SkipChildren;
             }
 
@@ -140,7 +141,7 @@ where
                 };
 
                 if let Some(token) = token.filter(|token| token.text(node.source().text()) == Some(name)) {
-                    declaration = Some(SourceSpan::new(node.source().source_id(), token.range()));
+                    declaration = Some(node.source().span(token.range()));
 
                     return SyntaxWalkControl::Stop;
                 }
@@ -219,7 +220,7 @@ where
 
 /// Returns the part of a branch or a loop whose names have left scope at `position`, because `position` lies in the
 /// `else` after its body.
-fn ended_scope(node: SyntaxNodeView<'_>, position: SyntaxAnchor) -> Option<TextRange> {
+fn ended_scope(node: SyntaxNodeView<'_>, position: TextSize) -> Option<TextRange> {
     let mut body = None;
 
     walk_direct_child_nodes(&node, |child| {
@@ -234,7 +235,7 @@ fn ended_scope(node: SyntaxNodeView<'_>, position: SyntaxAnchor) -> Option<TextR
 
     let start = node.full_range().start();
 
-    body.filter(|body| body.end() <= position.full_range().start())
+    body.filter(|body| body.end() <= position)
         .map(|body| TextRange::new(start, body.end()))
 }
 

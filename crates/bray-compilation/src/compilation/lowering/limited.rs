@@ -384,7 +384,7 @@ impl Compilation {
             limits.push(EntryLimit {
                 entry: domain.entry,
                 clauses: signature.value().clauses().narrowed_by(&domain.clauses),
-                source: source_span(key.source().syntax()),
+                source: source_span(key.source()),
             });
         }
 

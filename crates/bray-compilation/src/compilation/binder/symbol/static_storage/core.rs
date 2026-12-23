@@ -9,7 +9,6 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticResult, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{
     CallableContractsQuery, CallableSymbolId, DeclarationDirectivesQuery, DirectiveKind, StaticDeclaredTypeQuery,
     StaticInstanceTemplate, StaticInstanceTemplateId, StaticInstanceTemplateQuery, StaticStorageDuration,
@@ -92,7 +91,7 @@ fn bind_static_instance_template(
     if let Some(directive) = thread_local
         && !context.compilation().requested_target().profile().properties().native_threads()
     {
-        let span = SourceSpan::new(directive.syntax().source_id(), directive.syntax().range());
+        let span = directive.syntax().span();
 
         diagnostics.add(
             Diagnostic::new(DiagnosticKind::CheckingThreadLocalStaticUnavailable, SeverityKind::Error)
@@ -400,8 +399,8 @@ fn raw_static_lifecycle_dependencies(
 }
 
 fn static_source_diagnostic(key: &BoundUnitKey, kind: DiagnosticKind, hint: DiagnosticNoteKind) -> Diagnostic {
-    let syntax = key.source().syntax();
-    let span = SourceSpan::new(syntax.source_id(), syntax.range());
+    let syntax = key.source();
+    let span = syntax.span();
 
     Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(span)

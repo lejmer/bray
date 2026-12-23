@@ -15,7 +15,7 @@ pub(crate) struct BoundUnitIdentityMap {
 impl BoundUnitIdentityMap {
     /// Returns the identity of a unit, which follows from the position of its node in `syntax`.
     pub(crate) fn unit_id(&self, syntax: &SyntaxTree, key: &BoundUnitKey) -> Result<BoundUnitId, FactQueryError> {
-        let source = key.source().syntax();
+        let source = key.source();
 
         let (source_id, kind) = (source.source_id(), source.syntax_kind());
 
@@ -31,13 +31,6 @@ impl BoundUnitIdentityMap {
                 generated.node_ordinal(source_id, kind, full_range, is_recovered),
             )
         } else {
-            debug_assert!(
-                syntax
-                    .find_node(source_id, kind, full_range, is_recovered)
-                    .is_none_or(|node| node.source().version() == key.source().source_version()),
-                "unit {key:?} comes from another version of its source"
-            );
-
             (0, syntax.node_ordinal(source_id, kind, full_range, is_recovered))
         };
 

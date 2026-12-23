@@ -427,8 +427,8 @@ pub(super) fn member_selection_diagnostic(
         _ => unreachable!("member diagnostic receives a member expression"),
     };
 
-    let anchor = origin.source_anchor().syntax();
-    let span = bray_source::SourceSpan::new(anchor.source_id(), anchor.range());
+    let anchor = origin.source_anchor();
+    let span = anchor.span();
 
     Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(span)

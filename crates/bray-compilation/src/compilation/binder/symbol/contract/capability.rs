@@ -5,7 +5,6 @@ use bray_diagnostics::{
     DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticRelatedLocation,
     DiagnosticRelatedLocationKind, DiagnosticResult,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableSymbolId, CallableTrust, TrustedCapabilityRequirement, TrustedCapabilitySymbolId,
 };
@@ -242,7 +241,7 @@ fn trusted_capability_diagnostic(
     })?;
 
     let anchor = *origins.first().expect("a reported capability is listed or used somewhere");
-    let span = SourceSpan::new(anchor.source_id(), anchor.range());
+    let span = anchor.span();
 
     let name = DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&name));
 
@@ -263,7 +262,7 @@ fn trusted_capability_diagnostic(
     for origin in origins.iter().skip(1) {
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
             DiagnosticRelatedLocationKind::RequirementOrigin,
-            SourceSpan::new(origin.source_id(), origin.range()),
+            origin.span(),
         ));
     }
 

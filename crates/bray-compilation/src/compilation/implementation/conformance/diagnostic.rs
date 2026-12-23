@@ -5,7 +5,6 @@ use bray_diagnostics::{
     DiagnosticNoteKind, DiagnosticReceiverMode, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
     DiagnosticTraitFulfillmentMismatch, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{
     TypeExpressionTemplate, diagnostic_callable_abi, diagnostic_callable_constness, diagnostic_callable_execution,
     diagnostic_callable_parameter_mode, diagnostic_callable_position, diagnostic_callable_trust,
@@ -318,7 +317,7 @@ pub(super) fn conformance_diagnostic(
         MemberSlot::ScopeExit => DiagnosticArg::trait_member_kind(bray_syntax::SyntaxKind::ExitKeyword),
     };
 
-    let primary_span = SourceSpan::new(anchor.source_id(), anchor.range());
+    let primary_span = anchor.span();
 
     let added_requirement = matches!(
         mismatch,
@@ -342,10 +341,7 @@ pub(super) fn conformance_diagnostic(
             continue;
         };
 
-        diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
-            kind,
-            SourceSpan::new(anchor.source_id(), anchor.range()),
-        ));
+        diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(kind, anchor.span()));
     }
 
     Ok(diagnostic)

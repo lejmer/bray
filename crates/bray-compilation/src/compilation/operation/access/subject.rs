@@ -57,7 +57,7 @@ impl Compilation {
                 .map_err(FactQueryError::SemanticValueStore);
         }
 
-        let anchor = name.origin().source_anchor().syntax();
+        let anchor = name.origin().source_anchor();
 
         let source = self
             .syntax_source(anchor.source_id())
@@ -71,7 +71,7 @@ impl Compilation {
 
         let bound = type_binder(context, owner)
             .map_err(binding_query_error)?
-            .bind_type_reference(symbol, source, anchor.range(), arguments.as_ref())
+            .bind_type_reference(symbol, source, anchor.text_range(source), arguments.as_ref())
             .map_err(binding_query_error)?;
 
         *diagnostics = diagnostics.merged(bound.diagnostics());

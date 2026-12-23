@@ -271,6 +271,7 @@ fn guarded_borrowed_fields_compose_through_construction_and_calls() {
                         .by_kind(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven)
                         .any(|diagnostic| diagnostic.primary_span().is_some_and(|span| {
                             crate::test_support::diagnostic_at_call(
+                                &consumer,
                                 diagnostic,
                                 span.source_id(),
                                 &caller,
@@ -2863,12 +2864,13 @@ fn indexed_protected_writes_preserve_siblings_without_initializing_other_element
             bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
         );
 
-        let source_id = source_function_body_key(&consumer, "caller").source().syntax().source_id();
+        let source_id = source_function_body_key(&consumer, "caller").source().source_id();
 
         assert!(
             diagnostics.iter().any(|diagnostic| {
                 diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
                     && crate::test_support::diagnostic_at_call(
+                        &consumer,
                         diagnostic,
                         source_id,
                         &source,

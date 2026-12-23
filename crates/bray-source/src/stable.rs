@@ -15,9 +15,18 @@ impl StablePosition {
     /// The end of a region, which does not depend on what the region holds.
     const REGION_END: u32 = u32::MAX;
 
+    const fn new(region: u32, offset: u32) -> Self {
+        Self { region, offset }
+    }
+
     /// Returns the region of the source. Even regions belong to the surface and odd regions are bodies.
     pub const fn region(self) -> u32 {
         self.region
+    }
+
+    /// Returns how far the position lies into its region.
+    pub const fn offset(self) -> u32 {
+        self.offset
     }
 
     /// Returns whether the position lies in a body.
@@ -39,6 +48,11 @@ impl StableRange {
         assert!(start <= end, "stable range starts at {start:?} after its end {end:?}");
 
         Self { start, end }
+    }
+
+    /// Creates an empty range at `position`.
+    pub const fn empty(position: StablePosition) -> Self {
+        Self { start: position, end: position }
     }
 
     /// Returns the start position.
@@ -78,7 +92,7 @@ struct LayoutToken {
 
 impl LayoutToken {
     const fn position(&self, offset: u32) -> StablePosition {
-        StablePosition { region: self.region, offset }
+        StablePosition::new(self.region, offset)
     }
 
     /// The gap before the token. Its text starts one step later, so the two stay apart without leading trivia.
@@ -114,17 +128,32 @@ impl LayoutToken {
 impl SourceLayout {
     /// Returns the stable form of a range that starts and ends between tokens, with the trivia around it.
     pub fn stable_full_range(&self, range: TextRange) -> StableRange {
-        let start = self.token_at(range.start(), |token| token.full_start);
-
         if range.is_empty() {
-            let position = start.map_or_else(|| self.full_end(range.end()), LayoutToken::gap);
-
-            return StableRange::new(position, position);
+            return StableRange::empty(self.gap_at(range.start()));
         }
 
-        let start = start.unwrap_or_else(|| panic!("no token starts at {:?}", range.start()));
+        // Missing tokens before the range share its start, but the range starts with a token that has an extent.
+        let start = self
+            .tokens
+            .get(self.tokens.partition_point(|token| token.full_end <= range.start()))
+            .filter(|token| token.full_start == range.start())
+            .unwrap_or_else(|| panic!("no token starts at {:?}", range.start()));
 
         StableRange::new(start.gap(), self.full_end(range.end()))
+    }
+
+    /// Returns the position between two tokens. Between a body and the surface around it, that is a position of the body.
+    fn gap_at(&self, offset: TextSize) -> StablePosition {
+        let next = self.token_at(offset, |token| token.full_start);
+
+        match next {
+            Some(next) if next.region.is_multiple_of(2) => self
+                .token_at(offset, |token| token.full_end)
+                .filter(|last| last.region + 1 == next.region)
+                .map_or_else(|| next.gap(), LayoutToken::gap_after),
+            Some(next) => next.gap(),
+            None => self.full_end(offset),
+        }
     }
 
     /// Returns the stable forms of the full range and the text range of one syntax node.
@@ -146,7 +175,7 @@ impl SourceLayout {
         let start = self.text_start(range.start());
 
         if range.is_empty() {
-            return StableRange::new(start, start);
+            return StableRange::empty(start);
         }
 
         StableRange::new(start, self.text_end(range.end()))

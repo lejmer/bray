@@ -65,7 +65,6 @@ impl ExpressionBinder {
                 let syntax = call
                     .origin()
                     .source_anchor()
-                    .syntax()
                     .find_descendant::<CallOperationSyntax>(binder.binding_context().syntax())
                     .expect("trait qualifier retains its call syntax");
 
@@ -115,10 +114,7 @@ impl ExpressionBinder {
     {
         if let Some(token) = syntax.self_token() {
             if !binder.expression_is_recovered(receiver) {
-                binder.add_diagnostic(super::old::self_member(bray_source::SourceSpan::new(
-                    syntax.source().source_id(),
-                    token.range(),
-                )));
+                binder.add_diagnostic(super::old::self_member(syntax.source().span(token.range())));
             }
 
             return self.push_error_at(binder, origin);

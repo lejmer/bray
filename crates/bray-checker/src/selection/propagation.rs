@@ -66,7 +66,7 @@ where
                     .filter(|result| !result.is_recovered())
                     .and_then(|result| {
                         request.view().block(block).map(|block| ResultBoundary {
-                            target: SelectedPropagationBoundary::YieldRegion(block.origin().source_anchor().syntax()),
+                            target: SelectedPropagationBoundary::YieldRegion(block.origin().source_anchor()),
                             ty: result.ty(),
                         })
                     });

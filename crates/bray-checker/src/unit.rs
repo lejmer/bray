@@ -119,14 +119,8 @@ where
     pub fn with_source_snapshot(mut self, source: &'view bray_source::SourceSnapshot) -> Self {
         assert_eq!(
             source.source_id(),
-            self.unit.key().source().syntax().source_id(),
+            self.unit.key().source().source_id(),
             "unit source identity must match its snapshot"
-        );
-
-        assert_eq!(
-            source.version(),
-            self.unit.key().source().source_version(),
-            "unit source version must match its snapshot"
         );
 
         self.source_snapshot = Some(source);
@@ -156,7 +150,7 @@ where
         matches!(self.view().expression(expression), Some(bray_bound_tree::BoundExpression::Structured(structured))
                 if structured.kind() == bray_bound_tree::BoundStructuredExpressionKind::Assertion)
             && matches!(
-                self.unit.key().source().syntax().syntax_kind(),
+                self.unit.key().source().syntax_kind(),
                 bray_syntax::SyntaxKind::RequiresClause | bray_syntax::SyntaxKind::EnsuresClause
             )
             && matches!(self.root(), CheckerUnitRoot::ExpressionSequence(block)
@@ -329,35 +323,18 @@ where
     }
 
     /// Resolves a bound source anchor without exposing its source snapshot.
-    pub fn source(self, anchor: bray_bound_tree::BoundSourceAnchor) -> CheckerSource<'view> {
-        if let Some(source) = self.source_snapshot {
-            let syntax = anchor.syntax();
-
-            assert_eq!(
-                source.source_id(),
-                syntax.source_id(),
-                "fragment expression source must match its unit"
-            );
-
-            return CheckerSource::new(source, syntax.range());
-        }
-
-        self.context.source(anchor)
-    }
-
-    /// Resolves one declaration syntax anchor from the current compilation snapshot.
-    pub fn source_syntax(self, anchor: bray_declarations::SyntaxAnchor) -> CheckerSource<'view> {
+    pub fn source(self, anchor: bray_declarations::SyntaxAnchor) -> CheckerSource<'view> {
         if let Some(source) = self.source_snapshot {
             assert_eq!(
                 source.source_id(),
                 anchor.source_id(),
-                "fragment syntax source must match its unit"
+                "fragment expression source must match its unit"
             );
 
-            return CheckerSource::new(source, anchor.range());
+            return CheckerSource::new(source, anchor.text_range(source));
         }
 
-        self.context.source_syntax(anchor)
+        self.context.source(anchor)
     }
 
     /// Requests one exact symbol-owned semantic query.

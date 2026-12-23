@@ -533,7 +533,8 @@ mod tests {
         let request =
             |limits| ConstantCallRequest::new(crate::ConstantCallTarget::Declaration(callable), None, [], ty, limits);
 
-        let diagnostic_span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(0), TextSize::new(1)));
+        let diagnostic_span =
+            SourceSpan::from_text(SourceId::new(0), TextRange::new(TextSize::new(0), TextSize::new(1)));
 
         let outcome = evaluate_constant_call(
             &TestCheckerContext::new(false),

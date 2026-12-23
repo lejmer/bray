@@ -1,6 +1,7 @@
 use std::sync::{Arc, OnceLock};
 
-use bray_source::{SourceId, SourceSnapshot, SourceStore};
+use bray_declarations::SyntaxAnchor;
+use bray_source::{SourceId, SourceSnapshot, SourceSpan, SourceStore, SourceVersion, TextSpan};
 use bray_symbols::{AvailableCompilerKnownSymbols, CompilerKnownSymbolProvider, PackageIdentity};
 
 use crate::fact::CompilationInputKey;
@@ -92,6 +93,28 @@ impl Compilation {
         self.record_input(CompilationInputKey::Source(source_id));
 
         self.state.sources.get(source_id)
+    }
+
+    /// Returns the text that a reported span covers in this compilation.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the compilation does not hold the source of the span.
+    pub fn text_span(&self, span: SourceSpan) -> TextSpan {
+        let source = self
+            .syntax_source(span.source_id())
+            .unwrap_or_else(|| panic!("source of {span:?} must belong to the compilation"));
+
+        span.resolve(source)
+    }
+
+    /// Returns the text of one source anchor and the version of its source.
+    pub(in crate::compilation) fn anchor_text(&self, source: SyntaxAnchor) -> (TextSpan, SourceVersion) {
+        let snapshot = self
+            .syntax_source(source.source_id())
+            .unwrap_or_else(|| panic!("source of {source:?} must belong to the compilation"));
+
+        (source.span().resolve(snapshot), snapshot.version())
     }
 
     /// Returns the source snapshot with `source_id`, also for generated syntax. The syntax of a built-in declaration

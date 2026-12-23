@@ -49,10 +49,10 @@ fn assert_outlives(statements: &str, outlives: bool) {
     for diagnostic in diagnostics.by_kind(kind) {
         let primary = diagnostic.primary_span().expect("the error has a source");
 
-        assert_eq!(text(primary.range()), Some("&inner"), "{statements}");
+        assert_eq!(text(application.text_span(primary).range()), Some("&inner"), "{statements}");
 
         assert_eq!(
-            text(diagnostic.related_locations()[0].span().range()),
+            text(application.text_span(diagnostic.related_locations()[0].span()).range()),
             Some("inner"),
             "{statements}"
         );

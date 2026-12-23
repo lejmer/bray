@@ -141,7 +141,7 @@ impl TestCatalog {
 
 #[cfg(test)]
 mod tests {
-    use bray_source::{SourceId, SourceSpan, SourceVersion, TextRange, TextSize};
+    use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
     use bray_symbols::{
         CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint, TestResultShape,
     };
@@ -185,7 +185,7 @@ mod tests {
 
         let source = TestSourceAnchor::new(
             [0; 32],
-            SourceSpan::new(SourceId::new(0), TextRange::new(start, start)),
+            TextSpan::new(SourceId::new(0), TextRange::new(start, start)),
             SourceVersion::new(0),
         );
 

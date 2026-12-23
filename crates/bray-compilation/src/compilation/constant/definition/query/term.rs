@@ -424,10 +424,7 @@ impl Compilation {
             .expect("a built-in constant has a symbol key")
             .clone();
 
-        Ok(BoundUnitKey::constant_template(
-            owner,
-            bray_bound_tree::BoundSourceAnchor::new(initializer, fragment.source().version()),
-        ))
+        Ok(BoundUnitKey::constant_template(owner, initializer))
     }
 
     pub(in crate::compilation) fn constant_definition_span(
@@ -454,7 +451,7 @@ impl Compilation {
 
         let anchor = record.syntax_anchor();
 
-        Ok(Some(SourceSpan::new(anchor.source_id(), anchor.range())))
+        Ok(Some(anchor.span()))
     }
 
     pub(in crate::compilation) fn callable_body_key(

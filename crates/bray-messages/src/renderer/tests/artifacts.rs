@@ -640,7 +640,7 @@ fn contract_integer_capacity_identifies_the_product_and_both_widths() {
 
 #[test]
 fn compiler_capacity_labels_identify_the_affected_source_construct() {
-    let span = bray_source::SourceSpan::new(
+    let span = bray_source::SourceSpan::from_text(
         bray_source::SourceId::new(0),
         bray_source::TextRange::new(bray_source::TextSize::ZERO, bray_source::TextSize::new(1)),
     );

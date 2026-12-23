@@ -80,7 +80,12 @@ func run() {}
 
     let rendered = DiagnosticRenderer::english().render(diagnostic);
 
-    assert_eq!(snapshot.text_slice(span.range()).expect("span belongs to source"), "using api;");
+    assert_eq!(
+        snapshot
+            .text_slice(span.resolve(snapshot).range())
+            .expect("span belongs to source"),
+        "using api;"
+    );
 
     assert_eq!(diagnostic.severity(), SeverityKind::Warning);
     assert_eq!(rendered.labels()[0].span(), span);
@@ -281,7 +286,7 @@ func run() -> i32
             .check_diagnostics()
             .by_kind(DiagnosticKind::BindingUnusedUsing)
             .any(|diagnostic| {
-                crate::test_support::diagnostic_at_call(diagnostic, source.source_id(), unused, "using api")
+                crate::test_support::diagnostic_at_call(&consumer, diagnostic, source.source_id(), unused, "using api")
             })
     );
 }
@@ -488,9 +493,9 @@ using missing;
         .source_id();
 
     assert!(
-        diagnostics
-            .by_kind(DiagnosticKind::BindingUnresolvedName)
-            .any(|diagnostic| crate::test_support::diagnostic_at_call(diagnostic, source_id, source, "missing")),
+        diagnostics.by_kind(DiagnosticKind::BindingUnresolvedName).any(|diagnostic| {
+            crate::test_support::diagnostic_at_call(&consumer, diagnostic, source_id, source, "missing")
+        }),
         "{diagnostics:?}"
     );
 
@@ -574,7 +579,7 @@ func run(pos value: &api.Value) {}
                     assert!(
                         references
                             .iter()
-                            .any(|reference| reference.syntax().source_id() == use_source.source_id())
+                            .any(|reference| reference.source_id() == use_source.source_id())
                     );
                 }
 

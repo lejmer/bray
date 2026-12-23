@@ -53,7 +53,7 @@ where
             let Some(spelling) = source.text_for_range(literal.spelling_range()) else {
                 panic!(
                     "A bound anchor does not cover a valid UTF-8 range in its source revision. in check_literal_values, span: {:?}",
-                    bray_source::SourceSpan::new(source.span().source_id(), literal.spelling_range(),)
+                    literal.spelling_range()
                 );
             };
 

@@ -476,12 +476,16 @@ fn a_default_value_knows_the_defaults_of_the_calls_in_it() {
     );
 
     // As the default of a `const` function's parameter, it promises to end, and it doesn't.
-    let endless = crate::test_support::compilation(&source)
+    let application = crate::test_support::compilation(&source);
+
+    let endless = application
         .check_diagnostics()
         .iter()
         .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingExecutionGuaranteeNotProven)
         .map(|diagnostic| {
-            let range = diagnostic.primary_span().expect("the error has a source").range();
+            let range = application
+                .text_span(diagnostic.primary_span().expect("the error has a source"))
+                .range();
 
             range.slice_str(&source).expect("the error lies in the source").to_owned()
         })

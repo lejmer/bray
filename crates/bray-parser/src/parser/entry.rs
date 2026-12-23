@@ -356,7 +356,7 @@ pub fn parse_type_expression_fragment(snapshot: &SourceSnapshot) -> TypeExpressi
 mod tests {
     use bray_diagnostics::DiagnosticKind;
     use bray_source::{SourceId, StableRange, TextRange, TextSize};
-    use bray_syntax::{SyntaxKind, SyntaxText, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit};
+    use bray_syntax::{SourceSyntaxNode, SyntaxKind, SyntaxText, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit};
     use bray_testing::{test_source_at, test_source_store as source_store};
 
     use super::{parse_compilation_unit, parse_source_unit};
@@ -374,7 +374,8 @@ mod tests {
         let size = |offset| TextSize::try_from(offset).expect("a test source is short");
 
         unit.source_unit()
-            .source_layout()
+            .source()
+            .layout()
             .stable_range(TextRange::new(size(start), size(end)))
     }
 
@@ -416,6 +417,13 @@ mod tests {
     }
 
     #[test]
+    fn a_lambda_in_a_default_value_belongs_to_the_signature() {
+        let source = "module app;\nfunc run(work: func() -> i32 = lambda() -> i32 { return 1; }) {}\n";
+
+        assert!(!stable_declaration(source, "return 1", "1").start().is_in_body());
+    }
+
+    #[test]
     fn stable_positions_find_every_node_again() {
         assert_nodes_survive_the_round_trip(LAYOUT_SOURCE);
     }
@@ -430,7 +438,7 @@ mod tests {
     fn assert_nodes_survive_the_round_trip(text: &str) {
         let sources = source_store([text]);
         let unit = parse_source_unit(test_source_at(&sources, 0));
-        let layout = unit.source_unit().source_layout();
+        let layout = unit.source_unit().source().layout();
 
         walk_source_unit(unit.source_unit(), |event| {
             if let SyntaxWalkEvent::EnterNode(node) = event {

@@ -3,6 +3,7 @@
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKey;
 use bray_diagnostics::DiagnosticBag;
+use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, CallableContractsQuery, CallableSymbolId, ImplementationSymbolId, SymbolQueryRequest};
 
 use super::publication::ordered_diagnostic_collections;
@@ -27,8 +28,15 @@ impl Compilation {
             .declaration_syntax_anchor(owner)
             .expect("a source unit belongs to a source declaration");
 
-        let is_inside =
-            |source, range| source == declaration.source_id() && declaration.full_range().contains_range(range);
+        let source = self
+            .syntax_source(declaration.source_id())
+            .expect("a source declaration belongs to a source of the compilation");
+
+        let place = declaration.full_text_range(source);
+
+        let is_inside = |span: SourceSpan| {
+            span.source_id() == declaration.source_id() && place.contains_range(span.resolve(source).range())
+        };
 
         let mut bags = vec![
             self.source_diagnostics().clone(),
@@ -42,11 +50,7 @@ impl Compilation {
                 let units = self
                     .declared_unit_keys()?
                     .iter()
-                    .filter(|key| {
-                        let source = key.source().syntax();
-
-                        is_inside(source.source_id(), source.range())
-                    })
+                    .filter(|key| is_inside(key.source().span()))
                     .cloned()
                     .collect::<Vec<_>>();
 
@@ -55,11 +59,7 @@ impl Compilation {
                     .declarations()
                     .declarations()
                     .iter()
-                    .filter(|declaration| {
-                        let source = declaration.syntax_anchor();
-
-                        is_inside(source.source_id(), source.range())
-                    })
+                    .filter(|declaration| is_inside(declaration.span()))
                     .filter_map(|declaration| symbols.symbol_for_declaration(declaration.id()));
 
                 for declaration in declarations {
@@ -98,10 +98,7 @@ impl Compilation {
         let mut found = DiagnosticBag::new();
 
         for diagnostic in published.iter() {
-            if diagnostic
-                .primary_span()
-                .is_some_and(|span| is_inside(span.source_id(), span.range()))
-            {
+            if diagnostic.primary_span().is_some_and(is_inside) {
                 found.add(diagnostic.clone());
             }
         }

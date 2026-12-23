@@ -413,9 +413,7 @@ where
             continue;
         }
 
-        if last.is_some_and(|expression| {
-            own_block_yield(request.view(), expression, block.origin().source_anchor().syntax())
-        }) {
+        if last.is_some_and(|expression| own_block_yield(request.view(), expression, block.origin().source_anchor())) {
             continue;
         }
 

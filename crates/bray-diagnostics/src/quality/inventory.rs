@@ -1894,7 +1894,7 @@ impl DiagnosticKind {
 
 #[cfg(test)]
 mod tests {
-    use bray_source::{SourceId, SourceSpan, TextSize};
+    use bray_source::{SourceId, SourceSpan, TextRange, TextSize};
     use bray_syntax::SyntaxKind;
 
     use crate::{
@@ -1917,7 +1917,7 @@ mod tests {
 
     #[test]
     fn quality_contracts_reject_missing_structure_and_accept_complete_producers() {
-        let span = SourceSpan::empty(SourceId::new(0), TextSize::new(4));
+        let span = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::new(4)));
 
         let incomplete = Diagnostic::new(DiagnosticKind::SyntaxExpectedToken, SeverityKind::Error);
 
@@ -1960,7 +1960,7 @@ mod tests {
 
     #[test]
     fn related_location_contracts_reject_the_primary_location() {
-        let span = SourceSpan::empty(SourceId::new(0), TextSize::new(4));
+        let span = SourceSpan::from_text(SourceId::new(0), TextRange::empty(TextSize::new(4)));
 
         let diagnostic = Diagnostic::new(DiagnosticKind::CheckingDuplicateNativeSymbol, SeverityKind::Error)
             .with_primary_span(span)
@@ -1993,7 +1993,7 @@ mod tests {
             [DiagnosticQualityIssue::DuplicateArgument]
         );
 
-        let span = SourceSpan::empty(SourceId::new(1), TextSize::new(0));
+        let span = SourceSpan::from_text(SourceId::new(1), TextRange::empty(TextSize::new(0)));
         let label = DiagnosticLabel::secondary(DiagnosticLabelKind::InvalidForeignBoundary, span);
 
         let duplicate_label = Diagnostic::new(DiagnosticKind::RequestInvalidWorkerBudget, SeverityKind::Error)

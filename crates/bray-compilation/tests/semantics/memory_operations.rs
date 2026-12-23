@@ -95,9 +95,9 @@ fn assert_unavailable_memory_operation(source: &str, raw_memory: bool, allocatio
 
     // The span covers the whole call, including the namespace qualifier.
     assert!(
-        span_text(source, diagnostic.primary_span()).ends_with(call),
+        span_text(&compilation, source, diagnostic.primary_span()).ends_with(call),
         "{:?}",
-        span_text(source, diagnostic.primary_span())
+        span_text(&compilation, source, diagnostic.primary_span())
     );
 
     assert_goal_state_diagnostic_kind(
@@ -228,7 +228,7 @@ trusted func main()
         panic!("only the member access must be rejected: {:#?}", operations.diagnostics());
     };
 
-    let range = diagnostic.primary_span().expect("the diagnostic has a source span").range();
+    let range = compilation.text_span(diagnostic.primary_span().expect("the diagnostic has a source span"));
 
     assert_eq!(
         (
@@ -607,7 +607,7 @@ fn target_control_diagnostics_name_the_broken_rule_at_its_source() {
             _ => None,
         });
 
-        let range = diagnostic.primary_span().expect("the diagnostic has a source span").range();
+        let range = compilation.text_span(diagnostic.primary_span().expect("the diagnostic has a source span"));
         let rendered = DiagnosticRenderer::english().render(diagnostic).message().to_owned();
 
         let actual = (
@@ -787,8 +787,12 @@ fn ordinary_ownership_observes_raw_target_transitions() {
     }
 }
 
-fn span_text(source: &str, span: Option<bray_source::SourceSpan>) -> &str {
-    let range = span.expect("the diagnostic has a source span").range();
+fn span_text<'source>(
+    compilation: &bray_compilation::Compilation,
+    source: &'source str,
+    span: Option<bray_source::SourceSpan>,
+) -> &'source str {
+    let range = compilation.text_span(span.expect("the diagnostic has a source span"));
     let start = usize::try_from(range.start().bytes()).expect("test offsets fit in usize");
     let end = usize::try_from(range.end().bytes()).expect("test offsets fit in usize");
 

@@ -240,10 +240,7 @@ fn origin_through(origin: BoundNodeOrigin, arguments: bray_declarations::SyntaxA
         panic!("explicit generic arguments {arguments:?} apply to a source path {origin:?}");
     };
 
-    BoundNodeOrigin::source(crate::BoundSourceAnchor::new(
-        source.syntax().through(arguments),
-        source.source_version(),
-    ))
+    BoundNodeOrigin::source(source.through(arguments))
 }
 
 /// A source member selector awaiting receiver-aware lookup.

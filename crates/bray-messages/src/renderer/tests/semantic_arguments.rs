@@ -87,7 +87,7 @@ fn types_are_spelled_as_in_source() {
 
 #[test]
 fn endless_types_are_named_with_a_way_out() {
-    let span = bray_source::SourceSpan::new(
+    let span = bray_source::SourceSpan::from_text(
         bray_source::SourceId::new(0),
         bray_source::TextRange::new(TextSize::new(4), TextSize::new(12)),
     );
@@ -119,7 +119,7 @@ fn endless_types_are_named_with_a_way_out() {
 
 #[test]
 fn inapplicable_members_are_named_with_their_type() {
-    let span = bray_source::SourceSpan::new(
+    let span = bray_source::SourceSpan::from_text(
         bray_source::SourceId::new(0),
         bray_source::TextRange::new(TextSize::new(4), TextSize::new(12)),
     );

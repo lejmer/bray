@@ -35,7 +35,9 @@ pub(crate) fn unproven_calls(source: &str, others: &[DiagnosticKind]) -> Vec<Str
                 "{source}: {diagnostics:#?}"
             );
 
-            let range = diagnostic.primary_span().expect("the error names a call").range();
+            let range = application
+                .text_span(diagnostic.primary_span().expect("the error names a call"))
+                .range();
 
             (range.start().bytes(), range.end().bytes())
         })
@@ -608,7 +610,10 @@ fn an_implementation_member_asks_no_more_than_its_trait_member() {
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .map(|diagnostic| {
-            let span = diagnostic.primary_span().expect("an error has a source").range();
+            let span = compilation
+                .text_span(diagnostic.primary_span().expect("an error has a source"))
+                .range();
+
             let notes = diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>();
 
             (
@@ -747,7 +752,9 @@ fn awaiting_a_call_checks_what_it_requires_of_the_thread() {
         .iter()
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .map(|diagnostic| {
-            let range = diagnostic.primary_span().expect("the error names a call").range();
+            let range = application
+                .text_span(diagnostic.primary_span().expect("the error names a call"))
+                .range();
 
             (
                 diagnostic.kind(),

@@ -769,18 +769,18 @@ impl Compilation {
 
             walk_direct_child_nodes(&root, |child| {
                 if child.kind() == SyntaxKind::ParameterList {
-                    header = Some(TextRange::new(declaration.range().start(), child.range().end()));
+                    header = Some(root.source().span(TextRange::new(root.range().start(), child.range().end())));
                 }
 
                 SyntaxWalkControl::SkipChildren
             });
 
-            return header.map(|header| SourceSpan::new(declaration.source_id(), header));
+            return header;
         };
 
         let parameter = symbols.declaration_syntax_anchor((*parameters.get(position)?).into())?;
 
-        Some(SourceSpan::new(parameter.source_id(), parameter.range()))
+        Some(parameter.span())
     }
 }
 

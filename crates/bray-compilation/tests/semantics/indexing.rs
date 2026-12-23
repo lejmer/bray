@@ -9,7 +9,6 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticStorageRoot,
 };
 use bray_messages::DiagnosticRenderer;
-use bray_source::SourceSpan;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
@@ -254,16 +253,13 @@ func mutate(pos input: Value)
             BoundExpression::Structured(structured)
                 if structured.kind() == bray_bound_tree::BoundStructuredExpressionKind::ElementIndex =>
             {
-                Some(structured.origin().source_anchor().syntax())
+                Some(structured.origin().source_anchor())
             }
             _ => None,
         })
         .unwrap_or_else(|| panic!("mutable index expression must be bound"));
 
-    assert_eq!(
-        diagnostic.primary_span(),
-        Some(SourceSpan::new(anchor.source_id(), anchor.range()))
-    );
+    assert_eq!(diagnostic.primary_span(), Some(anchor.span()));
 
     assert_eq!(
         DiagnosticRenderer::english().render(diagnostic).message(),

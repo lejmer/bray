@@ -1,6 +1,6 @@
 use crate::scalar_target;
 
-use bray_bound_tree::{BoundExpressionId, BoundSourceAnchor, BoundUnitKey, CheckedExpressionTypes, SemanticSelection};
+use bray_bound_tree::{BoundExpressionId, BoundUnitKey, CheckedExpressionTypes, SemanticSelection};
 use bray_compilation::{Compilation, CompilationRequest};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticKind;
@@ -35,10 +35,7 @@ fn source_function_body_key(compilation: &Compilation, name: &str) -> BoundUnitK
 
     let anchor = function.syntax_anchor().expect("source function has a syntax anchor");
 
-    let source = compilation.source(anchor.source_id()).expect("function source is loaded");
-
-    BoundUnitKey::callable_body(function.key().clone(), BoundSourceAnchor::new(anchor, source.version()))
-        .expect("source function has a callable body")
+    BoundUnitKey::callable_body(function.key().clone(), anchor).expect("source function has a callable body")
 }
 
 fn assert_expression_representation(

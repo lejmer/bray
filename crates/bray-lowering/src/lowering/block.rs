@@ -117,7 +117,7 @@ impl Lowerer<'_> {
             }) = self
                 .yield_targets
                 .last()
-                .filter(|target| target.syntax() == block.origin().source_anchor().syntax())
+                .filter(|target| target.syntax() == block.origin().source_anchor())
                 .cloned()
             {
                 let value =
@@ -168,7 +168,7 @@ impl Lowerer<'_> {
             .unit()
             .view()
             .block(id)
-            .map(|block| block.origin().source_anchor().syntax())
+            .map(|block| block.origin().source_anchor())
             .unwrap_or_else(|| panic!("lowering contract violation: MissingBoundNode {value:?}", value = id));
 
         self.yield_targets.push(YieldTarget::Result {

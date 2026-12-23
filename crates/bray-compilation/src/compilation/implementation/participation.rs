@@ -4,7 +4,6 @@ use std::sync::Arc;
 use bray_binder::{BindingQueryContext, bind_implementation_using};
 use bray_declarations::{DeclarationKind, SyntaxAnchor};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_source::SourceSpan;
 use bray_symbols::{
     AvailableCompilerKnownSymbols, ImplementationCoherenceDomainKey, ImplementationParticipationEvidence,
     ImplementationParticipationKind, ImplementationParticipationQuery, ImplementationParticipationSet,
@@ -172,7 +171,7 @@ impl Compilation {
                         crate::compilation::SemanticQueryViolation::Missing(
                             crate::compilation::SemanticDataKind::Syntax,
                         ),
-                        SourceSpan::new(declaration_anchor.source_id(), declaration_anchor.range()),
+                        declaration_anchor.span(),
                     )
                 })?;
 

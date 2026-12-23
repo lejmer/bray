@@ -45,17 +45,19 @@ pub(super) fn profile_subject(query: ProfileQueryKind, key: &CompilationFactKey)
         CompilationFactKey::TestDiscovery(product) => encode_product(&mut encoder, product),
         key => {
             if let Some(unit) = key.bound_unit_key() {
-                let source = unit.source();
-                let syntax = source.syntax();
+                let syntax = unit.source();
                 let range = syntax.full_range();
 
                 encoder.write_str(unit.kind().as_str());
                 encoder.write_u32(syntax.source_id().raw());
                 encoder.write_str(syntax.syntax_kind().as_str());
-                encoder.write_u32(range.start().bytes());
-                encoder.write_u32(range.end().bytes());
+
+                for position in [range.start(), range.end()] {
+                    encoder.write_u32(position.region());
+                    encoder.write_u32(position.offset());
+                }
+
                 encoder.write_u8(u8::from(syntax.is_recovered()));
-                encoder.write_u64(source.source_version().raw());
             }
         }
     }

@@ -1,17 +1,17 @@
 use bray_bound_tree::{
-    BoundCallableBody, BoundExpressionId, BoundNodeOrigin, BoundSourceAnchor, BoundTreeBuilder, BoundUnit, BoundUnitId,
-    BoundUnitKey, BoundUnitRoot,
+    BoundCallableBody, BoundExpressionId, BoundNodeOrigin, BoundTreeBuilder, BoundUnit, BoundUnitId, BoundUnitKey,
+    BoundUnitRoot,
 };
 use bray_declarations::{DeclarationId, SyntaxAnchor, discover_source_unit_declarations};
 use bray_parser::parse_source_unit;
-use bray_source::TextSize;
+use bray_source::SourceSnapshot;
 use bray_symbols::{
     LocalScopeBoundary, LocalSymbolRegionId, LocalSymbolRegionKey, LocalSymbolRegionRole, LocalSymbolSnapshot,
     LocalSymbolSnapshotBuilder, ModulePathKey, PackageIdentity, SymbolKey, SymbolKind, SymbolOrdinal, SymbolQueryKind,
     SymbolRootKey, SynthesizedSymbolKey,
 };
 
-use crate::test_source_snapshot;
+use crate::{test_source_at, test_source_snapshot, test_source_store};
 
 /// Builds one canonical recovered callable-body unit for semantic boundary tests.
 pub fn test_bound_unit(unit: u32) -> BoundUnit {
@@ -76,7 +76,7 @@ fn test_expression_unit(
 }
 
 fn callable_unit_identity(unit: u32, declaration: u32) -> (BoundUnitKey, LocalSymbolSnapshot) {
-    let (source, syntax) = source_anchor();
+    let source = source_anchor(&test_source_snapshot("module example;"));
 
     let owner = source_declaration(SymbolKind::Function, declaration);
 
@@ -84,13 +84,13 @@ fn callable_unit_identity(unit: u32, declaration: u32) -> (BoundUnitKey, LocalSy
         panic!("function must support a callable body");
     };
 
-    let symbols = local_symbols(unit, owner, LocalSymbolRegionRole::CallableBody, syntax);
+    let symbols = local_symbols(unit, owner, LocalSymbolRegionRole::CallableBody, source);
 
     (key, symbols)
 }
 
 fn runtime_default_unit_identity(unit: u32) -> (BoundUnitKey, LocalSymbolSnapshot) {
-    let (source, syntax) = source_anchor();
+    let source = source_anchor(&test_source_snapshot("module example;"));
 
     let callable = source_declaration(SymbolKind::Function, 0);
 
@@ -106,14 +106,14 @@ fn runtime_default_unit_identity(unit: u32) -> (BoundUnitKey, LocalSymbolSnapsho
         unit,
         owner,
         LocalSymbolRegionRole::DeclarationQuery(SymbolQueryKind::CallableParameterDefault),
-        syntax,
+        source,
     );
 
     (key, symbols)
 }
 
 fn constant_template_unit_identity(unit: u32) -> (BoundUnitKey, LocalSymbolSnapshot) {
-    let (source, syntax) = source_anchor();
+    let source = source_anchor(&test_source_snapshot("module example;"));
 
     let owner = source_declaration(SymbolKind::Constant, 0);
 
@@ -125,15 +125,21 @@ fn constant_template_unit_identity(unit: u32) -> (BoundUnitKey, LocalSymbolSnaps
         unit,
         owner,
         LocalSymbolRegionRole::DeclarationQuery(SymbolQueryKind::ConstantDefinition),
-        syntax,
+        source,
     );
 
     (key, symbols)
 }
 
-fn source_anchor() -> (BoundSourceAnchor, SyntaxAnchor) {
-    let snapshot = test_source_snapshot("module example;");
-    let parsed = parse_source_unit(&snapshot);
+/// Returns an anchor in another source than the ones of the test units.
+pub fn test_foreign_source_anchor() -> SyntaxAnchor {
+    let sources = test_source_store(["module main;", "module example;"]);
+
+    source_anchor(test_source_at(&sources, 1))
+}
+
+fn source_anchor(snapshot: &SourceSnapshot) -> SyntaxAnchor {
+    let parsed = parse_source_unit(snapshot);
 
     assert!(parsed.diagnostics().is_empty());
 
@@ -145,10 +151,7 @@ fn source_anchor() -> (BoundSourceAnchor, SyntaxAnchor) {
         panic!("test source must contain one module part");
     };
 
-    let syntax = part.syntax_anchor();
-    let source = BoundSourceAnchor::new(syntax, snapshot.version());
-
-    (source, syntax)
+    part.syntax_anchor()
 }
 
 fn source_declaration(kind: SymbolKind, declaration: u32) -> SymbolKey {
@@ -181,7 +184,7 @@ fn local_symbols(
 
     let mut symbols = LocalSymbolSnapshotBuilder::new(LocalSymbolRegionId::new(unit), region_key);
 
-    if let Err(error) = symbols.push_scope(None, LocalScopeBoundary::Root, syntax, TextSize::ZERO) {
+    if let Err(error) = symbols.push_scope(None, LocalScopeBoundary::Root, syntax) {
         panic!("test root scope must validate: {error:?}");
     }
 

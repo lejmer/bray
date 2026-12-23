@@ -70,7 +70,6 @@ pub(in crate::compilation) fn bind_clause_unit(
 
     let clause = key
         .source()
-        .syntax()
         .find_descendant::<RequiresClauseSyntax>(context.syntax())
         .expect("a requirement is a clause in source");
 

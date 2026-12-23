@@ -205,11 +205,11 @@ where
                 );
             };
 
-            locations.insert(request.source_syntax(anchor).span());
+            locations.insert(request.source(anchor).span());
         }
         SelectionCandidateKey::Value(DeclaredValueTypeTerm::Value(BoundReferenceTarget::Surface(symbol))) => {
             if let Some(anchor) = request.symbols().declaration_syntax_anchor(*symbol) {
-                locations.insert(request.source_syntax(anchor).span());
+                locations.insert(request.source(anchor).span());
             }
         }
     }
@@ -233,7 +233,7 @@ where
         return Ok(());
     };
 
-    locations.insert(request.source_syntax(anchor).span());
+    locations.insert(request.source(anchor).span());
 
     Ok(())
 }

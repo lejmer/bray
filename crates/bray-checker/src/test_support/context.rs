@@ -1,13 +1,13 @@
 use crate::{
     CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, SemanticUnitContext,
 };
-use bray_bound_tree::BoundSourceAnchor;
 use bray_declarations::SyntaxAnchor;
 use bray_source::SourceSnapshot;
 use bray_symbols::testing::available_compiler_known_symbols;
 use bray_symbols::{AnySymbolId, GenericOwnerId, SemanticValueStore, SymbolGraph, TypeId};
-use bray_target::TargetProfile;
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+use bray_target::TargetProfile;
 
 use super::fixtures::{semantic_values, source_snapshot, symbol_graph, test_target_profile};
 
@@ -346,16 +346,10 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(premises.contains(&(condition, ty)))
     }
 
-    fn source(&self, anchor: BoundSourceAnchor) -> CheckerSource<'_> {
+    fn source(&self, anchor: SyntaxAnchor) -> CheckerSource<'_> {
         let source = self.source.as_ref().unwrap_or_else(|| source_snapshot());
 
-        CheckerSource::new(source, anchor.syntax().range())
-    }
-
-    fn source_syntax(&self, anchor: SyntaxAnchor) -> CheckerSource<'_> {
-        let source = self.source.as_ref().unwrap_or_else(|| source_snapshot());
-
-        CheckerSource::new(source, anchor.range())
+        CheckerSource::new(source, anchor.text_range(source))
     }
 
     fn cancellation(&self) -> &dyn bray_base::Cancellation {

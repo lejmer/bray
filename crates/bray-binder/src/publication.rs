@@ -48,15 +48,9 @@ mod tests {
     fn nested_units_include_only_direct_anonymous_dependencies() {
         let fixture = fixture();
 
-        let first = bray_bound_tree::BoundUnitKey::anonymous_callable(
-            fixture.key.clone(),
-            bray_bound_tree::BoundSourceAnchor::new(fixture.second, fixture.version),
-        );
+        let first = bray_bound_tree::BoundUnitKey::anonymous_callable(fixture.key.clone(), fixture.second);
 
-        let second = bray_bound_tree::BoundUnitKey::anonymous_callable(
-            fixture.key.clone(),
-            bray_bound_tree::BoundSourceAnchor::new(fixture.foreign, fixture.version),
-        );
+        let second = bray_bound_tree::BoundUnitKey::anonymous_callable(fixture.key.clone(), fixture.foreign);
 
         let nested = direct_nested_units(
             &fixture.key,

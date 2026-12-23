@@ -106,6 +106,8 @@ impl PreparsedSyntaxFragment {
         )
         .map_err(PreparsedSyntaxFragmentError::TextTooLarge)?;
 
+        source.publish_layout(|| crate::layout::source_layout(&root));
+
         Ok(Self { source, root })
     }
 

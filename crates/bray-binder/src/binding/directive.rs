@@ -44,10 +44,9 @@ pub fn bind_directive_template(
         };
 
         if directive_argument_is_malformed(&argument) {
-            diagnostics.add(malformed_directive_argument_diagnostic(SourceSpan::new(
-                argument.source().source_id(),
-                argument.range(),
-            )));
+            diagnostics.add(malformed_directive_argument_diagnostic(
+                argument.source().span(argument.range()),
+            ));
         }
 
         arguments.push(bind_directive_argument(owner, &argument));

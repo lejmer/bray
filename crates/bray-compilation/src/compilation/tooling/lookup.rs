@@ -2,8 +2,7 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundSourceAnchor, BoundUnit, BoundUnitKey,
-    SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, BoundUnitKey, SemanticSelection,
 };
 use bray_declarations::{DeclarationRecord, DeclarationTable, SyntaxAnchor};
 use bray_diagnostics::DiagnosticResult;
@@ -66,19 +65,9 @@ impl Compilation {
 
     pub(super) fn current_syntax(
         &self,
-        source: BoundSourceAnchor,
+        syntax: SyntaxAnchor,
         cancellation: &CancellationToken,
     ) -> Result<Option<SyntaxAnchor>, FactQueryError> {
-        let syntax = source.syntax();
-
-        let Some(snapshot) = self.source(syntax.source_id()) else {
-            return Ok(None);
-        };
-
-        if snapshot.version() != source.source_version() {
-            return Ok(None);
-        }
-
         let Some(source_unit) = self.source_unit_syntax(syntax.source_id()) else {
             return Ok(None);
         };
@@ -165,8 +154,8 @@ impl Compilation {
 
         let Some(key) = keys
             .iter()
-            .filter(|key| syntax_contains(key.source().syntax(), syntax))
-            .min_by(|left, right| compare_syntax_ranges(left.source().syntax(), right.source().syntax()))
+            .filter(|key| syntax_contains(key.source(), syntax))
+            .min_by(|left, right| compare_syntax_ranges(left.source(), right.source()))
         else {
             return Ok(None);
         };
@@ -183,8 +172,8 @@ impl Compilation {
                 .value()
                 .nested_units()
                 .iter()
-                .filter(|nested| syntax_contains(nested.source().syntax(), syntax))
-                .min_by(|left, right| compare_syntax_ranges(left.source().syntax(), right.source().syntax()));
+                .filter(|nested| syntax_contains(nested.source(), syntax))
+                .min_by(|left, right| compare_syntax_ranges(left.source(), right.source()));
 
             let Some(nested) = nested else {
                 return Ok(Some((key, Arc::clone(bound.result()))));
@@ -234,31 +223,18 @@ impl Compilation {
         symbol: BoundReferenceTarget,
         syntax: SyntaxAnchor,
         cancellation: &CancellationToken,
-    ) -> Result<Option<BoundSourceAnchor>, FactQueryError> {
+    ) -> Result<Option<SyntaxAnchor>, FactQueryError> {
         match symbol {
             BoundReferenceTarget::Entry(input) => self.definition_for_symbol(input.into(), syntax, cancellation),
-            BoundReferenceTarget::Surface(symbol) => Ok(self
-                .symbol_graph()?
-                .declaration_syntax_anchor(symbol)
-                .and_then(|syntax| self.versioned_syntax(syntax))),
+            BoundReferenceTarget::Surface(symbol) => Ok(self.symbol_graph()?.declaration_syntax_anchor(symbol)),
             BoundReferenceTarget::Local(symbol) => {
                 let Some((_, bound)) = self.bound_unit_for_syntax(syntax, cancellation)? else {
                     return Ok(None);
                 };
 
-                Ok(bound
-                    .value()
-                    .local_symbols()
-                    .syntax_anchor(symbol)
-                    .map(|syntax| BoundSourceAnchor::new(syntax, bound.value().key().source().source_version())))
+                Ok(bound.value().local_symbols().syntax_anchor(symbol))
             }
         }
-    }
-
-    fn versioned_syntax(&self, syntax: SyntaxAnchor) -> Option<BoundSourceAnchor> {
-        let version = self.source(syntax.source_id())?.version();
-
-        Some(BoundSourceAnchor::new(syntax, version))
     }
 }
 
@@ -296,7 +272,7 @@ pub(super) fn expression_containers(bound: &BoundUnit) -> SyntaxContainers<Bound
     SyntaxContainers::new(
         expressions
             .into_iter()
-            .map(|(id, expression)| (expression.origin().source_anchor().syntax(), id)),
+            .map(|(id, expression)| (expression.origin().source_anchor(), id)),
     )
 }
 
@@ -370,11 +346,14 @@ impl<T> SyntaxContainers<T> {
     }
 }
 
+/// Orders syntax that holds the same place from the inside out.
 pub(super) fn compare_syntax_ranges(left: SyntaxAnchor, right: SyntaxAnchor) -> Ordering {
-    left.full_range()
-        .len()
-        .cmp(&right.full_range().len())
-        .then_with(|| left.full_range().start().cmp(&right.full_range().start()))
+    let (left_range, right_range) = (left.full_range(), right.full_range());
+
+    right_range
+        .start()
+        .cmp(&left_range.start())
+        .then_with(|| left_range.end().cmp(&right_range.end()))
         .then_with(|| left.syntax_kind().cmp(&right.syntax_kind()))
 }
 

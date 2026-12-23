@@ -50,10 +50,9 @@ impl Compilation {
                     .expression(site.expression)
                     .expect("a target selection retains its expression")
                     .origin()
-                    .source_anchor()
-                    .syntax();
+                    .source_anchor();
 
-                let span = SourceSpan::new(anchor.source_id(), anchor.range());
+                let span = anchor.span();
 
                 diagnostics.add(target_selection_error(binding_context, span, receiver_type)?);
 

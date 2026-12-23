@@ -1,4 +1,4 @@
-use bray_bound_tree::{BoundSourceAnchor, BoundUnitId, BoundUnitKey};
+use bray_bound_tree::{BoundUnitId, BoundUnitKey};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
@@ -119,7 +119,7 @@ where
         return Err(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(owner)));
     };
 
-    let source = BoundSourceAnchor::new(SyntaxAnchor::from_node(&syntax), syntax.source().version());
+    let source = SyntaxAnchor::from_node(&syntax);
 
     // The transient bound unit owns its immutable key independently of the symbol graph.
     let owner_key = owner_key.clone();
@@ -130,8 +130,7 @@ where
     let unit = BoundUnitId::new(0);
     let region = LocalSymbolRegionId::new(unit.raw());
 
-    let builder = BoundUnitLocalBuilder::new(unit, key, region, syntax.full_range().start())
-        .map_err(BindingQueryError::Construction)?;
+    let builder = BoundUnitLocalBuilder::new(unit, key, region).map_err(BindingQueryError::Construction)?;
 
     let mut binder = Binder::new(binding_context, builder);
     let scope = binder.unit().root_scope();

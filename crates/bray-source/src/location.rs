@@ -2,7 +2,7 @@ use crate::id::SourceId;
 use crate::line_index::{LineColumn, LineIndex, LspPosition};
 use crate::origin::SourceOrigin;
 use crate::snapshot::SourceSnapshot;
-use crate::span::SourceSpan;
+use crate::span::{SourceSpan, TextSpan};
 use crate::text::TextSize;
 
 /// Line-column and LSP locations resolved from a source span.
@@ -14,7 +14,7 @@ use crate::text::TextSize;
 pub struct SourceLocation<'source> {
     source_id: SourceId,
     origin: &'source SourceOrigin,
-    span: SourceSpan,
+    span: TextSpan,
     start: LineColumn,
     end: LineColumn,
     lsp_start: LspPosition,
@@ -27,6 +27,8 @@ impl<'source> SourceLocation<'source> {
         if snapshot.source_id() != span.source_id() {
             return None;
         }
+
+        let span = span.resolve(snapshot);
 
         if span.end() > snapshot.text_len() || line_index.text_len() != snapshot.text_len() {
             return None;
@@ -59,8 +61,8 @@ impl<'source> SourceLocation<'source> {
         self.origin
     }
 
-    /// Returns the original source span.
-    pub const fn span(self) -> SourceSpan {
+    /// Returns the text that the source span covers.
+    pub const fn span(self) -> TextSpan {
         self.span
     }
 
@@ -88,7 +90,7 @@ impl<'source> SourceLocation<'source> {
     }
 }
 
-fn line_column_end_position(snapshot: &SourceSnapshot, line_index: &LineIndex, span: SourceSpan) -> Option<LineColumn> {
+fn line_column_end_position(snapshot: &SourceSnapshot, line_index: &LineIndex, span: TextSpan) -> Option<LineColumn> {
     if span.start() == span.end() {
         return line_index.line_column(span.end());
     }
@@ -128,7 +130,7 @@ mod tests {
 
         let line_index = line_index(snapshot.text());
 
-        let span = SourceSpan::new(snapshot.source_id(), TextRange::new(TextSize::new(4), TextSize::new(8)));
+        let span = SourceSpan::from_text(snapshot.source_id(), TextRange::new(TextSize::new(4), TextSize::new(8)));
 
         let location = match SourceLocation::resolve(&snapshot, &line_index, span) {
             Some(location) => location,
@@ -139,7 +141,7 @@ mod tests {
 
         assert_eq!(location.origin().file_path().and_then(|path| path.to_str()), Some("main.bray"));
 
-        assert_eq!(location.span(), span);
+        assert_eq!(location.span(), span.resolve(&snapshot));
         assert_eq!(location.start(), LineColumn::new(2, 1));
         assert_eq!(location.end(), LineColumn::new(2, 1));
 
@@ -159,7 +161,7 @@ mod tests {
 
         let line_index = line_index(snapshot.text());
 
-        let span = SourceSpan::new(snapshot.source_id(), TextRange::new(TextSize::ZERO, TextSize::new(3)));
+        let span = SourceSpan::from_text(snapshot.source_id(), TextRange::new(TextSize::ZERO, TextSize::new(3)));
 
         let location = match SourceLocation::resolve(&snapshot, &line_index, span) {
             Some(location) => location,
@@ -184,7 +186,7 @@ mod tests {
 
         let line_index = line_index(snapshot.text());
 
-        let span = SourceSpan::new(snapshot.source_id(), TextRange::new(TextSize::ZERO, TextSize::new(4)));
+        let span = SourceSpan::from_text(snapshot.source_id(), TextRange::new(TextSize::ZERO, TextSize::new(4)));
 
         let location = match SourceLocation::resolve(&snapshot, &line_index, span) {
             Some(location) => location,
@@ -208,7 +210,7 @@ mod tests {
         );
 
         let line_index = line_index(snapshot.text());
-        let span = SourceSpan::empty(snapshot.source_id(), TextSize::new(2));
+        let span = SourceSpan::from_text(snapshot.source_id(), TextRange::empty(TextSize::new(2)));
 
         let location = match SourceLocation::resolve(&snapshot, &line_index, span) {
             Some(location) => location,
@@ -232,7 +234,7 @@ mod tests {
         );
 
         let line_index = line_index(snapshot.text());
-        let span = SourceSpan::empty(SourceId::new(4), TextSize::ZERO);
+        let span = SourceSpan::from_text(SourceId::new(4), TextRange::empty(TextSize::ZERO));
 
         assert_eq!(SourceLocation::resolve(&snapshot, &line_index, span), None);
     }

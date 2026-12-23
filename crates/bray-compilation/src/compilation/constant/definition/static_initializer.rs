@@ -37,7 +37,7 @@ impl Compilation {
         // A syntax error in the initializer has its own report.
         if self
             .static_initializer_key(declaration)?
-            .is_some_and(|key| key.source().syntax().is_recovered())
+            .is_some_and(|key| key.source().is_recovered())
         {
             return Ok(DiagnosticBag::new());
         }
@@ -84,7 +84,7 @@ impl Compilation {
                 .resolve_symbol_query(SymbolQueryRequest::<StaticInstanceTemplateQuery>::new(declaration))
                 .map_err(binding_query_error)?;
 
-            let span = SourceSpan::new(key.source().syntax().source_id(), key.source().syntax().range());
+            let span = key.source().span();
 
             let template = if declared.diagnostics().has_errors() {
                 DiagnosticResult::new(None, declared.diagnostics().clone())
@@ -92,7 +92,7 @@ impl Compilation {
                 let inputs =
                     generic_template_inputs(self, visible_generic_parameters(binding.symbols(), declaration.into()))?;
 
-                let expression = key.source().syntax();
+                let expression = key.source();
 
                 self.checked_source_template(key, kind, expression, inputs, cancellation)?
                     .map(|built| {

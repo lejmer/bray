@@ -19,8 +19,9 @@ const CONDITIONS: &str = "
 fn errors(declarations: &str) -> Vec<(DiagnosticKind, isize)> {
     let source = format!("module app;\nusing core.memory;{CONDITIONS}\n{declarations}");
     let first = isize::try_from(source.matches('\n').count() - declarations.matches('\n').count()).expect("fits");
+    let compilation = compilation(&source);
 
-    compilation(&source)
+    compilation
         .check_diagnostics()
         .iter()
         // A call that no candidate accepts also leaves its type unknown.
@@ -30,7 +31,7 @@ fn errors(declarations: &str) -> Vec<(DiagnosticKind, isize)> {
         })
         .map(|diagnostic| {
             let span = diagnostic.primary_span().expect("an error points at the source");
-            let start = usize::try_from(span.range().start().bytes()).expect("a source offset fits");
+            let start = usize::try_from(compilation.text_span(span).start().bytes()).expect("a source offset fits");
 
             let line = isize::try_from(source[..start].matches('\n').count()).expect("fits");
 

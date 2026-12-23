@@ -7,7 +7,6 @@ use bray_checker::{ConstructionInputSurface, OperationCandidate};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
-use bray_source::SourceSpan;
 use bray_symbols::DefaultValueProvider;
 use bray_symbols::{
     AnySymbolId, MemberLookupResult, NamedTypeSymbolId, RuntimeDefaultPresence, SymbolName, SymbolQueryRequest,
@@ -309,8 +308,8 @@ pub(super) fn unqualified_variant_diagnostic(
     variant: &BoundUnqualifiedVariantExpression,
     kind: DiagnosticKind,
 ) -> Diagnostic {
-    let anchor = variant.origin().source_anchor().syntax();
-    let span = SourceSpan::new(anchor.source_id(), anchor.range());
+    let anchor = variant.origin().source_anchor();
+    let span = anchor.span();
 
     Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(span)

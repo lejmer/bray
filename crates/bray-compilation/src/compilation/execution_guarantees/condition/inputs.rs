@@ -294,16 +294,14 @@ impl Compilation {
         for anchor in anchors {
             // A clause query owns the shared declaration identity independently of its caller.
             let key = if callable {
-                self.callable_clause_key(owner, *anchor)?
+                Self::callable_clause_key(owner, *anchor)
             } else {
-                BoundUnitKey::contract_clause(owner.declared_owner().clone(), self.bound_source(*anchor)?).ok_or_else(
-                    || {
-                        SemanticQueryFailure::contract(
-                            SemanticQueryContext::Source(anchor.source_id()),
-                            SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
-                        )
-                    },
-                )?
+                BoundUnitKey::contract_clause(owner.declared_owner().clone(), *anchor).ok_or_else(|| {
+                    SemanticQueryFailure::contract(
+                        SemanticQueryContext::Source(anchor.source_id()),
+                        SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
+                    )
+                })?
             };
 
             let clause = self.contract_clause_entries(key, cancellation)?;

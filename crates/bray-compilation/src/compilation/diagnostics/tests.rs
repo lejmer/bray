@@ -109,7 +109,7 @@ fn static_directive_arguments_are_not_initializer_units() {
         .and_then(|offset| u32::try_from(offset).ok())
         .map(TextSize::from);
 
-    assert_eq!(Some(key.source().syntax().full_range().start()), initializer_start);
+    assert_eq!(Some(compilation.text_span(key.source().span()).start()), initializer_start);
 }
 
 #[test]
@@ -537,7 +537,7 @@ fn contract_clause_entries_preserve_kind_and_exact_result_availability() {
     let mut entries = Vec::new();
 
     for key in keys.into_iter().filter(|key| key.kind() == BoundUnitKind::ContractClause) {
-        let source_start = key.source().syntax().full_range().start();
+        let source_start = key.source().full_range().start();
 
         let bound = match compilation.bound_unit(key) {
             Ok(bound) => bound,

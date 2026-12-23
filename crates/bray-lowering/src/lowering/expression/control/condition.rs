@@ -23,9 +23,9 @@ impl Lowerer<'_> {
 
         let entry = self.input.unit().view().expression(id).expect("a clause has its entries");
 
-        let clause = self.input.unit().key().source().syntax();
+        let clause = self.input.unit().key().source();
 
-        if !clause.range().contains_range(entry.origin().source_anchor().syntax().range()) {
+        if !clause.range().contains_range(entry.origin().source_anchor().range()) {
             return Ok(LoweredExpression::continuing(current, None, source));
         }
 

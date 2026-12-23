@@ -312,7 +312,7 @@ impl Compilation {
         let mut entries = Vec::new();
 
         for anchor in anchors {
-            let clause = self.contract_clause_entries(self.callable_clause_key(key, anchor)?, cancellation)?;
+            let clause = self.contract_clause_entries(Self::callable_clause_key(key, anchor), cancellation)?;
 
             diagnostics.add_range(clause.result().diagnostics().iter().cloned());
 

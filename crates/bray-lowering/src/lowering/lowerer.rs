@@ -771,7 +771,7 @@ mod tests {
             &mut tree,
             BoundExpression::Literal(BoundLiteralExpression::new(
                 origin,
-                template.key().source().syntax().full_range(),
+                template.key().source().full_range(),
                 BoundLiteralKind::Boolean,
                 Some(ty),
                 false,
@@ -1318,7 +1318,7 @@ mod tests {
                     &mut tree,
                     BoundExpression::Literal(BoundLiteralExpression::new(
                         origin,
-                        template.key().source().syntax().full_range(),
+                        template.key().source().full_range(),
                         BoundLiteralKind::Integer,
                         Some(ty),
                         false,
@@ -1451,7 +1451,7 @@ mod tests {
             &mut tree,
             BoundExpression::Literal(BoundLiteralExpression::new(
                 origin,
-                template.key().source().syntax().full_range(),
+                template.key().source().full_range(),
                 BoundLiteralKind::Integer,
                 Some(ty),
                 false,
@@ -1462,7 +1462,7 @@ mod tests {
             &mut tree,
             BoundExpression::Literal(BoundLiteralExpression::new(
                 origin,
-                template.key().source().syntax().full_range(),
+                template.key().source().full_range(),
                 BoundLiteralKind::Integer,
                 Some(ty),
                 false,

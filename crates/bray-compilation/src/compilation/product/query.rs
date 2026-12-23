@@ -6,7 +6,6 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabelKind, DiagnosticName, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult,
 };
-use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, DeclarationDirectivesQuery, DirectiveArgumentName, DirectiveKind, DirectiveTemplate, ProductKind,
     ProductSemantics, ProductTestEntry, SymbolQueryRequest, TestExecutionConstraint,
@@ -157,7 +156,7 @@ impl Compilation {
                             ])))
                             .with_related_location(DiagnosticRelatedLocation::new(
                                 DiagnosticRelatedLocationKind::FirstDeclaration,
-                                SourceSpan::new(previous.source_id(), previous.range()),
+                                previous.span(),
                             ))
                             .with_note(DiagnosticNote::new(DiagnosticNoteKind::UniqueTestIdentityRequired));
 

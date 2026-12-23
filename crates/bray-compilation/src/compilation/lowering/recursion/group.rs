@@ -213,7 +213,7 @@ impl Compilation {
 
         let caller = &group[call.caller()];
 
-        let source = source_span(call.source().map_or_else(|| caller.source().syntax(), |source| source.syntax()));
+        let source = source_span(call.source().unwrap_or_else(|| caller.source()));
 
         if group.iter().all(BoundUnitKey::computes_constant) {
             errors.add(bray_checker::constant_cycle_diagnostic(source));
@@ -238,7 +238,7 @@ impl Compilation {
             let total = ExecutionObligation::Property(ExecutionProperty::Total, None);
             let failure = ExecutionVerificationFailure { condition: None, source, cause };
 
-            errors.add(guarantee_diagnostic(total, source_span(constant.source().syntax()), failure));
+            errors.add(guarantee_diagnostic(total, source_span(constant.source()), failure));
         }
 
         Ok(errors)

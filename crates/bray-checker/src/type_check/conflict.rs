@@ -87,7 +87,7 @@ where
 
         let mut values = [conflict.first, conflict.second].map(|value| (site_span(request, value.site), value));
 
-        values.sort_by_key(|(span, _)| span.range().start());
+        values.sort_by_key(|(span, _)| span.at_start());
 
         let [(first_span, first), (span, different)] = values;
 

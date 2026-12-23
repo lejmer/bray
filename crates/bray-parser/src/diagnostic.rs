@@ -2,11 +2,11 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticSourceEdit,
     DiagnosticSuggestion, DiagnosticSuggestionKind, SeverityKind,
 };
-use bray_source::{SourceSnapshot, SourceSpan};
+use bray_source::{SourceSnapshot, SourceSpan, TextRange};
 use bray_syntax::{SyntaxKind, SyntaxToken};
 
 pub(crate) fn expected_token(snapshot: &SourceSnapshot, expected: SyntaxKind, actual: &SyntaxToken) -> Diagnostic {
-    let span = SourceSpan::empty(snapshot.source_id(), actual.start());
+    let span = SourceSpan::from_text(snapshot.source_id(), TextRange::empty(actual.start()));
 
     let mut diagnostic = expected_token_at(
         snapshot,
@@ -28,7 +28,7 @@ pub(crate) fn expected_operator(snapshot: &SourceSnapshot, expected: SyntaxKind,
         snapshot,
         expected,
         actual,
-        SourceSpan::new(snapshot.source_id(), actual.range()),
+        SourceSpan::from_text(snapshot.source_id(), actual.range()),
         DiagnosticLabelKind::InvalidOperatorOrPunctuation,
     )
 }
@@ -50,7 +50,7 @@ fn expected_token_at(
 }
 
 pub(crate) fn unexpected_token(snapshot: &SourceSnapshot, actual: &SyntaxToken) -> Diagnostic {
-    let span = SourceSpan::new(snapshot.source_id(), actual.range());
+    let span = SourceSpan::from_text(snapshot.source_id(), actual.range());
     let actual_arg = DiagnosticArg::actual_syntax_kind(actual.kind());
 
     diagnostic(span, DiagnosticKind::SyntaxUnexpectedToken)
@@ -60,7 +60,7 @@ pub(crate) fn unexpected_token(snapshot: &SourceSnapshot, actual: &SyntaxToken) 
 }
 
 pub(crate) fn unexpected_eof(snapshot: &SourceSnapshot, expected: SyntaxKind, eof: &SyntaxToken) -> Diagnostic {
-    let span = SourceSpan::empty(snapshot.source_id(), eof.start());
+    let span = SourceSpan::from_text(snapshot.source_id(), TextRange::empty(eof.start()));
     let expected_arg = DiagnosticArg::expected_syntax_kind(expected);
 
     let mut diagnostic = diagnostic(span, DiagnosticKind::SyntaxUnexpectedEof)
@@ -76,7 +76,7 @@ pub(crate) fn unexpected_eof(snapshot: &SourceSnapshot, expected: SyntaxKind, eo
 }
 
 pub(crate) fn expected_expression(snapshot: &SourceSnapshot, actual: &SyntaxToken) -> Diagnostic {
-    let span = SourceSpan::new(snapshot.source_id(), actual.range());
+    let span = SourceSpan::from_text(snapshot.source_id(), actual.range());
     let expected_arg = DiagnosticArg::expected_syntax_kind(SyntaxKind::Expression);
 
     diagnostic(span, DiagnosticKind::SyntaxExpectedExpression)
@@ -91,7 +91,7 @@ pub(crate) fn nesting_limit_exceeded(
     actual: &SyntaxToken,
     maximum_depth: usize,
 ) -> Diagnostic {
-    let span = SourceSpan::new(snapshot.source_id(), actual.range());
+    let span = SourceSpan::from_text(snapshot.source_id(), actual.range());
     let maximum_depth = u64::try_from(maximum_depth).unwrap_or(u64::MAX);
 
     diagnostic(span, DiagnosticKind::SyntaxNestingLimitExceeded)
@@ -105,7 +105,7 @@ pub(crate) fn invalid_directive_target(
     name: &SyntaxToken,
     directive_kind: SyntaxKind,
 ) -> Diagnostic {
-    let span = SourceSpan::new(snapshot.source_id(), marker.range().cover(name.range()));
+    let span = SourceSpan::from_text(snapshot.source_id(), marker.range().cover(name.range()));
 
     diagnostic(span, DiagnosticKind::SyntaxInvalidDirectiveTarget)
         .with_arg(DiagnosticArg::directive_kind(directive_kind))
@@ -162,7 +162,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.primary_span(),
-            Some(bray_source::SourceSpan::new(snapshot.source_id(), token.range()))
+            Some(bray_source::SourceSpan::from_text(snapshot.source_id(), token.range()))
         );
 
         assert!(diagnostic.suggestions().is_empty());
@@ -192,7 +192,10 @@ mod tests {
 
         assert_eq!(
             diagnostic.primary_span(),
-            Some(bray_source::SourceSpan::empty(snapshot.source_id(), TextSize::ZERO))
+            Some(bray_source::SourceSpan::from_text(
+                snapshot.source_id(),
+                TextRange::empty(TextSize::ZERO)
+            ))
         );
 
         assert_eq!(
@@ -231,7 +234,10 @@ mod tests {
 
         assert_eq!(
             diagnostic.primary_span(),
-            Some(bray_source::SourceSpan::empty(snapshot.source_id(), TextSize::new(4)))
+            Some(bray_source::SourceSpan::from_text(
+                snapshot.source_id(),
+                TextRange::empty(TextSize::new(4))
+            ))
         );
 
         let [suggestion] = diagnostic.suggestions() else {
@@ -271,7 +277,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.primary_span(),
-            Some(bray_source::SourceSpan::new(
+            Some(bray_source::SourceSpan::from_text(
                 snapshot.source_id(),
                 TextRange::new(TextSize::ZERO, TextSize::new(5))
             ))
@@ -294,7 +300,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.primary_span(),
-            Some(bray_source::SourceSpan::new(
+            Some(bray_source::SourceSpan::from_text(
                 snapshot.source_id(),
                 TextRange::new(TextSize::ZERO, TextSize::new(1))
             ))
@@ -333,7 +339,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.primary_span(),
-            Some(bray_source::SourceSpan::new(
+            Some(bray_source::SourceSpan::from_text(
                 snapshot.source_id(),
                 TextRange::new(TextSize::ZERO, TextSize::new(1))
             ))

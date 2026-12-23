@@ -516,7 +516,7 @@ fn generator_inference_variables(
     let variable = variables.get(&expression_id).copied()?;
 
     let result = regions
-        .result(expression.origin().source_anchor().syntax())
+        .result(expression.origin().source_anchor())
         .filter(|region| region.owner() == expression_id && region.kind() == kind)?;
 
     Some((variable, result.variable()))

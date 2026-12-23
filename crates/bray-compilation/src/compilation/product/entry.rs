@@ -5,7 +5,7 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
-use bray_source::{SourceSpan, TextRange};
+use bray_source::TextRange;
 use bray_symbols::{
     AnySymbolId, AvailableCompilerKnownSymbols, CallableContractTemplate, CallableContractTemplateQuery,
     CallableContractsQuery, CallableExecution, CallableSignatureQuery, CallableSignatureTemplate,
@@ -104,7 +104,7 @@ pub(super) fn select_executable_entrypoint(
                     .with_arg(DiagnosticArg::actual_count(count))
                     .with_related_location(DiagnosticRelatedLocation::new(
                         DiagnosticRelatedLocationKind::FirstDeclaration,
-                        SourceSpan::new(first.source_id(), first.range()),
+                        first.span(),
                     ))
                     .with_note(DiagnosticNote::new(DiagnosticNoteKind::ExecutableEntrypointRequired)),
             );
@@ -188,7 +188,7 @@ pub(super) fn select_executable_entrypoint(
                     if let Some(first_anchor) = first_anchor {
                         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
                             DiagnosticRelatedLocationKind::FirstDeclaration,
-                            SourceSpan::new(first_anchor.source_id(), first_anchor.range()),
+                            first_anchor.span(),
                         ));
                     }
 
@@ -342,8 +342,10 @@ pub(super) fn validate_entry(
         ProductEntryKind::Test => DiagnosticNoteKind::TestEntryRequirements,
     };
 
+    let source = binder.compilation().anchor_source(anchor);
+
     for (part, kind, actual) in rejected {
-        let span = SourceSpan::new(anchor.source_id(), part);
+        let span = source.span(part);
 
         let mut diagnostic = Diagnostic::new(kind, SeverityKind::Error)
             .with_primary_span(span)
@@ -390,8 +392,6 @@ fn trusted_caller_obligation(
     template: &CallableContractTemplate,
     binder: &CompilationBindingContext<'_>,
 ) -> Option<TextRange> {
-    let syntax = binder.compilation().syntax_tree();
-
     template
         .source_template()?
         .expressions()
@@ -401,7 +401,7 @@ fn trusted_caller_obligation(
             let condition = expression
                 .expression()
                 .syntax()
-                .find_descendant::<TrustBoundaryExpressionSyntax>(syntax)?;
+                .find_descendant::<TrustBoundaryExpressionSyntax>(binder.compilation().syntax_tree())?;
 
             Some(condition.range())
         })

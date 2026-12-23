@@ -175,7 +175,7 @@ fn production_formatted_bytes_retain_the_buffer_owner() {
         })
         .expect("the byte sink lends its bytes");
 
-    let key = crate::test_support::source_symbol_body_key(&compilation, symbols, member);
+    let key = crate::test_support::source_symbol_body_key(symbols, member);
     let lowered = compilation.lowered_unit(key).expect("the byte sink view lowers");
 
     assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
@@ -535,14 +535,20 @@ fn allocation_disposal_retires_its_backing_without_reaching_another_owner() {
         );
 
         if !valid {
-            let source_id = source_function_body_key(&compilation, "caller").source().syntax().source_id();
+            let source_id = source_function_body_key(&compilation, "caller").source().source_id();
 
             assert!(
                 checked
                     .diagnostics()
                     .iter()
                     .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTrustedObligationNotProven)
-                    .all(|diagnostic| super::fixtures::diagnostic_at_call(diagnostic, source_id, &source, "observe(")),
+                    .all(|diagnostic| super::fixtures::diagnostic_at_call(
+                        &compilation,
+                        diagnostic,
+                        source_id,
+                        &source,
+                        "observe("
+                    )),
                 "retired allocation must fail at its observation: {:?}",
                 checked
             );

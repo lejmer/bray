@@ -44,8 +44,7 @@ pub(super) fn directive_source_snippet(
 
     compilation
         .source(syntax.source_id())
-        .filter(|source| source.text_slice(syntax.range()).is_some())
-        .map(|source| bray_diagnostics::DiagnosticSnippet::from_source(source, syntax.range()))
+        .map(|source| bray_diagnostics::DiagnosticSnippet::from_source(source, syntax.text_range(source)))
         .ok_or_else(|| {
             ForeignQueryFailure::missing(ForeignQueryContext::Directive(syntax), ForeignDataKind::SourceText).into()
         })

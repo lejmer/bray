@@ -449,10 +449,9 @@ pub(super) fn expression_span(unit: &BoundUnit, expression: BoundExpressionId) -
         .expression(expression)
         .expect("view selection retains its bound expression")
         .origin()
-        .source_anchor()
-        .syntax();
+        .source_anchor();
 
-    SourceSpan::new(anchor.source_id(), anchor.range())
+    anchor.span()
 }
 
 fn unavailable_view_member(unit: &BoundUnit, expression: BoundExpressionId) -> Diagnostic {
