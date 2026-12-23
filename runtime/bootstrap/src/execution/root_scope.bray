@@ -266,16 +266,21 @@ trusted internal func resume_binding(pos pointer: DataPointer<Context>)
 {
     let selected = trusted binding_driver(pointer);
     let registration = core.atomic.load<u64, 0>(&(trusted context(&selected)).registration);
+    let owner = trusted bound_execution(&selected);
 
     loop
     {
-        match trusted bray.runtime.bootstrap.scheduler.acquire_slot(
-            trusted scheduler_reference(bound_execution(&selected)),
-            registration
-        )
+        let group = trusted bray.runtime.bootstrap.scheduler.register_parking(trusted scheduler_reference(owner));
+
+        match trusted bray.runtime.bootstrap.scheduler.acquire_slot(trusted scheduler_reference(owner), registration)
         {
-            case 1 { return; }
-            case 0 { trusted wait_ready(&selected, bound_execution(&selected)); }
+            case 1
+            {
+                trusted bray.runtime.bootstrap.scheduler.withdraw_parking(trusted scheduler_reference(owner), group);
+
+                return;
+            }
+            case 0 { trusted wait_ready(&selected, owner, group); }
             case _ { trusted core.target.abort(); }
         }
     }
