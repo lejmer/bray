@@ -133,12 +133,10 @@ fn an_overload_with_an_exact_type_and_a_view_that_both_match_is_ambiguous() {
 #[test]
 fn a_constraint_lets_an_overload_form_a_view() {
     let generic = |clause: &str| {
-        source_errors(&format!(
-            "{JOBS} func caller<T>(pos value: &T) {clause} {{ show(&value.*); }}"
-        ))
-        .into_iter()
-        .map(|(kind, _)| kind)
-        .collect::<Vec<_>>()
+        source_errors(&format!("{JOBS} func caller<T>(pos value: &T) {clause} {{ show(&value.*); }}"))
+            .into_iter()
+            .map(|(kind, _)| kind)
+            .collect::<Vec<_>>()
     };
 
     assert_eq!(generic("with(T: Job)"), []);
