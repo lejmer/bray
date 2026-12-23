@@ -1,4 +1,5 @@
 use crate::call_requirements::unproven_calls;
+use crate::support::fixtures::source_errors;
 use crate::test_support::{compilation, diagnostic_kinds};
 use bray_diagnostics::DiagnosticKind;
 
@@ -121,7 +122,8 @@ fn a_proof_knows_the_type_of_a_generic_constant() {
 
 #[test]
 fn a_constant_that_needs_itself_for_another_type_ends_the_search() {
-    assert_unproven(
+    let errors = source_errors(&format!(
+        "{DECLARATIONS}{}",
         r#"
             struct Growing<T> { value: T; }
 
@@ -137,7 +139,20 @@ fn a_constant_that_needs_itself_for_another_type_ends_the_search() {
             {
                 need<Growing<T>>(value);
             }
-        "#,
-        &["need<Growing<T>>(value)"],
+        "#
+    ));
+
+    assert_eq!(
+        errors,
+        [
+            (
+                DiagnosticKind::CheckingCyclicConstantDefinition,
+                "Growing<Wrapper<T>>(Size).SIZE".to_owned()
+            ),
+            (
+                DiagnosticKind::CheckingRequirementNotProven,
+                "need<Growing<T>>(value)".to_owned()
+            ),
+        ]
     );
 }

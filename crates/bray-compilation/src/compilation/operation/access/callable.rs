@@ -1,10 +1,18 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider, bind_member_callable_template};
-use bray_bound_tree::{BoundExpression, BoundExpressionId};
-use bray_diagnostics::DiagnosticBag;
+use bray_bound_tree::{
+    BoundExpression, BoundExpressionId, BoundMemberSelector, CheckedExpressionSemantics, MemberTarget,
+    SelectedOperation,
+};
+use bray_declarations::SyntaxAnchor;
+use bray_diagnostics::{
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticName, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+};
+use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableParameterDefaultProviderSymbolId,
     CallableParameterDefaultTemplateQuery, CallableParameterSymbolId, CallableSignature,
-    GenericDeclarationTemplateQuery, GenericOwnerId, SymbolQueryRequest,
+    GenericDeclarationTemplateQuery, GenericOwnerId, SymbolName, SymbolQueryRequest, TypeData,
 };
 use bray_syntax::GenericArgumentSyntax;
 
@@ -15,13 +23,89 @@ use crate::compilation::substitution::substitution_for_owner;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation, SemanticSymbolCategory};
 use crate::fact::FactQueryError;
 
-use super::super::model::OperationSite;
-use super::super::query::{expression_contract_failure, symbol_contract_failure, unit_contract_failure};
+use super::super::model::{OperationSite, SemanticResolution};
+use super::super::query::{
+    expression_contract_failure, member_selection_diagnostic, symbol_contract_failure, unit_contract_failure,
+};
 
 pub(in crate::compilation::operation) struct ResolvedCallableMember {
     pub(in crate::compilation::operation) signature: CallableSignature,
     pub(in crate::compilation::operation) instance: CallableInstanceData,
     pub(super) template: Option<bray_bound_tree::CallableDeclarationTemplate>,
+}
+
+/// Selects a member function that a path names without calling it. The function gets its type from the context, as the
+/// name of any other function does.
+pub(super) fn callable_member_value(
+    site: &OperationSite<'_, '_>,
+    semantics: &CheckedExpressionSemantics,
+    target: &MemberTarget,
+    diagnostics: &mut DiagnosticBag,
+) -> Result<Option<SemanticResolution>, FactQueryError> {
+    let view = site.unit.view();
+
+    let (origin, receiver, selector) = match view.expression(site.expression) {
+        Some(BoundExpression::MemberAccess(member)) => (member.origin(), member.receiver(), member.selector()),
+        Some(BoundExpression::TraitQualifiedMember(member)) => (member.origin(), member.receiver(), member.selector()),
+        expression => panic!("a member is selected for a member path, actual: {expression:?}"),
+    };
+
+    let Some(BoundMemberSelector::Name(name)) = selector else {
+        panic!("a member function has a name, actual: {selector:?}");
+    };
+
+    let note = if target.is_overload() {
+        Some(DiagnosticNoteKind::NameOverloadedFunction)
+    } else {
+        target.receiver().map(|_| DiagnosticNoteKind::WrapMethodInLambda)
+    };
+
+    let diagnostic = if let Some(note) = note {
+        call_required_diagnostic(origin.source_anchor().syntax(), name, note)
+    } else if view.is_compile_time_qualifier(receiver, Some(semantics.selections())) {
+        return Ok(Some(SemanticResolution::new(
+            site.expression,
+            None,
+            [],
+            Some(SelectedOperation::Member(target.clone().into_function_value())),
+        )));
+    } else {
+        member_selection_diagnostic(site.unit, site.expression, name, DiagnosticKind::CheckingNoApplicableCandidate)
+    };
+
+    diagnostics.add(diagnostic);
+
+    recovered_member(site).map(Some)
+}
+
+/// Returns what a member path selects after an error, so that nothing else reports the missing type.
+pub(super) fn recovered_member(site: &OperationSite<'_, '_>) -> Result<SemanticResolution, FactQueryError> {
+    let recovered = site
+        .binding_context
+        .semantic_values()
+        .intern_type(TypeData::Error)
+        .map_err(FactQueryError::SemanticValueStore)?;
+
+    Ok(SemanticResolution::new(site.expression, recovered, [], None))
+}
+
+/// Reports a path that only a call can use.
+pub(in crate::compilation) fn call_required_diagnostic(
+    path: SyntaxAnchor,
+    name: &SymbolName,
+    note: DiagnosticNoteKind,
+) -> Diagnostic {
+    let span = SourceSpan::new(path.source_id(), path.range());
+
+    Diagnostic::new(
+        DiagnosticId::new(span.start().bytes()),
+        DiagnosticKind::CheckingCallRequired,
+        SeverityKind::Error,
+    )
+    .with_primary_span(span)
+    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+    .with_arg(DiagnosticArg::referenced_name(DiagnosticName::of(name)))
+    .with_note(DiagnosticNote::new(note))
 }
 
 pub(super) fn member_call_generic_arguments(

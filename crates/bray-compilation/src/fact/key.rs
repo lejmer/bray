@@ -7,7 +7,7 @@ use bray_codegen::{
 };
 use bray_declarations::ModulePartId;
 use bray_linker::LinkerDriverIdentity;
-use bray_package_interface::InterfaceSemanticRecordKind;
+use bray_package_interface::{InterfaceConstantCode, InterfaceSemanticRecordKind};
 use bray_runtime_interface::{RuntimeArtifactDigest, RuntimeArtifactId, RuntimeArtifactPurpose, RuntimeCapability};
 use bray_source::SourceId;
 use bray_symbols::{
@@ -44,6 +44,20 @@ impl ImportedExecutableTemplateAddress {
     /// Returns the artifact-local template identity.
     pub(crate) const fn template(self) -> bray_ir::MirExecutableTemplateId {
         self.template
+    }
+}
+
+/// Some constant code of one imported declaration.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub(crate) struct ImportedConstantCodeAddress {
+    pub(crate) declaration: ImportedSemanticAddress,
+    pub(crate) code: InterfaceConstantCode,
+}
+
+impl ImportedConstantCodeAddress {
+    /// Creates the address of the body of one imported callable.
+    pub(crate) const fn body(declaration: ImportedSemanticAddress) -> Self {
+        Self { declaration, code: InterfaceConstantCode::Body }
     }
 }
 
@@ -584,8 +598,8 @@ pub(crate) enum CompilationFactKey {
     ImportedSemanticGraph(ImportedInterfaceId),
     /// One exact decoded and remapped imported symbol-owned semantic record.
     ImportedSemanticRecord(ImportedSemanticRecordKey),
-    /// One checked imported const-callable body selected from an implementation artifact.
-    ImportedConstantCallableBody(ImportedSemanticAddress),
+    /// The checked body or requirement of one imported const callable, selected from an implementation artifact.
+    ImportedConstantCallableBody(ImportedConstantCodeAddress),
     /// One imported executable template selected from an implementation artifact.
     ImportedExecutableTemplate(ImportedExecutableTemplateAddress),
     /// Implementations participating in one package coherence domain.

@@ -118,10 +118,10 @@ impl Compilation {
             || names_value_of_unknown_type(bound.result().value(), expression_semantics.result().value());
 
         // A type with an error of its own can miss the arguments that it gives.
-        let failed_constants = if has_errors {
+        let failed_uses = if has_errors {
             DiagnosticBag::new()
         } else {
-            self.failed_constant_diagnostics(
+            self.failed_use_diagnostics(
                 bound.result().value(),
                 declared_types.result().value(),
                 expression_semantics.result().value(),
@@ -130,7 +130,7 @@ impl Compilation {
         };
 
         // The check of a body's ownership and borrows runs on its lowered form. A type without a layout has none.
-        let lowered = if failed_constants.has_errors() {
+        let lowered = if failed_uses.has_errors() {
             DiagnosticBag::new()
         } else {
             self.lowered_unit_with_cancellation(key.clone(), cancellation)?
@@ -159,7 +159,7 @@ impl Compilation {
             patterns.result().diagnostics().clone(),
             storage.result().diagnostics().clone(),
             memory.result().diagnostics().clone(),
-            failed_constants,
+            failed_uses,
             lowered,
             target_validity,
             trusted_operations,

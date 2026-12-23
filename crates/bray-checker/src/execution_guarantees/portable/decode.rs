@@ -294,9 +294,8 @@ fn decode_term(
         }
         ConstantTermData::Parameter(_)
         | ConstantTermData::DefinitionApplication { .. }
-        | ConstantTermData::TraitConstant { .. } => {
-            ExecutionCondition::new(K::Input(ValueName::constant(values, term)))
-        }
+        | ConstantTermData::TraitConstant { .. }
+        | ConstantTermData::Code(_) => ExecutionCondition::new(K::Input(ValueName::constant(values, term))),
         ConstantTermData::Value(value) => {
             let value = values.shared_constant_value_data(*value);
 

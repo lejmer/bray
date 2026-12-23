@@ -24,6 +24,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         }
 
         self.ty(frame.result_type())?;
+        write_bool(&mut self.wire, frame.has_optional_result());
 
         match frame.completion_state() {
             Some(state) => {

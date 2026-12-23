@@ -373,8 +373,8 @@ fn validate_encoded_executable_template_families(
             }));
         }
 
-        for expected in 0..family_size {
-            let entry = if expected == 0 {
+        for member in 0..family_size {
+            let entry = if member == 0 {
                 first
             } else {
                 entries.next().expect("the family has as many entries as its size")
@@ -389,10 +389,9 @@ fn validate_encoded_executable_template_families(
             }
 
             // The members need not appear in ordinal order, because discriminators order by their little-endian
-            // bytes. Entry decoding keeps each ordinal below the family size and the directory order keeps them
-            // distinct, so a family of the right size holds each ordinal once. Ordinal 0 sorts first, so only the
-            // first member carries the family's platform service.
-            if expected != 0 && entry.platform_service.is_some() {
+            // bytes. The directory order keeps them distinct. Ordinal 0 sorts first, so only the first member carries
+            // the family's platform service.
+            if member != 0 && entry.platform_service.is_some() {
                 return Err(InterfaceValidationError::Malformed {
                     context: InterfaceValidationContext::ImplementationEntry {
                         index: entry.index,

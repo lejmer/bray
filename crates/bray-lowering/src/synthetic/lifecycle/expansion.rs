@@ -86,7 +86,11 @@ pub fn expand_lifecycle_continuations<C: SyntheticLoweringContext + ?Sized>(
     )
     .map_err(SyntheticLoweringError::Capacity)?;
 
-    builder.set_frame_descriptor(descriptor.with_capture_cleanup(frame.capture_cleanup()));
+    builder.set_frame_descriptor(
+        descriptor
+            .with_optional_result(frame.has_optional_result())
+            .with_capture_cleanup(frame.capture_cleanup()),
+    );
 
     Ok(Some(builder.finish(unit.entry())))
 }

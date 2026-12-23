@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use bray_binder::BindingQueryContext;
 use bray_codegen::CodegenImplementationWitness;
 use bray_symbols::{
-    CallableInstanceData, GenericOwnerId, GenericSubstitutionId, ImplementationInstanceData, ImplementationInstanceId,
+    AnySymbolId, GenericOwnerId, GenericSubstitutionId, ImplementationInstanceData, ImplementationInstanceId,
     ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId,
 };
 
@@ -42,14 +42,14 @@ impl Compilation {
         implementation_instance_requirement(&binding_context, witness).map_err(CodegenPreparationError::from)
     }
 
-    pub(super) fn concrete_codegen_forwarded_constraint_witnesses(
+    pub(in crate::compilation::product) fn concrete_codegen_forwarded_constraint_witnesses(
         &self,
         owner: &ConcreteCodegenInstance,
-        callable: &CallableInstanceData,
+        symbol: AnySymbolId,
+        substitution: GenericSubstitutionId,
         direct_witnesses: &[ImplementationInstanceId],
         cancellation: &CancellationToken,
     ) -> Result<Vec<ImplementationInstanceId>, CodegenPreparationError> {
-        let symbol = callable.definition().callable_symbol().into_any();
         let binding_context = self.binding_context(cancellation)?;
 
         // An implementation member also dispatches through its implementation's constraints.
@@ -68,7 +68,7 @@ impl Compilation {
         {
             requirements.extend(self.concrete_codegen_constraint_requirements(
                 generic_owner,
-                callable.substitution(),
+                substitution,
                 cancellation,
             )?);
         }

@@ -12,7 +12,8 @@ use bray_ir::{
     MirSourceAnchor, MirStorageId, MirStorageKind, MirUnit,
 };
 use bray_symbols::{
-    AnySymbolId, BorrowKind, CallFacts, CallableConstness, CallableSymbolId, GenericSubstitutionId, TypeData, TypeId,
+    AccessClauses, AnySymbolId, BorrowKind, CallFacts, CallableConstness, CallableSymbolId, GenericSubstitutionId,
+    TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -115,7 +116,15 @@ impl Compilation {
                 .map_conditions(|condition| constants.substitute_constant_term(condition, substitution))
                 .map_err(FactQueryError::SemanticValueStore)?;
 
-            defaults.insert(id, facts);
+            let named = AccessClauses::new(Some(facts.statics().into()), None, [], []);
+
+            let named = constants
+                .substitute_value(&named, substitution)
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            let named = self.normalized_clauses(&named, cancellation)?;
+
+            defaults.insert(id, facts.with_statics(named.borrows().unwrap_or_default()));
         }
 
         Ok(defaults)

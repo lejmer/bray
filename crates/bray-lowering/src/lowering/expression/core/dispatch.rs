@@ -1,9 +1,11 @@
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundNameExpression, BoundReferenceTarget, SelectedOperation, SemanticSelection,
+    BoundExpression, BoundExpressionId, SelectedCallableReference, SelectedOperation, SemanticSelection,
 };
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirBlockId, MirCallableReference, MirOperand, MirOperationKind, MirTerminatorKind};
-use bray_symbols::{CallableDefinitionId, CallableInstanceData, GenericOwnerId, GenericSubstitutionData, TypeData};
+use bray_ir::{
+    MirBlockId, MirCallableReference, MirCallableSelection, MirOperand, MirOperationKind, MirTerminatorKind,
+};
+use bray_symbols::TypeData;
 
 use super::super::super::LoweringError;
 use super::super::super::block::LoweredExpression;
@@ -99,23 +101,27 @@ impl Lowerer<'_> {
                         source,
                     ))
                 }
-                BoundExpression::Name(name) => {
-                    if let Some(callable) = self.declared_callable_reference(id, *name)? {
-                        let source = self.source(expression.origin());
+                BoundExpression::Name(_)
+                | BoundExpression::MemberAccess(_)
+                | BoundExpression::TraitQualifiedMember(_)
+                    if let Some(SemanticSelection::CallableReference(reference)) =
+                        self.input.semantic_selections().expression(id) =>
+                {
+                    let source = self.source(expression.origin());
+                    let callable = self.callable_selection(id, *reference);
 
-                        let value = self.push_value_operation(
-                            id,
-                            current,
-                            Self::retained_source(&source),
-                            MirOperationKind::DeclaredCallable(callable),
-                        )?;
+                    let value = self.push_value_operation(
+                        id,
+                        current,
+                        Self::retained_source(&source),
+                        MirOperationKind::DeclaredCallable(callable.into()),
+                    )?;
 
-                        Ok(LoweredExpression::continuing(current, Some(value), source))
-                    } else {
-                        self.lower_storage_operand(id, current)
-                    }
+                    Ok(LoweredExpression::continuing(current, Some(value), source))
                 }
-                BoundExpression::PatternReference(_) => self.lower_storage_operand(id, current),
+                BoundExpression::Name(_) | BoundExpression::PatternReference(_) => {
+                    self.lower_storage_operand(id, current)
+                }
                 BoundExpression::Unary(expression) => {
                     self.lower_unary(id, expression.operator(), expression.operands(), current)
                 }
@@ -219,53 +225,22 @@ impl Lowerer<'_> {
         Ok(lowered)
     }
 
-    fn declared_callable_reference(
+    /// Returns the function that an expression names as a value.
+    fn callable_selection(
         &self,
         expression: BoundExpressionId,
-        name: BoundNameExpression,
-    ) -> Result<Option<MirCallableReference>, LoweringError> {
-        let BoundReferenceTarget::Surface(symbol) = name.target() else {
-            return Ok(None);
+        reference: SelectedCallableReference,
+    ) -> MirCallableSelection {
+        let TypeData::Callable(callable) = self.input.semantic_values().type_data(self.expression_type(expression))
+        else {
+            panic!("a function used as a value has a callable type: {expression:?}");
         };
 
-        let Some(definition) = CallableDefinitionId::try_new(symbol) else {
-            return Ok(None);
-        };
-
-        let ty = self.expression_type(expression);
-
-        let data = self.input.semantic_values().type_data(ty);
-
-        let TypeData::Callable(callable) = data else {
-            return Ok(None);
-        };
-
-        let instance = match self.input.semantic_selections().expression(expression) {
-            Some(SemanticSelection::CallableReference(instance)) => *instance,
-            Some(_) => panic!(
-                "lowering contract violation: MissingSemanticSelection {value:?}",
-                value = expression
-            ),
-            None => {
-                let owner = GenericOwnerId::try_new(definition.symbol()).unwrap_or_else(|| {
-                    panic!(
-                        "lowering callable-reference contract violated: definition {definition:?} has no generic owner"
-                    )
-                });
-
-                let substitution = GenericSubstitutionData::try_new(owner, [], [])
-                    .unwrap_or_else(|error| {
-                        panic!(
-                            "lowering generic substitution contract violated for expression {expression:?}, callable {definition:?}, and owner {owner:?}: {error:?}"
-                        )
-                    });
-
-                let substitution = self.input.semantic_values().intern_generic_substitution(substitution)?;
-
-                CallableInstanceData::new(definition, substitution)
-            }
-        };
-
-        Ok(Some(MirCallableReference::new(instance, callable.abi())))
+        MirCallableSelection::new(
+            MirCallableReference::new(reference.callable(), callable.abi()),
+            reference.trait_dispatch(),
+            None,
+            reference.witness().map(|witness| witness.witness()),
+        )
     }
 }

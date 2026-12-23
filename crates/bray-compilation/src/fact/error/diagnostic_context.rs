@@ -109,6 +109,7 @@ pub(crate) const fn constant_value_kind(kind: &bray_symbols::ConstantValueKind) 
         Kind::NullPointer => "null_pointer",
         Kind::Borrowed(_) => "borrowed",
         Kind::Place { .. } => "place",
+        Kind::Callable(_) => "callable",
         Kind::Unit => "unit",
         Kind::NullableAbsent => "nullable_absent",
         Kind::NullablePresent(_) => "nullable_present",

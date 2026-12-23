@@ -54,6 +54,13 @@ fn physical_constant<'context>(
         bray_symbols::ConstantValueKind::Borrowed(_) | bray_symbols::ConstantValueKind::Place { .. } => {
             panic!("constant observation reached constant realization")
         }
+        bray_symbols::ConstantValueKind::Callable(_) => {
+            let symbol = mappings
+                .constant_callable(owner, value)
+                .unwrap_or_else(|| panic!("the callable value {value:?} in {owner:?} needs a function"));
+
+            Ok(super::callable_address(module, mappings, symbol).into())
+        }
         bray_symbols::ConstantValueKind::Boolean(value) => {
             let BasicTypeEnum::IntType(integer) = ty else {
                 panic!(

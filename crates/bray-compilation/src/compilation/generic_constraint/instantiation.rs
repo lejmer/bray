@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use bray_binder::{SymbolQueryErrorProvider, SymbolQueryProvider};
 use bray_bound_tree::{
     BoundBlockItem, BoundCallableTarget, BoundExpression, BoundExpressionId, BoundReferenceTarget,
-    BoundStructuredExpressionKind, BoundUnit, CheckedExpressionSemantics, DeclaredValueTypeTemplates,
+    BoundStructuredExpressionKind, BoundUnit, BoundUnitRoot, CheckedExpressionSemantics, DeclaredValueTypeTemplates,
     DeclaredValueTypeTerm, SemanticSelection,
 };
 use bray_checker::CheckerUnitView;
@@ -19,9 +19,10 @@ use bray_symbols::{
     TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery,
     TypeData, TypeExpressionTemplate, TypeId,
 };
+use bray_syntax::{CallableResultClauseSyntax, SyntaxTree, TypeExpressionSyntax, TypedIdentifierSyntax};
 
 use super::application::TypePlace;
-use super::failed_constants::FailedConstantSearch;
+use super::failed_uses::FailedUseSearch;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::state::Compilation;
@@ -47,7 +48,7 @@ impl Compilation {
             self.report_type_applications(place, types, span, cancellation, &mut diagnostics)?;
         }
 
-        for (template, span) in written_types(bound, declared) {
+        for (template, span) in written_types(self.syntax_tree(), bound, declared) {
             self.report_written_type(place, template, span, cancellation, &mut diagnostics)?;
         }
 
@@ -64,7 +65,7 @@ impl Compilation {
         node: &BoundExpression,
         cancellation: &CancellationToken,
     ) -> Result<Vec<TypeId>, FactQueryError> {
-        let written_type = |expression: BoundExpressionId| {
+        let names_type = |expression: BoundExpressionId| {
             matches!(
                 bound.view().expression(expression),
                 Some(BoundExpression::Name(name)) if name.generic_argument_list().is_some()
@@ -90,7 +91,7 @@ impl Compilation {
                 Ok(ty.into_iter().collect())
             }
             BoundExpression::StructConstruction(construction)
-                if construction.head().is_some_and(|head| !written_type(head)) =>
+                if construction.head().is_some_and(|head| !names_type(head)) =>
             {
                 Ok(result().into_iter().collect())
             }
@@ -136,24 +137,21 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
         let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;
-        let symbols = self.symbol_graph()?;
 
         let mut diagnostics = DiagnosticBag::new();
 
         for (field, template) in storage_members(representation.value().storage()) {
-            let Some(anchor) = field.and_then(|field| symbols.declaration_syntax_anchor(field)) else {
+            let Some(field) = field else {
+                continue;
+            };
+
+            let Some(span) = self.written_type_span(field)? else {
                 continue;
             };
 
             self.report_constant_values(template.constant_expressions(), cancellation, &mut diagnostics)?;
 
-            self.report_declared_type(
-                definition.into_any(),
-                template,
-                span_of(anchor),
-                cancellation,
-                &mut diagnostics,
-            )?;
+            self.report_declared_type(definition.into_any(), template, span, cancellation, &mut diagnostics)?;
         }
 
         Ok(diagnostics)
@@ -205,7 +203,7 @@ impl Compilation {
     {
         let mut diagnostics = DiagnosticBag::new();
 
-        let Some(anchor) = self.symbol_graph()?.declaration_syntax_anchor(request.symbol()) else {
+        let Some(span) = self.written_type_span(request.symbol())? else {
             return Ok(diagnostics);
         };
 
@@ -216,13 +214,7 @@ impl Compilation {
 
         self.report_constant_values(template.value().constant_expressions(), cancellation, &mut diagnostics)?;
 
-        self.report_declared_type(
-            request.symbol(),
-            template.value(),
-            span_of(anchor),
-            cancellation,
-            &mut diagnostics,
-        )?;
+        self.report_declared_type(request.symbol(), template.value(), span, cancellation, &mut diagnostics)?;
 
         Ok(diagnostics)
     }
@@ -292,7 +284,7 @@ impl Compilation {
             types.push(application);
         }
 
-        FailedConstantSearch::new(self, cancellation)?.report_types(types, span, &mut diagnostics)?;
+        FailedUseSearch::new(self, cancellation)?.report_types(types, span, &mut diagnostics)?;
 
         Ok(diagnostics)
     }
@@ -355,7 +347,7 @@ impl Compilation {
             &mut diagnostics,
         )?;
 
-        FailedConstantSearch::new(self, cancellation)?.report_types(types, span, &mut diagnostics)?;
+        FailedUseSearch::new(self, cancellation)?.report_types(types, span, &mut diagnostics)?;
 
         Ok(diagnostics)
     }
@@ -377,9 +369,7 @@ impl Compilation {
             .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
             .map_err(binding_query_error)?;
 
-        let symbols = self.symbol_graph()?;
         let mut diagnostics = DiagnosticBag::new();
-        let anchor = |symbol: AnySymbolId| symbols.declaration_syntax_anchor(symbol).map(span_of);
 
         // A signature with errors was reported where it is written.
         if signature.diagnostics().has_errors() {
@@ -403,20 +393,27 @@ impl Compilation {
         )?;
 
         for (parameter, ty) in template.parameters().iter().zip(&parameters) {
-            if let Some(span) = anchor((*parameter).into()) {
+            if let Some(span) = self.written_type_span((*parameter).into())? {
                 self.report_declared_type(callable.into_any(), ty, span, cancellation, &mut diagnostics)?;
             }
         }
 
-        if let Some(span) = anchor(callable.into_any()) {
+        if let Some(span) = self.written_type_span(callable.into_any())? {
             self.report_declared_type(callable.into_any(), template.result(), span, cancellation, &mut diagnostics)?;
         }
 
         Ok(diagnostics)
     }
 
-    /// Reports the parts of a type written in `declaration` that its arguments don't allow, and the constant expressions
-    /// that fail for them.
+    /// Returns the place of the type that a declaration writes, or of the declaration when it leaves the type out. A
+    /// declaration of another package has no place.
+    pub(super) fn written_type_span(&self, declaration: AnySymbolId) -> Result<Option<SourceSpan>, FactQueryError> {
+        let anchor = self.symbol_graph()?.declaration_syntax_anchor(declaration);
+
+        Ok(anchor.map(|anchor| span_of(written_type(self.syntax_tree(), anchor))))
+    }
+
+    /// Reports the parts of a type written in `declaration` that its arguments don't allow, and what fails for them.
     fn report_declared_type(
         &self,
         declaration: AnySymbolId,
@@ -429,7 +426,7 @@ impl Compilation {
 
         let ty = self.resolve_declared_type(template, cancellation)?;
 
-        FailedConstantSearch::new(self, cancellation)?.report_types(ty, span, diagnostics)?;
+        FailedUseSearch::new(self, cancellation)?.report_types(ty, span, diagnostics)?;
 
         Ok(())
     }
@@ -450,8 +447,10 @@ pub(super) fn storage_members(storage: &DeclaredStorageShape) -> Vec<(Option<Any
     }
 }
 
-/// Returns the types that a body writes for its own declarations and conversions, with their places.
+/// Returns the types that a body writes for its own declarations and conversions, with their places. The parameters and
+/// the result of a lambda belong to its body.
 pub(super) fn written_types<'unit>(
+    syntax: &SyntaxTree,
     bound: &BoundUnit,
     declared: &'unit DeclaredValueTypeTemplates,
 ) -> Vec<(&'unit TypeExpressionTemplate, SourceSpan)> {
@@ -500,15 +499,52 @@ pub(super) fn written_types<'unit>(
         }
     }
 
-    declared
-        .evidence()
-        .iter()
-        .filter_map(|evidence| {
-            let syntax = written.get(&evidence.term())?;
+    let mut types = Vec::new();
 
-            Some((evidence.template(), span_of(*syntax)))
+    if let BoundUnitRoot::AnonymousCallable { callable, .. } = bound.root() {
+        let symbols = bound.local_symbols();
+
+        let lambda = symbols.anonymous_callable(callable).expect("the unit of a lambda declares it");
+
+        for parameter in lambda.parameters() {
+            let anchor = symbols
+                .anonymous_parameter(*parameter)
+                .and_then(|parameter| parameter.key().anchors().first())
+                .expect("a lambda writes its parameters");
+
+            written.insert(
+                DeclaredValueTypeTerm::Value(BoundReferenceTarget::Local((*parameter).into())),
+                written_type(syntax, *anchor),
+            );
+        }
+
+        let result = declared.callable_result().expect("a lambda has a result type");
+
+        types.push((result, span_of(written_type(syntax, bound.key().source().syntax()))));
+    }
+
+    types.extend(declared.evidence().iter().filter_map(|evidence| {
+        let syntax = written.get(&evidence.term())?;
+
+        Some((evidence.template(), span_of(*syntax)))
+    }));
+
+    types
+}
+
+/// Returns the type that a declaration or a lambda writes, or all of it when it leaves the type out.
+fn written_type(syntax: &SyntaxTree, declaration: SyntaxAnchor) -> SyntaxAnchor {
+    let ty = declaration
+        .find_child::<CallableResultClauseSyntax>(syntax)
+        .map(|result| result.type_expression())
+        .or_else(|| {
+            let named = declaration.find_child::<TypedIdentifierSyntax>(syntax)?;
+
+            Some(named.type_expression())
         })
-        .collect()
+        .or_else(|| declaration.find_child::<TypeExpressionSyntax>(syntax));
+
+    ty.map_or(declaration, |ty| SyntaxAnchor::from_node(&ty))
 }
 
 pub(super) fn span_of(anchor: SyntaxAnchor) -> SourceSpan {

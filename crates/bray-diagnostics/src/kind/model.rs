@@ -342,6 +342,8 @@ define_diagnostic_categories! {
     CheckingDifferentValueTypes,
     /// A value becomes a trait view although its type does not implement the trait.
     CheckingMissingViewImplementation,
+    /// A path to a method or an overload is used as a value, although only a call can use it.
+    CheckingCallRequired,
     /// An internal checker contract failed for one exact source construct.
     CheckingCapacityExceeded,
     /// Available constraints cannot establish an expression's canonical type.
@@ -557,6 +559,8 @@ define_diagnostic_categories! {
     CheckingEscapingStorageDependency,
     /// The result holds a borrow that the declaration only borrows for the call.
     CheckingUndeclaredResultBorrow,
+    /// Code can change a static through a result whose declaration doesn't name the static.
+    CheckingUnnamedStaticInResult,
     /// A borrow that is only lent to a call is stored where it outlives the call.
     CheckingStoredLentBorrow,
     /// A trait implementation omits a required member fulfillment.
@@ -999,6 +1003,7 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => 7001,
             Self::CheckingDifferentValueTypes => 7184,
             Self::CheckingMissingViewImplementation => 7195,
+            Self::CheckingCallRequired => 7280,
             Self::CheckingCapacityExceeded => 7114,
             Self::CheckingCannotInferExpressionType => 7002,
             Self::CheckingTypeNotConstructible => 7155,
@@ -1017,6 +1022,7 @@ impl DiagnosticKind {
             Self::CheckingCopyContractImplemented => 7193,
             Self::CheckingMisalignedPackedBorrow => 7173,
             Self::CheckingDefaultChangesArgument => 7192,
+            Self::CheckingUnnamedStaticInResult => 7300,
             Self::CheckingBorrowsEntryMutableThroughShared => 7174,
             Self::CheckingBorrowsEntryOwnedInput => 7175,
             Self::CheckingBrokenIsolation => 7176,
@@ -1415,6 +1421,7 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => "checking_incompatible_expression_type",
             Self::CheckingDifferentValueTypes => "checking_different_value_types",
             Self::CheckingMissingViewImplementation => "checking_missing_view_implementation",
+            Self::CheckingCallRequired => "checking_call_required",
             Self::CheckingCapacityExceeded => "checking_capacity_exceeded",
             Self::CheckingCannotInferExpressionType => "checking_cannot_infer_expression_type",
             Self::CheckingTypeNotConstructible => "checking_type_not_constructible",
@@ -1523,6 +1530,7 @@ impl DiagnosticKind {
             Self::CheckingInactiveUnionPayload => "checking_inactive_union_payload",
             Self::CheckingEscapingStorageDependency => "checking_escaping_storage_dependency",
             Self::CheckingUndeclaredResultBorrow => "checking_undeclared_result_borrow",
+            Self::CheckingUnnamedStaticInResult => "checking_unnamed_static_in_result",
             Self::CheckingStoredLentBorrow => "checking_stored_lent_borrow",
             Self::CheckingMissingTraitFulfillment => "checking_missing_trait_fulfillment",
             Self::CheckingExtraTraitFulfillment => "checking_extra_trait_fulfillment",

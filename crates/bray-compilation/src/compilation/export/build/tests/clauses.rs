@@ -1,4 +1,4 @@
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{DiagnosticKind, SeverityKind};
 
 use super::fixtures::{assert_execution_consumer_checks, compilation, execution_consumer};
 
@@ -295,4 +295,69 @@ fn a_clause_of_another_package_can_name_a_generic_static() {
             .collect::<Vec<_>>(),
         [DiagnosticKind::CheckingWriteSetExceeded]
     );
+}
+
+/// The consumer reads which statics a result leads to from the declaration, and for a default value from the interface.
+#[test]
+fn a_consumer_knows_which_statics_of_another_package_a_result_leads_to() {
+    let library = r#"
+        trusted module api;
+
+        using core.atomic;
+
+        static COUNT: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+        internal static HIDDEN: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+        func count() -> &core.atomic.Atomic<usize>
+            borrows(&COUNT)
+            writes()
+        {
+            return &COUNT;
+        }
+
+        func change(pos count: &core.atomic.Atomic<usize> = &HIDDEN)
+            writes(count)
+        {
+            core.atomic.store<usize, 0>(count, 1);
+        }
+    "#;
+
+    let provider = compilation(library);
+
+    for (declaration, error) in [
+        (
+            "func result() -> &core.atomic.Atomic<usize> { return api.count(); }",
+            Some(DiagnosticKind::CheckingUnnamedStaticInResult),
+        ),
+        (
+            "func result() -> &core.atomic.Atomic<usize> borrows(&api.COUNT) { return api.count(); }",
+            None,
+        ),
+        (
+            "func caller() writes() { api.change(api.count()); }",
+            Some(DiagnosticKind::CheckingWriteSetExceeded),
+        ),
+        ("func caller() writes(api.COUNT) { api.change(api.count()); }", None),
+        (
+            "func caller() writes(api.COUNT) { api.change(); }",
+            Some(DiagnosticKind::CheckingWriteSetExceeded),
+        ),
+        ("func caller() { api.change(); }", None),
+    ] {
+        let declaration = declaration.replace("api.", "example.package.api.");
+
+        let consumer = execution_consumer(
+            &provider,
+            &format!("module app; using core.atomic; using example.package.api; {declaration}"),
+        );
+
+        let errors = consumer
+            .check_diagnostics()
+            .iter()
+            .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>();
+
+        assert_eq!(errors, error.into_iter().collect::<Vec<_>>(), "{declaration}");
+    }
 }

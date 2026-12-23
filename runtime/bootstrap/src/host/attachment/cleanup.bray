@@ -163,6 +163,7 @@ trusted internal func select_cleanup_slot(
 trusted internal func prepare_attachment_cleanup(
     pos callback: AttachmentCleanup?
 ) -> (HostLease, AttachmentSelection, AttachmentExit)
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &HOST_OWNER, &SYNCHRONIZATION)
     ensures(
         trusted host_access_live(owner = &result.0.acquisition),
         !result.1.pending || trusted vacant_attachment_exit(slot = &result.1.slot, lease = &result.0),

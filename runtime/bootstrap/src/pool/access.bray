@@ -45,6 +45,7 @@ internal static STORAGE: Uninit<ReportDomain> = internal std.memory.store_withou
 );
 
 trusted internal func domain() -> &ReportDomain
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &STORAGE)
     uses(raw_memory, unchecked_alias)
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
@@ -70,6 +71,7 @@ trusted internal func domain() -> &ReportDomain
 }
 
 trusted internal func lock() -> std.sync.SpinLockGuard<bray.runtime.bootstrap.ReportPool>
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &STORAGE)
     ensures(trusted std.sync.spin_lock.acquired(&result.acquisition))
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {

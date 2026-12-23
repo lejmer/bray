@@ -26,6 +26,9 @@ const REMAINING_COUNT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
 const CONSTANT_WITHOUT_VALUE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "the generic declaration computes a constant here that has no value for these arguments",
 )];
+const FIXED_SIZE_NEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the generic declaration needs a value with a fixed size here",
+)];
 const MOVE_ORIGIN: &[MessageTemplatePart] = &[MessageTemplatePart::Text("storage moved here")];
 const MOVED_VALUE_NEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text("the value is needed here")];
 const TRUSTED_EVIDENCE_END: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -62,6 +65,7 @@ pub(crate) const fn template(kind: DiagnosticRelatedLocationKind) -> MessageTemp
         DiagnosticRelatedLocationKind::FiniteIteratorPromise => FINITE_ITERATOR_PROMISE,
         DiagnosticRelatedLocationKind::RemainingCount => REMAINING_COUNT,
         DiagnosticRelatedLocationKind::ConstantWithoutValue => CONSTANT_WITHOUT_VALUE,
+        DiagnosticRelatedLocationKind::FixedSizeNeeded => FIXED_SIZE_NEEDED,
         DiagnosticRelatedLocationKind::MoveOrigin => MOVE_ORIGIN,
         DiagnosticRelatedLocationKind::MovedValueNeeded => MOVED_VALUE_NEEDED,
         DiagnosticRelatedLocationKind::TrustedEvidenceEnd => TRUSTED_EVIDENCE_END,

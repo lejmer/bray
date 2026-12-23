@@ -935,3 +935,42 @@ fn proofs_follow_a_member_that_returns_the_value_of_an_optional_trait_result() {
         );
     }
 }
+
+#[test]
+fn proofs_follow_an_async_member_that_returns_the_value_of_an_optional_trait_result() {
+    let declarations = "
+        module app;
+
+        trait Sized { async func size() -> usize?; }
+
+        struct Bag { mut count: usize; }
+
+        impl BagSized = Bag(Sized)
+        {
+            async func size() -> usize ensures(result == PROMISE) { return self.count; }
+        }
+    ";
+
+    for (promise, function, valid) in [
+        ("self.count", "", true),
+        ("self.count + 1", "", false),
+        (
+            "self.count",
+            "async func read(pos bag: &Bag) -> usize ensures(result == bag.count) { return await bag.size(); }",
+            true,
+        ),
+        (
+            "self.count",
+            "async func read(pos bag: &Bag) -> usize ensures(result == bag.count + 1) { return await bag.size(); }",
+            false,
+        ),
+    ] {
+        let source = format!("{}{function}", declarations.replace("PROMISE", promise));
+
+        assert_goal_state_diagnostic_outcome(
+            compilation(&source).check_diagnostics(),
+            (!valid).then_some(DiagnosticKind::CheckingPostconditionNotProven),
+            &source,
+        );
+    }
+}

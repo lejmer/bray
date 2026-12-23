@@ -130,60 +130,53 @@ fn a_function_value_that_cannot_reach_itself_is_accepted() {
 
 #[test]
 fn a_static_leads_to_the_functions_that_its_initializer_names() {
-    // A static can't hold a function yet, which the check of its value reports.
-    let unproven = |declarations: &str| {
-        reported(declarations)
-            .into_iter()
-            .filter(|kind| *kind == DiagnosticKind::CheckingExecutionGuaranteeNotProven)
-            .count()
-    };
-
-    for (declarations, count) in [
-        (
-            "static HOOK: func() executes(total) = spin; func spin() executes(total) { HOOK(); }",
-            1,
-        ),
-        (
-            r#"
+    assert_errors(
+        DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+        &[
+            (
+                "static HOOK: func() executes(total) = spin; func spin() executes(total) { HOOK(); }",
+                1,
+            ),
+            (
+                r#"
                 struct Hooks { first: func() executes(total); count: u32; }
 
                 static HOOKS: Hooks = Hooks { first = spin, count = 1 };
 
                 func spin() executes(total) { let first: func() executes(total) = HOOKS.first; first(); }
                 "#,
-            1,
-        ),
-        // The initializer names the function through a call.
-        (
-            r#"
+                1,
+            ),
+            // The initializer names the function through a call.
+            (
+                r#"
                 static HOOK: func() executes(total) = pick();
 
                 const func pick() -> func() executes(total) { return spin; }
 
                 func spin() executes(total) { HOOK(); }
                 "#,
-            1,
-        ),
-        // One error for the whole cycle.
-        (
-            r#"
+                1,
+            ),
+            // One error for the whole cycle.
+            (
+                r#"
                 static FIRST: func() executes(total) = second;
                 static SECOND: func() executes(total) = first;
 
                 func first() executes(total) { FIRST(); }
                 func second() executes(total) { SECOND(); }
                 "#,
-            1,
-        ),
-    ] {
-        assert_eq!(unproven(declarations), count, "{declarations}");
-    }
+                1,
+            ),
+        ],
+    );
 
     for declarations in [
         "static HOOK: func() executes(total) = quiet; func quiet() executes(total) {} func run() executes(total) { HOOK(); }",
         "static HOOK: func() = spin; func spin() { HOOK(); }",
         "static COUNT: u32 = 3; func count() -> u32 executes(total) { return COUNT; }",
     ] {
-        assert_eq!(unproven(declarations), 0, "{declarations}");
+        assert_eq!(reported(declarations), [], "{declarations}");
     }
 }

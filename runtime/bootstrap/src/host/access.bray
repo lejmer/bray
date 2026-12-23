@@ -135,6 +135,7 @@ internal struct HostLease
 }
 
 trusted internal func host_access() -> HostLease
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &HOST_OWNER, &SYNCHRONIZATION)
     ensures(trusted host_access_live(owner = &result.acquisition))
     uses(intrinsic, raw_memory, unchecked_alias)
 {
@@ -198,7 +199,7 @@ trusted internal func access_prepared_host(pos storage: &(HostStorage?)) -> Host
         trusted prepared_host_storage(owner = storage),
         trusted host_access_live(owner = &result.acquisition),
     )
-    borrows()
+    borrows(&bray.runtime.bootstrap.domain.BINDING, &HOST_OWNER, &SYNCHRONIZATION)
 {
     while true
     {

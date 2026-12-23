@@ -294,6 +294,7 @@ pub struct MirCall {
     dispatch_witnesses: Arc<[ImplementationInstanceId]>,
     trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
     conversion: Option<bray_symbols::TypeId>,
+    takes_present_completion: bool,
     witnesses: Arc<[SelectedImplementationWitness]>,
 }
 
@@ -498,6 +499,7 @@ impl MirCall {
             dispatch_witnesses: sorted_unique_shared_slice(dispatch_witnesses),
             trait_dispatch,
             conversion,
+            takes_present_completion: false,
             witnesses: sorted_unique_shared_slice(witnesses),
         }
     }
@@ -541,6 +543,7 @@ impl MirCall {
             dispatch_witnesses: Arc::from([]),
             trait_dispatch: None,
             conversion: None,
+            takes_present_completion: false,
             witnesses: sorted_unique_shared_slice(witnesses),
         }
     }
@@ -550,6 +553,19 @@ impl MirCall {
         self.trait_dispatch = Some(dispatch);
 
         self
+    }
+
+    /// Returns a call whose future produces `T`, while the frame of the async function that it calls completes with the
+    /// present state of a `T?`.
+    pub const fn with_present_completion(mut self) -> Self {
+        self.takes_present_completion = true;
+
+        self
+    }
+
+    /// Whether the future of the call takes the `T` out of the `T?` that the called async function completes with.
+    pub const fn takes_present_completion(&self) -> bool {
+        self.takes_present_completion
     }
 
     /// Returns a protocol call that a built-in conversion to `target` realizes after specialization.
@@ -587,6 +603,7 @@ impl MirCall {
             dispatch_witnesses: sorted_unique_shared_slice(dispatch_witnesses),
             trait_dispatch,
             conversion: None,
+            takes_present_completion: false,
             witnesses: sorted_unique_shared_slice(witnesses),
         }
     }

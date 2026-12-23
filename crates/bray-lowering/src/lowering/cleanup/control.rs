@@ -392,6 +392,8 @@ impl<'unit> Lowerer<'unit> {
         source: &MirSourceAnchor,
         value: MirOperand,
     ) -> Result<(), LoweringError> {
+        let value = self.present_result(block, source, value)?;
+
         self.publish_terminal_state(block, source, MirTaskTerminalState::Completed(value))
     }
 

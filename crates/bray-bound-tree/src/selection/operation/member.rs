@@ -6,7 +6,9 @@ use bray_symbols::{
     CallableParameterSymbolId, CallableSignature, ReceiverParameterSignature, TypeId, UnionVariantSymbolId,
 };
 
-use crate::{CallableDeclarationTemplate, PredicateCandidateTemplate, SelectedImplementationWitness};
+use crate::{
+    CallableDeclarationTemplate, PredicateCandidateTemplate, SelectedCallableReference, SelectedImplementationWitness,
+};
 
 /// How a call through a trait view finds a member of the trait.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -178,7 +180,14 @@ impl MemberTarget {
         self.member
     }
 
-    /// Returns the member access result type, unless the member is an overload or a predicate.
+    /// Returns this member function as a value that nothing calls. It has the callable type that its context expects.
+    pub fn into_function_value(mut self) -> Self {
+        self.result_type = None;
+
+        self
+    }
+
+    /// Returns the member access result type. An overload, a predicate and a function that nothing calls have none.
     pub const fn result_type(&self) -> Option<TypeId> {
         self.result_type
     }
@@ -196,6 +205,18 @@ impl MemberTarget {
     /// Returns the exact substituted callable when this member can be invoked.
     pub const fn callable_instance(&self) -> Option<CallableInstanceData> {
         self.callable_instance
+    }
+
+    /// Returns the reference to the function that this member names. `callable` is that function with all
+    /// its generic arguments.
+    pub fn callable_reference(&self, callable: CallableInstanceData) -> SelectedCallableReference {
+        let witness = match self.witnesses() {
+            [] => None,
+            [witness] => Some(*witness),
+            witnesses => panic!("a selected member has one implementation, actual: {witnesses:?}"),
+        };
+
+        SelectedCallableReference::new(callable).with_dispatch(self.trait_dispatch, witness)
     }
 
     /// Returns the resolved callable signature when this target is callable.

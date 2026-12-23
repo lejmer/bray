@@ -212,13 +212,16 @@ impl Lowerer<'_> {
 
         let result_type = self.expression_type(id);
 
-        // A declaration that says `T` where its trait member returns `T?` returns the present state of a `T?`.
-        let presented = matches!(target, MirCallTarget::Direct(_))
-            && matches!(selection.resolution().result(), BoundCallResult::Immediate(_))
+        // A declaration that says `T` where its trait member returns `T?` returns the present state of a `T?`. The future
+        // of an async one takes the value out when the frame completes.
+        let returns_present = matches!(target, MirCallTarget::Direct(_))
             && selection
                 .target()
                 .declaration()
                 .is_some_and(|declaration| self.input.presents_result(declaration));
+
+        let is_immediate = matches!(selection.resolution().result(), BoundCallResult::Immediate(_));
+        let presented = returns_present && is_immediate;
 
         let (result, call_type) = if presented {
             let nullable = self.input.semantic_values().intern_type(TypeData::Nullable(result_type))?;
@@ -228,9 +231,13 @@ impl Lowerer<'_> {
             (selection.resolution().result(), result_type)
         };
 
-        let call = self
+        let mut call = self
             .selected_mir_call(selection, target, result, arguments)
             .with_presented_result(presented);
+
+        if returns_present && !is_immediate {
+            call = call.with_present_completion();
+        }
 
         let (current, value) =
             self.lower_call_operation(id, current, Self::retained_source(&source), call, call_type)?;

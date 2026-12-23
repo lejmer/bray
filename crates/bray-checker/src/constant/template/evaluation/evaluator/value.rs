@@ -70,6 +70,7 @@ where
         let Some(CheckedTemplateOperation::Declaration {
             declaration: AnySymbolId::Static(declaration),
             substitution: Some(substitution),
+            ..
         }) = self.template().nodes().get(index).map(|node| node.operation())
         else {
             panic!("static address operand {operand:?} must be a static declaration node");
@@ -429,6 +430,10 @@ where
 
         if let Some(kind) = composite {
             return Ok(self.intern_value(target, kind));
+        }
+
+        if let ConstantValueKind::Callable(callable) = data.kind() {
+            return Ok(self.intern_value(target, ConstantValueKind::Callable(callable.clone())));
         }
 
         let Some(representation) = type_representation_for_context(self.context, target) else {

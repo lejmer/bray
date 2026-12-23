@@ -93,6 +93,7 @@ define_executable_template_fields! {
     CleanupRetention => "cleanup_retention";
     CallTarget => "call_target";
     CallCleanup => "call_cleanup";
+    CallPresentCompletion => "call_present_completion";
     CallTraitDispatch => "call_trait_dispatch";
     CallConversion => "call_conversion";
     CallableDispatch => "callable_dispatch";
@@ -117,6 +118,7 @@ define_executable_template_fields! {
     FrameState => "frame_state";
     FrameStateEntry => "frame_state_entry";
     FrameStateCount => "frame_state_count";
+    FrameOptionalResult => "frame_optional_result";
     FrameCompletionState => "frame_completion_state";
     FrameCaptureCleanup => "frame_capture_cleanup";
     FrameCompletionCleanup => "frame_completion_cleanup";
