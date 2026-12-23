@@ -255,7 +255,12 @@ where
             return Ok(None);
         };
 
-        let allowed = self.bindings_allow_mutation(plan) && self.storage_allows_mutation(changed)?;
+        // Nothing can read a new value that an assignment gives to a temporary without a name.
+        let is_lost = self.storage.effective_purpose(plan) == StorageAccessPurpose::Write
+            && self.is_temporary(changed)
+            && self.changed_binding(plan.expression()).is_none();
+
+        let allowed = !is_lost && self.bindings_allow_mutation(plan) && self.storage_allows_mutation(changed)?;
 
         Ok((!allowed).then_some(DiagnosticKind::CheckingMissingMutationAuthority))
     }
@@ -304,6 +309,21 @@ where
             !matches!(root, StorageIdentity::Static(_) | StorageIdentity::Alternative { .. })
                 && !root.borrows_input_storage(self.request.unit().key().kind())
         })
+    }
+
+    /// Whether an access stays in the storage of a temporary value.
+    fn is_temporary(&self, access: StorageAccessId) -> bool {
+        let root = self.storage.root_identity(access).and_then(|root| self.storage.identity(root));
+
+        path_borrow(self.storage, access).is_none()
+            && matches!(
+                root,
+                Some(
+                    StorageIdentity::Temporary(_)
+                        | StorageIdentity::Evaluated(_)
+                        | StorageIdentity::InvocationResult(_)
+                )
+            )
     }
 
     /// Whether each binding that a change goes through is declared `mut`. A binding that observes its value goes on in the

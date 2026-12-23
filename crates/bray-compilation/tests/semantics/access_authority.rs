@@ -347,3 +347,30 @@ fn a_name_of_several_alternatives_does_not_give_its_value_away() {
 
     assert_eq!(errors(source), [DiagnosticKind::CheckingMissingStorageOwnership]);
 }
+
+#[test]
+fn an_assignment_needs_a_place_that_keeps_the_value() {
+    for (assignment, valid) in [
+        ("(first, second) = (1, 2);", false),
+        ("make().value = 1;", false),
+        ("reached(&mut counter).value = 1;", true),
+    ] {
+        let source = format!(
+            r#"
+            func reached(pos counter: &mut Counter) -> &mut Counter
+            {{
+                return counter;
+            }}
+
+            func run(pos mut counter: Counter, pos mut first: i32, pos mut second: i32)
+            {{
+                {assignment}
+            }}
+            "#
+        );
+
+        let expected = (!valid).then_some(DiagnosticKind::CheckingMissingMutationAuthority);
+
+        assert_eq!(errors(&source), expected.into_iter().collect::<Vec<_>>(), "{source}");
+    }
+}
