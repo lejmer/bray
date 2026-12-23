@@ -47,8 +47,11 @@ pub(super) fn validate_operation_type(
         | InterfaceCheckedTemplateOperation::Constant { .. }
         | InterfaceCheckedTemplateOperation::Declaration { .. }
         | InterfaceCheckedTemplateOperation::Call { memory: None, .. }
+        | InterfaceCheckedTemplateOperation::CallValue { memory: None, .. }
         | InterfaceCheckedTemplateOperation::Project { .. } => Ok(()),
-        InterfaceCheckedTemplateOperation::Call { memory: Some(memory), .. } => {
+        InterfaceCheckedTemplateOperation::Lambda(lambda) => ensure(lambda.ty == ty, Rule::PassedValueType),
+        InterfaceCheckedTemplateOperation::Call { memory: Some(memory), .. }
+        | InterfaceCheckedTemplateOperation::CallValue { memory: Some(memory), .. } => {
             ensure(is_memory(*memory), Rule::MemoryType)
         }
         InterfaceCheckedTemplateOperation::Memory { .. } => ensure(is_unit(semantics, ty), Rule::MemoryType),
@@ -89,6 +92,7 @@ pub(super) fn validate_operation_type(
                     source,
                     InterfaceCheckedTemplateOperation::Call { state_inputs: Some(_), .. }
                         | InterfaceCheckedTemplateOperation::Call { memory: Some(_), .. }
+                        | InterfaceCheckedTemplateOperation::CallValue { memory: Some(_), .. }
                         | InterfaceCheckedTemplateOperation::Conditional { .. }
                         | InterfaceCheckedTemplateOperation::Loop { .. }
                 ),

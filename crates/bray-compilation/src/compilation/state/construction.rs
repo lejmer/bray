@@ -265,6 +265,7 @@ impl Compilation {
                 symbolic_constant_terms: UnitQueryCache::new(),
                 embedded_constant_values: UnitQueryCache::new(),
                 embedded_constant_expectations: Mutex::new(BTreeMap::new()),
+                constant_code_units: Mutex::new(BTreeMap::new()),
                 constant_instances: FactCellMap::new(),
                 constant_calls: FactCellMap::new(),
                 check_diagnostics: FactCell::new(),

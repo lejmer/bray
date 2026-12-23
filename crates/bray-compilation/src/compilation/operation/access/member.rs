@@ -18,6 +18,7 @@ use super::super::model::OperationSite;
 use super::super::model::SemanticResolution;
 use super::super::query::{expression_contract_failure, symbol_contract_failure};
 use super::super::signature::member_callable_signature;
+use super::callable::{callable_member_value, recovered_member};
 
 /// Finds the payload fields with this name in every variant of a union, each with its variant.
 pub(super) fn payload_fields(
@@ -45,6 +46,24 @@ pub(super) fn payload_fields(
 
 impl Compilation {
     pub(in crate::compilation::operation) fn resolve_member_operation(
+        &self,
+        site: &OperationSite<'_, '_>,
+        semantics: &bray_bound_tree::CheckedExpressionSemantics,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let resolution = self.resolve_member_path(site, semantics, diagnostics)?;
+
+        match resolution.as_ref().and_then(SemanticResolution::selection) {
+            Some(bray_bound_tree::SemanticSelection::Operation(SelectedOperation::Member(target)))
+                if target.is_callable_declaration() && !site.unit.view().is_callee(site.expression) =>
+            {
+                callable_member_value(site, semantics, target, diagnostics)
+            }
+            _ => Ok(resolution),
+        }
+    }
+
+    fn resolve_member_path(
         &self,
         site: &OperationSite<'_, '_>,
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
@@ -256,12 +275,7 @@ impl Compilation {
                 receiver_type,
                 diagnostics,
             )? {
-                let recovered = binding_context
-                    .semantic_values()
-                    .intern_type(TypeData::Error)
-                    .map_err(FactQueryError::SemanticValueStore)?;
-
-                return Ok(Some(SemanticResolution::new(expression, recovered, [], None)));
+                return recovered_member(site).map(Some);
             }
 
             self.report_inapplicable_member(site, member, receiver_type, diagnostics)?;

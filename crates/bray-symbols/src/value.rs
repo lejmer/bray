@@ -1,4 +1,5 @@
 mod application;
+mod callable;
 mod constant;
 mod contextual_self;
 mod error;
@@ -15,6 +16,7 @@ pub use application::{
     CallImplementation, CallableDefinitionId, CallableInstanceData, ImplementationInstanceData, PredicateInstanceData,
     TraitApplicationData,
 };
+pub use callable::{ConstantCallable, ConstantCode};
 pub use constant::{
     ConstantBinaryOperation, ConstantPlaceStep, ConstantProjection, ConstantProjectionKind, ConstantTermData,
     ConstantUnaryOperation, ConstantValueData, ConstantValueKind,

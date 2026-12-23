@@ -596,6 +596,13 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(bray_checker::CheckerQueryError::Upstream)
     }
 
+    fn names_changeable_static(&self, entry: &bray_symbols::AccessPath) -> CheckerQueryResult<bool> {
+        self.binding_context
+            .compilation()
+            .names_changeable_static(entry, self.binding_context.cancellation())
+            .map_err(bray_checker::CheckerQueryError::Upstream)
+    }
+
     fn declared_type_representation(
         &self,
         subject: NamedTypeSymbolId,

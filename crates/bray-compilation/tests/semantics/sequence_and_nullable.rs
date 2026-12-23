@@ -4,7 +4,7 @@ use bray_compiler_known::ImplementationHook;
 use bray_ir::{MirBinaryOperator, MirNullableQueryKind, MirOperationKind};
 
 #[test]
-fn sequence_method_references_cannot_initialize_their_result_type() {
+fn sequence_methods_need_a_call() {
     let compilation = compilation(
         r#"module app;
 
@@ -19,7 +19,7 @@ func inspect(pos slice: &[u8]) -> usize
     assert!(
         compilation
             .check_diagnostics()
-            .by_kind(bray_diagnostics::DiagnosticKind::CheckingIncompatibleExpressionType)
+            .by_kind(bray_diagnostics::DiagnosticKind::CheckingCallRequired)
             .next()
             .is_some()
     );

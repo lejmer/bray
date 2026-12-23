@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use super::core::UnitTranslator;
 use super::support::{llvm, pointer_value};
-use crate::translation::frame::frame_storage_field_index;
+use crate::translation::frame::{FRAME_COMPLETION_FIELD, frame_storage_field_index};
 
 impl<'context> UnitTranslator<'context, '_, '_, '_> {
     pub(super) fn initialize_native_static_storage(
@@ -98,10 +98,12 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
                 }
 
                 let storage = if matches!(storage.kind(), MirStorageKind::FrameCompletion) {
-                    llvm(
-                        self.builder
-                            .build_struct_gep(frame_context, pointer, 1, "frame.completed.result"),
-                    )?
+                    llvm(self.builder.build_struct_gep(
+                        frame_context,
+                        pointer,
+                        FRAME_COMPLETION_FIELD,
+                        "frame.completed.result",
+                    ))?
                 } else if matches!(storage.kind(), MirStorageKind::BroadcastLocal) {
                     llvm(
                         self.builder

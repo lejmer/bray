@@ -74,7 +74,7 @@ pub(super) fn executable_templates(
         };
 
         let (family_templates, family_requirement) =
-            export_executable_template_family(compilation, graph, owner, &declaration, root, export)?;
+            export_executable_template_family(compilation, graph, (symbol, owner), &declaration, root, export)?;
 
         templates.extend(family_templates);
 
@@ -91,12 +91,16 @@ pub(super) fn executable_templates(
 fn export_executable_template_family(
     compilation: &Compilation,
     graph: &bray_symbols::SymbolGraph,
-    owner: InterfaceSymbolId,
+    (symbol, owner): (AnySymbolId, InterfaceSymbolId),
     declaration: &bray_diagnostics::DiagnosticInterfaceSymbolIdentity,
     root: BoundUnitKey,
     export: &mut SemanticExporter<'_>,
 ) -> Result<(Vec<InterfaceExecutableTemplate>, Option<InterfaceRuntimeRequirement>), PackageInterfaceExportError> {
-    let family = executable_template_family(compilation, root, declaration)?;
+    let family = executable_template_family(compilation, &root, declaration)?;
+
+    if family.is_empty() {
+        return Ok((Vec::new(), None));
+    }
 
     let family_size = u32::try_from(family.len()).map_err(|_| {
         PackageInterfaceExportError::InvalidCompilationCause(
@@ -107,22 +111,21 @@ fn export_executable_template_family(
         )
     })?;
 
+    // The number of a lambda expression in the declaration is the same one that its constant values have.
     let identities = family
         .iter()
-        .enumerate()
-        .map(|(index, key)| {
-            u32::try_from(index)
-                .map(bray_ir::MirExecutableTemplateId::new)
-                // The address map owns stable source keys independently of the traversal list.
-                .map(|identity| (key.clone(), identity))
-                .map_err(|_| {
-                    PackageInterfaceExportError::InvalidCompilationCause(
-                        super::super::PackageInterfaceInvalidCompilationCause::Capacity {
-                            capacity: bray_diagnostics::DiagnosticInterfaceCapacity::ExecutableTemplates,
-                            actual: u128::try_from(index).expect("template indexes fit in u128"),
-                        },
-                    )
-                })
+        .map(|key| {
+            let identity = if *key == root {
+                bray_ir::MirExecutableTemplateId::ROOT
+            } else {
+                let ordinal = compilation
+                    .syntax_ordinal(symbol, key.source().syntax())
+                    .map_err(super::super::fact_query_export_error)?;
+
+                bray_ir::MirExecutableTemplateId::new(ordinal)
+            };
+
+            Ok::<_, PackageInterfaceExportError>((key.clone(), identity))
         })
         .collect::<Result<BTreeMap<_, _>, _>>()?;
 
@@ -228,20 +231,16 @@ fn invalid_executable_template(reason: &'static str) -> PackageInterfaceExportEr
     panic!("checked export template contract failed: {reason}")
 }
 
-fn executable_template_family(
+/// Returns the code that a declaration has at run time: its own body and those of the lambda expressions in it.
+pub(super) fn executable_template_family(
     compilation: &Compilation,
-    root: BoundUnitKey,
+    root: &BoundUnitKey,
     declaration: &bray_diagnostics::DiagnosticInterfaceSymbolIdentity,
 ) -> Result<Vec<BoundUnitKey>, PackageInterfaceExportError> {
     let mut family = Vec::new();
-    let mut pending = vec![root];
+    let mut pending = vec![root.clone()];
 
     while let Some(key) = pending.pop() {
-        // Its value is already part of the code that uses it.
-        if key.is_block_constant() {
-            continue;
-        }
-
         let output = compilation
             .source_output_unit(key.clone(), &compilation.state.cancellation)
             .map_err(|cause| super::super::executable_template_evaluation_export_error(declaration.clone(), cause))?;
@@ -253,18 +252,31 @@ fn executable_template_family(
 
         // Preserve the bound family's deterministic preorder without rebinding released units.
         pending.extend(output.nested.iter().rev().map(|(_, _, _, key)| key.clone()));
-        family.push(key);
+
+        // The value of a constant is already part of the code that uses it.
+        if !key.computes_constant() {
+            family.push(key);
+        }
     }
 
     Ok(family)
 }
 
-fn executable_template_unit(
+/// Returns the unit with the code of a declaration.
+pub(super) fn executable_template_unit(
     compilation: &Compilation,
     graph: &bray_symbols::SymbolGraph,
     owner: AnySymbolId,
     declaration: &bray_diagnostics::DiagnosticInterfaceSymbolIdentity,
 ) -> Result<Option<BoundUnitKey>, PackageInterfaceExportError> {
+    if let AnySymbolId::Constant(_) | AnySymbolId::TraitConstantMember(_) | AnySymbolId::TraitConstantFulfillment(_) =
+        owner
+    {
+        return compilation
+            .declared_unit_key(owner, bray_bound_tree::BoundUnitKind::ConstantTemplate)
+            .map_err(|cause| super::super::executable_template_evaluation_export_error(declaration.clone(), cause));
+    }
+
     if let AnySymbolId::Static(static_declaration) = owner {
         return compilation
             .static_initializer_key(static_declaration)

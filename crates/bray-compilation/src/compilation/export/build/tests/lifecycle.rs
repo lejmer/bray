@@ -696,6 +696,7 @@ fn aggregate_static_initializers_export_for_source_independent_consumers() {
         }
 
         func atomic_value() -> &example.package.api.AtomicState
+            borrows(&example.package.api.Atomic)
         {
             return &example.package.api.Atomic;
         }
@@ -1789,7 +1790,7 @@ fn static_initializers_cannot_read_runtime_values_through_helpers() {
 }
 
 #[test]
-fn source_and_imported_static_callable_values_report_invalid_constant_expressions() {
+fn source_and_imported_statics_can_hold_a_function() {
     let provider = compilation(
         r#"
         module api;
@@ -1842,10 +1843,7 @@ fn source_and_imported_static_callable_values_report_invalid_constant_expression
     for checked in [&provider, &consumer] {
         let evaluated = static_initializer_evaluation(checked, "observe");
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            evaluated.diagnostics(),
-            bray_diagnostics::DiagnosticKind::CheckingInvalidConstantExpression,
-        );
+        assert!(evaluated.diagnostics().is_empty(), "{:?}", evaluated.diagnostics());
     }
 }
 

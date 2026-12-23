@@ -1,4 +1,5 @@
 mod call;
+mod callable_reference;
 mod candidate;
 mod input;
 mod iteration;
@@ -9,6 +10,7 @@ mod table;
 mod template;
 
 pub use call::{SelectedArgument, SelectedCall, SelectedImplementationWitness, SelectedReceiver};
+pub use callable_reference::SelectedCallableReference;
 pub use candidate::{
     CallableCandidateTemplate, CallableCandidateTemplateState, CallableCandidateTemplates,
     CallableDeclarationCandidateTemplate, CallableValueCandidateTemplate, CandidateAbsence, ExpressionCandidateSet,

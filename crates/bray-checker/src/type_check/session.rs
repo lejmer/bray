@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundBlockId, BoundExpression, BoundExpressionId, BoundWalkControl, BoundWalkEvent,
-    BoundWalkOutcome, CheckedExpressionTypes, ExpressionTypeEntry, ExpressionTypeResult, ExpressionTypeStatus,
-    walk_bound_unit_view,
+    AnyBoundNodeId, BoundBlockId, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundWalkControl,
+    BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes, ExpressionTypeEntry, ExpressionTypeResult,
+    ExpressionTypeStatus, SelectedOperation, SemanticSelection, walk_bound_unit_view,
 };
 use bray_symbols::{TypeData, TypeId};
 
@@ -89,6 +89,17 @@ where
         let mut block_variables = BTreeMap::new();
 
         initialize_expression_variables(request, &nodes.expressions, &types, &mut variables, &mut inference);
+
+        for entry in selections {
+            if let Some(variable) = variables.get(&entry.expression())
+                && matches!(
+                    entry.selection(),
+                    SemanticSelection::Operation(SelectedOperation::Member(target)) if target.is_callable_declaration()
+                )
+            {
+                inference.mark_function_name(*variable);
+            }
+        }
 
         initialize_non_value_expressions(&nodes.non_value_expressions, &variables, types.error, &mut inference);
 
@@ -569,6 +580,10 @@ fn initialize_expression_variables<C>(
 
         variables.insert(expression, variable);
 
+        if names_function(bound) {
+            inference.mark_function_name(variable);
+        }
+
         if let Some(ty) = intrinsic_expression_type(bound) {
             inference.add_evidence(variable, ty, expression);
         }
@@ -603,6 +618,19 @@ fn initialize_expression_variables<C>(
             inference.add_evidence(variable, ty, expression);
         }
     }
+}
+
+fn names_function(expression: &BoundExpression) -> bool {
+    let BoundExpression::Name(name) = expression else {
+        return false;
+    };
+
+    let BoundReferenceTarget::Surface(symbol) = name.target() else {
+        return false;
+    };
+
+    bray_symbols::CallableDefinitionId::try_new(symbol).is_some()
+        || matches!(symbol, bray_symbols::AnySymbolId::CallableOverload(_))
 }
 
 fn intrinsic_expression_type(expression: &BoundExpression) -> Option<TypeId> {

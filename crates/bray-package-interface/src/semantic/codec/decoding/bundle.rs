@@ -284,7 +284,7 @@ mod tests {
         RuntimeAbiVersion, RuntimeCapability, RuntimeIdentity, RuntimeRequirements,
     };
     use bray_symbols::{
-        AccessClauses, AccessPath, AccessPathRoot, CallableSignatureTemplate, DeclaredStorageShape,
+        AccessClauses, AccessPath, AccessPathRoot, CallFacts, CallableSignatureTemplate, DeclaredStorageShape,
         DeclaredStructStorageMember, InterfaceSymbolId, PredicateDefinitionState, PredicateSignatureTemplate,
         SymbolKind, SymbolOrdinal,
     };
@@ -298,10 +298,11 @@ mod tests {
     use crate::semantic::codec::{encode_semantics, encode_validated_semantics};
     use crate::test_support::{local_by_kind, package_interface_export_bundle};
     use crate::{
-        InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceDeclarationTemplate,
-        InterfaceDeclaredType, InterfaceGenericDeclaration, InterfaceGenericSubstitutionId, InterfaceMalformedCause,
-        InterfacePredicateDefinition, InterfaceRuntimeRequirement, InterfaceSectionTag, InterfaceSemanticRecordKind,
-        InterfaceSemantics, InterfaceSymbolReference, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
+        InterfaceCallFacts, InterfaceCallableParameterDefault, InterfaceCallableSignature,
+        InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration,
+        InterfaceGenericSubstitutionId, InterfaceMalformedCause, InterfacePredicateDefinition,
+        InterfaceRuntimeRequirement, InterfaceSectionTag, InterfaceSemanticRecordKind, InterfaceSemantics,
+        InterfaceSymbolReference, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
         InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
         PackageInterfaceSurface,
     };
@@ -1068,6 +1069,33 @@ mod tests {
                 InterfaceSemanticRecordKind::CallableParameterDefault,
                 bray_diagnostics::DiagnosticInterfaceDeclarationRule::ProviderWithoutDefault,
                 declaration_of(default.parameter()),
+            ))
+        );
+    }
+
+    #[test]
+    fn call_facts_lead_only_to_statics() {
+        let bundle = package_interface_export_bundle();
+        let surface = bundle.surface();
+        let base = bundle.semantics();
+
+        let facts = CallFacts::new([], 1, false).with_statics([AccessPath::new(
+            AccessPathRoot::Parameter(SymbolOrdinal::new(0)),
+            [],
+        )]);
+
+        let record = InterfaceCallFacts::new(base.callable_signatures()[0].owner().clone(), facts);
+
+        assert_eq!(
+            encode_semantics(
+                &base.clone().with_call_facts([record]),
+                surface,
+                InterfaceValidationLimits::default(),
+            ),
+            Err(declaration_rule_error(
+                InterfaceSemanticRecordKind::CallFacts,
+                bray_diagnostics::DiagnosticInterfaceDeclarationRule::SignatureAccessPathRoot,
+                None,
             ))
         );
     }

@@ -240,7 +240,8 @@ impl BoundResolvedCall {
         }
     }
 
-    pub(crate) fn set_declaration_source(&mut self, callable: CallableInstanceData) {
+    /// Retains the function that the called value is known to stand for.
+    pub(crate) fn set_declaration_source(&mut self, reference: crate::SelectedCallableReference) {
         assert!(
             matches!(
                 self.target,
@@ -249,16 +250,9 @@ impl BoundResolvedCall {
             "only runtime dispatch needs a separate implementation source"
         );
 
-        self.value_source = Some(CallableValueSource::Declaration(callable));
-    }
-
-    pub(crate) fn set_trait_view_source(&mut self, method: &crate::MemberTarget) {
-        self.set_declaration_source(method.callable_instance().expect("view entry retains its selected callable"));
-
-        self.implementation_witnesses =
-            sorted_unique_shared_slice(method.witnesses().iter().map(|witness| witness.witness()));
-
-        self.trait_dispatch = method.trait_dispatch();
+        self.value_source = Some(CallableValueSource::Declaration(reference.callable()));
+        self.implementation_witnesses = reference.witness().iter().map(|witness| witness.witness()).collect();
+        self.trait_dispatch = reference.trait_dispatch();
     }
 
     /// Returns the exact named implementation, including immutable callable aliases.

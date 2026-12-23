@@ -1,41 +1,79 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnitKey, BoundWalkControl,
-    BoundWalkEvent, BoundWalkOutcome, SemanticSelection, SemanticSelectionEntry, walk_bound_unit_view,
+    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, BoundUnitKey,
+    BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes, CheckedSemanticSelections,
+    MemberTarget, SelectedCallableReference, SelectedOperation, SemanticSelection, SemanticSelectionEntry,
+    walk_bound_unit_view,
 };
 use bray_checker::check_generic_arguments;
+use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignature, CallableSignatureQuery,
-    GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId, StaticSymbolId,
-    SymbolQueryRequest, TypeId,
+    GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId,
+    ImplementationRequirementKey, StaticSymbolId, SymbolQueryRequest, TypeData, TypeId,
 };
-use bray_syntax::GenericArgumentListSyntax;
+use bray_syntax::{GenericArgumentListSyntax, GenericArgumentSyntax};
 
 use super::support::{unit_contract_failure, unit_walk_failure};
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, type_binder};
 use crate::compilation::checker::{CompilationCheckerContext, checker_result};
 use crate::compilation::generic_constraint::KnownConditions;
+use crate::compilation::operation::call_required_diagnostic;
 use crate::compilation::state::Compilation;
+use crate::compilation::substitution::substitution_for_owner;
 use crate::fact::{CancellationToken, FactQueryError};
 
-enum NamedReference {
-    Callable(CallableDefinitionId),
-    Static(StaticSymbolId),
+/// A path that names a declaration as a value, with the generic arguments that are written after it.
+#[derive(Clone, Copy)]
+struct ReferenceSite {
+    path: SyntaxAnchor,
+    arguments: Option<SyntaxAnchor>,
+    is_callee: bool,
+    /// The type that the path has where it stands, unless that is unknown.
+    ty: Option<TypeId>,
+}
+
+impl ReferenceSite {
+    fn span(self) -> SourceSpan {
+        SourceSpan::new(self.path.source_id(), self.path.range())
+    }
+}
+
+/// Returns whether an expression names a function of a type or a trait as a value, instead of calling it.
+pub(super) fn is_member_callable_value(unit: &BoundUnit, entry: &SemanticSelectionEntry) -> bool {
+    matches!(
+        entry.selection(),
+        SemanticSelection::Operation(SelectedOperation::Member(target)) if target.is_callable_declaration()
+    ) && !unit.view().is_callee(entry.expression())
+}
+
+/// Selects the declaration that a path stands for as a value.
+struct ReferenceSelector<'check, 'context> {
+    compilation: &'check Compilation,
+    unit: bray_checker::CheckerUnitView<'check, CompilationCheckerContext<'context>>,
+    binding_context: &'check CompilationBindingContext<'context>,
+    /// The declaration around the unit, whose scope the generic arguments of a path are bound in.
+    owner: AnySymbolId,
+    cancellation: &'check CancellationToken,
+    /// What is wrong with the path.
+    diagnostics: DiagnosticBag,
 }
 
 impl Compilation {
+    /// Selects the statics and functions that names and member paths stand for as values. A function that is called has its
+    /// selection in the call.
     pub(super) fn named_reference_selections(
         &self,
         unit: bray_checker::CheckerUnitView<'_, CompilationCheckerContext<'_>>,
         binding_context: &CompilationBindingContext<'_>,
-        types: &bray_bound_tree::CheckedExpressionTypes,
+        types: &CheckedExpressionTypes,
+        selections: &CheckedSemanticSelections,
         cancellation: &CancellationToken,
     ) -> Result<(Vec<SemanticSelectionEntry>, DiagnosticBag), FactQueryError> {
         let bound = unit.unit();
         let key = bound.key();
-        let checker_context = unit.context();
 
         let owner = declared_owner(binding_context, key)?;
 
@@ -47,199 +85,68 @@ impl Compilation {
 
             let node = bound.view().expression(expression).expect("a checked expression is committed");
 
-            let BoundExpression::Name(name) = node else {
-                continue;
+            let arguments = match node {
+                BoundExpression::Name(name) => name.generic_argument_list(),
+                BoundExpression::MemberAccess(member) => member.generic_argument_list(),
+                BoundExpression::TraitQualifiedMember(member) => member.generic_argument_list(),
+                _ => continue,
             };
 
-            let BoundReferenceTarget::Surface(symbol) = name.target() else {
-                continue;
+            let site = ReferenceSite {
+                path: node.origin().source_anchor().syntax(),
+                arguments,
+                is_callee: bound.view().is_callee(expression),
+                ty: types.expression(expression).filter(|ty| !ty.is_recovered()).map(|ty| ty.ty()),
             };
 
-            let reference = match symbol {
-                AnySymbolId::Static(declaration) => NamedReference::Static(declaration),
-                symbol => {
-                    let Some(definition) = CallableDefinitionId::try_new(symbol) else {
-                        continue;
-                    };
-
-                    NamedReference::Callable(definition)
-                }
-            };
-
-            let mut signature_diagnostics = DiagnosticBag::new();
-
-            let substitution = self.named_reference_substitution(
+            let mut selector = ReferenceSelector {
+                compilation: self,
+                unit,
                 binding_context,
                 owner,
-                symbol,
-                *name,
-                unit,
-                &mut signature_diagnostics,
-            )?;
-
-            diagnostics = diagnostics.merged(&signature_diagnostics);
-
-            let Some(substitution) = substitution else {
-                if name.generic_argument_list().is_none() && !bound.view().is_callee(expression) {
-                    let generic_owner =
-                        GenericOwnerId::try_new(symbol).expect("checked named reference retains its generic owner");
-
-                    let declaration = binding_context
-                        .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(generic_owner))
-                        .map_err(binding_query_error)?;
-
-                    diagnostics.add(self.generic_reference_arity_diagnostic(
-                        *name,
-                        symbol,
-                        declaration.value().parameters().len(),
-                        0,
-                    )?);
-                }
-
-                continue;
+                cancellation,
+                diagnostics: DiagnosticBag::new(),
             };
 
-            if matches!(reference, NamedReference::Callable(_)) && !bound.view().is_callee(expression) {
-                let obligation = bray_symbols::GenericConstraintObligationKey::new(
-                    GenericOwnerId::try_new(symbol).expect("callable reference has a generic owner"),
-                    substitution,
-                );
-
-                let outcome = bray_checker::generic_constraint_outcome(unit, obligation, &mut diagnostics)
-                    .map_err(FactQueryError::from)?;
-
-                if outcome != bray_symbols::ProofOutcome::Proven {
-                    if outcome != bray_symbols::ProofOutcome::Recovered {
-                        let source = name.origin().source_anchor().syntax();
-
-                        diagnostics.add(static_constraint_diagnostic(Some(SourceSpan::new(
-                            source.source_id(),
-                            source.range(),
-                        ))));
-                    }
-
-                    continue;
-                }
-            }
-
-            let selection = match reference {
-                NamedReference::Callable(definition) => {
-                    SemanticSelection::CallableReference(CallableInstanceData::new(definition, substitution))
-                }
-                NamedReference::Static(declaration) => {
-                    let (selection, selection_diagnostics) = self.static_reference_selection(
-                        declaration,
-                        substitution,
-                        cancellation,
-                        binding_context,
-                        Some({
-                            let source = name.origin().source_anchor().syntax();
-
-                            bray_source::SourceSpan::new(source.source_id(), source.range())
-                        }),
-                    )?;
-
-                    diagnostics = diagnostics.merged(&selection_diagnostics);
-
-                    SemanticSelection::StaticReference(selection)
-                }
+            let target = match node {
+                BoundExpression::Name(name) => match name.target() {
+                    BoundReferenceTarget::Surface(symbol) => Some(symbol),
+                    _ => None,
+                },
+                _ => None,
             };
 
-            if let SemanticSelection::CallableReference(instance) = &selection
-                && !bound.view().is_callee(expression)
-                && let Some(expected) = types.expression(expression)
-                && !expected.is_recovered()
-                && let Some(actual) = self.resolve_callable_instance_signature(
-                    binding_context,
-                    *instance,
-                    &KnownConditions::of_unit(key),
-                    &mut signature_diagnostics,
-                )?
-            {
-                diagnostics = diagnostics.merged(&signature_diagnostics);
+            let selection = match (target, selections.expression(expression)) {
+                (Some(AnySymbolId::Static(declaration)), _) => selector.static_value(site, declaration)?,
+                (Some(overload @ AnySymbolId::CallableOverload(_)), _) => {
+                    selector.report_overload_value(site, overload)?;
 
-                // A signature with an error doesn't show whether the function has the expected type.
-                if signature_diagnostics.has_errors() {
-                    entries.push(SemanticSelectionEntry::new(expression, selection));
-                    continue;
+                    None
                 }
-
-                let values = binding_context.semantic_values();
-                let mut actual = actual;
-                let expected_type = values.type_data(expected.ty());
-
-                // A promise of the function can also limit what a call keeps and changes, so clauses need it too.
-                let (is_callable, needs_promises) = match expected_type {
-                    bray_symbols::TypeData::Callable(callable) => {
-                        let phases = callable.phase_behaviors();
-
-                        (true, phases.promises_execution() || !phases.body().clauses().is_empty())
-                    }
-                    _ => (false, false),
-                };
-
-                if is_callable {
-                    actual = self.with_declared_clauses(binding_context, actual, *instance, cancellation)?;
-                }
-
-                if needs_promises
-                    && !bray_checker::callable_contract_conversion_is_valid(
-                        checker_context,
-                        actual.callable_type(),
-                        expected.ty(),
-                    )?
+                (_, Some(SemanticSelection::Operation(SelectedOperation::Member(target))))
+                    if !site.is_callee && target.callable_instance().is_some() =>
                 {
-                    let mut promises = self.callable_declared_execution_promises(
-                        instance.definition().symbol(),
-                        &mut diagnostics,
-                        cancellation,
-                    )?;
+                    selector
+                        .member_callable(site, target)?
+                        .map(SemanticSelection::CallableReference)
+                }
+                (target, _) => match target.and_then(CallableDefinitionId::try_new) {
+                    Some(definition) => selector
+                        .named_callable(site, definition)?
+                        .map(SemanticSelection::CallableReference),
+                    None => {
+                        // The arguments of a type belong to the type that the path names.
+                        if !bound.view().is_compile_time_qualifier(expression, Some(selections)) {
+                            selector.report_unexpected_arguments(site)?;
+                        }
 
-                    if !binding_context.is_guard() {
-                        promises.extend(
-                            self.conditional_execution_promises(instance.definition().callable_symbol(), cancellation)?,
-                        );
+                        None
                     }
+                },
+            };
 
-                    actual = actual
-                        .with_execution_promises(values, &promises, instance.substitution())
-                        .map_err(FactQueryError::from)?;
-                }
-
-                if bray_checker::callable_contract_conversion_is_valid(
-                    checker_context,
-                    actual.callable_type(),
-                    expected.ty(),
-                )? {
-                    entries.push(SemanticSelectionEntry::new(expression, selection));
-                    continue;
-                }
-
-                let anchor = name.origin().source_anchor().syntax();
-                let span = SourceSpan::new(anchor.source_id(), anchor.range());
-
-                diagnostics.add(
-                    bray_diagnostics::Diagnostic::new(
-                        bray_diagnostics::DiagnosticId::new(span.start().bytes()),
-                        bray_diagnostics::DiagnosticKind::CheckingIncompatibleExpressionType,
-                        bray_diagnostics::SeverityKind::Error,
-                    )
-                    .with_primary_span(span)
-                    .with_label(bray_diagnostics::DiagnosticLabel::primary(
-                        bray_diagnostics::DiagnosticLabelKind::IncompatibleExpressionType,
-                        span,
-                    ))
-                    .with_arg(bray_diagnostics::DiagnosticArg::expected_type(bray_checker::diagnostic_type(
-                        checker_context,
-                        expected.ty(),
-                    )?))
-                    .with_arg(bray_diagnostics::DiagnosticArg::actual_type(
-                        bray_checker::diagnostic_type(checker_context, actual.callable_type())?,
-                    )),
-                );
-            }
-
-            entries.push(SemanticSelectionEntry::new(expression, selection));
+            entries.extend(selection.map(|selection| SemanticSelectionEntry::new(expression, selection)));
+            diagnostics = diagnostics.merged(&selector.diagnostics);
         }
 
         Ok((entries, diagnostics))
@@ -263,7 +170,7 @@ impl Compilation {
                 && let Some(definition) = CallableDefinitionId::try_new(symbol)
                 && !view.is_callee(expression)
             {
-                names.push((expression, *name, symbol, definition));
+                names.push((expression, *name, definition));
             }
 
             BoundWalkControl::Continue
@@ -275,36 +182,49 @@ impl Compilation {
 
         let mut types = Vec::with_capacity(names.len());
 
-        for (expression, name, symbol, definition) in names {
-            let owner = declared_owner(binding_context, unit.unit().key())?;
-            let mut reported = DiagnosticBag::new();
+        for (expression, name, definition) in names {
+            let site = ReferenceSite {
+                path: name.origin().source_anchor().syntax(),
+                arguments: name.generic_argument_list(),
+                is_callee: false,
+                ty: None,
+            };
 
-            let Some(substitution) =
-                self.named_reference_substitution(binding_context, owner, symbol, name, unit, &mut reported)?
-            else {
+            let mut selector = ReferenceSelector {
+                compilation: self,
+                unit,
+                binding_context,
+                owner: declared_owner(binding_context, unit.unit().key())?,
+                cancellation,
+                diagnostics: DiagnosticBag::new(),
+            };
+
+            let Some(substitution) = selector.written_substitution(definition.symbol(), site)? else {
                 continue;
             };
 
-            if reported.has_errors() {
+            if selector.diagnostics.has_errors() {
                 continue;
             }
 
             let function = CallableInstanceData::new(definition, substitution);
 
-            types.extend(self.function_type(function, cancellation)?.map(|ty| (expression, ty)));
+            types.extend(self.function_type(function, None, cancellation)?.map(|ty| (expression, ty)));
         }
 
         Ok(types)
     }
 
     /// Returns the type of a function as a value, with what its declaration says about every call, or nothing when the
-    /// declaration has an error.
+    /// declaration has an error. `trait_dispatch` is the requirement whose implementation has the function, if any.
     pub(in crate::compilation) fn function_type(
         &self,
         instance: CallableInstanceData,
+        trait_dispatch: Option<ImplementationRequirementKey>,
         cancellation: &CancellationToken,
     ) -> Result<Option<TypeId>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
+        let values = context.semantic_values();
 
         // The check of the declaration reports what is wrong with it.
         let mut reported = DiagnosticBag::new();
@@ -319,8 +239,31 @@ impl Compilation {
             return Ok(None);
         }
 
-        self.with_declared_clauses(&context, signature, instance, cancellation)
-            .map(|signature| Some(signature.callable_type()))
+        let ty = self
+            .with_declared_clauses(&context, signature, instance, cancellation)?
+            .callable_type();
+
+        let Some(self_context) = context.symbols().enclosing_self_type_context(instance.definition().symbol()) else {
+            return Ok(Some(ty));
+        };
+
+        let subject = match trait_dispatch {
+            Some(requirement) => requirement.subject(),
+            None => {
+                let declared = values
+                    .intern_type(TypeData::ContextualSelf(self_context))
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                values
+                    .substitute_type(self.self_subject(declared, cancellation)?, instance.substitution())
+                    .map_err(FactQueryError::SemanticValueStore)?
+            }
+        };
+
+        values
+            .substitute_contextual_self(ty, self_context, subject)
+            .map(Some)
+            .map_err(FactQueryError::SemanticValueStore)
     }
 
     /// Adds what the declaration of a function says about every call to its type.
@@ -347,21 +290,263 @@ impl Compilation {
 
         signature.with_clauses(values, &clauses).map_err(FactQueryError::from)
     }
+}
+
+impl ReferenceSelector<'_, '_> {
+    fn static_value(
+        &mut self,
+        site: ReferenceSite,
+        declaration: StaticSymbolId,
+    ) -> Result<Option<SemanticSelection>, FactQueryError> {
+        let Some(substitution) = self.written_substitution(declaration.into(), site)? else {
+            return Ok(None);
+        };
+
+        let (selection, selection_diagnostics) = self.compilation.static_reference_selection(
+            declaration,
+            substitution,
+            self.cancellation,
+            self.binding_context,
+            Some(site.span()),
+        )?;
+
+        self.diagnostics = self.diagnostics.merged(&selection_diagnostics);
+
+        Ok(Some(SemanticSelection::StaticReference(selection)))
+    }
+
+    /// Reports the name of an overload that nothing calls, unless its type is already reported as unknown.
+    fn report_overload_value(&mut self, site: ReferenceSite, overload: AnySymbolId) -> Result<(), FactQueryError> {
+        if site.is_callee || site.ty.is_none() {
+            return Ok(());
+        }
+
+        let name = self
+            .binding_context
+            .member_name(overload)
+            .map_err(binding_query_error)?
+            .expect("an overload that source names has a name");
+
+        self.diagnostics.add(call_required_diagnostic(
+            site.path,
+            name,
+            bray_diagnostics::DiagnosticNoteKind::NameOverloadedFunction,
+        ));
+
+        Ok(())
+    }
+
+    /// Reports generic arguments after a path to something that has no generic parameters, such as a field.
+    fn report_unexpected_arguments(&mut self, site: ReferenceSite) -> Result<(), FactQueryError> {
+        let Some(arguments) = site.arguments.filter(|_| site.ty.is_some()) else {
+            return Ok(());
+        };
+
+        let written = self.written_arguments(arguments).len();
+        let diagnostic = self.generic_reference_arity_diagnostic(site, self.owner, 0, written)?;
+
+        self.diagnostics.add(diagnostic);
+
+        Ok(())
+    }
+
+    /// Selects the function that a name stands for.
+    fn named_callable(
+        &mut self,
+        site: ReferenceSite,
+        definition: CallableDefinitionId,
+    ) -> Result<Option<SelectedCallableReference>, FactQueryError> {
+        let Some(substitution) = self.written_substitution(definition.symbol(), site)? else {
+            return Ok(None);
+        };
+
+        let reference = SelectedCallableReference::new(CallableInstanceData::new(definition, substitution));
+
+        if site.is_callee {
+            return Ok(Some(reference));
+        }
+
+        if !self.constraints_hold(site, reference)? {
+            return Ok(None);
+        }
+
+        let signature = self.compilation.resolve_callable_instance_signature(
+            self.binding_context,
+            reference.callable(),
+            &KnownConditions::of_unit(self.unit.unit().key()),
+            &mut self.diagnostics,
+        )?;
+
+        if let Some(signature) = signature {
+            self.check_type(site, reference, signature)?;
+        }
+
+        Ok(Some(reference))
+    }
+
+    /// Selects the function of a type or a trait that a member path stands for, when nothing calls it.
+    fn member_callable(
+        &mut self,
+        site: ReferenceSite,
+        target: &MemberTarget,
+    ) -> Result<Option<SelectedCallableReference>, FactQueryError> {
+        let values = self.binding_context.semantic_values();
+        let instance = target.callable_instance().expect("only a member function is a value");
+        let symbol = instance.definition().symbol();
+
+        let Some(written) = self.written_substitution(symbol, site)? else {
+            return Ok(None);
+        };
+
+        let substitution = substitution_for_owner(values, symbol, [instance.substitution(), written])?;
+        let reference = target.callable_reference(CallableInstanceData::new(instance.definition(), substitution));
+
+        if !self.constraints_hold(site, reference)? {
+            return Ok(None);
+        }
+
+        let signature = target
+            .callable_signature()
+            .expect("a member function has its signature")
+            .clone()
+            .try_map_types(|ty| values.substitute_type(ty, substitution))
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        self.check_type(site, reference, signature)?;
+
+        Ok(Some(reference))
+    }
+
+    /// Checks that the generic arguments of a function that is used as a value meet the function's constraints.
+    fn constraints_hold(
+        &mut self,
+        site: ReferenceSite,
+        reference: SelectedCallableReference,
+    ) -> Result<bool, FactQueryError> {
+        let callable = reference.callable();
+
+        let obligation = bray_symbols::GenericConstraintObligationKey::new(
+            GenericOwnerId::try_new(callable.definition().symbol()).expect("callable reference has a generic owner"),
+            callable.substitution(),
+        );
+
+        let outcome = bray_checker::generic_constraint_outcome(self.unit, obligation, &mut self.diagnostics)
+            .map_err(FactQueryError::from)?;
+
+        if !matches!(
+            outcome,
+            bray_symbols::ProofOutcome::Proven | bray_symbols::ProofOutcome::Recovered
+        ) {
+            self.diagnostics.add(static_constraint_diagnostic(Some(site.span())));
+        }
+
+        Ok(outcome == bray_symbols::ProofOutcome::Proven)
+    }
+
+    /// Checks that a function has the callable type that its context expects. A path or a signature with an error doesn't
+    /// show whether it does.
+    fn check_type(
+        &mut self,
+        site: ReferenceSite,
+        reference: SelectedCallableReference,
+        signature: CallableSignature,
+    ) -> Result<(), FactQueryError> {
+        let checker_context = self.unit.context();
+        let values = self.binding_context.semantic_values();
+        let instance = reference.callable();
+
+        let Some(expected) = site.ty.filter(|_| !self.diagnostics.has_errors()) else {
+            return Ok(());
+        };
+
+        let mut actual = signature;
+
+        // A promise of the function can also limit what a call keeps and changes, so clauses need it too.
+        let (is_callable, needs_promises) = match values.type_data(expected) {
+            bray_symbols::TypeData::Callable(callable) => {
+                let phases = callable.phase_behaviors();
+
+                (true, phases.promises_execution() || !phases.body().clauses().is_empty())
+            }
+            _ => (false, false),
+        };
+
+        if is_callable {
+            actual =
+                self.compilation
+                    .with_declared_clauses(self.binding_context, actual, instance, self.cancellation)?;
+        }
+
+        if needs_promises
+            && !bray_checker::callable_contract_conversion_is_valid(checker_context, actual.callable_type(), expected)?
+        {
+            let mut promises = self.compilation.callable_declared_execution_promises(
+                instance.definition().symbol(),
+                &mut self.diagnostics,
+                self.cancellation,
+            )?;
+
+            if !self.binding_context.is_guard() {
+                promises.extend(
+                    self.compilation
+                        .conditional_execution_promises(instance.definition().callable_symbol(), self.cancellation)?,
+                );
+            }
+
+            actual = actual
+                .with_execution_promises(values, &promises, instance.substitution())
+                .map_err(FactQueryError::from)?;
+        }
+
+        if bray_checker::callable_contract_conversion_is_valid(checker_context, actual.callable_type(), expected)? {
+            return Ok(());
+        }
+
+        let span = site.span();
+
+        self.diagnostics.add(
+            bray_diagnostics::Diagnostic::new(
+                bray_diagnostics::DiagnosticId::new(span.start().bytes()),
+                bray_diagnostics::DiagnosticKind::CheckingIncompatibleExpressionType,
+                bray_diagnostics::SeverityKind::Error,
+            )
+            .with_primary_span(span)
+            .with_label(bray_diagnostics::DiagnosticLabel::primary(
+                bray_diagnostics::DiagnosticLabelKind::IncompatibleExpressionType,
+                span,
+            ))
+            .with_arg(bray_diagnostics::DiagnosticArg::expected_type(bray_checker::diagnostic_type(
+                checker_context,
+                expected,
+            )?))
+            .with_arg(bray_diagnostics::DiagnosticArg::actual_type(bray_checker::diagnostic_type(
+                checker_context,
+                actual.callable_type(),
+            )?)),
+        );
+
+        Ok(())
+    }
+
+    fn written_arguments(&self, list: SyntaxAnchor) -> Vec<GenericArgumentSyntax> {
+        list.find_descendant::<GenericArgumentListSyntax>(self.compilation.syntax_tree())
+            .unwrap_or_else(|| panic!("bound generic arguments {list:?} are in the syntax tree"))
+            .generic_arguments()
+            .collect()
+    }
 
     fn generic_reference_arity_diagnostic(
         &self,
-        name: bray_bound_tree::BoundNameExpression,
+        site: ReferenceSite,
         symbol: AnySymbolId,
         expected: usize,
         actual: usize,
     ) -> Result<bray_diagnostics::Diagnostic, FactQueryError> {
-        let anchor = name.origin().source_anchor().syntax();
-
-        let Some(source) = self.syntax_source(anchor.source_id()) else {
-            panic!("bound name reference {anchor:?} must belong to a compilation source");
+        let Some(source) = self.compilation.syntax_source(site.path.source_id()) else {
+            panic!("bound reference {:?} must belong to a compilation source", site.path);
         };
 
-        bray_binder::generic_argument_count_diagnostic(source, anchor.range(), expected, actual).map_err(|cause| {
+        bray_binder::generic_argument_count_diagnostic(source, site.path.range(), expected, actual).map_err(|cause| {
             crate::compilation::SemanticQueryFailure::GenericSubstitution {
                 owner: GenericOwnerId::try_new(symbol),
                 cause,
@@ -370,19 +555,13 @@ impl Compilation {
         })
     }
 
-    fn named_reference_substitution<C>(
-        &self,
-        binding_context: &crate::compilation::binder::CompilationBindingContext<'_>,
-        owner: AnySymbolId,
+    /// Returns the generic arguments that a path is written with, for the declaration's own generic parameters. Returns
+    /// `None` when they don't fit. A call can also infer them, so only another use reports missing ones.
+    fn written_substitution(
+        &mut self,
         symbol: AnySymbolId,
-        name: bray_bound_tree::BoundNameExpression,
-        unit: bray_checker::CheckerUnitView<'_, C>,
-        diagnostics: &mut DiagnosticBag,
-    ) -> Result<Option<GenericSubstitutionId>, FactQueryError>
-    where
-        C: bray_checker::CheckerRequestContext + ?Sized,
-        C::UpstreamError: Into<FactQueryError>,
-    {
+        site: ReferenceSite,
+    ) -> Result<Option<GenericSubstitutionId>, FactQueryError> {
         let generic_owner = GenericOwnerId::try_new(symbol).ok_or_else(|| {
             crate::compilation::SemanticQueryFailure::contract(
                 crate::compilation::SemanticQueryContext::Symbol(symbol),
@@ -393,55 +572,42 @@ impl Compilation {
             )
         })?;
 
-        let declaration = binding_context
+        let declaration = self
+            .binding_context
             .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(generic_owner))
             .map_err(binding_query_error)?;
 
-        *diagnostics = diagnostics.merged(declaration.diagnostics());
+        self.diagnostics = self.diagnostics.merged(declaration.diagnostics());
 
         let parameters = declaration.value().parameters();
 
-        let resolved = match name.generic_argument_list() {
+        let resolved = match site.arguments {
             Some(anchor) => {
-                let arguments = anchor
-                    .find_descendant::<GenericArgumentListSyntax>(self.syntax_tree())
-                    .ok_or_else(|| {
-                        crate::compilation::SemanticQueryFailure::located_contract(
-                            crate::compilation::SemanticQueryContext::Symbol(symbol),
-                            crate::compilation::SemanticQueryViolation::Missing(
-                                crate::compilation::SemanticDataKind::Syntax,
-                            ),
-                            SourceSpan::new(anchor.source_id(), anchor.range()),
-                        )
-                    })?;
-
-                let arguments = arguments.generic_arguments().collect::<Vec<_>>();
+                let arguments = self.written_arguments(anchor);
 
                 if arguments.len() != parameters.len() {
-                    diagnostics.add(self.generic_reference_arity_diagnostic(
-                        name,
-                        symbol,
-                        parameters.len(),
-                        arguments.len(),
-                    )?);
+                    let diagnostic =
+                        self.generic_reference_arity_diagnostic(site, symbol, parameters.len(), arguments.len())?;
+
+                    self.diagnostics.add(diagnostic);
 
                     return Ok(None);
                 }
 
-                let bound_arguments = type_binder(binding_context, owner)
+                let bound_arguments = type_binder(self.binding_context, self.owner)
                     .map_err(binding_query_error)?
                     .bind_call_generic_arguments(&arguments, parameters)
                     .map_err(binding_query_error)?;
 
                 let (bound_arguments, argument_diagnostics) = bound_arguments.into_parts();
 
-                *diagnostics = diagnostics.merged(&argument_diagnostics);
+                self.diagnostics = self.diagnostics.merged(&argument_diagnostics);
 
-                let resolved = checker_result(check_generic_arguments(unit, &bound_arguments))?;
+                let resolved = checker_result(check_generic_arguments(self.unit, &bound_arguments))?;
 
                 let (resolved, resolution_diagnostics) = resolved.into_parts();
 
-                *diagnostics = diagnostics.merged(&resolution_diagnostics);
+                self.diagnostics = self.diagnostics.merged(&resolution_diagnostics);
 
                 let Some(resolved) = resolved else {
                     return Ok(None);
@@ -450,7 +616,15 @@ impl Compilation {
                 resolved
             }
             None if parameters.is_empty() => Vec::new(),
-            None => return Ok(None),
+            None => {
+                if !site.is_callee {
+                    let diagnostic = self.generic_reference_arity_diagnostic(site, symbol, parameters.len(), 0)?;
+
+                    self.diagnostics.add(diagnostic);
+                }
+
+                return Ok(None);
+            }
         };
 
         let substitution =
@@ -458,7 +632,7 @@ impl Compilation {
                 crate::compilation::SemanticQueryFailure::GenericSubstitution { owner: Some(generic_owner), cause }
             })?;
 
-        binding_context
+        self.binding_context
             .semantic_values()
             .intern_generic_substitution(substitution)
             .map(Some)

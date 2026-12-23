@@ -203,6 +203,22 @@ impl BoundTreeBuilder {
         BoundTree::new(self.unit, self.expressions, self.patterns, self.blocks, self.callable_bodies)
     }
 
+    /// Adds the generic arguments that are written after a name or a member path to it.
+    ///
+    /// Another expression takes no generic arguments.
+    pub fn apply_generic_arguments(&mut self, path: BoundExpressionId, arguments: bray_declarations::SyntaxAnchor) {
+        assert_eq!(path.unit(), self.unit, "generic arguments belong to a path of the same unit");
+
+        let path = path.to_index().and_then(|index| self.expressions.get_mut(index));
+
+        match path.expect("generic arguments apply to a committed path") {
+            BoundExpression::Name(name) => name.set_generic_argument_list(arguments),
+            BoundExpression::MemberAccess(member) => member.set_generic_argument_list(arguments),
+            BoundExpression::TraitQualifiedMember(member) => member.set_generic_argument_list(arguments),
+            _ => {}
+        }
+    }
+
     pub(crate) fn expression(&self, id: BoundExpressionId) -> Option<&BoundExpression> {
         entry(self.unit, id.unit(), id.to_index(), &self.expressions)
     }

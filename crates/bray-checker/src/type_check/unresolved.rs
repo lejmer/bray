@@ -54,16 +54,23 @@ pub(super) fn add_unresolved_diagnostics<C>(
         has_reported_error.remove(expression);
     }
 
+    // A part without a type leaves the whole without one too.
+    let wholes = reportable
+        .iter()
+        .filter_map(|expression| request.view().expression_parent(*expression))
+        .collect::<BTreeSet<_>>();
+
     // An argument without a type leaves the call and its callee without one too, and so does a callee with an error.
     let is_explained = |expression| {
-        call_of(request, expression).is_some_and(|call| {
-            has_reported_error.contains(&call.callee())
-                || call.arguments().iter().any(|argument| {
-                    reportable.contains(&argument.expression())
-                        || is_unknown_variant(argument.expression())
-                        || has_reported_part(request, argument.expression(), diagnostics.iter())
-                })
-        })
+        wholes.contains(&expression)
+            || call_of(request, expression).is_some_and(|call| {
+                has_reported_error.contains(&call.callee())
+                    || call.arguments().iter().any(|argument| {
+                        reportable.contains(&argument.expression())
+                            || is_unknown_variant(argument.expression())
+                            || has_reported_part(request, argument.expression(), diagnostics.iter())
+                    })
+            })
     };
 
     let reported = reportable

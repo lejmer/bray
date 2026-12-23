@@ -63,7 +63,6 @@ pub fn decode_executable_template(
         unit,
         owner,
         identity: template.identity(),
-        family_size: template.family_size(),
         target: target.profile().identity().clone(),
     };
 
@@ -307,7 +306,6 @@ pub(super) struct Decoder<'data, 'semantics, R> {
     pub(super) unit: MirUnitId,
     pub(super) owner: AnySymbolId,
     pub(super) identity: MirExecutableTemplateId,
-    pub(super) family_size: u32,
     target: bray_target::TargetIdentity,
 }
 
@@ -877,7 +875,6 @@ mod tests {
             unit: bray_ir::MirUnitId::new(1),
             owner: symbols.0,
             identity: bray_ir::MirExecutableTemplateId::new(0),
-            family_size: 1,
             target: bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc")
                 .expect("fixture target identity must be valid"),
         })
@@ -1336,6 +1333,8 @@ mod tests {
                         wire.write_u16(0);
                     }
 
+                    // The result type 0, which is not a wrapped optional result.
+                    wire.write_u32(0);
                     wire.write_u32(0);
 
                     for state in frame.completion.iter().map(|state| [*state]) {

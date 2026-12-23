@@ -23,7 +23,11 @@ fn packed_file_reads_only_metadata_and_demanded_bodies_and_shares_parallel_cache
 
     let bodies = std::iter::once(fixture.body.clone())
         .chain((1..10_000).map(|owner| {
-            InterfaceConstantCallableBody::new(InterfaceSymbolId::new(10_000 + owner), fixture.body.template().clone())
+            InterfaceConstantCallableBody::new(
+                InterfaceSymbolId::new(10_000 + owner),
+                crate::InterfaceConstantCode::Body,
+                fixture.body.template().clone(),
+            )
         }))
         .collect::<Vec<_>>();
 
@@ -62,7 +66,7 @@ fn packed_file_reads_only_metadata_and_demanded_bodies_and_shares_parallel_cache
             scope.spawn(move || {
                 assert!(
                     artifact
-                        .constant_callable_body(owner, surface)
+                        .constant_callable_body(owner, crate::InterfaceConstantCode::Body, surface)
                         .expect("fixture `scope` call must succeed")
                         .is_some()
                 )
@@ -128,9 +132,13 @@ fn open_file_snapshot_survives_path_replacement_and_new_input_detects_corruption
     std::fs::write(&path, b"corrupt replacement").expect("fixture contents must be written");
 
     assert!(
-        old.constant_callable_body(fixture.body.owner(), fixture.bundle.surface())
-            .expect("fixture `constant_callable_body` call must succeed")
-            .is_some()
+        old.constant_callable_body(
+            fixture.body.owner(),
+            crate::InterfaceConstantCode::Body,
+            fixture.bundle.surface()
+        )
+        .expect("fixture `constant_callable_body` call must succeed")
+        .is_some()
     );
 
     assert!(
@@ -138,7 +146,11 @@ fn open_file_snapshot_survives_path_replacement_and_new_input_detects_corruption
             .clone()
             .load_implementation()
             .expect("fixture implementation must load")
-            .constant_callable_body(fixture.body.owner(), fixture.bundle.surface())
+            .constant_callable_body(
+                fixture.body.owner(),
+                crate::InterfaceConstantCode::Body,
+                fixture.bundle.surface()
+            )
             .expect("fixture `constant_callable_body` call must succeed")
             .is_some()
     );
@@ -266,7 +278,7 @@ fn packed_read_errors_preserve_path_and_exact_io_cause() {
         .expect("fixture `set_len` call must succeed");
 
     assert!(
-        matches!(selected.constant_callable_body(fixture.body.owner(), fixture.bundle.surface()),
+        matches!(selected.constant_callable_body(fixture.body.owner(), crate::InterfaceConstantCode::Body, fixture.bundle.surface()),
         Err(InterfaceValidationError::Read { path: actual, kind: std::io::ErrorKind::UnexpectedEof }) if actual == path)
     );
 }
@@ -340,7 +352,11 @@ fn complete_reads_enforce_metadata_promises_and_share_their_immutable_snapshot()
 
     assert!(
         loaded
-            .constant_callable_body(fixture.body.owner(), fixture.bundle.surface())
+            .constant_callable_body(
+                fixture.body.owner(),
+                crate::InterfaceConstantCode::Body,
+                fixture.bundle.surface()
+            )
             .expect("fixture `constant_callable_body` call must succeed")
             .is_some()
     );

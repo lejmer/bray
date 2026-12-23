@@ -337,7 +337,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             match item {
                 bray_bound_tree::BoundBlockItem::LocalConstant(_) => {}
                 bray_bound_tree::BoundBlockItem::LocalBinding(binding) => {
-                    if self.is_callable_value(binding.initializer()) {
+                    if !self.kind.runs_code() && self.is_callable_value(binding.initializer()) {
                         continue;
                     }
 

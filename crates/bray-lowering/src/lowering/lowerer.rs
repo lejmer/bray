@@ -9,7 +9,7 @@ use bray_ir::{
     MirRequiredProof, MirSourceAnchor, MirStorageId, MirTerminatorKind, MirUnit, MirUnitBuilder,
 };
 use bray_runtime_interface::ProtectedFrameAbiVersions;
-use bray_symbols::TypeId;
+use bray_symbols::{TypeData, TypeId};
 
 use super::LoweringError;
 use crate::LoweringInput;
@@ -318,7 +318,6 @@ impl<'unit> Lowerer<'unit> {
                 });
 
                 let value = completion.value.unwrap_or_else(|| self.unit_operand(result_type));
-                let value = self.present_result(block, &completion.source, value)?;
 
                 self.publish_completion(block, &completion.source, value)?;
             } else {
@@ -362,8 +361,14 @@ impl<'unit> Lowerer<'unit> {
                 std::iter::once(initial).chain(self.frame_states),
             )?;
 
-            self.builder
-                .set_frame_descriptor(descriptor.with_capture_cleanup(self.capture_cleanup));
+            self.builder.set_frame_descriptor(
+                descriptor
+                    .with_optional_result(matches!(
+                        self.input.semantic_values().type_data(result_type),
+                        TypeData::Nullable(_)
+                    ))
+                    .with_capture_cleanup(self.capture_cleanup),
+            );
         }
 
         let unit = self.builder.finish(entry);
@@ -476,8 +481,9 @@ mod tests {
         CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections, ExpressionTypeEntry, ExpressionTypeResult,
         ExpressionTypeStatus, InlineAssemblyContract, MemoryAddressKind, MemoryCopyKind, MemoryLayoutQueryKind,
         MemoryOffsetUnit, MemoryOrder, MemoryReadKind, OperatorTarget, SelectedArgument, SelectedCall,
-        SelectedConversion, SelectedOperation, SelectedPropagation, SelectedPropagationBoundary, SemanticSelection,
-        SemanticSelectionEntry, StoragePlanBuilder, VolatileAddressSpace,
+        SelectedCallableReference, SelectedConversion, SelectedOperation, SelectedPropagation,
+        SelectedPropagationBoundary, SemanticSelection, SemanticSelectionEntry, StoragePlanBuilder,
+        VolatileAddressSpace,
     };
     use bray_ir::{MirBinaryOperator, MirCallArgument, MirOperationKind, MirTerminatorKind, MirUnitKind};
     use bray_symbols::testing::available_compiler_known_symbols;
@@ -992,8 +998,25 @@ mod tests {
         let types = uniform_expression_types(&unit, [reference, return_expression], result)
             .with_callable_result_type(callable_type);
 
-        let selections = CheckedSemanticSelections::try_new(&unit, &types, [])
-            .unwrap_or_else(|error| panic!("empty selections must validate: {error:?}"));
+        let owner = GenericOwnerId::try_new(function.into()).expect("a function is a generic owner");
+
+        let substitution = values
+            .intern_generic_substitution(
+                GenericSubstitutionData::try_new(owner, [], [])
+                    .expect("a function without parameters has no arguments"),
+            )
+            .expect("the substitution fits in the store");
+
+        let definition = CallableDefinitionId::try_new(function.into()).expect("a function is callable");
+
+        let selected = SemanticSelection::CallableReference(SelectedCallableReference::new(CallableInstanceData::new(
+            definition,
+            substitution,
+        )));
+
+        let selections =
+            CheckedSemanticSelections::try_new(&unit, &types, [SemanticSelectionEntry::new(reference, selected)])
+                .expect("the selection belongs to the name");
 
         let literals =
             CheckedLiteralValues::try_new(&unit, &types, &values, test_mir_target().machine().pointer_width_bits(), [])
@@ -1007,8 +1030,8 @@ mod tests {
         assert!(matches!(
             mir.operations()[0].kind(),
             MirOperationKind::DeclaredCallable(reference)
-                if reference.instance().definition().symbol() == function.into()
-                    && reference.abi() == CallableAbi::Bray
+                if reference.reference().instance().definition().symbol() == function.into()
+                    && reference.reference().abi() == CallableAbi::Bray
         ));
     }
 

@@ -484,12 +484,12 @@ where
         let data = request.semantic_values().type_data(expectation.ty());
         let contextual_variant = is_contextual_variant(request, expectation.expression());
         let own_type = inference.own_type(expectation.expression());
-        let names_callable = is_callable_name(request, expectation.expression());
+        let names_callable = inference.is_function_name(variable);
 
         if let TypeData::Nullable(contained) = data {
             inference.add_implicit_compatibility(expectation.ty(), *contained);
 
-            if makes_present_value(request, expectation.expression()) {
+            if names_callable || makes_present_value(request, expectation.expression()) {
                 pending.push(ExpressionTypeExpectation::expecting(
                     expectation.expression(),
                     expectation.expected().part(*contained),

@@ -83,6 +83,8 @@ struct InferenceNode {
     evidence: Option<SourcedType>,
     expectations: Vec<ExpectedType>,
     is_recovered: bool,
+    /// Whether the expression names a function, which takes the type that its context expects.
+    is_function_name: bool,
 }
 
 /// A value whose type differs from the type of the place that it goes to.
@@ -154,11 +156,25 @@ impl TypeInferenceContext {
             evidence: None,
             expectations: Vec::new(),
             is_recovered,
+            is_function_name: false,
         });
 
         self.revision = self.revision.saturating_add(1);
 
         Some(id)
+    }
+
+    /// Records that a variable is the type of an expression that names a function.
+    pub(super) fn mark_function_name(&mut self, id: InferenceTypeId) {
+        let index = id.to_index().expect("an inference variable has a host index");
+
+        self.nodes[index].is_function_name = true;
+    }
+
+    pub(super) fn is_function_name(&self, id: InferenceTypeId) -> bool {
+        let index = id.to_index().expect("an inference variable has a host index");
+
+        self.nodes[index].is_function_name
     }
 
     /// Adds the type that `site` gives a variable.

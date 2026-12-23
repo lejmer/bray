@@ -4,6 +4,7 @@ mod callable;
 mod equal_types;
 mod hidden;
 mod parts;
+mod statics;
 mod stored;
 mod values;
 

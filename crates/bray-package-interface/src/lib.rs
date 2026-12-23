@@ -61,13 +61,14 @@ pub use implementation::{
     ExecutableTemplateReferences, ExecutableTemplateSlots, ImplementationAccessStatistics,
     ImplementationExternalSymbolIdentity, ImplementationMirSchemaRevision, ImplementationSpecializationArgument,
     ImplementationSpecializationArgumentKind, ImplementationSpecializationWitness,
-    ImplementationTemplateSchemaRevision, InterfaceConstantCallableBody, InterfaceExecutableTemplate,
-    InterfaceNativeBinding, InterfaceNativeBoundary, InterfaceNativeBoundaryKind, InterfacePreSpecializedMir,
-    PackageImplementationArtifact, PackageImplementationArtifactBuildError, PackageImplementationConfiguration,
-    PackageImplementationIdentity, PackageImplementationSpecializationKey, PackageImplementationTargetProperties,
-    PackageImplementationTargetProperty, PackageImplementationTargetPropertyValue, PackageNativeArtifactError,
-    PreSpecializedMirDecodeError, decode_executable_template, encode_codegen_mir, encode_executable_template,
-    encode_pre_specialized_mir, executable_template_references,
+    ImplementationTemplateSchemaRevision, InterfaceConstantCallableBody, InterfaceConstantCode,
+    InterfaceExecutableTemplate, InterfaceNativeBinding, InterfaceNativeBoundary, InterfaceNativeBoundaryKind,
+    InterfacePreSpecializedMir, PackageImplementationArtifact, PackageImplementationArtifactBuildError,
+    PackageImplementationConfiguration, PackageImplementationIdentity, PackageImplementationSpecializationKey,
+    PackageImplementationTargetProperties, PackageImplementationTargetProperty,
+    PackageImplementationTargetPropertyValue, PackageNativeArtifactError, PreSpecializedMirDecodeError,
+    decode_executable_template, encode_codegen_mir, encode_executable_template, encode_pre_specialized_mir,
+    executable_template_references,
 };
 pub use input::{PackageArtifactInput, PackageArtifactLoadError};
 pub use inspection::{

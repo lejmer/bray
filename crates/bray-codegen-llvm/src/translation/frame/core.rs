@@ -124,11 +124,9 @@ fn frame_context_type<'context>(
         .frame_descriptor()
         .expect("protected-frame translation requires an established mapping or value");
 
-    let mut fields = Vec::with_capacity(instance.mir().storages().len() + 4);
+    let mut fields = Vec::with_capacity(instance.mir().storages().len() + 5);
 
-    fields.push(context.i32_type().into());
-    fields.push(types.map(descriptor.result_type())?);
-    fields.push(context.i8_type().into());
+    fields.extend(super::support::frame_prefix(context, types.map(descriptor.result_type())?));
 
     for (_, storage) in instance.mir().storages_with_ids() {
         fields.push(
@@ -319,7 +317,12 @@ fn translate_cancellation_entry<'context>(
     let context = integer_pointer(&builder, function, parameter, types)?;
 
     let requested = builder
-        .build_struct_gep(context_type, context, 2, "frame.cancellation.pointer")
+        .build_struct_gep(
+            context_type,
+            context,
+            super::support::FRAME_CANCELLATION_FIELD,
+            "frame.cancellation.pointer",
+        )
         .map_err(CodegenFailure::backend_library)?;
 
     builder

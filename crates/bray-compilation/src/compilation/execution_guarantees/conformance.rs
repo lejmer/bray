@@ -126,7 +126,8 @@ impl Compilation {
             }
 
             if let Some(stated) = comparison.stated
-                && !clauses_are_covered(&domain.clauses, &applicable, stated)
+                && (!clauses_are_covered(&domain.clauses, &applicable, stated)
+                    || self.leads_to_unnamed_static(&domain.clauses, &applicable, stated, cancellation)?)
             {
                 valid = false;
             }
@@ -216,6 +217,33 @@ impl Compilation {
         }
 
         Ok(true)
+    }
+
+    /// Returns whether code can change a static through the result of a declaration although the clauses of a trait member
+    /// don't name it. Each of the `applicable` clauses limits the same calls, and where none of them says what the result
+    /// depends on, what is `stated` for the declaration holds.
+    fn leads_to_unnamed_static(
+        &self,
+        required: &AccessClauses,
+        applicable: &[&AccessClauses],
+        stated: &AccessClauses,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let is_covered = |entry: &AccessPath, by: &AccessClauses| {
+            by.borrows().is_some_and(|by| by.iter().any(|by| by.covers(entry)))
+        };
+
+        let limits = applicable.iter().filter(|clauses| clauses.borrows().is_some());
+
+        for entry in stated.borrows().unwrap_or_default() {
+            let is_kept = limits.clone().all(|clauses| is_covered(entry, clauses));
+
+            if is_kept && !is_covered(entry, required) && self.names_changeable_static(entry, cancellation)? {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
     }
 
     /// Returns the execution domains of a declaration. A declaration without execution clauses promises nothing beyond
