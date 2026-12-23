@@ -62,7 +62,7 @@ pub(crate) enum WorkspaceError {
     },
     DependencyEncoding {
         product: ProductIdentity,
-        cause: bray_package_interface::InterfaceValidationError,
+        cause: bray_package_interface::PackageImplementationArtifactBuildError,
     },
     Panicked(ContainedPanic),
     ProjectLoad(bray_diagnostics::DiagnosticBag),

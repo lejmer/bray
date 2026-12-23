@@ -503,7 +503,9 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("dependency manifest should write: {error}"));
 
-        std::fs::write(vendor.join("src").join("math.bray"), "module math;\n")
+        let library = "module math;\n\nconst func start() -> i32\n{\n    return 3;\n}\n";
+
+        std::fs::write(vendor.join("src").join("math.bray"), library)
             .unwrap_or_else(|error| panic!("dependency source should write: {error}"));
 
         let graph =
@@ -521,12 +523,27 @@ mod tests {
 
         let mut workspace = Workspace::new(fixture.path(), Arc::new(graph), target, None, WorkerBudget::serial());
 
+        let application = concat!(
+            "module app;\n",
+            "\n",
+            "using example.math.math;\n",
+            "\n",
+            "const FIRST: i32 = example.math.math.start();\n",
+            "static SECOND: i32 = example.math.math.start();\n",
+            "\n",
+            "func main() {}\n",
+        );
+
         let opened = workspace
-            .open_document(uri.clone(), 1, fixture.source_text.to_owned())
+            .open_document(uri.clone(), 1, application.to_owned())
             .unwrap_or_else(|error| panic!("dependent document should open: {error:?}"))
             .current;
 
         assert!(!fixture.path().join("build").exists());
+
+        let errors = opened.compilation.check_diagnostics();
+
+        assert!(!errors.has_errors(), "a dependency gives the bodies of its const functions: {errors:?}");
 
         let dependency_source = vendor.join("src").join("math.bray");
 
@@ -534,7 +551,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("dependency source URI should form: {error:?}"));
 
         let update = workspace
-            .open_document(dependency_uri, 1, String::from("module math;\n"))
+            .open_document(dependency_uri, 1, library.to_owned())
             .unwrap_or_else(|error| panic!("dependency document should open: {error:?}"));
 
         let dependent = update

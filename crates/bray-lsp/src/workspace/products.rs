@@ -3,7 +3,8 @@ use super::sources::{WorkspaceSource, absolute_path, workspace_source};
 use super::state::{ProductState, Workspace};
 use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, DependencyInterfaceInput};
 use bray_package_interface::{
-    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationPolicy, encode_package_interface,
+    InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceValidationLimits, InterfaceValidationPolicy,
+    PackageImplementationArtifact, PackageImplementationArtifactBuildError, encode_package_interface,
 };
 use bray_project::ProjectProduct;
 use bray_source::{SourceInput, SourceOrigin};
@@ -236,17 +237,30 @@ impl Workspace {
                         cause: Box::new(cause.clone()),
                     })?;
 
-                let bytes = encode_package_interface(bundle)
-                    .map_err(|cause| WorkspaceError::DependencyEncoding { product: identity.clone(), cause })?
-                    .shared_bytes();
+                let encoding_error = |cause| WorkspaceError::DependencyEncoding { product: identity.clone(), cause };
+
+                let interface = encode_package_interface(bundle)
+                    .map_err(PackageImplementationArtifactBuildError::InvalidArtifact)
+                    .map_err(encoding_error)?;
+
+                // Constants and statics can call a `const` function of the dependency, which needs its body.
+                let implementation = PackageImplementationArtifact::try_from_export_bundle(
+                    &interface,
+                    bundle,
+                    InterfaceValidationLimits::default(),
+                )
+                .map_err(encoding_error)?;
+
+                let implementation_path = path.with_extension("brayimpl");
 
                 Ok(DependencyInterfaceInput::new(
                     identity.package().clone(),
                     interface_product,
                     path,
-                    bytes,
+                    interface.shared_bytes(),
                     InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
-                ))
+                )
+                .with_implementation_artifact(implementation_path, Arc::new(implementation)))
             })
             .collect()
     }
