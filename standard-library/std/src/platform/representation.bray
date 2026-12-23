@@ -22,6 +22,15 @@ internal struct NativeTextSpan
     length: u64;
 }
 
+/// Names one lifetime of a process. The system uses the number of a process again after it was reaped, so the time at
+/// which the process started belongs to it. That time is 0 when the system doesn't tell it.
+@copy
+internal struct ProcessIdentity
+{
+    number: u64;
+    started: u64;
+}
+
 @copy
 @layout(c)
 internal struct NativeTextPair
