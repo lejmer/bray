@@ -4,6 +4,7 @@ using std.numeric;
 
 // The product of a significand and the largest needed power of five has at most 767 decimal digits for IEEE binary64
 // and 11564 for IEEE binary128. Limbs of base 10^9 cover both bounds in local storage.
+// Formatting takes the capacity as its constant argument, which also tells formats of at most 64 bits from wider ones.
 internal const NATIVE_REAL_LIMBS: usize = 96;
 
 internal const WIDE_REAL_LIMBS: usize = 1288;

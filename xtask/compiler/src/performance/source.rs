@@ -111,6 +111,7 @@ func main() -> Result<unit, std.io.IoError>
     std.testing.assert_ok<unit, std.io.IoError>(writer.write_all(&bytes[..]));
 
     let mut completed: std.fs.File = std.testing.assert_ok<std.fs.File, std.io.IoError>(writer.into_sink());
+    std.testing.assert_ok<unit, std.io.IoError>(completed.sync());
     std.testing.assert_ok<unit, std.io.IoError>(completed.close());
     try std.fs.remove_file(&path);
 

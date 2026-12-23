@@ -11,3 +11,6 @@ This port accepts implicit-leading-bit IEEE representations only. The smallest n
 spacing as subnormals. Trailing-zero divisibility uses the power of five selected by interval scaling, including power
 zero. These interval details are checked against exact rational midpoint intervals for every finite binary16 magnitude
 and edge and sampled values of the wider formats.
+
+Formats of at most 64 bits multiply by the upper 125 bits of the cached powers. These are the powers that Ryu uses for
+binary64, so its precision proof covers binary16, binary32 and binary64 values.

@@ -9,7 +9,35 @@ using std.string;
 using std.testing;
 using internal std.format;
 using internal std.format.RealCoefficient;
+using internal std.format.NATIVE_REAL_LIMBS;
+using internal std.format.RealDecimal;
 using internal std.format.RealLimbs;
+using internal std.format.WIDE_REAL_LIMBS;
+
+func shortest_decimal(
+    pos fraction: u128,
+    pos exponent: u32,
+    pos fraction_bits: u32,
+    pos exponent_bits: u32
+) -> std.format.RealDecimal
+{
+    if fraction_bits > 52
+    {
+        return internal std.format.shortest_real_decimal<std.format.WIDE_REAL_LIMBS>(
+            fraction,
+            exponent,
+            fraction_bits,
+            exponent_bits
+        );
+    }
+
+    return internal std.format.shortest_real_decimal<std.format.NATIVE_REAL_LIMBS>(
+        fraction,
+        exponent,
+        fraction_bits,
+        exponent_bits
+    );
+}
 
 func assert_real_conversion(
     pos bits: u128,
@@ -22,7 +50,7 @@ func assert_real_conversion(
     let one: u128 = 1;
     let fraction: u128 = bits & (one << fraction_bits as u128) - 1;
     let field: u32 = std.numeric.truncate_to<u32>(bits >> fraction_bits as u128);
-    let actual = internal std.format.shortest_real_decimal(fraction, field, fraction_bits, exponent_bits);
+    let actual = shortest_decimal(fraction, field, fraction_bits, exponent_bits);
 
     assert(actual.coefficient == coefficient);
     assert(actual.exponent == exponent);
@@ -39,7 +67,7 @@ func all_finite_positive_binary16_values_choose_the_closest_shortest_decimal()
 
     for bits in 1..magnitude_limit
     {
-        let value = internal std.format.shortest_real_decimal((bits % 1024) as u128, bits / 1024, 10, 5);
+        let value = shortest_decimal((bits % 1024) as u128, bits / 1024, 10, 5);
 
         checksum = checksum << 7 | checksum >> 57;
         checksum ^= std.numeric.truncate_to<u64>(value.coefficient) ^ std.numeric.truncate_to<u64>(value.exponent);
@@ -88,15 +116,28 @@ trusted func assert_binary_real_format(
     let mut storage: bytes<1024> = [0; 1024];
     let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
 
-    std.testing.assert_ok<unit, std.format.FixedSinkError>(
-        internal std.format.write_real_bits<std.format.FixedSink>(
+    let written: Result<unit, std.format.FixedSinkError> = if fraction_bits > 52
+    {
+        yield internal std.format.write_real_bits<std.format.FixedSink, std.format.WIDE_REAL_LIMBS>(
             &mut sink,
             bits,
             fraction_bits,
             exponent_bits,
             &options
-        )
-    );
+        );
+    }
+    else
+    {
+        yield internal std.format.write_real_bits<std.format.FixedSink, std.format.NATIVE_REAL_LIMBS>(
+            &mut sink,
+            bits,
+            fraction_bits,
+            exponent_bits,
+            &options
+        );
+    };
+
+    std.testing.assert_ok<unit, std.format.FixedSinkError>(written);
 
     let length: usize = sink.finish();
 
@@ -169,6 +210,12 @@ func binary32_edges_and_sampled_values_match_exact_midpoint_intervals()
     assert_real_conversion(1245470176, 23, 8, 30862, 2);
     assert_real_conversion(2306548, 23, 8, 3232162, -45);
     assert_real_conversion(960718465, 23, 8, 18634835, -11);
+
+    // Scaling this value down is only exact with a reciprocal that is rounded up.
+    assert_real_conversion(1342577734, 23, 8, 9, 9);
+
+    // Four digits go at once while only the exact lower bound ends in zeroes.
+    assert_real_conversion(1356825718, 23, 8, 3, 10);
 }
 
 @test
@@ -198,6 +245,12 @@ func binary64_edges_and_sampled_values_match_exact_midpoint_intervals()
     assert_real_conversion(3084063347088351024, 52, 11, 16069933632283024, -118);
     assert_real_conversion(1949933800921334478, 52, 11, 24335553788752427, -194);
     assert_real_conversion(6749416039660074899, 52, 11, 16305458504890628, 127);
+
+    // Scaling this value down is only exact with a reciprocal that is rounded up.
+    assert_real_conversion(4950912855330343670, 52, 11, 1, 23);
+
+    // Four digits go at once while only the exact lower bound ends in zeroes.
+    assert_real_conversion(4948793441493988800, 52, 11, 7, 22);
 }
 
 @test
@@ -339,7 +392,13 @@ trusted func every_ieee_width_formats_finite_decimal_and_radix_values()
     let mut sink: std.format.CountingSink = std.format.CountingSink();
 
     std.testing.assert_ok<unit, std.format.CountingSinkError>(
-        internal std.format.write_real_bits<std.format.CountingSink>(&mut sink, maximum, 112, 15, &options)
+        internal std.format.write_real_bits<std.format.CountingSink, std.format.WIDE_REAL_LIMBS>(
+            &mut sink,
+            maximum,
+            112,
+            15,
+            &options
+        )
     );
 
     assert(sink.length() == 122);
