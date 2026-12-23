@@ -2348,6 +2348,10 @@ const NOTE_WRITE_THROUGH_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart:
     "To change the value that the binding borrows, assign through the borrow with `.*`, as in `name.* = value`.",
 )];
 
+const NOTE_ASSIGN_TO_NAMED_STORAGE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "This changes a new value that ends right away, so nothing can read the result. Assign to a binding or a part of one. To change several bindings, assign to each in its own statement.",
+)];
+
 const NOTE_BORROW_UNSIZED_STORAGE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Borrow it with `&` or `&mut`. A slice or a trait view has no fixed size, so it can't be a value of its own.",
 )];
@@ -2613,6 +2617,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::LetOneValueBorrowTheOther
         | DiagnosticNoteKind::MakeStorageMutable
         | DiagnosticNoteKind::WriteThroughBorrow
+        | DiagnosticNoteKind::AssignToNamedStorage
         | DiagnosticNoteKind::TakeOwnershipOrCopy
         | DiagnosticNoteKind::BorrowUnsizedStorage
         | DiagnosticNoteKind::NullableTypeRequired
@@ -3866,6 +3871,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::LetOneValueBorrowTheOther => MessageTemplate::new(NOTE_LET_ONE_VALUE_BORROW_THE_OTHER),
         DiagnosticNoteKind::MakeStorageMutable => MessageTemplate::new(NOTE_MAKE_STORAGE_MUTABLE),
         DiagnosticNoteKind::WriteThroughBorrow => MessageTemplate::new(NOTE_WRITE_THROUGH_BORROW),
+        DiagnosticNoteKind::AssignToNamedStorage => MessageTemplate::new(NOTE_ASSIGN_TO_NAMED_STORAGE),
         DiagnosticNoteKind::TakeOwnershipOrCopy => MessageTemplate::new(NOTE_TAKE_OWNERSHIP_OR_COPY),
         DiagnosticNoteKind::BorrowUnsizedStorage => MessageTemplate::new(NOTE_BORROW_UNSIZED_STORAGE),
         DiagnosticNoteKind::NullableTypeRequired => MessageTemplate::new(NOTE_NULLABLE_TYPE_REQUIRED),
@@ -3922,7 +3928,7 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             "add `trusted` to every header of this module",
         )]),
         DiagnosticNoteKind::RemoveTrustedFromModule => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "remove `trusted` from every header of this module",
+            "mark the declaration that needs a trusted capability with `trusted`, or remove `trusted` from every header of this module",
         )]),
         _ => panic!("only a note about modules has a template here"),
     }

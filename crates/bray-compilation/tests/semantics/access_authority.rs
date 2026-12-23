@@ -1,10 +1,11 @@
 use crate::test_support::compilation;
-use bray_diagnostics::{DiagnosticKind, SeverityKind};
+use bray_compilation::Compilation;
+use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind, SeverityKind};
 use bray_testing::assert_goal_state_diagnostic_kind;
 
-/// Returns the errors of a program with the functions in `source`.
-fn errors(source: &str) -> Vec<DiagnosticKind> {
-    let compilation = compilation(&format!(
+/// Compiles a program with the functions in `source`.
+fn program(source: &str) -> Compilation {
+    compilation(&format!(
         r#"module app;
 
 struct Counter
@@ -67,7 +68,12 @@ func change(pos counter: &mut Counter)
 
 {source}
 "#
-    ));
+    ))
+}
+
+/// Returns the errors of a program with the functions in `source`.
+fn errors(source: &str) -> Vec<DiagnosticKind> {
+    let compilation = program(source);
 
     compilation
         .check_diagnostics()
@@ -209,6 +215,39 @@ fn a_mutable_method_can_change_a_temporary_value() {
         let source = format!("func run() -> usize\n{{\n    return {call};\n}}");
 
         assert_eq!(errors(&source), expected.into_iter().collect::<Vec<_>>(), "{source}");
+    }
+}
+
+#[test]
+fn an_assignment_to_an_unnamed_value_says_that_nothing_keeps_it() {
+    for (change, hint) in [
+        ("(first, second) = (second, first);", DiagnosticNoteKind::AssignToNamedStorage),
+        ("make().value = 3;", DiagnosticNoteKind::AssignToNamedStorage),
+        ("fixed.value = 3;", DiagnosticNoteKind::MakeStorageMutable),
+        ("shared.value = 3;", DiagnosticNoteKind::MakeStorageMutable),
+    ] {
+        let source = format!(
+            "func run(pos fixed: Counter, pos shared: &Counter)\n{{\n    let mut first = 1;\n    let mut second = 2;\n    {change}\n}}"
+        );
+
+        let compilation = program(&source);
+
+        let errors = compilation
+            .check_diagnostics()
+            .iter()
+            .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+            .map(|diagnostic| {
+                let hints = diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>();
+
+                (diagnostic.kind(), hints)
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            errors,
+            [(DiagnosticKind::CheckingMissingMutationAuthority, vec![hint])],
+            "{source}"
+        );
     }
 }
 
