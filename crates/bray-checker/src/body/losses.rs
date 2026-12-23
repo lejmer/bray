@@ -2,7 +2,7 @@ mod sources;
 
 use hashbrown::{HashMap, HashSet};
 
-use bray_ir::{MirOperand, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirUnit};
+use bray_ir::{MirBlockId, MirOperand, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirUnit};
 
 use super::dense::{DenseIndex, DenseSet};
 use super::paths::{MovePathId, MovePaths, PathStep};
@@ -46,7 +46,7 @@ pub(super) struct LossState {
 }
 
 impl Losses {
-    pub(super) fn new(unit: &MirUnit, paths: &MovePaths) -> Self {
+    pub(super) fn new(unit: &MirUnit, paths: &MovePaths, order: &[(MirBlockId, Option<MirBlockId>)]) -> Self {
         let mut losing = HashSet::new();
 
         for_each_effect(unit, |storage, projections, effect| {
@@ -80,7 +80,7 @@ impl Losses {
             }
         });
 
-        losses.sources = index_sources(unit, paths, &losing);
+        losses.sources = index_sources(unit, paths, &losing, order);
 
         losses
     }

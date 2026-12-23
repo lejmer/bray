@@ -48,10 +48,13 @@ impl IndexSource {
 /// Returns how each index into the given storages was calculated. An index stands for itself when the body calculated it
 /// in more than one place, over paths that meet or from a static, which other code can change. An index that something can
 /// change through a borrow has no source.
+///
+/// `order` has each block that the body can reach, after the only block that leads to it, if just one does.
 pub(super) fn index_sources(
     unit: &MirUnit,
     paths: &MovePaths,
     losing: &HashSet<MirStorageId>,
+    order: &[(MirBlockId, Option<MirBlockId>)],
 ) -> HashMap<MirStorageId, IndexSource> {
     let mut used = HashSet::new();
     let mut borrowed = HashSet::new();
@@ -82,17 +85,12 @@ pub(super) fn index_sources(
         return sources;
     }
 
-    let before = only_predecessors(unit);
     let mut ends = HashMap::<MirBlockId, Calculated>::new();
 
-    for block in unit.blocks() {
-        let mut calculated = before
-            .get(&block.id())
-            .copied()
-            .flatten()
-            .and_then(|before| ends.get(&before))
-            .cloned()
-            .unwrap_or_default();
+    for (id, before) in order {
+        let block = unit.block(*id).expect("the order lists blocks of its body");
+
+        let mut calculated = before.and_then(|before| ends.get(&before)).cloned().unwrap_or_default();
 
         for operation in block.operations() {
             let operation = unit.operation(*operation).expect("a block lists operations of its body");
@@ -131,7 +129,7 @@ pub(super) fn index_sources(
         terminator.for_each_place_effect(&mut apply);
         terminator.for_each_successor_edge(|successor| successor.for_each_place_effect(&mut apply));
 
-        ends.insert(block.id(), calculated);
+        ends.insert(*id, calculated);
     }
 
     sources.retain(|index, source| {
@@ -139,22 +137,6 @@ pub(super) fn index_sources(
     });
 
     sources
-}
-
-/// Returns the block before each block that only one edge leads to.
-fn only_predecessors(unit: &MirUnit) -> HashMap<MirBlockId, Option<MirBlockId>> {
-    let mut before = HashMap::new();
-
-    for block in unit.blocks() {
-        block.terminator().kind().for_each_successor(|successor| {
-            before
-                .entry(successor)
-                .and_modify(|before| *before = None)
-                .or_insert(Some(block.id()));
-        });
-    }
-
-    before
 }
 
 /// What the way to a point of the body calculated from storages that kept their values.
