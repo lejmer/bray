@@ -10,7 +10,7 @@ use bray_symbols::{GenericArgument, TypeData, TypeId};
 use crate::representation::{representation_union_type, type_representation};
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-use super::super::box_view::{view_box, view_transferred_box};
+use super::super::box_view::{view_box, view_transferred_value};
 use super::super::constraints::{add_operand_expectation, contained_type};
 use super::super::dependencies::ExpressionTypeDependencies;
 use super::super::inference::{
@@ -523,7 +523,7 @@ fn add_transfer_value<C>(
     let actual = inference.sourced_evidence(variable);
 
     if let Some(expected) = joined_expectation(request, target, actual, types, inference) {
-        view_transferred_box(request, expected, variable, target, inference);
+        view_transferred_value(request, expected, operand, target, variables, inference);
     }
 
     let actual = inference.sourced_evidence(variable);

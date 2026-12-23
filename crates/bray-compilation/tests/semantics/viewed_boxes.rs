@@ -25,6 +25,14 @@ const COUNTERS: &str = r#"
 
     struct Policy<T> { mut pointer: DataPointer<T>; }
 
+    struct Other { value: u32; }
+
+    impl OtherCounter = Other(Counter)
+    {
+        func total() -> u32 { return self.value; }
+        mut func add(pos amount: u32) {}
+    }
+
     struct Holder { counter: box view Counter; }
 
     func make() -> box Single { return box(Single { value = 1 }); }
@@ -73,6 +81,8 @@ fn an_existing_box_becomes_a_view_where_one_is_expected() {
             "func caller() { let counter: box view Counter = loop { break make(); }; }",
             "func caller(pos first: bool, pos single: box Single) { let counter: box view Counter = if first { yield single; } else { yield make(); }; }",
             "func caller(pos first: bool, pos single: box Single) { take(if first { yield single; } else { yield make(); }); }",
+            "func caller(pos first: bool, pos single: box Single, pos other: box Other) { take(if first { yield single; } else { yield other; }); }",
+            "func caller(pos first: bool, pos other: box Other) { take_present(if first { yield make(); } else { yield other; }); }",
             "func caller() { let counter: Result<box view Counter, PanicReport> = catch make(); }",
             "func caller() { let counters: [box view Counter; 2] = [for number in [1, 2] { yield make(); }]; }",
             "func caller<T>(pos value: box T) -> box view Counter with(T: Counter, self_contained<T>(), disposable<T>()) { return value; }",
@@ -100,10 +110,12 @@ fn only_an_owned_box_with_the_same_storage_policy_becomes_a_view() {
         &[
             "func caller(pos single: box[Policy<Single>] Single) { let counter: box view Counter = single; }",
             "func caller(pos single: &box Single) { let counter: box view Counter = single; }",
-            "func caller(pos single: Single) { let counter: box view Counter = single; }",
             "func caller(pos single: box Single) { look(&single); }",
-            "func caller(pos single: box [u8]) { let counter: box view Counter = single; }",
-            "trait Other { func other(); } func caller(pos other: box view Other) { let counter: box view Counter = other; }",
+            "func caller(pos single: Single) { let counter: box view Counter = single; }",
+            "func caller(pos single: box[Heap] [u8]) { let counter: box view Counter = single; }",
+            "trait Named { func name(); } func caller(pos other: box view Named) { let counter: box view Counter = other; }",
+            "func caller(pos first: bool, pos single: box Single) { take(if first { yield single; } else { yield 1; }); }",
+            "func caller(pos first: bool, pos single: box Single) { take(if first { yield single; } else { yield true; }); }",
             "func caller(pos singles: [box Single; 1]) { let counters: [box view Counter; 1] = singles; }",
         ],
         &[DiagnosticKind::CheckingIncompatibleExpressionType],

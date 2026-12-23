@@ -930,6 +930,32 @@ fn borrowed_trait_view_forms_inside_contextual_containers() {
 }
 
 #[test]
+fn borrowed_trait_view_forms_from_each_value_of_a_conditional_argument() {
+    let source = "module app;
+        trait Counter { func total() -> u32; }
+        struct One { value: u32; }
+        struct Two { value: u32; }
+        struct Plain { value: u32; }
+        impl OneCounter = One(Counter) { func total() -> u32 { return self.value; } }
+        impl TwoCounter = Two(Counter) { func total() -> u32 { return self.value; } }
+        func look(pos counter: &view Counter) {}
+        func look_present(pos counter: (&view Counter)?) {}
+        func same(pos first: bool, pos one: &One) { look(if first { yield &one.*; } else { yield &one.*; }); }
+        func different(pos first: bool, pos one: One, pos two: Two) { look(if first { yield &one; } else { yield &two; }); }
+        func present(pos first: bool, pos one: One, pos two: Two) { look_present(if first { yield &one; } else { yield &two; }); }
+        func number(pos first: bool, pos one: One) { look(if first { yield &one; } else { yield 1; }); }
+        func plain(pos first: bool, pos one: One, pos plain: Plain) { look(if first { yield &one; } else { yield &plain; }); }";
+
+    assert_eq!(
+        errors_by_function(source),
+        [
+            ("number", DiagnosticKind::CheckingIncompatibleExpressionType),
+            ("plain", DiagnosticKind::CheckingMissingViewImplementation)
+        ]
+    );
+}
+
+#[test]
 fn borrowed_trait_view_reports_missing_fulfillment() {
     let application = compilation(
         r#"

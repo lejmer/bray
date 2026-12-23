@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use bray_bound_tree::BoundExpressionId;
 use bray_symbols::{TypeData, TypeId};
 
-use super::constraints::contained_type;
+use super::constraints::{add_operand_expectation, contained_type};
 use super::inference::{ExpectationOrigin, ExpectedType, InferenceTypeId, TypeInferenceContext};
 use super::values::given_values;
 use crate::{CheckerRequestContext, CheckerUnitView};
@@ -45,26 +45,35 @@ pub(super) fn view_box<C>(
     }
 }
 
-/// Expects the type of a join of one of its values, when that type decides whether a box becomes a view.
+/// Gives a value of a join the view that the place of the join expects, and then gives the join its type.
 ///
-/// The join then has the type of the view, also when it had the type of the box before anything expected a view.
-pub(super) fn view_transferred_box<C>(
+/// Before anything expected a view, the values can have given the join their own type, or different types.
+pub(super) fn view_transferred_value<C>(
     request: CheckerUnitView<'_, C>,
     expected: ExpectedType,
-    value: InferenceTypeId,
+    value: BoundExpressionId,
     join: InferenceTypeId,
+    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    if expected.origin != ExpectationOrigin::Place || owned_view(request, expected.ty).is_none() {
+    let values = request.semantic_values();
+    let view = contained_type(request, expected.ty).unwrap_or(expected.ty);
+
+    let is_view = values.is_owned_view(view)
+        || matches!(values.type_data(view), TypeData::Borrow { target, .. }
+            if matches!(values.type_data(*target), TypeData::TraitView(_)));
+
+    if expected.origin != ExpectationOrigin::Place || !is_view {
         return;
     }
 
-    inference.add_expectation(value, expected);
+    add_operand_expectation(request, Some(value), Some(expected), variables, inference);
 
-    view_box(request, value, inference);
-    view_box(request, join, inference);
+    if inference.evidence(variables[&value]) == Some(view) {
+        inference.settle_join(join, expected.ty, value);
+    }
 }
 
 /// Returns the expressions whose own box became a view, each with the type of the view. An `if`, a block or another

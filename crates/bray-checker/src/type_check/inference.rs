@@ -198,6 +198,33 @@ impl TypeInferenceContext {
         self.nodes[index].is_borrowed
     }
 
+    /// Gives a join the type that its place expects, once one of its values has it. The types that its values had before
+    /// no longer matter. A value that keeps a type of its own then conflicts with the new type.
+    pub(super) fn settle_join(&mut self, id: InferenceTypeId, ty: TypeId, value: BoundExpressionId) {
+        let root = self.find(id);
+        let index = root.to_index().expect("an inference variable has a host index");
+
+        let is_of_join = |(conflict, variable): &(ValueConflict, Option<InferenceTypeId>)| {
+            (*variable == Some(root)).then_some([conflict.first.ty, conflict.second.ty])
+        };
+
+        let is_settled = self.value_conflicts.iter().filter_map(is_of_join).flatten().any(|other| other == ty);
+
+        if is_settled || self.nodes[index].evidence.is_some_and(|current| current.ty == ty) {
+            return;
+        }
+
+        let conflicts = self.value_conflicts.len();
+
+        self.value_conflicts.retain(|conflict| is_of_join(conflict).is_none());
+
+        if self.value_conflicts.len() != conflicts {
+            self.nodes[index].is_recovered = false;
+        }
+
+        self.replace_evidence(root, ty, value);
+    }
+
     /// Gives the box that a variable stands for the type of the view that its place expects.
     pub(super) fn view_box(&mut self, id: InferenceTypeId, view: TypeId) {
         let root = self.find(id);
@@ -548,8 +575,13 @@ impl TypeInferenceContext {
 
             let expectations = std::mem::take(&mut self.nodes[index].expectations);
 
+            // A value that fits its place doesn't need the type of another value, which the place checks as well.
+            let fits_place = expectations.iter().any(|expectation| {
+                expectation.origin == ExpectationOrigin::Place && self.accepts(expectation.ty, actual.ty)
+            });
+
             for expectation in &expectations {
-                if self.compatibility(expectation.ty, actual.ty) != TypeCompatibility::Incompatible {
+                if fits_place && expectation.is_of_value() || self.compatibility(expectation.ty, actual.ty) != TypeCompatibility::Incompatible {
                     continue;
                 }
 
