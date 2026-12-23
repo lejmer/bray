@@ -198,6 +198,7 @@ impl Compilation {
                 syntax_tree_result: FactCell::new(),
                 declaration_chunks: empty_query_caches(source_count),
                 source_reference_indexes: empty_query_caches(source_count),
+                semantic_syntax_indexes: empty_query_caches(source_count),
                 declaration_table_result: FactCell::new(),
                 product_source_graph: FactCell::new(),
                 product_semantics: FactCell::new(),

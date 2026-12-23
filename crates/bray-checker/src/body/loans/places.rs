@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::ops::Range;
 
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
@@ -14,7 +15,7 @@ use super::super::facts::BodyFacts;
 use super::declared::{BorrowRules, InputBorrows, SharedChanges, StoredBorrows};
 use super::model::{Loan, LoanId, LoanOrigin};
 use super::parts::{CallPart, Parts};
-use super::rows::{PlaceRows, Rows};
+use super::rows::{PlaceRows, Rows, array_position};
 use super::state::{before_reference, is_behind_reference, reference_depth};
 
 /// The loans of one body, one for each borrow of the program and for what the inputs lead to, and what can hold them.
@@ -50,6 +51,8 @@ pub struct Loans<'body> {
     pub(super) statics: Box<[(PlaceRows, LoanId)]>,
     /// The rows of the parts of owned inputs that have loans of their own. Those loans are the last ones.
     pub(super) separate: Box<[PlaceRows]>,
+    /// The loans of the references behind a borrow in an input that have loans of their own.
+    pub(super) behind: Range<usize>,
     borrowed: HashMap<MirStorageId, Box<[LoanId]>>,
     /// The storages and values that can hold borrows, and their parts.
     pub(super) rows: Rows,
@@ -273,6 +276,7 @@ impl<'body> Loans<'body> {
             inputs: inputs.into_boxed_slice(),
             statics,
             separate: Box::default(),
+            behind: 0..0,
             borrowed: borrowed
                 .into_iter()
                 .map(|(storage, loans)| (storage, loans.into_boxed_slice()))
@@ -330,7 +334,7 @@ impl<'body> Loans<'body> {
             if self.rules.body.is_some_and(|body| matches!(body.input(position), InputBorrows::Lent { .. })));
 
         match self.values.type_data(ty) {
-            TypeData::Borrow { target, .. } if is_behind_lent => *target,
+            TypeData::Borrow { target, .. } if is_behind_lent && loan.place().projections().is_empty() => *target,
             _ => ty,
         }
     }
@@ -349,8 +353,11 @@ impl<'body> Loans<'body> {
     /// Returns whether the borrows of a loan that came in with an input lead to more than one storage that the body can
     /// store a borrow in, as far as the loan itself tells.
     pub(super) fn leads_to_several_stores(&self, loan: LoanId) -> bool {
-        let ty = self.brought_type(loan);
+        self.has_several_stores(self.brought_type(loan))
+    }
 
+    /// Returns whether the borrows in a value of a type lead to more than one storage that the body can store a borrow in.
+    pub(super) fn has_several_stores(&self, ty: TypeId) -> bool {
         (self.rules.holds_several)(ty) || (self.rules.stores_deeper)(ty)
     }
 
@@ -704,6 +711,11 @@ impl<'body> Loans<'body> {
     /// Returns whether what a loan borrows is storage of a caller or of the program, as far as the loan itself tells.
     pub(in crate::body) fn is_outside(&self, loan: LoanId) -> bool {
         !self.loan(loan).is_made_by_body() || !self.loan(loan).is_behind_reference() && self.outlives_body(loan)
+    }
+
+    /// Returns the position of the array element that a projection selects, when the body doesn't calculate it.
+    pub(in crate::body) fn element_position(&self, projection: &MirProjection) -> Option<u32> {
+        array_position(projection.kind(), projection.source_type(), self.values)
     }
 
     /// Returns whether a value of a type can contain a borrow.

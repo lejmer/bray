@@ -298,6 +298,8 @@ define_diagnostic_categories! {
     PassIsolatedStorage,
     /// A borrow must not be stored in storage that it reaches itself.
     StoreBorrowElsewhere,
+    /// The last part of a value ends first, so a part can only borrow from the parts before it.
+    PutBorrowedPartFirst,
     /// A value of an unknown type goes behind a borrow only when it holds no borrow.
     StateSelfContainedOrOwnStorage,
     /// A value with a borrow doesn't go behind a borrow that generic code can't see.
@@ -508,6 +510,7 @@ impl DiagnosticNoteKind {
             Self::KeepIsolatedStorageUnreached => "keep_isolated_storage_unreached",
             Self::PassIsolatedStorage => "pass_isolated_storage",
             Self::StoreBorrowElsewhere => "store_borrow_elsewhere",
+            Self::PutBorrowedPartFirst => "put_borrowed_part_first",
             Self::StateSelfContainedOrOwnStorage => "state_self_contained_or_own_storage",
             Self::StoreCopyOrOwnStorage => "store_copy_or_own_storage",
             Self::LimitCallableWrites => "limit_callable_writes",

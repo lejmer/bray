@@ -107,6 +107,13 @@ fn reuse_resolved_queries(previous: &super::state::CompilationState, updated: &m
     );
 
     reuse_indexed_cells(
+        &previous.semantic_syntax_indexes,
+        &mut updated.semantic_syntax_indexes,
+        &reusable,
+        |index| CompilationFactKey::SemanticSyntaxIndex(bray_source::SourceId::new(index)),
+    );
+
+    reuse_indexed_cells(
         &previous.loaded_dependency_interfaces,
         &mut updated.loaded_dependency_interfaces,
         &reusable,
@@ -474,6 +481,40 @@ mod tests {
                 .bound_units
                 .shares_cell_with(&updated.state.bound_units, &stable_unit)
         );
+    }
+
+    #[test]
+    fn source_edits_reuse_the_semantic_syntax_index_of_unchanged_sources() {
+        let previous = compilation([
+            source(10, 0, CHANGED_CONSTANT),
+            source(11, 0, STABLE_FUNCTION),
+        ]);
+
+        demand_declared_units(&previous);
+
+        let updated = previous
+            .updated(request(
+                [
+                    source(10, 1, "module app.changed;\n\nconst value: i32 = 2_000_000;\n"),
+                    source(11, 0, STABLE_FUNCTION),
+                ],
+                options(ProductKind::Library, SelectedTarget::baseline()),
+            ))
+            .unwrap_or_else(|error| panic!("updated compilation must load: {error:?}"));
+
+        demand_declared_units(&updated);
+
+        let previous_indexes = &previous.state.semantic_syntax_indexes;
+        let updated_indexes = &updated.state.semantic_syntax_indexes;
+
+        assert!(previous_indexes[1].shares_storage_with(&updated_indexes[1]));
+        assert!(!previous_indexes[0].shares_storage_with(&updated_indexes[0]));
+    }
+
+    fn demand_declared_units(compilation: &Compilation) {
+        compilation
+            .declared_unit_keys_for_test()
+            .unwrap_or_else(|error| panic!("declared units must be available: {error:?}"));
     }
 
     #[test]

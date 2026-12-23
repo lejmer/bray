@@ -66,6 +66,16 @@ impl HeldValue {
         }
     }
 
+    /// Changes each set of loans that the value or a part of it holds.
+    pub(super) fn change_sets(&mut self, change: &mut impl FnMut(&mut DenseSet<LoanId>)) {
+        change(&mut self.anywhere.own);
+        change(&mut self.anywhere.inside);
+
+        for (_, part) in &mut self.parts {
+            part.change_sets(change);
+        }
+    }
+
     /// Returns the loans that more than one part of the value holds.
     pub(super) fn repeated(&self, loans: &Loans<'_>) -> DenseSet<LoanId> {
         let mut seen = DenseSet::empty(loans.len());
