@@ -141,6 +141,7 @@ where
             types,
             prepared_call,
             &prepared.member_targets,
+            session.is_final(),
         ))? {
             SessionProgress::Complete(materialized) => materialized,
             SessionProgress::Cancelled => return Ok(SessionProgress::Cancelled),

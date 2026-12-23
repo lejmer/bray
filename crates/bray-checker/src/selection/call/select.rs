@@ -67,6 +67,7 @@ where
         receiver: input.receiver,
         generic_arguments: &input.generic_arguments,
         arguments: &input.arguments,
+        is_final: input.is_final,
     };
 
     for candidate in candidates {
@@ -175,6 +176,7 @@ where
         receiver: input.receiver,
         generic_arguments: &input.generic_arguments,
         arguments: &input.arguments,
+        is_final: input.is_final,
     };
 
     for (index, candidate) in candidates.iter().enumerate() {

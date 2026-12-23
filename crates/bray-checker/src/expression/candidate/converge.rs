@@ -88,6 +88,7 @@ where
             types,
             prepared_call,
             &prepared.member_targets,
+            session.is_final(),
         ))? {
             SessionProgress::Complete(materialized) => materialized,
             SessionProgress::Cancelled => return Ok(SessionProgress::Cancelled),
@@ -99,7 +100,14 @@ where
 
         let candidates = &materialized.candidates;
 
-        let outcome = select_prepared_call(request, types, prepared_call, &prepared.member_targets, candidates);
+        let outcome = select_prepared_call(
+            request,
+            types,
+            prepared_call,
+            &prepared.member_targets,
+            candidates,
+            session.is_final(),
+        );
 
         match outcome {
             CheckerOutcome::Complete(result) => {
@@ -211,13 +219,14 @@ where
     let mut diagnostics = DiagnosticBag::new();
 
     for prepared_call in &prepared.calls {
-        let materialized = match materialize_call_candidates(request, types, prepared_call, &prepared.member_targets) {
-            Ok(materialized) => materialized,
-            Err(CheckerQueryError::Cancelled) => return Ok(None),
-            Err(CheckerQueryError::Upstream(error)) => {
-                return Err(CheckerQueryError::Upstream(error));
-            }
-        };
+        let materialized =
+            match materialize_call_candidates(request, types, prepared_call, &prepared.member_targets, true) {
+                Ok(materialized) => materialized,
+                Err(CheckerQueryError::Cancelled) => return Ok(None),
+                Err(CheckerQueryError::Upstream(error)) => {
+                    return Err(CheckerQueryError::Upstream(error));
+                }
+            };
 
         let Some(materialized) = materialized else {
             continue;
@@ -231,6 +240,7 @@ where
             prepared_call,
             &prepared.member_targets,
             &materialized.candidates,
+            true,
         ) {
             CheckerOutcome::Complete(result) => {
                 let (selection, selection_diagnostics) = result.into_parts();
@@ -399,12 +409,13 @@ fn select_prepared_call<C>(
     prepared: &PreparedCall,
     member_targets: &BTreeMap<BoundExpressionId, bray_bound_tree::MemberTarget>,
     candidates: &[CallableCandidate],
+    is_final: bool,
 ) -> CheckerOutcome<CandidateSelection<bray_bound_tree::SelectedCall>, C::UpstreamError>
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
     let input = match call_selection_request(request, types, prepared, member_targets, []) {
-        Ok(input) => input,
+        Ok(input) => input.with_final_types(is_final),
         Err(CheckerQueryError::Cancelled) => return CheckerOutcome::Cancelled,
         Err(CheckerQueryError::Upstream(error)) => {
             return CheckerOutcome::UpstreamFailure(error);

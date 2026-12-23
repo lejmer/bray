@@ -211,10 +211,13 @@ impl Compilation {
         let semantic_context = semantic_unit_context(context.symbols(), bound);
         let request = bray_checker::CheckerUnitView::new(bound, &semantic_context, &context);
 
+        let function_types = self.function_value_types(request, &binding_context, cancellation)?;
+
         let input = DefaultExpressionSemanticChecker.prepare_expression_check(
             request,
             declared,
             &nested_callables,
+            &function_types,
             candidates.value(),
         )?;
 

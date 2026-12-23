@@ -1,22 +1,22 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, CheckedExpressionTypes,
-    CheckedSemanticSelections, MemberTarget, SelectedCallableReference, SelectedOperation, SemanticSelection,
-    SemanticSelectionEntry,
+    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, BoundUnitKey,
+    BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes, CheckedSemanticSelections,
+    MemberTarget, SelectedCallableReference, SelectedOperation, SemanticSelection, SemanticSelectionEntry,
+    walk_bound_unit_view,
 };
 use bray_checker::check_generic_arguments;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
-use bray_ir::MirCallableSelection;
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignature, CallableSignatureQuery,
-    GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId, StaticSymbolId,
-    SymbolQueryRequest, TypeData, TypeId,
+    GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId,
+    ImplementationRequirementKey, StaticSymbolId, SymbolQueryRequest, TypeData, TypeId,
 };
 use bray_syntax::{GenericArgumentListSyntax, GenericArgumentSyntax};
 
-use super::support::unit_contract_failure;
+use super::support::{unit_contract_failure, unit_walk_failure};
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, type_binder};
 use crate::compilation::checker::{CompilationCheckerContext, checker_result};
 use crate::compilation::generic_constraint::KnownConditions;
@@ -28,10 +28,11 @@ use crate::fact::{CancellationToken, FactQueryError};
 /// A path that names a declaration as a value, with the generic arguments that are written after it.
 #[derive(Clone, Copy)]
 struct ReferenceSite {
-    expression: BoundExpressionId,
     path: SyntaxAnchor,
     arguments: Option<SyntaxAnchor>,
     is_callee: bool,
+    /// The type that the path has where it stands, unless that is unknown.
+    ty: Option<TypeId>,
 }
 
 impl ReferenceSite {
@@ -48,15 +49,15 @@ pub(super) fn is_member_callable_value(unit: &BoundUnit, entry: &SemanticSelecti
     ) && !unit.view().is_callee(entry.expression())
 }
 
-/// Selects the declarations that the paths of a unit stand for as values.
+/// Selects the declaration that a path stands for as a value.
 struct ReferenceSelector<'check, 'context> {
     compilation: &'check Compilation,
     unit: bray_checker::CheckerUnitView<'check, CompilationCheckerContext<'context>>,
     binding_context: &'check CompilationBindingContext<'context>,
     /// The declaration around the unit, whose scope the generic arguments of a path are bound in.
     owner: AnySymbolId,
-    types: &'check CheckedExpressionTypes,
     cancellation: &'check CancellationToken,
+    /// What is wrong with the path.
     diagnostics: DiagnosticBag,
 }
 
@@ -74,24 +75,10 @@ impl Compilation {
         let bound = unit.unit();
         let key = bound.key();
 
-        let owner = binding_context.symbols().symbol_for_key(key.declared_owner()).ok_or_else(|| {
-            unit_contract_failure(
-                key,
-                crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::Symbol),
-            )
-        })?;
+        let owner = declared_owner(binding_context, key)?;
 
         let mut entries = Vec::new();
-
-        let mut selector = ReferenceSelector {
-            compilation: self,
-            unit,
-            binding_context,
-            owner,
-            types,
-            cancellation,
-            diagnostics: DiagnosticBag::new(),
-        };
+        let mut diagnostics = DiagnosticBag::new();
 
         for entry in types.entries() {
             let expression = entry.expression();
@@ -106,10 +93,19 @@ impl Compilation {
             };
 
             let site = ReferenceSite {
-                expression,
                 path: node.origin().source_anchor().syntax(),
                 arguments,
                 is_callee: bound.view().is_callee(expression),
+                ty: types.expression(expression).filter(|ty| !ty.is_recovered()).map(|ty| ty.ty()),
+            };
+
+            let mut selector = ReferenceSelector {
+                compilation: self,
+                unit,
+                binding_context,
+                owner,
+                cancellation,
+                diagnostics: DiagnosticBag::new(),
             };
 
             let target = match node {
@@ -150,21 +146,85 @@ impl Compilation {
             };
 
             entries.extend(selection.map(|selection| SemanticSelectionEntry::new(expression, selection)));
+            diagnostics = diagnostics.merged(&selector.diagnostics);
         }
 
-        Ok((entries, selector.diagnostics))
+        Ok((entries, diagnostics))
+    }
+
+    /// Returns the declared type of each function that a unit names as a value. A name with an error has none, because the
+    /// selection of the reference reports it.
+    pub(super) fn function_value_types(
+        &self,
+        unit: bray_checker::CheckerUnitView<'_, CompilationCheckerContext<'_>>,
+        binding_context: &CompilationBindingContext<'_>,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<(BoundExpressionId, TypeId)>, FactQueryError> {
+        let view = unit.view();
+        let mut names = Vec::new();
+
+        let outcome = walk_bound_unit_view(view, unit.unit().root(), |event| {
+            if let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) = event
+                && let Some(BoundExpression::Name(name)) = view.expression(expression)
+                && let BoundReferenceTarget::Surface(symbol) = name.target()
+                && let Some(definition) = CallableDefinitionId::try_new(symbol)
+                && !view.is_callee(expression)
+            {
+                names.push((expression, *name, definition));
+            }
+
+            BoundWalkControl::Continue
+        });
+
+        if outcome != BoundWalkOutcome::Completed {
+            return Err(unit_walk_failure(unit.unit().key(), outcome));
+        }
+
+        let mut types = Vec::with_capacity(names.len());
+
+        for (expression, name, definition) in names {
+            let site = ReferenceSite {
+                path: name.origin().source_anchor().syntax(),
+                arguments: name.generic_argument_list(),
+                is_callee: false,
+                ty: None,
+            };
+
+            let mut selector = ReferenceSelector {
+                compilation: self,
+                unit,
+                binding_context,
+                owner: declared_owner(binding_context, unit.unit().key())?,
+                cancellation,
+                diagnostics: DiagnosticBag::new(),
+            };
+
+            let Some(substitution) = selector.written_substitution(definition.symbol(), site)? else {
+                continue;
+            };
+
+            if selector.diagnostics.has_errors() {
+                continue;
+            }
+
+            let function = CallableInstanceData::new(definition, substitution);
+
+            types.extend(self.function_type(function, None, cancellation)?.map(|ty| (expression, ty)));
+        }
+
+        Ok(types)
     }
 
     /// Returns the type of a function as a value, with what its declaration says about every call, or nothing when the
-    /// declaration has an error.
+    /// declaration has an error. `trait_dispatch` is the requirement whose implementation has the function, if any.
     pub(in crate::compilation) fn function_type(
         &self,
-        selection: &MirCallableSelection,
+        instance: CallableInstanceData,
+        trait_dispatch: Option<ImplementationRequirementKey>,
         cancellation: &CancellationToken,
     ) -> Result<Option<TypeId>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
         let values = context.semantic_values();
-        let instance = selection.reference().instance();
 
         // The check of the declaration reports what is wrong with it.
         let mut reported = DiagnosticBag::new();
@@ -175,6 +235,10 @@ impl Compilation {
             return Ok(None);
         };
 
+        if reported.has_errors() {
+            return Ok(None);
+        }
+
         let ty = self
             .with_declared_clauses(&context, signature, instance, cancellation)?
             .callable_type();
@@ -183,7 +247,7 @@ impl Compilation {
             return Ok(Some(ty));
         };
 
-        let subject = match selection.trait_dispatch() {
+        let subject = match trait_dispatch {
             Some(requirement) => requirement.subject(),
             None => {
                 let declared = values
@@ -253,9 +317,7 @@ impl ReferenceSelector<'_, '_> {
 
     /// Reports the name of an overload that nothing calls, unless its type is already reported as unknown.
     fn report_overload_value(&mut self, site: ReferenceSite, overload: AnySymbolId) -> Result<(), FactQueryError> {
-        let is_reported = self.types.expression(site.expression).is_none_or(|ty| ty.is_recovered());
-
-        if site.is_callee || is_reported {
+        if site.is_callee || site.ty.is_none() {
             return Ok(());
         }
 
@@ -276,9 +338,7 @@ impl ReferenceSelector<'_, '_> {
 
     /// Reports generic arguments after a path to something that has no generic parameters, such as a field.
     fn report_unexpected_arguments(&mut self, site: ReferenceSite) -> Result<(), FactQueryError> {
-        let is_reported = self.types.expression(site.expression).is_none_or(|ty| ty.is_recovered());
-
-        let Some(arguments) = site.arguments.filter(|_| !is_reported) else {
+        let Some(arguments) = site.arguments.filter(|_| site.ty.is_some()) else {
             return Ok(());
         };
 
@@ -383,7 +443,8 @@ impl ReferenceSelector<'_, '_> {
         Ok(outcome == bray_symbols::ProofOutcome::Proven)
     }
 
-    /// Checks that a function has the callable type that its context expects.
+    /// Checks that a function has the callable type that its context expects. A path or a signature with an error doesn't
+    /// show whether it does.
     fn check_type(
         &mut self,
         site: ReferenceSite,
@@ -394,18 +455,14 @@ impl ReferenceSelector<'_, '_> {
         let values = self.binding_context.semantic_values();
         let instance = reference.callable();
 
-        let Some(expected) = self
-            .types
-            .expression(site.expression)
-            .filter(|expected| !expected.is_recovered())
-        else {
+        let Some(expected) = site.ty.filter(|_| !self.diagnostics.has_errors()) else {
             return Ok(());
         };
 
         let mut actual = signature;
 
         // A promise of the function can also limit what a call keeps and changes, so clauses need it too.
-        let (is_callable, needs_promises) = match values.type_data(expected.ty()) {
+        let (is_callable, needs_promises) = match values.type_data(expected) {
             bray_symbols::TypeData::Callable(callable) => {
                 let phases = callable.phase_behaviors();
 
@@ -421,11 +478,7 @@ impl ReferenceSelector<'_, '_> {
         }
 
         if needs_promises
-            && !bray_checker::callable_contract_conversion_is_valid(
-                checker_context,
-                actual.callable_type(),
-                expected.ty(),
-            )?
+            && !bray_checker::callable_contract_conversion_is_valid(checker_context, actual.callable_type(), expected)?
         {
             let mut promises = self.compilation.callable_declared_execution_promises(
                 instance.definition().symbol(),
@@ -445,8 +498,7 @@ impl ReferenceSelector<'_, '_> {
                 .map_err(FactQueryError::from)?;
         }
 
-        if bray_checker::callable_contract_conversion_is_valid(checker_context, actual.callable_type(), expected.ty())?
-        {
+        if bray_checker::callable_contract_conversion_is_valid(checker_context, actual.callable_type(), expected)? {
             return Ok(());
         }
 
@@ -465,7 +517,7 @@ impl ReferenceSelector<'_, '_> {
             ))
             .with_arg(bray_diagnostics::DiagnosticArg::expected_type(bray_checker::diagnostic_type(
                 checker_context,
-                expected.ty(),
+                expected,
             )?))
             .with_arg(bray_diagnostics::DiagnosticArg::actual_type(bray_checker::diagnostic_type(
                 checker_context,
@@ -586,6 +638,18 @@ impl ReferenceSelector<'_, '_> {
             .map(Some)
             .map_err(FactQueryError::SemanticValueStore)
     }
+}
+
+fn declared_owner(
+    binding_context: &CompilationBindingContext<'_>,
+    key: &BoundUnitKey,
+) -> Result<AnySymbolId, FactQueryError> {
+    binding_context.symbols().symbol_for_key(key.declared_owner()).ok_or_else(|| {
+        unit_contract_failure(
+            key,
+            crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::Symbol),
+        )
+    })
 }
 
 pub(super) fn static_constraint_diagnostic(source: Option<SourceSpan>) -> bray_diagnostics::Diagnostic {
