@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
     BoundCallableBodyKind, BoundExpressionId, BoundNodeOrigin, BoundUnitRoot, StorageIdentity, StorageIdentityId,
+    StorageScope,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_ir::{
@@ -286,7 +287,18 @@ impl<'unit> Lowerer<'unit> {
 
                 self.lower_block(block, entry)?
             }
-            BoundUnitRoot::Expression(expression) => self.lower_expression(expression, entry)?,
+            BoundUnitRoot::Expression(expression) => {
+                let scope = StorageScope::Unit(expression);
+
+                self.active_scopes.push(scope);
+
+                let lowered = self.lower_expression(expression, entry)?;
+                let lowered = self.finish_expression_scope(scope, expression, lowered)?;
+
+                self.active_scopes.pop();
+
+                lowered
+            }
             BoundUnitRoot::ExpressionSequence(block) => self.lower_block(block, entry)?,
         };
 

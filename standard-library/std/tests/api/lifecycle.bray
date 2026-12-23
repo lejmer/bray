@@ -398,6 +398,52 @@ trusted func read_owner(pos counts: &CleanupCounts)
     }
 }
 
+static DEFAULT_ENDS: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+struct DefaultOwner
+{
+    digit: usize;
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 3>(&DEFAULT_ENDS, 1);
+    }
+}
+
+struct DefaultDigit
+{
+    digit: usize = DefaultOwner
+    {
+        digit = 4
+    }
+    .digit;
+}
+
+func default_digit(
+    digit: usize = DefaultOwner
+    {
+        digit = 3
+    }
+    .digit
+) -> usize
+{
+    return digit;
+}
+
+@test
+func an_owner_that_a_default_leaves_behind_ends()
+{
+    assert(default_digit() == 3);
+    assert(core.atomic.load<usize, 1>(&DEFAULT_ENDS) == 1);
+    assert(default_digit(digit = 5) == 5);
+    assert(core.atomic.load<usize, 1>(&DEFAULT_ENDS) == 1);
+
+    let value: DefaultDigit = {};
+
+    assert(value.digit == 4);
+    assert(core.atomic.load<usize, 1>(&DEFAULT_ENDS) == 2);
+}
+
 @test
 trusted func every_owner_ends_once()
 {
