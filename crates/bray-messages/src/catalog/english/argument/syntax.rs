@@ -330,6 +330,7 @@ syntax_kind_phrases! {
         SkippedSyntax => "unparsed source text",
         EndOfFileToken => "end of file",
         InvalidToken => "text that is not valid Bray",
+        HiddenBodyToken => "body",
         IdentifierToken => "identifier",
         TupleElementIndexToken => "tuple element index",
         DecimalIntegerLiteralToken => "decimal integer literal",

@@ -428,6 +428,11 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "source_unit_syntax"
         }
+        Fact::SurfaceSyntax(source) => {
+            fields.push(count_field("source", u64::from(source.raw())));
+
+            "surface_syntax"
+        }
         Fact::SourceReferenceIndex(source) => {
             fields.push(count_field("source", u64::from(source.raw())));
 

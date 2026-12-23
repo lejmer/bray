@@ -78,7 +78,7 @@ impl Body {
 /// Returns whether `node` below `parent` is a body, unless a block item contains it.
 ///
 /// A body with no text before its closing brace has nothing to hide, so it belongs to the surface.
-fn is_body(parent: &GreenNode, node: &GreenNode) -> bool {
+pub(crate) fn is_body(parent: &GreenNode, node: &GreenNode) -> bool {
     let has_body_kind = match node.kind() {
         // A lambda outside a body is part of a signature.
         SyntaxKind::CallableBodyBlockExpression => parent.kind() != SyntaxKind::LambdaExpression,

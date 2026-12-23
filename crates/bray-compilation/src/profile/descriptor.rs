@@ -66,6 +66,7 @@ pub(crate) const fn profile_query_kind(key: &CompilationFactKey) -> ProfileQuery
         CompilationFactKey::ExecutionGuaranteeDiagnostics => ProfileQueryKind::ExecutionGuaranteeDiagnostics,
         CompilationFactKey::ImportedStandardLibraryRecognition => ProfileQueryKind::ImportedStandardLibraryRecognition,
         CompilationFactKey::SourceUnitSyntax(_) => ProfileQueryKind::SourceUnitSyntax,
+        CompilationFactKey::SurfaceSyntax(_) => ProfileQueryKind::SurfaceSyntax,
         CompilationFactKey::SourceReferenceIndex(_) => ProfileQueryKind::SourceReferenceIndex,
         CompilationFactKey::SemanticSyntaxIndex(_) => ProfileQueryKind::SemanticSyntaxIndex,
         CompilationFactKey::SymbolGraph => ProfileQueryKind::SymbolGraph,

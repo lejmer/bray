@@ -304,7 +304,10 @@ impl DeclarationSurface {
 
 #[cfg(test)]
 mod tests {
-    use bray_syntax::{CallableBodyBlockExpressionSyntax, SyntaxTree};
+    use bray_syntax::{
+        CallableBodyBlockExpressionSyntax, SourceUnitSyntax, SyntaxKind, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent,
+        walk_syntax_node,
+    };
     use bray_testing::{test_source_at, test_source_store};
 
     use super::SyntaxAnchor;
@@ -369,5 +372,80 @@ mod tests {
             slice(anchor.full_text_range(source)),
             "\n// documents the function\nfunc main() {} // trailing note\n"
         );
+    }
+    #[test]
+    fn anchors_tell_bodies_from_the_surface_in_broken_sources() {
+        let text = concat!(
+            "module app;\n",
+            "const LIMIT: i32 = 1 + 2;\n",
+            "static shared: i32 = LIMIT;\n",
+            "predicate small(value: i32) = value < LIMIT;\n",
+            "struct Page { id: i32; destruct() {} finalize() { return; } }\n",
+            "trait Sized { const SIZE: i32 = 1; func size() -> i32 { return Self.SIZE; } }\n",
+            "func first<T>(value: i32 = LIMIT) -> i32 requires(value > 0)\n",
+            "{\n",
+            "    let apply = lambda(inner: i32) -> i32 { return inner; };\n",
+            "    return apply(value);\n",
+            "}\n",
+            "func second() { if LIMIT > 1 { return; } else {} }\n",
+        );
+
+        let tokens = parse(text).tokens().map(|token| token.range()).collect::<Vec<_>>();
+
+        for token in tokens {
+            let (start, end) = (token.start().bytes() as usize, token.end().bytes() as usize);
+
+            for broken in [text[..start].to_owned(), [&text[..start], &text[end..]].concat()] {
+                assert_bodies_have_their_own_regions(&broken);
+            }
+        }
+    }
+
+    /// Asserts that an anchor lies in a body if and only if the surface tree hides the node that it names.
+    ///
+    /// A surface node without text may count as a part of the body that it touches. A body only holds together with the
+    /// surface around it, so whoever reads it there depends on the surface too.
+    fn assert_bodies_have_their_own_regions(text: &str) {
+        let source_unit = parse(text);
+        let visible = visible_nodes(&source_unit.surface());
+
+        for node in visible_nodes(&source_unit) {
+            let is_visible = visible.contains(&node);
+            let may_count_as_body = is_visible && node.full_range().start() == node.full_range().end();
+
+            assert!(
+                node.body_region().is_none() == is_visible || may_count_as_body,
+                "{node:?} in\n{text}"
+            );
+        }
+    }
+
+    /// Returns the nodes of a source unit whose content its tree holds.
+    fn visible_nodes(source_unit: &SourceUnitSyntax) -> Vec<SyntaxAnchor> {
+        let mut nodes = Vec::new();
+
+        walk_syntax_node(source_unit, |event| {
+            match event {
+                SyntaxWalkEvent::EnterNode(node) => nodes.push(SyntaxAnchor::from_node(&node)),
+                // A second, missing token tells that the hidden body is broken.
+                SyntaxWalkEvent::Token(token)
+                    if token.kind() == SyntaxKind::HiddenBodyToken && !token.is_missing() =>
+                {
+                    nodes.pop();
+                }
+                _ => {}
+            }
+
+            SyntaxWalkControl::Continue
+        });
+
+        nodes
+    }
+
+    fn parse(text: &str) -> SourceUnitSyntax {
+        let sources = test_source_store([text]);
+
+        // The syntax keeps its immutable source text alive.
+        bray_parser::parse_source_unit(test_source_at(&sources, 0)).source_unit().clone()
     }
 }

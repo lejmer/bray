@@ -11,6 +11,7 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_package_interface::{ImportedSemanticRecord, ImportedSemantics, PackageInterfaceExportBundle};
 use bray_parser::{SourceUnitSyntaxResult, SyntaxTreeResult};
 use bray_source::SourceStore;
+use bray_syntax::SyntaxTree;
 use bray_symbols::{
     AnySymbolId, CallableTypeDirectiveKey, CompilerKnownSymbolProvider, ConstantExpressionExpectedType,
     ConstantExpressionOccurrenceKey, ConstantTermId, DeclaredTypeRepresentation, DirectiveSurface,
@@ -57,6 +58,8 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) fact_runtime: FactRuntime,
     pub(in crate::compilation) cancellation: CancellationToken,
     pub(in crate::compilation) source_unit_syntax: Vec<FactCell<SourceUnitSyntaxResult>>,
+    /// The syntax of each source unit with every body hidden.
+    pub(in crate::compilation) surface_syntax: Vec<FactCell<SyntaxTree>>,
     pub(in crate::compilation) syntax_tree_result: FactCell<SyntaxTreeResult>,
     pub(in crate::compilation) declaration_chunks: Vec<FactCell<DeclarationChunkResult>>,
     pub(in crate::compilation) source_reference_indexes:

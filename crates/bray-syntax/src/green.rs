@@ -37,10 +37,7 @@ impl GreenNode {
         let children = children.into_iter().collect::<Vec<_>>().into_boxed_slice();
         let full_width = full_width_for_children(&children);
 
-        let contains_recovery = children.iter().any(|child| match child {
-            GreenElement::Token(token) => token.presence.is_missing(),
-            GreenElement::Node(node) => node.kind() == SyntaxKind::SkippedSyntax || node.contains_recovery(),
-        });
+        let contains_recovery = contains_recovery(&children);
 
         // A child without width, such as a missing token, doesn't move the text of its node.
         let has_width = |child: &&GreenElement| child.full_width() != TextSize::ZERO;
@@ -155,6 +152,41 @@ impl GreenNode {
     }
 }
 
+/// Returns the tokens that stand for the text of `children` in a tree that hides it.
+///
+/// Together they cover the same text, start and end with the same trivia and report the same recovery.
+pub(crate) fn hidden_tokens(children: &[GreenElement]) -> impl Iterator<Item = GreenElement> {
+    let text = outer_token(children, false)
+        .zip(outer_token(children, true))
+        .map(|(first, last)| {
+            let full_width = full_width_for_children(children);
+
+            let width = checked_sub(full_width, first.leading_trivia_width(), "hidden body text start");
+
+            GreenToken {
+                kind: SyntaxKind::HiddenBodyToken,
+                width: checked_sub(width, last.trailing_trivia_width(), "hidden body text end"),
+                presence: SyntaxTokenPresence::Present,
+                full_width,
+                // The hidden text shares the trivia of its outer tokens.
+                leading_trivia: Arc::clone(&first.leading_trivia),
+                trailing_trivia: Arc::clone(&last.trailing_trivia),
+            }
+        });
+
+    let recovery = contains_recovery(children)
+        .then(|| GreenToken::from_syntax_token(&SyntaxToken::missing(SyntaxKind::HiddenBodyToken, TextSize::ZERO)));
+
+    text.into_iter().chain(recovery).map(GreenElement::Token)
+}
+
+fn contains_recovery(children: &[GreenElement]) -> bool {
+    children.iter().any(|child| match child {
+        GreenElement::Token(token) => token.presence.is_missing(),
+        GreenElement::Node(node) => node.kind() == SyntaxKind::SkippedSyntax || node.contains_recovery(),
+    })
+}
+
 impl Drop for GreenNodeData {
     fn drop(&mut self) {
         let mut pending = mem::take(&mut self.children).into_vec();
@@ -253,6 +285,10 @@ impl GreenToken {
 
     pub(crate) fn presence(&self) -> SyntaxTokenPresence {
         self.presence
+    }
+
+    pub(crate) fn width(&self) -> TextSize {
+        self.width
     }
 
     pub(crate) fn full_width(&self) -> TextSize {
@@ -455,6 +491,24 @@ fn last_token(children: &[GreenElement]) -> Option<(SyntaxKind, SyntaxTokenPrese
         match current {
             GreenElement::Token(token) => return Some((token.kind(), token.presence())),
             GreenElement::Node(node) => current = node.children().last()?,
+        }
+    }
+}
+
+/// Returns the first or last descendant token that covers text.
+fn outer_token(mut children: &[GreenElement], from_end: bool) -> Option<&GreenToken> {
+    let has_width = |child: &&GreenElement| child.full_width() != TextSize::ZERO;
+
+    loop {
+        let child = if from_end {
+            children.iter().rfind(has_width)
+        } else {
+            children.iter().find(has_width)
+        }?;
+
+        match child {
+            GreenElement::Token(token) => return Some(token),
+            GreenElement::Node(node) => children = node.children(),
         }
     }
 }

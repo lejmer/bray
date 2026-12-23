@@ -18,8 +18,8 @@ use super::super::task::{
     current_context, current_cycle, record_completed_request, record_frozen_fact, record_input, run_with_evaluations,
 };
 use super::super::{
-    CapacityResource, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCycle, FactNumber,
-    FactQueryError, FactRuntimeFailure, InputFingerprint, QueryPriority, QueryPriorityDemand, SynchronizationComponent,
+    CapacityResource, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCell, FactCycle, FactNumber,
+    SourceEdit, FactQueryError, FactRuntimeFailure, InputFingerprint, QueryPriority, QueryPriorityDemand, SynchronizationComponent,
 };
 
 #[derive(Debug)]
@@ -97,15 +97,18 @@ impl FactRuntime {
         worker_budget: WorkerBudget,
         inputs: CompilationInputs,
         profile: Option<Arc<ProfileSession>>,
+        edits: &[SourceEdit],
     ) -> (Self, BTreeSet<CompilationFactKey>) {
         let state = self
             .state
             .lock()
             .unwrap_or_else(|_| panic!("fact dependency state must remain available"));
 
-        let identity_namespace_matches = self.inputs.has_same_identity_namespace(&inputs);
+        let identity_namespace_matches = self.inputs.has_same_identity_namespace(&inputs, |source| {
+            edits.iter().any(|edit| edit.source == source && edit.keeps_surface)
+        });
 
-        let (records, invalidated) = state.records.retained(&inputs, identity_namespace_matches);
+        let (records, invalidated) = state.records.retained(&inputs, identity_namespace_matches, edits);
 
         let reusable = records.keys().cloned().collect();
 
@@ -122,6 +125,21 @@ impl FactRuntime {
         };
 
         (runtime, reusable)
+    }
+
+    /// Returns a cell that holds `value` for a fact that an update has already recorded.
+    pub(crate) fn recorded_cell<T>(&self, key: CompilationFactKey, value: T) -> FactCell<T> {
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(|_| panic!("fact dependency state must remain available"));
+
+        let fact = state
+            .records
+            .number(&key)
+            .unwrap_or_else(|| panic!("the update has not recorded {key:?}"));
+
+        FactCell::filled(Arc::new(key), fact, value)
     }
 
     pub(crate) fn set_inputs(&mut self, inputs: CompilationInputs) {
@@ -731,7 +749,7 @@ mod tests {
 
         assert_eq!(result, Ok(&13));
 
-        let (_, unchanged) = runtime.updated(WorkerBudget::serial(), inputs, None);
+        let (_, unchanged) = runtime.updated(WorkerBudget::serial(), inputs, None, &[]);
 
         assert_eq!(unchanged, BTreeSet::from([source_key.clone(), consumer_key.clone()]));
 
@@ -739,7 +757,7 @@ mod tests {
 
         changed_inputs.insert(input_key, &8_u8);
 
-        let (_, changed) = runtime.updated(WorkerBudget::serial(), changed_inputs, None);
+        let (_, changed) = runtime.updated(WorkerBudget::serial(), changed_inputs, None, &[]);
 
         assert!(changed.is_empty());
     }
@@ -763,7 +781,7 @@ mod tests {
 
         updated_inputs.insert(CompilationInputKey::SourceSet, &[2_u8]);
 
-        let (_, reusable) = runtime.updated(WorkerBudget::serial(), updated_inputs, None);
+        let (_, reusable) = runtime.updated(WorkerBudget::serial(), updated_inputs, None, &[]);
 
         assert!(reusable.is_empty());
     }
@@ -829,7 +847,7 @@ mod tests {
         updated_inputs.insert(CompilationInputKey::SourceDiagnostics, &1_u8);
         updated_inputs.insert(CompilationInputKey::ProductKind, &1_u8);
 
-        let (_, reusable) = runtime.updated(WorkerBudget::serial(), updated_inputs, None);
+        let (_, reusable) = runtime.updated(WorkerBudget::serial(), updated_inputs, None, &[]);
 
         assert_eq!(reusable, BTreeSet::from([unrelated]));
         assert!(!reusable.contains(&deep_root));
