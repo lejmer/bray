@@ -8,8 +8,8 @@ use bray_ir::{
     MirBinaryOperator, MirBlockId, MirBlockKind, MirCleanupCollection, MirCleanupEdge, MirCleanupPhase, MirEdge,
     MirFrameDescriptor, MirFrameRetention, MirFrameState, MirFrameStateId, MirOperand, MirOperationId,
     MirOperationKind, MirPlace, MirPredicateReference, MirProjectionKind, MirRuntimeReference, MirScopeEnd,
-    MirSourceAnchor, MirStorageKind, MirStoreKind, MirSuspensionKind, MirTerminatorKind, MirUnit,
-    MirUnitBuilder, MirUnitKind, MirValueId,
+    MirSourceAnchor, MirStorageKind, MirStoreKind, MirSuspensionKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
+    MirUnitKind, MirValueId,
 };
 use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiRole, RuntimeAbiVersion};
 use bray_symbols::{BorrowKind, CallFacts, ConstantTermData, SymbolOrdinal, TypeId};
