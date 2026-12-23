@@ -714,8 +714,6 @@ fn constant_invocations_preserve_generic_proofs_and_default_dispatch() {
     );
 }
 
-/// Asserts that the program checks cleanly and that each named constant has its integer value.
-#[track_caller]
 #[test]
 fn a_constant_that_needs_ever_larger_types_is_reported() {
     let source = "module app;
@@ -747,6 +745,66 @@ fn a_trait_can_leave_out_the_value_of_an_array_constant() {
 }
 
 #[test]
+fn a_constant_of_generic_code_has_its_value_where_no_parameter_decides_it() {
+    for declarations in [
+        // The trait names the constant, and the implementation writes its value.
+        "impl FromOf = Of<T>(Table) { const N: usize = 3; func data() -> [u8; 3] { return [0; N]; } }",
+        "impl FromOf = Of<T>(Table) { const N: usize = 3; func data() -> [u8; N] { return [1, 2, 3]; } }",
+        "impl FromOf = Of<T>(Filled) { func data() -> [u8; 3] { return [0; 3]; } }",
+        "impl FromOf = Of<T>(Filled) { const N: usize = 4; func data() -> [u8; 4] { return [0; 4]; } }",
+        // One constant can lead to another, to a function and to a loop.
+        "impl Of<T> { const A: usize = 2; const B: usize = A + 1; func data() -> [u8; 3] { return [0; B]; } }",
+        "const func three() -> usize { return 3; }
+         impl Of<T> { const N: usize = three(); func data() -> [u8; 3] { return [0; N]; } }",
+        "impl Of<T> { const N: usize = 3; func data() -> Sized<3> { let sized: Sized<N> = { values = [0; 3] }; return sized; } }",
+        "impl FromOf = Of<T>(Table) { const N: usize = 3; func data() -> [u8; 3] { return [0; 3]; } }
+         func read<T>(of: &Of<T>) -> [u8; 3] { return of.data(); }",
+    ] {
+        assert_eq!(length_errors(declarations), [], "{declarations}");
+    }
+}
+
+#[test]
+fn a_constant_of_generic_code_has_no_value_where_a_parameter_decides_it() {
+    for (declarations, expected) in [
+        (
+            "impl FromCount = Count<K>(Table) { const N: usize = K; func data() -> [u8; 3] { return [0; 3]; } }",
+            DiagnosticKind::CheckingIncompatibleTraitFulfillment,
+        ),
+        (
+            "impl FromOf = Of<T>(Filled) { const N: usize = 4; func data() -> [u8; 3] { return [0; 3]; } }",
+            DiagnosticKind::CheckingIncompatibleTraitFulfillment,
+        ),
+        (
+            "impl Count<K> { const N: usize = K + 1; func data() -> [u8; 3] { return [0; N]; } }",
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+        ),
+        // Another implementation of the trait can replace its default.
+        (
+            "func read<T>(of: &T) -> [u8; 3] with(T: Filled) { return of.data(); }",
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+        ),
+    ] {
+        assert_eq!(length_errors(declarations), [expected], "{declarations}");
+    }
+}
+
+/// Returns the kind of each error in `declarations` next to types and traits whose array lengths are constants.
+fn length_errors(declarations: &str) -> Vec<DiagnosticKind> {
+    let source = format!(
+        "module app;
+        trait Table {{ const N: usize; func data() -> [u8; N]; }}
+        trait Filled {{ const N: usize = 3; func data() -> [u8; N]; }}
+        struct Of<T> {{ value: T; }}
+        struct Count<const K: usize> {{}}
+        struct Sized<const L: usize> {{ values: [u8; L]; }}
+        {declarations}"
+    );
+
+    source_errors(&source).into_iter().map(|(kind, _)| kind).collect()
+}
+
+#[test]
 fn a_constant_in_a_clause_is_not_a_member() {
     let block = "{ const BYTES: [u8; 3] = [1; 3]; yield true; }";
 
@@ -766,6 +824,8 @@ fn a_constant_in_a_clause_is_not_a_member() {
     }
 }
 
+/// Asserts that the program checks cleanly and that each named constant has its integer value.
+#[track_caller]
 fn assert_integer_constants(compilation: &Compilation, expected: &[(&str, u64)]) {
     assert!(
         compilation.check_diagnostics().is_empty(),

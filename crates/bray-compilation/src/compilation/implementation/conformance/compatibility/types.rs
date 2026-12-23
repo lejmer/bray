@@ -106,7 +106,7 @@ fn bound_members(
 }
 
 /// Replaces the type members in a type, also where the type of one member names another, and names each constant of the
-/// implementation as the trait does.
+/// implementation in one way.
 fn with_bound_members(
     context: &CompatibilityContext<'_, '_>,
     members: &BTreeMap<TypeId, TypeId>,

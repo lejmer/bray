@@ -1,9 +1,11 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use bray_binder::BindingQueryContext;
 use bray_checker::ConstantReferenceResolution;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     AnyConstantDefinitionId, AnySymbolId, ConstantDefinitionState, ConstantInstanceKey, ConstantTermData,
-    ConstantTermId,
+    ConstantTermId, SemanticReference, SemanticValue,
 };
 
 use crate::compilation::Compilation;
@@ -13,6 +15,102 @@ use crate::fact::{CancellationToken, FactQueryError};
 use super::instance::target_constant;
 
 impl Compilation {
+    /// Replaces each constant in an open term by its initializer when that needs no generic argument, so that
+    /// `const SIZE: usize = 3` has the same value in every instance of a generic declaration. A constant that depends on
+    /// generic parameters stays as it is.
+    pub(in crate::compilation) fn with_fixed_constants(
+        &self,
+        term: ConstantTermId,
+        cancellation: &CancellationToken,
+    ) -> Result<ConstantTermId, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        if values.constant_term_is_closed(term) {
+            return Ok(term);
+        }
+
+        let mut fixed = BTreeMap::new();
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![(term, None)];
+
+        while let Some((current, initializer)) = pending.pop() {
+            if let Some(initializer) = initializer {
+                let initializer = values
+                    .replace_term_constants(initializer, &fixed)
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                if values.constant_term_is_closed(initializer) {
+                    fixed.insert(current, initializer);
+                }
+
+                continue;
+            }
+
+            if !seen.insert(current) || values.constant_term_is_closed(current) {
+                continue;
+            }
+
+            let data = values.constant_term_data(current);
+
+            let ConstantTermData::DefinitionApplication { definition, selected_implementation, .. } = data else {
+                data.references(|reference| {
+                    if let SemanticReference::ConstantTerm(part) = reference {
+                        pending.push((part, None));
+                    }
+                });
+
+                continue;
+            };
+
+            let mut definition = *definition;
+
+            if let AnyConstantDefinitionId::TraitMember(member) = definition {
+                // Without a selected implementation, nothing says whether the default of the trait counts.
+                let Some(witness) = *selected_implementation else {
+                    continue;
+                };
+
+                let context = self.binding_context(cancellation)?;
+
+                let requirement =
+                    crate::compilation::implementation::implementation_instance_requirement(&context, witness)?;
+
+                // The check of the implementation reports what is wrong with its constants.
+                let Some(selected) = self.selected_trait_constant_instance(
+                    &context,
+                    requirement,
+                    member,
+                    Some(witness),
+                    &mut DiagnosticBag::new(),
+                )?
+                else {
+                    continue;
+                };
+
+                definition = selected.definition();
+            }
+
+            let definition = match self.constant_definition_with_cancellation(definition, cancellation) {
+                Ok(definition) => definition,
+                // The initializer needs the type that asks for its value.
+                Err(FactQueryError::Cycle(_)) => continue,
+                Err(error) => return Err(error),
+            };
+
+            // An initializer with an error is reported where it is written.
+            if let ConstantDefinitionState::Defined(definition) = definition.value()
+                && let Some(initializer) = definition.term()
+            {
+                pending.push((current, Some(initializer)));
+                pending.push((initializer, None));
+            }
+        }
+
+        values
+            .replace_term_constants(term, &fixed)
+            .map_err(FactQueryError::SemanticValueStore)
+    }
+
     pub(in crate::compilation) fn selected_trait_constant_instance(
         &self,
         context: &crate::compilation::binder::CompilationBindingContext<'_>,
