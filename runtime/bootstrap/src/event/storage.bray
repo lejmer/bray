@@ -113,7 +113,7 @@ trusted internal func release_event(pos owner: Reference)
 {
     if trusted release_count(&owner)
     {
-        _ = trusted bray.runtime.bootstrap.heap.value_allocation<Domain>(owner.pointer.address);
+        _ = bray.runtime.bootstrap.heap.value_allocation<Domain>(owner.pointer.address);
     }
 }
 

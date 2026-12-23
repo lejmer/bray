@@ -227,7 +227,7 @@ trusted internal func destroy_reference(pos reference: Reference)
     };
 
     let value = trusted take(&owner);
-    let allocation = trusted bray.runtime.bootstrap.heap.value_allocation<Domain>(owner.pointer.address);
+    let allocation = bray.runtime.bootstrap.heap.value_allocation<Domain>(owner.pointer.address);
 
     _ = value;
     _ = allocation;

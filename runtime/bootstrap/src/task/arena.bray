@@ -317,7 +317,7 @@ trusted internal func release_arena(pos owner: ArenaReference)
                 yield trusted take_retired_arena(owner, &lease);
             };
 
-            let allocation = trusted bray.runtime.bootstrap.heap.value_allocation<Arena>(pointer);
+            let allocation = bray.runtime.bootstrap.heap.value_allocation<Arena>(pointer);
 
             let entries = trusted std.memory.assume_initialized<Entries>(retired.entries);
 

@@ -172,7 +172,7 @@ trusted internal func retire_driver(pos owner: bray.runtime.bootstrap.host.Execu
     };
 
     let retired = trusted std.memory.read<Context>(pointer);
-    let allocation = trusted bray.runtime.bootstrap.heap.value_allocation<Context>(pointer);
+    let allocation = bray.runtime.bootstrap.heap.value_allocation<Context>(pointer);
     let status = trusted retire_driver_resources(attachment, previous, identity);
     _ = retired;
     _ = allocation;

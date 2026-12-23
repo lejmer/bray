@@ -363,7 +363,7 @@ trusted internal func destroy_storage(pos owner: Reference)
             trusted std.memory.read<std.sync.SpinLock<State>>(
                 std.memory.address_of<std.sync.SpinLock<State>>(&value.state)
             ),
-            trusted bray.runtime.bootstrap.heap.value_allocation<Domain>(owner.pointer.address)
+            bray.runtime.bootstrap.heap.value_allocation<Domain>(owner.pointer.address)
         );
     };
 
