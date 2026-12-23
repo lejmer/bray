@@ -113,7 +113,6 @@ using std.format.StringFormat;
 using std.hash;
 using std.hash.StableHasherSink;
 using std.hash.StringHashable;
-using std.memory;
 using std.numeric;
 using std.string;
 
