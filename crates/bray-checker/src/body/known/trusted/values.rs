@@ -17,9 +17,9 @@ use crate::body::known::inputs::BodyInput;
 use crate::body::known::origins::{Extent, Origin, Origins};
 use crate::body::known::promises::{compare, integer};
 use crate::body::known::requirements::{ChangedValue, MayBreak, ValuePoints, ValueTerms};
-use crate::body::parts::{original, part_of};
 use crate::body::terms::{BodyTerms, BodyValueName, NamePoint, value_name};
 use crate::execution_guarantees::Facts;
+use crate::execution_guarantees::parts::{original, part_of};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// The trusted condition of a type that a goal says a value satisfies.

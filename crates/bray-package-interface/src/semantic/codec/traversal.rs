@@ -554,9 +554,17 @@ mod tests {
                 implementation_witnesses: [].into(),
                 arguments: [term].into(),
             },
+            Term::Every {
+                position: SymbolOrdinal::new(23),
+                ty,
+                start: term,
+                end: term,
+                condition: term,
+            },
+            Term::Position { position: SymbolOrdinal::new(24), ty },
         ];
 
-        assert_eq!(tags(terms.iter().map(words).collect()), (1..=23).collect::<Vec<_>>());
+        assert_eq!(tags(terms.iter().map(words).collect()), (1..=25).collect::<Vec<_>>());
 
         let on_a_type = PredicateInstanceData::new(symbol(20), substitution).with_requirement(Some((ty, application)));
 

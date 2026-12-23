@@ -305,9 +305,8 @@ where
                         .request
                         .unit()
                         .local_symbols()
-                        .bindings()
+                        .contract_inputs()
                         .iter()
-                        .filter(|binding| binding.key().ordinal().is_some())
                         .map(|binding| binding.id())
                         .collect::<Vec<_>>();
 

@@ -53,19 +53,9 @@ impl Compilation {
 
 /// Returns the inputs of a unit whose inputs are its own local symbols, in order.
 pub(in crate::compilation) fn local_unit_inputs(unit: &BoundUnit) -> Vec<BoundReferenceTarget> {
-    let mut parameters = unit
-        .local_symbols()
-        .bindings()
-        .iter()
-        .filter_map(|binding| {
-            binding
-                .key()
-                .ordinal()
-                .map(|ordinal| (ordinal, BoundReferenceTarget::Local(binding.id().into())))
-        })
-        .collect::<Vec<_>>();
-
-    parameters.sort_by_key(|(ordinal, _)| *ordinal);
-
-    parameters.into_iter().map(|(_, reference)| reference).collect()
+    unit.local_symbols()
+        .contract_inputs()
+        .into_iter()
+        .map(|input| BoundReferenceTarget::Local(input.id().into()))
+        .collect()
 }

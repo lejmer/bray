@@ -54,7 +54,8 @@ impl Graph {
                 continue;
             }
 
-            if is_argument {
+            // Only its parts can be equal to other values.
+            if is_argument && !value.names_position() {
                 arguments.push(value.clone());
             }
 
@@ -146,7 +147,7 @@ impl Graph {
 
     pub(super) fn add_calls(&mut self, condition: &ExecutionCondition) {
         for call in condition.observations() {
-            if !is_same_call(call, call) {
+            if !is_same_call(call, call) || call.names_position() {
                 continue;
             }
 

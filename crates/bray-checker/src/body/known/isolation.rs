@@ -8,8 +8,8 @@ use crate::body::accesses::source;
 use crate::body::apart::{Overlap, overlap_by_shape};
 use crate::body::dataflow::BodyLocation;
 use crate::body::loans::{EndChanges, LoanId, LoanOrigin, Loans, RequiredIsolation};
-use crate::body::parts::{overlay, part_of};
 use crate::body::terms::{BodyTerms, BodyValueName};
+use crate::execution_guarantees::parts::{overlay, part_of};
 use crate::{ExecutionCondition, ExecutionConditionKind as K};
 
 /// An `isolated(...)` condition of a call that the body doesn't establish.

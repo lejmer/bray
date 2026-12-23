@@ -23,8 +23,8 @@ use crate::body::known::operations::{ContractCall, StartedCall, is_trusted};
 use crate::body::known::origins::{Extent, Origin, Origins};
 use crate::body::known::owners::CallInputs;
 use crate::body::obligations::UnprovenRequirement;
-use crate::body::parts::part_within;
 use crate::body::terms::{BodyTerms, TermsAt};
+use crate::execution_guarantees::parts::part_within;
 use crate::execution_guarantees::{
     Dependence, Facts, OwnerInputs, Reach, TrustedArguments, decode_trusted, only_type_argument,
 };

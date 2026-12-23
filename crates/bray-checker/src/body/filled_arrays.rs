@@ -7,8 +7,8 @@ use num_bigint::BigInt;
 
 use super::dataflow::BodyLocation;
 use super::known::{BodyPremises, compare, integer};
-use super::parts::part_of;
 use super::terms::RANGE_BOUNDS;
+use crate::execution_guarantees::parts::part_of;
 use crate::execution_guarantees::{decode_condition, literal_integer, only_type_argument};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 

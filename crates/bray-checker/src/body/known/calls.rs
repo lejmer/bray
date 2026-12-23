@@ -114,7 +114,8 @@ impl<'body> CalleeBodies<'body> {
             visit_calls(self.constants, condition, &mut |call, callee| {
                 let recursive = caller.is_some_and(|caller| self.callees.is_recursive(caller, &callee));
 
-                if !recursive && seen.insert(call.clone()) {
+                // A call with a position in its arguments is no single call.
+                if !recursive && call.names_own_positions() && seen.insert(call.clone()) {
                     pending.push((call.clone(), callee));
                 }
             });

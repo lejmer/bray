@@ -25,6 +25,8 @@ pub(crate) struct Normalization<'inputs, V: ?Sized, E> {
     pub(crate) current: &'inputs V,
     /// Conditions that the caller already established for some expressions.
     pub(crate) evaluated: &'inputs E,
+    /// What each iteration of the enclosing generators gives.
+    pub(crate) elements: &'inputs BTreeMap<BoundReferenceTarget, ExecutionCondition>,
     pub(crate) predicates:
         Option<&'inputs BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>>,
 }
@@ -121,11 +123,14 @@ where
         BoundExpression::AnonymousCallable(_) => {
             ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression))
         }
-        BoundExpression::Name(name) => {
-            name_condition(name.target(), semantics.selections().expression(expression), current)
-        }
-        BoundExpression::PatternReference(reference) => current
-            .get_value(&BoundReferenceTarget::Local(reference.binding().into()).into())
+        BoundExpression::Name(name) => match normalization.elements.get(&name.target()) {
+            Some(element) => element.clone(),
+            None => name_condition(name.target(), semantics.selections().expression(expression), current),
+        },
+        BoundExpression::PatternReference(reference) => normalization
+            .elements
+            .get(&BoundReferenceTarget::Local(reference.binding().into()))
+            .or_else(|| current.get_value(&BoundReferenceTarget::Local(reference.binding().into()).into()))
             .cloned()
             .unwrap_or_else(ExecutionCondition::unknown),
         BoundExpression::MemberAccess(member) => {

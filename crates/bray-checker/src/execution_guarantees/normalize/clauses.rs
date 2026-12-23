@@ -61,6 +61,7 @@ pub fn predicate_conditions_with_inputs(
         patterns: &patterns,
         current: inputs,
         evaluated: &evaluated,
+        elements: &BTreeMap::new(),
         predicates,
     };
 

@@ -82,9 +82,9 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
             match projection {
                 DiagnosticConditionProjection::Field(field) => format!("{value}.{}", bounded_snippet(field.as_str())),
                 DiagnosticConditionProjection::TupleElement(index) => format!("{value}.{index}"),
-                DiagnosticConditionProjection::Element(index) => format!("{value}[{}]", format_index(index)),
+                DiagnosticConditionProjection::Element(index) => format!("{value}[{}]", format_group(index)),
                 DiagnosticConditionProjection::Slice { start, end } => {
-                    let [start, end] = [start, end].map(|bound| bound.as_deref().map(format_index).unwrap_or_default());
+                    let [start, end] = [start, end].map(|bound| bound.as_deref().map(format_group).unwrap_or_default());
 
                     format!("{value}[{start}..{end}]")
                 }
@@ -96,13 +96,34 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
             format!("{} matches {}", format_condition(value), bounded_snippet(variant.as_str()))
         }
         DiagnosticCondition::StaticAddress(path) => format!("address_of({})", format_path(path)),
+        DiagnosticCondition::Every { position, start, end, condition } => {
+            let [start, end, condition] = [start, end, condition].map(|part| format_group(part));
+
+            format!(
+                "all({{ each {} in {start}..{end} {{ yield {condition}{STATEMENT_END} }} }})",
+                format_position(*position)
+            )
+        }
+        DiagnosticCondition::Position(position) => format_position(*position),
         DiagnosticCondition::Unknown => "unknown value".to_owned(),
         DiagnosticCondition::Elided => "...".to_owned(),
     }
 }
 
-/// Formats an index. The brackets around it already group an operation such as `(index + 1)`.
-fn format_index(index: &DiagnosticCondition) -> String {
+/// The end of a statement in the source that a condition is written as. The rules for prose don't apply to it.
+const STATEMENT_END: char = ';';
+
+/// Names the integer of a condition about each integer of a range. Only nested conditions need more than one name.
+fn format_position(position: u32) -> String {
+    if position == 1 {
+        "index".to_owned()
+    } else {
+        format!("index{position}")
+    }
+}
+
+/// Formats a part that stands on its own. An operation such as `(index + 1)` then needs no parentheses.
+fn format_group(index: &DiagnosticCondition) -> String {
     let text = format_condition(index);
 
     match index {
@@ -200,6 +221,35 @@ mod tests {
         DiagnosticBorrowKind, DiagnosticCondition, DiagnosticConditionProjection, DiagnosticConstantOperation,
         DiagnosticType, DiagnosticTypeArgument,
     };
+
+    #[test]
+    fn a_condition_about_each_integer_reads_like_its_source() {
+        let source = |text| Box::new(DiagnosticCondition::Source(crate::test_support::snippet(text)));
+
+        let every = |position, end, condition| DiagnosticCondition::Every {
+            position,
+            start: Box::new(DiagnosticCondition::Literal(crate::test_support::snippet("0"))),
+            end: source(end),
+            condition: Box::new(condition),
+        };
+
+        let element = |value: Box<DiagnosticCondition>, position| DiagnosticCondition::Projection {
+            value,
+            projection: DiagnosticConditionProjection::Element(Box::new(DiagnosticCondition::Position(position))),
+        };
+
+        assert_eq!(
+            format_condition(&every(1, "count", element(source("flags"), 1))),
+            "all({ each index in 0..count { yield flags[index]; } })"
+        );
+
+        let cell = element(Box::new(element(source("rows"), 2)), 1);
+
+        assert_eq!(
+            format_condition(&every(2, "height", every(1, "width", cell))),
+            "all({ each index2 in 0..height { yield all({ each index in 0..width { yield rows[index2][index]; } }); } })"
+        );
+    }
 
     #[test]
     fn components_keep_their_source_access_forms() {

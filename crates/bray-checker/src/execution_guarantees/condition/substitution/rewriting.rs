@@ -21,7 +21,7 @@ impl ExecutionCondition {
         )
     }
 
-    pub(super) fn substitute_values(
+    pub(in crate::execution_guarantees::condition) fn substitute_values(
         &self,
         replace: &impl Fn(&Self) -> Option<Self>,
         memo: &ConditionMemo<Self>,
@@ -223,7 +223,7 @@ impl EqualityRewrite<'_> {
             K::Entry { captured: true, .. } if joins => value.clone(),
             // Equal contents do not equate the physical referents of borrowed observations.
             K::Borrowed(_) => value.clone(),
-            K::Entry { .. } | K::Tagged(..) | K::Present(_) | K::Constructed(..) | K::Trusted(_) => {
+            K::Entry { .. } | K::Tagged(..) | K::Present(_) | K::Constructed(..) | K::Trusted(_) | K::Every { .. } => {
                 value.map_children(|child| self.rewrite(child, role))
             }
             K::Input(name) if joins => {
