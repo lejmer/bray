@@ -22,7 +22,8 @@ use bray_symbols::{
     TypeAssociatedLifecycleSlot, TypeExpressionTemplate, TypeId,
 };
 
-use super::instantiation::{concrete_application, span_of, storage_members, type_applications, written_types};
+use super::application::{concrete_application, type_applications};
+use super::instantiation::{span_of, storage_members, written_types};
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::checker::CompilationCheckerContext;

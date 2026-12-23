@@ -139,10 +139,17 @@ pub trait CheckerRequestContext: Sync {
     }
 
     /// Returns the constraints that hold in the current checking unit because of its place, besides those of its
-    /// declarations. Inside a trait, `Self` implements the trait, and a `when(...)` group adds its static guards.
+    /// declarations. Inside a trait, `Self` implements the trait. Inside an implementation, the `with(...)` clauses of
+    /// the types in its header hold. A `when(...)` group adds its static guards.
     fn placement_constraints(
         &self,
         context: &SemanticUnitContext,
+    ) -> CheckerQueryResult<Vec<bray_symbols::CheckedConstraint>, Self::UpstreamError>;
+
+    /// Returns the constraints that hold in the surface of a declaration because of its place, such as in its signature.
+    fn declaration_placement_constraints(
+        &self,
+        declaration: bray_symbols::AnySymbolId,
     ) -> CheckerQueryResult<Vec<bray_symbols::CheckedConstraint>, Self::UpstreamError>;
 
     /// Identifies which owner premises precede the current checking unit.
@@ -374,6 +381,13 @@ pub trait CheckerRequestContext: Sync {
     fn generic_constraints(
         &self,
         obligation: GenericConstraintObligationKey,
+    ) -> CheckerQueryResult<DiagnosticResult<ProofOutcome>, Self::UpstreamError>;
+
+    /// Proves the one static constraint at `ordinal` for an exact generic declaration instance.
+    fn generic_constraint(
+        &self,
+        obligation: GenericConstraintObligationKey,
+        ordinal: bray_symbols::SymbolOrdinal,
     ) -> CheckerQueryResult<DiagnosticResult<ProofOutcome>, Self::UpstreamError>;
 
     /// Selects an implementation using captured witnesses before the active context.

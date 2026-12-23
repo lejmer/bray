@@ -17,6 +17,7 @@ use bray_symbols::{
 use bray_syntax::SyntaxKind;
 
 use super::super::Compilation;
+use super::super::generic_constraint::enclosing_header_constraints;
 use super::borrows::TypeContents;
 use super::clauses::OwnClauses;
 use super::limited::BodyScope;
@@ -281,6 +282,15 @@ impl Compilation {
                 }));
             }
         }
+
+        conditions.extend(
+            enclosing_header_constraints(&context, own)?
+                .into_iter()
+                .filter_map(|constraint| match constraint {
+                    CheckedConstraintKind::Predicate(predicate) => predicate.condition(),
+                    _ => None,
+                }),
+        );
 
         Ok(conditions)
     }

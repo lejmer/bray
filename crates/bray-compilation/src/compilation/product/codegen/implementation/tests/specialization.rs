@@ -855,3 +855,31 @@ fn iteration_over_a_generic_source_calls_the_implementations_of_its_type() {
         crate::BuildConfiguration::Development,
     );
 }
+
+#[test]
+#[ignore = "tier:native"]
+fn an_implementation_calls_what_the_clause_of_its_type_promises() {
+    assert_source_emits_valid_native_units(
+        "module app;
+
+        trait Shown { func show() -> i32; }
+
+        struct Item { value: i32; }
+
+        impl Item(Shown) { func show() -> i32 { return self.value; } }
+
+        func shown<T>(pos value: &T) -> i32 with(T: Shown) { return value.show(); }
+
+        struct Holder<T> with(T: Shown) { value: T; }
+
+        impl Holder<T> { func see() -> i32 { return self.value.show() + shown(&self.value); } }
+
+        func main() -> i32
+        {
+            let held = Holder<Item> { value = { value = 0 } };
+
+            return held.see();
+        }",
+        crate::BuildConfiguration::Development,
+    );
+}

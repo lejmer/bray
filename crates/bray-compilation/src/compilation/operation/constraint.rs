@@ -4,11 +4,12 @@ use bray_diagnostics::DiagnosticBag;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_symbols::{
     AnySymbolId, CallableSymbolId, CheckedConstraint, CheckedConstraintKind, GenericDeclarationTemplateQuery,
-    GenericOwnerId, GenericTypeConstraintsQuery, SelfTypeContext, SymbolOrdinal, SymbolQueryRequest,
-    TraitApplicationData, TraitApplicationId, TypeData, TypeId,
+    GenericOwnerId, GenericTypeConstraintsQuery, ImplementationSymbolId, SelfTypeContext, SymbolOrdinal,
+    SymbolQueryRequest, TraitApplicationData, TypeData,
 };
 
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, symbol_ancestry};
+use crate::compilation::generic_constraint::{enclosing_header_constraints, implementation_header_constraints};
 use crate::compilation::substitution::identity_substitution;
 use crate::fact::FactQueryError;
 
@@ -31,42 +32,64 @@ pub(super) fn unit_generic_constraints(
 }
 
 /// Returns the constraints that hold in a unit because of its place, numbered from `first`. Inside a trait, `Self`
-/// implements the trait. A contract clause inside `when(...)` groups has the trait conditions of their static guards.
+/// implements the trait. Inside an implementation, the clauses of the types in its header hold. A contract clause inside
+/// `when(...)` groups has the trait conditions of their static guards.
 pub(in crate::compilation) fn placement_constraints(
     binding_context: &CompilationBindingContext<'_>,
     key: &BoundUnitKey,
     first: usize,
 ) -> Result<Vec<CheckedConstraint>, FactQueryError> {
-    let mut found = static_guards(binding_context, key)?;
-
-    found.extend(own_trait(binding_context, key)?);
-
-    Ok(found
-        .into_iter()
-        .enumerate()
-        .map(|(index, (subject, application))| {
-            let ordinal = u32::try_from(first + index).expect("the constraints of a unit fit in u32");
-
-            CheckedConstraint::trait_satisfaction(SymbolOrdinal::new(ordinal), subject, application)
-        })
-        .collect())
-}
-
-/// Returns `Self` and the trait around a unit, for the trait's own generic parameters.
-fn own_trait(
-    binding_context: &CompilationBindingContext<'_>,
-    key: &BoundUnitKey,
-) -> Result<Option<(TypeId, TraitApplicationId)>, FactQueryError> {
-    // The constraints of the trait's own parameters come before anything that implements it.
-    if key.kind() == BoundUnitKind::Constraint {
-        return Ok(None);
-    }
-
-    let symbols = binding_context.symbols();
-
-    let owner = symbols
+    let owner = binding_context
+        .symbols()
         .symbol_for_key(key.declared_owner())
         .expect("a checked unit retains its declaration");
+
+    let mut found = static_guards(binding_context, key)?;
+
+    // The constraints of the trait's own parameters come before anything that implements it.
+    if key.kind() != BoundUnitKind::Constraint {
+        found.extend(own_trait(binding_context, owner)?);
+    }
+
+    found.extend(enclosing_header_constraints(binding_context, owner)?);
+
+    Ok(numbered(found, first))
+}
+
+/// Returns the constraints that hold where a declaration writes types because of its place, as
+/// [`placement_constraints`] does for a unit.
+pub(in crate::compilation) fn declaration_placement_constraints(
+    binding_context: &CompilationBindingContext<'_>,
+    declaration: AnySymbolId,
+) -> Result<Vec<CheckedConstraint>, FactQueryError> {
+    let mut found = Vec::from_iter(own_trait(binding_context, declaration)?);
+
+    found.extend(match ImplementationSymbolId::try_from_any(declaration) {
+        Some(implementation) => implementation_header_constraints(binding_context, implementation)?,
+        None => enclosing_header_constraints(binding_context, declaration)?,
+    });
+
+    Ok(numbered(found, 0))
+}
+
+fn numbered(constraints: Vec<CheckedConstraintKind>, first: usize) -> Vec<CheckedConstraint> {
+    constraints
+        .into_iter()
+        .enumerate()
+        .map(|(index, kind)| {
+            let ordinal = u32::try_from(first + index).expect("the constraints of a unit fit in u32");
+
+            CheckedConstraint::from_kind(SymbolOrdinal::new(ordinal), kind)
+        })
+        .collect()
+}
+
+/// Says that `Self` implements the trait around a declaration, for the trait's own generic parameters.
+fn own_trait(
+    binding_context: &CompilationBindingContext<'_>,
+    owner: AnySymbolId,
+) -> Result<Option<CheckedConstraintKind>, FactQueryError> {
+    let symbols = binding_context.symbols();
 
     let Some(definition) = symbol_ancestry(symbols, owner).into_iter().find_map(|symbol| match symbol {
         AnySymbolId::Trait(definition) => Some(definition),
@@ -89,14 +112,14 @@ fn own_trait(
 
     let subject = values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(definition)))?;
 
-    Ok(Some((subject, application)))
+    Ok(Some(CheckedConstraintKind::TraitSatisfaction { subject, application }))
 }
 
 /// Returns the trait conditions of the static guards of the `when(...)` groups around a contract clause.
 fn static_guards(
     binding_context: &CompilationBindingContext<'_>,
     key: &BoundUnitKey,
-) -> Result<Vec<(TypeId, TraitApplicationId)>, FactQueryError> {
+) -> Result<Vec<CheckedConstraintKind>, FactQueryError> {
     if key.kind() != BoundUnitKind::ContractClause {
         return Ok(Vec::new());
     }
@@ -118,8 +141,10 @@ fn static_guards(
         for (group, subject, application) in chain {
             let around = group.source_id() == clause.source_id() && group.range().contains_range(clause.range());
 
-            if around && !guards.contains(&(subject, application)) {
-                guards.push((subject, application));
+            let guard = CheckedConstraintKind::TraitSatisfaction { subject, application };
+
+            if around && !guards.contains(&guard) {
+                guards.push(guard);
             }
         }
     }
@@ -134,7 +159,9 @@ pub(in crate::compilation) fn enclosing_generic_constraints(
     owner: AnySymbolId,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<Vec<CheckedConstraint>, FactQueryError> {
-    let result = generic_constraints_of(binding_context, owner, diagnostics)?;
+    let mut result = generic_constraints_of(binding_context, owner, diagnostics)?;
+
+    result.extend(numbered(enclosing_header_constraints(binding_context, owner)?, result.len()));
 
     normalized(binding_context, result, diagnostics)
 }
