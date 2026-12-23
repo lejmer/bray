@@ -8,7 +8,7 @@ use crate::LldFlavor;
 use crate::SystemLinkerFamily;
 use crate::{
     DeadStripPolicy, DebugLinkPolicy, LinkInput, LinkInputKind, LinkInputMode, LinkInputSource, LinkModel, LinkPlan,
-    LinkSearchPathKind, LinkSubsystem, LinkTimeOptimizationPolicy, LinkedArtifactKind, LinkedProductKind,
+    LinkPolicy, LinkSearchPathKind, LinkSubsystem, LinkTimeOptimizationPolicy, LinkedArtifactKind, LinkedProductKind,
     PlannedLinkedArtifact, SectionGarbageCollectionPolicy,
 };
 
@@ -238,7 +238,7 @@ fn arguments_for_with_directory(plan: &LinkPlan, flavor: LldFlavor, current_dire
     push_determinism_arguments(&mut arguments, flavor);
     push_target_arguments(&mut arguments, plan, flavor);
     push_output_arguments(&mut arguments, plan, flavor, current_directory);
-    push_policy_arguments(&mut arguments, plan, flavor);
+    push_policy_arguments(&mut arguments, plan.policy(), flavor);
     push_symbol_arguments(&mut arguments, plan, flavor);
     push_search_paths(&mut arguments, plan, flavor, current_directory);
 
@@ -412,9 +412,7 @@ fn push_companion_output(
     }
 }
 
-fn push_policy_arguments(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor: LldFlavor) {
-    let policy = plan.policy();
-
+fn push_policy_arguments(arguments: &mut Vec<OsString>, policy: LinkPolicy, flavor: LldFlavor) {
     let remove_unreachable = policy.dead_strip() == DeadStripPolicy::RemoveUnreachable
         || policy.section_garbage_collection() == SectionGarbageCollectionPolicy::RemoveUnreferenced;
 
@@ -975,6 +973,24 @@ mod tests {
                 OsString::from("-lpthread"),
             ]
         );
+    }
+
+    #[test]
+    fn programs_with_embedded_debug_information_keep_their_symbol_names() {
+        for flavor in [LldFlavor::Elf, LldFlavor::MachO] {
+            let mut arguments = Vec::new();
+
+            let policy = LinkPolicy::new(
+                crate::DeadStripPolicy::Preserve,
+                crate::SectionGarbageCollectionPolicy::Preserve,
+                DebugLinkPolicy::Embedded,
+                None,
+            );
+
+            super::push_policy_arguments(&mut arguments, policy, flavor);
+
+            assert!(arguments.is_empty(), "{flavor:?}: {arguments:?}");
+        }
     }
 
     // Needs cc, GNU ld, ar and native process execution.
