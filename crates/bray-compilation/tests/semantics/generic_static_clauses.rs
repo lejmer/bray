@@ -153,6 +153,59 @@ fn a_trait_member_can_name_a_static_with_its_type_arguments() {
 }
 
 #[test]
+fn a_trait_refinement_can_name_a_static_with_its_type_arguments() {
+    let bound = |constraints: &str, written: &str| {
+        format!(
+            r#"
+                trait Runner<T> {{ func run() writes(TYPED<T>, COUNT<1>); }}
+                trait NarrowRunner<T> = Runner<T> {{ func run() writes(TYPED<T>); }}
+                trait TotalRunner<T> = Runner<T> {{ func run() executes(total) writes(TYPED<T>, COUNT<1>); }}
+
+                func caller<R, U>(pos runner: &R)
+                    writes({written})
+                    with({constraints})
+                {{
+                    runner.run();
+                }}
+            "#
+        )
+    };
+
+    for (constraints, written) in [
+        ("R: NarrowRunner<U>", "TYPED<U>"),
+        ("R: NarrowRunner<i32>", "TYPED<i32>"),
+        ("R: NarrowRunner<U>, R: TotalRunner<U>", "TYPED<U>"),
+        ("R: TotalRunner<U>, R: NarrowRunner<U>", "TYPED<U>"),
+        ("R: TotalRunner<U>", "TYPED<U>, COUNT<1>"),
+    ] {
+        assert_accepted(&bound(constraints, written));
+    }
+
+    for (constraints, written) in [
+        ("R: NarrowRunner<i32>", "TYPED<U>"),
+        ("R: NarrowRunner<U>", "COUNT<1>"),
+        ("R: NarrowRunner<U>, R: TotalRunner<U>", "TYPED<i32>"),
+        ("R: TotalRunner<U>", "TYPED<U>"),
+    ] {
+        assert_errors(&bound(constraints, written), DiagnosticKind::CheckingWriteSetExceeded);
+    }
+
+    let marked = |written: &str| {
+        format!(
+            r#"
+                trait Marked {{ func run() writes(TYPED<Self>, COUNT<1>); }}
+                trait NarrowMarked = Marked {{ func run() writes(TYPED<Self>); }}
+
+                func caller<R>(pos marker: &R) writes(TYPED<{written}>) with(R: NarrowMarked) {{ marker.run(); }}
+            "#
+        )
+    };
+
+    assert_accepted(&marked("R"));
+    assert_errors(&marked("i32"), DiagnosticKind::CheckingWriteSetExceeded);
+}
+
+#[test]
 fn a_callable_type_and_a_lambda_can_name_an_instance_of_a_static() {
     let generic = |argument: u32| {
         format!(

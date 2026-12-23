@@ -24,6 +24,7 @@ mod query;
 mod raw_moves;
 mod receiver;
 mod recursion;
+mod refinements;
 mod reports;
 mod requirements;
 mod terminal;

@@ -201,6 +201,9 @@ clause says what the result can borrow from, and the language's defaults fill in
 facts about the result only from `ensures`, or by unfolding a `const` body. Calls through callable values use the
 contract of the callable type in the same way, and calls of a lambda that the body itself made use its declaration.
 
+In generic code, a call of a trait member also has the promises of every trait refinement that the constraints state for
+the type. They are added to the call once, before anything checks the body.
+
 A clause in a `when(...)` group with a runtime guard limits the calls that prove the guard. The body is checked once
 more for each such group, only along the paths that control can take when the guard holds.
 
