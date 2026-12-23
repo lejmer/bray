@@ -1,12 +1,14 @@
 use std::collections::BTreeMap;
 
-use bray_binder::SymbolQueryProvider;
+use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_symbols::{
-    CallableSignatureQuery, ConstantDefinitionState, ImplementationSymbolId, PredicateDefinitionState,
-    SymbolQueryRequest, TraitConstantMemberDefinitionQuery, TraitMemberFulfillmentId, TraitMemberRequirementId,
-    TraitPredicateMemberDefinitionQuery, TraitTypeFulfillmentValueQuery, TypeExpressionTemplate,
+    CallableSignatureQuery, ConstantDefinitionState, ConstantTermData, ConstantTermId, ImplementationRequirementKey,
+    ImplementationSymbolId, PredicateDefinitionState, SymbolQueryRequest, TraitConstantMemberDefinitionQuery,
+    TraitMemberFulfillmentId, TraitMemberRequirementId, TraitPredicateMemberDefinitionQuery,
+    TraitTypeFulfillmentValueQuery, TypeExpressionTemplate,
 };
 
+use crate::compilation::implementation::{self, implementation_constant_instance, own_implementation_instance};
 use crate::compilation::{Compilation, binder::CompilationBindingContext};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -331,6 +333,59 @@ pub(super) fn type_fulfillment_bindings(
     }
 
     Ok(bindings)
+}
+
+/// Returns every other form of a constant that an implementation has for its trait, with the constant as the trait names
+/// it. A constant that needs the generic arguments of the implementation has no value to compare yet.
+pub(super) fn constant_names(
+    context: &CompilationBindingContext<'_>,
+    implementation: ImplementationSymbolId,
+    implemented: ImplementationRequirementKey,
+    requirements: &[TraitMemberRequirementId],
+    diagnostics: &mut bray_diagnostics::DiagnosticBag,
+) -> Result<BTreeMap<ConstantTermId, ConstantTermId>, FactQueryError> {
+    let values = context.semantic_values();
+    let application = values.trait_application_data(implemented.trait_application());
+    let fulfillments = implementation::implementation_fulfillments(context, implementation)?;
+    let own = own_implementation_instance(context, implementation)?;
+    let mut names = BTreeMap::new();
+
+    for requirement in requirements {
+        let TraitMemberRequirementId::Constant(member) = requirement else {
+            continue;
+        };
+
+        let Some(instance) = implementation_constant_instance(
+            context,
+            fulfillments.constants,
+            *member,
+            application.substitution(),
+            own,
+            diagnostics,
+        )?
+        else {
+            continue;
+        };
+
+        let name = values
+            .intern_constant_term(ConstantTermData::TraitConstant { requirement: implemented, member: *member })
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        // A name inside the implementation leads straight to the constant, without the implementation.
+        for selected_implementation in [None, instance.selected_implementation()] {
+            let form = values
+                .intern_constant_term(ConstantTermData::DefinitionApplication {
+                    definition: instance.definition(),
+                    substitution: instance.substitution(),
+                    selected_implementation,
+                })
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            names.insert(form, name);
+        }
+    }
+
+    Ok(names)
 }
 
 pub(super) fn subject_lifecycle_fulfillments(

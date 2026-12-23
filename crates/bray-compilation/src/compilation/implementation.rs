@@ -20,8 +20,8 @@ pub(super) use fulfillment::{
     implementation_callable_instance, implementation_constant_instance, implementation_fulfillments,
     implementation_instance_requirement, implementation_requirement, instantiate_fulfillment,
     instantiate_implementation_member, is_nullable_template, matching_implementation_witness,
-    presents_optional_trait_result, selected_callable, selected_predicate, selected_type_fulfillment,
-    selected_type_valued_member,
+    own_implementation_instance, presents_optional_trait_result, selected_callable, selected_predicate,
+    selected_type_fulfillment, selected_type_valued_member,
 };
 pub(super) use index::ImplementationHeader;
 pub(in crate::compilation) use index::ImplementationHeaderIndex;

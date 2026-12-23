@@ -487,6 +487,22 @@ pub(in crate::compilation) fn callable_instance(
     Ok(CallableInstanceData::new(definition, substitution))
 }
 
+/// Returns an implementation for its own generic parameters.
+pub(in crate::compilation) fn own_implementation_instance(
+    context: &CompilationBindingContext<'_>,
+    implementation: ImplementationSymbolId,
+) -> Result<ImplementationInstanceId, FactQueryError> {
+    let values = context.semantic_values();
+    let symbol = implementation.into_any();
+    let owner = bray_symbols::GenericOwnerId::try_new(symbol).expect("an implementation can have generic parameters");
+    let parameters = crate::compilation::binder::visible_generic_parameters(context.symbols(), symbol);
+    let substitution = crate::compilation::substitution::identity_substitution(values, owner, &parameters)?;
+
+    values
+        .intern_implementation_instance(bray_symbols::ImplementationInstanceData::new(implementation, substitution))
+        .map_err(FactQueryError::SemanticValueStore)
+}
+
 pub(in crate::compilation) fn implementation_constant_instance(
     context: &CompilationBindingContext<'_>,
     fulfillments: &[bray_symbols::TraitConstantFulfillmentSymbolId],

@@ -105,16 +105,17 @@ fn bound_members(
     Ok(members)
 }
 
-/// Replaces the type members in a type, also where the type of one member names another.
+/// Replaces the type members in a type, also where the type of one member names another, and names each constant of the
+/// implementation as the trait does.
 fn with_bound_members(
     context: &CompatibilityContext<'_, '_>,
     members: &BTreeMap<TypeId, TypeId>,
     ty: TypeId,
 ) -> Result<TypeId, FactQueryError> {
-    (0..members.len()).try_fold(ty, |ty, _| {
+    (0..=members.len()).try_fold(ty, |ty, _| {
         context
             .values
-            .replace_types(ty, members)
+            .replace_members(ty, members, context.constant_names)
             .map_err(FactQueryError::SemanticValueStore)
     })
 }

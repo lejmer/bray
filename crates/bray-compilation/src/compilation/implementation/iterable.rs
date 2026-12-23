@@ -8,16 +8,15 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    CheckedConstraint, CheckedConstraintKind, GenericConstraintsQuery, GenericOwnerId, ImplementationInstanceData,
-    ImplementationRequirementKey, ImplementationSelection, SymbolKey, SymbolQueryRequest, TraitSymbolId, TypeData,
+    CheckedConstraint, CheckedConstraintKind, GenericConstraintsQuery, GenericOwnerId, ImplementationRequirementKey,
+    ImplementationSelection, SymbolKey, SymbolQueryRequest, TraitSymbolId, TypeData,
 };
 
-use super::super::binder::{binding_query_error, visible_generic_parameters};
+use super::super::binder::binding_query_error;
 use super::super::checker::CompilationCheckerContext;
 use super::super::iteration::cursor_guarantee;
-use super::super::substitution::identity_substitution;
 use super::super::{Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
-use super::ImplementationHeader;
+use super::{ImplementationHeader, own_implementation_instance};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -53,14 +52,7 @@ impl Compilation {
             .expect("the implementation provides `Iterable`");
 
         let constraints = self.implementation_constraints(header, cancellation)?;
-        let symbol = header.implementation().into_any();
-        let owner = GenericOwnerId::try_new(symbol).expect("an implementation can have generic parameters");
-        let parameters = visible_generic_parameters(context.symbols(), symbol);
-
-        let implementation = values.intern_implementation_instance(ImplementationInstanceData::new(
-            header.implementation(),
-            identity_substitution(values, owner, &parameters)?,
-        ))?;
+        let implementation = own_implementation_instance(&context, header.implementation())?;
 
         let checker = CompilationCheckerContext::new(context)
             .with_implementation_witnesses([implementation])
