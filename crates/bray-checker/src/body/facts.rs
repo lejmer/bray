@@ -5,6 +5,7 @@ use hashbrown::HashMap;
 use bray_ir::{MirBlockId, MirOperationId, MirTerminatorKind, MirUnit, MirValueId, MirValueOrigin};
 
 use super::dataflow::BodyLocation;
+use super::losses::Losses;
 use super::paths::MovePaths;
 
 /// What the body check computes once per body and every analysis shares.
@@ -19,6 +20,7 @@ pub struct BodyFacts {
     operation_blocks: HashMap<MirOperationId, MirBlockId>,
     edges: ImplicitEdges,
     move_paths: MovePaths,
+    losses: Losses,
 }
 
 impl BodyFacts {
@@ -58,6 +60,8 @@ impl BodyFacts {
             .flat_map(|(block, data)| data.operations().iter().map(move |operation| (*operation, block)))
             .collect();
 
+        let move_paths = MovePaths::new(unit);
+
         Self {
             order,
             positions,
@@ -66,7 +70,8 @@ impl BodyFacts {
             operation_blocks,
             edges,
             predecessors: predecessors.into_iter().map(Vec::into_boxed_slice).collect(),
-            move_paths: MovePaths::new(unit),
+            losses: Losses::new(unit, &move_paths),
+            move_paths,
         }
     }
 
@@ -154,6 +159,11 @@ impl BodyFacts {
     /// Returns the body's move paths.
     pub const fn move_paths(&self) -> &MovePaths {
         &self.move_paths
+    }
+
+    /// Returns the places that the body takes values out of, for the storages that lose elements.
+    pub(super) const fn losses(&self) -> &Losses {
+        &self.losses
     }
 }
 
