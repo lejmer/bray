@@ -31,6 +31,7 @@ mod recursion;
 mod refinements;
 mod reports;
 mod requirements;
+mod single_owners;
 mod source_counts;
 mod terminal;
 mod trait_requirements;

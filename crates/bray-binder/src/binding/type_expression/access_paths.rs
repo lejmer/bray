@@ -249,34 +249,15 @@ fn bind_isolations(
 ) -> Vec<(ClausePath, ClausePath)> {
     conditions
         .filter_map(|condition| {
-            let call = isolation_call(&condition)?;
+            let call = condition.isolation_call()?;
 
-            if !can_vouch && is_vouched_isolation(&condition) {
+            if !can_vouch && condition.is_vouched_isolation() {
                 diagnostics.add(misplaced_trust(&condition));
             }
 
             bind_isolation(&condition, &call, has_receiver, parameters, diagnostics)
         })
         .collect()
-}
-
-/// Returns whether a predicate expression is a call of the built-in storage predicate `isolated`. Its arguments are
-/// access paths, so the declaration's clauses bind it, not the predicate expressions.
-pub fn is_isolation(expression: &ExpressionSyntax) -> bool {
-    isolation_call(expression).is_some()
-}
-
-/// Returns whether a predicate expression is a call of `isolated` with `trusted` in front of it. The author of the
-/// declaration vouches for such a condition.
-pub fn is_vouched_isolation(expression: &ExpressionSyntax) -> bool {
-    vouched_condition(expression).is_some_and(|condition| isolation_call(&condition).is_some())
-}
-
-/// Returns the condition behind `trusted`.
-fn vouched_condition(expression: &ExpressionSyntax) -> Option<ExpressionSyntax> {
-    let boundary = expression.primary_expression()?.trust_boundary_expressions().next()?;
-
-    Some(boundary.expression())
 }
 
 fn misplaced_trust(condition: &ExpressionSyntax) -> Diagnostic {
@@ -286,28 +267,6 @@ fn misplaced_trust(condition: &ExpressionSyntax) -> Diagnostic {
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::RedundantTrustBoundary, span))
         .with_note(DiagnosticNote::new(DiagnosticNoteKind::VouchInTrustedPostcondition))
-}
-
-/// Returns the call operation of a call of `isolated`, also behind `trusted`.
-fn isolation_call(expression: &ExpressionSyntax) -> Option<CallOperationSyntax> {
-    if let Some(condition) = vouched_condition(expression) {
-        return isolation_call(&condition);
-    }
-
-    let call = expression.call_operations().next()?;
-    let callee = expression.expressions().next()?.primary_expression()?.access_expression()?;
-
-    let mut steps = 0;
-
-    walk_direct_child_nodes(&callee, |_| {
-        steps += 1;
-
-        SyntaxWalkControl::Stop
-    });
-
-    let name = callee.identifier_token()?;
-
-    (steps == 0 && name.text(callee.source().text()) == Some("isolated")).then_some(call)
 }
 
 /// Binds the arguments of a call of `isolated`, which name the storage and the path, or `external`, that it is isolated
