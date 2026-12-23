@@ -452,17 +452,20 @@ impl<'values> SemanticUnifier<'values> {
             return self.bind_const_parameter(parameter, left);
         }
 
+        let left_integer = self.values.constant_term_integer(left);
+        let right_integer = self.values.constant_term_integer(right);
+
         let left = self.values.constant_term_data(left);
         let right = self.values.constant_term_data(right);
 
         match (left, right) {
             (ConstantTermData::Value(left), ConstantTermData::Value(right)) => left == right,
-            (
-                ConstantTermData::IntegerLiteral { ty: left_type, value: left_value },
-                ConstantTermData::IntegerLiteral { ty: right_type, value: right_value },
-            ) => left_type == right_type && left_value == right_value,
             (ConstantTermData::Parameter(left), ConstantTermData::Parameter(right)) => left == right,
-            _ => true,
+            _ => match (left_integer, right_integer) {
+                // The length of an array type is a literal, and a generic argument is a value.
+                (Some(left), Some(right)) => left == right,
+                _ => true,
+            },
         }
     }
 

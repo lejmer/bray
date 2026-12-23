@@ -1,5 +1,5 @@
 use bray_diagnostics::{DiagnosticKind, DiagnosticRelatedLocationKind};
-use bray_testing::assert_goal_state_diagnostic_kind;
+use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostic_outcome};
 
 use super::support::fixtures::source_errors;
 use crate::test_support::compilation;
@@ -283,4 +283,41 @@ fn a_failed_constant_shows_the_declaration_that_computes_it() {
             .iter()
             .any(|related| related.kind() == DiagnosticRelatedLocationKind::ConstantWithoutValue)
     }));
+}
+
+#[test]
+fn a_constant_from_an_array_length_is_the_constant_of_a_type() {
+    for (declarations, body) in [
+        (
+            "func add<const N: usize>(pos numbers: &[i32; N], row: &Row<N>) {}",
+            "add(&numbers, row = &row); add<2>(&numbers, row = &row);",
+        ),
+        (
+            "func add<const N: usize>(pos row: &Row<N>, numbers: &[i32; N]) {}",
+            "add(&row, numbers = &numbers);",
+        ),
+        (
+            "trait Matches {}
+            impl PairMatches = ([i32; N], Row<N>)(Matches) {}
+            func add<T>(pos value: &T) with(T: Matches) {}",
+            "add<([i32; 2], Row<2>)>(&(numbers, row));",
+        ),
+        (
+            "trait Matches {}
+            impl EqualMatches = ([i32; N], Row<N>)(Matches) {}
+            impl OtherMatches = ([i32; 2], Row<3>)(Matches) {}",
+            "",
+        ),
+    ] {
+        let source = format!(
+            "module app;
+
+            struct Row<const N: usize> {{ first: i32; }}
+            {declarations}
+
+            func run(pos numbers: [i32; 2], row: Row<2>) {{ {body} }}"
+        );
+
+        assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), None, &source);
+    }
 }

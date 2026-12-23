@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::thread::Scope;
+use std::thread::{Scope, ScopedJoinHandle};
 
 use super::super::stack::{large_stack, on_large_stack};
 use super::super::task::run_with_evaluations;
@@ -161,17 +161,22 @@ impl FactScheduler {
         };
 
         let suspended = std::thread::scope(|scope| {
-            if let Err(panic) = catch_unwind(AssertUnwindSafe(|| self.run_lane(scope, &work))) {
+            let mut helpers = Vec::new();
+
+            if let Err(panic) = catch_unwind(AssertUnwindSafe(|| self.run_lane(scope, &work, &mut helpers))) {
                 work.record_panic(panic);
             }
 
-            // Only waiting for a running helper releases the slot. The scope joins helpers on
-            // exit.
-            if work.running.load(Ordering::Relaxed) == 0 {
-                return Ok(None);
-            }
+            // Only waiting for a running helper releases the slot.
+            let suspended = if work.running.load(Ordering::Relaxed) == 0 {
+                Ok(None)
+            } else {
+                self.suspend_current_slot()
+            };
 
-            self.suspend_current_slot()
+            join_helpers(helpers);
+
+            suspended
         });
 
         if let Some(panic) = work.panic.into_inner().unwrap_or_else(PoisonError::into_inner) {
@@ -188,9 +193,14 @@ impl FactScheduler {
         }
     }
 
-    fn run_lane<'scope>(&'scope self, scope: &'scope Scope<'scope, '_>, work: &'scope IndexedWork<'scope>) {
+    fn run_lane<'scope>(
+        &'scope self,
+        scope: &'scope Scope<'scope, '_>,
+        work: &'scope IndexedWork<'scope>,
+        helpers: &mut Vec<ScopedJoinHandle<'scope, ()>>,
+    ) {
         loop {
-            self.add_helpers(scope, work);
+            self.add_helpers(scope, work, helpers);
 
             let index = work.next.fetch_add(1, Ordering::Relaxed);
 
@@ -206,8 +216,14 @@ impl FactScheduler {
         }
     }
 
-    /// Spawns a helper for each free slot while more items wait than this lane claims next.
-    fn add_helpers<'scope>(&'scope self, scope: &'scope Scope<'scope, '_>, work: &'scope IndexedWork<'scope>) {
+    /// Spawns a helper for each free slot while more items wait than this lane claims next. The lane joins them once
+    /// no items are left for it.
+    fn add_helpers<'scope>(
+        &'scope self,
+        scope: &'scope Scope<'scope, '_>,
+        work: &'scope IndexedWork<'scope>,
+        helpers: &mut Vec<ScopedJoinHandle<'scope, ()>>,
+    ) {
         while work.next.load(Ordering::Relaxed).saturating_add(1) < work.len
             && work
                 .helpers
@@ -245,6 +261,8 @@ impl FactScheduler {
                 return;
             }
 
+            helpers.extend(spawned);
+
             if let Some(profile) = &self.profile {
                 profile.record_metric(ProfileMetricKind::SchedulerHelpers, 1);
             }
@@ -257,12 +275,14 @@ impl FactScheduler {
         slot: ExecutionSlot<'scope>,
         work: &'scope IndexedWork<'scope>,
     ) {
+        let mut helpers = Vec::new();
+
         let lane = catch_unwind(AssertUnwindSafe(|| {
             slot.start_activity(self.profile.as_ref())?;
 
             let _active = ActiveSchedulerGuard::enter(self.identity(), Arc::clone(&slot.lease))?;
 
-            self.run_lane(scope, work);
+            self.run_lane(scope, work, &mut helpers);
 
             Ok::<_, FactQueryError>(())
         }));
@@ -277,6 +297,8 @@ impl FactScheduler {
             }
             Err(panic) => work.record_panic(panic),
         }
+
+        join_helpers(helpers);
     }
 
     #[cfg(test)]
@@ -405,6 +427,16 @@ impl IndexedWork<'_> {
     fn record_panic(&self, panic: Box<dyn Any + Send>) {
         // The owner resumes the first panic once every helper has finished.
         self.panic.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(panic);
+    }
+}
+
+/// Waits for the threads of helpers that a lane has started.
+///
+/// Their handles can't just be dropped. That detaches a thread, and glibc then still reads the thread's memory after a
+/// thread that ends at the same moment has freed it.
+fn join_helpers(helpers: Vec<ScopedJoinHandle<'_, ()>>) {
+    for helper in helpers {
+        helper.join().unwrap_or_else(|panic| resume_unwind(panic));
     }
 }
 
