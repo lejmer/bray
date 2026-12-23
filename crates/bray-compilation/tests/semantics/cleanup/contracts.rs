@@ -79,13 +79,10 @@ fn a_value_that_ends_needs_what_its_destructor_requires() {
             func held() { let guard = lock(); opaque(); }
             func used() { let mut guard = lock(); guard.count += 1; trusted need(&guard); }
             func replaced() { let mut guard = lock(); guard = lock(); }
-            func forged() { let made: Guard = { mark = {}, count = 0 }; }
-            func replaced_by_forged() { let mut other = lock(); other = { mark = {}, count = 0 }; }
+            func forged() { let made: Guard = { mark = {}, count = 1 }; }
+            func replaced_by_forged() { let mut other = lock(); other = { mark = {}, count = 2 }; }
         "#,
-        &[
-            "let made: Guard = { mark = {}, count = 0 };",
-            "let mut other = lock();",
-        ],
+        &["{ mark = {}, count = 1 }", "{ mark = {}, count = 2 }"],
     );
 }
 
@@ -121,7 +118,7 @@ fn a_value_inside_another_one_ends_with_it() {
             func absent() { let maybe: Guard? = none; opaque(); }
             func half_forged() { let half = Pair { left = lock(), right = { mark = {}, count = 0 } }; }
         "#,
-        &["let half = Pair { left = lock(), right = { mark = {}, count = 0 } };"],
+        &["{ mark = {}, count = 0 }"],
     );
 }
 
@@ -192,7 +189,7 @@ fn a_value_in_a_box_ends_with_the_box() {
             }
         "#,
         // The new value goes into the box, and it also ends when making the storage of the box fails. One error says so.
-        &["box[InlineStorage<Held>](Held {"],
+        &["{ mark = {}, count = 0 }"],
     );
 }
 
@@ -236,7 +233,7 @@ fn a_value_moved_on_some_paths_keeps_its_condition_on_the_others() {
                 if flag { trusted release(mixed); mixed = { mark = {}, count = 0 }; }
             }
         "#,
-        &["{ trusted release(mixed); mixed = { mark = {}, count = 0 }; }"],
+        &["{ mark = {}, count = 0 }"],
     );
 }
 
@@ -445,7 +442,7 @@ fn one_value_is_reported_once_however_the_body_ends() {
         r#"
             func ways(pos count: u32) -> u32
             {
-                let forged: Guard = { mark = {}, count = 0 };
+                let forged: Guard = { mark = {}, count = 1 };
 
                 if count == 1 { return 1; }
                 if count == 2 { return 2; }
@@ -457,15 +454,14 @@ fn one_value_is_reported_once_however_the_body_ends() {
 
             func reaches_the_end(pos count: u32)
             {
-                let other: Guard = { mark = {}, count = 0 };
+                let other: Guard = { mark = {}, count = 2 };
 
                 if count == 1 { return; }
 
                 opaque();
             }
         "#,
-        // A new value owes what its type requires where it is first used, here where it ends on the first path.
-        &["opaque()", "opaque()"],
+        &["{ mark = {}, count = 1 }", "{ mark = {}, count = 2 }"],
     );
 }
 

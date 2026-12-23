@@ -325,7 +325,7 @@ pub fn unproven_postcondition_diagnostics<C: CheckerRequestContext + ?Sized>(
 
         let (completions, ends) = lacking.entry(postcondition.clause).or_default();
 
-        completions.insert(completion_span(request, source));
+        completions.insert(completion_span(request.context(), source));
         ends.extend(postcondition.evidence_ends.iter().copied());
     }
 
@@ -399,15 +399,12 @@ fn with_evidence_ends<'a, C: CheckerRequestContext + ?Sized>(
 }
 
 /// Returns the source of a completion. A body that runs off its end completes at its closing brace.
-fn completion_span<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    source: BoundSourceAnchor,
-) -> SourceSpan {
-    let span = request.source(source).span();
+pub(super) fn completion_span<C: CheckerRequestContext + ?Sized>(context: &C, source: BoundSourceAnchor) -> SourceSpan {
+    let span = context.source(source).span();
 
     if !matches!(
         source.syntax().syntax_kind(),
-        SyntaxKind::CallableBodyBlockExpression | SyntaxKind::BlockExpression
+        SyntaxKind::CallableBodyBlockExpression | SyntaxKind::BlockExpression | SyntaxKind::DestructorMemberDeclaration
     ) {
         return span;
     }

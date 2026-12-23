@@ -1,19 +1,18 @@
 use std::collections::{BTreeSet, HashSet};
 
-use bray_bound_tree::BoundSourceAnchor;
+use bray_bound_tree::BoundOperator;
 use bray_ir::MirBlockId;
 
 use super::flow::EvidenceFlow;
 use super::kept::{MergeCondition, body_name};
-use super::model::{EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions};
-use super::proof::add_trusted_parts;
-use crate::ExecutionCondition;
-use crate::body::accesses::source;
+use super::model::{AssumptionId, EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions};
 use crate::body::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::body::dense::DenseIndex;
 use crate::body::known::merges::replace;
+use crate::body::known::requirements::{EarlierValue, PathPoint};
 use crate::body::paths::MovePathId;
 use crate::body::terms::{BodyTerms, BodyValueName};
+use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What a goal requires at each point before its call.
 struct EarlierConditions {
@@ -30,33 +29,55 @@ struct ConditionWrite {
     after: ExecutionCondition,
 }
 
+/// A trusted condition inside another condition.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+struct TrustedPart<'a> {
+    condition: &'a ExecutionCondition,
+    /// Whether the whole condition says that it holds, and not that it doesn't.
+    holds: bool,
+}
+
 impl EvidenceFlow<'_, '_> {
-    /// Returns the source of the operations that ended evidence for a requirement before its call.
+    /// Returns the operations that ended evidence for a goal before its location, or that broke what it assumes.
     pub(super) fn evidence_ends(
         &self,
         found: &FoundEvidence,
         goal: &Goal,
         owners: &BodyTerms<'_>,
-    ) -> Vec<BoundSourceAnchor> {
-        let TrustedConditions { premises, evidence, .. } = self.conditions;
+    ) -> BTreeSet<BodyLocation> {
+        let TrustedConditions { premises, evidence, assumptions, .. } = self.conditions;
+
+        let held = self.held_in(&found.standing_at(self, goal.location));
+        let is_held = |condition: &&ExecutionCondition| holds_in(condition, &held);
+
+        // The end of evidence for what holds again at the goal isn't why the goal fails.
+        let mut required = goal.required.iter().filter(|part| !is_held(part)).collect::<Vec<_>>();
+
+        if required.is_empty() {
+            required = goal.required.iter().collect();
+        }
 
         // A value has another name before a write to it, and before the paths to the call meet.
-        let EarlierConditions { conditions, writes } = self.conditions.conditions_before(goal, owners);
+        let EarlierConditions { conditions, writes } =
+            self.conditions.conditions_before(goal.location, &required, owners);
 
-        let required = goal
-            .required
-            .iter()
+        let required = required
+            .into_iter()
             .chain(conditions.iter().map(|(_, condition)| condition))
             .flat_map(trusted_parts)
             .collect::<HashSet<_>>();
 
-        let shows = |part: &ExecutionCondition| {
-            required.iter().any(
-                |required| match (self.conditions.reached(part), self.conditions.reached(required)) {
-                    (Some(known), Some(wanted)) => known.claim == wanted.claim && known.base() == wanted.base(),
-                    _ => part == *required,
-                },
-            )
+        let shows = |part: &TrustedPart<'_>| {
+            required.iter().any(|required| {
+                part.holds == required.holds
+                    && match (
+                        self.conditions.reached(part.condition),
+                        self.conditions.reached(required.condition),
+                    ) {
+                        (Some(known), Some(wanted)) => known.claim == wanted.claim && known.base() == wanted.base(),
+                        _ => part == required,
+                    }
+            })
         };
 
         let matching = (0..evidence.len())
@@ -69,8 +90,21 @@ impl EvidenceFlow<'_, '_> {
             .filter(|(_, part)| shows(part))
             .collect::<Vec<_>>();
 
-        if matching.is_empty() {
-            return Vec::new();
+        // A value that the body changed itself still had what its type requires until something broke that.
+        let assumed = (0..assumptions.len())
+            .map(AssumptionId)
+            .filter(|id| {
+                let condition = assumptions[id.0].condition.without_owners();
+
+                goal.assumed == Some(*id)
+                    || required
+                        .iter()
+                        .any(|part| part.holds && part.condition.without_owners() == condition)
+            })
+            .collect::<Vec<_>>();
+
+        if matching.is_empty() && assumed.is_empty() {
+            return BTreeSet::new();
         }
 
         // Each part of a condition before and after a write to what it speaks of.
@@ -83,7 +117,7 @@ impl EvidenceFlow<'_, '_> {
             })
             .collect::<Vec<_>>();
 
-        let is_renewed = |location: BodyLocation, ended: &ExecutionCondition| {
+        let is_renewed = |location: BodyLocation, ended: &TrustedPart<'_>| {
             let promised = self
                 .conditions
                 .steps
@@ -93,10 +127,10 @@ impl EvidenceFlow<'_, '_> {
                 .flat_map(|id| trusted_parts(&evidence[id.index()].condition))
                 .collect::<Vec<_>>();
 
-            promised.contains(&ended)
+            promised.contains(ended)
                 || written
                     .iter()
-                    .any(|(at, before, after)| *at == location && *before == ended && promised.contains(after))
+                    .any(|(at, before, after)| *at == location && *before == *ended && promised.contains(after))
         };
 
         // What evidence says of an old value doesn't hold of the value that a write leaves.
@@ -133,6 +167,11 @@ impl EvidenceFlow<'_, '_> {
                 let standing = state.as_ref().expect("an ordered block is reachable");
                 let mut after = standing.clone();
 
+                // An earlier round of a loop may have broken what the goal assumes at the same place.
+                assumed.iter().for_each(|id| {
+                    after.broken.remove(id);
+                });
+
                 match location {
                     BodyLocation::Operation(id) => {
                         self.run(&mut after, id);
@@ -151,17 +190,51 @@ impl EvidenceFlow<'_, '_> {
                     }
                 }
 
-                if matching
-                    .iter()
-                    .any(|(id, part)| stands(standing, *id) && !stands(&after, *id) && !is_renewed(location, part))
+                let breaks_assumed = assumed.iter().any(|id| after.broken.contains(id));
+
+                if breaks_assumed
+                    || matching
+                        .iter()
+                        .any(|(id, part)| stands(standing, *id) && !stands(&after, *id) && !is_renewed(location, part))
                 {
                     ends.insert(location);
                 }
             });
         }
 
-        ends.into_iter()
-            .filter_map(|location| source(premises.unit, location))
+        ends
+    }
+
+    /// Whether the evidence at a point says each trusted part of what an earlier value has to satisfy.
+    pub(super) fn shows(&self, found: &FoundEvidence, point: PathPoint, value: &EarlierValue) -> bool {
+        let standing = match point {
+            PathPoint::Before(location) => found.standing_at(self, location),
+            PathPoint::Edge(from, to) => {
+                let mut standing = Some(found.standing_at(self, BodyLocation::Terminator(from)));
+
+                self.apply_terminator(&mut standing, from, self.conditions.premises.block(from).terminator().kind());
+
+                let mut standing = standing.expect("the state stays reachable");
+
+                self.cross(&mut standing, from, to);
+
+                standing
+            }
+        };
+
+        let held = self.held_in(&standing);
+
+        value.conditions.iter().all(|condition| holds_in(condition, &held))
+    }
+
+    /// Returns what the evidence says that stands at a point.
+    fn held_in(&self, standing: &Standing) -> Vec<ExecutionCondition> {
+        let evidence = &self.conditions.evidence;
+
+        (0..evidence.len())
+            .map(EvidenceId::from_index)
+            .filter(|id| stands(standing, *id) && !standing.waiting.contains_key(id))
+            .map(|id| evidence[id.index()].condition.without_owners())
             .collect()
     }
 
@@ -187,11 +260,16 @@ impl EvidenceFlow<'_, '_> {
 }
 
 impl TrustedConditions<'_, '_> {
-    /// Returns what a goal requires at its call and, with the names that values have there, before each write to them.
-    fn conditions_before(&self, goal: &Goal, owners: &BodyTerms<'_>) -> EarlierConditions {
+    /// Returns what a goal requires at its location and, with the names that values have there, before each write to them.
+    fn conditions_before(
+        &self,
+        location: BodyLocation,
+        required: &[&ExecutionCondition],
+        owners: &BodyTerms<'_>,
+    ) -> EarlierConditions {
         let mut conditions = HashSet::new();
 
-        self.add_goal_conditions(goal, &mut conditions, &mut Vec::new());
+        self.add_goal_conditions(location, required.iter().copied(), &mut conditions, &mut Vec::new());
 
         let mut pending = conditions.iter().cloned().collect::<Vec<_>>();
         let mut followed = HashSet::new();
@@ -246,12 +324,42 @@ fn add_written(condition: &ExecutionCondition, into: &mut Vec<(ExecutionConditio
     }
 }
 
-fn trusted_parts(condition: &ExecutionCondition) -> Vec<&ExecutionCondition> {
+/// Returns the trusted conditions that a condition is made of. Where it denies one, evidence for that one doesn't show it.
+fn trusted_parts(condition: &ExecutionCondition) -> Vec<TrustedPart<'_>> {
     let mut parts = Vec::new();
 
-    add_trusted_parts(condition, &mut parts);
+    add_trusted_parts(condition, true, &mut parts);
 
     parts
+}
+
+fn add_trusted_parts<'a>(condition: &'a ExecutionCondition, holds: bool, into: &mut Vec<TrustedPart<'a>>) {
+    match condition.kind() {
+        ExecutionConditionKind::Trusted(_) => into.push(TrustedPart { condition, holds }),
+        ExecutionConditionKind::Operation(BoundOperator::LogicalNot, parts) => {
+            parts.iter().for_each(|part| add_trusted_parts(part, !holds, into));
+        }
+        ExecutionConditionKind::Operation(BoundOperator::LogicalAnd | BoundOperator::LogicalOr, parts) => {
+            parts.iter().for_each(|part| add_trusted_parts(part, holds, into));
+        }
+        // Another operation, such as a comparison with a result, may say either.
+        ExecutionConditionKind::Operation(_, parts) => {
+            for part in parts.iter() {
+                add_trusted_parts(part, holds, into);
+                add_trusted_parts(part, !holds, into);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Whether conditions that hold say each trusted part of another condition.
+fn holds_in(condition: &ExecutionCondition, held: &[ExecutionCondition]) -> bool {
+    let condition = condition.without_owners();
+
+    trusted_parts(&condition)
+        .iter()
+        .all(|part| held.iter().any(|held| trusted_parts(held).contains(part)))
 }
 
 fn stands(standing: &Standing, id: EvidenceId) -> bool {

@@ -732,6 +732,10 @@ impl DiagnosticKind {
             Self::CheckingMissingViewImplementation => {
                 Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
             }
+            Self::CheckingImplementationNotImported => Self::quality_source(
+                &[DeclarationName, ActualType],
+                primary_components!(&[DeclarationName, ActualType]),
+            ),
             Self::CheckingCallRequired => Self::quality_source(
                 &[ReferencedName],
                 note_components!(

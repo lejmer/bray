@@ -231,7 +231,12 @@ impl Compilation {
                 }
 
                 if resolution.is_none() && diagnostics.len() == previous_diagnostics {
-                    report(DiagnosticKind::BindingUnresolvedName, diagnostics);
+                    let subjects = [raw_receiver_type, receiver_type];
+
+                    match self.unimported_member_diagnostic(site, &subjects, name)? {
+                        Some(unimported) => diagnostics.add(unimported),
+                        None => report(DiagnosticKind::BindingUnresolvedName, diagnostics),
+                    }
                 }
 
                 return Ok(resolution);

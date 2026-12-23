@@ -3,9 +3,9 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationCandidate, ImplementationCandidateSet,
-    ImplementationCoherenceDomainKey, ImplementationCoherenceEvidence, ImplementationCoherenceParticipant,
-    ImplementationCoherenceQuery, ImplementationHeadTemplateQuery, ImplementationRequirementKey, SymbolQueryRequest,
+    GenericSubstitutionId, ImplementationCandidate, ImplementationCandidateSet, ImplementationCoherenceDomainKey,
+    ImplementationCoherenceEvidence, ImplementationCoherenceParticipant, ImplementationCoherenceQuery,
+    ImplementationHeadTemplateQuery, ImplementationRequirementKey, SymbolQueryRequest,
 };
 
 use super::index::{ImplementationHeader, ImplementationHeaderIndex};
@@ -75,46 +75,16 @@ impl super::super::Compilation {
 
             let implementation = participant.implementation();
 
-            if let Some(address) = binding_context
+            if binding_context
                 .imported_semantic_address(implementation.into_any())
                 .map_err(super::super::binder::binding_query_error)?
+                .is_some()
             {
-                let imported = super::super::binder::imported_implementation(&binding_context, address)
-                    .map_err(super::super::binder::binding_query_error)?;
-
-                let symbol = implementation.into_any();
-
-                let owner = GenericOwnerId::try_new(symbol).ok_or_else(|| {
-                    crate::compilation::SemanticQueryFailure::contract(
-                        crate::compilation::SemanticQueryContext::Symbol(symbol),
-                        crate::compilation::SemanticQueryViolation::UnexpectedSymbolKind {
-                            expected: crate::compilation::SemanticSymbolCategory::GenericOwner,
-                            actual: symbol.kind(),
-                        },
-                    )
-                })?;
-
-                let generic = binding_context
-                    .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
-                    .map_err(super::super::binder::binding_query_error)?;
-
-                let Some(trait_application) = imported.value().trait_application() else {
-                    continue;
-                };
-
-                // The generic template reuses the exact implementation publication and diagnostics.
-                let diagnostics = generic.diagnostics().clone();
-
-                // Header records retain shallow Arc-backed keys, templates, and target values independently.
-                headers.push(ImplementationHeader::new(
-                    participant.key().clone(),
+                headers.extend(self.imported_implementation_header(
+                    &binding_context,
+                    participant.key(),
                     implementation,
-                    imported.value().subject().ty(),
-                    trait_application,
-                    generic.value().clone(),
-                    imported.value().target_dependencies().iter().cloned(),
-                    diagnostics,
-                ));
+                )?);
 
                 continue;
             }
@@ -207,57 +177,61 @@ impl super::super::Compilation {
             matched.push((header, substitution));
         }
 
-        let candidates = if matched.is_empty() {
-            ImplementationCandidateSet::try_new(key, []).unwrap_or_else(|cause| {
-                panic!(
-                    "semantic ImplementationCandidateSet construction failed: requirement={:?}, cause={:?}",
-                    key, cause
-                )
-            })
-        } else {
-            let coherence = ImplementationCoherenceEvidence::try_new(
-                key,
-                matched.iter().map(|(header, _)| {
-                    // Coherence evidence owns stable keys beyond the borrowed index traversal.
-                    ImplementationCoherenceParticipant::new(header.key().clone(), header.implementation())
-                }),
-            )
-            .unwrap_or_else(|cause| {
-                panic!(
-                    "semantic ImplementationCoherenceEvidence construction failed: requirement={:?}, cause={:?}",
-                    key, cause
-                )
-            });
-
-            let candidates = matched.into_iter().map(|(header, substitution)| {
-                let implementation = header.implementation();
-
-                // Candidate records independently retain Arc-backed declaration evidence.
-                ImplementationCandidate::try_new(
-                    header.key().clone(),
-                    implementation,
-                    substitution,
-                    header.constraints().iter().cloned(),
-                    header.target_dependencies().iter().cloned(),
-                    coherence.clone(),
-                )
-                .unwrap_or_else(|cause| {
-                    panic!("semantic ImplementationCandidate construction failed: requirement={:?}, implementation={:?}, cause={:?}", key, implementation, cause)
-                })
-            });
-
-            let candidates = candidates.collect::<Vec<_>>();
-
-            ImplementationCandidateSet::try_new(key, candidates).unwrap_or_else(|cause| {
-                panic!(
-                    "semantic ImplementationCandidateSet construction failed: requirement={:?}, cause={:?}",
-                    key, cause
-                )
-            })
-        };
-
-        Ok(DiagnosticResult::new(candidates, diagnostics))
+        Ok(DiagnosticResult::new(candidate_set(key, &matched), diagnostics))
     }
+}
+
+/// Returns the candidates that matching headers give for a requirement, each with the substitution that it matches under.
+pub(super) fn candidate_set(
+    key: ImplementationRequirementKey,
+    matched: &[(&ImplementationHeader, GenericSubstitutionId)],
+) -> ImplementationCandidateSet {
+    if matched.is_empty() {
+        return ImplementationCandidateSet::try_new(key, []).unwrap_or_else(|cause| {
+            panic!(
+                "semantic ImplementationCandidateSet construction failed: requirement={:?}, cause={:?}",
+                key, cause
+            )
+        });
+    }
+
+    let coherence = ImplementationCoherenceEvidence::try_new(
+        key,
+        matched.iter().map(|(header, _)| {
+            // Coherence evidence owns stable keys beyond the borrowed index traversal.
+            ImplementationCoherenceParticipant::new(header.key().clone(), header.implementation())
+        }),
+    )
+    .unwrap_or_else(|cause| {
+        panic!(
+            "semantic ImplementationCoherenceEvidence construction failed: requirement={:?}, cause={:?}",
+            key, cause
+        )
+    });
+
+    let candidates = matched.iter().map(|(header, substitution)| {
+        let implementation = header.implementation();
+
+        // Candidate records independently retain Arc-backed declaration evidence.
+        ImplementationCandidate::try_new(
+            header.key().clone(),
+            implementation,
+            *substitution,
+            header.constraints().iter().cloned(),
+            header.target_dependencies().iter().cloned(),
+            coherence.clone(),
+        )
+        .unwrap_or_else(|cause| {
+            panic!("semantic ImplementationCandidate construction failed: requirement={:?}, implementation={:?}, cause={:?}", key, implementation, cause)
+        })
+    });
+
+    ImplementationCandidateSet::try_new(key, candidates.collect::<Vec<_>>()).unwrap_or_else(|cause| {
+        panic!(
+            "semantic ImplementationCandidateSet construction failed: requirement={:?}, cause={:?}",
+            key, cause
+        )
+    })
 }
 
 #[cfg(test)]

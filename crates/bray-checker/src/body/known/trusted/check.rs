@@ -4,6 +4,7 @@ use super::completions::Completions;
 use super::model::{Assumptions, TrustedConditions};
 use crate::body::accesses::source;
 use crate::body::known::find::{BodyPremises, KnownFacts};
+use crate::body::known::requirements::EarlierValue;
 use crate::body::obligations::{UnprovenClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
 
 impl BodyPremises<'_> {
@@ -68,36 +69,34 @@ impl BodyPremises<'_> {
             ..UnprovenClauses::default()
         };
 
+        let is_shown = |point, value: &EarlierValue| flow.shows(&found, point, value);
         let mut reported_values = Vec::new();
 
         for (number, part) in reported {
             let goal = &conditions.goals[number];
 
-            if let Some(value) = number.checked_sub(promised).map(|value| &values[value]) {
-                let unproven = UnprovenValue {
-                    source: source(self.unit, goal.location),
-                    declaration: value.declaration,
-                    condition: value.condition,
-                    trusted: true,
-                    is_only_reached: goal.assumed.is_some(),
-                };
+            let ends = flow.evidence_ends(&found, goal, &owners);
 
-                // The first place where a value lacks what its type requires says all there is to say, and so does one of
+            if let Some(value) = number.checked_sub(promised).map(|value| &values[value]) {
+                // The first change that breaks what a value has to satisfy says all there is to say, and so does one of
                 // several values of a type at the same place.
                 let contents = &goal.value.as_ref().expect("a goal about a value names it").contents;
 
-                if !reported_values.contains(&(contents, value.condition)) {
-                    reported_values.push((contents, value.condition));
+                let unproven = UnprovenValue {
+                    is_only_reached: goal.assumed.is_some(),
+                    ..self.unproven_value(value, Some(ends), is_shown)?
+                };
 
-                    if !clauses.values.contains(&unproven) {
-                        clauses.values.push(unproven);
-                    }
+                if !unproven.adds_to(&mut clauses.values) && !reported_values.contains(&(contents, value.condition)) {
+                    clauses.values.push(unproven);
                 }
+
+                reported_values.push((contents, value.condition));
 
                 continue;
             }
 
-            let evidence_ends = flow.evidence_ends(&found, goal, &owners);
+            let evidence_ends = ends.into_iter().filter_map(|location| source(self.unit, location)).collect();
 
             match number.checked_sub(calls) {
                 None => {
@@ -119,6 +118,15 @@ impl BodyPremises<'_> {
                     source: source(self.unit, goal.location),
                     evidence_ends,
                 }),
+            }
+        }
+
+        // What says nothing new can still name a better place where a value has to satisfy its type.
+        for (number, goal) in conditions.numbered(&unproven) {
+            if let Some(value) = number.checked_sub(promised).map(|value| &values[value]) {
+                let ends = flow.evidence_ends(&found, goal, &owners);
+
+                self.unproven_value(value, Some(ends), is_shown)?.adds_to(&mut clauses.values);
             }
         }
 

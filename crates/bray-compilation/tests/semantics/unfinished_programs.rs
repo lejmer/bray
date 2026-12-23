@@ -83,7 +83,6 @@ fn a_member_that_a_value_does_not_have_is_reported() {
         ("(i32, bool)", "value.first"),
         ("&(i32, bool)", "value.2"),
         ("Item", "value.0"),
-        ("Item", "value.name"),
         ("i32", "value.0"),
         ("T", "value.0"),
         ("func()", "value.0"),
@@ -93,6 +92,11 @@ fn a_member_that_a_value_does_not_have_is_reported() {
             &[(DiagnosticKind::CheckingNoApplicableCandidate, member)],
         );
     }
+
+    assert_errors(
+        "func f(pos value: Item) { let member = value.name; }",
+        &[(DiagnosticKind::BindingUnresolvedName, "value.name")],
+    );
 
     assert_errors("func f(pos value: (i32, bool)) -> bool { return value.1; }", &[]);
 

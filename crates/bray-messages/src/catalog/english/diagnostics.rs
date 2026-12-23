@@ -1773,6 +1773,14 @@ const CHECKING_MISSING_VIEW_IMPLEMENTATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(", because the type does not implement the trait"),
 ];
 
+const CHECKING_IMPLEMENTATION_NOT_IMPORTED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("the implementation "),
+    MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+    MessageTemplatePart::Text(" for "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+    MessageTemplatePart::Text(" is not imported"),
+];
+
 const CHECKING_INCOMPATIBLE_PATTERN: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("pattern is incompatible with "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -2155,6 +2163,10 @@ const NOTE_BLOCK_END_GIVES_UNIT: &[MessageTemplatePart] = &[MessageTemplatePart:
 
 const NOTE_IMPLEMENT_TRAIT_OF_VIEW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "implement the trait for this type, or use a value of a type that implements it. A named implementation of another package needs a `using` declaration for it here, and an implementation with a `with(...)` clause only applies where its conditions hold",
+)];
+
+const NOTE_IMPORT_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a named implementation of another package only counts where it is imported. Add a `using` declaration for it below the module header",
 )];
 
 const NOTE_BOX_DISPOSABLE_VALUE_IN_VIEW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2630,6 +2642,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::TypeInferenceNeedsConstraint
         | DiagnosticNoteKind::BlockEndGivesUnit
         | DiagnosticNoteKind::ImplementTraitOfView
+        | DiagnosticNoteKind::ImportImplementation
         | DiagnosticNoteKind::BoxDisposableValueInView
         | DiagnosticNoteKind::ConsumeOwnedView
         | DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
@@ -2865,6 +2878,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::CheckingDifferentValueTypes => MessageTemplate::new(CHECKING_DIFFERENT_VALUE_TYPES),
         DiagnosticKind::CheckingMissingViewImplementation => MessageTemplate::new(CHECKING_MISSING_VIEW_IMPLEMENTATION),
+        DiagnosticKind::CheckingImplementationNotImported => MessageTemplate::new(CHECKING_IMPLEMENTATION_NOT_IMPORTED),
         DiagnosticKind::CheckingCapacityExceeded => MessageTemplate::new(CHECKING_CAPACITY_EXCEEDED),
         DiagnosticKind::CheckingIncompatiblePattern => MessageTemplate::new(CHECKING_INCOMPATIBLE_PATTERN),
         DiagnosticKind::CheckingRefutablePattern => MessageTemplate::new(CHECKING_REFUTABLE_PATTERN),
@@ -3601,10 +3615,10 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::CallableAbiDirectiveMustNameSupportedAbi => {
             MessageTemplate::new(NOTE_CALLABLE_ABI_DIRECTIVE_MUST_NAME_SUPPORTED_ABI)
         }
-        DiagnosticNoteKind::ModuleDependencyRequiresUsing => {
-            MessageTemplate::new(NOTE_MODULE_DEPENDENCY_REQUIRES_USING)
-        }
-        DiagnosticNoteKind::RemoveUnusedUsing => MessageTemplate::new(NOTE_REMOVE_UNUSED_USING),
+        DiagnosticNoteKind::ModuleDependencyRequiresUsing
+        | DiagnosticNoteKind::RemoveUnusedUsing
+        | DiagnosticNoteKind::ImportImplementation
+        | DiagnosticNoteKind::StandardLibraryDependencyRequired => module_note_template(kind),
         DiagnosticNoteKind::PanicRequiresOneMessage => MessageTemplate::new(NOTE_PANIC_REQUIRES_ONE_MESSAGE),
         DiagnosticNoteKind::PanicMessageRequiresPositionalArgument => {
             MessageTemplate::new(NOTE_PANIC_MESSAGE_REQUIRES_POSITIONAL_ARGUMENT)
@@ -3695,9 +3709,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_EXTERNAL_TOOL_EXIT_REQUIRES_CORRECTION)
         }
         DiagnosticNoteKind::RuntimeArtifactMustBeUsable => MessageTemplate::new(NOTE_RUNTIME_ARTIFACT_MUST_BE_USABLE),
-        DiagnosticNoteKind::StandardLibraryDependencyRequired => {
-            MessageTemplate::new(NOTE_STANDARD_LIBRARY_DEPENDENCY_REQUIRED)
-        }
         DiagnosticNoteKind::EscapingStorageDependencyResolution => {
             MessageTemplate::new(NOTE_ESCAPING_STORAGE_DEPENDENCY_RESOLUTION)
         }
@@ -3808,6 +3819,21 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ImplementRefinedTrait
         | DiagnosticNoteKind::DeclareCopyDirective
         | DiagnosticNoteKind::UseBuiltInImplementation => implementation_note_template(kind),
+    }
+}
+
+/// Returns the notes about module headers and what a module imports.
+const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::ModuleDependencyRequiresUsing => {
+            MessageTemplate::new(NOTE_MODULE_DEPENDENCY_REQUIRES_USING)
+        }
+        DiagnosticNoteKind::RemoveUnusedUsing => MessageTemplate::new(NOTE_REMOVE_UNUSED_USING),
+        DiagnosticNoteKind::ImportImplementation => MessageTemplate::new(NOTE_IMPORT_IMPLEMENTATION),
+        DiagnosticNoteKind::StandardLibraryDependencyRequired => {
+            MessageTemplate::new(NOTE_STANDARD_LIBRARY_DEPENDENCY_REQUIRED)
+        }
+        _ => panic!("only a note about modules has a template here"),
     }
 }
 

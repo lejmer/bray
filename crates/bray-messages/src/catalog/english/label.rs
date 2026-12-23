@@ -200,6 +200,10 @@ const MISSING_STORAGE_OWNERSHIP: &[MessageTemplatePart] = &[MessageTemplatePart:
 const ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this value carries a dependency beyond the referenced storage's scope",
 )];
+const UNPROVEN_TYPE_REQUIREMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "nothing proves the requirement of the type after this",
+)];
+
 const OUTLIVING_LENT_BORROW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "the borrow outlives the call here",
 )];
@@ -333,6 +337,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::UnestablishedCondition => MessageTemplate::new(&[MessageTemplatePart::Text(
             "the required condition is not established here",
         )]),
+        DiagnosticLabelKind::UnprovenTypeRequirement => MessageTemplate::new(UNPROVEN_TYPE_REQUIREMENT),
         DiagnosticLabelKind::TrustedCallable => MessageTemplate::new(&[
             MessageTemplatePart::Text("trusted requirement of "),
             MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
