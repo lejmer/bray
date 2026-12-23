@@ -538,10 +538,9 @@ where
                     inference.derive_evidence(variable, expected.ty, expectation.expression());
                 }
             }
-            (BoundExpression::Structured(borrow), TypeData::Borrow { kind, target })
-                if borrow.kind() == BoundStructuredExpressionKind::Borrow
-                    && borrow.borrow_kind() == Some(*kind)
-                    && matches!(request.semantic_values().type_data(*target), TypeData::TraitView(_)) =>
+            // The operand is what doesn't fit when it has another type than the expected target.
+            (BoundExpression::Structured(borrow), TypeData::Borrow { kind, .. })
+                if borrow.kind() == BoundStructuredExpressionKind::Borrow && borrow.borrow_kind() == Some(*kind) =>
             {
                 inference.replace_evidence(variable, expectation.ty(), expectation.expression());
             }
