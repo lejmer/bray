@@ -1,0 +1,675 @@
+//! Joins temporaries that only pass one value along.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use bray_mir_construction::MirConstructionCapability;
+use bray_symbols::TypeId;
+
+use super::reconstruction::reconstruct_with_slots;
+use crate::walk::for_each_operation_storage;
+use crate::{
+    MirBlockId, MirCapacityError, MirEdge, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirStorageId,
+    MirStorageKind, MirStoreKind, MirTerminatorKind, MirUnit, MirValueOrigin,
+};
+
+/// Lets temporaries share one storage when a value moves from one to the other and they never hold values at the same
+/// time.
+///
+/// Inlining chains the temporaries of a callee and its caller. A failure report, for example, moves through one slot
+/// for each inlined body on its way out, and every move copies it. The slots whose reports leave the body share one
+/// storage as well, so that code generation can place all of them in the outcome of the caller.
+///
+/// # Errors
+///
+/// Returns an error when the reduced body does not fit its identity spaces.
+pub fn join_moved_slots(capability: MirConstructionCapability, unit: MirUnit) -> Result<MirUnit, MirCapacityError> {
+    // Code outside the body also reads and writes the storages of a frame and of a cleanup continuation.
+    if unit.frame_descriptor().is_some() || unit.cleanup_continuation().is_some() {
+        return Ok(unit);
+    }
+
+    let moves = slot_moves(&unit);
+    let mut pairs = moves.iter().map(|(_, slots)| *slots).collect::<Vec<_>>();
+
+    // The reports that leave the body all end in the outcome of its caller.
+    let propagated = propagated_slots(&unit).unwrap_or_default().into_iter().collect::<Vec<_>>();
+
+    for (position, slot) in propagated.iter().enumerate() {
+        pairs.extend(propagated[..position].iter().map(|earlier| (*slot, *earlier)));
+    }
+
+    let temporaries = joinable_temporaries(&unit);
+
+    pairs.retain(|(one, other)| match (temporaries.get(one), temporaries.get(other)) {
+        (Some(one), Some(other)) => one == other,
+        _ => false,
+    });
+
+    if pairs.is_empty() {
+        return Ok(unit);
+    }
+
+    let slots = pairs.iter().flat_map(|(one, other)| [*one, *other]).collect();
+    let overlaps = Overlaps::find(&unit, slots);
+    let joined = joined_slots(&pairs, &overlaps);
+
+    if joined.is_empty() {
+        return Ok(unit);
+    }
+
+    let shared = |storage| joined.get(&storage).copied().unwrap_or(storage);
+
+    let omitted = moves
+        .iter()
+        .filter(|(_, (source, destination))| shared(*source) == shared(*destination))
+        .map(|(operation, _)| *operation)
+        .collect();
+
+    reconstruct_with_slots(capability, &unit, &omitted, &joined)
+}
+
+/// Returns the moves of one whole storage into another one.
+fn slot_moves(unit: &MirUnit) -> Vec<(MirOperationId, (MirStorageId, MirStorageId))> {
+    unit.blocks()
+        .iter()
+        .flat_map(|block| block.operations())
+        .filter_map(|id| {
+            let kind = unit.operation(*id).expect("a MIR block retains its operations").kind();
+
+            whole_move(kind).map(|slots| (*id, slots))
+        })
+        .collect()
+}
+
+/// Returns the temporaries that the body reaches only by name, with their types.
+fn joinable_temporaries(unit: &MirUnit) -> BTreeMap<MirStorageId, TypeId> {
+    // A pointer that names a temporary reaches it without a reference to it.
+    let addressed = unit
+        .storages()
+        .iter()
+        .filter_map(|storage| storage.addresses())
+        .map(MirPlace::storage)
+        .collect::<BTreeSet<_>>();
+
+    unit.storages_with_ids()
+        .filter(|(id, data)| matches!(data.kind(), MirStorageKind::Temporary) && !addressed.contains(id))
+        .map(|(id, data)| (id, data.ty()))
+        .collect()
+}
+
+/// Returns the whole storages whose reports leave the unit, or nothing when a report leaves it from elsewhere. Cleanup
+/// edges carry reports as block parameters, so the search follows them to their sources.
+pub fn propagated_slots(unit: &MirUnit) -> Option<BTreeSet<MirStorageId>> {
+    let mut incoming = BTreeMap::<MirBlockId, Vec<&[MirOperand]>>::new();
+    let mut pending = Vec::new();
+
+    for block in unit.blocks() {
+        let terminator = block.terminator().kind();
+
+        terminator.for_each_edge(|edge| {
+            incoming.entry(edge.target()).or_default().push(edge.arguments());
+        });
+
+        if let MirTerminatorKind::PropagatePanic { report, .. }
+        | MirTerminatorKind::PropagateCancellation { report, .. } = terminator
+        {
+            pending.push(report);
+        }
+    }
+
+    let mut published = BTreeSet::new();
+    let mut visited = BTreeSet::new();
+
+    while let Some(report) = pending.pop() {
+        match report {
+            MirOperand::Immediate { .. } => {}
+            MirOperand::Move(place) if place.projections().is_empty() => {
+                published.insert(place.storage());
+            }
+            MirOperand::Value(value) if visited.insert(*value) => {
+                let block = match unit.value(*value)?.origin() {
+                    MirValueOrigin::BlockParameter(block) => block,
+                    // A fresh panic owns no slot, like an empty report.
+                    MirValueOrigin::Operation(operation)
+                        if matches!(unit.operation(operation)?.kind(), MirOperationKind::PanicReport(_)) =>
+                    {
+                        continue;
+                    }
+                    MirValueOrigin::Operation(_) => return None,
+                };
+
+                let index = unit
+                    .block(block)?
+                    .parameters()
+                    .iter()
+                    .position(|parameter| parameter == value)?;
+
+                for arguments in incoming.get(&block).into_iter().flatten() {
+                    pending.push(arguments.get(index)?);
+                }
+            }
+            MirOperand::Value(_) => {}
+            _ => return None,
+        }
+    }
+
+    Some(published)
+}
+
+/// Returns the source and destination of an operation that moves one whole storage into another.
+fn whole_move(kind: &MirOperationKind) -> Option<(MirStorageId, MirStorageId)> {
+    match kind {
+        MirOperationKind::Store {
+            kind: MirStoreKind::Initialize,
+            destination,
+            value: MirOperand::Move(source),
+        } if source.projections().is_empty() && destination.projections().is_empty() => {
+            Some((source.storage(), destination.storage()))
+        }
+        _ => None,
+    }
+}
+
+/// Maps every slot that joins another one to the storage they share.
+fn joined_slots(pairs: &[(MirStorageId, MirStorageId)], overlaps: &Overlaps) -> BTreeMap<MirStorageId, MirStorageId> {
+    let mut joined = BTreeMap::<MirStorageId, MirStorageId>::new();
+    let mut groups = BTreeMap::<MirStorageId, Vec<MirStorageId>>::new();
+
+    for (source, destination) in pairs {
+        let [source, destination] =
+            [source, destination].map(|storage| joined.get(storage).copied().unwrap_or(*storage));
+
+        if source == destination {
+            continue;
+        }
+
+        let members = |shared| groups.get(&shared).cloned().unwrap_or_else(|| vec![shared]);
+
+        let [mut kept, added] = [members(destination), members(source)];
+
+        if kept.iter().any(|one| added.iter().any(|other| overlaps.contains(*one, *other))) {
+            continue;
+        }
+
+        joined.extend(added.iter().map(|storage| (*storage, destination)));
+        groups.remove(&source);
+        kept.extend(added);
+        groups.insert(destination, kept);
+    }
+
+    joined
+}
+
+/// The pairs of slots that may hold values at the same time.
+struct Overlaps {
+    slots: BTreeSet<MirStorageId>,
+    pairs: BTreeSet<(MirStorageId, MirStorageId)>,
+}
+
+impl Overlaps {
+    /// Follows every path with the slots that may hold a value on it. A slot holds a value from its first reference
+    /// until the whole slot is moved out.
+    fn find(unit: &MirUnit, slots: BTreeSet<MirStorageId>) -> Self {
+        let mut overlaps = Self { slots, pairs: BTreeSet::new() };
+        let mut entries = BTreeMap::<MirBlockId, BTreeSet<MirStorageId>>::from([(unit.entry(), BTreeSet::new())]);
+        let mut pending = VecDeque::from([unit.entry()]);
+
+        while let Some(id) = pending.pop_front() {
+            let block = unit.block(id).expect("a MIR edge enters a block of its unit");
+            let mut held = entries[&id].clone();
+
+            for operation in block.operations() {
+                let kind = unit.operation(*operation).expect("a MIR block retains its operations").kind();
+
+                overlaps.apply(&mut held, References::of_operation(kind));
+            }
+
+            let terminator = block.terminator().kind();
+
+            overlaps.apply(&mut held, References::of_inputs(terminator));
+
+            let mut enter = |target: MirBlockId, held: BTreeSet<MirStorageId>| {
+                let known = entries.contains_key(&target);
+                let entry = entries.entry(target).or_default();
+                let before = entry.len();
+
+                entry.extend(held);
+
+                if !known || entry.len() > before {
+                    pending.push_back(target);
+                }
+            };
+
+            // A call writes its report only on the edges of its failures.
+            let report = |target| match terminator {
+                MirTerminatorKind::CheckCallOutcome { panicked, cancelled, .. } => [panicked, cancelled]
+                    .into_iter()
+                    .find(|edge| edge.target() == target)
+                    .map(|edge| edge.report().storage()),
+                _ => None,
+            };
+
+            let mut entered = BTreeSet::new();
+
+            terminator.for_each_edge(|edge| {
+                let mut held = held.clone();
+
+                if let Some(report) = report(edge.target()) {
+                    overlaps.hold(&mut held, report);
+                }
+
+                overlaps.apply(&mut held, References::of_arguments(edge));
+                entered.insert(edge.target());
+                enter(edge.target(), held);
+            });
+
+            terminator.for_each_successor(|target| {
+                if !entered.contains(&target) {
+                    enter(target, held.clone());
+                }
+            });
+        }
+
+        overlaps
+    }
+
+    fn apply(&mut self, held: &mut BTreeSet<MirStorageId>, references: References) {
+        for storage in &references.consumed {
+            held.remove(storage);
+        }
+
+        for storage in references.used {
+            self.hold(held, storage);
+        }
+    }
+
+    fn hold(&mut self, held: &mut BTreeSet<MirStorageId>, storage: MirStorageId) {
+        if !self.slots.contains(&storage) {
+            return;
+        }
+
+        held.insert(storage);
+
+        // Another path can have left a value in the other slot, also when this one already holds a value.
+        for other in held.iter().filter(|other| **other != storage) {
+            self.pairs.insert((storage.min(*other), storage.max(*other)));
+        }
+    }
+
+    fn contains(&self, one: MirStorageId, other: MirStorageId) -> bool {
+        self.pairs.contains(&(one.min(other), one.max(other)))
+    }
+}
+
+/// How one operation or terminator refers to storages.
+#[derive(Default)]
+struct References {
+    /// Storages whose whole value leaves them.
+    consumed: BTreeSet<MirStorageId>,
+    /// Storages that may hold a value afterwards.
+    used: BTreeSet<MirStorageId>,
+}
+
+impl References {
+    fn of_operation(kind: &MirOperationKind) -> Self {
+        let mut counts = BTreeMap::new();
+
+        for_each_operation_storage(kind, |storage| *counts.entry(storage).or_insert(0_usize) += 1);
+
+        let mut moved = Vec::new();
+
+        kind.for_each_operand(|operand| moved.extend(moved_storage(operand)));
+
+        // These operations take over the report that they name as a place.
+        moved.extend(
+            match kind {
+                MirOperationKind::SuppressReport { incident, .. } => Some(incident),
+                MirOperationKind::ReportPanic { report, .. } => Some(report),
+                _ => None,
+            }
+            .filter(|place| place.projections().is_empty())
+            .map(MirPlace::storage),
+        );
+
+        Self::new(counts, moved)
+    }
+
+    /// Returns what a terminator refers to before control takes one of its edges.
+    fn of_inputs(kind: &MirTerminatorKind) -> Self {
+        let mut references = Self::default();
+
+        kind.for_each_input(|operand| references.read(operand));
+
+        if let MirTerminatorKind::CheckCallOutcome { returned_input, .. } = kind {
+            references.used.extend(returned_input.iter().copied());
+        }
+
+        references
+    }
+
+    fn of_arguments(edge: &MirEdge) -> Self {
+        let mut references = Self::default();
+
+        for argument in edge.arguments() {
+            argument.for_each_operand(|operand| references.read(operand));
+        }
+
+        references
+    }
+
+    fn read(&mut self, operand: &MirOperand) {
+        if let Some(storage) = moved_storage(operand) {
+            self.consumed.insert(storage);
+        } else if let MirOperand::Copy(place) | MirOperand::Move(place) = operand {
+            self.used.insert(place.storage());
+        }
+    }
+
+    fn new(mut counts: BTreeMap<MirStorageId, usize>, moved: Vec<MirStorageId>) -> Self {
+        for storage in &moved {
+            if let Some(count) = counts.get_mut(storage) {
+                *count = count.saturating_sub(1);
+            }
+        }
+
+        Self {
+            consumed: moved.into_iter().collect(),
+            used: counts
+                .into_iter()
+                .filter(|(_, count)| *count > 0)
+                .map(|(storage, _)| storage)
+                .collect(),
+        }
+    }
+}
+
+fn moved_storage(operand: &MirOperand) -> Option<MirStorageId> {
+    match operand {
+        MirOperand::Move(place) if place.projections().is_empty() => Some(place.storage()),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_mir_construction::MirConstructionCapability;
+    use bray_runtime_interface::RuntimeAbiRole;
+    use bray_symbols::TypeId;
+    use bray_testing::test_bound_unit;
+
+    use super::join_moved_slots;
+    use crate::test_support::{test_other_type, test_target, test_type};
+    use crate::{
+        MirBlockId, MirBlockKind, MirCallReportEdge, MirEdge, MirImmediateValue, MirOperand, MirOperationKind,
+        MirOutgoingOwner, MirPlace, MirRuntimeReference, MirSourceAnchor, MirStorageKind, MirStoreKind,
+        MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
+    };
+
+    struct Body {
+        builder: MirUnitBuilder,
+        source: MirSourceAnchor,
+        ty: TypeId,
+    }
+
+    impl Body {
+        fn new() -> Self {
+            let bound = test_bound_unit(77);
+
+            Self {
+                builder: MirUnitBuilder::for_bound(
+                    MirConstructionCapability::obtain(),
+                    bound.identity(),
+                    MirUnitKind::Synchronous,
+                    test_target(),
+                ),
+                source: MirSourceAnchor::from(bound.key().source()),
+                ty: test_type(),
+            }
+        }
+
+        fn slot(&mut self, kind: MirStorageKind) -> MirPlace {
+            let storage = self
+                .builder
+                .push_storage(self.source.clone(), kind, self.ty)
+                .expect("a test storage fits");
+
+            MirPlace::new(storage, [], self.ty)
+        }
+
+        fn block(&mut self) -> MirBlockId {
+            self.builder
+                .push_block(self.source.clone(), MirBlockKind::Ordinary)
+                .expect("a test block fits")
+        }
+
+        fn pass(&mut self, block: MirBlockId, source: &MirPlace, destination: &MirPlace) {
+            let kind = MirOperationKind::Store {
+                kind: MirStoreKind::Initialize,
+                destination: destination.clone(),
+                value: MirOperand::Move(source.clone()),
+            };
+
+            self.builder
+                .push_operation(block, self.source.clone(), kind, None)
+                .expect("a test operation fits");
+        }
+
+        fn end(&mut self, block: MirBlockId, terminator: MirTerminatorKind) {
+            self.builder.set_terminator(block, self.source.clone(), terminator);
+        }
+
+        /// Ends `block` with a call outcome whose report arrives in `report` where `failed` starts.
+        fn check(&mut self, block: MirBlockId, completed: MirBlockId, failed: MirBlockId, report: &MirPlace) {
+            let admission = MirOperationKind::AdmitOutgoing {
+                owner: MirOutgoingOwner::Value(self.ty),
+                runtime: MirRuntimeReference::new(
+                    RuntimeAbiRole::OutgoingAdmission,
+                    self.builder.target().runtime_abi(),
+                ),
+            };
+
+            self.builder
+                .push_operation(block, self.source.clone(), admission, None)
+                .expect("a test operation fits");
+
+            let edge = || MirCallReportEdge::new(MirEdge::new(failed, []), report.clone());
+
+            self.end(
+                block,
+                MirTerminatorKind::CheckCallOutcome {
+                    completed: MirEdge::new(completed, []),
+                    panicked: edge(),
+                    cancelled: edge(),
+                    returned_input: None,
+                },
+            );
+        }
+
+        fn joined(self, entry: MirBlockId) -> MirUnit {
+            join_moved_slots(MirConstructionCapability::obtain(), self.builder.finish(entry))
+                .expect("a reduced test body fits")
+        }
+    }
+
+    fn stores(unit: &MirUnit) -> usize {
+        unit.operations()
+            .iter()
+            .filter(|operation| matches!(operation.kind(), MirOperationKind::Store { .. }))
+            .count()
+    }
+
+    fn returned(place: &MirPlace) -> MirTerminatorKind {
+        MirTerminatorKind::Return { value: Some(MirOperand::Move(place.clone())) }
+    }
+
+    #[test]
+    fn a_report_that_passes_through_a_chain_of_slots_stays_in_one() {
+        let mut body = Body::new();
+
+        let [entry, completed, failed] = std::array::from_fn(|_| body.block());
+
+        let [first, second, third] = std::array::from_fn(|_| body.slot(MirStorageKind::Temporary));
+
+        body.check(entry, completed, failed, &first);
+        body.end(completed, MirTerminatorKind::Unreachable);
+        body.pass(failed, &first, &second);
+        body.pass(failed, &second, &third);
+        body.end(failed, returned(&third));
+
+        let unit = body.joined(entry);
+
+        assert_eq!(unit.storages().len(), 1);
+        assert_eq!(stores(&unit), 0);
+    }
+
+    fn propagated(body: &Body, place: &MirPlace) -> MirTerminatorKind {
+        MirTerminatorKind::PropagatePanic {
+            report: MirOperand::Move(place.clone()),
+            runtime: MirRuntimeReference::new(RuntimeAbiRole::PanicPropagation, body.builder.target().runtime_abi()),
+        }
+    }
+
+    #[test]
+    fn reports_that_leave_on_separate_paths_share_a_slot() {
+        let mut body = Body::new();
+
+        let [entry, next, completed, first_failed, second_failed] = std::array::from_fn(|_| body.block());
+
+        let [first, second] = std::array::from_fn(|_| body.slot(MirStorageKind::Temporary));
+
+        body.check(entry, next, first_failed, &first);
+        body.check(next, completed, second_failed, &second);
+        body.end(completed, MirTerminatorKind::Return { value: None });
+
+        for (block, report) in [(first_failed, &first), (second_failed, &second)] {
+            let terminator = propagated(&body, report);
+
+            body.end(block, terminator);
+        }
+
+        assert_eq!(body.joined(entry).storages().len(), 1);
+    }
+
+    #[test]
+    fn a_report_that_waits_while_another_one_can_leave_keeps_its_slot() {
+        let mut body = Body::new();
+
+        let [entry, completed, first_failed, second_failed] = std::array::from_fn(|_| body.block());
+
+        let [first, second] = std::array::from_fn(|_| body.slot(MirStorageKind::Temporary));
+
+        body.check(entry, completed, first_failed, &first);
+        body.check(first_failed, completed, second_failed, &second);
+
+        for (block, report) in [(completed, &first), (second_failed, &second)] {
+            let terminator = propagated(&body, report);
+
+            body.end(block, terminator);
+        }
+
+        assert_eq!(body.joined(entry).storages().len(), 2);
+    }
+
+    #[test]
+    fn a_slot_that_still_holds_a_value_keeps_its_own_storage() {
+        let mut body = Body::new();
+
+        let [entry, completed, failed, again, last] = std::array::from_fn(|_| body.block());
+
+        let [incident, primary] = std::array::from_fn(|_| body.slot(MirStorageKind::Temporary));
+
+        // The second failure reports into the first slot while the other one keeps the first report.
+        body.check(entry, completed, failed, &incident);
+        body.end(completed, MirTerminatorKind::Unreachable);
+        body.pass(failed, &incident, &primary);
+        body.end(failed, MirTerminatorKind::Goto(MirEdge::new(again, [])));
+        body.check(again, completed, last, &incident);
+        body.end(last, returned(&primary));
+
+        let unit = body.joined(entry);
+
+        assert_eq!(unit.storages().len(), 2);
+        assert_eq!(stores(&unit), 1);
+    }
+
+    #[test]
+    fn only_temporaries_share_a_storage() {
+        let mut body = Body::new();
+
+        let [entry, completed, failed] = std::array::from_fn(|_| body.block());
+
+        let report = body.slot(MirStorageKind::Temporary);
+        let local = body.slot(MirStorageKind::Local);
+
+        body.check(entry, completed, failed, &report);
+        body.end(completed, MirTerminatorKind::Unreachable);
+        body.pass(failed, &report, &local);
+        body.end(failed, returned(&local));
+
+        let unit = body.joined(entry);
+
+        assert_eq!(unit.storages().len(), 2);
+        assert_eq!(stores(&unit), 1);
+    }
+
+    #[test]
+    fn a_value_from_another_path_keeps_its_slot_through_a_later_failure() {
+        let mut body = Body::new();
+
+        let [entry, completed, failed, other, joined, last] = std::array::from_fn(|_| body.block());
+
+        let [incident, primary] = std::array::from_fn(|_| body.slot(MirStorageKind::Temporary));
+
+        // One path leaves its value in the first slot and the other path in the second one.
+        body.check(entry, other, failed, &incident);
+        body.end(failed, MirTerminatorKind::Goto(MirEdge::new(joined, [])));
+        body.check(other, completed, last, &incident);
+        body.pass(last, &incident, &primary);
+        body.end(last, MirTerminatorKind::Goto(MirEdge::new(joined, [])));
+        body.check(joined, completed, completed, &incident);
+        body.end(completed, returned(&primary));
+
+        let unit = body.joined(entry);
+
+        assert_eq!(unit.storages().len(), 2);
+        assert_eq!(stores(&unit), 1);
+    }
+
+    #[test]
+    fn a_move_on_one_edge_leaves_the_value_on_the_other_edge() {
+        let mut body = Body::new();
+
+        let [entry, completed, failed, taken, kept, last] = std::array::from_fn(|_| body.block());
+
+        let [incident, primary] = std::array::from_fn(|_| body.slot(MirStorageKind::Temporary));
+
+        body.builder
+            .push_block_parameter(taken, body.source.clone(), body.ty)
+            .expect("a test parameter fits");
+
+        body.check(entry, completed, failed, &incident);
+        body.end(completed, MirTerminatorKind::Unreachable);
+        body.pass(failed, &incident, &primary);
+
+        body.end(
+            failed,
+            MirTerminatorKind::Branch {
+                condition: MirOperand::Immediate {
+                    value: MirImmediateValue::Boolean(true),
+                    ty: test_other_type(),
+                },
+                then_edge: MirEdge::new(taken, [MirOperand::Move(primary.clone())]),
+                else_edge: MirEdge::new(kept, []),
+            },
+        );
+
+        body.end(taken, MirTerminatorKind::Unreachable);
+        body.check(kept, completed, last, &incident);
+        body.end(last, returned(&primary));
+
+        let unit = body.joined(entry);
+
+        assert_eq!(unit.storages().len(), 2);
+        assert_eq!(stores(&unit), 1);
+    }
+}

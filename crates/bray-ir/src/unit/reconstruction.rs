@@ -100,15 +100,53 @@ pub fn reconstruct_with_edits(
     omitted_operations: &BTreeSet<MirOperationId>,
     value_aliases: &BTreeMap<MirValueId, MirValueId>,
 ) -> Result<(MirUnit, MirReconstructionMappings), MirCapacityError> {
+    reconstruct(unit, terminators, omitted_operations, value_aliases, &BTreeMap::new())
+}
+
+/// Rebuilds a unit without some moves and with one storage for all slots that `joined` maps to it.
+///
+/// Callers must ensure that joined slots have one type and never hold values at the same time.
+pub(super) fn reconstruct_with_slots(
+    _capability: MirConstructionCapability,
+    unit: &MirUnit,
+    omitted_operations: &BTreeSet<MirOperationId>,
+    joined: &BTreeMap<MirStorageId, MirStorageId>,
+) -> Result<MirUnit, MirCapacityError> {
+    let (unit, _) = reconstruct(unit, &BTreeMap::new(), omitted_operations, &BTreeMap::new(), joined)?;
+
+    Ok(unit)
+}
+
+fn reconstruct(
+    unit: &MirUnit,
+    terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
+    omitted_operations: &BTreeSet<MirOperationId>,
+    value_aliases: &BTreeMap<MirValueId, MirValueId>,
+    joined: &BTreeMap<MirStorageId, MirStorageId>,
+) -> Result<(MirUnit, MirReconstructionMappings), MirCapacityError> {
     if let Err(error) = unit.validate() {
         panic!("MIR reconstruction requires a valid unit for {:?}: {error}", unit.key());
     }
 
     let blocks = retained_blocks(unit, terminators, omitted_operations);
-    let storages = retained_storages(unit, &blocks, omitted_operations, terminators);
+    let mut storages = retained_storages(unit, &blocks, omitted_operations, terminators);
+
+    let slot =
+        |storage: MirStorageId| local_index(unit, storage.unit(), storage.to_index(), unit.storages().len(), "storage");
+
+    for (storage, shared) in joined {
+        let retained = std::mem::replace(&mut storages[slot(*storage)], false);
+
+        storages[slot(*shared)] |= retained;
+    }
+
     let mut mappings = build_mappings(unit, &blocks, &storages, omitted_operations);
 
     mappings.aliases = value_aliases.clone();
+
+    for (storage, shared) in joined {
+        mappings.storages[slot(*storage)] = mappings.storages[slot(*shared)];
+    }
 
     let runs = unit
         .blocks_with_ids()
@@ -119,7 +157,7 @@ pub fn reconstruct_with_edits(
     let mut reconstructed = rebuild_unit(
         unit,
         &runs,
-        |storage| mappings.storage(storage).is_some(),
+        |storage| storages[slot(storage)],
         omitted_operations,
         terminators,
         &mappings,
