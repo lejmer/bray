@@ -55,6 +55,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<BodyTypes, FactQueryError> {
         let pointer_free = self.types_without(types.described(), TypeContents::raw_pointers())?;
+        let kept_by_const = self.types_without(types.described(), TypeContents::unshared_raw_pointers())?;
 
         let values = self.semantic_value_store()?;
 
@@ -86,7 +87,7 @@ impl Compilation {
 
         Ok(types.with_trusted(
             (&context, analysis.context),
-            [pointer_free, unchanged_through_shared, plain],
+            [pointer_free, kept_by_const, unchanged_through_shared, plain],
             parameters,
         )?)
     }

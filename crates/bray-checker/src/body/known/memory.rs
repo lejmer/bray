@@ -36,6 +36,8 @@ pub(super) struct MemoryOrigins<'find, 'body> {
     held_after: HashMap<MirBlockId, HeldPointers>,
     /// What each location does to raw memory.
     pub(super) changes: HashMap<BodyLocation, Vec<MemoryChange>>,
+    /// The raw memory that each call can change through what it gets.
+    given: HashMap<MirOperationId, Origins>,
     /// What the names that paths meet with stand for on each of the paths, by the block where they meet.
     merges: HashMap<MirBlockId, Rc<[MetEdge]>>,
     /// Whether the search has seen every name that it can follow.
@@ -63,6 +65,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             held: HeldPointers::default(),
             held_after: HashMap::new(),
             changes: HashMap::new(),
+            given: HashMap::new(),
             merges,
             has_seen_names: !has_loops,
         };
@@ -239,7 +242,17 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             }
 
             for (_, held) in parts.iter() {
-                self.add_term(held, into);
+                // A number copied from somewhere doesn't lead there.
+                let leads_nowhere = self
+                    .premises
+                    .groups
+                    .types()
+                    .type_of(held)
+                    .is_some_and(|ty| !self.leads_to_memory(ty) && self.borrow_kind(ty).is_none());
+
+                if !leads_nowhere {
+                    self.add_term(held, into);
+                }
             }
 
             return;
@@ -519,6 +532,12 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             _ => (written, result),
         };
 
+        let given = self.given_to_call(id, operation.kind(), terms);
+
+        if !given.is_empty() {
+            self.given.insert(id, given);
+        }
+
         self.add_stored(id, operation, &written, terms);
 
         let mut changed = false;
@@ -629,6 +648,29 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         changed
     }
 
+    /// Returns the origins of the raw memory that a call with a limited write set can change through what it gets, also
+    /// through pointers that lie in memory. The loans tell what the call changes through a borrow itself.
+    fn given_to_call(&self, id: MirOperationId, call: &MirOperationKind, terms: &TermsAt<'_>) -> Origins {
+        let writes = self.premises.terms.other_code(id);
+        let mut given = Origins::new();
+
+        if matches!(call, MirOperationKind::Memory(_)) || writes.is_unlimited() {
+            return given;
+        }
+
+        writes.for_each_operand(call, |operand, _| {
+            let ty = self.type_of(operand);
+
+            if !writes.passes_shared_borrows() && !self.premises.trusted.kept_by_const.contains(&ty) {
+                given.extend(self.of_values(operand, terms));
+            } else if writes.passes_shared_borrows() && self.leads_to_memory(ty) {
+                given.extend(self.changed_through(operand, terms));
+            }
+        });
+
+        self.with_held(&self.held, given, terms)
+    }
+
     /// Whether the raw memory that an operation changes belongs to the body or to what a write set has.
     pub(super) fn stays_within(&self, permitted: &WriteSet, id: MirOperationId) -> bool {
         let kind = self.premises.operation(id).kind();
@@ -639,24 +681,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 .filter(|(_, ty)| self.borrow_kind(*ty).is_none())
                 .flat_map(|(operand, _)| self.of_operand(operand, terms))
                 .collect(),
-            _ => {
-                let writes = self.premises.terms.other_code(id);
-                let mut changed = Origins::new();
-
-                writes.for_each_operand(kind, |operand, _| {
-                    let ty = self.type_of(operand);
-
-                    // Code that keeps what shared borrows lead to changes no memory that only they lead to, and the
-                    // origins don't tell which pointers those are. A raw pointer itself is none of them.
-                    if self.leads_to_memory(ty)
-                        && (writes.passes_shared_borrows() || self.premises.terms.loans().is_raw_pointer(ty))
-                    {
-                        changed.extend(self.changed_through(operand, terms));
-                    }
-                });
-
-                changed
-            }
+            _ => self.given.get(&id).cloned().unwrap_or_default(),
         });
 
         changed.iter().all(|origin| match origin {
