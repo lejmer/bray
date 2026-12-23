@@ -134,7 +134,7 @@ fn production_constant_owner_constructors_preserve_pairing_and_reject_fabricatio
 
     let once_state = "state = { phase = core.atomic.initialize<u32>(0), owner = core.atomic.initialize<usize>(0), value = core.memory.guarded<Uninit<u32>>(std.memory.uninit<u32>()) }";
 
-    for (owner, construction, module, replaced, storage, use_owner) in [
+    for (owner, construction, module, replaced, storage, use_owner, taken_apart) in [
         (
             "SpinLock",
             "std.sync.SpinLock<u32>(7)",
@@ -142,6 +142,7 @@ fn production_constant_owner_constructors_preserve_pairing_and_reject_fabricatio
             locked,
             lock_storage.as_str(),
             "_ = moved.lock();",
+            DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
         ),
         (
             "Once",
@@ -150,6 +151,8 @@ fn production_constant_owner_constructors_preserve_pairing_and_reject_fabricatio
             once_state,
             once_state,
             "_ = moved.get_or_init(callback);",
+            // `Once` has a destructor, so nothing can take its marker out of it.
+            DiagnosticKind::CheckingIncompleteLifecycleStorage,
         ),
     ] {
         let replacement = format!("owner.{replaced};");
@@ -165,7 +168,7 @@ fn production_constant_owner_constructors_preserve_pairing_and_reject_fabricatio
             (String::new(), None),
             (replacement, Some(DiagnosticKind::CheckingMissingMutationAuthority)),
             (fabricated, Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-            (reconstructed, Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven)),
+            (reconstructed, Some(taken_apart)),
         ] {
             let source = format!(
                 r#"
