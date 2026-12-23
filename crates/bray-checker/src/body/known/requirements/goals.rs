@@ -118,7 +118,7 @@ impl BodyPremises<'_> {
         let mut unproven = Vec::new();
 
         for goal in known.values.unproven() {
-            let value = self.unproven_value(goal, false, [])?;
+            let value = self.unproven_value(known, goal, false, [])?;
 
             if !value.adds_to(&mut unproven) {
                 unproven.push(value);

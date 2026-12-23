@@ -78,6 +78,7 @@ impl Compilation {
     }
 
     /// Returns the first implementation in key order that a `using` declaration could bring in for one of the subjects.
+    /// `evidence` are the constraints that hold at the use.
     ///
     /// This looks at every implementation of every dependency, so only an error asks for it.
     pub(in crate::compilation) fn unimported_implementation(
@@ -85,6 +86,7 @@ impl Compilation {
         context: &CompilationBindingContext<'_>,
         subjects: &[TypeId],
         needed: NeededTrait<'_>,
+        evidence: ConstraintEvidence<'_>,
     ) -> Result<Option<UnimportedImplementation>, FactQueryError> {
         let cancellation = context.cancellation();
 
@@ -137,7 +139,7 @@ impl Compilation {
             }
 
             for &subject in subjects {
-                if self.header_applies(context, &header, subject, needed)? {
+                if self.header_applies(context, &header, subject, needed, evidence)? {
                     return Ok(Some(UnimportedImplementation { implementation, subject }));
                 }
             }
@@ -153,6 +155,7 @@ impl Compilation {
         header: &ImplementationHeader,
         subject: TypeId,
         needed: NeededTrait<'_>,
+        evidence: ConstraintEvidence<'_>,
     ) -> Result<bool, FactQueryError> {
         let cancellation = context.cancellation();
 
@@ -192,7 +195,7 @@ impl Compilation {
         // Another error already says what is wrong when a constraint can't be decided.
         let outcome = self.implementation_candidate_constraint_outcome_with_evidence(
             candidate,
-            ConstraintEvidence::default(),
+            evidence,
             cancellation,
             &mut bray_diagnostics::DiagnosticBag::new(),
         )?;

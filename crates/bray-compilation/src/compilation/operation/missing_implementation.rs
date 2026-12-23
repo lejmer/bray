@@ -1,14 +1,16 @@
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundExpressionId, BoundUnit};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticName, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_symbols::{SymbolName, TraitApplicationId, TypeData, TypeId};
 
+use super::constraint::{constraint_evidence, unit_generic_constraints};
 use super::model::OperationSite;
 use super::trait_view::expression_span;
 use crate::compilation::Compilation;
+use crate::compilation::generic_constraint::ConstraintEvidence;
 use crate::compilation::implementation::NeededTrait;
 use crate::fact::FactQueryError;
 
@@ -64,7 +66,13 @@ impl Compilation {
     ) -> Result<Option<Diagnostic>, FactQueryError> {
         let context = site.binding_context;
 
-        let Some(found) = self.unimported_implementation(context, subjects, needed)? else {
+        // The search for an imported implementation already reported what is wrong with a constraint.
+        let constraints = unit_generic_constraints(context, site.unit.key(), &mut DiagnosticBag::new())?;
+        let evidence = constraint_evidence(&constraints);
+
+        let Some(found) =
+            self.unimported_implementation(context, subjects, needed, ConstraintEvidence::new(&evidence))?
+        else {
             return Ok(None);
         };
 

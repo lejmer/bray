@@ -97,6 +97,48 @@ fn a_use_of_an_implementation_that_is_not_imported_names_it() {
 }
 
 #[test]
+fn the_constraints_of_generic_code_count_for_an_implementation_that_is_not_imported() {
+    let provider = compilation(API);
+
+    for (constraints, expected) in [
+        (
+            " with(T: example.package.api.Labels)",
+            [
+                DiagnosticKind::CheckingImplementationNotImported,
+                DiagnosticKind::CheckingImplementationNotImported,
+            ],
+        ),
+        (
+            "",
+            [
+                DiagnosticKind::CheckingMissingViewImplementation,
+                DiagnosticKind::BindingUnresolvedName,
+            ],
+        ),
+    ] {
+        let source = format!(
+            "module app;
+            using example.package.api;
+            func f<T>(pos value: &example.package.api.Wrapper<T>){constraints} {{
+                _ = value(example.package.api.Labels).label();
+                _ = value.label();
+            }}"
+        );
+
+        let consumer = execution_consumer(&provider, &source);
+
+        let kinds = consumer
+            .check_diagnostics()
+            .iter()
+            .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>();
+
+        assert_eq!(kinds, expected, "{constraints}");
+    }
+}
+
+#[test]
 fn an_implementation_that_an_import_does_not_help_with_is_not_named() {
     for receiver in [
         "example.package.api.plain()",

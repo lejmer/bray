@@ -80,7 +80,7 @@ impl BodyPremises<'_> {
                 // several values of a type at the same place.
                 let contents = &goal.value.as_ref().expect("a goal about a value names it").contents;
 
-                let unproven = self.unproven_value(value, true, ends)?;
+                let unproven = self.unproven_value(known, value, true, ends)?;
 
                 if !unproven.adds_to(&mut clauses.values) && !reported_values.contains(&(contents, value.condition)) {
                     clauses.values.push(unproven);
@@ -121,7 +121,7 @@ impl BodyPremises<'_> {
             if let Some(value) = number.checked_sub(promised).map(|value| &values[value]) {
                 let ends = flow.evidence_ends(&found, goal, &owners);
 
-                self.unproven_value(value, true, ends)?.adds_to(&mut clauses.values);
+                self.unproven_value(known, value, true, ends)?.adds_to(&mut clauses.values);
             }
         }
 

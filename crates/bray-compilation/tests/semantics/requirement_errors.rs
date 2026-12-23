@@ -3,7 +3,7 @@ use bray_diagnostics::{DiagnosticKind, DiagnosticRelatedLocationKind, SeverityKi
 use crate::test_support::compilation;
 
 const DECLARATIONS: &str = "trusted module app;
-    struct Crate requires(self.used <= 10) { mut used: usize = 0; mut weight: usize = 0; }
+    struct Crate requires(self.used <= 10) { mut used: usize = 0; mut weight: usize = 0; mut items: [usize; 4] = [0; 4]; }
     struct Truck { mut front: Crate; mut back: Crate; }
     struct Marker {}
     trusted predicate live(owner: &Marker);
@@ -92,10 +92,45 @@ fn an_error_points_at_the_change_and_at_the_next_use_of_the_value() {
             "func f(pos crate: &mut Crate) { crate.used = 99; _ = total(); }",
             ("crate.used = 99", USE, "}"),
         ),
+        // A repair on one path doesn't break anything.
+        (
+            "func f(pos flag: bool) { let mut crate: Crate = {}; crate.used = 99; if flag { crate.used = 5; } look(&crate); }",
+            ("crate.used = 99", USE, "&crate"),
+        ),
+        (
+            "func f(pos used: usize) {
+                let mut crate: Crate = {};
+                crate.used = 99;
+                if used <= 10 { crate.used = used; }
+                look(&crate);
+            }",
+            ("crate.used = 99", USE, "&crate"),
+        ),
     ];
 
     for (function, expected) in cases {
         assert_locations(function, DiagnosticKind::CheckingRequirementNotProven, &[expected]);
+    }
+}
+
+#[test]
+fn a_change_is_found_before_any_number_of_changes_to_other_parts() {
+    let branches = "if flag { crate.weight = crate.weight / 2; } ".repeat(40);
+
+    for between in [
+        "let mut i: usize = 0; while i < 3 { crate.weight = i; i = i + 1; }",
+        "let mut i: usize = 0; while i < 3 { crate.weight = crate.weight / 2; i = i + 1; }",
+        "let mut i: usize = 0; while i < 3 { crate.items[i] = i; i = i + 1; }",
+        "let mut i: usize = 0; while i < 3 { if flag { crate.items[0] = i; } else { crate.weight = i; } i = i + 1; }",
+        branches.as_str(),
+    ] {
+        assert_locations(
+            &format!(
+                "func f(pos flag: bool) {{ let mut crate: Crate = {{}}; crate.used = 99; {between} look(&crate); }}"
+            ),
+            DiagnosticKind::CheckingRequirementNotProven,
+            &[("crate.used = 99", USE, "&crate")],
+        );
     }
 }
 
