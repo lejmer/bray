@@ -370,7 +370,8 @@ trusted func ordered_collections_preserve_membership_under_monotonic_updates(
 }
 
 @test
-trusted func ordered_set_stays_ordered_under_scattered_updates() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func ordered_set_stays_ordered_and_balanced_under_scattered_updates(
+) -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut set: std.collection.OrderedSet<u64> = try std.collection.OrderedSet<u64>();
     let value_count: u64 = 1024;
@@ -381,6 +382,9 @@ trusted func ordered_set_stays_ordered_under_scattered_updates() -> Result<unit,
         assert(try set.insert(step * 389 % value_count));
     }
 
+    // A balanced tree of 1024 values has at most 14 levels, and one of 256 values at most 11.
+    assert(internal std.collection.ordered_tree_height(&internal set.tree) <= 14);
+
     for step in 0..value_count
     {
         let value: u64 = step * 677 % value_count;
@@ -390,6 +394,8 @@ trusted func ordered_set_stays_ordered_under_scattered_updates() -> Result<unit,
             assert(set.remove(&value));
         }
     }
+
+    assert(internal std.collection.ordered_tree_height(&internal set.tree) <= 11);
 
     let source: &std.collection.OrderedSet<u64> = &set;
     let mut cursor: std.collection.OrderedSetReadCursor<u64> = source(Iterable).iterate();

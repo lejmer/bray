@@ -276,6 +276,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ty: bray_symbols::TypeId,
     ) -> Result<IntValue<'context>, CodegenFailure> {
         let (left_data, left_length, _) = self.string_parts(left, ty)?;
+
         let (right_data, right_length, _) = self.string_parts(right, ty)?;
 
         let context = self.types.context();
@@ -287,12 +288,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let compare = context.append_basic_block(self.function, "string.equal.byte");
         let done = context.append_basic_block(self.function, "string.equal.done");
 
-        let same_length = llvm(self.builder.build_int_compare(
-            IntPredicate::EQ,
-            left_length,
-            right_length,
-            "string.equal.length",
-        ))?;
+        let same_length =
+            llvm(
+                self.builder
+                    .build_int_compare(IntPredicate::EQ, left_length, right_length, "string.equal.length"),
+            )?;
 
         llvm(self.builder.build_conditional_branch(same_length, next, done))?;
 
@@ -301,12 +301,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let index = llvm(self.builder.build_phi(count, "string.equal.index"))?;
         let position = index.as_basic_value().into_int_value();
 
-        let finished = llvm(self.builder.build_int_compare(
-            IntPredicate::EQ,
-            position,
-            left_length,
-            "string.equal.finished",
-        ))?;
+        let finished =
+            llvm(
+                self.builder
+                    .build_int_compare(IntPredicate::EQ, position, left_length, "string.equal.finished"),
+            )?;
 
         llvm(self.builder.build_conditional_branch(finished, done, compare))?;
 
@@ -320,8 +319,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             bytes.push(llvm(self.builder.build_load(byte, place, "string.equal.value"))?.into_int_value());
         }
 
-        let same_byte = llvm(self.builder.build_int_compare(IntPredicate::EQ, bytes[0], bytes[1], "string.equal.same"))?;
-        let following = llvm(self.builder.build_int_add(position, count.const_int(1, false), "string.equal.following"))?;
+        let same_byte =
+            llvm(
+                self.builder
+                    .build_int_compare(IntPredicate::EQ, bytes[0], bytes[1], "string.equal.same"),
+            )?;
+
+        let following = llvm(self.builder.build_int_add(
+            position,
+            count.const_int(1, false),
+            "string.equal.following",
+        ))?;
 
         llvm(self.builder.build_conditional_branch(same_byte, next, done))?;
 

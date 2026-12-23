@@ -418,7 +418,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .expect("checked MIR observes only the tag of a tagged union");
 
         let mapped_tag = self.types.map(tag_type)?;
-        let tag = self.load(tag, mapped_tag, "pattern.union.tag")?;
+        let tag = self.load(tag, mapped_tag, "union.tag")?;
 
         Ok(int_value(tag).expect("checked MIR control translation requires an established mapping or value"))
     }

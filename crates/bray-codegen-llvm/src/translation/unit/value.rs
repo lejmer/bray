@@ -145,8 +145,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 }
             }
             CodegenTypeKind::Union { tag, variants } => {
-                if let Some(tag) = tag {
-                    self.retain_copied_union(value, ty, tag, &variants)?;
+                if tag.is_some() {
+                    self.retain_copied_union(value, ty, &variants)?;
                 }
             }
             CodegenTypeKind::Unit
@@ -168,27 +168,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
         value: BasicValueEnum<'context>,
         ty: bray_symbols::TypeId,
-        tag: bray_symbols::TypeId,
         variants: &[bray_codegen::CodegenUnionVariantLayout],
     ) -> Result<(), CodegenFailure> {
-        let storage = if self.types.is_address_value(ty)? {
-            super::support::pointer_value(value).expect("copied union has its storage carrier")
-        } else {
-            let storage = self.allocate_temporary(value.get_type(), "copy.union")?;
-
-            llvm(self.builder.build_store(storage, value))?;
-
-            storage
-        };
-
-        let BasicTypeEnum::IntType(tag_type) = self.types.map(tag)? else {
-            panic!("checked MIR value translation violated an established compiler contract");
-        };
-
-        let (tag, _) = self.union_tag_place(storage, ty).expect("a tagged union stores its tag");
-
-        let tag = self.load(tag, tag_type.into(), "copy.union.tag")?.into_int_value();
-
+        let storage = self.union_storage(value, ty)?;
+        let tag = self.stored_union_tag(storage, ty)?;
         let done = self.types.context().append_basic_block(self.function, "copy.union.retained");
 
         let cases = variants
@@ -197,7 +180,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .map(|(index, variant)| {
                 (
                     integer_constant(
-                        tag_type,
+                        tag.get_type(),
                         variant
                             .tag()
                             .expect("checked MIR value translation requires an established mapping or value"),
@@ -715,7 +698,7 @@ mod tests {
         let ir = module.print_to_string().to_string();
 
         assert_eq!(ir.matches("atomicrmw add").count(), 4, "{ir}");
-        assert!(ir.contains("switch i8 %copy.union.tag"), "{ir}");
+        assert!(ir.contains("switch i8 %union.tag"), "{ir}");
         assert!(ir.contains("copy.union.variant.0"), "{ir}");
         assert!(ir.contains("copy.union.variant.1"), "{ir}");
         assert!(module.verify().is_ok(), "{ir}");

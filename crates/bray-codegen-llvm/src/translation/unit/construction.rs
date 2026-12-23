@@ -50,6 +50,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     panic!("checked MIR construction translation violated an established compiler contract");
                 };
 
+                assert_eq!(aggregate.operands().len(), fields.len(), "an aggregate value has every field");
+
                 for (index, operand) in aggregate.operands().iter().enumerate() {
                     let operand = self.operand(operand)?;
 
@@ -57,6 +59,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 }
             }
             MirAggregateKind::Array => {
+                let CodegenTypeKind::Array { length, .. } = kind else {
+                    panic!("checked MIR construction translation violated an established compiler contract");
+                };
+
+                assert_eq!(aggregate.operands().len() as u64, length, "an array value has every element");
+
                 for (index, operand) in aggregate.operands().iter().enumerate() {
                     let operand = self.operand(operand)?;
 
@@ -240,6 +248,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         // Field layout is shared and must outlive the mapping borrow during operand translation.
         let fields = fields.clone();
+
+        assert_eq!(
+            construction.inputs().len(),
+            fields.len(),
+            "a constructed product has every field"
+        );
 
         let mut value = self.unwritten_value(result, "construction.product")?;
 
