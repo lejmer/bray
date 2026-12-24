@@ -1,0 +1,253 @@
+trusted module std.format;
+
+using std.numeric;
+
+// Powers of ten that scale a binary number to a decimal one. A binary exponent supplies the factor of two, so only the
+// powers of five have to be stored. The composition of a power from a cached and a small one is adapted from Ryu,
+// Copyright 2018 Ulf Adams, under the Boost Software License 1.0. See third-party/ryu/LICENSE-Boost and README.md.
+
+// The number of leading bits that a power has, for formats of at most 64 bits and for wider ones.
+internal const NATIVE_REAL_POWER_BITS: i32 = 126;
+
+internal const WIDE_REAL_POWER_BITS: i32 = 249;
+
+// The powers of ten that scale a value of at most 64 bits, from the smallest one on.
+internal const NATIVE_REAL_POWER_MINIMUM: i32 = -292;
+
+internal const NATIVE_REAL_POWER_COUNT: usize = 617;
+
+internal const NATIVE_REAL_POWERS: [u128; NATIVE_REAL_POWER_COUNT] = native_real_powers();
+
+// Starts with the first 249 bits of the smallest power and multiplies by five. Every step rounds up. The bits that the
+// table drops hold more than the error of all steps, so the table has the exact first bits plus one.
+internal const func native_real_powers() -> [u128; NATIVE_REAL_POWER_COUNT]
+{
+    let mut power: [u64; 4] = [2883559186704141713, 17707932047173570824, 11406441177766393374, 143815450788985272];
+    let mut powers: [u128; NATIVE_REAL_POWER_COUNT] = [0; NATIVE_REAL_POWER_COUNT];
+
+    for index in 0..NATIVE_REAL_POWER_COUNT
+    {
+        let bits: u128 = power[3] as u128 << 69 | power[2] as u128 << 5 | (power[1] >> 59) as u128;
+
+        // The bits never reach the maximum. The remainder shows that adding one can't overflow.
+        powers[index] = bits % std.numeric.U128_MAX + 1;
+
+        power = next_real_power(&power);
+    }
+
+    return powers;
+}
+
+// Multiplies the first 249 bits of a power by five and normalizes them again.
+internal const func next_real_power(pos power: &[u64; 4]) -> [u64; 4]
+{
+    let mut product: [u64; 5] = [0; 5];
+    let mut carry: u128 = 0;
+
+    for index in 0..power.length()
+    {
+        let part: u128 = power[index] as u128 * 5 + carry;
+
+        product[index] = std.numeric.truncate_to<u64>(part);
+        carry = part >> 64;
+    }
+
+    let mut shift: u64 = 2;
+
+    if product[3] >> 59 != 0
+    {
+        shift = 3;
+    }
+
+    let mut result: [u64; 4] = [0; 4];
+
+    carry = 1;
+
+    for index in 0..result.length()
+    {
+        let part: u128 = (product[index] >> shift | product[index + 1] << 64 - shift) as u128 + carry;
+
+        result[index] = std.numeric.truncate_to<u64>(part);
+        carry = part >> 64;
+    }
+
+    return result;
+}
+
+internal func real_power_bits(pos exponent: u32) -> u32
+{
+    return std.numeric.truncate_to<u32>((exponent as u64 * 163391164108059 >> 46) + 1);
+}
+
+/// Returns the largest exponent whose power of ten is at most `2^exponent`, or three quarters of it.
+internal func real_log10(pos exponent: i32, three_quarters: bool) -> i32
+{
+    let mut scaled: i64 = exponent as i64 * 330985980541;
+
+    if three_quarters
+    {
+        scaled -= 137371593661;
+    }
+
+    return std.numeric.truncate_to<i32>(scaled >> 40);
+}
+
+/// Returns the largest exponent whose power of two is at most `10^exponent`.
+internal func real_log2(pos exponent: i32) -> i32
+{
+    return std.numeric.truncate_to<i32>(exponent as i64 * 3652498566964 >> 40);
+}
+
+internal func real_product(pos value: u128, pos power: &[u64; 4]) -> [u64; 6]
+{
+    let words: [u64; 2] = [std.numeric.truncate_to<u64>(value), std.numeric.truncate_to<u64>(value >> 64)];
+    let mut product: [u64; 6] = [0; 6];
+
+    for left in 0..words.length()
+    {
+        let mut carry: u128 = 0;
+
+        for right in 0..power.length()
+        {
+            // A word product plus two words is at most 2^128 - 1.
+            let part: u128 = words[left] as u128 * power[right] as u128 + product[left + right] as u128 + carry;
+
+            product[left + right] = std.numeric.truncate_to<u64>(part);
+            carry = part >> 64;
+        }
+
+        product[left + 4] = std.numeric.truncate_to<u64>(carry);
+    }
+
+    return product;
+}
+
+/// Returns the first 249 bits of `5^exponent`, rounded up by at most four units of the last bit.
+internal func real_power(pos exponent: i32) -> [u64; 4]
+{
+    if exponent < 0
+    {
+        let magnitude: u32 = std.numeric.truncate_to<u32>(-exponent);
+        let base: u32 = (magnitude + 55) / 56;
+
+        return compose_real_power(
+            &REAL_INVERSE_POWERS[base as usize],
+            base * 56 - magnitude,
+            real_power_bits(base * 56) - real_power_bits(magnitude)
+        );
+    }
+
+    let magnitude: u32 = std.numeric.truncate_to<u32>(exponent);
+    let base: u32 = magnitude / 56;
+
+    return compose_real_power(
+        &REAL_POWERS[base as usize],
+        magnitude - base * 56,
+        real_power_bits(magnitude) - real_power_bits(base * 56)
+    );
+}
+
+// Multiplies a cached power by `5^offset` and drops `shift` bits. The rounding of the cached power and of the product
+// lose less than four units.
+internal func compose_real_power(pos power: &[u64; 4], pos offset: u32, pos shift: u32) -> [u64; 4]
+{
+    let product: [u64; 6] = real_product(REAL_SMALL_POWERS[offset as usize], power);
+    let skipped: usize = (shift / 64) as usize;
+    let bits: u64 = (shift % 64) as u64;
+    let mut result: [u64; 4] = [0; 4];
+    let mut carry: u128 = 4;
+
+    for index in 0..result.length()
+    {
+        let position: usize = skipped + index;
+        let mut word: u64 = product[position] >> bits;
+
+        if bits != 0 && position + 1 < product.length()
+        {
+            word |= product[position + 1] << 64 - bits;
+        }
+
+        let part: u128 = word as u128 + carry;
+
+        result[index] = std.numeric.truncate_to<u64>(part);
+        carry = part >> 64;
+    }
+
+    return result;
+}
+
+/// Three numbers after scaling by the same power of ten. The last bit of each is also set when a fraction was dropped.
+internal struct RealScaled
+{
+    lower: u128;
+    middle: u128;
+    upper: u128;
+}
+
+/// Scales `middle * 2^binary_exponent` and its two neighbors by `10^exponent`.
+///
+/// The powers are rounded up, and their error adds at most one unit to the last word of the product that is read. The
+/// integer part is always right, because no result is that close below an integer. An exact result has at most that one
+/// unit after its integer part. Every other result has more, or an odd integer part. These bounds were computed with
+/// exact arithmetic for every binary exponent of the four formats.
+internal func scale_real<const NATIVE: bool>(
+    pos middle: u128,
+    pos lower_offset: u128,
+    pos binary_exponent: i32,
+    pos exponent: i32,
+) -> RealScaled
+{
+    let position: i32 = binary_exponent + real_log2(exponent) + 1;
+
+    if NATIVE
+    {
+        let power: u128 = NATIVE_REAL_POWERS[std.numeric.truncate_to<usize>(exponent - NATIVE_REAL_POWER_MINIMUM)];
+
+        let shift: u128 = std.numeric.truncate_to<u128>(position + 128 - NATIVE_REAL_POWER_BITS);
+
+        return RealScaled
+        {
+            lower = scale_native_real(middle - lower_offset << shift, power),
+            middle = scale_native_real(middle << shift, power),
+            upper = scale_native_real(middle + 2 << shift, power),
+        };
+    }
+
+    let power: [u64; 4] = real_power(exponent);
+    let shift: u128 = std.numeric.truncate_to<u128>(position + 256 - WIDE_REAL_POWER_BITS);
+
+    return RealScaled
+    {
+        lower = scale_wide_real(middle - lower_offset << shift, &power),
+        middle = scale_wide_real(middle << shift, &power),
+        upper = scale_wide_real(middle + 2 << shift, &power),
+    };
+}
+
+internal func scale_native_real(pos value: u128, pos power: u128) -> u128
+{
+    let factor: u128 = std.numeric.truncate_to<u64>(value) as u128;
+    let low: u128 = factor * std.numeric.truncate_to<u64>(power) as u128;
+    let product: u128 = factor * (power >> 64) + (low >> 64);
+    let result: u128 = product >> 64;
+
+    if std.numeric.truncate_to<u64>(product) > 1
+    {
+        return result | 1;
+    }
+
+    return result;
+}
+
+internal func scale_wide_real(pos value: u128, pos power: &[u64; 4]) -> u128
+{
+    let product: [u64; 6] = real_product(value, power);
+    let result: u128 = product[5] as u128 << 64 | product[4] as u128;
+
+    if product[3] != 0 || product[2] > 1
+    {
+        return result | 1;
+    }
+
+    return result;
+}

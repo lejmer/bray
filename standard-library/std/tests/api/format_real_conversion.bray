@@ -8,33 +8,42 @@ using std.numeric;
 using std.string;
 using std.testing;
 using internal std.format;
-using internal std.format.RealCoefficient;
-using internal std.format.NATIVE_REAL_LIMBS;
+using internal std.format.NATIVE_REAL_POWERS;
+using internal std.format.REAL_16_WORDS;
+using internal std.format.REAL_32_WORDS;
+using internal std.format.REAL_64_WORDS;
 using internal std.format.RealDecimal;
-using internal std.format.RealLimbs;
-using internal std.format.WIDE_REAL_LIMBS;
 
 func shortest_decimal(pos fraction: u128, pos exponent: u32, pos fraction_bits: u32) -> std.format.RealDecimal
 {
-    match fraction_bits
+    let one: u128 = 1;
+
+    let bias: i32 = match fraction_bits
     {
-        case 10
-        {
-            return internal std.format.shortest_real_decimal<10, 5, std.format.NATIVE_REAL_LIMBS>(fraction, exponent);
-        }
-        case 23
-        {
-            return internal std.format.shortest_real_decimal<23, 8, std.format.NATIVE_REAL_LIMBS>(fraction, exponent);
-        }
-        case 52
-        {
-            return internal std.format.shortest_real_decimal<52, 11, std.format.NATIVE_REAL_LIMBS>(fraction, exponent);
-        }
-        case _
-        {
-            return internal std.format.shortest_real_decimal<112, 15, std.format.WIDE_REAL_LIMBS>(fraction, exponent);
-        }
+        case 10 { yield 15; }
+        case 23 { yield 127; }
+        case 52 { yield 1023; }
+        case _ { yield 16383; }
+    };
+
+    let mut significand: u128 = fraction;
+    let mut binary_exponent: i32 = 1 - bias - std.numeric.truncate_to<i32>(fraction_bits);
+
+    if exponent != 0
+    {
+        significand |= one << fraction_bits as u128;
+        binary_exponent += std.numeric.truncate_to<i32>(exponent) - 1;
     }
+
+    let closer: bool = fraction == 0 && exponent > 1;
+
+    return match fraction_bits
+    {
+        case 10 { yield internal std.format.shortest_real_decimal<10>(significand, binary_exponent, closer); }
+        case 23 { yield internal std.format.shortest_real_decimal<23>(significand, binary_exponent, closer); }
+        case 52 { yield internal std.format.shortest_real_decimal<52>(significand, binary_exponent, closer); }
+        case _ { yield internal std.format.shortest_real_decimal<112>(significand, binary_exponent, closer); }
+    };
 }
 
 func assert_real_conversion(pos bits: u128, pos fraction_bits: u32, pos coefficient: u128, pos exponent: i32)
@@ -68,33 +77,41 @@ func all_finite_positive_binary16_values_choose_the_closest_shortest_decimal()
     assert(checksum == 6702837057293423163);
 }
 
-func real_power_checksum(pos inverse: bool, pos limit: u32) -> u64
+func fold_word(pos checksum: u64, pos word: u64) -> u64
 {
-    let mut checksum: u64 = 0;
-
-    for index in 0..limit + 1
-    {
-        let value: [u64; 4] = internal std.format.real_power(index, inverse);
-
-        for word in value
-        {
-            checksum = checksum << 7 | checksum >> 57;
-            checksum ^= word.*;
-        }
-    }
-
-    return checksum;
+    return (checksum << 7 | checksum >> 57) ^ word;
 }
 
 @test
-func real_power_cache_matches_exact_powers_and_reciprocals_through_binary128()
+func scaling_powers_have_the_leading_bits_of_the_exact_powers()
 {
-    // Exact 5^i is scaled to 249 bits and truncated. Its reciprocal is
-    // floor(2^(bit_length(5^i) + 248) / 5^i) + 1. Fold little-endian words
-    // with rotate-left seven and xor, covering every power used by binary128.
-    assert(real_power_checksum(false, 4967) == 6524634665978581620);
+    // The goldens fold the words of the exact powers, from the least significant one on. An exact power is 5^i without
+    // its trailing zero bits, scaled to 249 bits and truncated.
+    let mut wide: u64 = 0;
 
-    assert(real_power_checksum(true, 4896) == 3401574218191106991);
+    for exponent in -4898..4967
+    {
+        let power: [u64; 4] = internal std.format.real_power(exponent);
+
+        // The lowest word also has the error of the composition.
+        for index in 1..power.length()
+        {
+            wide = fold_word(wide, power[index]);
+        }
+    }
+
+    assert(wide == 17925770974910091402);
+
+    // The table for the narrower formats has the first 126 bits plus one, from 10^-292 to 10^324.
+    let mut native: u64 = 0;
+
+    for power in std.format.NATIVE_REAL_POWERS
+    {
+        native = fold_word(native, std.numeric.truncate_to<u64>(power.*));
+        native = fold_word(native, std.numeric.truncate_to<u64>(power.* >> 64));
+    }
+
+    assert(native == 17510364895497077006);
 }
 
 trusted func assert_binary_real_format(
@@ -111,7 +128,7 @@ trusted func assert_binary_real_format(
     {
         case 10
         {
-            yield internal std.format.write_real_bits<std.format.FixedSink, 10, 5, std.format.NATIVE_REAL_LIMBS>(
+            yield internal std.format.write_real_bits<std.format.FixedSink, 10, 5, std.format.REAL_16_WORDS>(
                 &mut sink,
                 bits,
                 &options
@@ -119,7 +136,7 @@ trusted func assert_binary_real_format(
         }
         case 23
         {
-            yield internal std.format.write_real_bits<std.format.FixedSink, 23, 8, std.format.NATIVE_REAL_LIMBS>(
+            yield internal std.format.write_real_bits<std.format.FixedSink, 23, 8, std.format.REAL_32_WORDS>(
                 &mut sink,
                 bits,
                 &options
@@ -127,20 +144,13 @@ trusted func assert_binary_real_format(
         }
         case 52
         {
-            yield internal std.format.write_real_bits<std.format.FixedSink, 52, 11, std.format.NATIVE_REAL_LIMBS>(
+            yield internal std.format.write_real_bits<std.format.FixedSink, 52, 11, std.format.REAL_64_WORDS>(
                 &mut sink,
                 bits,
                 &options
             );
         }
-        case _
-        {
-            yield internal std.format.write_real_bits<std.format.FixedSink, 112, 15, std.format.WIDE_REAL_LIMBS>(
-                &mut sink,
-                bits,
-                &options
-            );
-        }
+        case _ { yield internal std.format.write_wide_real_bits<std.format.FixedSink>(&mut sink, bits, &options); }
     };
 
     std.testing.assert_ok<unit, std.format.FixedSinkError>(written);
@@ -287,50 +297,102 @@ func binary128_edges_and_sampled_values_match_exact_midpoint_intervals()
     assert_real_conversion(128051268720076946058920715401134236282, 112, 14998956798651592998207842221415368, 2458);
 }
 
-func assert_fixed_decimal(
-    pos significand: u128,
-    pos exponent: i32,
+func assert_long_decimal(
+    pos bits: u128,
+    pos fraction_bits: u32,
     pos precision: usize,
-    pos expected_digits: usize,
+    pos expected_length: usize,
     pos expected_checksum: u64,
 )
 {
-    let mut storage: [u32; 1288] = [0; 1288];
+    let mut storage: bytes<16512> = [0; 16512];
+    let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
+    let options: std.format.Options = std.format.Options(precision = precision);
 
-    let mut limbs: std.format.RealLimbs =
+    let written: Result<unit, std.format.FixedSinkError> = if fraction_bits == 52
     {
-        limbs = &mut storage[..],
-        length = 0,
+        yield internal std.format.write_real_bits<std.format.FixedSink, 52, 11, std.format.REAL_64_WORDS>(
+            &mut sink,
+            bits,
+            &options
+        );
+    }
+    else
+    {
+        yield internal std.format.write_wide_real_bits<std.format.FixedSink>(&mut sink, bits, &options);
     };
 
-    let value = internal std.format.fixed_real_decimal(significand, exponent, precision, &mut limbs);
+    std.testing.assert_ok<unit, std.format.FixedSinkError>(written);
 
-    assert(value.scale == precision);
-    assert(value.digits == expected_digits);
-    assert(value.coefficient matches Large);
+    let length: usize = sink.finish();
+    let mut checksum: u64 = 14695981039346656037;
 
-    let mut checksum: u64 = 0;
-
-    for index in 0..limbs.length
+    for index in 0..length
     {
-        checksum = checksum << 7 | checksum >> 57;
-        checksum ^= limbs.limbs[index] as u64;
+        checksum = std.numeric.wrapping_multiply<u64>(checksum ^ storage[index] as u64, 1099511628211);
     }
 
+    assert(length == expected_length);
     assert(checksum == expected_checksum);
 }
 
 @test
-func fixed_decimal_conversion_covers_the_full_ieee_storage_bound()
+func fixed_precision_covers_the_longest_text_of_every_storage()
 {
-    // Goldens round the exact rational value times 10^scale to nearest even,
-    // then fold its base-10^9 limbs with rotate-left seven and xor.
-    assert_fixed_decimal(1, -16494, 16494, 11529, 3234639345196462509);
+    // Goldens round the exact rational value to nearest even and hash its text with 64-bit FNV-1a.
+    assert_long_decimal(1, 112, 16494, 16496, 11400365863329873423);
 
-    assert_fixed_decimal(5192296858534827628530496329220095, -16494, 16494, 11563, 9859851418744684235);
-    assert_fixed_decimal(10384593717069655257060992658440191, 16271, 0, 4933, 2304088591483079409);
-    assert_fixed_decimal(1, -16494, 5000, 35, 1221831715824903);
-    assert_fixed_decimal(9007199254740991, -1074, 1074, 767, 5790737589827659129);
+    assert_long_decimal(5192296858534827628530496329220095, 112, 16494, 16496, 12067599384312478268);
+    assert_long_decimal(170135991163610696904058773219554885631, 112, 0, 4933, 13062381512426786678);
+    assert_long_decimal(1, 112, 5000, 5002, 12447710842260617430);
+    assert_long_decimal(5192296858534827628530496329220095, 112, 5000, 5002, 15355788124386858992);
+    assert_long_decimal(9007199254740991, 52, 1074, 1076, 17553183146008120155);
+
+    // The storage for an r128 depends on its exponent.
+    assert_long_decimal(80392332260694736172537674665314746367, 112, 1100, 1102, 17974679626620468529);
+
+    assert_long_decimal(80397524557553271000166205161643966463, 112, 1100, 1102, 1073057182117000477);
+    assert_long_decimal(89738466606057425903892568057910919167, 112, 1100, 1372, 15737217211744495500);
+    assert_long_decimal(89743658902915960731521098554240139263, 112, 1100, 1373, 10531535189664338976);
+    assert_long_decimal(0, 112, 1100, 1102, 8919053868118465027);
+
+    // The zeroes of a value of 1.5 don't fit the storage for the text.
+    assert_long_decimal(4609434218613702656, 52, 3000, 3002, 11524033501320966387);
+}
+
+@test
+trusted func fixed_precision_rounds_across_the_words_of_a_number()
+{
+    // 2^-65 and three times as much end in a five after the requested digits.
+    assert_binary_real_format(
+        4314448443020935168,
+        52,
+        "0.0000000000000000000271050543121376108501863200217485427856445312",
+        options = std.format.Options(precision = 64)
+    );
+
+    assert_binary_real_format(
+        4321203842461990912,
+        52,
+        "0.0000000000000000000813151629364128325505589600652456283569335938",
+        options = std.format.Options(precision = 64)
+    );
+
+    // The carry of the largest value below one passes the point.
+    assert_binary_real_format(
+        4607182418800017407,
+        52,
+        "1.000000000000000",
+        options = std.format.Options(precision = 15)
+    );
+
+    // 2^130 doesn't fit a 128-bit integer.
+    assert_binary_real_format(
+        5192650370358181888,
+        52,
+        "1361129467683753853853498429727072845824.0",
+        options = std.format.Options(precision = 1)
+    );
 }
 
 @test
@@ -392,11 +454,7 @@ trusted func every_ieee_width_formats_finite_decimal_and_radix_values()
     let mut sink: std.format.CountingSink = std.format.CountingSink();
 
     std.testing.assert_ok<unit, std.format.CountingSinkError>(
-        internal std.format.write_real_bits<std.format.CountingSink, 112, 15, std.format.WIDE_REAL_LIMBS>(
-            &mut sink,
-            maximum,
-            &options
-        )
+        internal std.format.write_wide_real_bits<std.format.CountingSink>(&mut sink, maximum, &options)
     );
 
     assert(sink.length() == 122);

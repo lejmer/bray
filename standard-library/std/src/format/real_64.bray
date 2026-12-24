@@ -29,6 +29,6 @@ impl R64Format = r64(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_real_bits<Destination, 52, 11, NATIVE_REAL_LIMBS>(destination, real64_bits(&self), options);
+        return write_real_bits<Destination, 52, 11, REAL_64_WORDS>(destination, real64_bits(&self), options);
     }
 }
