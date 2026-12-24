@@ -427,6 +427,7 @@ impl<'unit> Lowerer<'unit> {
         value: Option<MirOperand>,
     ) -> Result<(), LoweringError> {
         let value = value.map(|value| self.present_result(block, source, value)).transpose()?;
+        let value = self.discharge_foreign_result(block, source, value)?;
 
         self.builder
             .set_terminator(block, Self::retained_source(source), MirTerminatorKind::Return { value });

@@ -137,8 +137,8 @@ pub(super) fn remap_operation(operation: &mut MirOperationKind, mappings: &impl 
         | MirOperationKind::AnonymousCallable(_)
         | MirOperationKind::DeclaredCallable(_) => {}
         MirOperationKind::AdmitOutgoing { owner, .. } | MirOperationKind::DischargeOutgoing { owner, .. } => {
-            if let crate::MirOutgoingOwner::FrameFactory(callee) = owner {
-                callee.remap_local_ids(mappings);
+            if let Some(operand) = owner.operand_mut() {
+                operand.remap_local_ids(mappings);
             }
         }
     }

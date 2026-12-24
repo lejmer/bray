@@ -24,6 +24,18 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.callable_selection(selection)?;
                 self.call_result(*result)?;
             }
+            bray_ir::MirOutgoingOwner::Contents(ty) => {
+                self.wire.write_u32(3);
+                self.ty(*ty)?;
+            }
+            bray_ir::MirOutgoingOwner::Held(value) => {
+                self.wire.write_u32(4);
+                self.operand(value)?;
+            }
+            bray_ir::MirOutgoingOwner::Unused(value) => {
+                self.wire.write_u32(5);
+                self.operand(value)?;
+            }
         }
 
         Ok(())

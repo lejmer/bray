@@ -81,6 +81,28 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
         Ok(action)
     }
 
+    fn contained_owners(&self, ty: TypeId) -> Result<bray_bound_tree::LifecycleAction, Self::Error> {
+        let ty = match self.realization {
+            Some(realization) => self.compilation.concrete_codegen_type(
+                ty,
+                realization.substitution(),
+                Some(realization),
+                self.cancellation,
+            )?,
+            None => ty,
+        };
+
+        if self
+            .compilation
+            .codegen_lifecycle_phase_is_trivial(ty, bray_bound_tree::LifecyclePhase::Resolve, self.cancellation)?
+        {
+            return Ok(bray_bound_tree::LifecycleAction::None);
+        }
+
+        // No type declares a quiescence of its own, so this names what the value consists of.
+        bray_checker::select_lifecycle_action(self, ty, bray_bound_tree::LifecyclePhase::Quiesce)
+    }
+
     fn lifecycle_requires_frame(
         &self,
         ty: TypeId,
@@ -301,6 +323,53 @@ impl Compilation {
 }
 
 impl Compilation {
+    /// Expands the discharges of values that cross a foreign boundary.
+    pub(in crate::compilation::product) fn expand_boundary_mir(
+        &self,
+        realization: &super::super::specialization::ConcreteCodegenInstance,
+        unit: &bray_ir::MirUnit,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<bray_ir::MirUnit>, CodegenPreparationError> {
+        let context = CompilationSyntheticLoweringContext::new(self, Some(realization), cancellation)?;
+
+        bray_lowering::expand_boundary_owners(&context, unit)
+    }
+
+    /// Returns `ty` and every owner that a value of it can contain, in every variant of a union. An owner that it contains
+    /// more than once occurs that often.
+    pub(super) fn boundary_owners(
+        &self,
+        ty: TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<TypeId>, CodegenPreparationError> {
+        use bray_bound_tree::LifecycleAction;
+
+        let context = CompilationSyntheticLoweringContext::new(self, None, cancellation)?;
+        let mut owners = Vec::new();
+        let mut pending = vec![ty];
+
+        while let Some(ty) = pending.pop() {
+            owners.push(ty);
+
+            match context.contained_owners(ty)? {
+                LifecycleAction::Members(members) => pending.extend(members.iter().copied()),
+                LifecycleAction::Alternatives(variants) => {
+                    pending.extend(variants.iter().flat_map(|(_, members)| members.iter().copied()));
+                }
+                LifecycleAction::Nullable(target) => pending.push(target),
+                LifecycleAction::Array { element, length } => {
+                    let length = context.array_length(length)?;
+
+                    pending.extend((0..length).map(|_| element));
+                }
+                // These keep what they contain elsewhere, and whoever put it there admitted it.
+                _ => {}
+            }
+        }
+
+        Ok(owners)
+    }
+
     pub(in crate::compilation::product) fn expand_lifecycle_mir(
         &self,
         realization: &super::super::specialization::ConcreteCodegenInstance,

@@ -12,6 +12,11 @@ internal static FINISHED: core.atomic.Atomic<usize> = core.atomic.initialize<usi
 
 internal static DESTROYED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
+// Each value that came to exist, and each call that then failed with its values.
+internal static OPENED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+internal static FAILED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
 @thread_local
 internal static OWNING: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
@@ -92,8 +97,22 @@ struct Panicking
     }
 }
 
+func open<T>(pos value: T) -> T
+{
+    _ = core.atomic.fetch_add<usize, 0>(&OPENED, value = 1);
+
+    return value;
+}
+
+func session() -> Session
+{
+    return open(Session {});
+}
+
 func fail<T>(pos value: T)
 {
+    _ = core.atomic.fetch_add<usize, 0>(&FAILED, value = 1);
+
     panic("");
 }
 
@@ -101,10 +120,12 @@ func fail_with_list() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut sessions: std.collection.List<Session> = try std.collection.List<Session>();
 
-    try sessions.push(Session {});
-    try sessions.push(Session {});
+    try sessions.push(session());
+    try sessions.push(session());
 
-    panic("");
+    fail(sessions);
+
+    return Ok(unit);
 }
 
 // The value is absent, so its end has nothing to wait for.
@@ -118,10 +139,15 @@ func return_error(pos session: Session) -> Result<unit, i32>
     return Error(3);
 }
 
-func verify(ended: usize)
+// Every value that came to exist ended once. A refused allocation keeps a case from failing with all of its values.
+func verify(ended: usize, failed: usize = 1)
 {
-    assert(core.atomic.exchange<usize, 0>(&FINISHED, value = 0) == ended, "finalizer did not run to its end once");
-    assert(core.atomic.exchange<usize, 0>(&DESTROYED, value = 0) == ended, "value was not destroyed once");
+    let opened = core.atomic.exchange<usize, 0>(&OPENED, value = 0);
+
+    assert(core.atomic.exchange<usize, 0>(&FINISHED, value = 0) == opened, "finalizer did not run to its end once");
+    assert(core.atomic.exchange<usize, 0>(&DESTROYED, value = 0) == opened, "value was not destroyed once");
+    assert(core.atomic.exchange<usize, 0>(&FAILED, value = 0) == failed, "a value was refused");
+    assert(opened == ended, "a value is missing");
 }
 
 func main()
@@ -130,7 +156,7 @@ func main()
 
     _ = catch
     {
-        fail(Session {});
+        fail(session());
 
         yield unit;
     };
@@ -142,8 +168,8 @@ func main()
         fail(
             Pair
             {
-                first = Session {},
-                second = Session {}
+                first = session(),
+                second = session()
             }
         );
 
@@ -157,7 +183,7 @@ func main()
         fail(
             Guard
             {
-                session = Session {}
+                session = session()
             }
         );
 
@@ -168,7 +194,7 @@ func main()
 
     _ = catch
     {
-        fail(Choice.Held(session = Session {}));
+        fail(Choice.Held(session = session()));
 
         yield unit;
     };
@@ -184,7 +210,7 @@ func main()
 
     verify(ended = 0);
 
-    let present: Session? = Session {};
+    let present: Session? = session();
 
     _ = catch
     {
@@ -208,7 +234,7 @@ func main()
 
     _ = catch
     {
-        fail([Session {}, Session {}]);
+        fail([session(), session()]);
 
         yield unit;
     };
@@ -225,16 +251,16 @@ func main()
     verify(ended = 2);
 
     hold_nothing<Session>();
-    verify(ended = 0);
+    verify(ended = 0, failed = 0);
 
-    _ = return_error(Session {});
+    _ = return_error(session());
 
-    verify(ended = 1);
+    verify(ended = 1, failed = 0);
 
     // Its error is reported, and the panic goes on.
     _ = catch
     {
-        fail(Rejecting {});
+        fail(open(Rejecting {}));
 
         yield unit;
     };
@@ -244,7 +270,7 @@ func main()
     // Its panic joins the one that ended the value.
     _ = catch
     {
-        fail(Panicking {});
+        fail(open(Panicking {}));
 
         yield unit;
     };

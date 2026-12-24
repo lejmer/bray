@@ -102,7 +102,7 @@ impl Lowerer<'_> {
         )?;
 
         match outcome {
-            Some(outcome) => self.finish_typed_call_panic_check(current, &source, &value, result_type, None, outcome),
+            Some(outcome) => self.finish_typed_call_panic_check(current, &source, &value, result_type, &[], outcome),
             None => Ok((current, value)),
         }
     }

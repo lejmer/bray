@@ -241,6 +241,9 @@ impl Compilation {
 
         let raw = synchronous.as_ref().unwrap_or(raw);
 
+        let crossing = self.expand_boundary_mir(realization, raw, cancellation)?;
+        let raw = crossing.as_ref().unwrap_or(raw);
+
         let empty = self.empty_outgoing_operations(realization, raw, target, cancellation)?;
 
         let admitted = bray_lowering::resolve_empty_admissions(raw, &empty)?;

@@ -10,7 +10,7 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableContractsQuery, CallableExecution, CallableExecutionRequirement,
     CallableParameterDefaultQuery, CallableParameterDefaultTemplateQuery, CallableParameterDefaultValue,
-    CallablePhaseBehavior, CallableSymbolId, StaticSymbolId, StructFieldDefaultQuery, StructFieldDefaultTemplateQuery,
+    CallablePhaseBehavior, CallableSymbolId, CallableTypeData, CallableTypeTemplate, StaticSymbolId, StructFieldDefaultQuery, StructFieldDefaultTemplateQuery,
     StructFieldDefaultValue, SymbolQueryRequest, TypeData, TypeExpressionTemplate, UnevaluatedDefaultTemplate,
     UnionPayloadDefaultValue, UnionPayloadFieldDefaultQuery, UnionPayloadFieldDefaultTemplateQuery,
 };
@@ -410,17 +410,44 @@ fn callable_execution(
     binding_context: &CompilationBindingContext<'_>,
     callable: CallableSymbolId,
 ) -> Result<CallableExecution, FactQueryError> {
+    declared_callable(
+        binding_context,
+        callable,
+        CallableTypeTemplate::execution,
+        CallableTypeData::execution,
+    )
+}
+
+/// Returns the ABI that a callable declares.
+pub(in crate::compilation) fn callable_abi(
+    binding_context: &CompilationBindingContext<'_>,
+    callable: CallableSymbolId,
+) -> Result<bray_symbols::CallableAbi, FactQueryError> {
+    declared_callable(
+        binding_context,
+        callable,
+        CallableTypeTemplate::abi,
+        CallableTypeData::abi,
+    )
+}
+
+fn declared_callable<T>(
+    binding_context: &CompilationBindingContext<'_>,
+    callable: CallableSymbolId,
+    template: impl FnOnce(&CallableTypeTemplate) -> T,
+    resolved: impl FnOnce(&CallableTypeData) -> T,
+) -> Result<T, FactQueryError> {
     let signature = binding_context
         .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableSignatureQuery>::new(callable))
         .map_err(binding_query_error)?;
 
     match signature.value().callable_type() {
-        TypeExpressionTemplate::Callable(callable) => Ok(callable.execution()),
+        TypeExpressionTemplate::Callable(callable) => Ok(template(callable)),
         TypeExpressionTemplate::Resolved(ty) => {
             let data = binding_context.semantic_values().type_data(*ty);
 
             match data {
-                TypeData::Callable(callable) => Ok(callable.execution()),
+                TypeData::Callable(callable) => Ok(resolved(callable)),
                 _ => Err(SemanticQueryFailure::contract(
                     SemanticQueryContext::Type(*ty),
                     SemanticQueryViolation::Unsupported(SemanticDataKind::CallableSignature),

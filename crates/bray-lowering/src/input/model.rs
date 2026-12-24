@@ -40,6 +40,7 @@ pub struct LoweringInput<'unit> {
     present_result_calls: &'unit [bray_symbols::CallableDefinitionId],
     restated_members: &'unit RestatedMembers,
     presents_result: bool,
+    has_foreign_abi: bool,
     native_static_templates: &'unit [bray_symbols::StaticInstanceTemplateId],
     body_checks: Option<&'unit super::requirements::BodyChecks>,
     erased_requirement_reports: &'unit super::requirements::ErasedRequirementReports,
@@ -151,6 +152,7 @@ impl<'unit> LoweringInput<'unit> {
             present_result_calls: &[],
             restated_members: const { &RestatedMembers::new() },
             presents_result: false,
+            has_foreign_abi: false,
             body_checks: None,
             erased_requirement_reports: &super::requirements::NO_ERASED_REQUIREMENT_REPORTS,
             operator_checks: &super::requirements::NO_OPERATOR_CHECKS,
@@ -313,6 +315,18 @@ impl<'unit> LoweringInput<'unit> {
     /// Whether the body being lowered returns the `T?` of a trait member where its declaration says `T`.
     pub(crate) const fn body_presents_result(&self) -> bool {
         self.presents_result
+    }
+
+    /// Says whether the body's callable has another ABI than Bray's, so its caller doesn't count what values need.
+    pub const fn with_foreign_abi(mut self, has_foreign_abi: bool) -> Self {
+        self.has_foreign_abi = has_foreign_abi;
+
+        self
+    }
+
+    /// Whether the body's callable has another ABI than Bray's.
+    pub(crate) const fn has_foreign_abi(&self) -> bool {
+        self.has_foreign_abi
     }
 
     /// Borrows the contract entries that this body checks itself.

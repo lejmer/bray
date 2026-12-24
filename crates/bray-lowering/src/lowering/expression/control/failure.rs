@@ -363,7 +363,7 @@ impl Lowerer<'_> {
         source: &bray_ir::MirSourceAnchor,
         value: &MirOperand,
         result_type: TypeId,
-        accepted_owner: Option<TypeId>,
+        admitted: &[bray_ir::MirOutgoingOwner],
         outcome_kind: CallOutcome,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let call = match self.builder.last_operation(current).map(|operation| operation.kind()) {
@@ -420,11 +420,11 @@ impl Lowerer<'_> {
             },
         );
 
-        if let Some(ty) = accepted_owner {
-            self.discharge_outgoing_owner(panicked, source, ty)?;
+        for owner in admitted {
+            self.discharge_outgoing(panicked, source, owner.clone())?;
 
             if cancels {
-                self.discharge_outgoing_owner(cancelled, source, ty)?;
+                self.discharge_outgoing(cancelled, source, owner.clone())?;
             }
         }
 

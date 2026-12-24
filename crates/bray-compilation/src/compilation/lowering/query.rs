@@ -278,6 +278,7 @@ impl Compilation {
             .with_native_static_templates(&native_static_templates)
             .with_runtime_calls(&runtime_calls)
             .with_present_results(&present_result_calls, presents_result)
+            .with_foreign_abi(self.has_foreign_abi(key, cancellation)?)
             .with_restated_members(&invoked_declarations.value().1)
             .with_body_checks(body_checks.value().as_ref())
             .with_erased_requirement_reports(&erased_requirement_reports)
@@ -303,6 +304,29 @@ impl Compilation {
         let mir = self.with_known_promises(mir, &KnownConditions::of_unit(key), cancellation)?;
 
         Ok(Ok((mir, diagnostics)))
+    }
+
+    /// Whether a unit is the body of a callable with another ABI than Bray's.
+    fn has_foreign_abi(&self, key: &BoundUnitKey, cancellation: &CancellationToken) -> Result<bool, FactQueryError> {
+        let abi = match key.kind() {
+            BoundUnitKind::CallableBody => {
+                let callable = self.body_callable(key)?.expect("a callable body belongs to a callable");
+
+                crate::compilation::behavior::callable_abi(&self.binding_context(cancellation)?, callable)?
+            }
+            BoundUnitKind::AnonymousCallable => {
+                let ty = self.anonymous_callable_type(key, cancellation)?;
+
+                let bray_symbols::TypeData::Callable(callable) = self.semantic_value_store()?.type_data(ty) else {
+                    panic!("a lambda has a callable type: {ty:?}");
+                };
+
+                callable.abi()
+            }
+            _ => bray_symbols::CallableAbi::Bray,
+        };
+
+        Ok(abi != bray_symbols::CallableAbi::Bray)
     }
 
     /// Whether a body has to prove even the asserted requirements of its calls, because it runs at compile time. The

@@ -1,0 +1,202 @@
+@link(name = "bray_foreign_owners")
+trusted module foreign_owners;
+
+using core.atomic;
+using std.task;
+
+static FINISHED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static DESTROYED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+@layout(c)
+struct Session
+{
+    value: i32;
+
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        _ = core.atomic.fetch_add<usize, 0>(&FINISHED, value = 1);
+    }
+
+    destruct()
+    {
+        assert(self.value != 0, "a value has lost its contents");
+
+        _ = core.atomic.fetch_add<usize, 0>(&DESTROYED, value = 1);
+    }
+}
+
+@layout(c)
+struct Pair
+{
+    first: Session;
+    second: Session;
+}
+
+@layout(c, tag = u32)
+union Choice
+{
+    Empty;
+    Held(session: Session);
+}
+
+callable Callback =
+    @abi(c)
+    func(pos session: Session) -> Session;
+
+@abi(c)
+@symbol(name = "bray_foreign_session_make")
+extern trusted func make(pos value: i32) -> Session
+    uses(foreign_call);
+
+@abi(c)
+@symbol(name = "bray_foreign_session_keep")
+extern trusted func keep(pos session: Session)
+    uses(foreign_call);
+
+@abi(c)
+@symbol(name = "bray_foreign_session_release")
+extern trusted func release() -> Session
+    uses(foreign_call);
+
+@abi(c)
+@symbol(name = "bray_foreign_pair_swap")
+extern trusted func swap(pos pair: Pair) -> Pair
+    uses(foreign_call);
+
+@abi(c)
+@symbol(name = "bray_foreign_choice_make")
+extern trusted func make_choice(pos tag: u32, pos value: i32) -> Choice
+    uses(foreign_call);
+
+@abi(c)
+@symbol(name = "bray_foreign_choice_pass")
+extern trusted func pass_choice(pos choice: Choice) -> Choice
+    uses(foreign_call);
+
+@abi(c)
+@symbol(name = "bray_foreign_session_call")
+extern trusted func call(pos callback: Callback, pos session: Session) -> Session
+    uses(foreign_call);
+
+@abi(c)
+func pass(pos session: Session) -> Session
+{
+    return session;
+}
+
+// The caller's value ends here, and it gets another one.
+@abi(c)
+func replace(pos session: Session) -> Session
+{
+    return { value = session.value + 1 };
+}
+
+func fail<T>(pos value: T)
+{
+    panic("");
+}
+
+func verify(ended: usize)
+{
+    assert(core.atomic.exchange<usize, 0>(&FINISHED, value = 0) == ended, "finalizer did not run to its end once");
+    assert(core.atomic.exchange<usize, 0>(&DESTROYED, value = 0) == ended, "value was not destroyed once");
+}
+
+// A kept value belongs to C, so nothing ends it here.
+trusted func create_and_keep()
+    uses(foreign_call)
+{
+    {
+        let made = trusted make(1);
+    }
+
+    verify(ended = 1);
+
+    trusted keep(trusted make(2));
+    verify(ended = 0);
+
+    {
+        let released = trusted release();
+
+        assert(released.value == 2, "C returned another value");
+    }
+
+    verify(ended = 1);
+}
+
+trusted func pass_through()
+    uses(foreign_call)
+{
+    {
+        let pair = trusted swap(Pair { first = { value = 1 }, second = { value = 2 } });
+
+        assert(pair.first.value == 2, "the pair was not swapped");
+    }
+
+    verify(ended = 2);
+
+    {
+        let held = trusted pass_choice(trusted make_choice(1, 3));
+        let empty = trusted pass_choice(trusted make_choice(0, 3));
+
+        assert(held matches Choice.Held(_), "the variant changed");
+        assert(empty matches Choice.Empty, "the variant changed");
+    }
+
+    verify(ended = 1);
+}
+
+trusted func call_back()
+    uses(foreign_call)
+{
+    let passing: Callback = pass;
+    let replacing: Callback = replace;
+
+    {
+        let passed = trusted call(passing, { value = 1 });
+    }
+
+    verify(ended = 1);
+
+    {
+        let replaced = trusted call(replacing, { value = 1 });
+
+        assert(replaced.value == 2, "the callback returned another value");
+    }
+
+    verify(ended = 2);
+
+    // Without C in between, the same function keeps the same agreement.
+    {
+        let replaced = replace(pass({ value = 1 }));
+    }
+
+    verify(ended = 2);
+}
+
+trusted func fail_with_made()
+    uses(foreign_call)
+{
+    let choice = trusted make_choice(1, 1);
+
+    fail(trusted make(2));
+}
+
+func main()
+{
+    create_and_keep();
+    pass_through();
+    call_back();
+
+    let failed = catch
+    {
+        fail_with_made();
+
+        yield unit;
+    };
+
+    verify(ended = 2);
+}

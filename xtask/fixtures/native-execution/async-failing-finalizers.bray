@@ -7,6 +7,11 @@ internal static FINISHED: core.atomic.Atomic<usize> = core.atomic.initialize<usi
 
 internal static DESTROYED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
+// Each value that came to exist, and each call that then failed with its values.
+internal static OPENED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+internal static FAILED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
 struct Session
 {
     async finalize()
@@ -39,6 +44,13 @@ struct Panicking
     }
 }
 
+func open<T>(pos value: T) -> T
+{
+    _ = core.atomic.fetch_add<usize, 0>(&OPENED, value = 1);
+
+    return value;
+}
+
 async func child(pos session: Session)
 {
     await std.task.yield_now();
@@ -46,18 +58,27 @@ async func child(pos session: Session)
 
 func fail<T>(pos value: T)
 {
+    _ = core.atomic.fetch_add<usize, 0>(&FAILED, value = 1);
+
     panic("");
 }
 
 async func fail_later<T>(pos value: T)
 {
+    _ = core.atomic.fetch_add<usize, 0>(&FAILED, value = 1);
+
     panic("");
 }
 
-func verify(ended: usize)
+// Every value that came to exist ended once. A refused allocation keeps a case from failing with its value.
+func verify()
 {
-    assert(core.atomic.exchange<usize, 0>(&FINISHED, value = 0) == ended, "finalizer did not run to its end once");
-    assert(core.atomic.exchange<usize, 0>(&DESTROYED, value = 0) == ended, "value was not destroyed once");
+    let opened = core.atomic.exchange<usize, 0>(&OPENED, value = 0);
+
+    assert(core.atomic.exchange<usize, 0>(&FINISHED, value = 0) == opened, "finalizer did not run to its end once");
+    assert(core.atomic.exchange<usize, 0>(&DESTROYED, value = 0) == opened, "value was not destroyed once");
+    assert(core.atomic.exchange<usize, 0>(&FAILED, value = 0) == 1, "a value was refused");
+    assert(opened == 1, "a value is missing");
 }
 
 async func main()
@@ -65,39 +86,39 @@ async func main()
     // Synchronous code waits within the execution that called it.
     _ = catch
     {
-        fail(Session {});
+        fail(open(Session {}));
 
         yield unit;
     };
 
-    verify(ended = 1);
+    verify();
 
     _ = catch
     {
-        fail(Panicking {});
+        fail(open(Panicking {}));
 
         yield unit;
     };
 
-    verify(ended = 1);
+    verify();
 
     // The task hasn't ended when synchronous code fails with it.
     _ = catch
     {
-        fail(child(Session {}).start());
+        fail(child(open(Session {})).start());
 
         yield unit;
     };
 
-    verify(ended = 1);
+    verify();
 
     // The finalizer of a value that a panic ends can panic itself.
     _ = catch
     {
-        await fail_later(Panicking {});
+        await fail_later(open(Panicking {}));
 
         yield unit;
     };
 
-    verify(ended = 1);
+    verify();
 }

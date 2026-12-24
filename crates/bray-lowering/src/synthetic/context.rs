@@ -36,6 +36,9 @@ pub trait SyntheticLoweringContext {
         phase: bray_bound_tree::LifecyclePhase,
     ) -> Result<bray_bound_tree::LifecycleAction, Self::Error>;
 
+    /// Returns how a value of `ty` contains other owners, whether or not it has a finalizer or destructor of its own.
+    fn contained_owners(&self, ty: TypeId) -> Result<bray_bound_tree::LifecycleAction, Self::Error>;
+
     /// Returns whether an indirect owner's selected cleanup needs an admitted frame boundary.
     fn lifecycle_requires_frame(
         &self,

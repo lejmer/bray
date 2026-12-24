@@ -121,7 +121,7 @@ impl Lowerer<'_> {
                     &source,
                     &MirOperand::Value(value),
                     invocation_result.ty(),
-                    None,
+                    &[],
                     crate::lowering::expression::CallOutcome::Selected,
                 )?
             } else {
@@ -143,7 +143,7 @@ impl Lowerer<'_> {
                     &source,
                     &value,
                     result,
-                    None,
+                    &[],
                     crate::lowering::expression::CallOutcome::Selected,
                 )?
             } else {

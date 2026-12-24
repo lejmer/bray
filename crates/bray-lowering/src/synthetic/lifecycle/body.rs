@@ -286,6 +286,10 @@ mod tests {
     impl SyntheticLoweringContext for TupleContext {
         type Error = SyntheticLoweringError;
 
+        fn contained_owners(&self, ty: TypeId) -> Result<bray_bound_tree::LifecycleAction, Self::Error> {
+            self.lifecycle_action(ty, bray_bound_tree::LifecyclePhase::Quiesce)
+        }
+
         fn lifecycle_requires_frame(
             &self,
             _: TypeId,

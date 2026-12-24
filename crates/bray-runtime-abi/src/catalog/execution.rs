@@ -1586,20 +1586,20 @@ macro_rules! runtime_role_catalog {
             }
             WaitingAdmission {
                 "Reserve local outgoing records and a secured wait before accepting an owner whose end can wait.", "waiting_admission",
-                native: (WAITING_ADMISSION_SYMBOL = "bray_runtime_waiting_admission", [Pointer, Pointer] -> Void),
+                native: (WAITING_ADMISSION_SYMBOL = "bray_runtime_waiting_admission", [Pointer, Usize, Pointer] -> Void),
                 service: Execution,
                 call_hook: (),
-                compiler: C [Pointer, Pointer] -> Void,
+                compiler: C [Pointer, Usize, Pointer] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("execution.waiting_admission"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [ConstructPanicReport]
             }
             WaitingDischarge {
                 "Discharge a consumed owner together with its secured wait.", "waiting_discharge",
-                native: (WAITING_DISCHARGE_SYMBOL = "bray_runtime_waiting_discharge", [Pointer] -> Void),
+                native: (WAITING_DISCHARGE_SYMBOL = "bray_runtime_waiting_discharge", [Pointer, Usize] -> Void),
                 service: Execution,
                 call_hook: (),
-                compiler: C [Pointer] -> Void,
+                compiler: C [Pointer, Usize] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("execution.waiting_discharge"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [DestroyPanicReport]

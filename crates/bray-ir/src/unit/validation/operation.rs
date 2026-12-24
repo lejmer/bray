@@ -41,8 +41,8 @@ pub(super) fn validate_operation(
 
     match operation.kind() {
         MirOperationKind::AdmitOutgoing { owner, runtime } => {
-            if let crate::MirOutgoingOwner::FrameFactory(callee) = owner {
-                validate_operand(unit, callee, block, Some(id))?;
+            if let Some(operand) = owner.operand() {
+                validate_operand(unit, operand, block, Some(id))?;
             }
 
             let role = match runtime.role() {
@@ -53,8 +53,8 @@ pub(super) fn validate_operation(
             validate_runtime_role(unit, *runtime, role, site)?;
         }
         MirOperationKind::DischargeOutgoing { owner, runtime } => {
-            if let crate::MirOutgoingOwner::FrameFactory(callee) = owner {
-                validate_operand(unit, callee, block, Some(id))?;
+            if let Some(operand) = owner.operand() {
+                validate_operand(unit, operand, block, Some(id))?;
             }
 
             let role = match runtime.role() {

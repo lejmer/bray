@@ -209,6 +209,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 result: self.call_result()?,
             }),
             2 => Ok(bray_ir::MirOutgoingOwner::FrameFactory(self.operand()?)),
+            3 => Ok(bray_ir::MirOutgoingOwner::Contents(self.ty()?)),
+            4 => Ok(bray_ir::MirOutgoingOwner::Held(self.operand()?)),
+            5 => Ok(bray_ir::MirOutgoingOwner::Unused(self.operand()?)),
             other => Err(unknown_tag(field, other)),
         }
     }

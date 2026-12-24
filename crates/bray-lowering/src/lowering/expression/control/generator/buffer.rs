@@ -334,8 +334,16 @@ impl Lowerer<'_> {
             ),
         )?;
 
-        let (block, replacement) =
-            self.finish_typed_call_panic_check(block, source, &replacement, owner, Some(owner), CallOutcome::Runtime)?;
+        let admitted = self.admitted_owner(owner);
+
+        let (block, replacement) = self.finish_typed_call_panic_check(
+            block,
+            source,
+            &replacement,
+            owner,
+            admitted.as_slice(),
+            CallOutcome::Runtime,
+        )?;
 
         let MirOperand::Move(replacement) = self.materialize_owned_input(block, source, replacement, owner)? else {
             panic!("generator growth retains its replacement owner until publication");
