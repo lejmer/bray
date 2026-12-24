@@ -213,10 +213,6 @@ fn declare_static_attachment<'context>(
     Ok(Some(attachment))
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the accessor receives every paired native storage and callback explicitly"
-)]
 fn declare_static_accessor<'context>(
     module: &Module<'context>,
     mapping: &CodegenStaticStorageMapping,
