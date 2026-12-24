@@ -284,53 +284,58 @@ fn divisors([low, high]: &[End; 2]) -> Vec<End> {
 fn bitwise_end(operator: Operator, ends: [&[BigInt; 2]; 2], largest: bool) -> BigInt {
     let width = ends.iter().flat_map(|ends| ends.iter()).map(BigInt::bits).max().unwrap_or(0) + 1;
 
-    // For each operand, whether its bits so far are those of its lowest and its highest value.
-    let mut states = std::collections::BTreeSet::from([[[true; 2]; 2]]);
+    // A state holds one flag for each end of each operand: whether the operand's bits so far are those of the end.
+    // The 16 possible states are members of a set when the bit at their number is set.
+    let mut states = 1_u16 << 0b1111;
     let mut result = BigInt::ZERO;
 
     for position in (0..width).rev() {
-        let mut next = [
-            std::collections::BTreeSet::new(),
-            std::collections::BTreeSet::new(),
-        ];
+        let mut next = [0_u16; 2];
+        let end_bits = ends.map(|ends| ends.each_ref().map(|end| end.bit(position)));
 
-        for state in &states {
-            for bits in [[false, false], [false, true], [true, false], [true, true]] {
-                let mut state = *state;
+        for bits in [[false, false], [false, true], [true, false], [true, true]] {
+            let mut equal = 0_u32;
+            let mut outside = 0_u32;
 
-                let possible = (0..2).all(|operand| {
-                    (0..2).all(|end| {
-                        let bit = ends[operand][end].bit(position);
+            for (operand, bit) in bits.into_iter().enumerate() {
+                for (end, end_bit) in end_bits[operand].into_iter().enumerate() {
+                    let flag = 1 << (2 * operand + end);
 
-                        // A set sign bit makes a number smaller.
-                        let inside = bits[operand] == bit || (bits[operand] == (end == 0)) != (position == width - 1);
-                        let possible = !state[operand][end] || inside;
-
-                        state[operand][end] &= bits[operand] == bit;
-
-                        possible
-                    })
-                });
-
-                let bit = match operator {
-                    Operator::BitwiseAnd => bits[0] && bits[1],
-                    Operator::BitwiseOr => bits[0] || bits[1],
-                    _ => bits[0] != bits[1],
-                };
-
-                if possible {
-                    next[usize::from(bit)].insert(state);
+                    // A set sign bit makes a number smaller.
+                    if bit == end_bit {
+                        equal |= flag;
+                    } else if (bit == (end == 0)) == (position == width - 1) {
+                        outside |= flag;
+                    }
                 }
+            }
+
+            let bit = match operator {
+                Operator::BitwiseAnd => bits[0] && bits[1],
+                Operator::BitwiseOr => bits[0] || bits[1],
+                _ => bits[0] != bits[1],
+            };
+
+            let mut remaining = states;
+
+            while remaining != 0 {
+                let state = remaining.trailing_zeros();
+
+                if state & outside == 0 {
+                    next[usize::from(bit)] |= 1 << (state & equal);
+                }
+
+                remaining &= remaining - 1;
             }
         }
 
         let mut bit = largest != (position == width - 1);
 
-        if next[usize::from(bit)].is_empty() {
+        if next[usize::from(bit)] == 0 {
             bit = !bit;
         }
 
-        states = std::mem::take(&mut next[usize::from(bit)]);
+        states = next[usize::from(bit)];
 
         if bit {
             let value = BigInt::from(1) << position;
@@ -385,5 +390,32 @@ mod tests {
         let result = operation_range(Operator::ShiftLeft, &[range(1, 1), largest]).expect("each count has a result");
 
         assert!(result.minimum > Some(BigInt::from(1)) && result.maximum.is_none());
+    }
+
+    #[test]
+    fn bitwise_ranges_end_at_the_smallest_and_largest_result() {
+        let ranges = (-5..=5)
+            .flat_map(|low| (low..=5).map(move |high| (low, high)))
+            .collect::<Vec<_>>();
+
+        for (operator, apply) in [
+            (Operator::BitwiseAnd, (|left, right| left & right) as fn(i64, i64) -> i64),
+            (Operator::BitwiseOr, |left, right| left | right),
+            (Operator::BitwiseXor, |left, right| left ^ right),
+        ] {
+            for &left in &ranges {
+                for &right in &ranges {
+                    let results = (left.0..=left.1)
+                        .flat_map(|first| (right.0..=right.1).map(move |second| apply(first, second)))
+                        .collect::<Vec<_>>();
+
+                    assert_eq!(
+                        operation_range(operator, &[range(left.0, left.1), range(right.0, right.1)]),
+                        Some(range(results.iter().min().copied(), results.iter().max().copied())),
+                        "{operator:?} of {left:?} and {right:?}"
+                    );
+                }
+            }
+        }
     }
 }
