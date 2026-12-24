@@ -24,6 +24,21 @@ use super::Compilation;
 use crate::fact::{CancellationToken, CodegenArtifactQueryKey, CompilationFactKey, FactQueryError};
 
 impl Compilation {
+    /// Fails with the errors of the package when it has any. Code generation reaches a declaration before its own check
+    /// has reported what is wrong with it.
+    pub(super) fn reject_package_errors(
+        &self,
+        cancellation: &CancellationToken,
+    ) -> Result<(), CodegenPreparationError> {
+        let package = self.check_diagnostics_with_cancellation(cancellation)?;
+
+        if package.has_errors() {
+            return Err(CodegenPreparationError::Diagnostics(package.clone()));
+        }
+
+        Ok(())
+    }
+
     pub(super) fn codegen_units_for_plan(
         &self,
         requests: &[BackendArtifactRequest],
@@ -124,11 +139,7 @@ impl Compilation {
                     }
 
                     // A body that uses a declaration with an error leaves the error to that declaration.
-                    let package = self.check_diagnostics_with_cancellation(cancellation)?;
-
-                    if package.has_errors() {
-                        return Err(CodegenPreparationError::Diagnostics(package.clone()));
-                    }
+                    self.reject_package_errors(cancellation)?;
 
                     panic!("checked native MirUnavailable contract failed: {:?}", key);
                 };

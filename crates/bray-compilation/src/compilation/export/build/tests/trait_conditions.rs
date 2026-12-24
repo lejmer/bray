@@ -158,9 +158,21 @@ fn conditions_of_another_package_can_call_the_members_of_its_traits() {
     assert_eq!(conditions, 5);
 }
 
+/// Checks that a program with errors has no code, and that building it reports them.
+#[track_caller]
+fn assert_build_reports(source: &str, expected: &[DiagnosticKind]) {
+    let error = compilation_with_dependencies(source, [])
+        .codegen_instance_count_for_test(|_| true)
+        .expect_err("the program must not have code");
+
+    let diagnostics = error.diagnostics().expect("the error belongs to the program");
+
+    assert_eq!(crate::test_support::diagnostic_kinds(diagnostics), expected, "{source}");
+}
+
 #[test]
 fn a_program_that_calls_a_value_with_an_error_in_its_condition_reports_the_error() {
-    let consumer = compilation_with_dependencies(
+    assert_build_reports(
         r#"
             module app;
 
@@ -184,17 +196,38 @@ fn a_program_that_calls_a_value_with_an_error_in_its_condition_reports_the_error
                 return apply(unchanged);
             }
         "#,
-        [],
+        &[DiagnosticKind::CheckingInvalidConstantExpression],
     );
+}
 
-    let error = consumer
-        .codegen_instance_count_for_test(|_| true)
-        .expect_err("the program must not have code");
+#[test]
+fn a_program_that_calls_a_member_that_an_implementation_lacks_reports_the_error() {
+    assert_build_reports(
+        r#"
+            module app;
 
-    let diagnostics = error.diagnostics().expect("the error belongs to the program");
+            trait Source
+            {
+                func size() -> i32;
+            }
 
-    assert_eq!(
-        crate::test_support::diagnostic_kinds(diagnostics),
-        [DiagnosticKind::CheckingInvalidConstantExpression]
+            struct Value {}
+
+            impl Value(Source) {}
+
+            func size<S>(pos source: &S) -> i32
+                with(S: Source)
+            {
+                return source.size();
+            }
+
+            func main() -> i32
+            {
+                let value: Value = {};
+
+                return size(&value);
+            }
+        "#,
+        &[DiagnosticKind::CheckingMissingTraitFulfillment],
     );
 }
