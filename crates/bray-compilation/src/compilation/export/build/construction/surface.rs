@@ -322,6 +322,20 @@ fn external_key(
 
     let key = match graph.symbol_key(symbol).map(|key| key.data()) {
         Some(SymbolKeyData::Module { path, .. }) => ExternalSymbolKey::module(owner_key.clone(), path.clone()),
+        // An error about a use in another package names the parameter that the use leaves open.
+        Some(SymbolKeyData::Synthesized(synthesized))
+            if matches!(
+                synthesized.role(),
+                SynthesizedSymbolRole::InferredImplementationTypeParameter
+                    | SynthesizedSymbolRole::InferredImplementationConstParameter
+            ) =>
+        {
+            let name = graph
+                .member_name(symbol)
+                .expect("an inferred implementation parameter has a name");
+
+            ExternalSymbolKey::named(owner_key, symbol.kind(), name.clone())
+        }
         Some(SymbolKeyData::Synthesized(synthesized)) => Some(
             ExternalSymbolKey::synthesized(owner_key, synthesized.role(), external_synthesized_ordinal(synthesized))
                 .unwrap_or_else(|error| {

@@ -1343,6 +1343,32 @@ Result type, expected type, and type-valued member outputs do not select an arm.
 
 A trait-qualified receiver expression can select an exact trait application before member lookup.
 
+A use of a trait member must determine an argument for every parameter of the selected implementation. The receiver type
+determines the parameters that appear in the implementing subject. Only a trait application determines the others, such
+as the one that a trait-qualified receiver or a constraint names. The arguments and the result of a call determine none
+of them. A use that leaves a parameter undetermined is rejected.
+
+```bray
+trait Limited<const LIMIT: i32>
+{
+    func limit() -> i32;
+}
+
+impl Line(Limited<N>)
+{
+    func limit() -> i32
+    {
+        return N;
+    }
+}
+
+line.limit()             // rejected: nothing determines N
+line(Limited<3>).limit() // N is 3
+```
+
+Inside an implementation, a member that is selected on `Self` belongs to the trait application that the implementation
+fulfills.
+
 Trait implementations for type-form subjects participate in method resolution only when the receiver expression has
 that exact receiver type.
 

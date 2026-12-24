@@ -350,6 +350,8 @@ define_diagnostic_categories! {
     CheckingUnmetViewRefinement,
     /// A type would implement a trait if a `using` declaration named an implementation of another package.
     CheckingImplementationNotImported,
+    /// A use of a member leaves a parameter of the implementation that provides it without an argument.
+    CheckingUndeterminedImplementationParameter,
     /// A path to a method or an overload is used as a value, although only a call can use it.
     CheckingCallRequired,
     /// An internal checker contract failed for one exact source construct.
@@ -1035,6 +1037,7 @@ impl DiagnosticKind {
             Self::CheckingMissingViewImplementation => 7195,
             Self::CheckingUnmetViewRefinement => 7221,
             Self::CheckingImplementationNotImported => 7200,
+            Self::CheckingUndeterminedImplementationParameter => 7222,
             Self::CheckingCallRequired => 7280,
             Self::CheckingCapacityExceeded => 7114,
             Self::CheckingCannotInferExpressionType => 7002,
@@ -1467,6 +1470,7 @@ impl DiagnosticKind {
             Self::CheckingMissingViewImplementation => "checking_missing_view_implementation",
             Self::CheckingUnmetViewRefinement => "checking_unmet_view_refinement",
             Self::CheckingImplementationNotImported => "checking_implementation_not_imported",
+            Self::CheckingUndeterminedImplementationParameter => "checking_undetermined_implementation_parameter",
             Self::CheckingCallRequired => "checking_call_required",
             Self::CheckingCapacityExceeded => "checking_capacity_exceeded",
             Self::CheckingCannotInferExpressionType => "checking_cannot_infer_expression_type",
