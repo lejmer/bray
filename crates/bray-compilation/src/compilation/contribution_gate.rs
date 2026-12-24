@@ -312,7 +312,10 @@ impl Compilation {
                             .last()
                             .map_or(directive.syntax(), |argument| argument.expression().syntax());
 
-                        diagnostics.add(malformed_directive_argument_diagnostic(syntax.span()));
+                        diagnostics.add(malformed_directive_argument_diagnostic(
+                            syntax.span(),
+                            DiagnosticNoteKind::WriteOneConditionInGate,
+                        ));
                     }
 
                     DiagnosticResult::without_diagnostics(ModuleContributionGate::new(false, []))
@@ -936,6 +939,24 @@ mod tests {
                 .collect::<Vec<_>>();
 
             assert_eq!(kinds, [DiagnosticKind::BindingMalformedDirectiveArgument], "{arguments}");
+        }
+    }
+
+    #[test]
+    fn test_modules_have_no_arguments() {
+        for argument in ["1", "true", "\"a\"", "x = 1", "missing", "call()"] {
+            for source in [
+                format!("@test({argument}) module app;"),
+                format!("module app; @test({argument}) module inner {{}}"),
+            ] {
+                let kinds = compilation(&source)
+                    .check_diagnostics()
+                    .iter()
+                    .map(|diagnostic| diagnostic.kind())
+                    .collect::<Vec<_>>();
+
+                assert_eq!(kinds, [DiagnosticKind::CheckingInvalidTestModuleDirective], "{source}");
+            }
         }
     }
 

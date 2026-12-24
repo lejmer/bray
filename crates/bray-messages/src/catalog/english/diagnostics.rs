@@ -2520,6 +2520,10 @@ const NOTE_USE_TARGET_PROPERTIES_IN_GATE: &[MessageTemplatePart] = &[MessageTemp
      comparisons, `!`, `&&` and `||` here.",
 )];
 
+const NOTE_WRITE_ONE_CONDITION_IN_GATE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Write one condition without a name in `@target(...)`. Combine several conditions with `&&` or `||`.",
+)];
+
 const NOTE_CONSTANT_EVALUATION_MUST_FIT_LIMITS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "reduce the compile-time work or select larger constant-evaluation limits",
 )];
@@ -2720,6 +2724,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ConstantReadsOnlyConstants
         | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
         | DiagnosticNoteKind::UseTargetPropertiesInGate
+        | DiagnosticNoteKind::WriteOneConditionInGate
         | DiagnosticNoteKind::ConstantEvaluationMustFitLimits
         | DiagnosticNoteKind::MoveConditionToType
         | DiagnosticNoteKind::AddTrustedToModule
@@ -3728,7 +3733,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::BlockCommentNeedsTerminator => lexical_note_template(kind),
         DiagnosticNoteKind::CallableAbiDirectiveMustNameSupportedAbi
         | DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm
-        | DiagnosticNoteKind::UseTargetPropertiesInGate => directive_note_template(kind),
+        | DiagnosticNoteKind::UseTargetPropertiesInGate
+        | DiagnosticNoteKind::WriteOneConditionInGate => directive_note_template(kind),
         DiagnosticNoteKind::ModuleDependencyRequiresUsing
         | DiagnosticNoteKind::RemoveUnusedUsing
         | DiagnosticNoteKind::ImportImplementation
@@ -3956,6 +3962,7 @@ const fn directive_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_DIRECTIVE_ARGUMENT_MUST_HAVE_COMPLETE_FORM)
         }
         DiagnosticNoteKind::UseTargetPropertiesInGate => MessageTemplate::new(NOTE_USE_TARGET_PROPERTIES_IN_GATE),
+        DiagnosticNoteKind::WriteOneConditionInGate => MessageTemplate::new(NOTE_WRITE_ONE_CONDITION_IN_GATE),
         _ => panic!("only a note about directives has a template here"),
     }
 }

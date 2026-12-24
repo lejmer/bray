@@ -135,6 +135,8 @@ define_diagnostic_categories! {
     ConstantDefaultMustBeEvaluable,
     /// What the condition of a module can contain.
     UseTargetPropertiesInGate,
+    /// A module has one condition, without a name.
+    WriteOneConditionInGate,
     /// Constant-evaluation resource-limit recovery guidance.
     ConstantEvaluationMustFitLimits,
     /// Move the condition for a type's end from the implementation to the type.
@@ -477,6 +479,7 @@ impl DiagnosticNoteKind {
             Self::ConstantReadsOnlyConstants => "constant_reads_only_constants",
             Self::ConstantDefaultMustBeEvaluable => "constant_default_must_be_evaluable",
             Self::UseTargetPropertiesInGate => "use_target_properties_in_gate",
+            Self::WriteOneConditionInGate => "write_one_condition_in_gate",
             Self::ConstantEvaluationMustFitLimits => "constant_evaluation_must_fit_limits",
             Self::MoveConditionToType => "move_condition_to_type",
             Self::AddTrustedToModule => "add_trusted_to_module",
