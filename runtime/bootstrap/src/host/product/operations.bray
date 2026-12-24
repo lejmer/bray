@@ -48,11 +48,6 @@ trusted internal func transition_locked(
     {
         if let ?product = find_product(&mut products, key)
         {
-            if operation == 12 && product.state.phase matches Open && product.execution matches none
-            {
-                return product.state.observation(3);
-            }
-
             let status = product.state.transition(operation);
 
             if let ?failure = product.failure

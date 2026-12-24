@@ -102,16 +102,17 @@ trusted internal func acknowledge_domain_locked(
                 product.state.last_incident = cleanup.last_incident;
             }
 
-            let operation: u32 = if worker
+            if worker
             {
-                yield 13;
+                product.state.release_worker();
             }
-            else
-            {
-                yield 8;
-            };
 
-            let status = product.state.transition(operation);
+            let status = product.state.transition(8);
+
+            if worker && product.state.workers == 0
+            {
+                signal_progress(trusted bray.runtime.bootstrap.host.lease_synchronization(lease));
+            }
 
             return product.state.observation(status);
         }
@@ -128,7 +129,6 @@ trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explic
     {
         statics = none,
         reservations = none,
-        execution = none,
         cleaned = 0,
         incidents = 0,
         last_incident =
@@ -182,7 +182,7 @@ trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explic
     };
 
     // Reporting and destruction finish before release can trigger product teardown or worker join.
-    return trusted progress(key, current, identity);
+    return trusted progress(key, current);
 }
 
 @abi(c)
@@ -250,6 +250,40 @@ trusted internal func cleanup_domains(pos identity: u64)
         if result.status == 5
         {
             trusted core.target.abort();
+        }
+    }
+}
+
+// Asks every worker that is a member of the product to leave it. The host lock keeps their records live.
+trusted internal func detach_workers(pos input: &mut(bray.runtime.bootstrap.host.HostStorage?), pos key: usize)
+    uses(raw_memory, foreign_call)
+{
+    let registered = trusted lambda(pos context: core.memory.SharedPointer<u8>)
+        ensures(trusted bray.runtime.bootstrap.host.attached_worker(context = context))
+        executes(pure, total) {};
+
+    if let ?mut storage = input
+    {
+        let attachments = trusted std.memory.initialized_slice_mut<bray.runtime.bootstrap.host.Attachment>(
+            &mut storage.attachments
+        );
+
+        for attachment in mut attachments.*
+        {
+            if let ?worker = attachment.worker
+            {
+                if let ?mut domains = attachment.domains
+                {
+                    if !attachment.closing && find_domain(&mut domains, key) matches ?_
+                    {
+                        let context = worker.context;
+
+                        registered(context);
+
+                        trusted worker.detach(context);
+                    }
+                }
+            }
         }
     }
 }
@@ -336,7 +370,7 @@ trusted internal func detaching_product(pos products: &(std.memory.RawBuffer<Pro
         {
             if row.key == key
             {
-                return row.state.phase matches Detaching | WaitingForWorkers;
+                return row.state.phase matches Detaching;
             }
         }
     }

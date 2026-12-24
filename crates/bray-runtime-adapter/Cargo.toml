@@ -17,8 +17,8 @@ callback = ["dep:bray-runtime", "dep:bray-runtime-abi"]
 cancellation = []
 # Exports the entries for native events.
 event = ["dep:bray-runtime", "dep:bray-runtime-abi"]
-# Exports the entries for the product host.
-host = ["dep:bray-runtime", "dep:bray-runtime-abi"]
+# Selects the archive for the product host, whose code has no exports of its own here.
+host = []
 # Exports the entries for the scheduler.
 scheduler = ["dep:bray-runtime", "dep:bray-runtime-abi"]
 # Exports the test host, which also needs all other entries.

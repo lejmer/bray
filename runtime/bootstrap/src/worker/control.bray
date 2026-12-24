@@ -53,35 +53,40 @@ trusted internal func acquire_ready(pos owner: &Scope, pos lanes: u32) -> bray.r
 }
 
 @abi(c)
-trusted internal func notification(pos pointer: DataPointer<Reference>)
-    requires(trusted reference_slot(pointer = pointer))
+trusted internal func detach(pos context: core.memory.SharedPointer<u8>)
+    requires(trusted bray.runtime.bootstrap.host.attached_worker(context = context))
+    uses(raw_memory, unchecked_alias, layout_reinterpret)
 {
-    trusted notify_reference(trusted borrow_reference(&pointer, pointer));
-}
+    let pointer = trusted std.memory.reinterpret<Worker, u8>(context.address);
 
-trusted internal func notify_reference(pos reference: &Reference)
-    requires(trusted retained(owner = &reference.marker))
-    ensures(trusted retained(owner = &reference.marker))
-    uses(raw_memory)
-{
-    {
-        let mut guard = trusted lock(reference);
-        let state = trusted locked_state(reference, &mut guard);
+    let permit = trusted lambda(pos context: core.memory.SharedPointer<u8>, pos pointer: DataPointer<Worker>)
+        requires(trusted bray.runtime.bootstrap.host.attached_worker(context = context))
+        ensures(
+            trusted core.memory.valid_read<Worker>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<Worker>(pointer = pointer),
+            trusted core.memory.initialized_as<Worker>(pointer = pointer),
+            trusted core.memory.shared_alias_valid<Worker>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<Worker>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<Worker>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<Worker>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<Worker>(pointer = pointer, count = 1)
+        )
+        executes(pure, total) {};
 
-        if let ?entries = state.entries
-        {
-            let rows = trusted std.memory.initialized_slice<std.memory.RawBuffer<Worker>>(&entries);
+    trusted permit(context, pointer);
 
-            for row in rows.*
-            {
-                let workers = trusted std.memory.initialized_slice<Worker>(row);
+    let row = trusted &pointer.*;
 
-                core.atomic.store<u32, 2>(&workers[0].detach, 1);
-            }
-        }
-    }
+    let retain = trusted lambda(pos context: core.memory.SharedPointer<u8>, pos row: &Worker)
+        requires(trusted bray.runtime.bootstrap.host.attached_worker(context = context))
+        ensures(trusted retained(owner = &row.pool.marker))
+        executes(pure, total) {};
 
-    trusted notify_scheduler(reference);
+    trusted retain(context, row);
+
+    core.atomic.store<u32, 2>(&row.detach, 1);
+
+    trusted notify_scheduler(&row.pool);
 }
 
 trusted internal func notify_scheduler(pos reference: &Reference)

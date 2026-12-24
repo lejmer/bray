@@ -9,8 +9,9 @@ internal union Phase
     Forming;
     Open;
     Closing;
+
+    // Only the workers of an execution are still members. Each one leaves on its own thread.
     Detaching;
-    WaitingForWorkers;
     Cleaning;
     Closed;
     Failed;
@@ -37,7 +38,6 @@ internal struct State
             case Open { yield 1; }
             case Closing { yield 2; }
             case Detaching { yield 2; }
-            case WaitingForWorkers { yield 2; }
             case Cleaning { yield 2; }
             case Closed { yield 3; }
             case Failed { yield 4; }
@@ -98,8 +98,8 @@ internal struct State
             return self.status();
         }
 
-        let acquiring: bool = operation == 1 || operation == 3 || operation == 7 || operation == 12;
-        let releasing: bool = operation == 2 || operation == 4 || operation == 8 || operation == 13;
+        let acquiring: bool = operation == 1 || operation == 3 || operation == 7;
+        let releasing: bool = operation == 2 || operation == 4 || operation == 8;
 
         if !acquiring && !releasing
         {
@@ -131,7 +131,7 @@ internal struct State
 
         let maximum: usize = ~0;
 
-        if acquiring && count == maximum || operation == 12 && self.workers == maximum
+        if acquiring && count == maximum
         {
             return 5;
         }
@@ -141,7 +141,7 @@ internal struct State
             return 3;
         }
 
-        if operation == 13 && self.workers == 0 || operation == 8 && self.attachments == self.workers
+        if operation == 8 && self.attachments == self.workers
         {
             return 3;
         }
@@ -166,20 +166,6 @@ internal struct State
         else
         {
             self.attachments = next;
-
-            if operation == 12
-            {
-                self.workers += 1;
-            }
-            else if operation == 13
-            {
-                self.workers -= 1;
-
-                if self.workers == 0 && self.phase matches WaitingForWorkers
-                {
-                    self.phase = Phase.Closing;
-                }
-            }
         }
 
         return if self.phase matches Open
@@ -190,6 +176,17 @@ internal struct State
         {
             yield 1;
         };
+    }
+
+    // The membership itself still ends with its attachment.
+    mut func release_worker()
+    {
+        self.workers -= 1;
+
+        if self.workers == 0 && self.phase matches Detaching
+        {
+            self.phase = Phase.Closing;
+        }
     }
 
     mut func select_cleanup() -> Phase?

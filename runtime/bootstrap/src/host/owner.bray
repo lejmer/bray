@@ -421,7 +421,8 @@ trusted internal func insert_attachment(
             report_observer = none,
             domains = none,
             cleanup = fresh_attachment_exit(identity, native_thread),
-            execution = none
+            execution = none,
+            worker = none
         }
     );
 

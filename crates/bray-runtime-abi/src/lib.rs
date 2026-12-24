@@ -42,15 +42,14 @@ pub use platform::{
 };
 pub use process::{NativePlatformChildRequest, NativePlatformExitStatus};
 pub use product::{
-    NativeCleanupIncident, NativeProductBinding, NativeProductCleanupBody, NativeProductCleanupResult,
-    NativeProductExecution, NativeProductExecutionFactory, NativeProductHandle, NativeProductHostDescriptor,
+    NativeCleanupIncident, NativeProductBinding, NativeProductHandle, NativeProductHostDescriptor,
     NativeProductHostObservation, NativeProductHostOperation, NativeProductHostState, NativeProductHostStatus,
     NativeProductIdentity, NativeProductLoadObservation, NativeProductProviderControl, NativeProductProviderFormation,
     NativeProductProviderNotify, NativeProductProviderOperations, NativeProductProviderRetire,
     NativeProductProviderRoot, NativeProductRetirement, NativeProviderDomain, NativeStaticAccessCallback,
     NativeStaticAdmissionCallback, NativeStaticCleanupCallback, NativeStaticDuration, NativeStaticFinalizeCallback,
     NativeStaticFinalizer, NativeStaticHostEntry, NativeStaticIdentity, NativeStaticTransitionCallback,
-    NativeThreadStaticCleanupRegistration, NativeTypeIdentity, PRODUCT_HOST_ABI_VERSION, PROVIDER_EXECUTION_SERVICES,
+    NativeThreadStaticCleanupRegistration, NativeTypeIdentity, PRODUCT_HOST_ABI_VERSION,
     PROVIDER_HOST_SERVICES,
 };
 pub use provider::{

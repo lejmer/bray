@@ -21,7 +21,6 @@ impl Compilation {
         mappings: &[CodegenMappings],
         entries: &[super::super::super::realization::ProductStaticHostEntry],
         native_statics: &[bray_native_artifact::NativeStatic],
-        execution: bool,
         executable_host: Option<&ExecutableHostContract>,
         mut runtime_dependencies: BTreeMap<
             bray_runtime_abi::NativeStaticIdentity,
@@ -189,7 +188,6 @@ impl Compilation {
         Ok(Some(
             CodegenProductHostMapping::try_new(owner.clone(), identity, descriptor_symbol, control_symbol, statics)
                 .expect("ordered static host contributions must form a valid product mapping")
-                .with_execution(execution)
                 .with_unattached_statics(unattached),
         ))
     }

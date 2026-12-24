@@ -49,6 +49,35 @@ trusted internal func exchange_attachment_execution(pos execution: ExecutionOwne
     return (4, execution);
 }
 
+// Marks the thread of the current attachment as a worker of the execution that the attachment owns.
+trusted internal func attach_worker(pos worker: AttachedWorker)
+    requires(trusted attached_worker(context = worker.context))
+    uses(intrinsic)
+{
+    let lease = host_access();
+
+    if !lease.active
+    {
+        trusted core.target.abort();
+    }
+
+    let identity = trusted current_attachment_locked(&lease);
+    let mut anchor = trusted host_anchor(&lease);
+    let host = trusted host_value(&lease, &mut anchor);
+
+    if let ?mut storage = host.storage
+    {
+        if let ?entry = find_attachment(&mut storage, identity, 0)
+        {
+            entry.worker = worker;
+
+            return;
+        }
+    }
+
+    trusted core.target.abort();
+}
+
 // The actual attachment row owns its installed execution record. Replacement
 // transfers that complete owner and installs the incoming owner in the same slot.
 trusted internal func replace_execution_owner(

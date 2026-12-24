@@ -126,11 +126,7 @@ trusted internal func finish_reservation(pos key: usize)
 
             if product.reservers == 0 && !(product.state.phase matches Open)
             {
-                let synchronization = trusted bray.runtime.bootstrap.host.lease_synchronization(&lease);
-
-                _ = core.atomic.fetch_add<u32, 3>(&synchronization.reservations, value = 1);
-
-                core.atomic.notify_all<u32>(&synchronization.reservations);
+                signal_progress(trusted bray.runtime.bootstrap.host.lease_synchronization(&lease));
             }
 
             return;
@@ -140,6 +136,7 @@ trusted internal func finish_reservation(pos key: usize)
     trusted core.target.abort();
 }
 
+// Retains an open product until `finish_reservation`.
 trusted internal func retain_product(pos key: usize) -> usize?
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
@@ -157,21 +154,16 @@ trusted internal func retain_product(pos key: usize) -> usize?
     {
         if let ?product = find_product(&mut products, key)
         {
-            if product.state.transition(1) == 0
+            if product.state.phase matches Open && product.reservers != std.numeric.USIZE_MAX
             {
+                product.reservers += 1;
+
                 return product.thread_statics;
             }
         }
     }
 
     return none;
-}
-
-// The last entry of a closing product continues its cleanup.
-trusted internal func release_product(pos key: usize)
-    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
-{
-    _ = trusted progress(key, trusted transition(key, 2));
 }
 
 trusted internal func has_domain(pos domains: &mut(std.memory.RawBuffer<ThreadDomain>?), pos key: usize) -> bool

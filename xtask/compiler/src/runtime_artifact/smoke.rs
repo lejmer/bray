@@ -590,7 +590,6 @@ fn audit_bootstrap_link_map(map: &Path) -> Result<(), CommandError> {
     let forbidden = [
         bray_runtime_abi::symbols::SYNCHRONOUS_ROOT_EXECUTION_SYMBOL,
         bray_runtime_abi::symbols::FOREIGN_CALLBACK_EXECUTION_SYMBOL,
-        bray_runtime_abi::symbols::PRODUCT_EXECUTION_PROVIDER_SYMBOL,
         bray_runtime_abi::symbols::TASK_ALLOCATION_SYMBOL,
         bray_runtime_abi::symbols::TASK_START_SYMBOL,
         bray_runtime_abi::symbols::WAKE_SYMBOL,

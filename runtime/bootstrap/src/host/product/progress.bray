@@ -13,7 +13,6 @@ internal struct PendingCleanup
 {
     mut statics: std.memory.RawBuffer<AdmittedStatic>?;
     mut reservations: std.memory.RawBuffer<ThreadReservation>?;
-    mut execution: Execution?;
     mut cleaned: usize;
     mut incidents: usize;
     mut last_incident: Identity;
@@ -32,26 +31,20 @@ internal func add_count(pos current: usize, pos additional: usize) -> usize
     };
 }
 
-// The native context lends this exact owner exclusively until the callback returns.
-internal struct CleanupBorrow
-{
-    pointer: DataPointer<PendingCleanup>;
-}
-
 @copy
 internal union Progress
 {
     Idle;
-    Detach;
     Cleanup;
     ObserveProvider;
-    AwaitReservations(pos finished: u32);
+    Await(pos change: u32);
 }
 
 trusted internal func select_progress_locked(
     pos lease: &bray.runtime.bootstrap.host.HostLease,
     pos anchor: &mut bray.runtime.bootstrap.host.HostAnchor,
     pos key: usize,
+    pos wait: bool,
     pos cleanup: &mut PendingCleanup
 ) -> Progress
     requires(
@@ -65,7 +58,6 @@ trusted internal func select_progress_locked(
         )
     )
     ensures(trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition))
-    uses(intrinsic)
 {
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, anchor);
 
@@ -93,7 +85,7 @@ trusted internal func select_progress_locked(
             {
                 let synchronization = trusted bray.runtime.bootstrap.host.lease_synchronization(lease);
 
-                return Progress.AwaitReservations(core.atomic.load<u32, 1>(&synchronization.reservations));
+                return Progress.Await(core.atomic.load<u32, 1>(&synchronization.progress));
             }
 
             let selected = product.state.select_cleanup();
@@ -102,31 +94,29 @@ trusted internal func select_progress_locked(
             {
                 if phase matches Detaching
                 {
-                    if product.execution matches none
-                    {
-                        trusted core.target.abort();
-                    }
-
-                    // The local progress owner retains the complete execution
-                    // resource across the callback and reentrant host access.
-                    internal std.memory.swap_values<(Execution?)>(&mut product.execution, &mut cleanup.execution);
-
-                    return Progress.Detach;
+                    detach_workers(&mut host.storage, key);
                 }
+                else
+                {
+                    internal std.memory.swap_values<(std.memory.RawBuffer<AdmittedStatic>?)>(
+                        &mut product.statics,
+                        &mut cleanup.statics
+                    );
 
-                internal std.memory.swap_values<(std.memory.RawBuffer<AdmittedStatic>?)>(
-                    &mut product.statics,
-                    &mut cleanup.statics
-                );
+                    internal std.memory.swap_values<(std.memory.RawBuffer<ThreadReservation>?)>(
+                        &mut product.reservations,
+                        &mut cleanup.reservations
+                    );
 
-                internal std.memory.swap_values<(std.memory.RawBuffer<ThreadReservation>?)>(
-                    &mut product.reservations,
-                    &mut cleanup.reservations
-                );
+                    return Progress.Cleanup;
+                }
+            }
 
-                internal std.memory.swap_values<(Execution?)>(&mut product.execution, &mut cleanup.execution);
+            if wait && product.state.phase matches Detaching | Cleaning
+            {
+                let synchronization = trusted bray.runtime.bootstrap.host.lease_synchronization(lease);
 
-                return Progress.Cleanup;
+                return Progress.Await(core.atomic.load<u32, 1>(&synchronization.progress));
             }
         }
     }
@@ -138,9 +128,7 @@ trusted internal func finish_progress_locked(
     pos lease: &bray.runtime.bootstrap.host.HostLease,
     pos anchor: &mut bray.runtime.bootstrap.host.HostAnchor,
     pos key: usize,
-    pos cleanup: &mut PendingCleanup,
-    pos completed: bool,
-    pos detached: bool
+    pos cleanup: &mut PendingCleanup
 ) -> Observation
     requires(
         trusted native_host(),
@@ -161,69 +149,29 @@ trusted internal func finish_progress_locked(
     {
         if let ?product = find_product(&mut products, key)
         {
-            if !detached
+            product.state.cleaned = add_count(product.state.cleaned, cleanup.cleaned);
+            product.state.incidents = add_count(product.state.incidents, cleanup.incidents);
+
+            if cleanup.incidents != 0
             {
-                if completed
-                {
-                    product.state.cleaned = add_count(product.state.cleaned, cleanup.cleaned);
-                    product.state.incidents = add_count(product.state.incidents, cleanup.incidents);
+                product.state.last_incident = cleanup.last_incident;
+            }
 
-                    if cleanup.incidents != 0
-                    {
-                        product.state.last_incident = cleanup.last_incident;
-                    }
+            if product.provider matches none
+            {
+                product.descriptor = none;
+            }
 
-                    if product.provider matches none
-                    {
-                        product.descriptor = none;
-                    }
-
-                    product.state.phase = if product.failure matches ?_
-                    {
-                        yield Phase.Failed;
-                    }
-                    else
-                    {
-                        yield Phase.Closed;
-                    };
-                }
-                else
-                {
-                    internal std.memory.swap_values<(std.memory.RawBuffer<AdmittedStatic>?)>(
-                        &mut product.statics,
-                        &mut cleanup.statics
-                    );
-
-                    internal std.memory.swap_values<(std.memory.RawBuffer<ThreadReservation>?)>(
-                        &mut product.reservations,
-                        &mut cleanup.reservations
-                    );
-
-                    internal std.memory.swap_values<(Execution?)>(&mut product.execution, &mut cleanup.execution);
-
-                    product.state.phase = Phase.Closing;
-
-                    return product.state.observation(5);
-                }
+            product.state.phase = if product.failure matches ?_
+            {
+                yield Phase.Failed;
             }
             else
             {
-                if !(product.state.phase matches Detaching)
-                {
-                    trusted core.target.abort();
-                }
+                yield Phase.Closed;
+            };
 
-                internal std.memory.swap_values<(Execution?)>(&mut product.execution, &mut cleanup.execution);
-
-                product.state.phase = if product.state.workers == 0
-                {
-                    yield Phase.Closing;
-                }
-                else
-                {
-                    yield Phase.WaitingForWorkers;
-                };
-            }
+            signal_progress(trusted bray.runtime.bootstrap.host.lease_synchronization(lease));
 
             if let ?failure = product.failure
             {
@@ -283,47 +231,19 @@ trusted internal func clean_statics(pos cleanup: &mut PendingCleanup)
     }
 }
 
-@abi(c)
-trusted internal func cleanup_continuation(pos context: usize) -> u32
-    requires(trusted native_host())
-    uses(raw_memory, unchecked_alias)
+// Tells the threads that wait for a closing product that its state changed.
+internal func signal_progress(pos synchronization: &bray.runtime.bootstrap.host.Synchronization)
 {
-    let pointer = trusted lambda(pos context: usize) -> DataPointer<PendingCleanup>
-        requires(trusted native_host())
-        ensures(
-            trusted core.memory.valid_write<PendingCleanup>(pointer = result, count = 1),
-            trusted core.memory.aligned_for<PendingCleanup>(pointer = result),
-            trusted core.memory.initialized_as<PendingCleanup>(pointer = result),
-            trusted core.memory.exclusive_alias_valid<PendingCleanup>(pointer = result, count = 1),
-            trusted core.memory.epoch_current<PendingCleanup>(pointer = result, count = 1),
-            trusted core.memory.synchronized_access<PendingCleanup>(pointer = result, count = 1),
-            trusted core.memory.movement_stable<PendingCleanup>(pointer = result, count = 1),
-            trusted core.memory.finalization_pending<PendingCleanup>(pointer = result, count = 1),
-            trusted bray.runtime.bootstrap.pool.protocol_access()
-        )
-        executes(total)
-        uses(intrinsic)
-    {
-        return trusted core.target.from_exposed_address<PendingCleanup>(address = context);
-    };
+    _ = core.atomic.fetch_add<u32, 3>(&synchronization.progress, value = 1);
 
-    let address = trusted pointer(context);
-
-    let mut invocation: CleanupBorrow =
-    {
-        pointer = address
-    };
-
-    let cleanup = trusted &mut address.*;
-
-    trusted clean_statics(cleanup);
-
-    return 0;
+    core.atomic.notify_all<u32>(&synchronization.progress);
 }
 
-trusted internal func progress(pos key: usize, pos mut observation: Observation, pos attachment: u64 = 0) -> Observation
+// Advances a closing product as far as its obligations allow. A caller that waits must hold none of them itself. It
+// returns once the workers have left and the statics are clean.
+trusted internal func progress(pos key: usize, pos mut observation: Observation, wait: bool = false) -> Observation
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(foreign_call, intrinsic, raw_memory, unchecked_alias)
+    uses(intrinsic, raw_memory, unchecked_alias)
 {
     while observation.state == 2
     {
@@ -331,7 +251,6 @@ trusted internal func progress(pos key: usize, pos mut observation: Observation,
         {
             statics = none,
             reservations = none,
-            execution = none,
             cleaned = 0,
             incidents = 0,
             last_incident =
@@ -351,20 +270,30 @@ trusted internal func progress(pos key: usize, pos mut observation: Observation,
 
             let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
 
-            yield trusted select_progress_locked(&lease, &mut anchor, key, &mut cleanup);
+            yield trusted select_progress_locked(&lease, &mut anchor, key, wait, &mut cleanup);
         };
-
-        let mut completed: bool = true;
-        let mut detached: bool = false;
 
         match consume selected
         {
-            case Idle { return observation; }
-            case AwaitReservations(finished)
+            case Idle
+            {
+                 // Another thread can have finished the cleanup since the last observation.
+                return if wait
+                {
+                    yield trusted transition(key, 6);
+                }
+                else
+                {
+                    yield observation;
+                };
+            }
+            case Await(change)
             {
                 let synchronization = trusted &bray.runtime.bootstrap.host.synchronization_pointer().*;
 
-                core.atomic.wait<u32, 1>(&synchronization.reservations, finished);
+                core.atomic.wait<u32, 1>(&synchronization.progress, change);
+
+                observation = trusted transition(key, 6);
 
                 continue;
             }
@@ -377,65 +306,16 @@ trusted internal func progress(pos key: usize, pos mut observation: Observation,
 
                 continue;
             }
-            case Detach
-            {
-                let execution: NativeExecution = match cleanup.execution
-                {
-                    case ?owner
-                    {
-                        yield match owner.value
-                        {
-                            case ?value { yield value; }
-                            case none { yield trusted core.target.abort(); }
-                        };
-                    }
-                    case none { yield trusted core.target.abort(); }
-                };
-
-                trusted execution.detach_workers(execution.resource, key);
-                detached = true;
-            }
-            case Cleanup
-            {
-                if let ?execution = cleanup.execution
-                {
-                    let execution: NativeExecution = match execution.value
-                    {
-                        case ?value { yield value; }
-                        case none { yield trusted core.target.abort(); }
-                    };
-
-                    let resource = execution.resource;
-                    let with_cleanup = execution.with_cleanup;
-                    let callback: CleanupBody = cleanup_continuation;
-
-                    let context = trusted core.target.expose_address<PendingCleanup>(
-                        std.memory.address_of_mut<PendingCleanup>(&mut cleanup)
-                    );
-
-                    let result = trusted with_cleanup(resource, context, callback, attachment);
-
-                    completed = result.status == 0;
-                    cleanup.incidents = add_count(cleanup.incidents, result.incidents);
-                }
-                else
-                {
-                    trusted clean_statics(&mut cleanup);
-                }
-            }
+            case Cleanup { trusted clean_statics(&mut cleanup); }
         }
 
-        if completed && !detached
-        {
-            // Complete all consumer destruction before releasing dependency
-            // roots. Keep their frozen handle metadata in the admitted binding.
-            cleanup.statics = none;
+        // Complete all consumer destruction before releasing dependency
+        // roots. Keep their frozen handle metadata in the admitted binding.
+        cleanup.statics = none;
 
-            cleanup.reservations = none;
+        cleanup.reservations = none;
 
-            cleanup.execution = none;
-            trusted release_provider_dependencies(key);
-        }
+        trusted release_provider_dependencies(key);
 
         observation =
         {
@@ -448,13 +328,8 @@ trusted internal func progress(pos key: usize, pos mut observation: Observation,
 
             let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
 
-            yield trusted finish_progress_locked(&lease, &mut anchor, key, &mut cleanup, completed, detached);
+            yield trusted finish_progress_locked(&lease, &mut anchor, key, &mut cleanup);
         };
-
-        if !completed || detached && observation.thread_attachments != 0
-        {
-            return observation;
-        }
     }
 
     return observation;

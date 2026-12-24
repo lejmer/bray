@@ -187,6 +187,7 @@ internal struct AttachmentRetirement
                 report_observer = none,
                 cleanup = none,
                 execution = none,
+                worker = none,
                 domains = none
             }
         );

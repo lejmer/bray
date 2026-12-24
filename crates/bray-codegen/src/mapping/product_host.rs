@@ -77,7 +77,6 @@ pub struct CodegenProductHostMapping {
     descriptor_symbol: BinarySymbolName,
     control_symbol: BinarySymbolName,
     statics: Arc<[CodegenProductHostStatic]>,
-    execution: bool,
     final_image: bool,
     independent: bool,
     unattached: bool,
@@ -134,7 +133,6 @@ impl CodegenProductHostMapping {
             descriptor_symbol,
             control_symbol,
             statics: statics.into(),
-            execution: false,
             final_image: false,
             independent: false,
             unattached: false,
@@ -160,13 +158,6 @@ impl CodegenProductHostMapping {
         self.independent
     }
 
-    /// Selects the execution resources that exact-thread cleanup on worker threads requires.
-    pub const fn with_execution(mut self, execution: bool) -> Self {
-        self.execution = execution;
-
-        self
-    }
-
     /// Leaves the statics to the entry of a program that forms no host.
     pub const fn with_unattached_statics(mut self, unattached: bool) -> Self {
         self.unattached = unattached;
@@ -177,11 +168,6 @@ impl CodegenProductHostMapping {
     /// Returns whether the program entry admits and cleans the statics without a host.
     pub const fn has_unattached_statics(&self) -> bool {
         self.unattached
-    }
-
-    /// Returns whether product cleanup acquires an execution service.
-    pub const fn execution(&self) -> bool {
-        self.execution
     }
 
     /// Returns whether this is the complete descriptor rather than a library contribution.

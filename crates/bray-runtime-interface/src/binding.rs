@@ -83,8 +83,6 @@ impl NativeEntryKind {
             | RuntimeAbiRole::ActivationActionReadiness
             | RuntimeAbiRole::ExecutionOwnerClone
             | RuntimeAbiRole::ExecutionOwnerRelease
-            | RuntimeAbiRole::ExecutionOwnerWorker
-            | RuntimeAbiRole::ExecutionOwnerDetach
             | RuntimeAbiRole::ExecutionTimeoutWithdrawal
             | RuntimeAbiRole::TaskEventCreation
             | RuntimeAbiRole::SuspensionRegistration => Some(Self::RuntimeValue),
@@ -133,7 +131,6 @@ impl NativeEntryKind {
             | RuntimeAbiRole::ProductProviderControl
             | RuntimeAbiRole::ProductProviderRetirement
             | RuntimeAbiRole::ProductProviderNotification
-            | RuntimeAbiRole::ProductCleanupContinuation
             | RuntimeAbiRole::ReportShutdown
             | RuntimeAbiRole::StructuredShutdown => Some(Self::RuntimeStatus),
             _ => None,

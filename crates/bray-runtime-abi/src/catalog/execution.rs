@@ -256,20 +256,6 @@ macro_rules! runtime_role_catalog {
                 owner: Bootstrap, availability: All, bootstrap: ("execution.native_owner_release"), host_control: false,
                 capabilities: [], effects: []
             }
-            ExecutionOwnerWorker {
-                "Observe whether this execution owns the actual current worker.", "execution_owner_worker",
-                native: (EXECUTION_OWNER_WORKER_SYMBOL = "bray_runtime_execution_owner_worker", [Pointer] -> U32),
-                call_hook: (), compiler: C [Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.native_owner_worker"), host_control: false,
-                capabilities: [], effects: []
-            }
-            ExecutionOwnerDetach {
-                "Detach retained execution workers from retiring product attachments.", "execution_owner_detach",
-                native: (EXECUTION_OWNER_DETACH_SYMBOL = "bray_runtime_execution_owner_detach", [Pointer] -> Void),
-                call_hook: (), compiler: C [Pointer] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.native_owner_detach"), host_control: false,
-                capabilities: [], effects: []
-            }
             ExecutionOwnerScopeEnter {
                 "Bind a borrowed execution owner through the complete native entry scope.", "execution_owner_scope_enter",
                 native: (EXECUTION_OWNER_SCOPE_ENTER_SYMBOL = "bray_runtime_execution_owner_scope_enter", [Pointer, Usize, Usize, Pointer] -> U64),
@@ -571,26 +557,6 @@ macro_rules! runtime_role_catalog {
                 owner: Host, availability: All, bootstrap: ("host.product.root_references"), host_control: false,
                 capabilities: [],
                 effects: [ControlProductHost]
-            }
-            ProductCleanupContinuation {
-                "Run Bray-owned terminal work borrowed by its synchronous execution context.", "product_cleanup_continuation",
-                native: (PRODUCT_CLEANUP_CONTINUATION_SYMBOL = "bray_runtime_product_cleanup_continuation", [Usize] -> U32),
-                service: Host,
-                call_hook: (),
-                compiler: Bray [] -> Void,
-                owner: Host, availability: All, bootstrap: ("host.product.cleanup_continuation"), host_control: false,
-                capabilities: [],
-                effects: [ControlProductHost]
-            }
-            ProductExecutionProvider {
-                "Acquire demanded execution resources for the Bray-owned product terminal state.", "product_execution_provider",
-                native: (PRODUCT_EXECUTION_PROVIDER_SYMBOL = "bray_runtime_product_execution_provider", [Pointer] -> U32),
-                service: Host,
-                call_hook: (),
-                compiler: Bray [] -> Void,
-                owner: Host, availability: All, bootstrap: (), host_control: false,
-                capabilities: [],
-                effects: [AdmitCleanupStorage]
             }
             RootCancellationRequest {
                 "Request cancellation of the root run from its host.", "root_cancellation_request",
@@ -939,16 +905,6 @@ macro_rules! runtime_role_catalog {
                 call_hook: (),
                 compiler: C [Pointer] -> Void,
                 owner: Host, availability: All, bootstrap: ("worker.stop"), host_control: false,
-                capabilities: [],
-                effects: []
-            }
-            WorkerNotification {
-                "Own demanded worker lifetime and exact-thread execution.", "worker_notification",
-                native: (WORKER_NOTIFICATION_SYMBOL = "bray_runtime_worker_notification", [Pointer] -> Void),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("worker.notification"), host_control: false,
                 capabilities: [],
                 effects: []
             }

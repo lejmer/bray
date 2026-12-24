@@ -35,7 +35,6 @@ extern uint32_t bray_runtime_root_cancellation_request(uint64_t task);
 extern uint32_t bray_runtime_execution_owner_current(RootOwner* output);
 extern void bray_runtime_execution_owner_clone(const RootOwner* owner, RootOwner* output);
 extern void bray_runtime_execution_owner_release(RootOwner* owner, const void* scope);
-extern uint32_t bray_runtime_execution_owner_worker(const RootOwner* owner);
 extern uint64_t bray_runtime_execution_owner_scope_enter(
     void* storage,
     uintptr_t bytes,
@@ -314,8 +313,7 @@ static int check_execution_roots(void)
     bray_runtime_execution_owner_clone(&retained, &duplicate);
 
     if (!enter_root_owner(&scope, &duplicate) ||
-        bray_runtime_main_thread_lane_drive() != 6 ||
-        bray_runtime_execution_owner_worker(&duplicate) != 0)
+        bray_runtime_main_thread_lane_drive() != 6)
         return 249;
 
     bray_runtime_execution_owner_release(&duplicate, scope.storage);

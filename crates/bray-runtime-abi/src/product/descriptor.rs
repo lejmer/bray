@@ -9,7 +9,6 @@ pub struct NativeProductHostDescriptor {
     identity: NativeProductIdentity,
     static_entry: NativeStaticHostCallback,
     static_count: usize,
-    execution: Option<crate::NativeProductExecutionFactory>,
     activation: usize,
     provider: usize,
 }
@@ -26,17 +25,9 @@ impl NativeProductHostDescriptor {
             identity,
             static_entry,
             static_count,
-            execution: None,
             activation: 0,
             provider: 0,
         }
-    }
-
-    /// Selects the execution-resource provider that exact-thread cleanup on worker threads requires.
-    pub const fn with_execution(mut self, factory: crate::NativeProductExecutionFactory) -> Self {
-        self.execution = Some(factory);
-
-        self
     }
 
     /// Selects independent-load formation and the image's atomic activation slot.
@@ -55,11 +46,6 @@ impl NativeProductHostDescriptor {
     /// Returns whether this image must bind a resident provider before entry.
     pub const fn is_independent(self) -> bool {
         self.activation != 0
-    }
-
-    /// Returns the demanded execution-resource factory, if the product requires one.
-    pub const fn execution(self) -> Option<crate::NativeProductExecutionFactory> {
-        self.execution
     }
 
     /// Returns the record ABI version.
