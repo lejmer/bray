@@ -359,7 +359,7 @@ fn returned_borrow_survives_field_and_index_projection() {
 fn values_leave_and_take_their_cleanup_capacity_at_a_foreign_boundary() {
     let compilation = compilation(
         r#"
-            module app;
+            trusted module app;
 
             @layout(c)
             struct Value

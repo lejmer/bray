@@ -43,7 +43,7 @@ pub(super) fn declare<'context>(
         false,
     );
 
-    let bundle = super::super::cleanup::bundle(&builder, descriptors, count, types)?;
+    let bundle = super::super::cleanup::bundle(&builder, descriptors, count, count, types)?;
 
     let admit = context.append_basic_block(callback, "static.admit");
     let rollback = context.append_basic_block(callback, "static.rollback");

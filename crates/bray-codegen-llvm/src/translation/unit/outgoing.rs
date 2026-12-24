@@ -26,7 +26,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let count = self.pointer_integer_type().const_int(1, false);
 
-        let bundle = crate::mapping::cleanup::bundle(&self.builder, descriptor.as_pointer_value(), count, self.types)?;
+        let bundle = crate::mapping::cleanup::bundle(&self.builder, descriptor.as_pointer_value(), count, count, self.types)?;
 
         self.invoke_native_runtime(
             MirRuntimeReference::new(RuntimeAbiRole::OutgoingAdmission, self.unit.target().runtime_abi()),
@@ -98,22 +98,30 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
         };
 
-        let bundle = crate::mapping::cleanup::bundle(&self.builder, descriptors, count, self.types)?;
-
-        let mut arguments = vec![bundle.into()];
-
-        if matches!(
+        let waits = matches!(
             runtime.role(),
             RuntimeAbiRole::WaitingAdmission | RuntimeAbiRole::WaitingDischarge
-        ) {
+        )
+        .then(|| {
             let waits = self
                 .outgoing_requirements(operation)
                 .iter()
                 .filter(|requirement| requirement.waits())
                 .count();
 
-            let waits = u64::try_from(waits).expect("the number of waits fits");
+            u64::try_from(waits).expect("the number of waits fits")
+        });
 
+        // The task that ends a waiting owner has a record of its own.
+        let records = self
+            .pointer_integer_type()
+            .const_int(u64::from(capacity) + waits.unwrap_or_default(), false);
+
+        let bundle = crate::mapping::cleanup::bundle(&self.builder, descriptors, count, records, self.types)?;
+
+        let mut arguments = vec![bundle.into()];
+
+        if let Some(waits) = waits {
             arguments.push(self.pointer_integer_type().const_int(waits, false).into());
         }
 

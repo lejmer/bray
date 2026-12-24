@@ -118,11 +118,18 @@ internal struct Attachment
     mut domains: std.memory.RawBuffer<bray.runtime.bootstrap.host.product.ThreadDomain>?;
 }
 
-// Ends the execution that threads without one share for the end of their values.
+// Ends the execution that threads without one share for the end of their values. Only the first
+// such value publishes it, so other programs don't link what it needs.
 internal callable CleanupRetirement =
     @abi(c)
     trusted func()
         requires(trusted bray.runtime.bootstrap.pool.protocol_access());
+
+// Gives the execution at an address storage for a number of waits. It is published together with the retirement.
+internal callable CleanupSecuring =
+    @abi(c)
+    trusted func(pos execution: usize, pos count: usize) -> bool
+        requires(count != 0, trusted bray.runtime.bootstrap.host.product.native_host());
 
 internal struct HostOwner
 {
@@ -135,7 +142,7 @@ internal struct HostOwner
     // The address of the first open execution. Every one of them has storage for the secured waits.
     mut open_executions: usize;
     mut cleanup_execution: usize;
-    mut cleanup_retirement: CleanupRetirement?;
+    mut cleanup_securing: CleanupSecuring?;
     mut transitioning: bool;
     mut callbacks_ready: bool;
     mut events: std.memory.RawBuffer<bray.runtime.bootstrap.event.DirectoryEntry>?;
@@ -181,7 +188,7 @@ internal static HOST_OWNER: Uninit<HostOwner> = internal std.memory.store_withou
         executions = 0,
         open_executions = 0,
         cleanup_execution = 0,
-        cleanup_retirement = none,
+        cleanup_securing = none,
         transitioning = false,
         callbacks_ready = false,
         events = none

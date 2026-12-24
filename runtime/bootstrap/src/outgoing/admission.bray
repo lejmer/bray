@@ -22,7 +22,7 @@ trusted internal func admission(
         trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
     )
     ensures(trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer))
-    uses(raw_memory)
+    uses(raw_memory, unchecked_init)
 {
     let bundle = trusted std.memory.read<bray.runtime.bootstrap.storage.Bundle>(pointer);
 
@@ -31,16 +31,6 @@ trusted internal func admission(
         return;
     }
 
-    trusted refuse(outcome);
-}
-
-trusted internal func refuse(pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
-    requires(
-        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
-    )
-    uses(raw_memory, unchecked_init)
-{
     trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(
         outcome,
         bray.runtime.bootstrap.allocation_failure(bray.runtime.bootstrap.consume_address())
@@ -124,15 +114,9 @@ trusted internal func discharge(pos pointer: DataPointer<bray.runtime.bootstrap.
         trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer),
         trusted core.memory.aligned_for<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer),
     )
-    uses(raw_memory)
+    uses(raw_memory, intrinsic)
 {
-    trusted release(trusted std.memory.read<bray.runtime.bootstrap.storage.Bundle>(pointer));
-}
-
-trusted internal func release(pos bundle: bray.runtime.bootstrap.storage.Bundle)
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(intrinsic)
-{
+    let bundle = trusted std.memory.read<bray.runtime.bootstrap.storage.Bundle>(pointer);
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
     let pool = guard.get();
 

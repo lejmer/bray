@@ -108,6 +108,7 @@ pub(crate) fn bundle<'context>(
     builder: &inkwell::builder::Builder<'context>,
     descriptors: inkwell::values::PointerValue<'context>,
     count: inkwell::values::IntValue<'context>,
+    records: inkwell::values::IntValue<'context>,
     types: &super::LlvmTypeMappings<'context, '_>,
 ) -> Result<inkwell::values::PointerValue<'context>, bray_codegen::CodegenFailure> {
     use bray_codegen::CodegenFailure;
@@ -124,10 +125,10 @@ pub(crate) fn bundle<'context>(
         .build_insert_value(span, count, 1, "cleanup.span.count")
         .map_err(CodegenFailure::backend_library)?;
 
-    let bundle_type = context.struct_type(&[count.get_type().into(), span_type.into()], false);
+    let bundle_type = context.struct_type(&[records.get_type().into(), span_type.into()], false);
 
     let value = builder
-        .build_insert_value(bundle_type.get_undef(), count, 0, "cleanup.bundle.records")
+        .build_insert_value(bundle_type.get_undef(), records, 0, "cleanup.bundle.records")
         .map_err(CodegenFailure::backend_library)?;
 
     let value = builder
