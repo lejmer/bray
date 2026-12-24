@@ -1,8 +1,10 @@
 //! Constraints that a trait states about the type that implements it.
 
 use bray_diagnostics::DiagnosticKind;
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::support::fixtures::source_errors;
+use crate::test_support::compilation;
 
 const DECLARATIONS: &str = "module app;
     trait Named { func name() -> i32; }
@@ -67,6 +69,11 @@ fn an_implementing_type_that_misses_a_constraint_on_self_is_rejected() {
     ] {
         assert_errors(&format!("{other}{implementation}"), &[(kind, implementation)]);
     }
+
+    assert_goal_state_diagnostic_kind(
+        compilation(&format!("{DECLARATIONS}impl Plain(Shown) {{}}")).check_diagnostics(),
+        DiagnosticKind::CheckingTraitConstraintUnsatisfied,
+    );
 }
 
 #[test]

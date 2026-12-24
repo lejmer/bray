@@ -1,6 +1,8 @@
 use bray_diagnostics::DiagnosticKind;
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::support::fixtures::source_errors;
+use crate::test_support::compilation;
 
 const UNRESOLVED: DiagnosticKind = DiagnosticKind::BindingUnresolvedName;
 const UNMET: DiagnosticKind = DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied;
@@ -82,6 +84,12 @@ fn a_refinement_cannot_constrain_self() {
             expected.as_slice(),
         );
     }
+
+    assert_goal_state_diagnostic_kind(
+        compilation("module app; trait Known {} trait Sized {} trait Small with(Self: Known) = Sized {}")
+            .check_diagnostics(),
+        DiagnosticKind::CheckingRefinementConstrainsSelf,
+    );
 }
 
 #[test]
