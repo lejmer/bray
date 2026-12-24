@@ -110,7 +110,9 @@ built in it too.
 
 Tasks that run `brayc` or `bray`, such as `performance`, `composition`, native readiness, and native standard-library
 tests, build them with the Cargo profile of the running `xtask-compiler` and run them from beside it. That executable
-already links the compiler libraries, so the tools reuse that build instead of compiling the compiler a second time.
+already links the compiler libraries, so the tools reuse that build instead of compiling the compiler a second time. In
+the `dist` profile they share only the compiled crates. Cargo then optimizes each executable as a whole again, so
+building the tools takes much longer than building `brayc` alone.
 
 | Command                                   | Compiler tools        |
 |-------------------------------------------|-----------------------|
