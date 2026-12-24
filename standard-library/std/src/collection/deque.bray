@@ -1,6 +1,7 @@
 trusted module std.collection;
 
 using std.memory;
+using std.numeric;
 using std.order;
 using internal std.collection.ring;
 using internal std.collection.slot;
@@ -47,12 +48,7 @@ struct Deque<T>
             return none;
         }
 
-        let value: &T = borrow_deque_element<T>(&self, logical_index = 0);
-        let mut result: (&T)? = none;
-
-        result = value;
-
-        return result;
+        return borrow_deque_element<T>(&self, logical_index = 0);
     }
 
     func back() -> (&T)?
@@ -62,12 +58,7 @@ struct Deque<T>
             return none;
         }
 
-        let value: &T = borrow_deque_element<T>(&self, logical_index = self.count - 1);
-        let mut result: (&T)? = none;
-
-        result = value;
-
-        return result;
+        return borrow_deque_element<T>(&self, logical_index = self.count - 1);
     }
 
     mut func front_mut() -> (&mut T)?
@@ -77,12 +68,7 @@ struct Deque<T>
             return none;
         }
 
-        let value: &mut T = borrow_deque_element_mut<T>(&mut self, logical_index = 0);
-        let mut result: (&mut T)? = none;
-
-        result = value;
-
-        return result;
+        return borrow_deque_element_mut<T>(&mut self, logical_index = 0);
     }
 
     mut func back_mut() -> (&mut T)?
@@ -93,22 +79,22 @@ struct Deque<T>
         }
 
         let index: usize = self.count - 1;
-        let value: &mut T = borrow_deque_element_mut<T>(&mut self, logical_index = index);
-        let mut result: (&mut T)? = none;
 
-        result = value;
-
-        return result;
+        return borrow_deque_element_mut<T>(&mut self, logical_index = index);
     }
 
     trusted mut func reserve(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
     {
-        return reserve_deque<T>(&mut self, additional = additional, exact = false);
+        return reserve_deque<T>(
+            &mut self,
+            additional = additional,
+            growth = internal std.memory.CapacityGrowth.Amortized
+        );
     }
 
     trusted mut func reserve_exact(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
     {
-        return reserve_deque<T>(&mut self, additional = additional, exact = true);
+        return reserve_deque<T>(&mut self, additional = additional, growth = internal std.memory.CapacityGrowth.Exact);
     }
 
     trusted mut func shrink_to_fit() -> Result<unit, std.memory.MemoryLayoutError>
@@ -127,45 +113,24 @@ struct Deque<T>
 
     trusted mut func push_front(pos value: T) -> Result<unit, std.memory.MemoryLayoutError>
     {
-        if self.count == self.capacity()
+        if self.count == std.memory.capacity<(T?)>(&self.storage)
         {
-            try self.reserve(additional = 1);
+            return push_front_grown<T>(&mut self, value);
         }
 
-        let storage_capacity: usize = self.capacity();
-
-        if self.head == 0
-        {
-            self.head = storage_capacity - 1;
-        }
-        else
-        {
-            self.head -= 1;
-        }
-
-        let physical_index: usize = self.head;
-
-        internal std.collection.slot.write<T>(&mut self.storage, value, index = physical_index);
-        self.count += 1;
+        store_deque_front<T>(&mut self, value);
 
         return Ok(unit);
     }
 
     trusted mut func push_back(pos value: T) -> Result<unit, std.memory.MemoryLayoutError>
     {
-        if self.count == self.capacity()
+        if self.count == std.memory.capacity<(T?)>(&self.storage)
         {
-            try self.reserve(additional = 1);
+            return push_back_grown<T>(&mut self, value);
         }
 
-        let index: usize = internal std.collection.ring.index(
-            head = self.head,
-            storage_capacity = self.capacity(),
-            logical_index = self.count,
-        );
-
-        internal std.collection.slot.write<T>(&mut self.storage, value, index = index);
-        self.count += 1;
+        store_deque_back<T>(&mut self, value);
 
         return Ok(unit);
     }
@@ -182,12 +147,7 @@ struct Deque<T>
             return none;
         }
 
-        let value: T = take_deque_front<T>(&mut self);
-        let mut result: T? = none;
-
-        result = value;
-
-        return result;
+        return take_deque_front<T>(&mut self);
     }
 
     trusted mut func pop_back() -> T?
@@ -202,12 +162,7 @@ struct Deque<T>
             return none;
         }
 
-        let value: T = take_deque_back<T>(&mut self);
-        let mut result: T? = none;
-
-        result = value;
-
-        return result;
+        return take_deque_back<T>(&mut self);
     }
 
     trusted mut func clear()
@@ -269,25 +224,71 @@ trusted internal func swap_deque_elements<T>(pos deque: &mut Deque<T>, left: usi
     );
 }
 
+/// Stores a value before the first one. The deque must have room for it.
+trusted internal func store_deque_front<T>(pos deque: &mut Deque<T>, pos value: T)
+{
+    let following: usize = if deque.head == 0
+    {
+        yield std.memory.capacity<(T?)>(&deque.storage);
+    }
+    else
+    {
+        yield deque.head;
+    };
+
+    let index: usize = following - 1;
+
+    internal std.collection.slot.write<T>(&mut deque.storage, value, index = index);
+    deque.head = index;
+    deque.count = std.numeric.wrapping_add<usize>(deque.count, 1);
+}
+
+/// Stores a value after the last one. The deque must have room for it.
+trusted internal func store_deque_back<T>(pos deque: &mut Deque<T>, pos value: T)
+{
+    let index: usize = internal std.collection.ring.index(
+        head = deque.head,
+        storage_capacity = std.memory.capacity<(T?)>(&deque.storage),
+        logical_index = deque.count,
+    );
+
+    internal std.collection.slot.write<T>(&mut deque.storage, value, index = index);
+    deque.count = std.numeric.wrapping_add<usize>(deque.count, 1);
+}
+
+/// Makes room before it stores the value, apart from the push itself, so that a push without growth stays small.
+trusted internal func push_front_grown<T>(
+    pos deque: &mut Deque<T>,
+    pos value: T
+) -> Result<unit, std.memory.MemoryLayoutError>
+{
+    try reserve_deque<T>(&mut deque.*, additional = 1, growth = internal std.memory.CapacityGrowth.Amortized);
+
+    store_deque_front<T>(&mut deque.*, value);
+
+    return Ok(unit);
+}
+
+trusted internal func push_back_grown<T>(
+    pos deque: &mut Deque<T>,
+    pos value: T
+) -> Result<unit, std.memory.MemoryLayoutError>
+{
+    try reserve_deque<T>(&mut deque.*, additional = 1, growth = internal std.memory.CapacityGrowth.Amortized);
+
+    store_deque_back<T>(&mut deque.*, value);
+
+    return Ok(unit);
+}
+
 trusted internal func take_deque_front<T>(pos deque: &mut Deque<T>) -> T
     ensures(deque.count == old.deque.count - 1)
 {
     let index: usize = deque.head;
     let value: T = internal std.collection.slot.take<T>(&mut deque.storage, index = index);
-    let storage_capacity: usize = deque.capacity();
 
     deque.count -= 1;
-    deque.head += 1;
-
-    if deque.head == storage_capacity
-    {
-        deque.head = 0;
-    }
-
-    if deque.count == 0
-    {
-        deque.head = 0;
-    }
+    deque.head = internal std.collection.ring.following(index = index, storage_capacity = deque.capacity());
 
     return value;
 }
@@ -305,52 +306,48 @@ trusted internal func take_deque_back<T>(pos deque: &mut Deque<T>) -> T
 
     deque.count -= 1;
 
-    if deque.count == 0
-    {
-        deque.head = 0;
-    }
-
     return value;
 }
 
 trusted internal func reserve_deque<T>(
     pos deque: &mut Deque<T>,
     additional: usize,
-    exact: bool
+    growth: std.memory.CapacityGrowth
 ) -> Result<unit, std.memory.MemoryLayoutError>
+    uses(raw_memory)
 {
-    let storage_capacity: usize = deque.capacity();
+    let previous: usize = deque.capacity();
+    let spare: usize = previous - deque.count;
 
-    if additional <= storage_capacity - deque.count
+    if additional <= spare
     {
         return Ok(unit);
     }
 
-    if additional > internal std.memory.SIZE_LIMIT || deque.count > internal std.memory.SIZE_LIMIT - additional
-    {
-        return Error(std.memory.MemoryLayoutError.SizeOverflow);
-    }
+    try internal std.memory.grow_raw_buffer<(T?)>(&mut deque.storage, additional = additional - spare, growth = growth);
 
-    let replacement: usize = if exact
-    {
-        yield internal std.memory.growth_capacity(
-            current_length = deque.count,
-            current_capacity = storage_capacity,
-            additional = additional,
-            growth = internal std.memory.CapacityGrowth.Exact,
-        );
-    }
-    else
-    {
-        yield internal std.memory.growth_capacity(
-            current_length = deque.count,
-            current_capacity = storage_capacity,
-            additional = additional,
-            growth = internal std.memory.CapacityGrowth.Amortized,
-        );
-    };
+    internal std.memory.fill_spare_slots<T>(&mut deque.storage);
 
-    try reallocate_deque<T>(&mut deque.*, new_capacity = replacement);
+    let leading: usize = previous - deque.head;
+
+    if deque.count > leading
+    {
+        // The values wrap around the end of the previous storage. Those before that end move to the end of the new one.
+        let offset: usize = deque.capacity() - previous;
+
+        for moved in 0..leading
+        {
+            let slot: usize = previous - moved - 1;
+
+            internal std.memory.swap_elements<(T?)>(
+                trusted std.memory.initialized_slice_mut<(T?)>(&mut deque.storage),
+                left = slot,
+                right = slot + offset,
+            );
+        }
+
+        deque.head += offset;
+    }
 
     return Ok(unit);
 }
@@ -433,7 +430,7 @@ impl DequeOrderedSequence = Deque<T>(std.order.OrderedSequence)
 struct DequeReadCursor<T>
 {
     internal values: &Deque<T>;
-    internal mut index: usize = 0;
+    internal mut index: usize;
     internal mut left: usize;
 }
 
@@ -453,14 +450,9 @@ impl DequeReadCursorIterator = DequeReadCursor<T>(Iterator)
 
         let index: usize = self.index;
 
-        self.index = index + 1;
+        self.index = internal std.collection.ring.following(index = index, storage_capacity = self.values.capacity());
 
-        let value: &T = borrow_deque_element<T>(self.values, logical_index = index);
-        let mut result: (&T)? = none;
-
-        result = value;
-
-        return result;
+        return internal std.collection.slot.get<T>(&self.values.storage, index = index);
     }
 }
 
@@ -483,6 +475,7 @@ impl DequeReadIterable = &Deque<T>(Iterable)
         return
         {
             values = self,
+            index = self.head,
             left = self.length(),
         };
     }
@@ -491,7 +484,7 @@ impl DequeReadIterable = &Deque<T>(Iterable)
 struct DequeWriteCursor<T>
 {
     internal mut values: &mut Deque<T>;
-    internal mut index: usize = 0;
+    internal mut index: usize;
     internal mut left: usize;
 }
 
@@ -510,14 +503,9 @@ impl DequeWriteCursorIterator = DequeWriteCursor<T>(Iterator)
 
         let index: usize = self.index;
 
-        self.index = index + 1;
+        self.index = internal std.collection.ring.following(index = index, storage_capacity = self.values.capacity());
 
-        let value: &mut T = borrow_deque_element_mut<T>(&mut self.values.*, logical_index = index);
-        let mut result: (&mut T)? = none;
-
-        result = value;
-
-        return result;
+        return internal std.collection.slot.get_mut<T>(&mut self.values.storage, index = index);
     }
 }
 
@@ -537,11 +525,13 @@ impl DequeWriteIterable = &mut Deque<T>(Iterable)
     consume func iterate() -> DequeWriteCursor<T>
         ensures(result.remaining() == old.self.length())
     {
+        let index: usize = self.head;
         let left: usize = self.length();
 
         return
         {
             values = self,
+            index = index,
             left = left,
         };
     }
