@@ -40,12 +40,6 @@ pub enum CodegenFailure {
         artifact: BackendArtifactKind,
         report: BackendReport,
     },
-    /// Final artifact storage could not be read.
-    ArtifactRead {
-        artifact: BackendArtifactKind,
-        operation: crate::ArtifactSpoolOperation,
-        kind: std::io::ErrorKind,
-    },
 }
 
 /// Atomic completion state of one backend operation.
@@ -239,7 +233,6 @@ fn failure_diagnostic(
         CodegenFailure::ArtifactSerialization { artifact, .. } => {
             (DiagnosticKind::CodegenArtifactConstructionFailed, Some(*artifact))
         }
-        CodegenFailure::ArtifactRead { artifact, .. } => (DiagnosticKind::CodegenArtifactReadFailed, Some(*artifact)),
     };
 
     let mut diagnostic = Diagnostic::new(kind, severity)
@@ -265,9 +258,6 @@ fn failure_diagnostic(
         }
         CodegenFailure::Limit(limit) => {
             diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_limit(*limit));
-        }
-        CodegenFailure::ArtifactRead { kind, .. } => {
-            diagnostic = diagnostic.with_arg(DiagnosticArg::io_error_kind((*kind).into()));
         }
         CodegenFailure::BackendToolExited { program, exit } => {
             diagnostic = diagnostic
@@ -407,35 +397,6 @@ mod tests {
         assert_goal_state_diagnostic_kind(
             artifact_construction.diagnostics(),
             DiagnosticKind::CodegenArtifactConstructionFailed,
-        );
-    }
-
-    #[test]
-    fn artifact_storage_read_failure_is_operational_and_keeps_io_cause() {
-        let diagnostic = super::codegen_failure_diagnostic(
-            &crate::BackendIdentity::try_new("llvm", "bray-1", "llvm-22")
-                .expect("fixture backend identity must be valid"),
-            &bray_target::TargetIdentity::try_new("x86_64-pc-windows-msvc")
-                .expect("fixture target identity must be valid"),
-            &CodegenFailure::ArtifactRead {
-                artifact: crate::BackendArtifactKind::BackendBitcode,
-                operation: crate::ArtifactSpoolOperation::Read,
-                kind: std::io::ErrorKind::PermissionDenied,
-            },
-        );
-
-        assert!(diagnostic.args().iter().any(|arg| matches!(
-            arg.value(),
-            bray_diagnostics::DiagnosticArgValue::IoErrorKind(
-                bray_diagnostics::DiagnosticIoErrorKind::PermissionDenied
-            )
-        )));
-
-        assert!(diagnostic.notes().is_empty());
-
-        assert_goal_state_diagnostic_kind(
-            &DiagnosticBag::single(diagnostic),
-            DiagnosticKind::CodegenArtifactReadFailed,
         );
     }
 

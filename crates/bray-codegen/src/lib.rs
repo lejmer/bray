@@ -18,9 +18,8 @@ mod unit;
 pub mod test_support;
 
 pub use artifact::{
-    ArtifactContent, ArtifactContentBuildError, ArtifactContentReader, ArtifactContentSource, ArtifactDigest,
-    ArtifactDigestAlgorithm, ArtifactSpool, ArtifactSpoolError, ArtifactSpoolOperation, ArtifactSpoolWriter,
-    AssemblySyntaxKind, BackendArtifactContribution, BackendArtifactId, BackendArtifactKind, BackendArtifactRequest,
+    ArtifactContent, ArtifactContentBuildError, ArtifactDigest, ArtifactDigestAlgorithm, AssemblySyntaxKind,
+    BackendArtifactContribution, BackendArtifactId, BackendArtifactKind, BackendArtifactRequest,
     BackendArtifactRequestEntry, BackendArtifactRequirement, BackendBitcodeSemantics, BackendSerializationOptions,
     DebugInformationOutputMode, LinkableArtifactKind, LinkableArtifactRequirement,
 };

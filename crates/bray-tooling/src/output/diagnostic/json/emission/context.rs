@@ -376,10 +376,6 @@ pub(super) fn codegen_failure_context(
             vec![digest_field("codegen_unit", unit)]
         }
         Failure::MergeInvalidContent(artifact) => vec![artifact_field("artifact", *artifact)],
-        Failure::MergeReadFailed { artifact, error } => vec![
-            artifact_field("artifact", *artifact),
-            field("io_error", DiagnosticEmissionFieldValueJson::IoErrorKind(error.as_str())),
-        ],
         Failure::MergeLengthMismatch { artifact, expected, actual } => vec![
             artifact_field("artifact", *artifact),
             field("expected_bytes", DiagnosticEmissionFieldValueJson::Count(*expected)),

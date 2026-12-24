@@ -115,12 +115,7 @@ pub(in super::super) fn generated_artifacts_of_kind_with_options(
                 .and_then(|artifacts| artifacts.first())
                 .unwrap_or_else(|| panic!("test codegen must publish one artifact"));
 
-            match contribution.content().source() {
-                bray_codegen::ArtifactContentSource::Memory(bytes) => bytes.to_vec(),
-                bray_codegen::ArtifactContentSource::CompilerSpool(_) => {
-                    panic!("test artifact must remain memory-backed");
-                }
-            }
+            contribution.content().bytes().to_vec()
         })
         .collect()
 }

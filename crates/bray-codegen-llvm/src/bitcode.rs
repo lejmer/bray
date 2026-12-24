@@ -83,7 +83,7 @@ pub(crate) fn thin_lto_bitcode(
 }
 
 fn content(bytes: impl Into<std::sync::Arc<[u8]>>) -> Result<ArtifactContent, CodegenFailure> {
-    ArtifactContent::try_memory(bytes)
+    ArtifactContent::try_new(bytes)
         .map_err(|cause| CodegenFailure::invalid_artifact_content(BackendArtifactKind::BackendBitcode, cause))
 }
 
@@ -121,9 +121,7 @@ mod tests {
         let backend = LlvmCodeGenerator::try_new().expect("LLVM backend constants must be valid");
 
         match backend.merge_bitcode(target, units, &|| false)? {
-            BackendBitcodeOptimizationOutcome::Complete(content) => {
-                Ok(content.read_shared().expect("merged bitcode is in memory").to_vec())
-            }
+            BackendBitcodeOptimizationOutcome::Complete(content) => Ok(content.shared_bytes().to_vec()),
             BackendBitcodeOptimizationOutcome::Cancelled => panic!("nothing cancels the merge"),
         }
     }

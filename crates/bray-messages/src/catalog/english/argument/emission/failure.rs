@@ -232,12 +232,6 @@ fn format_english_emission_codegen_failure(failure: &bray_diagnostics::Diagnosti
     match failure {
         Failure::Request(unit) => format_unit_failure("could not be requested", unit),
         Failure::Generation(unit) => format_unit_failure("failed while generating native code", unit),
-        Failure::MergeReadFailed { artifact, error } => format!(
-            "{} artifact #{} could not be read because {}",
-            format_english_artifact_kind(artifact.kind()),
-            artifact.ordinal(),
-            format_english_io_error_kind(*error),
-        ),
         Failure::MergeLengthMismatch { artifact, expected, actual } => format!(
             "{} artifact #{} contains {actual} bytes, but its producer declared {expected} bytes",
             format_english_artifact_kind(artifact.kind()),

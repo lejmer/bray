@@ -22,8 +22,8 @@ Codegen owns physical serialization of its private backend IR. `bray-package-int
 semantic interfaces and implementation bundles. The emitter includes their completed artifacts without inspecting MIR,
 rebuilding metadata, or retaining backend modules.
 
-Contributions become immutable before entering the emitter. Their content can be held in memory or spooled, with typed
-identity and integrity information.
+Contributions become immutable before entering the emitter. Their content is held in shared memory, with typed identity
+and integrity information.
 
 Required link inputs become available before the emitter constructs a complete typed link plan. The linker owns
 invocation and writes to the staging destination. The emitter owns publication of the linked result and its companions.
