@@ -1,6 +1,5 @@
 use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind};
-use bray_compiler_known::CompilerKnownDeclarationKey;
-use bray_symbols::{AnySymbolId, FunctionSymbolId, LocalScopeId, MemberLookupResult};
+use bray_symbols::{LocalScopeId, MemberLookupResult};
 use bray_syntax::{
     CallOperationSyntax, ExpressionSyntax, SourceSyntaxNode, SyntaxKind, SyntaxToken, SyntaxWalkControl,
     walk_direct_child_nodes,
@@ -81,11 +80,10 @@ impl ExpressionBinder {
 
         let provider = binder.binding_context().symbols().compiler_known_provider();
 
-        Ok(FOLDS.into_iter().find_map(|(key, kind)| {
-            let key = CompilerKnownDeclarationKey::try_new(key).expect("closed Boolean fold keys are valid");
-
-            (provider.declaration_symbol::<FunctionSymbolId>(&key).map(AnySymbolId::from) == Some(symbol))
-                .then_some(kind)
+        Ok(provider.declaration_key(symbol).and_then(|declared| {
+            FOLDS
+                .into_iter()
+                .find_map(|(key, kind)| (key == declared.as_str()).then_some(kind))
         }))
     }
 }

@@ -76,6 +76,9 @@ impl Compilation {
             .iter()
             .any(|storage| matches!(storage.kind(), MirStorageKind::Static(_)));
 
+        // Most values of a body share a few types.
+        let mut asked = HashSet::new();
+
         for ty in mir
             .storages()
             .iter()
@@ -83,6 +86,7 @@ impl Compilation {
             .chain(mir.values().iter().map(|value| value.ty()))
             .chain(accessed_types(mir))
             .chain(parts)
+            .filter(|ty| asked.insert(*ty))
         {
             self.may_contain(ty, &mut any)?;
             self.may_contain(ty, &mut references)?;

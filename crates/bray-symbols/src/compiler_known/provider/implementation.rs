@@ -320,6 +320,15 @@ impl CompilerKnownSymbolProvider {
         self.declaration_symbols.get(key).copied()
     }
 
+    /// Returns the stable key of a declaration.
+    pub fn declaration_key(&self, symbol: AnySymbolId) -> Option<&'static CompilerKnownDeclarationKey> {
+        let declaration = self.declaration_id(symbol)?;
+
+        self.catalog
+            .compiler_known_declaration(declaration)
+            .map(|descriptor| descriptor.key())
+    }
+
     /// Returns the complete stable declaration-key map for compilation infrastructure.
     pub const fn declaration_symbols(&self) -> &BTreeMap<CompilerKnownDeclarationKey, AnySymbolId> {
         &self.declaration_symbols

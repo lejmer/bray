@@ -1,8 +1,7 @@
 //! What the basic types of the language contain. Their fields don't say it, so this table does, and every rule asks for
 //! these properties instead of naming a type.
 
-use bray_compiler_known::CompilerKnownDeclarationKey;
-use bray_symbols::{GenericSubstitutionId, NamedTypeSymbolId, StructSymbolId, TypeData, TypeId};
+use bray_symbols::{GenericSubstitutionId, NamedTypeSymbolId, TypeData, TypeId};
 
 use super::Compilation;
 use crate::fact::FactQueryError;
@@ -98,13 +97,11 @@ impl Compilation {
             return None;
         };
 
-        let available = self.available_compiler_known_symbols();
+        let key = self.available_compiler_known_symbols().declaration_key(definition)?;
 
-        BASIC_TYPES.into_iter().find_map(|(name, ty)| {
-            let key = CompilerKnownDeclarationKey::try_new(name).expect("a basic type has a catalog key");
-
-            (available.declaration_symbol::<StructSymbolId>(&key) == Some(definition)).then_some(ty)
-        })
+        BASIC_TYPES
+            .into_iter()
+            .find_map(|(name, ty)| (name == key.as_str()).then_some(ty))
     }
 
     /// Returns what a type is in the table of basic types, with the type of its content.
