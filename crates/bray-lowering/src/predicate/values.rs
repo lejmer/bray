@@ -34,6 +34,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             }
             (TypeData::Borrow { .. }, TypeData::Borrow { kind, target: pointee }) => {
                 let place = self.observed_place(block, operand)?;
+                let place = self.viewed_place(place, *pointee);
 
                 assert_eq!(
                     place.ty(),
@@ -50,6 +51,11 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 let place = self.observed_place(block, operand)?;
 
                 self.convert(block, MirOperand::Copy(place), target)
+            }
+            (TypeData::OwnedIndirection { target: viewed, .. }, _) if *viewed == target => {
+                let place = self.place(block, operand)?;
+
+                Ok(MirOperand::Copy(self.viewed_place(place, target)))
             }
             (_, TypeData::Nullable(element)) if *element == source => self.value(
                 block,
@@ -183,6 +189,23 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         Ok(place)
     }
 
+    /// Returns the place that a condition reaches as a value of type `ty`, looking into the box of a trait view.
+    fn viewed_place(&self, place: MirPlace, ty: TypeId) -> MirPlace {
+        let values = self.context.semantic_values();
+
+        match values.type_data(place.ty()) {
+            TypeData::OwnedIndirection { target, .. } if *target == ty => {
+                assert!(
+                    values.is_owned_view(place.ty()),
+                    "a condition only reads the value in a box through a trait view: {place:?}"
+                );
+
+                place.project(MirProjectionKind::OwnedTarget, ty)
+            }
+            _ => place,
+        }
+    }
+
     pub(super) fn observed_place(&mut self, block: MirBlockId, value: MirOperand) -> Result<MirPlace, C::Error> {
         let mut place = self.place(block, value)?;
 
@@ -210,6 +233,12 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 block = continued;
 
                 let place = self.observed_place(block, value)?;
+
+                let TypeData::Borrow { target, .. } = self.context.semantic_values().type_data(ty) else {
+                    panic!("a borrow has a borrow type: {ty:?}");
+                };
+
+                let place = self.viewed_place(place, *target);
 
                 self.value(block, MirOperationKind::Borrow { kind: *kind, place }, ty)?
             }

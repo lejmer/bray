@@ -236,6 +236,9 @@ trait Counted
 
     mut func put(pos n: i32) -> i32
         requires(assert(n < 5));
+
+    consume func spend(pos n: i32) -> i32
+        requires(assert(n < self.count()));
 }
 
 trait CheckedCounted = Counted
@@ -270,6 +273,58 @@ impl Board(Counted)
     {
         return n;
     }
+
+    consume func spend(pos n: i32) -> i32
+    {
+        return n;
+    }
+}
+
+struct Holder
+{
+    counted: box view Counted;
+}
+
+func below_boxed(pos counted: box view Counted, pos n: i32) -> i32
+    requires(assert(n < counted.count()))
+{
+    return n;
+}
+
+func below_held(pos holder: &Holder, pos n: i32) -> i32
+    requires(assert(n < holder.counted.count()))
+{
+    return n;
+}
+
+func boxed(pos length: i32) -> box view Counted
+{
+    return box(
+        Board
+        {
+            length = length
+        }
+    );
+}
+
+func boxed_view_fails(pos member: i32, pos n: i32) -> bool
+{
+    let holder: Holder =
+    {
+        counted = boxed(6)
+    };
+
+    let outcome: Result<i32, PanicReport> = catch
+    {
+        yield match member
+        {
+            case 0 { yield boxed(6).spend(n); }
+            case 1 { yield below_boxed(boxed(6), n); }
+            case _ { yield below_held(&holder, n); }
+        };
+    };
+
+    return outcome matches Error(_);
 }
 
 func view_fails(pos counted: &view Counted, pos n: i32) -> bool
@@ -351,6 +406,18 @@ func main() -> i32
     if changing_view_fails(&mut board, 4) || !changing_view_fails(&mut board, 5)
     {
         return 8;
+    }
+
+    let mut member: i32 = 0;
+
+    while member < 3
+    {
+        if boxed_view_fails(member, 5) || !boxed_view_fails(member, 6)
+        {
+            return 9;
+        }
+
+        member += 1;
     }
 
     return 0;
