@@ -281,23 +281,24 @@ mod tests {
             }
         "#;
 
-        let buffer = inkwell::memory_buffer::MemoryBuffer::create_from_memory_range_copy(source.as_bytes(), "module");
-        let module = context.create_module_from_ir(buffer).expect("the test module parses");
-
         let target = bray_codegen::CodegenTarget::for_native(bray_target::NativeTarget::X86_64LinuxGnu);
         let machine = crate::machine::LlvmTargetMachine::create(&target).expect("the test target has a machine");
-
-        let before = module.print_to_string().to_string();
 
         for kind in [
             bray_codegen::BackendArtifactKind::RelocatableObject,
             bray_codegen::BackendArtifactKind::Assembly,
         ] {
+            let buffer =
+                inkwell::memory_buffer::MemoryBuffer::create_from_memory_range_copy(source.as_bytes(), "module");
+
+            let module = context.create_module_from_ir(buffer).expect("the test module parses");
+            let before = module.print_to_string().to_string();
+
             let kept = super::serialize_artifact(&machine, &module, kind, ModuleUse::Kept);
 
             assert_eq!(module.print_to_string().to_string(), before, "{kind:?}");
 
-            let last = super::serialize_artifact(&machine, &module.clone(), kind, ModuleUse::Last);
+            let last = super::serialize_artifact(&machine, &module, kind, ModuleUse::Last);
 
             assert_eq!(
                 kept.expect("machine code serializes"),
