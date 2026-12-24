@@ -595,30 +595,31 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_keys_are_rejected_deterministically() {
-        let (package, mut records) = valid_records();
+    fn keys_that_do_not_ascend_are_rejected() {
+        // The last valid record is the function `run`, so the first name comes before it and the second repeats it.
+        for name in ["early", "run"] {
+            let (package, mut records) = valid_records();
 
-        let Some(function) = records.last() else {
-            panic!("valid test records must contain a function");
-        };
+            let key = ExternalSymbolKey::named(records[1].key().clone(), SymbolKind::Function, symbol_name(name))
+                .expect("function must support named external identity");
 
-        let function_key = function.key().clone();
+            records.push(ImportedSymbolIdentityInput::new(
+                InterfaceSymbolId::new(3),
+                key,
+                SymbolKind::Function,
+                Some(InterfaceSymbolId::new(1)),
+                crate::MemberVisibility::Public,
+            ));
 
-        records.push(ImportedSymbolIdentityInput::new(
-            InterfaceSymbolId::new(3),
-            function_key,
-            SymbolKind::Function,
-            Some(InterfaceSymbolId::new(1)),
-            crate::MemberVisibility::Public,
-        ));
-
-        assert_eq!(
-            ImportedPackageIdentitySurface::try_new(package, records),
-            Err(ImportedIdentitySurfaceError::NonCanonicalSymbolOrder {
-                previous: InterfaceSymbolId::new(2),
-                current: InterfaceSymbolId::new(3),
-            })
-        );
+            assert_eq!(
+                ImportedPackageIdentitySurface::try_new(package, records),
+                Err(ImportedIdentitySurfaceError::NonCanonicalSymbolOrder {
+                    previous: InterfaceSymbolId::new(2),
+                    current: InterfaceSymbolId::new(3),
+                }),
+                "{name}"
+            );
+        }
     }
 
     #[test]

@@ -527,7 +527,7 @@ mod tests {
             ImportedSymbolConstructionError::MissingDependencySymbol {
                 importing: first,
                 package: package("example.missing"),
-                key: external.clone(),
+                key: external,
             },
         );
 
