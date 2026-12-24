@@ -325,6 +325,55 @@ mod tests {
     }
 
     #[test]
+    fn an_edited_function_is_inlined_with_its_new_body() {
+        let source = |version, text: &str| {
+            bray_source::SourceInput::virtual_text(
+                bray_source::SourceIdentity::new(1),
+                "main.bray",
+                bray_source::SourceVersion::new(version),
+                text.to_owned(),
+            )
+        };
+
+        let text = r#"
+            module app;
+
+            func repeated(pos value: bool) -> bool
+            {
+                if value
+                {
+                    return repeated(false);
+                }
+
+                return value;
+            }
+
+            func edited() -> bool
+            {
+                return false;
+            }
+
+            func main()
+            {
+                if edited() {}
+            }
+        "#;
+
+        let release = crate::BuildConfiguration::Release.codegen_options();
+
+        let previous = crate::test_support::compilation_with_product(text, bray_symbols::ProductKind::Executable)
+            .updated_sources(vec![source(0, text)]);
+
+        assert_eq!(direct_calls(&reachability_for_compilation(&previous, release)), 0);
+
+        // The caller stays as it is, but it holds a copy of the edited body.
+        let edited = text.replace("return false;", "return repeated(true);");
+        let updated = previous.updated_sources(vec![source(1, &edited)]);
+
+        assert!(direct_calls(&reachability_for_compilation(&updated, release)) > 0);
+    }
+
+    #[test]
     fn scalar_splices_keep_named_arguments_in_declaration_order() {
         let full = reachability(
             r"
