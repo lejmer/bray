@@ -2,6 +2,7 @@ mod batch;
 mod cache;
 mod cancellation;
 mod cell_map;
+mod codegen;
 mod completion;
 mod diagnostic;
 mod error;
@@ -36,13 +37,14 @@ pub(crate) use cache::FactCell;
 pub(crate) use cache::{FactCellTestEvent, FactCellTestObserver};
 pub(crate) use cancellation::{CancellationWaker, SharedCancellation};
 pub(crate) use cell_map::FactCellMap;
+pub(crate) use codegen::{CodegenArtifactQueryKey, OptimizedMirQueryKey};
 pub(crate) use completion::complete_symbol;
 pub(crate) use diagnostic::{DiagnosticPublicationOrder, OrderedDiagnosticCollection, publish_diagnostics};
 pub(crate) use fingerprint::{CompilationInputKey, CompilationInputs, InputFingerprint};
 pub(crate) use key::{
-    CodegenArtifactQueryKey, CompilationFactKey, ConstantCallQueryKey, ConstantInstanceQueryKey,
-    ImportedConstantCodeAddress, ImportedExecutableTemplateAddress, IterationSourceQueryKey, NativeProductQueryKey,
-    OptimizedMirQueryKey, RuntimeNativeIndexQueryIdentity, SymbolQueryKey,
+    CompilationFactKey, ConstantCallQueryKey, ConstantInstanceQueryKey, ImportedConstantCodeAddress,
+    ImportedExecutableTemplateAddress, IterationSourceQueryKey, NativeProductQueryKey, RuntimeNativeIndexQueryIdentity,
+    SymbolQueryKey,
 };
 pub(crate) use priority::QueryPriorityDemand;
 pub(crate) use records::{FactNumber, SourceEdit};

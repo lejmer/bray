@@ -11,7 +11,7 @@ use super::{
     CodegenPartitionCompatibility, CodegenPartitionPolicy, CodegenWork,
 };
 
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct CodegenUnitKeyData {
     partition_policy: CodegenPartitionPolicy,
     estimated_work: CodegenWork,
@@ -20,6 +20,13 @@ struct CodegenUnitKeyData {
     recipe: Arc<CodegenUnitRecipe>,
     // Distinct recipes sort before their content digests.
     content_identity: [u8; 32],
+}
+
+impl Hash for CodegenUnitKeyData {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        // The digest covers what the other fields contain.
+        self.content_identity.hash(state);
+    }
 }
 
 /// Stable structural identity of one partitioned code generation unit.
@@ -43,14 +50,6 @@ impl PartialEq for CodegenUnitRecipe {
 }
 
 impl Eq for CodegenUnitRecipe {}
-
-impl Hash for CodegenUnitRecipe {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.instances.hash(state);
-        self.compatibilities.hash(state);
-        self.dependencies.hash(state);
-    }
-}
 
 impl Ord for CodegenUnitRecipe {
     fn cmp(&self, other: &Self) -> Ordering {

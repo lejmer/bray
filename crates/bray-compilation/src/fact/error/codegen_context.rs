@@ -1,8 +1,8 @@
 use bray_diagnostics::DiagnosticFailureField;
 
 use super::diagnostic_context::{
-    boolean_field, count_field, identity_field, identity_list_field, key_field, key_list_field, name_field,
-    natural_list_field, product_kind,
+    boolean_field, codegen_unit_field, count_field, identity_field, identity_list_field, key_field, key_list_field,
+    name_field, natural_list_field, product_kind,
 };
 
 pub(super) fn push_codegen_artifact_fact_context(
@@ -13,7 +13,7 @@ pub(super) fn push_codegen_artifact_fact_context(
     let options = key.options();
 
     fields.extend([
-        identity_field("codegen_unit", key.unit()),
+        codegen_unit_field("codegen_unit", key.unit()),
         identity_field("codegen_mappings", key.mappings()),
         identity_field("codegen_target_contract", key.target()),
         name_field("target_triple", key.target()),
@@ -39,7 +39,7 @@ pub(super) fn push_codegen_artifact_fact_context(
 
 fn push_codegen_mappings(fields: &mut Vec<DiagnosticFailureField>, mappings: &bray_codegen::CodegenMappings) {
     fields.extend([
-        identity_field("codegen_mapping_unit", mappings.unit()),
+        codegen_unit_field("codegen_mapping_unit", mappings.unit()),
         identity_field("codegen_mapping_target", mappings.target()),
         identity_list_field("codegen_type_mappings", mappings.types()),
         identity_list_field("codegen_instance_type_mappings", mappings.instance_types()),
@@ -69,7 +69,7 @@ fn push_backend_artifact_request(
 
     fields.extend([
         identity_field("backend_artifact_request", request),
-        identity_field("backend_artifact_unit", request.unit()),
+        codegen_unit_field("backend_artifact_unit", request.unit()),
         identity_list_field("backend_artifact_entries", entries),
         key_list_field("backend_artifact_kinds", entries.iter().map(|entry| entry.id().kind().as_str())),
         natural_list_field(
