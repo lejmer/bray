@@ -1,0 +1,163 @@
+module refined_views;
+
+trait Source<T>
+    with(transferable<Self>())
+{
+    func peek() -> T?;
+
+    mut func next(pos step: T) -> T?;
+
+    async func later() -> T?;
+
+    func size(pos scale: usize = 1) -> usize;
+}
+
+trait EndlessSource<T> = Source<T>
+{
+    func peek() -> T;
+
+    mut func next(pos step: T) -> T;
+
+    async func later() -> T;
+}
+
+struct Counter
+{
+    mut count: i64;
+}
+
+impl Counter(Source<i64>)
+{
+    func peek() -> i64
+    {
+        return self.count;
+    }
+
+    mut func next(pos step: i64) -> i64
+    {
+        self.count += step;
+
+        return self.count;
+    }
+
+    async func later() -> i64
+    {
+        return self.count + 100;
+    }
+
+    func size(pos scale: usize = 1) -> usize
+    {
+        return 3 * scale;
+    }
+}
+
+struct Name
+{
+    text: string;
+}
+
+impl Name(Source<string>)
+{
+    func peek() -> string
+    {
+        return "peeked";
+    }
+
+    mut func next(pos step: string) -> string
+    {
+        return step;
+    }
+
+    async func later() -> string
+    {
+        return "later";
+    }
+
+    func size(pos scale: usize = 1) -> usize
+    {
+        return 5 * scale;
+    }
+}
+
+func peeked(pos source: &view EndlessSource<i64>) -> i64
+{
+    return source.peek();
+}
+
+func advanced(pos source: &mut view EndlessSource<i64>) -> i64
+{
+    return source.next(2) + source.next(3);
+}
+
+async func awaited(pos source: &view EndlessSource<i64>) -> i64
+{
+    return await source.later();
+}
+
+func measured(pos source: &view EndlessSource<i64>) -> usize
+{
+    return source.size() + source.size(2);
+}
+
+func ordered(pos left: &view TotalOrder<i32>, pos right: i32) -> bool
+{
+    return left.compare(&right) matches Ordering.Less;
+}
+
+async func main() -> i32
+{
+    let mut counter: Counter =
+    {
+        count = 7
+    };
+
+    if peeked(&counter) != 7
+    {
+        return 1;
+    }
+
+    if advanced(&mut counter) != 21 || counter.count != 12
+    {
+        return 2;
+    }
+
+    let later = await awaited(&counter);
+
+    if later != 112
+    {
+        return 3;
+    }
+
+    if measured(&counter) != 9
+    {
+        return 4;
+    }
+
+    let mut boxed: box view EndlessSource<string> = box(
+        Name
+        {
+            text = "name"
+        }
+    );
+
+    if boxed.peek() != "peeked" || boxed.next("stepped") != "stepped"
+    {
+        return 5;
+    }
+
+    let text = await boxed.later();
+
+    if text != "later" || boxed.size() != 5
+    {
+        return 6;
+    }
+
+    let two: i32 = 2;
+
+    if !ordered(&two, 3) || ordered(&two, 1)
+    {
+        return 7;
+    }
+
+    return 0;
+}

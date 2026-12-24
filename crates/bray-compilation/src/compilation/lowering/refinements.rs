@@ -9,11 +9,10 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirCall, MirCallTarget, MirOperationId, MirUnit};
 use bray_symbols::{
-    AnySymbolId, CallableExecutionPromise, CallableInstanceData, CallablePhaseBehavior, CallablePhaseBehaviors,
+    CallableExecutionPromise, CallableInstanceData, CallablePhaseBehavior, CallablePhaseBehaviors,
     CallableSignatureQuery, CallableSymbolId, CheckedConstraintKind, ConstantBinaryOperation, ConstantTermData,
-    ConstantValueData, ConstantValueKind, ImplementationRequirementKey, MemberLookupResult, PredicateDomain,
-    PredicateSemanticSummary, SelfTypeContext, SymbolOrdinal, SymbolQueryRequest, TraitCallableMemberSymbolId,
-    TypeData, TypeId,
+    ConstantValueData, ConstantValueKind, ImplementationRequirementKey, PredicateDomain, PredicateSemanticSummary,
+    SelfTypeContext, SymbolOrdinal, SymbolQueryRequest, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -22,7 +21,7 @@ use crate::compilation::binder::{CompilationBindingContext, binding_query_error}
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::{callable_instance, instantiate_implementation_member, is_nullable_template};
 use crate::compilation::operation::substitute_callable_self;
-use crate::compilation::trait_refinement::{applied_refined_trait_application, trait_member_name};
+use crate::compilation::trait_refinement::{applied_refined_trait_application, restated_trait_member};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -143,12 +142,8 @@ impl Compilation {
 
         let values = context.semantic_values();
         let refinement = values.trait_application_data(condition.trait_application());
-        let name = trait_member_name(context, member)?;
 
-        let MemberLookupResult::Found(AnySymbolId::TraitCallableMember(restated)) = context
-            .lookup_member(refinement.definition().into(), name.as_str())
-            .map_err(binding_query_error)?
-        else {
+        let Some(restated) = restated_trait_member(context, refinement.definition(), member)? else {
             return Ok(None);
         };
 

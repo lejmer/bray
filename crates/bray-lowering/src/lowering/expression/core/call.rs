@@ -204,17 +204,12 @@ impl Lowerer<'_> {
 
         current = self.lower_call_requirements(id, current, &source, selection, &arguments)?;
 
-        let target = if self.is_trait_view_call(selection) {
-            self.lower_trait_view_call_target(id, callee_expression, current, selection, &mut arguments, &source)?
-        } else {
-            target.expect("selected call retains its invocation target")
-        };
-
+        let is_view_call = self.is_trait_view_call(selection);
         let result_type = self.expression_type(id);
 
         // A declaration that says `T` where its trait member returns `T?` returns the present state of a `T?`. The future
         // of an async one takes the value out when the frame completes.
-        let returns_present = matches!(target, MirCallTarget::Direct(_))
+        let returns_present = (is_view_call || matches!(target, Some(MirCallTarget::Direct(_))))
             && selection
                 .target()
                 .declaration()
@@ -229,6 +224,20 @@ impl Lowerer<'_> {
             (BoundCallResult::Immediate(nullable), nullable)
         } else {
             (selection.resolution().result(), result_type)
+        };
+
+        let target = if is_view_call {
+            self.lower_trait_view_call_target(
+                id,
+                callee_expression,
+                current,
+                selection,
+                presented.then_some(call_type),
+                &mut arguments,
+                &source,
+            )?
+        } else {
+            target.expect("selected call retains its invocation target")
         };
 
         let mut call = self

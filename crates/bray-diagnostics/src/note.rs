@@ -248,6 +248,8 @@ define_diagnostic_categories! {
     CompareWhatViewOrCallableGives,
     /// Give a type the promises that a trait refinement asks of its implementation of the refined trait.
     MeetTraitRefinement,
+    /// Require a trait refinement that promises a present result of a trait member, or handle the absent one.
+    RequirePresentTraitResult,
     /// Compare the operands of an integer operation with a bound first, or use an explicit arithmetic policy.
     GuardIntegerOperation,
     /// Call an integer arithmetic policy with an integer type.
@@ -521,6 +523,7 @@ impl DiagnosticNoteKind {
             Self::ComparePresentValue => "compare_present_value",
             Self::CompareWhatViewOrCallableGives => "compare_what_view_or_callable_gives",
             Self::MeetTraitRefinement => "meet_trait_refinement",
+            Self::RequirePresentTraitResult => "require_present_trait_result",
             Self::GuardIntegerOperation => "guard_integer_operation",
             Self::IntegerPolicyNeedsIntegerType => "integer_policy_needs_integer_type",
             Self::UseBuiltInImplementation => "use_built_in_implementation",

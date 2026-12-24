@@ -5,6 +5,7 @@ use crate::representation::type_representation;
 use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedExpressionTypes, ExpressionTypeEntry,
+    SemanticSelectionEntry,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
@@ -49,7 +50,14 @@ where
         }
     }
 
-    finish_expression_types_with_deferred(request, session, &BTreeSet::new(), &BTreeSet::new(), &[])
+    finish_expression_types_with_deferred(
+        request,
+        session,
+        &BTreeSet::new(),
+        &BTreeSet::new(),
+        &[],
+        input.operation_selections(),
+    )
 }
 
 pub(crate) fn finish_expression_types_with_deferred<C>(
@@ -58,6 +66,7 @@ pub(crate) fn finish_expression_types_with_deferred<C>(
     deferred: &BTreeSet<BoundExpressionId>,
     untyped_names: &BTreeSet<BoundExpressionId>,
     byte_arrays: &[BoundExpressionId],
+    selections: &[SemanticSelectionEntry],
 ) -> CheckerOutcome<CheckedExpressionTypes, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
@@ -70,7 +79,7 @@ where
         return CheckerOutcome::from_query_error(error);
     }
 
-    let mut diagnostics = match conflict_diagnostics(request, finished.conflicts, deferred) {
+    let mut diagnostics = match conflict_diagnostics(request, finished.conflicts, deferred, selections) {
         Ok(diagnostics) => diagnostics,
         Err(error) => return CheckerOutcome::from_query_error(error),
     };

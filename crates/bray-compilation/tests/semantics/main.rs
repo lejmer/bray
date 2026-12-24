@@ -117,6 +117,7 @@ mod reborrowing;
 mod recursion;
 mod recursive_dependencies;
 mod reference_bindings;
+mod refined_views;
 mod replacement;
 mod requirement_errors;
 mod returned_assignments;

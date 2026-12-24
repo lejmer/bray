@@ -19,6 +19,7 @@ use super::constraint::{constraint_evidence, unit_generic_constraints};
 use super::model::OperationSite;
 use super::model::{OperationSubject, SemanticResolution};
 use super::signature::{member_callable_signature, substitute_callable_self};
+use crate::compilation::trait_refinement::{ViewedMethod, viewed_trait};
 use crate::fact::FactQueryError;
 
 /// Returns whether a type is unresolved, or a borrow or a box of an unresolved type. Another error already says why.
@@ -110,7 +111,8 @@ impl Compilation {
             return Ok(None);
         }
 
-        let requirement = ImplementationRequirementKey::new(subject, *application);
+        let viewed = viewed_trait(context, *application)?;
+        let requirement = ImplementationRequirementKey::new(subject, viewed.implemented);
 
         let constraints = unit_generic_constraints(context, unit.key(), diagnostics)?;
 
@@ -134,17 +136,32 @@ impl Compilation {
             return Ok(None);
         }
 
-        let trait_data = values.trait_application_data(*application);
+        if viewed.implemented != *application {
+            let meets =
+                super::access::is_constrained(&constraints, ImplementationRequirementKey::new(subject, *application))
+                    || match selected.value() {
+                        ImplementationSelection::Selected(implementation) => self.implementation_meets_refinement(
+                            (subject, *application),
+                            *implementation,
+                            context.cancellation(),
+                        )?,
+                        _ => false,
+                    };
 
-        let members = trait_declaration(context, trait_data.definition())?.callable_members();
+            if !meets {
+                diagnostics.add(self.unmet_refinement_diagnostic(site, subject, *application)?);
+
+                return Ok(None);
+            }
+        }
 
         let mut methods = Vec::new();
         let mut defaults = Vec::new();
 
-        for &member in members {
+        for &ViewedMethod { member, .. } in &viewed.methods {
             // A borrowed view can't give away its value, so it has no use for a method that consumes it.
             let is_callable = self
-                .trait_view_signature(context, member, *application, result_type, diagnostics)?
+                .trait_view_signature(context, member, viewed.implemented, result_type, diagnostics)?
                 .and_then(|(_, signature)| signature.receiver())
                 .is_some_and(|receiver| values.is_owned_view(result_type) || !receiver.mode().consumes());
 
@@ -160,7 +177,7 @@ impl Compilation {
                 ImplementationSelection::Selected(witness) => self.resolve_selected_trait_member_operation(
                     site,
                     subject,
-                    *application,
+                    viewed.implemented,
                     member,
                     requirement,
                     *witness,
@@ -169,7 +186,7 @@ impl Compilation {
                 _ => self.resolve_constrained_trait_member_operation(
                     site,
                     subject,
-                    *application,
+                    viewed.implemented,
                     member,
                     &constraints,
                     diagnostics,
@@ -196,7 +213,7 @@ impl Compilation {
             };
 
             let (instance, signature) = self
-                .trait_view_signature(context, member, *application, subject, diagnostics)?
+                .trait_view_signature(context, member, viewed.implemented, subject, diagnostics)?
                 .expect("selected view member retains its abstract declaration");
 
             let providers = self.resolve_callable_defaults(context, &signature, diagnostics)?;
@@ -249,12 +266,15 @@ impl Compilation {
                 return Ok(None);
             };
 
-            let application_id = application;
+            let viewed = viewed_trait(context, application)?;
 
-            let application = context.semantic_values().trait_application_data(application);
+            let declaring = context
+                .semantic_values()
+                .trait_application_data(viewed.implemented)
+                .definition();
 
             let MemberLookupResult::Found(member) = context
-                .lookup_member(application.definition().into(), name.as_str())
+                .lookup_member(declaring.into(), name.as_str())
                 .map_err(binding_query_error)?
             else {
                 return Ok(None);
@@ -268,7 +288,7 @@ impl Compilation {
                 context,
                 unit.view(),
                 expression.into(),
-                application.definition().into(),
+                declaring.into(),
                 member.into(),
                 diagnostics,
             )
@@ -277,8 +297,16 @@ impl Compilation {
                 return Ok(None);
             }
 
+            let slot = viewed
+                .methods
+                .iter()
+                .position(|method| method.member == member)
+                .expect("view callable belongs to its trait");
+
+            let ViewedMethod { followed, application, .. } = viewed.methods[slot];
+
             let Some((instance, signature)) =
-                self.trait_view_signature(context, member, application_id, view, diagnostics)?
+                self.trait_view_signature(context, followed, application, view, diagnostics)?
             else {
                 return Ok(None);
             };
@@ -287,17 +315,10 @@ impl Compilation {
             let result_type = signature.callable_type();
             let defaults = self.resolve_callable_defaults(context, &signature, diagnostics)?;
 
-            let members = trait_declaration(context, application.definition())?.callable_members();
+            let mut default_base = viewed.methods.len();
 
-            let slot = members
-                .iter()
-                .position(|candidate| *candidate == member)
-                .expect("view callable belongs to its trait");
-
-            let mut default_base = members.len();
-
-            for &prior in members.iter().take(slot) {
-                default_base += view_member(context, prior)?.parameters().len();
+            for prior in &viewed.methods[..slot] {
+                default_base += view_member(context, prior.member)?.parameters().len();
             }
 
             let default_base = bray_symbols::SymbolOrdinal::new(
@@ -308,10 +329,10 @@ impl Compilation {
                 u32::try_from(slot).expect("view member ordinal fits its declaration table"),
             );
 
-            let target = MemberTarget::new(member.into(), result_type, [])
+            let target = MemberTarget::new(followed.into(), result_type, [])
                 .with_callable(instance, signature, defaults)
                 .with_trait_view_dispatch(TraitViewDispatch {
-                    requirement: ImplementationRequirementKey::new(view, application_id),
+                    requirement: ImplementationRequirementKey::new(view, application),
                     method: slot,
                     defaults: default_base,
                 });

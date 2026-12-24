@@ -741,7 +741,7 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => {
                 Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
             }
-            Self::CheckingMissingViewImplementation => {
+            Self::CheckingMissingViewImplementation | Self::CheckingUnmetViewRefinement => {
                 Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
             }
             Self::CheckingImplementationNotImported => Self::quality_source(

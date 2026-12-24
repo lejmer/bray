@@ -346,6 +346,8 @@ define_diagnostic_categories! {
     CheckingDifferentValueTypes,
     /// A value becomes a trait view although its type does not implement the trait.
     CheckingMissingViewImplementation,
+    /// A value becomes a view of a trait refinement that its type does not meet.
+    CheckingUnmetViewRefinement,
     /// A type would implement a trait if a `using` declaration named an implementation of another package.
     CheckingImplementationNotImported,
     /// A path to a method or an overload is used as a value, although only a call can use it.
@@ -1027,6 +1029,7 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => 7001,
             Self::CheckingDifferentValueTypes => 7184,
             Self::CheckingMissingViewImplementation => 7195,
+            Self::CheckingUnmetViewRefinement => 7199,
             Self::CheckingImplementationNotImported => 7200,
             Self::CheckingCallRequired => 7280,
             Self::CheckingCapacityExceeded => 7114,
@@ -1456,6 +1459,7 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => "checking_incompatible_expression_type",
             Self::CheckingDifferentValueTypes => "checking_different_value_types",
             Self::CheckingMissingViewImplementation => "checking_missing_view_implementation",
+            Self::CheckingUnmetViewRefinement => "checking_unmet_view_refinement",
             Self::CheckingImplementationNotImported => "checking_implementation_not_imported",
             Self::CheckingCallRequired => "checking_call_required",
             Self::CheckingCapacityExceeded => "checking_capacity_exceeded",

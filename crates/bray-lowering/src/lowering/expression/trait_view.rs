@@ -135,12 +135,19 @@ impl Lowerer<'_> {
         self.is_trait_view_call(selection) && selection.receiver().is_some_and(|receiver| receiver.mode().consumes())
     }
 
+    /// Reads the function of a call from the table of a trait view. `returned` is the type that the function returns
+    /// where the declaration that the call follows says another one.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a view call needs its selection, its callee, its inputs and what the function of its slot returns"
+    )]
     pub(in crate::lowering::expression) fn lower_trait_view_call_target(
         &mut self,
         id: BoundExpressionId,
         callee: BoundExpressionId,
         current: MirBlockId,
         selection: &SelectedCall,
+        returned: Option<bray_symbols::TypeId>,
         arguments: &mut [bray_ir::MirCallArgument],
         source: &MirSourceAnchor,
     ) -> Result<MirCallTarget, LoweringError> {
@@ -198,7 +205,7 @@ impl Lowerer<'_> {
         // The physical signature shares all checked phase contracts with the view surface.
         let callable = CallableTypeData::new(
             std::iter::once(receiver_parameter).chain(callable.parameters().iter().cloned()),
-            callable.result(),
+            returned.unwrap_or(callable.result()),
             callable.constness(),
             callable.trust(),
             callable.abi(),

@@ -108,10 +108,14 @@ where
                 *rejection_hint = disproven_candidate_hint(request, &candidate, diagnostics)?;
             }
         }
-        // What the enclosing declarations state doesn't give an open type the condition.
+        // What the enclosing declarations state doesn't give an open type the condition or the refinement.
         ProofOutcome::Unknown => {
             if rejection_hint.is_none() {
                 *rejection_hint = candidate_condition_rejection(request, &candidate, diagnostics)?;
+            }
+
+            if rejection_hint.is_none() {
+                *rejection_hint = unmet_refinement_hint(request, &candidate, diagnostics)?;
             }
         }
         ProofOutcome::Recovered => admitted.push(candidate),
@@ -164,6 +168,22 @@ where
         return Ok(Some(rejection));
     }
 
+    unmet_refinement_hint(request, candidate, diagnostics)
+}
+
+/// Returns a hint when a candidate asks for a trait refinement of a type that implements the refined trait, or that the
+/// enclosing declarations require to implement it.
+fn unmet_refinement_hint<C>(
+    request: CheckerUnitView<'_, C>,
+    candidate: &CallableCandidate,
+    diagnostics: &mut DiagnosticBag,
+) -> CheckerQueryResult<Option<CandidateRejection>, C::UpstreamError>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
     let Some(substitution) = candidate.generic_substitution() else {
         return Ok(None);
     };
@@ -197,6 +217,11 @@ where
             continue;
         };
 
+        let active =
+            active_generic_constraints(request.context(), request.semantic_context(), diagnostics, &mut normalizer)?;
+
+        let is_required = active.contains(&CheckedConstraintKind::TraitSatisfaction { subject, application: refined });
+
         // A type that implements the refined trait misses the refinement only through what its declarations promise.
         let selection = request.implementation_selection_with_constraint_evidence(
             ImplementationRequirementKey::new(subject, refined),
@@ -205,7 +230,7 @@ where
 
         diagnostics.extend(selection.diagnostics().iter().cloned());
 
-        if matches!(selection.value(), ImplementationSelection::Selected(_)) {
+        if is_required || matches!(selection.value(), ImplementationSelection::Selected(_)) {
             return Ok(Some(CandidateRejection::Hint(DiagnosticNoteKind::MeetTraitRefinement)));
         }
     }
