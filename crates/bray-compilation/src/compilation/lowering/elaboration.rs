@@ -519,10 +519,16 @@ impl Compilation {
             requirements,
             postconditions,
             values,
+            ended_requirements,
             isolations,
             isolation_promises,
             transferred_witnesses,
         } = obligations.unproven_clauses().map_err(FactQueryError::SemanticValueStore)?;
+
+        if !ended_requirements.is_empty() {
+            errors =
+                errors.merged(&self.ended_requirement_errors(key, own_clauses, &ended_requirements, cancellation)?);
+        }
 
         if !requirements.is_empty() {
             let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;

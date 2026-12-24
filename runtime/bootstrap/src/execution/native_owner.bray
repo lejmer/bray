@@ -59,6 +59,7 @@ trusted internal func borrow_native_owner(pos input: &DataPointer<Owner>) -> &Ow
 
 trusted internal func publish_native_owner(pos output: DataPointer<Owner>, pos owner: Owner)
     requires(trusted native_owner_output(pointer = output))
+    ensures(!trusted native_owner_output(pointer = output))
     uses(raw_memory, unchecked_init)
 {
     let permit = trusted lambda(pos output: DataPointer<Owner>)
@@ -76,7 +77,10 @@ trusted internal func publish_native_owner(pos output: DataPointer<Owner>, pos o
 @abi(c)
 trusted internal func native_owner_current(pos output: DataPointer<Owner>) -> u32
     requires(trusted native_owner_output(pointer = output))
-    ensures(result != 0 || trusted native_owner_slot(owner = &output))
+    ensures(
+        result != 0 || trusted native_owner_slot(owner = &output),
+        result != 0 || !trusted native_owner_output(pointer = output),
+    )
 {
     let selected = current();
 
@@ -105,7 +109,11 @@ trusted internal func native_owner_current(pos output: DataPointer<Owner>) -> u3
 @abi(c)
 trusted internal func native_owner_clone(pos input: DataPointer<Owner>, pos output: DataPointer<Owner>)
     requires(trusted native_owner_slot(owner = &input), trusted native_owner_output(pointer = output))
-    ensures(trusted native_owner_slot(owner = &input), trusted native_owner_slot(owner = &output))
+    ensures(
+        trusted native_owner_slot(owner = &input),
+        trusted native_owner_slot(owner = &output),
+        !trusted native_owner_output(pointer = output),
+    )
 {
     let owner = trusted borrow_native_owner(&input);
 
@@ -162,14 +170,15 @@ trusted internal func native_owner_release(pos input: DataPointer<Owner>, pos sc
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
-    ensures(trusted native_scope_initialized(owner = &scope))
+    ensures(trusted native_scope_initialized(owner = &scope), !trusted native_owner_slot(owner = &input))
 {
     let take = trusted lambda(pos input: &DataPointer<Owner>) -> Owner
         requires(trusted native_owner_slot(owner = input))
         ensures(
             trusted service_owner(owner = &result),
             trusted retained(owner = &result.execution),
-            trusted pinned(owner = &result.execution)
+            trusted pinned(owner = &result.execution),
+            !trusted native_owner_slot(owner = input),
         )
         uses(raw_memory)
     {
@@ -277,7 +286,11 @@ trusted internal func native_owner_scope_enter(
         trusted native_owner_slot(owner = &owner),
         trusted bray.runtime.bootstrap.entry.native_entry()
     )
-    ensures(trusted native_scope_initialized(owner = &storage), trusted native_owner_slot(owner = &owner))
+    ensures(
+        trusted native_scope_initialized(owner = &storage),
+        trusted native_owner_slot(owner = &owner),
+        !trusted native_scope_storage(owner = &storage, bytes = bytes, align = align),
+    )
 {
     validate_native_scope(bytes, align);
 

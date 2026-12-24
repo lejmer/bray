@@ -83,6 +83,10 @@ pub(in crate::compilation::implementation::conformance) enum CallableContractMis
     AddedRequirement {
         index: usize,
     },
+    /// The implementation member ends a trusted condition that it requires, and the trait member doesn't say so.
+    HiddenEnd {
+        index: usize,
+    },
     Behavior {
         phase: CallableBehaviorPhase,
         component: CallableBehaviorComponent,

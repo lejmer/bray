@@ -8,6 +8,7 @@ pub(crate) mod parts;
 mod place;
 mod portable;
 mod solver;
+mod statements;
 
 pub use bray_symbols::ExecutionProperty;
 pub use condition::{
@@ -36,3 +37,5 @@ pub(crate) use solver::ScalarType;
 pub(crate) use solver::{
     Dependence, FactGroups, Facts, Range, Reach, ValueTypes, is_arithmetic, literal_integer, only_type_argument,
 };
+pub(crate) use statements::Statement;
+pub use statements::hidden_end;

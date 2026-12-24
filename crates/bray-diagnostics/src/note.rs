@@ -235,6 +235,8 @@ define_diagnostic_categories! {
     AddElseBody,
     /// Remove or assert an implementation member's requirement, or make it follow from the trait member's.
     FollowTraitRequirement,
+    /// State in the trait member that a required condition doesn't hold afterwards, or keep the condition.
+    StateEndInTrait,
     /// Separate a `*` operator from the `.*` before it.
     SeparateStarFromTargetSelection,
     /// Use `.*` only on an indirection, or remove it.
@@ -262,6 +264,8 @@ define_diagnostic_categories! {
     TrustedObligationEvidenceRequired,
     /// Establish what a type requires again after a change of memory that a value of the type may lead to.
     ReachedValueRequirement,
+    /// State that a required condition doesn't hold afterwards, or establish it again.
+    StateEndOfRequirement,
     /// Establish an ordinary requirement before the call or require it in the enclosing declaration.
     RequirementEvidenceRequired,
     /// Establish a requirement without a runtime check, because the body is evaluated at compile time.
@@ -341,6 +345,8 @@ define_diagnostic_categories! {
     LimitCallableWrites,
     /// A callable value states more than its place asks for, and `as` converts it.
     ConvertCallableContract,
+    /// State in a callable type that a required condition doesn't hold after a call.
+    StateEndInCallableType,
     /// Storage gets a value back after one moved out through a raw pointer.
     WriteMovedValueBack,
     /// Keep a value with its own storage or cleanup in a static.
@@ -518,6 +524,7 @@ impl DiagnosticNoteKind {
             Self::PublicDependencyRequired => "public_dependency_required",
             Self::ReturnRequiredResult => "return_required_result",
             Self::AddElseBody => "add_else_body",
+            Self::StateEndInTrait => "state_end_in_trait",
             Self::FollowTraitRequirement => "follow_trait_requirement",
             Self::SeparateStarFromTargetSelection => "separate_star_from_target_selection",
             Self::TargetSelectionNeedsIndirection => "target_selection_needs_indirection",
@@ -531,6 +538,7 @@ impl DiagnosticNoteKind {
             Self::UseBuiltInImplementation => "use_built_in_implementation",
             Self::ResolveFinalization => "resolve_finalization",
             Self::TrustedObligationEvidenceRequired => "trusted_obligation_evidence_required",
+            Self::StateEndOfRequirement => "state_end_of_requirement",
             Self::ReachedValueRequirement => "reached_value_requirement",
             Self::RequirementEvidenceRequired => "requirement_evidence_required",
             Self::CompileTimeRequirementEvidenceRequired => "compile_time_requirement_evidence_required",
@@ -571,6 +579,7 @@ impl DiagnosticNoteKind {
             Self::StateSelfContainedOrOwnStorage => "state_self_contained_or_own_storage",
             Self::StoreCopyOrOwnStorage => "store_copy_or_own_storage",
             Self::LimitCallableWrites => "limit_callable_writes",
+            Self::StateEndInCallableType => "state_end_in_callable_type",
             Self::ConvertCallableContract => "convert_callable_contract",
             Self::WriteMovedValueBack => "write_moved_value_back",
             Self::KeepUniqueValueInStatic => "keep_unique_value_in_static",

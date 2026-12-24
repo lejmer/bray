@@ -282,10 +282,16 @@ trusted internal func notify(pos owner: &Reference)
 @abi(c)
 trusted internal func destruction(pos pointer: DataPointer<Reference>)
     requires(trusted reference_slot(pointer = pointer), trusted retirement_entry(pointer = pointer))
+    ensures(!trusted reference_slot(pointer = pointer), !trusted retirement_entry(pointer = pointer))
 {
     let retire = trusted lambda(pos slot: DataPointer<Reference>) -> Reference
         requires(trusted reference_slot(pointer = slot), trusted retirement_entry(pointer = slot))
-        ensures(trusted retained(owner = &result), trusted retiring(owner = &result))
+        ensures(
+            trusted retained(owner = &result),
+            trusted retiring(owner = &result),
+            !trusted reference_slot(pointer = slot),
+            !trusted retirement_entry(pointer = slot),
+        )
         uses(raw_memory)
     {
         let permit = trusted lambda(pos slot: DataPointer<Reference>)
@@ -389,6 +395,7 @@ trusted internal func retire_backing(pos pointer: DataPointer<Reference>)
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
+    ensures(!trusted backing_retirement(pointer = pointer))
 {
     let authority = pointer;
     let owner = trusted borrow_reference(&pointer, pointer);
@@ -403,7 +410,11 @@ trusted internal func retire_backing(pos pointer: DataPointer<Reference>)
         pos pointer: DataPointer<(bray.runtime.bootstrap.execution.Reference?)>
     ) -> bray.runtime.bootstrap.execution.Reference?
         requires(trusted backing_retirement(pointer = authority), trusted retained(owner = owner))
-        ensures(trusted bray.runtime.bootstrap.execution.optional_pin(owner = &result), result matches ?_)
+        ensures(
+            trusted bray.runtime.bootstrap.execution.optional_pin(owner = &result),
+            result matches ?_,
+            !trusted backing_retirement(pointer = authority),
+        )
         uses(raw_memory, unchecked_init, intrinsic)
     {
         let permit = trusted lambda(

@@ -265,6 +265,13 @@ trusted internal func execute(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         cleanup_exit == 0 || cleanup_exit == 7 || cleanup_exit == 6 || cleanup_exit == 5,
     )
+    ensures(
+        !trusted entry(token = pointer, outcome = outcome),
+        cleanup_exit == 0 || cleanup_exit == 7 || !trusted bray.runtime.bootstrap.activation.producer_slot(
+            pointer = pointer
+        ),
+        trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer)
+    )
     uses(layout_reinterpret, raw_memory, unchecked_init)
 {
     let invoke = trusted std.memory.callable_from_pointer<bray.runtime.bootstrap.activation.callback.Invoke>(callback);
@@ -297,6 +304,7 @@ trusted internal func broadcast(
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
     )
+    ensures(!trusted entry(token = pointer, outcome = outcome))
 {
     trusted execute(pointer, callback, ready, outcome, 0);
 }
@@ -320,6 +328,10 @@ trusted internal func destroy(
         trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Ready>(pointer = ready),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
+    )
+    ensures(
+        !trusted entry(token = pointer, outcome = outcome),
+        !trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer)
     )
 {
     trusted execute(pointer, callback, ready, outcome, 5);
@@ -345,6 +357,10 @@ trusted internal func dispose(
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
     )
+    ensures(
+        !trusted entry(token = pointer, outcome = outcome),
+        !trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer)
+    )
 {
     trusted execute(pointer, callback, ready, outcome, 6);
 }
@@ -369,6 +385,7 @@ trusted internal func quiesce(
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
     )
+    ensures(!trusted entry(token = pointer, outcome = outcome))
 {
     trusted execute(pointer, callback, ready, outcome, 7);
 }

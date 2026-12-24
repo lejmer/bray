@@ -138,7 +138,17 @@ trusted internal func perform(
             outcome = outcome
         )
     )
-    ensures(trusted callback_returned(outcome = outcome))
+    ensures(
+        trusted callback_returned(outcome = outcome),
+        !trusted callback_authorized(
+            context = context,
+            operation = operation,
+            pool = pool,
+            scope = scope,
+            argument = argument,
+            outcome = outcome
+        ),
+    )
     uses(foreign_call)
 {
     let address = trusted lambda(

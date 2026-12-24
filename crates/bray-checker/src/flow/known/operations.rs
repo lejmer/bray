@@ -21,7 +21,7 @@ use crate::flow::accesses::source;
 use crate::flow::completion::{Completion, completion_at};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::loans::is_behind_reference;
-use crate::flow::obligations::needs_proof;
+use crate::flow::needs::needs_proof;
 use crate::flow::suspension::ObservedTask;
 use crate::flow::terms::{ArgumentTerm, TermsAt, calculates_exactly};
 use crate::flow::unproven::{UnprovenPostcondition, UnprovenRequirement};

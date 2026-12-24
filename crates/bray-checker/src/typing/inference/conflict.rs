@@ -11,7 +11,10 @@ use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, TypeData, TypeId};
 
 use crate::diagnostic::{block_span, expression_span};
-use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView, callable_contract_conversion_is_valid};
+use crate::{
+    CheckerQueryError, CheckerRequestContext, CheckerUnitView, callable_contract_conversion_is_valid,
+    conversion_hides_end,
+};
 
 use super::check::diagnostic_type;
 use super::context::{PlaceConflict, SourcedType, TypeConflicts, TypeSite};
@@ -78,6 +81,8 @@ where
         // The two types can read the same, because a message doesn't show the promises of a callable type.
         if callable_contract_conversion_is_valid(request.context(), conflict.value.ty, conflict.expected)? {
             diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::ConvertCallableContract));
+        } else if conversion_hides_end(request.context(), conflict.value.ty, conflict.expected) {
+            diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::StateEndInCallableType));
         }
 
         if lacks_present_trait_result(request, &conflict, selections) {

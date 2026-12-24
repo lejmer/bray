@@ -498,6 +498,8 @@ define_diagnostic_categories! {
     CheckingInvalidAtomicMemoryOrder,
     /// A selected call has no live evidence for its trusted caller obligation.
     CheckingTrustedObligationNotProven,
+    /// A body ends a trusted condition that its declaration requires, and the declaration doesn't say so.
+    CheckingEndedRequirementNotStated,
     /// Available conditions don't establish an ordinary requirement of a selected call.
     CheckingRequirementNotProven,
     /// A compound execution-context requirement does not follow from caller evidence.
@@ -1113,6 +1115,7 @@ impl DiagnosticKind {
             Self::CheckingTargetControlUnsupported => 7148,
             Self::CheckingInvalidAtomicMemoryOrder => 7097,
             Self::CheckingTrustedObligationNotProven => 7123,
+            Self::CheckingEndedRequirementNotStated => 7199,
             Self::CheckingRequirementNotProven => 7149,
             Self::CheckingExecutionRequirementNotProven => 7129,
             Self::CheckingConstantCallRequirementNotProven => 7130,
@@ -1540,6 +1543,7 @@ impl DiagnosticKind {
             Self::CheckingTargetControlUnsupported => "checking_target_control_unsupported",
             Self::CheckingInvalidAtomicMemoryOrder => "checking_invalid_atomic_memory_order",
             Self::CheckingTrustedObligationNotProven => "checking_trusted_obligation_not_proven",
+            Self::CheckingEndedRequirementNotStated => "checking_ended_requirement_not_stated",
             Self::CheckingRequirementNotProven => "checking_requirement_not_proven",
             Self::CheckingExecutionRequirementNotProven => "checking_execution_requirement_not_proven",
             Self::CheckingConstantCallRequirementNotProven => "checking_constant_call_requirement_not_proven",

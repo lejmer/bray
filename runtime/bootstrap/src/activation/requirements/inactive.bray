@@ -156,6 +156,11 @@ trusted internal func inspect(
         trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
         trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
     )
+    ensures(
+        trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer),
+        trusted retained(token = pointer, output = output),
+        trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer)
+    )
     uses(raw_memory, unchecked_init)
 {
     let query = trusted lambda(

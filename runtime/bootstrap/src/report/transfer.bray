@@ -62,6 +62,7 @@ trusted internal func take_primary_report(
         trusted core.memory.valid_write<PanicReportData>(pointer = incident, count = 1),
         trusted core.memory.aligned_for<PanicReportData>(pointer = incident),
         trusted core.memory.initialized_as<PanicReportData>(pointer = incident),
+        trusted native_report_slot_callbacks(pointer = primary),
     )
     executes(total)
     uses(raw_memory, unchecked_init)

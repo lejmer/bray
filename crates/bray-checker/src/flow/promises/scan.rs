@@ -14,7 +14,7 @@ use super::endings::EndingRule;
 use super::model::{
     Breach, CalledCode, EndingPromise, Excuse, ExecutionPromise, PromisedEffect, PromisedEntries, ValueEnding,
 };
-use super::reach::{start, terminator};
+use super::reach::{start, taken_routes, terminator};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::dense::DenseSet;
 use crate::flow::facts::BodyFacts;
@@ -60,15 +60,7 @@ impl<'body> PromiseScan<'body> {
             code,
             start: start(unit),
             quiet_routes: possible_routes(unit, &|_, _| MirCleanupReport::Nothing),
-            routes: possible_routes(unit, &|id, kind| {
-                let reports = code.reporting_ends.contains(&id) && !terms.is_idle(id);
-
-                if kind.ended_type().is_some() && !reports {
-                    MirCleanupReport::Nothing
-                } else {
-                    MirCleanupReport::Failure
-                }
-            }),
+            routes: taken_routes(unit, terms, code.reporting_ends),
             is_constant: false,
         }
     }

@@ -57,6 +57,9 @@ pub(in crate::output::diagnostic::json) enum DiagnosticCallableContractMismatchJ
     AddedRequirement {
         index: u64,
     },
+    HiddenEnd {
+        index: u64,
+    },
     Behavior {
         phase: &'static str,
         component: &'static str,
@@ -73,6 +76,7 @@ impl DiagnosticCallableContractMismatchJson {
 
         match mismatch {
             Mismatch::AddedRequirement { index } => Self::AddedRequirement { index: *index },
+            Mismatch::HiddenEnd { index } => Self::HiddenEnd { index: *index },
             Mismatch::Behavior { phase, component } => Self::Behavior {
                 phase: callable_behavior_phase_key(*phase),
                 component: callable_behavior_component_key(*component),

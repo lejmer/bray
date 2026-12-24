@@ -96,7 +96,8 @@ trusted internal func read_service<T>(
         trusted bray.runtime.bootstrap.execution.retiring(owner = owner),
         trusted std.sync.once.valid(&result.instance),
         trusted core.memory.valid_write<std.sync.Once<T>>(pointer = pointer, count = 1),
-        trusted core.memory.aligned_for<std.sync.Once<T>>(pointer = pointer)
+        trusted core.memory.aligned_for<std.sync.Once<T>>(pointer = pointer),
+        !trusted core.memory.initialized_as<std.sync.Once<T>>(pointer = pointer),
     )
     uses(raw_memory)
 {

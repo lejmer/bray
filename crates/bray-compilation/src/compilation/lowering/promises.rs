@@ -532,6 +532,30 @@ impl Compilation {
         Ok(promised)
     }
 
+    /// Returns the operations of a body that end a value whose end can fail.
+    pub(super) fn reporting_ends(
+        &self,
+        analysis: &BodyAnalysis<'_>,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeSet<MirOperationId>, FactQueryError> {
+        let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
+        let checked = cleanup.result().value();
+        let known = analysis.scope.known(key);
+        let mut reporting = BTreeSet::new();
+
+        for (id, operation) in analysis.mir.operations_with_ids() {
+            if let Some(ty) = operation.kind().ended_type()
+                && self.end_effects(ty, ValueEnding::Whole, checked, &known, cancellation)?.report
+                    != MirCleanupReport::Nothing
+            {
+                reporting.insert(id);
+            }
+        }
+
+        Ok(reporting)
+    }
+
     fn with_promise_scan<T>(
         &self,
         analysis: &BodyAnalysis<'_>,
@@ -544,16 +568,7 @@ impl Compilation {
         let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
         let checked = cleanup.result().value();
         let known = analysis.scope.known(key);
-        let mut reporting_ends = BTreeSet::new();
-
-        for (id, operation) in mir.operations_with_ids() {
-            if let Some(ty) = operation.kind().ended_type()
-                && self.end_effects(ty, ValueEnding::Whole, checked, &known, cancellation)?.report
-                    != MirCleanupReport::Nothing
-            {
-                reporting_ends.insert(id);
-            }
-        }
+        let reporting_ends = self.reporting_ends(analysis, key, cancellation)?;
 
         let code = CalledCode {
             reporting_ends: &reporting_ends,

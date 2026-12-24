@@ -59,6 +59,7 @@ mod destructor_borrows;
 mod edit_sequences;
 mod element_conditions;
 mod element_contracts;
+mod ended_requirements;
 mod every_element;
 mod execution_promises;
 mod expression_typing;

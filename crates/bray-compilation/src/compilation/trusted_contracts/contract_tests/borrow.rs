@@ -17,12 +17,17 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
         ("Uninit<Payload>", "kept<Payload>(Payload { marker = Marker {}, value = 1 })"),
         ("Payload", "Payload { marker = Marker {}, value = 1 }"),
     ] {
-        for (operation, capabilities) in [
+        for (operation, capabilities, ended) in [
             (
                 format!("trusted core.memory.write<{pointee}>(destination, {value});"),
                 "raw_memory, unchecked_init",
+                String::new(),
             ),
-            (format!("_ = trusted core.memory.read<{pointee}>(destination);"), "raw_memory"),
+            (
+                format!("_ = trusted core.memory.read<{pointee}>(destination);"),
+                "raw_memory",
+                format!("ensures(!trusted core.memory.initialized_as<{pointee}>(pointer = destination))"),
+            ),
         ] {
             let exposed_routes: &[_] = &[("owner", None), ("trusted forward(owner)", None)];
 
@@ -160,7 +165,7 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
                     trusted core.memory.valid_read<{pointee}>(pointer = destination, count = 1),
                     trusted core.memory.initialized_as<{pointee}>(pointer = destination),
                     trusted core.memory.aligned_for<{pointee}>(pointer = destination)
-                ) uses({capabilities}) {{ {operation} }}
+                ) {ended} uses({capabilities}) {{ {operation} }}
             trusted func transfer_owner(pos owner: &Owner)
                 requires(trusted held(&owner.marker))
                 uses({capabilities})

@@ -1136,6 +1136,10 @@ impl DiagnosticKind {
                     ]
                 ),
             ),
+            Self::CheckingEndedRequirementNotStated => Self::quality_source(
+                &[ContractObligation],
+                note_components!(&[ContractObligation], DiagnosticNoteKind::StateEndOfRequirement),
+            ),
             Self::CheckingRequirementNotProven => Self::quality_source(
                 &[ContractObligation],
                 note_components!(

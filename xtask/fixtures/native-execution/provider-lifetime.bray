@@ -116,6 +116,7 @@ trusted predicate native_report_destination(pointer: DataPointer<PanicReport>);
 @symbol(name = "bray_provider_report")
 trusted func produce_report(pos output: DataPointer<PanicReport>)
     requires(trusted native_report_destination(pointer = output))
+    ensures(!trusted native_report_destination(pointer = output))
 {
     trusted produce_selected_report<0, false>(output);
 }
@@ -124,6 +125,7 @@ trusted func produce_report(pos output: DataPointer<PanicReport>)
 @symbol(name = "bray_provider_abnormal_report")
 trusted func produce_abnormal_report(pos output: DataPointer<PanicReport>)
     requires(trusted native_report_destination(pointer = output))
+    ensures(!trusted native_report_destination(pointer = output))
 {
     trusted produce_selected_report<0, true>(output);
 }
@@ -132,6 +134,7 @@ trusted func produce_selected_report<const MARKER: i32, const PANIC_ON_DESTROY: 
     pos output: DataPointer<PanicReport>
 )
     requires(trusted native_report_destination(pointer = output))
+    ensures(!trusted native_report_destination(pointer = output))
     uses(raw_memory, unchecked_init, intrinsic)
 {
     let destination = trusted report_slot(output);

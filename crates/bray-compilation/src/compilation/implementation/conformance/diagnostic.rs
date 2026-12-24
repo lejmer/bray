@@ -240,6 +240,9 @@ fn diagnostic_callable_contract_mismatch(
         CallableContractMismatch::AddedRequirement { index } => {
             DiagnosticCallableContractMismatch::AddedRequirement { index: diagnostic_count(index)? }
         }
+        CallableContractMismatch::HiddenEnd { index } => {
+            DiagnosticCallableContractMismatch::HiddenEnd { index: diagnostic_count(index)? }
+        }
         CallableContractMismatch::Behavior { phase, component } => DiagnosticCallableContractMismatch::Behavior {
             phase: diagnostic_callable_behavior_phase(phase),
             component: diagnostic_callable_behavior_component(component),
@@ -320,12 +323,16 @@ pub(super) fn conformance_diagnostic(
 
     let primary_span = anchor.span();
 
-    let added_requirement = matches!(
-        mismatch,
-        Some(DiagnosticTraitFulfillmentMismatch::CallableContract(
-            DiagnosticCallableContractMismatch::AddedRequirement { .. }
-        ))
-    );
+    let hint = match &mismatch {
+        Some(DiagnosticTraitFulfillmentMismatch::CallableContract(contract)) => match contract {
+            DiagnosticCallableContractMismatch::AddedRequirement { .. } => {
+                Some(DiagnosticNoteKind::FollowTraitRequirement)
+            }
+            DiagnosticCallableContractMismatch::HiddenEnd { .. } => Some(DiagnosticNoteKind::StateEndInTrait),
+            _ => None,
+        },
+        _ => None,
+    };
 
     let mut diagnostic = Diagnostic::new(kind, SeverityKind::Error)
         .with_primary_span(primary_span)
@@ -333,8 +340,8 @@ pub(super) fn conformance_diagnostic(
         .with_arg(member)
         .with_optional_arg(mismatch.map(DiagnosticArg::trait_fulfillment_mismatch));
 
-    if added_requirement {
-        diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::FollowTraitRequirement));
+    if let Some(hint) = hint {
+        diagnostic = diagnostic.with_note(DiagnosticNote::new(hint));
     }
 
     for (kind, symbol) in related {

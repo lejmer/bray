@@ -27,6 +27,7 @@ trusted internal func admit(pos descriptor: DataPointer<Descriptor>, pos destina
         result != 0 || trusted core.memory.initialized_as<Lease>(pointer = destination),
         trusted core.memory.valid_write<Lease>(pointer = destination, count = 1),
         trusted core.memory.aligned_for<Lease>(pointer = destination),
+        trusted core.memory.initialized_as<Descriptor>(pointer = descriptor),
     )
     uses(raw_memory, unchecked_init)
 {
@@ -176,7 +177,7 @@ trusted internal func retire(pos pointer: DataPointer<Lease>) -> u32
         trusted core.memory.initialized_as<Lease>(pointer = pointer),
         trusted core.memory.aligned_for<Lease>(pointer = pointer),
     )
-    ensures(result == 0 || trusted lease_slot(pointer = pointer))
+    ensures(result == 0 || trusted lease_slot(pointer = pointer), result != 0 || !trusted lease_slot(pointer = pointer))
     uses(raw_memory, unchecked_init)
 {
     let lease: Lease = trusted std.memory.read<Lease>(pointer);

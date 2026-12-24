@@ -186,7 +186,10 @@ trusted internal func cleanup_output(
     pos output: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> bray.runtime.bootstrap.activation.Progress
     requires(trusted cleanup_returned(outcome = output))
-    ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
+    ensures(
+        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report),
+        !trusted cleanup_returned(outcome = output),
+    )
     uses(raw_memory, unchecked_init)
 {
     let permit = trusted lambda(pos output: DataPointer<bray.runtime.bootstrap.ReportOutcome>)

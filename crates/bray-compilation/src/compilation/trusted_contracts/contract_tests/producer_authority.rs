@@ -307,6 +307,12 @@ fn moving_raw_contents_preserves_allocation_ownership_until_deallocation() {
                     trusted core.memory.aligned_for<Payload>(pointer = pointer),
                     trusted core.memory.initialized_as<Payload>(pointer = pointer),
                 )
+                ensures(
+                    !trusted core.memory.owned_allocation(pointer = core.memory.byte_address<Payload>(pointer), bytes = 1, align = 1),
+                    !trusted core.memory.cleanup_resolved(pointer = core.memory.byte_address<Payload>(pointer), count = 1),
+                    !trusted core.memory.valid_read<Payload>(pointer = pointer, count = 1),
+                    !trusted core.memory.initialized_as<Payload>(pointer = pointer),
+                )
                 uses(raw_memory, manual_alloc)
             {{
                 let value = trusted core.memory.read<Payload>(pointer);

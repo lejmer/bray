@@ -252,6 +252,10 @@ fn format_english_callable_contract_mismatch(mismatch: &DiagnosticCallableContra
         DiagnosticCallableContractMismatch::AddedRequirement { index } => {
             format!("requirement {} isn't one that the trait member states", ordinal(*index),)
         }
+        DiagnosticCallableContractMismatch::HiddenEnd { index } => format!(
+            "promise {} says that a condition from `requires(...)` doesn't hold afterwards, and the trait member doesn't say that",
+            ordinal(*index),
+        ),
         DiagnosticCallableContractMismatch::Behavior { phase, component } => format!(
             "the {} {} differ from the trait member",
             format_english_callable_behavior_phase(*phase),

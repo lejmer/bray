@@ -98,6 +98,7 @@ trusted internal func retain_event(pos owner: &Reference) -> Reference
 @abi(c)
 trusted internal func release(pos pointer: DataPointer<Reference>)
     requires(trusted reference_slot(owner = &pointer), trusted release_entry(pointer = &pointer))
+    ensures(!trusted reference_slot(owner = &pointer), !trusted release_entry(pointer = &pointer))
 {
     trusted release_event(trusted read_owned_reference(&pointer));
 }
@@ -125,7 +126,12 @@ trusted internal func take_optional_reference(pos owner: Reference?) -> Referenc
 
 trusted internal func read_owned_reference(pos input: &DataPointer<Reference>) -> Reference
     requires(trusted reference_slot(owner = input), trusted release_entry(pointer = input))
-    ensures(trusted retained(owner = &result), trusted owned_reference(owner = &result))
+    ensures(
+        trusted retained(owner = &result),
+        trusted owned_reference(owner = &result),
+        !trusted reference_slot(owner = input),
+        !trusted release_entry(pointer = input),
+    )
     borrows(input.*)
     uses(raw_memory)
 {

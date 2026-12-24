@@ -432,6 +432,7 @@ trusted internal func copy_text(pos data: DataPointer<u8>, pos length: usize) ->
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
     )
+    ensures(trusted core.memory.initialized_range_as<u8>(pointer = data, count = length))
     uses(manual_alloc, raw_memory, unchecked_init)
 {
     let header_bytes: usize = std.memory.size_of<usize>();
@@ -453,14 +454,14 @@ trusted internal func copy_text(pos data: DataPointer<u8>, pos length: usize) ->
         owner = owner,
     };
 
+    let reference_count: DataPointer<usize> = text_reference_count(&text);
+
     if length != 0
     {
         let destination: DataPointer<u8> = text_destination(&text);
 
         trusted std.memory.copy_overlapping<u8>(data, destination = destination, count = length);
     }
-
-    let reference_count: DataPointer<usize> = text_reference_count(&text);
 
     trusted std.memory.write<usize>(reference_count, value = 1);
 

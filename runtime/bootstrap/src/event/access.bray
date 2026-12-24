@@ -185,7 +185,7 @@ trusted internal func event_tail(
 
 trusted internal func read_callback(pos pointer: DataPointer<Callback>) -> Callback
     requires(trusted callback_slot(pointer = pointer))
-    ensures(trusted callback_owned(owner = &result))
+    ensures(trusted callback_owned(owner = &result), !trusted callback_slot(pointer = pointer))
     uses(raw_memory)
 {
     let permit = trusted lambda(pos pointer: DataPointer<Callback>)

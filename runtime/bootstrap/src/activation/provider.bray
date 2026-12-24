@@ -32,7 +32,10 @@ trusted internal func initialize_owned(
     pos outgoing: bray.runtime.bootstrap.ReportRecords,
 )
     requires(trusted constructing(token = token, context = context))
-    ensures(trusted bray.runtime.bootstrap.activation.producer(token = token))
+    ensures(
+        trusted bray.runtime.bootstrap.activation.producer(token = token),
+        !trusted constructing(token = token, context = context),
+    )
     uses(raw_memory, unchecked_init)
 {
     let locate = trusted lambda(
@@ -121,6 +124,7 @@ trusted internal func initialize(
     pos records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
 )
     requires(trusted construction_entry(token = token, context = context, records = records))
+    ensures(!trusted construction_entry(token = token, context = context, records = records))
     uses(raw_memory, unchecked_init)
 {
     let read = trusted lambda(
