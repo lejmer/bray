@@ -36,7 +36,7 @@ pub(crate) fn serialize_artifact(
         }
     };
 
-    ArtifactContent::try_memory(bytes).map_err(|cause| CodegenFailure::invalid_artifact_content(kind, cause))
+    ArtifactContent::try_new(bytes).map_err(|cause| CodegenFailure::invalid_artifact_content(kind, cause))
 }
 
 /// Generates machine code, which rewrites the module it runs on. A module that is still needed is copied first.
@@ -85,32 +85,25 @@ pub(crate) fn native_unit(
     content: &ArtifactContent,
     kind: BackendArtifactKind,
     target: &bray_codegen::CodegenTarget,
-) -> Result<Option<bray_native_artifact::NativeUnit>, CodegenFailure> {
+) -> Option<bray_native_artifact::NativeUnit> {
     use bray_native_artifact::{NativeContentDigest, NativeUnit, NativeUnitKind, scan_object_unit_summary};
-
-    let artifact = kind;
 
     let kind = match kind {
         BackendArtifactKind::BackendBitcode => NativeUnitKind::Bitcode,
         BackendArtifactKind::RelocatableObject => NativeUnitKind::Object,
-        _ => return Ok(None),
+        _ => return None,
     };
 
-    let bytes = content.read_shared().map_err(|error| CodegenFailure::ArtifactRead {
-        artifact,
-        operation: error.operation(),
-        kind: error.source().map_or(std::io::ErrorKind::Other, std::io::Error::kind),
-    })?;
-
-    let digest = bray_base::sha256_reader(bytes.as_ref()).expect("hashing immutable memory cannot fail");
+    let bytes = content.bytes();
+    let digest = bray_base::sha256_reader(bytes).expect("hashing immutable memory cannot fail");
 
     let summary = match kind {
         NativeUnitKind::Bitcode => crate::summary::inspect_bitcode_unit_summary(
-            &bytes,
+            bytes,
             bray_target::NativeTarget::for_identity(target.identity()).expect("LLVM native target must be supported"),
         )
         .unwrap_or_else(|error| panic!("final compiler-produced bitcode must be readable: {error:?}")),
-        NativeUnitKind::Object => scan_object_unit_summary(&bytes)
+        NativeUnitKind::Object => scan_object_unit_summary(bytes)
             .unwrap_or_else(|error| panic!("final compiler-produced object must be readable: {error}")),
         NativeUnitKind::OpaqueArchive => {
             unreachable!("backend serializes native units, not archives")
@@ -134,12 +127,7 @@ pub(crate) fn native_unit(
         )
     });
 
-    Ok(Some(NativeUnit::new(
-        NativeContentDigest::new(digest),
-        kind,
-        summary,
-        native_link,
-    )))
+    Some(NativeUnit::new(NativeContentDigest::new(digest), kind, summary, native_link))
 }
 
 fn artifact_serialization_failure(artifact: BackendArtifactKind, failure: CodegenFailure) -> CodegenFailure {
@@ -200,7 +188,6 @@ mod tests {
                         .expect("LLVM emits the native object");
 
                 let unit = native_unit(&content, BackendArtifactKind::RelocatableObject, &target)
-                    .expect("emitted object is readable")
                     .expect("native object has a dependency summary");
 
                 let expected = tls_symbol.filter(|_| thread_local);
@@ -254,8 +241,8 @@ mod tests {
             let content = serialize_artifact(&machine, &module, BackendArtifactKind::Assembly, ModuleUse::Kept)
                 .expect("LLVM emits the assembly");
 
-            let bytes = content.read_shared().expect("the assembly is readable");
-            let assembly = std::str::from_utf8(bytes.as_ref()).expect("the assembly is text");
+            let bytes = content.bytes();
+            let assembly = std::str::from_utf8(bytes).expect("the assembly is text");
 
             for section in sections {
                 assert!(assembly.contains(&format!(".section\t{section}")), "{assembly}");

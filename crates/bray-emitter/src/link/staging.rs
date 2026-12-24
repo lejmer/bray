@@ -10,7 +10,7 @@ use bray_native_artifact::{NativeContentDigest, NativeUnitKind};
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 use tempfile::{Builder, TempDir};
 
-use crate::artifact::content::{open_content, validate_staged_content};
+use crate::artifact::content::validate_staged_content;
 use crate::{
     ArtifactContribution, ArtifactId, ArtifactKind, ArtifactProducer, EmissionPlan, OutputSink, PlannedArtifact,
     PlannedArtifactDestination,
@@ -347,8 +347,7 @@ fn stage_input(
         return Err(LinkStagingError::Cancelled);
     }
 
-    let mut reader = open_content(contribution.content())
-        .map_err(|kind| LinkStagingError::Read { artifact: artifact.clone(), kind })?;
+    let mut reader = contribution.content().bytes();
 
     crate::artifact::content::copy_reader(&mut reader, &mut staging, cancellation).map_err(|error| {
         use crate::artifact::content::ContentCopyError;
@@ -826,7 +825,7 @@ mod tests {
             .next()
             .unwrap_or_else(|| panic!("linked test plan must stage one input"));
 
-        let content = ArtifactContent::try_memory(b"object bytes".as_slice())
+        let content = ArtifactContent::try_new(b"object bytes".as_slice())
             .unwrap_or_else(|error| panic!("test contribution must be valid: {error:?}"));
 
         let digest = ArtifactDigest::try_new(ArtifactDigestAlgorithm::Blake3, [0_u8; 32])
@@ -893,7 +892,7 @@ mod tests {
             .next()
             .unwrap_or_else(|| panic!("linked test plan must stage one input"));
 
-        let content = ArtifactContent::try_memory(bytes)
+        let content = ArtifactContent::try_new(bytes)
             .unwrap_or_else(|error| panic!("test contribution must be valid: {error:?}"));
 
         ArtifactContribution::new(planned.id().clone(), planned.producer().clone(), content, None)

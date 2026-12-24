@@ -1,5 +1,4 @@
 use std::ffi::OsString;
-use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -63,12 +62,6 @@ impl BackendBitcodeOptimizer for NativeBitcodeOptimizer {
             return Ok(BackendBitcodeOptimizationOutcome::Cancelled);
         }
 
-        let bitcode = bitcode.read_shared().map_err(|error| CodegenFailure::ArtifactRead {
-            artifact: BackendArtifactKind::BackendBitcode,
-            operation: error.operation(),
-            kind: error.source().map_or(io::ErrorKind::Other, io::Error::kind),
-        })?;
-
         // The bitcode streams through `opt` so no scratch file is written.
         let invocation = ExternalToolInvocation::try_new(
             self.program.clone(),
@@ -84,7 +77,7 @@ impl BackendBitcodeOptimizer for NativeBitcodeOptimizer {
             [],
         )
         .map_err(CodegenFailure::invalid_configuration)?
-        .with_standard_input(bitcode);
+        .with_standard_input(bitcode.shared_bytes());
 
         let output = match self.host.run(&invocation, cancellation) {
             Ok(output) if output.success() => output,
@@ -106,7 +99,7 @@ impl BackendBitcodeOptimizer for NativeBitcodeOptimizer {
             }
         };
 
-        let content = ArtifactContent::try_memory(output.standard_output())
+        let content = ArtifactContent::try_new(output.standard_output())
             .map_err(|cause| CodegenFailure::invalid_artifact_content(BackendArtifactKind::BackendBitcode, cause))?;
 
         Ok(BackendBitcodeOptimizationOutcome::Complete(content))
@@ -160,7 +153,7 @@ mod tests {
         let optimizer = NativeBitcodeOptimizer::new(program, Arc::clone(&host) as Arc<dyn ExternalToolHost>);
 
         // `opt` reads textual IR from standard input in the same way as bitcode.
-        let module = ArtifactContent::try_memory(b"define void @f() {\n  ret void\n}\n".as_slice())
+        let module = ArtifactContent::try_new(b"define void @f() {\n  ret void\n}\n".as_slice())
             .unwrap_or_else(|error| panic!("test module content must be valid: {error:?}"));
 
         let outcome = optimizer
@@ -171,11 +164,7 @@ mod tests {
             panic!("uncancelled ThinLTO summary must complete");
         };
 
-        let bytes = content
-            .read_shared()
-            .unwrap_or_else(|error| panic!("summarized bitcode must be readable: {error:?}"));
-
-        assert!(bytes.starts_with(b"BC\xC0\xDE"), "the summary output must be bitcode");
+        assert!(content.bytes().starts_with(b"BC\xC0\xDE"), "the summary output must be bitcode");
 
         let invocations = host.invocations.lock().expect("recorded invocations must be available");
 

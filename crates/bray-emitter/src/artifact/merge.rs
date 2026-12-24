@@ -243,7 +243,7 @@ mod tests {
 
         let fixture = codegen_request_for_backend(backend.clone());
 
-        let content = ArtifactContent::try_memory([1_u8, 2, 3].as_slice())
+        let content = ArtifactContent::try_new([1_u8, 2, 3].as_slice())
             .unwrap_or_else(|error| panic!("test content must be valid: {error:?}"));
 
         let digest = ArtifactDigest::try_new(ArtifactDigestAlgorithm::Blake3, [0_u8; 32])

@@ -63,27 +63,6 @@ fn native_artifact_read_failures_identify_output_and_io_cause() {
     assert!(rendered.message().contains("permission denied"));
     assert_eq!(forbidden_ordinary_diagnostic_term(rendered.message()), None);
     assert!(!rendered.message().contains("internal compiler error"));
-
-    let diagnostic = Diagnostic::new(DiagnosticKind::CodegenArtifactReadFailed, SeverityKind::Error)
-        .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
-            "x86_64-pc-windows-msvc",
-        )))
-        .with_arg(DiagnosticArg::codegen_backend_identity(crate::test_support::name("llvm")))
-        .with_arg(DiagnosticArg::artifact_kind(
-            bray_diagnostics::DiagnosticArtifactKind::BackendBitcode,
-        ))
-        .with_arg(DiagnosticArg::io_error_kind(
-            bray_diagnostics::DiagnosticIoErrorKind::PermissionDenied,
-        ));
-
-    let rendered = DiagnosticRenderer::english().render(&diagnostic);
-
-    assert!(rendered.message().contains("x86_64-pc-windows-msvc"));
-    assert!(rendered.message().contains("permission denied"));
-    assert!(rendered.message().contains("bitcode"));
-    assert!(!rendered.message().contains("LLVM bitcode"));
-    assert_eq!(forbidden_ordinary_diagnostic_term(rendered.message()), None);
-    assert!(!rendered.message().contains("internal compiler error"));
 }
 
 #[test]

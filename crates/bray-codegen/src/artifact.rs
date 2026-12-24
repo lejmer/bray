@@ -2,10 +2,7 @@ mod content;
 mod contribution;
 mod request;
 
-pub use content::{
-    ArtifactContent, ArtifactContentBuildError, ArtifactContentReader, ArtifactContentSource, ArtifactDigest,
-    ArtifactDigestAlgorithm, ArtifactSpool, ArtifactSpoolError, ArtifactSpoolOperation, ArtifactSpoolWriter,
-};
+pub use content::{ArtifactContent, ArtifactContentBuildError, ArtifactDigest, ArtifactDigestAlgorithm};
 pub use contribution::BackendArtifactContribution;
 pub use request::{
     AssemblySyntaxKind, BackendArtifactId, BackendArtifactKind, BackendArtifactRequest, BackendArtifactRequestEntry,

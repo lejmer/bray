@@ -1,5 +1,6 @@
 use std::cmp::Ordering;
-use std::io::{self, Write};
+use std::fs::File;
+use std::io::{self, Read, Write};
 
 use bray_base::Cancellation;
 use bray_codegen::{ArtifactContent, ArtifactDigest, ArtifactDigestAlgorithm};
@@ -8,9 +9,7 @@ use super::super::diagnostic::{OutputFailure, PublicationDiagnostics, Publicatio
 use super::super::link::PreparedLinkedArtifact;
 use super::failure::{ArtifactPublicationFailure, artifact_failure, output_failure, planned_error};
 
-use crate::artifact::content::{
-    ContentReader, ContentValidationError, open_content, open_linked_staging, validate_content,
-};
+use crate::artifact::content::{ContentValidationError, validate_content};
 use crate::{
     ArtifactContribution, ArtifactId, ArtifactKind, ArtifactProducer, ArtifactRequirement, EmissionPlan, OutputSink,
     PlannedArtifact, PlannedArtifactDestination,
@@ -89,10 +88,13 @@ impl PreparedContent<'_, '_> {
         }
     }
 
-    pub(in crate::publication) fn open(&self) -> Result<ContentReader<'_>, io::ErrorKind> {
+    pub(in crate::publication) fn open(&self) -> Result<Box<dyn Read + '_>, io::ErrorKind> {
         match self {
-            Self::Contribution(contribution) => open_content(contribution.content()),
-            Self::Linked(linked) => open_linked_staging(linked.path()),
+            Self::Contribution(contribution) => Ok(Box::new(contribution.content().bytes())),
+            Self::Linked(linked) => match File::open(linked.path()) {
+                Ok(file) => Ok(Box::new(file)),
+                Err(error) => Err(error.kind()),
+            },
         }
     }
 
@@ -209,7 +211,7 @@ fn package_interface_contribution(plan: &EmissionPlan) -> Result<Option<Artifact
         .validate_integrity()
         .unwrap_or_else(|error| panic!("the planned package interface must be intact: {error:?}"));
 
-    let content = ArtifactContent::try_memory(interface.shared_bytes())
+    let content = ArtifactContent::try_new(interface.shared_bytes())
         .unwrap_or_else(|error| panic!("an in-memory package interface length fits in u64: {error:?}"));
 
     if content.byte_len() != interface.byte_len() {

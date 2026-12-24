@@ -128,7 +128,7 @@ mod tests {
         let planned = &plan.artifacts()[0];
 
         let content =
-            bray_codegen::ArtifactContent::try_memory(b"fixture".as_slice()).expect("fixture memory must succeed");
+            bray_codegen::ArtifactContent::try_new(b"fixture".as_slice()).expect("fixture memory must succeed");
 
         let contribution = ArtifactContribution::new(planned.id().clone(), planned.producer().clone(), content, None);
 

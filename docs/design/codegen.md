@@ -63,8 +63,8 @@ Native library contributions carry backend-neutral symbol summaries observed fro
 bound to those bytes by a content digest. Package publication reuses that evidence without inspecting native units
 again. Incomplete observations retain opaque selection with the physical definitions and references that are known.
 
-Objects needed for native linking and optional inspection outputs share this boundary. Content can be memory-backed or
-spooled so large artifacts do not require duplicate in-memory copies.
+Objects needed for native linking and optional inspection outputs share this boundary. Content stays in shared immutable
+memory, so passing it on does not copy it.
 
 The emitter combines backend contributions with independently encoded package interfaces and resolved link inputs. It
 owns staging and publication, while the linker owns native invocation. Neither needs access to mutable backend IR.
