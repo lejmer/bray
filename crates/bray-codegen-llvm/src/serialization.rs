@@ -195,8 +195,9 @@ mod tests {
 
                 machine.configure_module(&module);
 
-                let content = serialize_artifact(&machine, &module, BackendArtifactKind::RelocatableObject, ModuleUse::Last)
-                    .expect("LLVM emits the native object");
+                let content =
+                    serialize_artifact(&machine, &module, BackendArtifactKind::RelocatableObject, ModuleUse::Last)
+                        .expect("LLVM emits the native object");
 
                 let unit = native_unit(&content, BackendArtifactKind::RelocatableObject, &target)
                     .expect("emitted object is readable")
@@ -250,8 +251,8 @@ mod tests {
 
             machine.configure_module(&module);
 
-            let content =
-                serialize_artifact(&machine, &module, BackendArtifactKind::Assembly, ModuleUse::Kept).expect("LLVM emits the assembly");
+            let content = serialize_artifact(&machine, &module, BackendArtifactKind::Assembly, ModuleUse::Kept)
+                .expect("LLVM emits the assembly");
 
             let bytes = content.read_shared().expect("the assembly is readable");
             let assembly = std::str::from_utf8(bytes.as_ref()).expect("the assembly is text");
@@ -263,7 +264,7 @@ mod tests {
     }
 
     #[test]
-    fn emitting_machine_code_leaves_a_kept_module_unchanged() {
+    fn machine_code_is_the_same_whether_or_not_the_module_is_kept() {
         crate::initialization::initialize();
 
         let context = inkwell::context::Context::create();
@@ -292,9 +293,17 @@ mod tests {
             bray_codegen::BackendArtifactKind::RelocatableObject,
             bray_codegen::BackendArtifactKind::Assembly,
         ] {
-            super::serialize_artifact(&machine, &module, kind, ModuleUse::Kept).expect("machine code serializes");
+            let kept = super::serialize_artifact(&machine, &module, kind, ModuleUse::Kept);
 
             assert_eq!(module.print_to_string().to_string(), before, "{kind:?}");
+
+            let last = super::serialize_artifact(&machine, &module.clone(), kind, ModuleUse::Last);
+
+            assert_eq!(
+                kept.expect("machine code serializes"),
+                last.expect("machine code serializes"),
+                "{kind:?}"
+            );
         }
     }
 }
