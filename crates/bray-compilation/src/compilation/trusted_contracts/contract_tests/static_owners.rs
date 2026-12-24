@@ -208,21 +208,32 @@ fn static_marker_preservation_keeps_selected_instances_distinct() {
 }
 
 #[test]
-fn production_process_context_preserves_static_once_authority() {
-    let compilation =
-        crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
-
+fn production_process_context_preserves_static_authority_on_every_platform() {
     let mut failures = Vec::new();
 
-    for name in [
-        "argument_context_table",
-        "environment_context_table",
-        "directory_context",
+    for target in [
+        bray_target::NativeTarget::X86_64LinuxGnu,
+        bray_target::NativeTarget::X86_64WindowsMsvc,
+        bray_target::NativeTarget::Aarch64MacOs,
     ] {
-        let body = crate::test_support::source_function_lowering(&compilation, name);
+        let compilation = crate::test_support::production_standard_library_compilation(
+            crate::SelectedTarget::for_native(target),
+            "module app;",
+        );
 
-        if body.diagnostics().has_errors() {
-            failures.push((name, body.diagnostics().clone()));
+        for name in [
+            "process_identity",
+            "process_number",
+            "identity_context",
+            "argument_context_table",
+            "environment_context_table",
+            "directory_context",
+        ] {
+            let body = crate::test_support::source_function_lowering(&compilation, name);
+
+            if body.diagnostics().has_errors() {
+                failures.push((target, name, body.diagnostics().clone()));
+            }
         }
     }
 

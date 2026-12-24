@@ -145,13 +145,7 @@ fn native_type(ty: &syn::Type) -> Result<RuntimeAbiType, String> {
         Some("NativeTaskAllocation") => RuntimeAbiType::TaskAllocation,
         Some("NativeInactiveFrame") => RuntimeAbiType::InactiveFrame,
         Some("NativeFrameProgress") => RuntimeAbiType::FrameProgress,
-        Some(
-            "NativeWakeCallback"
-            | "NativeRuntimeEventCallback"
-            | "NativeSynchronousRootCallback"
-            | "NativeThreadOperationCallback"
-            | "NativeThreadCancellationCallback",
-        ) => RuntimeAbiType::Pointer,
+        Some("NativeWakeCallback" | "NativeSynchronousRootCallback") => RuntimeAbiType::Pointer,
         Some("Option") if is_optional_cleanup_callback(ty) => RuntimeAbiType::Pointer,
         _ => {
             return Err(format!("unsupported native adapter type {}", ty.to_token_stream()));

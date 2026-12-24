@@ -70,9 +70,7 @@ macro_rules! define_runtime_roles {
                 match self.artifact_owner() {
                     RuntimeRoleArtifact::Compiler => RuntimeRoleImplementation::CompilerLowering,
                     RuntimeRoleArtifact::Bootstrap | RuntimeRoleArtifact::Observation
-                    | RuntimeRoleArtifact::Host | RuntimeRoleArtifact::Callback
-                    | RuntimeRoleArtifact::Scheduler | RuntimeRoleArtifact::Cancellation
-                    | RuntimeRoleArtifact::Event | RuntimeRoleArtifact::TestHost => RuntimeRoleImplementation::BrayRuntime,
+                    | RuntimeRoleArtifact::TestHost => RuntimeRoleImplementation::BrayRuntime,
                 }
             }
 
@@ -479,8 +477,8 @@ mod tests {
         }
 
         assert_eq!(report, 16);
-        assert_eq!(host, 23);
-        assert_eq!(execution, 85);
+        assert_eq!(host, 21);
+        assert_eq!(execution, 83);
     }
 
     #[test]

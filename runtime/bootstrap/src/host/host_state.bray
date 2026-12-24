@@ -87,6 +87,23 @@ internal struct ExecutionOwner
     retire: ExecutionRetire;
 }
 
+trusted internal predicate attached_worker(context: core.memory.SharedPointer<u8>);
+
+// Asks a worker to leave the products that wait for it. It runs under the host lock.
+internal callable WorkerDetach =
+    @abi(c)
+    trusted func(pos context: core.memory.SharedPointer<u8>)
+        requires(trusted attached_worker(context = context));
+
+// The context stays valid while its attachment has a product domain.
+@copy
+@layout(c)
+internal struct AttachedWorker
+{
+    context: core.memory.SharedPointer<u8>;
+    detach: WorkerDetach;
+}
+
 internal struct Attachment
 {
     mut identity: u64;
@@ -95,6 +112,7 @@ internal struct Attachment
     mut closing: bool;
     mut cleanup: AttachmentExit?;
     mut execution: ExecutionOwner?;
+    mut worker: AttachedWorker?;
     mut context_bridge: bray.runtime.bootstrap.entry.bridge.Callback?;
     mut report_observer: bray.runtime.bootstrap.entry.bridge.Observer?;
     mut domains: std.memory.RawBuffer<bray.runtime.bootstrap.host.product.ThreadDomain>?;

@@ -86,9 +86,8 @@ trusted internal func form_provider(
     let selected = trusted descriptor(key);
     let mut result = invalid_provider(3);
 
-    if binding.version == bray.runtime.bootstrap.host.product.ABI_VERSION && binding.services & 1 != 0 &&
-        binding.services & ~3 == 0 && (core.memory.is_null<u8>(selected.execution.address) || binding.services & 2 !=
-        0) && !core.memory.is_null<core.atomic.Atomic<usize>>(selected.activation.address) && !core.memory.is_null<
+    if binding.version == bray.runtime.bootstrap.host.product.ABI_VERSION && binding.services == 1 &&
+        !core.memory.is_null<core.atomic.Atomic<usize>>(selected.activation.address) && !core.memory.is_null<
         ProviderOperations
     >(selected.provider.address) && !core.memory.is_null<bray.runtime.bootstrap.provider.Callbacks>(
         binding.provider.callbacks.address
@@ -168,7 +167,7 @@ trusted internal func control_provider(
     let mut result = invalid_provider(3);
     let callback = trusted pin_handle(key, epoch);
 
-    if callback matches ?_ && operation <= 14
+    if callback matches ?_ && operation <= 11
     {
         let observation = trusted operate_formed(key, operation);
 
@@ -219,7 +218,7 @@ trusted internal func acquire_provider_root(
 
                         status = 0;
                     }
-                    else if product.state.phase matches Cleaning | Detaching | WaitingForWorkers
+                    else if product.state.phase matches Cleaning | Detaching
                     {
                         // The resident cleanup caller owns the image and drains
                         // its incidents before relinquishing that ownership.
@@ -268,7 +267,7 @@ trusted internal func notify_provider(
                 {
                     if let ?provider = product.provider
                     {
-                        if product.state.phase matches Closing | WaitingForWorkers | Closed | Failed &&
+                        if product.state.phase matches Closing | Detaching | Closed | Failed &&
                             provider.native.context == context && (trusted core.target.expose_address<
                             bray.runtime.bootstrap.provider.Callbacks
                         >(provider.native.callbacks.address)) == trusted core.target.expose_address<

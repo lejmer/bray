@@ -85,7 +85,7 @@ lanes. Libraries publish portable requirements without choosing a runtime. Execu
 owning runtime components and their dependencies. Unselected archives need not be loaded or authenticated.
 
 Host, scheduler, cancellation, event, and observation support have separate retention boundaries. Test products select a
-coherent test-host adapter, while ordinary adapters have no test protocol dependency. Synchronous host cleanup and
+coherent test-host adapter, while ordinary products have no test protocol dependency. Synchronous host cleanup and
 native-thread support do not require an async scheduler. A synchronous product that only reports failures and cleans up
 its statics runs its entry behind the same panic boundary without forming a host. A product with no runtime demand has no
 runtime selection.

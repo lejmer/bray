@@ -7,16 +7,6 @@ pub enum RuntimeRoleArtifact {
     Bootstrap,
     /// Trusted Bray performance-observation component.
     Observation,
-    /// Product host and panic handling.
-    Host,
-    /// Foreign and native-thread entry.
-    Callback,
-    /// Task execution and scheduling.
-    Scheduler,
-    /// Run cancellation.
-    Cancellation,
-    /// Runtime events.
-    Event,
     /// Native test selection and execution.
     TestHost,
 }

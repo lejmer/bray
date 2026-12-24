@@ -1,7 +1,5 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::mem::ManuallyDrop;
-
-use bray_runtime_abi::NativeThreadCancellationCallback;
 
 #[cfg(feature = "test-output")]
 use bray_platform::{RunOutputContext, current_run_output_context, with_optional_run_output_context};
@@ -20,8 +18,6 @@ pub(crate) type TaskOutput = ();
 thread_local! {
     static CURRENT_CONTEXT: ManuallyDrop<RefCell<Option<TaskExecutionContext>>> = const { ManuallyDrop::new(RefCell::new(None)) };
     static CURRENT_RUN_CANCELLATION: ManuallyDrop<RefCell<Option<CancellationContext>>> = const { ManuallyDrop::new(RefCell::new(None)) };
-    static NATIVE_THREAD_CANCELLATION: Cell<Option<NativeThreadCancellation>> =
-        const { Cell::new(None) };
 }
 
 /// Establishes the TLS storage that native attachment retirement borrows.
@@ -29,21 +25,8 @@ thread_local! {
 pub(crate) fn initialize_thread_context() {
     CURRENT_CONTEXT.with(|_| {});
     CURRENT_RUN_CANCELLATION.with(|_| {});
-    NATIVE_THREAD_CANCELLATION.with(|_| {});
 
     let _ = current_task_output();
-}
-
-#[derive(Clone, Copy)]
-struct NativeThreadCancellation {
-    callback: NativeThreadCancellationCallback,
-    context: usize,
-}
-
-impl NativeThreadCancellation {
-    fn requested(self) -> bool {
-        (self.callback)(self.context) != 0
-    }
 }
 
 /// Task-local runtime context installed while one task is resumed.
@@ -226,44 +209,11 @@ pub(crate) fn leave_current_run_cleanup_shield() {
 
 /// Returns whether cancellation was requested for the current run, including while shielded.
 pub fn current_run_cancellation_requested() -> bool {
-    let requested = CURRENT_RUN_CANCELLATION.with(|cell| {
-        let context = &*cell.borrow();
-
-        context.as_ref().is_some_and(|context| context.observation().requested())
-    });
-
-    requested || native_thread_cancellation_requested()
-}
-
-/// Returns whether requested cancellation can take effect now, which cleanup shielding defers.
-pub(crate) fn current_run_cancellation_deliverable() -> bool {
-    let thread_requested = native_thread_cancellation_requested();
-
     CURRENT_RUN_CANCELLATION.with(|cell| {
         let context = &*cell.borrow();
 
-        context
-            .as_ref()
-            .map_or(thread_requested, |context| context.delivers(thread_requested))
+        context.as_ref().is_some_and(|context| context.observation().requested())
     })
-}
-
-fn native_thread_cancellation_requested() -> bool {
-    NATIVE_THREAD_CANCELLATION
-        .get()
-        .is_some_and(NativeThreadCancellation::requested)
-}
-
-pub(crate) fn with_native_thread_cancellation<T>(
-    callback: NativeThreadCancellationCallback,
-    context: usize,
-    operation: impl FnOnce() -> T,
-) -> T {
-    let previous = NATIVE_THREAD_CANCELLATION.replace(Some(NativeThreadCancellation { callback, context }));
-
-    let _guard = NativeThreadCancellationGuard(previous);
-
-    operation()
 }
 
 /// Installs one task-local context for the duration of a resume operation.
@@ -325,9 +275,8 @@ pub(crate) fn with_run_cancellation_context<T>(cancellation: CancellationContext
 pub(crate) fn with_independent_execution_context<T>(callback: impl FnOnce() -> T) -> T {
     let task = CURRENT_CONTEXT.with(|cell| cell.replace(None));
     let cancellation = CURRENT_RUN_CANCELLATION.with(|cell| cell.replace(None));
-    let native_cancellation = NATIVE_THREAD_CANCELLATION.replace(None);
 
-    let _guard = IndependentExecutionContextGuard { task, cancellation, native_cancellation };
+    let _guard = IndependentExecutionContextGuard { task, cancellation };
 
     with_cleared_run_output(callback)
 }
@@ -370,25 +319,15 @@ impl Drop for TaskContextGuard {
 
 struct RunCancellationGuard(Option<CancellationContext>);
 
-struct NativeThreadCancellationGuard(Option<NativeThreadCancellation>);
-
 struct IndependentExecutionContextGuard {
     task: Option<TaskExecutionContext>,
     cancellation: Option<CancellationContext>,
-    native_cancellation: Option<NativeThreadCancellation>,
 }
 
 impl Drop for IndependentExecutionContextGuard {
     fn drop(&mut self) {
         CURRENT_CONTEXT.with(|cell| drop(cell.replace(self.task.take())));
         CURRENT_RUN_CANCELLATION.with(|cell| drop(cell.replace(self.cancellation.take())));
-        NATIVE_THREAD_CANCELLATION.set(self.native_cancellation.take());
-    }
-}
-
-impl Drop for NativeThreadCancellationGuard {
-    fn drop(&mut self) {
-        NATIVE_THREAD_CANCELLATION.set(self.0.take());
     }
 }
 
@@ -570,30 +509,6 @@ mod tests {
             assert!(!current_run_cancellation_observable());
             super::leave_current_run_cleanup_shield();
             assert!(current_run_cancellation_observable());
-        });
-    }
-
-    #[test]
-    fn cleanup_shields_defer_the_request_of_a_native_thread() {
-        extern "C" fn requested(_: usize) -> u32 {
-            1
-        }
-
-        let _isolation = crate::native::test_runtime_isolation();
-
-        super::with_native_thread_cancellation(requested, 0, || {
-            super::with_run_cancellation_context(CancellationContext::root(), || {
-                assert!(super::current_run_cancellation_deliverable());
-
-                super::enter_current_run_cleanup_shield();
-
-                assert!(current_run_cancellation_requested());
-                assert!(!super::current_run_cancellation_deliverable());
-
-                super::leave_current_run_cleanup_shield();
-
-                assert!(super::current_run_cancellation_deliverable());
-            });
         });
     }
 

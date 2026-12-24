@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
+use crate::walk::for_each_operation_storage;
 use crate::{
-    MirBinaryOperator, MirCall, MirCallTarget, MirOperand, MirOperationId, MirOperationKind, MirUnit, MirValueId,
-    MirValueOrigin,
+    MirBinaryOperator, MirCall, MirCallTarget, MirOperand, MirOperationId, MirOperationKind, MirStorageKind, MirUnit,
+    MirValueId, MirValueOrigin,
 };
 
 /// Returns the borrows that nothing but predicate calls read. They end with the call, because a predicate only observes.
@@ -19,11 +20,13 @@ pub fn predicate_borrows(unit: &MirUnit) -> BTreeSet<MirOperationId> {
 }
 
 /// Returns the predicate calls whose result nothing reads, as a decided check leaves them, with the borrows made for
-/// them. A predicate always completes, so such a call does nothing.
+/// them. A predicate always completes, so such a call does nothing. What reaches a static stays.
 pub(super) fn unread_predicates(unit: &MirUnit) -> BTreeSet<MirOperationId> {
     let Predicates { calls, mut read } = Predicates::new(unit);
 
-    let (kept, unread): (Vec<_>, Vec<_>) = calls.into_iter().partition(|(_, _, result)| read.contains(result));
+    let (kept, unread): (Vec<_>, Vec<_>) = calls
+        .into_iter()
+        .partition(|(id, _, result)| read.contains(result) || reaches_static(unit, *id));
 
     for (_, call, _) in kept {
         for argument in call.arguments() {
@@ -38,7 +41,7 @@ pub(super) fn unread_predicates(unit: &MirUnit) -> BTreeSet<MirOperationId> {
 
         omitted.extend(
             borrows(unit, call)
-                .filter(|(value, _)| !read.contains(value))
+                .filter(|(value, borrow)| !read.contains(value) && !reaches_static(unit, *borrow))
                 .map(|(_, borrow)| borrow),
         );
     }
@@ -72,14 +75,15 @@ impl<'unit> Predicates<'unit> {
 }
 
 /// Returns the comparisons whose result nothing reads, as a decided check leaves them, with the slice lengths that only
-/// they read. None of them does anything else.
+/// they read. None of them does anything else, unless it reaches a static.
 pub(super) fn unread_comparisons(unit: &MirUnit) -> BTreeSet<MirOperationId> {
     let mut omitted = BTreeSet::new();
 
     for has_no_effect in [is_comparison, is_slice_length] {
         let candidates = unit
             .operations_with_ids()
-            .filter_map(|(id, operation)| has_no_effect(operation.kind()).then_some((id, operation.result()?)))
+            .filter(|(id, operation)| has_no_effect(operation.kind()) && !reaches_static(unit, *id))
+            .filter_map(|(id, operation)| Some((id, operation.result()?)))
             .collect::<Vec<_>>();
 
         if candidates.is_empty() {
@@ -97,6 +101,20 @@ pub(super) fn unread_comparisons(unit: &MirUnit) -> BTreeSet<MirOperationId> {
     }
 
     omitted
+}
+
+/// Whether an operation names a static. The first use on a thread creates its instance there, whose cleanup is visible.
+fn reaches_static(unit: &MirUnit, id: MirOperationId) -> bool {
+    let mut found = false;
+
+    for_each_operation_storage(unit.operation(id).expect("an operation of its body").kind(), |storage| {
+        found |= matches!(
+            unit.storage(storage).expect("a storage of its body").kind(),
+            MirStorageKind::Static(_)
+        );
+    });
+
+    found
 }
 
 const fn is_comparison(operation: &MirOperationKind) -> bool {

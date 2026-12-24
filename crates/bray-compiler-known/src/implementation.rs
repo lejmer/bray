@@ -215,7 +215,7 @@ define_catalog_enum! {
         /// Announces that the current thread starts or stops blocking.
         BlockingAnnouncement => "BlockingAnnouncement",
         /// Executes one Bray-owned native thread through its runtime boundary.
-        NativeThreadExecution => "NativeThreadExecution",
+        NativeThreadControlRegistration => "NativeThreadControlRegistration",
         /// Enters an operating-system thread before it is attached to the runtime.
         NativeThreadEntry => "NativeThreadEntry",
         /// Runs a new thread's code while the thread is attached to the runtime.
@@ -639,7 +639,7 @@ mod tests {
             ImplementationHook::CurrentRunCancellationDelivery,
             ImplementationHook::CurrentRunCancellationPropagation,
             ImplementationHook::BlockingAnnouncement,
-            ImplementationHook::NativeThreadExecution,
+            ImplementationHook::NativeThreadControlRegistration,
             ImplementationHook::NativeThreadEntry,
             ImplementationHook::AttachedThreadEntry,
             ImplementationHook::NativeThreadStart,

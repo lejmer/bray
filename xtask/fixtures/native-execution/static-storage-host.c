@@ -413,9 +413,9 @@ int main(int argument_count, char** arguments)
     provider_host_owner first_owner = {first_library, ATOMIC_VAR_INIT(1), (uintptr_t)first_descriptor, 0};
     provider_host_owner second_owner = {second_library, ATOMIC_VAR_INIT(1), (uintptr_t)second_descriptor, 0};
     provider_binding first_binding =
-        {1, 3, &provider_host_domain, {(uintptr_t)&first_owner, &provider_host_callbacks}, NULL, 0};
+        {1, 1, &provider_host_domain, {(uintptr_t)&first_owner, &provider_host_callbacks}, NULL, 0};
     provider_binding second_binding =
-        {1, 3, &provider_host_domain, {(uintptr_t)&second_owner, &provider_host_callbacks}, NULL, 0};
+        {1, 1, &provider_host_domain, {(uintptr_t)&second_owner, &provider_host_callbacks}, NULL, 0};
     provider_observation first_formed = {0};
     provider_observation second_formed = {0};
 

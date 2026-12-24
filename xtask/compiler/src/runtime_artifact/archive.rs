@@ -122,46 +122,36 @@ mod tests {
             assert_eq!(owners, [RuntimeArchiveKind::Bootstrap], "{role:?}");
         }
 
-        let outgoing = include_str!("../../../../crates/bray-runtime/src/outgoing.rs");
+        let (outgoing, _) = include_str!("../../../../crates/bray-runtime/src/outgoing.rs")
+            .rsplit_once("#[cfg(test)]")
+            .expect("the module ends with its tests");
 
         for obsolete in ["struct Record", "static RECORDS", "Mutex", "Vec<"] {
             assert!(!outgoing.contains(obsolete), "Rust report storage remains: {obsolete}");
         }
 
         assert!(!include_str!("../../../../crates/bray-runtime/src/frame.rs").contains("consume_native_report"));
-
-        assert!(
-            !include_str!("../../../../crates/bray-runtime/src/native/callback.rs")
-                .contains("substrate_panic_report_initialization")
-        );
     }
 
     #[test]
     fn rejects_unprojected_and_source_owned_exports() {
-        for symbol in [
-            "bray_runtime_unprojected_operation",
-            "bray_platform_unprojected_operation",
-        ] {
-            let mut host = exports(RuntimeArchiveKind::Host);
-
-            host.push(symbol.to_owned());
-
-            assert!(matches!(validate(RuntimeArchiveKind::Host, &host),
-                Err(CommandError::RuntimeRoleExports { error, .. })
-                if error.unexpected == [symbol]));
-        }
-
-        let misplaced = RuntimeAbiRole::RootExecution
+        let source_owned = RuntimeAbiRole::RootExecution
             .native_symbol()
             .expect("root execution has a Source-owned native symbol");
 
-        let mut callback = exports(RuntimeArchiveKind::Callback);
+        for symbol in [
+            "bray_runtime_unprojected_operation",
+            "bray_platform_unprojected_operation",
+            source_owned,
+        ] {
+            let mut test_host = exports(RuntimeArchiveKind::TestHost);
 
-        callback.push(misplaced.to_owned());
+            test_host.push(symbol.to_owned());
 
-        assert!(matches!(validate(RuntimeArchiveKind::Callback, &callback),
-            Err(CommandError::RuntimeRoleExports { error, .. })
-            if error.unexpected == [misplaced]));
+            assert!(matches!(validate(RuntimeArchiveKind::TestHost, &test_host),
+                Err(CommandError::RuntimeRoleExports { error, .. })
+                if error.unexpected == [symbol]));
+        }
     }
 
     #[test]
@@ -188,46 +178,21 @@ mod tests {
     }
 
     #[test]
-    fn test_host_definition_cannot_replace_an_ordinary_owner() {
-        let mut host = exports(RuntimeArchiveKind::Host);
-
-        let symbol = RuntimeArchiveKind::Host
-            .runtime_roles()
-            .next()
-            .expect("fixture iterator must provide its expected item")
-            .native_symbol()
-            .expect("fixture runtime role must have a native symbol");
-
-        host.retain(|candidate| candidate != symbol);
-
-        assert!(validate(RuntimeArchiveKind::TestHost, &exports(RuntimeArchiveKind::TestHost)).is_ok());
-
-        assert!(matches!(validate(RuntimeArchiveKind::Host, &host),
-            Err(CommandError::RuntimeRoleExports { error, .. }) if error.missing == [symbol]));
-    }
-
-    #[test]
     fn rejects_misplaced_and_duplicate_role_definitions() {
-        let mut host = exports(RuntimeArchiveKind::Host);
+        let first = |kind: RuntimeArchiveKind| {
+            kind.runtime_roles()
+                .find_map(RuntimeAbiRole::native_symbol)
+                .expect("the archive has a role with a native symbol")
+        };
 
-        let misplaced = RuntimeArchiveKind::Scheduler
-            .runtime_roles()
-            .next()
-            .expect("fixture iterator must provide its expected item")
-            .native_symbol()
-            .expect("fixture runtime role must have a native symbol");
+        let misplaced = first(RuntimeArchiveKind::Bootstrap);
+        let duplicate = first(RuntimeArchiveKind::TestHost);
+        let mut test_host = exports(RuntimeArchiveKind::TestHost);
 
-        let duplicate = RuntimeArchiveKind::Host
-            .runtime_roles()
-            .next()
-            .expect("fixture iterator must provide its expected item")
-            .native_symbol()
-            .expect("fixture runtime role must have a native symbol");
+        test_host.push(misplaced.to_owned());
+        test_host.push(duplicate.to_owned());
 
-        host.push(misplaced.to_owned());
-        host.push(duplicate.to_owned());
-
-        assert!(matches!(validate(RuntimeArchiveKind::Host, &host),
+        assert!(matches!(validate(RuntimeArchiveKind::TestHost, &test_host),
             Err(CommandError::RuntimeRoleExports { error, .. })
             if error.unexpected == [misplaced] && error.duplicates == [duplicate]));
     }

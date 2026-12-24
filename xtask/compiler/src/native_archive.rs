@@ -91,7 +91,7 @@ pub(crate) fn build_rust_static_library(
     profile: &str,
     features: &[&str],
 ) -> Result<RustStaticLibrary, BuildError> {
-    build_rust_static_library_with_options(root, target, package, profile, features, false)
+    build_rust_static_library_with_configuration(root, target, package, profile, features, NativeCompilation::Object)
 }
 
 pub(crate) fn build_thin_lto_rust_static_library(
@@ -99,18 +99,8 @@ pub(crate) fn build_thin_lto_rust_static_library(
     target: NativeTarget,
     package: &str,
     profile: &str,
-    features: &[&str],
-    abort_on_panic: bool,
 ) -> Result<RustStaticLibrary, BuildError> {
-    build_rust_static_library_with_configuration(
-        root,
-        target,
-        package,
-        profile,
-        features,
-        abort_on_panic,
-        NativeCompilation::ThinLto,
-    )
+    build_rust_static_library_with_configuration(root, target, package, profile, &[], NativeCompilation::ThinLto)
 }
 
 /// Locates the LLVM compiler-rt builtins that implement the calls LLVM code generation emits.
@@ -145,25 +135,6 @@ pub(crate) fn target_compiler_support(target: NativeTarget) -> Result<PathBuf, B
     Ok(archive)
 }
 
-fn build_rust_static_library_with_options(
-    root: &Path,
-    target: NativeTarget,
-    package: &str,
-    profile: &str,
-    features: &[&str],
-    abort_on_panic: bool,
-) -> Result<RustStaticLibrary, BuildError> {
-    build_rust_static_library_with_configuration(
-        root,
-        target,
-        package,
-        profile,
-        features,
-        abort_on_panic,
-        NativeCompilation::Object,
-    )
-}
-
 #[derive(Clone, Copy)]
 pub(crate) enum NativeCompilation {
     Object,
@@ -183,7 +154,6 @@ fn build_rust_static_library_with_configuration(
     package: &str,
     profile: &str,
     features: &[&str],
-    abort_on_panic: bool,
     native_compilation: NativeCompilation,
 ) -> Result<RustStaticLibrary, BuildError> {
     let target_root = xtask::workspace::cargo_target(root).join("native").join(package);
@@ -216,13 +186,7 @@ fn build_rust_static_library_with_configuration(
         command.arg("--features").arg(features.join(","));
     }
 
-    command.arg("--");
-
-    if abort_on_panic {
-        command.args(["-C", "panic=abort"]);
-    }
-
-    command.args(["--print", "native-static-libs"]);
+    command.args(["--", "--print", "native-static-libs"]);
     configure_c_toolchain(&mut command, root, target, native_compilation);
 
     let identity = crate::preparation_tools::provider_digest(root, target, native_compilation)

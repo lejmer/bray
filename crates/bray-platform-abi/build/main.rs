@@ -1,7 +1,5 @@
 #![expect(clippy::print_stdout, reason = "Cargo reads the instructions of a build script from its standard output")]
 
-mod dynamic;
-
 use std::borrow::Cow;
 use std::env;
 use std::fmt::Write;
@@ -51,13 +49,7 @@ fn main() {
         env::var_os("CARGO_MANIFEST_DIR").unwrap_or_else(|| panic!("Cargo must provide CARGO_MANIFEST_DIR")),
     );
 
-    if env::var_os("CARGO_FEATURE_TEMPORAL").is_some() {
-        build_temporal(&manifest);
-    }
-
-    if env::var_os("CARGO_FEATURE_DYNAMIC").is_some() {
-        dynamic::build(&manifest);
-    }
+    build_temporal(&manifest);
 }
 
 fn build_temporal(manifest: &Path) {

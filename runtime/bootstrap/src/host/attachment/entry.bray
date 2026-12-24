@@ -80,11 +80,13 @@ trusted internal func enter_attachment_locked(
         {
             case ?entry
             {
-                if entry.closing || entry.native_thread != native_thread || entry.depth == std.numeric.USIZE_MAX
+                if entry.native_thread != native_thread || entry.depth == std.numeric.USIZE_MAX
                 {
                     return Ok(unavailable);
                 }
 
+                // The cleanup of a closing attachment can start a temporary execution, which leaves again before the
+                // attachment retires.
                 entry.depth += 1;
 
                 return Ok((bray.runtime.bootstrap.STATUS_SUCCESS, identity));

@@ -204,7 +204,6 @@ trusted internal func initialize(
             callback = callback,
             demand_service = demand_service,
             stop_service = stop_service,
-            detach_service = detach_service,
             destroy_service = destruction,
             state = std.sync.SpinLock<State>(
                 {

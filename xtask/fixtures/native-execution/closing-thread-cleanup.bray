@@ -1,0 +1,81 @@
+module closing_thread_cleanup;
+
+using core.atomic;
+using std.task;
+using std.thread;
+
+static CLEANED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+struct Session
+{
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        _ = core.atomic.fetch_add<usize, 3>(&CLEANED, value = 1);
+    }
+}
+
+func fail<T>(pos value: T)
+{
+    panic("probe");
+}
+
+struct Local
+{
+    value: usize;
+
+    // The panic ends the session in synchronous code, on a thread that is already leaving the program.
+    finalize()
+    {
+        let session: Session = {};
+
+        fail<Session>(session);
+    }
+}
+
+@thread_local
+static LOCAL: Local =
+{
+    value = 7
+};
+
+// The product ends after its threads have cleaned their own statics.
+struct Order
+{
+    value: usize;
+
+    finalize()
+    {
+        assert(core.atomic.load<usize, 1>(&CLEANED) == 2, "a thread skipped its nested cleanup");
+    }
+}
+
+static ORDER: Order =
+{
+    value = 1
+};
+
+func read(pos state: usize) -> usize
+{
+    return LOCAL.value + state;
+}
+
+func main()
+{
+    assert(ORDER.value == 1, "the product static is live");
+    assert(read(0) == 7, "the main thread reached another value");
+
+    match consume std.thread.start<usize, usize>(read, 1)
+    {
+        case Ok(started)
+        {
+            let mut thread = started;
+            let value = try thread.join();
+
+            assert(value == 8, "the thread reached another value");
+            assert(core.atomic.load<usize, 1>(&CLEANED) == 1, "the thread kept its session");
+        }
+        case Error(_) { panic("the thread was refused"); }
+    }
+}

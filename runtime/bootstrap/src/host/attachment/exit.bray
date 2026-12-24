@@ -88,7 +88,7 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
                 {
                     case ?entry
                     {
-                        if !entry.closing || entry.native_thread != native_thread
+                        if !entry.closing || entry.native_thread != native_thread || entry.execution matches ?_
                         {
                             trusted core.target.abort();
                         }
@@ -107,13 +107,6 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
         };
 
         let (record, active, remaining_active): (DataPointer<Attachment>, DataPointer<usize>, usize) = pointers;
-
-        let synchronization = trusted lease_synchronization(&lease);
-
-        if bray.runtime.bootstrap.entry.bridge.store_control(synchronization, none) != 0
-        {
-            trusted core.target.abort();
-        }
 
         return AttachmentRetirement
         {
@@ -136,9 +129,11 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
 
     trusted authorize(&owner);
 
-    let mut execution = trusted take_attachment_execution(&owner);
+    // The run that selected a control has ended, and the cleanup below ends the statics that its control can read.
+    bray.runtime.bootstrap.entry.bridge.replace_control(0);
 
-    let mut failures = trusted cleanup_attachment_domains(&owner, &mut execution);
+    let mut failures = trusted cleanup_attachment_domains(&owner);
+    let execution = trusted exchange_closing_execution(&owner, none);
 
     if execution matches ?_
     {
@@ -187,6 +182,7 @@ internal struct AttachmentRetirement
                 report_observer = none,
                 cleanup = none,
                 execution = none,
+                worker = none,
                 domains = none
             }
         );
@@ -290,8 +286,7 @@ trusted internal func select_attachment_exit(
     let key = storage.key;
     let attached = load_attachment_identity(key);
 
-    if scope.identity == 0 || storage.active == 0 || attached != 0 && attached != scope.identity || !scope.native &&
-        attached != scope.identity
+    if scope.identity == 0 || storage.active == 0 || attached != 0 && attached != scope.identity
     {
         return AttachmentExitSelection.Finished(4);
     }
@@ -303,16 +298,22 @@ trusted internal func select_attachment_exit(
         {
             case ?entry
             {
-                if entry.closing || entry.native_thread != native_thread
+                if entry.native_thread != native_thread
                 {
                     return AttachmentExitSelection.Finished(4);
                 }
 
+                // The cleanup of a closing attachment can enter it again, which ends here like every nested entry.
                 if !scope.native && entry.depth > 1
                 {
                     entry.depth -= 1;
 
                     return AttachmentExitSelection.Finished(0);
+                }
+
+                if entry.closing || !scope.native && attached != scope.identity
+                {
+                    return AttachmentExitSelection.Finished(4);
                 }
 
                 if !scope.native
@@ -411,28 +412,39 @@ trusted internal func completed_active_pointer(pos completed: &AttachmentRetirem
     return completed.active;
 }
 
-// The selected closing epoch and its execution owner outlive every TLS and
-// native callback. Cleanup cannot transfer either owner to the callback.
-trusted internal func cleanup_attachment_domains(
-    pos owner: &AttachmentExit,
-    pos execution: &mut(ExecutionOwner?)
-) -> u32
+// Binds the execution of the closing attachment for its cleanup and leaves it in the attachment. A call from foreign
+// code during the cleanup displaces it like in every other nested entry, and restores it when it returns.
+trusted internal func bind_closing_execution(pos owner: &AttachmentExit)
+    requires(trusted attachment_exit_selected(owner = owner))
+    ensures(trusted attachment_exit_selected(owner = owner))
+    uses(intrinsic)
+{
+    let mut execution = trusted exchange_closing_execution(owner, none);
+
+    if execution matches none
+    {
+        return;
+    }
+
+    trusted enter_attachment_execution(&mut execution);
+
+    if trusted exchange_closing_execution(owner, execution) matches ?_
+    {
+        trusted core.target.abort();
+    }
+}
+
+// The selected closing epoch and its execution owner outlive every TLS and native callback.
+trusted internal func cleanup_attachment_domains(pos owner: &AttachmentExit) -> u32
     requires(
         trusted attachment_exit_selected(owner = owner),
-        execution matches none || trusted execution_option_owned(owner = &execution.*),
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
-    ensures(
-        trusted attachment_exit_selected(owner = owner),
-        execution matches none || trusted execution_option_owned(owner = &execution.*)
-    )
+    ensures(trusted attachment_exit_selected(owner = owner))
     uses(foreign_call, raw_memory, unchecked_alias, intrinsic)
 {
-    if execution matches ?_
-    {
-        trusted enter_attachment_execution(execution);
-    }
+    trusted bind_closing_execution(owner);
 
     if let ?cleanup = owner.domain_cleanup
     {

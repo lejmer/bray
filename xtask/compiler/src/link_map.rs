@@ -31,22 +31,25 @@ mod tests {
     #[test]
     fn archive_matching_distinguishes_native_symbols_and_archive_members() {
         assert!(!contains_archive(
-            "bray_runtime_event_signal\n_bray_runtime_event_creation",
-            "bray_runtime_event"
+            "bray_runtime_test_host_signal\n_bray_runtime_test_host_creation",
+            "bray_runtime_test_host"
         ));
 
         assert!(contains_archive(
-            "/runtime/libbray_runtime_event.a(member.o)",
-            "bray_runtime_event"
+            "/runtime/libbray_runtime_test_host.a(member.o)",
+            "bray_runtime_test_host"
         ));
 
-        assert!(contains_archive("bray_runtime_event.lib:member.obj", "bray_runtime_event"));
+        assert!(contains_archive(
+            "bray_runtime_test_host.lib:member.obj",
+            "bray_runtime_test_host"
+        ));
 
         assert!(!contains_archive("/runtime/libbray_std.a(member.o)", "std"));
 
         assert!(contains_archive(
-            "\"C:\\native output\\bray_runtime_event.lib\":member.obj",
-            "bray_runtime_event"
+            "\"C:\\native output\\bray_runtime_test_host.lib\":member.obj",
+            "bray_runtime_test_host"
         ));
     }
 

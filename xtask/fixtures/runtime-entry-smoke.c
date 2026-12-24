@@ -51,15 +51,12 @@ typedef struct
     size_t dependency_count;
 } StaticEntry;
 
-struct ProductExecution;
-
 typedef struct
 {
     uint32_t abi_version;
     uint8_t identity[32];
     StaticEntry (*static_entry)(size_t);
     size_t static_count;
-    uint32_t (*execution)(struct ProductExecution*);
     void* activation;
     const void* provider;
 } HostDescriptor;

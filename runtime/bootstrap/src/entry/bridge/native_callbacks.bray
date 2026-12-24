@@ -239,7 +239,7 @@ trusted internal func exchange(
                 return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
             }
 
-            let stored = store_control(synchronization, control);
+            let stored = store_control(synchronization, next_control);
 
             if stored != 0
             {
@@ -405,7 +405,7 @@ trusted internal func observe(pos kind: u32, pos primary: &bray.runtime.bootstra
 
 trusted internal func current_control() -> Control?
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(raw_memory, unchecked_alias, intrinsic, layout_reinterpret)
+    uses(layout_reinterpret)
 {
     let native_address = trusted lambda(pos value: usize) -> FunctionPointer<Control>
         requires(trusted bray.runtime.bootstrap.pool.protocol_access(), value != 0)
@@ -418,27 +418,7 @@ trusted internal func current_control() -> Control?
         );
     };
 
-    let synchronization = trusted &bray.runtime.bootstrap.host.synchronization_pointer().*;
-
-    let mut address: usize = 0;
-
-    // Ordinary synchronous entries have never installed a control provider. The
-    // monotonic domain flag avoids TLS and key-retirement traffic in that case.
-    if core.atomic.load<u64, 4>(&synchronization.control_used) != 0
-    {
-        _ = core.atomic.fetch_add<u64, 4>(&synchronization.control_readers, 1);
-
-        let key = core.atomic.load<u64, 4>(&synchronization.control_key);
-        let selected = load_control(key);
-
-        _ = core.atomic.fetch_sub<u64, 4>(&synchronization.control_readers, 1);
-
-        address = match consume selected
-        {
-            case Ok(value) { yield value; }
-            case Error(_) { yield trusted core.target.abort(); }
-        };
-    }
+    let address = selected_control();
 
     // Without a native provider, the control of Bray task execution applies when
     // a task executor has registered it.

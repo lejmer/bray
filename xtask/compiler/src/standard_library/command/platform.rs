@@ -26,20 +26,20 @@ pub(super) fn build_archives(
 
     families
         .into_iter()
-        .filter_map(|family| provider(family).map(|configuration| (family, configuration)))
-        .map(|(family, (feature, name))| build_archive(root, native, work, family, feature, name))
+        .filter_map(|family| provider(family).map(|name| (family, name)))
+        .map(|(family, name)| build_archive(root, native, work, family, name))
         .collect()
 }
 
-fn provider(family: PlatformServiceFamily) -> Option<(&'static str, &'static str)> {
+fn provider(family: PlatformServiceFamily) -> Option<&'static str> {
     match family {
-        PlatformServiceFamily::Temporal => Some(("temporal", "bray_platform_temporal")),
-        PlatformServiceFamily::DynamicLibrary => Some(("dynamic", "bray_platform_dynamic")),
+        PlatformServiceFamily::Temporal => Some("bray_platform_temporal"),
         PlatformServiceFamily::Core
         | PlatformServiceFamily::StandardStreams
         | PlatformServiceFamily::Filesystem
         | PlatformServiceFamily::Process
-        | PlatformServiceFamily::Thread => None,
+        | PlatformServiceFamily::Thread
+        | PlatformServiceFamily::DynamicLibrary => None,
     }
 }
 
@@ -48,12 +48,10 @@ fn build_archive(
     native: NativeTarget,
     work: &Path,
     family: PlatformServiceFamily,
-    feature: &str,
     name: &'static str,
 ) -> Result<BuiltPlatformArchive, BuildError> {
-    let built =
-        crate::native_archive::build_rust_static_library(root, native, "bray-platform-abi", "release", &[feature])
-            .map_err(|error| BuildError::NativeArchive(error.to_string()))?;
+    let built = crate::native_archive::build_rust_static_library(root, native, "bray-platform-abi", "release", &[])
+        .map_err(|error| BuildError::NativeArchive(error.to_string()))?;
 
     let roles = family.roles().collect::<Vec<_>>();
 
@@ -62,15 +60,9 @@ fn build_archive(
     let bytes = fs::read(built.archive()).map_err(|error| BuildError::read(built.archive(), error))?;
 
     let optimization = if NativeTarget::current() == Some(native) {
-        let optimized = crate::native_archive::build_thin_lto_rust_static_library(
-            root,
-            native,
-            "bray-platform-abi",
-            "release",
-            &[feature],
-            false,
-        )
-        .map_err(|error| BuildError::NativeArchive(error.to_string()))?;
+        let optimized =
+            crate::native_archive::build_thin_lto_rust_static_library(root, native, "bray-platform-abi", "release")
+                .map_err(|error| BuildError::NativeArchive(error.to_string()))?;
 
         validate_exports(root, native, optimized.archive(), family, &roles)?;
 
@@ -121,30 +113,24 @@ pub(super) fn inventory_matches(bindings: &[PlatformServiceBinding]) -> bool {
 mod tests {
     use bray_runtime_interface::{PlatformServiceBinding, PlatformServiceFamily, PlatformServiceRole};
 
-    use super::{inventory_matches, provider};
+    use super::inventory_matches;
 
     #[test]
-    fn providers_require_complete_independently_selected_inventories() {
+    fn a_provider_requires_its_complete_inventory() {
         assert!(inventory_matches(&[]));
 
         assert!(inventory_matches(&[binding(PlatformServiceRole::StandardOutputWrite)]));
 
-        for family in [
-            PlatformServiceFamily::Temporal,
-            PlatformServiceFamily::DynamicLibrary,
-        ] {
-            let roles = family.roles().collect::<Vec<_>>();
-            let complete = roles.iter().copied().map(binding).collect::<Vec<_>>();
+        let roles = PlatformServiceFamily::Temporal.roles().collect::<Vec<_>>();
+        let complete = roles.iter().copied().map(binding).collect::<Vec<_>>();
 
-            assert!(provider(family).is_some());
-            assert!(!inventory_matches(&[binding(roles[0])]));
-            assert!(inventory_matches(&complete));
+        assert!(!inventory_matches(&[binding(roles[0])]));
+        assert!(inventory_matches(&complete));
 
-            let mut duplicate = complete;
+        let mut duplicate = complete;
 
-            duplicate.push(binding(roles[0]));
-            assert!(!inventory_matches(&duplicate));
-        }
+        duplicate.push(binding(roles[0]));
+        assert!(!inventory_matches(&duplicate));
     }
 
     fn binding(role: PlatformServiceRole) -> PlatformServiceBinding {

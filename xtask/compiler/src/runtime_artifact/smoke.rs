@@ -52,17 +52,7 @@ pub(super) fn smoke_test(package: &Package, target: NativeTarget, directory: &Pa
 
     print!("{}", String::from_utf8_lossy(&output.stdout));
 
-    let archives = component_archives(
-        package,
-        &[
-            RuntimeArchiveKind::Bootstrap,
-            RuntimeArchiveKind::Host,
-            RuntimeArchiveKind::Callback,
-            RuntimeArchiveKind::Scheduler,
-            RuntimeArchiveKind::Cancellation,
-            RuntimeArchiveKind::Event,
-        ],
-    )?;
+    let archives = component_archives(package, &[RuntimeArchiveKind::Bootstrap])?;
 
     xtask::progress::message("Compiling the asynchronous runtime smoke executable");
 
@@ -91,22 +81,12 @@ pub(super) fn smoke_test(package: &Package, target: NativeTarget, directory: &Pa
 
     let map = directory.join("runtime-sync-smoke.map");
 
-    let synchronous_archives = component_archives(
-        package,
-        &[
-            RuntimeArchiveKind::Bootstrap,
-            RuntimeArchiveKind::Host,
-            RuntimeArchiveKind::Callback,
-            RuntimeArchiveKind::Cancellation,
-        ],
-    )?;
-
     xtask::progress::message("Compiling the synchronous runtime smoke executable");
 
     let executable = compile_smoke(
         SYNC_SMOKE_SOURCE,
         "runtime-sync-smoke",
-        &synchronous_archives,
+        &archives,
         target,
         directory,
         Some(&map),
@@ -175,14 +155,7 @@ pub(super) fn add_package_dependencies(
         crate::native_package::standard_library_inputs(&owned, target, standard_library.path(), [], directory)
             .map_err(CommandError::Bootstrap)?;
 
-    let bundled = package
-        .components
-        .iter()
-        .filter_map(|component| component.kind)
-        .map(RuntimeArchiveKind::archive_stem)
-        .collect::<std::collections::BTreeSet<_>>();
-
-    package.native_links = links.into_iter().filter(|link| !bundled.contains(link.name())).collect();
+    package.native_links = links;
 
     // An owned fallback provider links only beside its component's archive, because it may
     // reference that component's other units.
@@ -590,7 +563,6 @@ fn audit_bootstrap_link_map(map: &Path) -> Result<(), CommandError> {
     let forbidden = [
         bray_runtime_abi::symbols::SYNCHRONOUS_ROOT_EXECUTION_SYMBOL,
         bray_runtime_abi::symbols::FOREIGN_CALLBACK_EXECUTION_SYMBOL,
-        bray_runtime_abi::symbols::PRODUCT_EXECUTION_PROVIDER_SYMBOL,
         bray_runtime_abi::symbols::TASK_ALLOCATION_SYMBOL,
         bray_runtime_abi::symbols::TASK_START_SYMBOL,
         bray_runtime_abi::symbols::WAKE_SYMBOL,
@@ -603,16 +575,7 @@ fn audit_bootstrap_link_map(map: &Path) -> Result<(), CommandError> {
 
     audit_link_symbols(&contents, &required, &forbidden).map_err(CommandError::BootstrapLinkMapBoundary)?;
 
-    for archive in [
-        "bray_runtime_common",
-        "bray_runtime_host",
-        "bray_runtime_callback",
-        "bray_runtime_scheduler",
-        "bray_runtime_cancellation",
-        "bray_runtime_event",
-        "bray_runtime_test_host",
-        "std",
-    ] {
+    for archive in ["bray_runtime_test_host", "std"] {
         if crate::link_map::contains_archive(&contents, archive) {
             return Err(CommandError::BootstrapLinkMapBoundary(format!("retained {archive}")));
         }

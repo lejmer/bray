@@ -1,18 +1,14 @@
 mod binding;
 mod descriptor;
-mod execution;
 mod model;
 
 pub use binding::{
     NativeProductBinding, NativeProductHandle, NativeProductLoadObservation, NativeProductProviderControl,
     NativeProductProviderFormation, NativeProductProviderNotify, NativeProductProviderOperations,
     NativeProductProviderRetire, NativeProductProviderRoot, NativeProductRetirement, NativeProviderDomain,
-    PROVIDER_EXECUTION_SERVICES, PROVIDER_HOST_SERVICES,
+    PROVIDER_HOST_SERVICES,
 };
 pub use descriptor::NativeProductHostDescriptor;
-pub use execution::{
-    NativeProductCleanupBody, NativeProductCleanupResult, NativeProductExecution, NativeProductExecutionFactory,
-};
 pub use model::{
     NativeCleanupIncident, NativeProductHostObservation, NativeProductHostOperation, NativeProductHostState,
     NativeProductHostStatus, NativeProductIdentity, NativeStaticAccessCallback, NativeStaticAdmissionCallback,

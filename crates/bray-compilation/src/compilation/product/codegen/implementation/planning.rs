@@ -189,7 +189,6 @@ impl Compilation {
             native_statics,
             native_lanes,
             runtime_dependencies,
-            execution,
         } = self.prepare_native_codegen(
             &product,
             semantic.value().kind(),
@@ -211,7 +210,6 @@ impl Compilation {
                     &mappings,
                     &host_statics,
                     &native_statics,
-                    execution,
                     host.as_ref(),
                     runtime_dependencies,
                     &target,

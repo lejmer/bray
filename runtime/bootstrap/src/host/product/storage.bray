@@ -23,7 +23,6 @@ internal struct Product
     mut statics: std.memory.RawBuffer<AdmittedStatic>?;
     mut thread_statics: usize;
     mut reservations: std.memory.RawBuffer<ThreadReservation>?;
-    mut execution: Execution?;
     mut provider: LoadedProvider?;
 }
 
@@ -267,7 +266,6 @@ trusted internal func fresh_product(
         statics = none,
         thread_statics = 0,
         reservations = none,
-        execution = none,
         provider = std.memory.take<LoadedProvider>(provider)
     };
 }

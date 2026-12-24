@@ -121,47 +121,6 @@ trusted internal func native_owner_clone(pos input: DataPointer<Owner>, pos outp
 }
 
 @abi(c)
-trusted internal func native_owner_worker(pos input: DataPointer<Owner>) -> u32
-    requires(trusted native_owner_slot(owner = &input))
-    ensures(trusted native_owner_slot(owner = &input))
-    uses(intrinsic)
-{
-    let owner = trusted borrow_native_owner(&input);
-    let selected = current();
-
-    if selected.status != 0 || !trusted has_execution(&selected)
-    {
-        return 0;
-    }
-
-    return if trusted core.target.address_equal<Domain>(
-        bound_execution(&selected).pointer.address,
-        owner.execution.pointer.address
-    ) && (trusted context(&selected)).worker_attached
-    {
-        yield 1;
-    }
-    else
-    {
-        yield 0;
-    };
-}
-
-@abi(c)
-trusted internal func native_owner_detach(pos input: DataPointer<Owner>)
-    requires(trusted native_owner_slot(owner = &input))
-    ensures(trusted native_owner_slot(owner = &input))
-{
-    let owner = trusted borrow_native_owner(&input);
-    let pool = trusted workers(&owner.execution);
-
-    if let ?service = pool
-    {
-        trusted bray.runtime.bootstrap.worker.detach(service);
-    }
-}
-
-@abi(c)
 trusted internal func native_owner_release(pos input: DataPointer<Owner>, pos scope: DataPointer<u8>)
     requires(
         trusted native_owner_slot(owner = &input),

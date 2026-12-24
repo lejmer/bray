@@ -102,14 +102,9 @@ extern trusted internal func transferred_value<T>(pos pointer: DataPointer<T>) -
 extern trusted internal func transferred_shared_value<T>(pos pointer: DataPointer<T>) -> &T
     uses(raw_memory);
 
+// Selects what answers cancellation questions for the current thread. It answers until the thread starts to detach.
 @abi(c)
-extern trusted internal func execute_native_thread(
-    pos operation: ThreadOperation,
-    pos context: usize,
-    pos cancellation: DataPointer<u8>,
-    pos cancellation_context: usize,
-    pos panic_report: DataPointer<PanicReport>,
-) -> u32;
+extern trusted internal func register_native_thread_control(pos callback: DataPointer<u8>);
 
 extern internal func current_native_thread_identity() -> u64;
 

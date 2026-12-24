@@ -188,7 +188,7 @@ func current_id() -> Id
 {
     return
     {
-        identity = internal std.platform.process_identity(),
+        identity = internal identity_context(),
     };
 }
 

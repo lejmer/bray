@@ -48,6 +48,12 @@ trusted internal func process_identity() -> ProcessIdentity
     return identity_of(trusted std.os.windows.get_current_process());
 }
 
+trusted internal func process_number() -> u64
+    uses(foreign_call)
+{
+    return trusted std.os.windows.get_current_process_id() as u64;
+}
+
 /// Returns the identity of the process with this handle.
 trusted internal func child_identity(pos handle: u64) -> ProcessIdentity
 {

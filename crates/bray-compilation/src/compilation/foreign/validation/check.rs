@@ -77,17 +77,12 @@ pub(in crate::compilation::foreign) fn callable_surface(
     })
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "native boundary checking joins source syntax, semantic surface, selected runtime role, and diagnostics"
-)]
 pub(in crate::compilation::foreign) fn validate_callable_surface(
     compilation: &Compilation,
     function: FunctionSymbolId,
     anchor: bray_declarations::SyntaxAnchor,
     syntax: &FunctionDeclarationSyntax,
     callable: &CallableBoundarySurface,
-    runtime_role: Option<bray_runtime_interface::RuntimeAbiRole>,
     cancellation: &CancellationToken,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<(), FactQueryError> {
@@ -150,11 +145,7 @@ pub(in crate::compilation::foreign) fn validate_callable_surface(
         );
     }
 
-    for (ordinal, parameter) in callable.parameters.iter().enumerate() {
-        if runtime_role == Some(bray_runtime_interface::RuntimeAbiRole::NativeThreadExecution) && ordinal == 0 {
-            continue;
-        }
-
+    for parameter in &callable.parameters {
         validate_foreign_type(compilation, parameter, abi, anchor, cancellation, diagnostics)?;
     }
 
@@ -162,7 +153,7 @@ pub(in crate::compilation::foreign) fn validate_callable_surface(
         validate_foreign_type(compilation, &callable.result, abi, anchor, cancellation, diagnostics)?;
     }
 
-    let mut parameters = callable
+    let parameters = callable
         .parameters
         .iter()
         .map(|parameter| target_abi_value(compilation, parameter, cancellation))
@@ -170,12 +161,6 @@ pub(in crate::compilation::foreign) fn validate_callable_surface(
         .into_iter()
         .flatten()
         .collect::<Vec<_>>();
-
-    if runtime_role == Some(bray_runtime_interface::RuntimeAbiRole::NativeThreadExecution)
-        && let Some(operation) = parameters.first_mut()
-    {
-        *operation = bray_checker::TargetAbiValue::RawPointer;
-    }
 
     let result = if is_unit_template(compilation, &callable.result)? {
         None

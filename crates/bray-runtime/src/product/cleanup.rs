@@ -1,11 +1,13 @@
 use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use bray_runtime_abi::{
-    NativeProductHostDescriptor, NativeProductHostOperation, NativeProductIdentity, NativeRunOutcome,
-    NativeStaticDuration, NativeStaticFinalizer, NativeStaticHostEntry, NativeStaticIdentity,
+    NativeProductHostDescriptor, NativeProductHostOperation, NativeProductIdentity, NativeReportRecords,
+    NativeRunOutcome, NativeRunState, NativeRuntimeConfiguration, NativeStaticDuration, NativeStaticFinalizer,
+    NativeStaticHostEntry, NativeStaticIdentity, NativeThreadStaticCleanupRegistration,
 };
 
-use crate::product::host::control;
+use crate::product::host::{control, register_thread_static};
 
 thread_local! {
     static RECEIVER: Cell<u32> = const { Cell::new(0) };
@@ -88,4 +90,83 @@ fn incidents_retire_before_receiver_destruction_and_detachment() {
 
     assert_eq!(RECEIVER.get(), 0);
     assert_eq!(OBSERVATIONS.get(), 12);
+}
+
+#[test]
+fn foreign_callback_during_thread_cleanup_restores_the_execution() {
+    static CLEANED: AtomicBool = AtomicBool::new(false);
+
+    extern "C" fn access() -> usize {
+        1
+    }
+
+    extern "C" fn ignore() {}
+
+    extern "C" fn no_dependency(_: usize) -> NativeStaticIdentity {
+        NativeStaticIdentity::new([0; 32])
+    }
+
+    extern "C" fn no_destruction(_: u32, _: &mut NativeRunOutcome) {}
+
+    fn executing() -> bool {
+        crate::native::retain_current_runtime()
+            .expect("the execution lookup succeeds")
+            .is_some()
+    }
+
+    extern "C" fn nested(_: usize, outcome: &mut NativeRunOutcome, _: &mut NativeReportRecords) {
+        assert!(!executing(), "the nested entry must not see the execution of its thread");
+
+        *outcome = NativeRunOutcome::new(NativeRunState::COMPLETED, 0);
+    }
+
+    extern "C" fn finalize(_: &mut NativeRunOutcome) {
+        assert!(executing(), "the cleanup starts with the execution of its thread");
+
+        let mut outcome = NativeRunOutcome::new(NativeRunState::RUNTIME_FAILURE, 4);
+
+        crate::native::bray_runtime_foreign_callback_execution(nested, 0, &mut outcome);
+
+        assert_eq!(outcome.state(), NativeRunState::COMPLETED);
+        assert!(executing(), "the nested entry must give the execution back");
+
+        CLEANED.store(true, Ordering::SeqCst);
+    }
+
+    extern "C" fn entry(_: usize) -> NativeStaticHostEntry {
+        NativeStaticHostEntry::new(
+            NativeStaticDuration::EXACT_THREAD,
+            NativeStaticIdentity::new([93; 32]),
+            0,
+            0,
+            access,
+            ignore,
+            NativeStaticFinalizer::new(admission, finalize),
+            no_destruction,
+            ignore,
+            no_dependency,
+            0,
+        )
+    }
+
+    let _isolation = crate::native::test_runtime_isolation();
+
+    // The thread leaves through its native exit hook, which cleans its statics.
+    std::thread::spawn(|| {
+        let descriptor = Box::leak(Box::new(NativeProductHostDescriptor::new(
+            NativeProductIdentity::new([94; 32]),
+            entry,
+            1,
+        )));
+
+        assert!(crate::native::initialize(NativeRuntimeConfiguration::new(1, 1)).is_success());
+
+        let registration = NativeThreadStaticCleanupRegistration::new(descriptor, NativeStaticIdentity::new([93; 32]));
+
+        assert!(register_thread_static(&registration).is_success());
+    })
+    .join()
+    .expect("the thread cleans its statics");
+
+    assert!(CLEANED.load(Ordering::SeqCst), "the thread kept its static");
 }

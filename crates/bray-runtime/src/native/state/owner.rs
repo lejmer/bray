@@ -4,8 +4,6 @@ use bray_runtime_abi::{NativeRuntimeConfiguration, NativeRuntimeStatus};
 unsafe extern "C" {
     safe fn bray_runtime_execution_owner_current(output: &mut RetainedRuntime) -> NativeRuntimeStatus;
     safe fn bray_runtime_execution_owner_clone(input: &RetainedRuntime, output: &mut RetainedRuntime);
-    safe fn bray_runtime_execution_owner_worker(input: &RetainedRuntime) -> u32;
-    safe fn bray_runtime_execution_owner_detach(input: &RetainedRuntime);
     safe fn bray_runtime_execution_startup(configuration: NativeRuntimeConfiguration) -> NativeRuntimeStatus;
 }
 
@@ -19,14 +17,6 @@ pub(crate) struct RetainedRuntime {
 impl RetainedRuntime {
     const fn empty() -> Self {
         Self { owner: 0 }
-    }
-
-    pub(crate) fn owns_current_worker(&self) -> bool {
-        bray_runtime_execution_owner_worker(self) != 0
-    }
-
-    pub(crate) fn detach_product_workers(&self, _product: usize) {
-        bray_runtime_execution_owner_detach(self);
     }
 }
 
@@ -50,9 +40,7 @@ impl Drop for RetainedRuntime {
 
         // The cleanup scope keeps the genuine current driver or installs an
         // Origin driver before the service claim can retire its own backing.
-        let bridge = (!crate::bootstrap::in_thread_cleanup())
-            .then(super::super::bridge::Scope::enter)
-            .transpose()
+        let bridge = super::super::bridge::Scope::enter()
             .expect("retained execution release keeps its native attachment available");
 
         let execution = super::super::scope::Scope::borrow_owner(self)
@@ -65,7 +53,7 @@ impl Drop for RetainedRuntime {
         self.owner = 0;
 
         let status = execution.finish();
-        let attachment_exit = bridge.map_or(0, super::super::bridge::Scope::finish);
+        let attachment_exit = bridge.finish();
 
         if !status.is_success() {
             super::super::host::record_cleanup_failure(
@@ -148,16 +136,11 @@ pub(crate) fn with_cleanup_runtime<T>(
     retained: &RetainedRuntime,
     callback: impl FnOnce() -> T,
 ) -> Result<(T, NativeRuntimeStatus), NativeRuntimeStatus> {
-    // A closing attachment already supplies the retained driver and forbids
-    // another attachment acquisition. Source borrows that same context.
-    let bridge = (!crate::bootstrap::in_thread_cleanup())
-        .then(super::super::bridge::Scope::enter)
-        .transpose()?;
-
+    let bridge = super::super::bridge::Scope::enter()?;
     let execution = super::super::scope::Scope::borrow_owner(retained)?;
     let result = callback();
     let status = execution.finish();
-    let incidents = bridge.map_or(0, super::super::bridge::Scope::finish);
+    let incidents = bridge.finish();
 
     Ok((
         result,

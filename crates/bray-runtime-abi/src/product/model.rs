@@ -159,16 +159,10 @@ impl NativeProductHostOperation {
     /// Close an executable root and resolve its implicit current-thread static obligations.
     /// Explicit foreign-thread attachments must be released by their original owner first.
     pub const FINISH_ROOT: Self = Self(11);
-    /// Acquire one exact-thread attachment owned by the retained execution service.
-    pub const ACQUIRE_WORKER_ATTACHMENT: Self = Self(12);
-    /// Release one execution-service worker attachment after its exact-thread cleanup.
-    pub const RELEASE_WORKER_ATTACHMENT: Self = Self(13);
-    /// Drain the current worker's implicit TLS domain before acknowledging detachment.
-    pub const DRAIN_THREAD_STATICS: Self = Self(14);
 
     /// Returns whether the value belongs to this ABI version.
     pub const fn is_known(self) -> bool {
-        matches!(self.0, 0..=14)
+        matches!(self.0, 0..=11)
     }
 
     /// Returns the stable integer representation.
@@ -501,9 +495,8 @@ mod tests {
     };
 
     #[test]
-    fn worker_drain_operation_belongs_to_the_host_abi() {
-        assert!(NativeProductHostOperation::DRAIN_THREAD_STATICS.is_known());
-        assert!(!NativeProductHostOperation(15).is_known());
+    fn operations_after_the_last_one_are_unknown() {
+        assert!(!NativeProductHostOperation(12).is_known());
     }
 
     #[test]

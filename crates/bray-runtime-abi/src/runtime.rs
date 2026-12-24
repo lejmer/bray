@@ -197,13 +197,6 @@ impl NativeStringView {
 pub type NativeSynchronousRootCallback =
     extern "C" fn(context: usize, outcome: &mut NativeRunOutcome, records: &mut crate::NativeReportRecords);
 
-/// Callback invoking one synchronous Bray operation with an initially completed outcome.
-/// Successful source calls may leave this caller-owned failure header untouched.
-pub type NativeThreadOperationCallback = extern "C-unwind" fn(context: usize, outcome: &mut NativeRunOutcome);
-
-/// Callback observing cancellation for one Bray-owned native thread.
-pub type NativeThreadCancellationCallback = extern "C" fn(context: usize) -> u32;
-
 /// Stable process-local handle for one host-owned executable root.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -624,9 +617,6 @@ impl NativeInactiveFrame {
 
 /// Callback waking a generated task observer.
 pub type NativeWakeCallback = extern "C" fn(context: usize);
-
-/// Runtime event callback accepted by the native artifact.
-pub type NativeRuntimeEventCallback = extern "C" fn(context: usize) -> NativeRuntimeStatus;
 
 #[cfg(test)]
 mod tests {

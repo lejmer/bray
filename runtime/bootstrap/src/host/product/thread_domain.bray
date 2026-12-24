@@ -147,7 +147,7 @@ trusted internal func retire_thread_domains(pos input: &mut(bray.runtime.bootstr
 }
 
 // Makes the thread a member of the product with the cleanup that it has already secured.
-trusted internal func activate_domain(pos key: usize, pos depth: usize, pos worker: bool) -> u64
+trusted internal func activate_domain(pos key: usize, pos depth: usize) -> u64
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let lease = bray.runtime.bootstrap.host.host_access();
@@ -175,6 +175,8 @@ trusted internal func activate_domain(pos key: usize, pos depth: usize, pos work
             {
                 return 0;
             }
+
+            let worker = attachment.worker matches ?_;
 
             if let ?mut domains = attachment.domains
             {
@@ -283,7 +285,7 @@ trusted internal func enter_domain(pos key: usize, pos depth: usize) -> u64
         return 0;
     }
 
-    // The entry keeps the descriptor and the execution callbacks live until the membership commits.
+    // The reservation keeps the descriptor live until the membership commits.
     let count = match consume trusted retain_product(key)
     {
         case ?count { yield count; }
@@ -293,64 +295,16 @@ trusted internal func enter_domain(pos key: usize, pos depth: usize) -> u64
     // Only a return after an explicit detachment has to secure its cleanup again.
     let identity: u64 = if trusted try_reserve_thread(key, attachment, count)
     {
-        yield trusted activate_domain(key, depth, trusted domain_worker(key));
+        yield trusted activate_domain(key, depth);
     }
     else
     {
         yield 0;
     };
 
-    trusted release_product(key);
+    trusted finish_reservation(key);
 
     return identity;
-}
-
-trusted internal func domain_worker(pos key: usize) -> bool
-    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(foreign_call)
-{
-    return if let ?execution = trusted domain_execution(key)
-    {
-        yield trusted execution.current_worker(execution.resource) != 0;
-    }
-    else
-    {
-        yield false;
-    };
-}
-
-trusted internal func domain_execution(pos key: usize) -> NativeExecution?
-    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(raw_memory, intrinsic)
-{
-    let lease = bray.runtime.bootstrap.host.host_access();
-
-    if !lease.active
-    {
-        return none;
-    }
-
-    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
-    let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
-
-    if let ?mut products = host.products
-    {
-        if let ?product = find_product(&mut products, key)
-        {
-            if let ?execution = product.execution
-            {
-                let selected: NativeExecution = match execution.value
-                {
-                    case ?value { yield value; }
-                    case none { yield trusted core.target.abort(); }
-                };
-
-                return trusted std.memory.read<NativeExecution>(std.memory.address_of<NativeExecution>(&selected));
-            }
-        }
-    }
-
-    return none;
 }
 
 @abi(c)

@@ -33,33 +33,6 @@ pub(in crate::native) fn invoke(
     }
 }
 
-/// Reserves report records and native unwind payload slots before accepting a callback owner.
-/// The caller retains an empty, exclusive destination and transfers the resulting chain
-/// to activation initialization. Execution and retirement need no fresh reservation.
-pub extern "C" fn bray_runtime_activation_callback_admission(
-    count: usize,
-    destination: &mut NativeReportRecords,
-) -> u32 {
-    assert!(
-        destination.head == 0 && destination.tail == 0 && destination.count == 0,
-        "native callback admission requires an empty record destination"
-    );
-
-    let records = match OutgoingRecords::admit(count) {
-        Ok(records) => records,
-        Err(crate::TaskStartError::OutgoingStorageUnavailable) => {
-            return bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE.code();
-        }
-        Err(crate::TaskStartError::IdentityExhausted) => unreachable!("record admission allocates no task identity"),
-    };
-
-    let (head, tail, count) = records.into_parts();
-
-    *destination = NativeReportRecords { head, tail, count };
-
-    bray_runtime_abi::NativeRuntimeStatus::SUCCESS.code()
-}
-
 /// Invokes a producer callback with exclusive destinations supplied by the Bray dispatcher.
 /// The caller supplies the matching provider context and disjoint initialized
 /// output slots, with an empty destination report and exclusively owned records.
@@ -243,9 +216,9 @@ mod tests {
         const INVALID_CONTEXT: &str = "BRAY_TEST_CALLBACK_WITHOUT_EXECUTION_CONTEXT";
 
         if std::env::var_os(INVALID_CONTEXT).is_some() {
-            let mut records = NativeReportRecords::default();
+            let (head, tail, count) = OutgoingRecords::admit(4).expect("the records are admitted").into_parts();
 
-            assert_eq!(super::bray_runtime_activation_callback_admission(4, &mut records), 0);
+            let mut records = NativeReportRecords { head, tail, count };
 
             let mut progress = NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 0);
 
@@ -422,25 +395,7 @@ mod tests {
         }
 
         let released = Arc::new(AtomicUsize::new(0));
-        let mut records = NativeReportRecords::default();
-
-        {
-            let _denied = crate::outgoing::tests::reject_admission();
-
-            assert_eq!(
-                super::bray_runtime_activation_callback_admission(2, &mut records),
-                NativeRuntimeStatus::RUNTIME_FAILURE.code()
-            );
-
-            assert_eq!((records.head, records.tail, records.count), (0, 0, 0));
-        }
-
-        assert_eq!(
-            super::bray_runtime_activation_callback_admission(2, &mut records),
-            NativeRuntimeStatus::SUCCESS.code()
-        );
-
-        let mut outgoing = OutgoingRecords::from_parts(records.head, records.tail, records.count);
+        let mut outgoing = OutgoingRecords::admit(2).expect("the records are admitted");
         let first = RuntimePanic::new(Payload(Arc::clone(&released)), &mut outgoing).into_native();
         let mut progress = NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 0);
         let _denied = crate::outgoing::tests::reject_admission();

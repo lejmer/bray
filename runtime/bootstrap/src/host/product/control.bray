@@ -94,7 +94,7 @@ trusted internal func invoke_thread_control(pos key: usize, pos operation: u32) 
 
     return if operation == 11
     {
-        yield trusted progress(key, current);
+        yield trusted progress(key, current, wait = true);
     }
     else
     {
@@ -105,7 +105,7 @@ trusted internal func invoke_thread_control(pos key: usize, pos operation: u32) 
 trusted internal func observe(pos key: usize, pos operation: u32) -> Observation
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    if operation > 14
+    if operation > 11
     {
         return unavailable(3);
     }
@@ -123,7 +123,7 @@ trusted internal func observe(pos key: usize, pos operation: u32) -> Observation
 trusted internal func operate_formed(pos key: usize, pos operation: u32) -> Observation
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    if operation == 9 || operation == 10 || operation == 11 || operation == 14
+    if operation == 9 || operation == 10 || operation == 11
     {
         return trusted invoke_thread_control(key, operation);
     }
