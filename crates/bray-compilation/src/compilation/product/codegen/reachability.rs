@@ -138,19 +138,45 @@ fn finish_codegen_reachability(
 }
 
 impl Compilation {
+    /// Returns the body of a concrete instance before optimization.
+    fn concrete_mir(
+        &self,
+        realization: &ConcreteCodegenInstance,
+        cancellation: &CancellationToken,
+    ) -> Result<MirUnit, CodegenPreparationError> {
+        let key = realization.key();
+        let unit = MirUnitId::new(0);
+
+        match key.template() {
+            MirUnitKey::Predicate(_) => self.codegen_predicate_mir(realization, unit, cancellation),
+            MirUnitKey::CompilerProvidedCallable(_) => {
+                self.codegen_compiler_provided_mir(realization, unit, cancellation)
+            }
+            _ => match realization.generated_lifecycle_reference() {
+                Some(reference) => self.codegen_generated_lifecycle_mir(key, reference, unit, cancellation),
+                None => self.codegen_mir_for_plan(key, unit, None, cancellation),
+            },
+        }
+    }
+
+    /// Returns the optimized body of a concrete instance. Only a generated host brings its own body.
     pub(super) fn optimized_mir_for_plan(
         &self,
         realization: &ConcreteCodegenInstance,
-        raw: &MirUnit,
+        host: Option<&MirUnit>,
         options: CodegenOptions,
         target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, CodegenPreparationError> {
-        let mut hasher = StableDigestHasher::new();
+        let host_content = host.map(|host| {
+            let mut hasher = StableDigestHasher::new();
 
-        raw.hash(&mut hasher);
+            host.hash(&mut hasher);
 
-        let key = OptimizedMirQueryKey::new(realization.key().clone(), raw.unit(), options, hasher.finalize());
+            hasher.finalize()
+        });
+
+        let key = OptimizedMirQueryKey::new(realization.key().clone(), options, host_content);
 
         let cell = self.state.optimized_mir.cell(key.clone());
 
@@ -160,39 +186,17 @@ impl Compilation {
             cancellation,
             |cancellation| {
                 let optimized = match options.optimization() {
-                    OptimizationLevel::None | OptimizationLevel::Basic => {
-                        let synchronous = raw
-                            .cleanup_continuation()
-                            .map(|_| bray_lowering::synchronous_body(raw))
-                            .transpose()
-                            .map_err(CodegenPreparationError::MirCapacity);
-
-                        synchronous.and_then(|synchronous| {
-                            let raw = synchronous.as_ref().unwrap_or(raw);
-
-                            let empty = self.empty_outgoing_operations(realization, raw, target, cancellation)?;
-
-                            let admitted = bray_lowering::resolve_empty_admissions(raw, &empty)?;
-                            let raw = admitted.as_ref().unwrap_or(raw);
-
-                            self.expand_lifecycle_mir(realization, raw, cancellation).and_then(|expanded| {
-                                let raw = expanded.as_ref().unwrap_or(raw);
-
-                                if options.optimization() == OptimizationLevel::Basic {
-                                    let context = ConcreteMirQueries::new(self, target, options, cancellation)?;
-
-                                    bray_lowering::simplify_concrete_mir(&context, realization, raw)
-                                } else {
-                                    Ok(raw.clone())
-                                }
-                            })
-                        })
-                    }
+                    OptimizationLevel::None | OptimizationLevel::Basic => match host {
+                        Some(host) => self.prepared_mir(realization, host, options, target, cancellation),
+                        None => self
+                            .concrete_mir(realization, cancellation)
+                            .and_then(|raw| self.prepared_mir(realization, &raw, options, target, cancellation)),
+                    },
                     OptimizationLevel::Full => {
                         let basic = options.with_optimization(OptimizationLevel::Basic);
 
-                        // Preparation belongs to the shared Basic query, keyed by the original template.
-                        self.optimized_mir_for_plan(realization, raw, basic, target, cancellation)
+                        // Preparation belongs to the shared Basic query.
+                        self.optimized_mir_for_plan(realization, host, basic, target, cancellation)
                             .and_then(|base| {
                                 let Some(policy) = inline_site_policy(options) else {
                                     return Ok(base);
@@ -218,6 +222,40 @@ impl Compilation {
         )?;
 
         result.as_ref().map(|mir| mir.as_ref().clone()).map_err(Clone::clone)
+    }
+
+    /// Expands the lifecycle operations of a body and simplifies it as far as the options ask for.
+    fn prepared_mir(
+        &self,
+        realization: &ConcreteCodegenInstance,
+        raw: &MirUnit,
+        options: CodegenOptions,
+        target: &CodegenTarget,
+        cancellation: &CancellationToken,
+    ) -> Result<MirUnit, CodegenPreparationError> {
+        let synchronous = raw
+            .cleanup_continuation()
+            .map(|_| bray_lowering::synchronous_body(raw))
+            .transpose()
+            .map_err(CodegenPreparationError::MirCapacity)?;
+
+        let raw = synchronous.as_ref().unwrap_or(raw);
+
+        let empty = self.empty_outgoing_operations(realization, raw, target, cancellation)?;
+
+        let admitted = bray_lowering::resolve_empty_admissions(raw, &empty)?;
+        let raw = admitted.as_ref().unwrap_or(raw);
+
+        let expanded = self.expand_lifecycle_mir(realization, raw, cancellation)?;
+        let raw = expanded.as_ref().unwrap_or(raw);
+
+        if options.optimization() == OptimizationLevel::None {
+            return Ok(raw.clone());
+        }
+
+        let context = ConcreteMirQueries::new(self, target, options, cancellation)?;
+
+        bray_lowering::simplify_concrete_mir(&context, realization, raw)
     }
 
     pub(super) fn codegen_reachability(
@@ -318,24 +356,11 @@ impl Compilation {
                         return Ok(BatchWork::leaf(ReachabilityEvaluation::External(Some(selected))));
                     }
 
-                    let mir = if let Some((host_key, host_mir, _)) = &generated_host
-                        && key == host_key
-                    {
-                        host_mir.clone()
-                    } else if matches!(key.template(), MirUnitKey::Predicate(_)) {
-                        self.codegen_predicate_mir(realization, MirUnitId::new(0), cancellation)?
-                    } else if matches!(key.template(), MirUnitKey::CompilerProvidedCallable(_)) {
-                        self.codegen_compiler_provided_mir(realization, MirUnitId::new(0), cancellation)?
-                    } else {
-                        match realization.generated_lifecycle_reference() {
-                            Some(reference) => {
-                                self.codegen_generated_lifecycle_mir(key, reference, MirUnitId::new(0), cancellation)
-                            }
-                            None => self.codegen_mir_for_plan(key, MirUnitId::new(0), None, cancellation),
-                        }?
-                    };
+                    let host = generated_host
+                        .as_ref()
+                        .and_then(|(host_key, mir, _)| (key == host_key).then_some(mir));
 
-                    let mir = self.optimized_mir_for_plan(realization, &mir, options, target, cancellation)?;
+                    let mir = self.optimized_mir_for_plan(realization, host, options, target, cancellation)?;
 
                     let mut concrete_dependencies =
                         self.concrete_codegen_dependencies_for_mir(realization, &mir, target, cancellation)?;

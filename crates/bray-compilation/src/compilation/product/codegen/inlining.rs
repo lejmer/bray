@@ -8,7 +8,7 @@ use bray_codegen::{
     SizePreference, demanded_callable_instance_for_call,
 };
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
-use bray_ir::{MirCall, MirCallableReference, MirOperationId, MirUnit, MirUnitId, MirUnitKey};
+use bray_ir::{MirCall, MirCallableReference, MirOperationId, MirUnit, MirUnitKey};
 use bray_lowering::{ConcreteMirContext, InlineSignature, InlineSitePolicy, InliningContext};
 use bray_symbols::{
     ConstantTermId, ConstantValueId, ConstantValueKind, IntegerConstant, NamedTypeSymbolId, SemanticValueStore, TypeId,
@@ -174,14 +174,10 @@ impl InliningContext for ConcreteMirQueries<'_> {
     }
 
     fn prepared_body(&self, instance: &Self::Instance) -> Result<MirUnit, Self::Error> {
-        let raw = self
-            .compilation
-            .codegen_mir_for_plan(instance.key(), MirUnitId::new(0), None, self.cancellation)?;
-
         let basic = self.options.with_optimization(OptimizationLevel::Basic);
 
         self.compilation
-            .optimized_mir_for_plan(instance, &raw, basic, self.target, self.cancellation)
+            .optimized_mir_for_plan(instance, None, basic, self.target, self.cancellation)
     }
 
     fn concrete_type(&self, instance: &Self::Instance, ty: TypeId) -> Result<TypeId, Self::Error> {

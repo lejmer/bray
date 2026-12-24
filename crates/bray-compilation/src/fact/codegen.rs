@@ -4,7 +4,6 @@ use bray_codegen::{
     BackendArtifactRequest, BackendCapabilityRevision, BackendIdentity, CodegenInstanceKey, CodegenMappings,
     CodegenOptions, CodegenTarget, CodegenUnitKey,
 };
-use bray_ir::MirUnitId;
 use bray_symbols::ProductKind;
 
 /// Complete identity of one independently requested code generation contribution.
@@ -87,23 +86,18 @@ impl CodegenArtifactQueryKey {
     }
 }
 
-/// One concrete body under the exact effective pass policy and raw template content.
+/// One concrete body under the exact effective pass policy.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(crate) struct OptimizedMirQueryKey {
     instance: CodegenInstanceKey,
-    unit: MirUnitId,
     options: CodegenOptions,
-    raw_content: [u8; 32],
+    host_content: Option<[u8; 32]>,
 }
 
 impl OptimizedMirQueryKey {
-    pub(crate) fn new(
-        instance: CodegenInstanceKey,
-        unit: MirUnitId,
-        options: CodegenOptions,
-        raw_content: [u8; 32],
-    ) -> Self {
-        Self { instance, unit, options, raw_content }
+    /// Every body follows from its instance, except that of a generated host. Its content is part of the key.
+    pub(crate) fn new(instance: CodegenInstanceKey, options: CodegenOptions, host_content: Option<[u8; 32]>) -> Self {
+        Self { instance, options, host_content }
     }
 
     pub(crate) const fn instance(&self) -> &CodegenInstanceKey {
