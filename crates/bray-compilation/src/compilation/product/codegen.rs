@@ -13,7 +13,7 @@ mod reachability;
 pub(in crate::compilation) mod reuse;
 mod roots;
 
-pub(in crate::compilation) use content_identity::mir_content_identity;
+pub(in crate::compilation::product) use content_identity::mir_content_identity;
 pub(crate) use demand::{ConcreteCodegenDemand, ConcreteCodegenRoot, NativeDemand, NativeDemandReason};
 pub use error::NativeProductPlanningError;
 pub(in crate::compilation) use error::{

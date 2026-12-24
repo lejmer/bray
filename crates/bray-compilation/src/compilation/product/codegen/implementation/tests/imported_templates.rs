@@ -1238,8 +1238,8 @@ fn imported_generic_destructors_retain_their_receiver_continuations() {
         .expect("the imported consuming body remains one shared callable");
 
     let template = consumer
-        .codegen_mir_for_plan(destructor.key(), bray_ir::MirUnitId::new(0), None, &cancellation)
-        .expect("fixture `codegen_mir_for_plan` call must succeed");
+        .codegen_body_mir(destructor.key(), &cancellation)
+        .expect("fixture `codegen_body_mir` call must succeed");
 
     assert_eq!(template.validate(), Ok(()));
     assert!(template.cleanup_continuation().is_some());
