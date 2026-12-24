@@ -271,18 +271,17 @@ where
                         continue;
                     }
 
-                    match materialized.rejection_hint {
-                        Some(rejection) => {
-                            if is_rejected {
-                                remove_missing_argument_types(request, type_diagnostics, prepared_call);
-                            }
-
-                            diagnostics.add(explained(request, diagnostic, rejection)?);
-                        }
-                        // Nothing says what the call needs while its callee or an argument has no type.
-                        None if is_rejected && is_explained => {}
-                        None => diagnostics.add(diagnostic),
+                    // Nothing says what the call needs while its callee or an argument has no type.
+                    if materialized.rejection_hint.is_none() && is_rejected && is_explained {
+                        continue;
                     }
+
+                    remove_missing_argument_types(request, type_diagnostics, prepared_call);
+
+                    diagnostics.add(match materialized.rejection_hint {
+                        Some(rejection) => explained(request, diagnostic, rejection)?,
+                        None => diagnostic,
+                    });
                 }
 
                 if let CandidateSelection::Selected(selection) = selection {
@@ -304,8 +303,8 @@ where
     Ok(Some((entries, diagnostics)))
 }
 
-/// Removes the errors about arguments without a type from a call that was rejected for another reason. The call would
-/// have given those arguments their types.
+/// Removes the errors about arguments without a type from a call that selects no candidate for another reason. The call
+/// would have given those arguments their types.
 fn remove_missing_argument_types<C>(
     request: CheckerUnitView<'_, C>,
     type_diagnostics: &mut DiagnosticBag,

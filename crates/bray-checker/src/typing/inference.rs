@@ -15,7 +15,7 @@ mod session;
 mod unresolved;
 mod values;
 
-pub(crate) use array::{inferred_byte_array_type, inferred_byte_arrays};
+pub(crate) use array::{array_length, inferred_byte_array_type, inferred_byte_arrays};
 pub(crate) use cardinality::{array_generator_diagnostic, iteration_problem, source_problem};
 #[cfg(test)]
 pub(crate) use check::check_expression_types;
@@ -26,4 +26,4 @@ pub use input::{ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTyp
 pub(crate) use literal::{empty_braces_accept_type, numeric_literal_accepts_type, numeric_literal_rejects_type};
 pub(crate) use session::{ExpressionTypeSession, SessionProgress};
 pub(crate) use unresolved::has_reported_part;
-pub(crate) use values::{is_absence, is_never, possible_values};
+pub(crate) use values::{element_values, is_absence, is_never, possible_values};

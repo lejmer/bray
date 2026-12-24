@@ -361,15 +361,35 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         }
     }
 
-    pub(super) fn expressions(
+    /// Builds the elements of a tuple or an array of type `ty`.
+    pub(super) fn elements(
         &mut self,
         expressions: &[BoundExpressionId],
+        ty: TypeId,
     ) -> Result<Vec<CheckedTemplateNodeId>, FactQueryError> {
-        expressions
-            .iter()
-            .copied()
-            .map(|expression| self.expression(expression))
+        (0..)
+            .zip(expressions)
+            .map(|(position, expression)| self.element(*expression, ty, position))
             .collect()
+    }
+
+    /// Builds the element at a position of a tuple or an array of type `ty`, where a nullable place makes a plain value
+    /// a present one.
+    pub(super) fn element(
+        &mut self,
+        expression: BoundExpressionId,
+        ty: TypeId,
+        position: usize,
+    ) -> Result<CheckedTemplateNodeId, FactQueryError> {
+        let node = self.expression(expression)?;
+        let values = self.context.semantic_values();
+
+        match values.type_data(ty).element(position) {
+            Some(place) if *values.type_data(place) == bray_symbols::TypeData::Nullable(self.node_type(node)) => {
+                self.converted(node, place)
+            }
+            _ => Ok(node),
+        }
     }
 }
 

@@ -352,7 +352,7 @@ where
             BoundStructuredExpressionKind::Unit => Ok(self.intern_value_term(ty, ConstantValueKind::Unit)),
             BoundStructuredExpressionKind::Absence => Ok(self.intern_value_term(ty, ConstantValueKind::NullableAbsent)),
             BoundStructuredExpressionKind::Tuple | BoundStructuredExpressionKind::Range => {
-                let terms = self.build_elements(expression, operands)?;
+                let terms = self.build_elements(expression, operands, ty)?;
 
                 match self.closed_elements(&terms)? {
                     Some(values) => Ok(self.intern_value_term(ty, ConstantValueKind::tuple(values))),
@@ -360,7 +360,7 @@ where
                 }
             }
             BoundStructuredExpressionKind::Array => {
-                let terms = self.build_elements(expression, operands)?;
+                let terms = self.build_elements(expression, operands, ty)?;
 
                 match self.closed_elements(&terms)? {
                     Some(values) => Ok(self.intern_value_term(ty, ConstantValueKind::array(values))),
@@ -407,10 +407,34 @@ where
         &mut self,
         owner: BoundExpressionId,
         operands: &[BoundExpressionId],
+        ty: TypeId,
     ) -> Result<Vec<ConstantTermId>, TermFailure> {
         self.budget.charge_elements(owner, operands.len())?;
 
-        operands.iter().copied().map(|operand| self.build(operand)).collect()
+        (0..)
+            .zip(operands)
+            .map(|(position, operand)| self.build_element(*operand, ty, position))
+            .collect()
+    }
+
+    /// Builds the element at a position of a tuple or an array of type `ty`, where a nullable place makes a plain value
+    /// a present one.
+    fn build_element(
+        &mut self,
+        operand: BoundExpressionId,
+        ty: TypeId,
+        position: usize,
+    ) -> Result<ConstantTermId, TermFailure> {
+        let term = self.build(operand)?;
+        let own_type = self.expression_type(operand)?;
+        let values = self.request.semantic_values();
+
+        match values.type_data(ty).element(position) {
+            Some(place) if values.type_data(place) == &TypeData::Nullable(own_type) => {
+                self.adapt_nullable_present(term, own_type, place)
+            }
+            _ => Ok(term),
+        }
     }
 
     fn closed_elements(&self, terms: &[ConstantTermId]) -> Result<Option<Vec<ConstantValueId>>, TermFailure> {
@@ -437,7 +461,7 @@ where
             return Err(TermFailure::invalid_expression(expression));
         };
 
-        let value = self.build(*value)?;
+        let value = self.build_element(*value, ty, 0)?;
         let count = self.build(*count)?;
 
         let (Some(closed_value), Some(closed_count)) = (self.term_value(value), self.term_value(count)) else {

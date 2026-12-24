@@ -110,6 +110,28 @@ pub(super) fn directly_given_values(view: BoundUnitView<'_>, expression: BoundEx
         return Vec::new();
     }
 
+    transferred_values(view, expression)
+}
+
+/// Returns the expressions that give a tuple or an array its elements, in the order of the elements. A repeated array
+/// has one, and an array generator has one for each `yield`.
+pub(crate) fn element_values(view: BoundUnitView<'_>, expression: BoundExpressionId) -> Vec<BoundExpressionId> {
+    let Some(BoundExpression::Structured(structured)) = view.expression(expression) else {
+        return Vec::new();
+    };
+
+    match structured.kind() {
+        BoundStructuredExpressionKind::Tuple | BoundStructuredExpressionKind::Array => structured.operands().to_vec(),
+        BoundStructuredExpressionKind::RepeatedArray => structured.operands().first().copied().into_iter().collect(),
+        BoundStructuredExpressionKind::ArrayGenerator => transferred_values(view, expression),
+        _ => Vec::new(),
+    }
+}
+
+/// Returns the values of the `yield` and `break` expressions that lead to an expression.
+fn transferred_values(view: BoundUnitView<'_>, expression: BoundExpressionId) -> Vec<BoundExpressionId> {
+    let bound = view.expression(expression).expect("a checked expression is committed");
+
     let targets = bound
         .child_blocks()
         .map(|block| view.block(block).expect("a checked block is committed").origin())

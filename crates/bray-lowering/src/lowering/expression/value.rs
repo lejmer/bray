@@ -135,7 +135,7 @@ impl Lowerer<'_> {
 
         let source = self.source(expression.origin());
 
-        let (block, operands) = match self.lower_operands(expression.runtime_operands(), current)? {
+        let (block, operands) = match self.lower_operands(id, expression.runtime_operands(), current)? {
             LoweredOperands::Continuing { block, operands } => (block, operands),
             LoweredOperands::Terminated(completion) => return Ok(completion),
         };
@@ -365,10 +365,12 @@ impl Lowerer<'_> {
 
     fn lower_operands(
         &mut self,
+        aggregate: BoundExpressionId,
         expressions: &[BoundExpressionId],
         mut current: MirBlockId,
     ) -> Result<LoweredOperands, LoweringError> {
         let mut operands = Vec::with_capacity(expressions.len());
+        let ty = self.expression_type(aggregate);
 
         for (index, expression) in expressions.iter().enumerate() {
             let lowered = self.lower_expression(*expression, current)?;
@@ -386,7 +388,17 @@ impl Lowerer<'_> {
 
             current = continuation;
 
-            let value = self.view_box(*expression, current, &lowered.source, value)?;
+            let own_type = self.expression_type(*expression);
+            let place = self.input.semantic_values().type_data(ty).element(index).unwrap_or(own_type);
+
+            let (value, _) = self.adapt_to_place(
+                *expression,
+                current,
+                Self::retained_source(&lowered.source),
+                value,
+                own_type,
+                place,
+            )?;
 
             let value = if self.later_evaluation_may_change_block(expressions[index + 1..].iter().copied()) {
                 let ty = self.builder.operand_type(&value);

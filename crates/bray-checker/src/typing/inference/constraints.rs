@@ -18,7 +18,7 @@ use super::context::{ExpectedType, InferenceTypeId, TypeInferenceContext};
 use super::dependencies::ExpressionTypeDependencies;
 use super::literal::contextual_numeric_kind;
 use super::region::{ExpressionTypeRegions, ResultRegionKind};
-use super::values::{behind_trust, directly_given_values};
+use super::values::{behind_trust, directly_given_values, element_values};
 
 pub(super) fn add_intrinsic_constraints(
     expression: &BoundExpression,
@@ -513,12 +513,26 @@ where
 
         let is_new = inference.add_expectation(variable, expectation.expected());
 
+        // What its place expects can change the type that a tuple or an array gets from its elements.
+        if is_new && !element_values(request.view(), expectation.expression()).is_empty() {
+            inference.forget_derived_evidence(variable, expectation.expression());
+        }
+
         view_box(request, variable, inference);
 
-        // Each value of an `if`, a block or a loop becomes the expected view before the values are compared.
-        if is_new && expects_view(request, expectation.expected()) {
+        // Each value of an `if`, a block or a loop becomes the expected view before the values are compared, and the
+        // elements of a tuple or an array take their expected types.
+        if is_new {
             let source = behind_trust(request.view(), expectation.expression());
-            let values = directly_given_values(request.view(), source);
+            let mut values = directly_given_values(request.view(), source);
+
+            let adapts = |value: &BoundExpressionId| {
+                expects_view(request, expectation.expected()) || !element_values(request.view(), *value).is_empty()
+            };
+
+            if !values.iter().any(adapts) {
+                values.clear();
+            }
 
             if !values.is_empty() {
                 inference.settle_join(variable, expectation.ty());

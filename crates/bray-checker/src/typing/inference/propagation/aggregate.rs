@@ -6,7 +6,7 @@ use bray_symbols::{GenericArgument, TypeData, TypeId};
 
 use super::super::array::array_length;
 use super::super::box_view::{expect_of_join, view_box};
-use super::super::constraints::add_operand_expectation;
+use super::super::constraints::{add_operand_expectation, contained_type};
 use super::super::context::{ExpectedType, InferenceTypeId, SourcedType, TypeInferenceContext};
 use super::super::dependencies::ExpressionTypeDependencies;
 use super::super::region::{ExpressionTypeRegions, ResultRegionKind};
@@ -23,7 +23,14 @@ pub(super) fn infer_tuple<C>(
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(elements) = aggregate_elements(request, operands, variables, inference) else {
+    let is_tuple = |ty| matches!(request.semantic_values().type_data(ty), TypeData::Tuple(elements) if elements.len() == operands.len());
+
+    let expected = variables
+        .get(&expression_id)
+        .and_then(|variable| inference.unique_matching_expectation(*variable, is_tuple))
+        .map(|expected| request.semantic_values().type_data(expected.ty));
+
+    let Some(elements) = aggregate_elements(request, operands, variables, expected, inference) else {
         return;
     };
 
@@ -58,15 +65,19 @@ pub(super) fn infer_array<C>(
         return;
     };
 
-    if let Some((_, element)) = contextual_container_element(request, variable, inference, array_element) {
+    let expected = contextual_container_element(request, variable, inference, array_element);
+
+    if let Some((_, element)) = expected {
         for &operand in operands {
             add_operand_expectation(request, Some(operand), Some(element), variables, inference);
         }
+    } else {
+        expect_type_of_known_element(request, operands, variables, types, inference);
     }
 
-    expect_type_of_known_element(request, operands, variables, types, inference);
+    let expected = expected.map(|(array, _)| request.semantic_values().type_data(array.ty));
 
-    let Some(elements) = aggregate_elements(request, operands, variables, inference) else {
+    let Some(elements) = aggregate_elements(request, operands, variables, expected, inference) else {
         return;
     };
 
@@ -197,15 +208,15 @@ pub(super) fn infer_repeated_array<C>(
         return;
     };
 
-    let element = if element == types.never {
-        let Some((_, element)) = expected else {
+    let element = match expected {
+        Some((_, expected)) if element == types.never || contained_type(request, expected.ty) == Some(element) => {
+            expected.ty
+        }
+        None if element == types.never => {
             inference.add_evidence(variable, types.never, expression_id);
             return;
-        };
-
-        element.ty
-    } else {
-        element
+        }
+        _ => element,
     };
 
     let ty = request
@@ -549,10 +560,13 @@ where
     }
 }
 
+/// Returns the types of the elements of a tuple or an array. A value of type `T` is an element of type `T?` where the
+/// expected type of the whole says so.
 fn aggregate_elements<C>(
     request: CheckerUnitView<'_, C>,
     operands: &[BoundExpressionId],
     variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    expected: Option<&TypeData>,
     inference: &mut TypeInferenceContext,
 ) -> Option<AggregateElements>
 where
@@ -560,7 +574,7 @@ where
 {
     let mut elements = Vec::with_capacity(operands.len());
 
-    for operand in operands {
+    for (position, operand) in operands.iter().enumerate() {
         let variable = variables.get(operand).copied()?;
 
         if inference.is_recovered(variable) {
@@ -569,7 +583,15 @@ where
 
         view_box(request, variable, inference);
 
-        elements.push(inference.sourced_evidence(variable)?);
+        let mut element = inference.sourced_evidence(variable)?;
+
+        if let Some(place) = expected.and_then(|expected| expected.element(position))
+            && contained_type(request, place) == Some(element.ty)
+        {
+            element.ty = place;
+        }
+
+        elements.push(element);
     }
 
     Some(AggregateElements::Known(elements))
