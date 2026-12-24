@@ -291,7 +291,6 @@ pub enum DiagnosticNativeProductFailureKind {
     CodegenBackendLibraryFailure(DiagnosticNativeProductFailureDetail),
     CodegenBackendToolFailure(DiagnosticNativeProductFailureDetail),
     CodegenBackendArtifactConstruction(DiagnosticNativeProductFailureDetail),
-    CodegenBackendArtifactRead(DiagnosticNativeProductFailureDetail),
     CodegenBackendUnavailable,
     CodegenMirCapacityExceeded,
     /// Required exact integer representation exceeds the backend limit.
@@ -337,7 +336,6 @@ impl DiagnosticNativeProductFailureKind {
             Self::CodegenBackendLibraryFailure(_) => "codegen_backend_library_failure",
             Self::CodegenBackendToolFailure(_) => "codegen_backend_tool_failure",
             Self::CodegenBackendArtifactConstruction(_) => "codegen_backend_artifact_construction",
-            Self::CodegenBackendArtifactRead(_) => "codegen_backend_artifact_read",
             Self::CodegenBackendInvalidConfiguration => "codegen_backend_invalid_configuration",
             Self::CodegenBackendResourceLimit(_) => "codegen_backend_resource_limit",
             Self::CodegenBackendArtifactContentLimit(_) => "codegen_backend_artifact_content_limit",

@@ -1,11 +1,10 @@
 use std::collections::BTreeMap;
-use std::io;
 use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
 use bray_codegen::{
-    BackendArtifactKind, BackendBitcodeOptimizationOutcome, CodegenFailure, CodegenSpecialization, CodegenSymbolKey,
-    CodegenTarget, CodegenUnitKey,
+    BackendArtifactKind, BackendBitcodeOptimizationOutcome, CodegenSpecialization, CodegenSymbolKey, CodegenTarget,
+    CodegenUnitKey,
 };
 use bray_emitter::{
     ArtifactKind, ArtifactRole, EmissionPlan, LinkStaging, LinkStagingError, ProductLinkInputs, StagedArtifact,
@@ -175,13 +174,7 @@ fn merged_library_bitcode(
                 .merge_bitcode(target, &units, cancellation)
                 .map_err(ProductEmissionErrorKind::LibraryBitcode)?
             {
-                BackendBitcodeOptimizationOutcome::Complete(merged) => merged.read_shared().map_err(|error| {
-                    ProductEmissionErrorKind::LibraryBitcode(CodegenFailure::ArtifactRead {
-                        artifact: BackendArtifactKind::BackendBitcode,
-                        operation: error.operation(),
-                        kind: error.source().map_or(io::ErrorKind::Other, io::Error::kind),
-                    })
-                }),
+                BackendBitcodeOptimizationOutcome::Complete(merged) => Ok(merged.shared_bytes()),
                 BackendBitcodeOptimizationOutcome::Cancelled => Err(ProductEmissionErrorKind::Cancelled),
             }
         })
@@ -642,13 +635,7 @@ fn native_contribution_unit(
         .native_unit()
         .expect("compiler-produced native contribution must carry final-byte obligations");
 
-    let bytes = contribution
-        .content()
-        .read_shared()
-        .map_err(|error| ProductEmissionErrorKind::NativeRead {
-            path: staged.path().to_path_buf(),
-            kind: error.source().map_or(io::ErrorKind::Other, io::Error::kind),
-        })?;
+    let bytes = contribution.content().shared_bytes();
 
     // The index retains shared summary arrays after the contribution set is released.
     let unit = NativeUnit::new(

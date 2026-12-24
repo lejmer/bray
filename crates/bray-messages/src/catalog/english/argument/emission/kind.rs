@@ -81,7 +81,6 @@ pub(crate) const fn format_english_emission_artifact_operation(
 
     match kind {
         Kind::CreateStagingStorage => "create private staging storage",
-        Kind::ReadContribution => "read the completed contribution",
         Kind::WriteStagingStorage => "write private staging storage",
         Kind::FlushStagingStorage => "flush private staging storage",
     }

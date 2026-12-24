@@ -40,7 +40,7 @@ impl Lowerer<'_> {
     ) -> Result<(), LoweringError> {
         let pending = match value {
             Some((value, ty)) => {
-                let kind = if matches!(destination, CleanupDestination::Return) {
+                let kind = if returning {
                     MirStorageKind::Return
                 } else {
                     MirStorageKind::Temporary

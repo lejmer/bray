@@ -118,8 +118,7 @@ pub trait CodeGenerator: Send + Sync {
 mod tests {
     use super::{BackendIdentity, CodeGenerator};
     use crate::{
-        ArtifactSpool, BackendArtifactContribution, BackendArtifactRequest, CodegenOutcome, CodegenRequest,
-        CodegenTarget, CodegenUnit,
+        BackendArtifactContribution, BackendArtifactRequest, CodegenOutcome, CodegenRequest, CodegenTarget, CodegenUnit,
     };
 
     #[test]
@@ -132,7 +131,6 @@ mod tests {
         assert_send_sync::<CodegenTarget>();
         assert_send_sync::<BackendArtifactRequest>();
         assert_send_sync::<BackendArtifactContribution>();
-        assert_send_sync::<ArtifactSpool>();
         assert_send_sync::<CodegenOutcome>();
     }
 

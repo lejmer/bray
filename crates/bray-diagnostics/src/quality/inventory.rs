@@ -1757,20 +1757,6 @@ impl DiagnosticKind {
                     CodegenBackendReport
                 ]),
             ),
-            Self::CodegenArtifactReadFailed => Self::quality_artifact(
-                &[
-                    CodegenBackendIdentity,
-                    TargetTriple,
-                    ArtifactKind,
-                    IoErrorKind,
-                ],
-                primary_components!(&[
-                    CodegenBackendIdentity,
-                    TargetTriple,
-                    ArtifactKind,
-                    IoErrorKind
-                ]),
-            ),
             Self::NativeProductPreparationFailed => Self::quality_artifact(
                 &[
                     ActualProductIdentity,

@@ -43,7 +43,7 @@ pub(super) fn package_implementation_contribution(
         }
     })?;
 
-    let content = ArtifactContent::try_memory(artifact.shared_bytes().map_err(|error| {
+    let content = ArtifactContent::try_new(artifact.shared_bytes().map_err(|error| {
         ProductEmissionErrorKind::from(
             bray_package_interface::PackageImplementationArtifactBuildError::InvalidArtifact(error),
         )
@@ -94,7 +94,7 @@ pub(super) fn test_catalog_contribution(
         .find(|artifact| artifact.id().kind() == ArtifactKind::TestCatalog)
         .ok_or(ProductEmissionErrorKind::MissingTestCatalogArtifact)?;
 
-    let content = ArtifactContent::try_memory(catalog)
+    let content = ArtifactContent::try_new(catalog)
         .unwrap_or_else(|error| panic!("a host-sized byte length always fits a 64-bit content length: {error:?}"));
 
     Ok(ArtifactContribution::new(

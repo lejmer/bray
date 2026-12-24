@@ -170,7 +170,6 @@ pub(crate) fn format_english_native_product_failure(
                 detail.presented_values(),
             );
         }
-        Kind::CodegenBackendArtifactRead(_) => "native artifact storage could not be read",
         Kind::CodegenBackendUnavailable => "no native-code generator is available",
         Kind::CodegenMirCapacityExceeded => "generated executable code exceeded the compiler implementation capacity",
         Kind::CodegenInvalidAbiMapping(Some(detail)) => {

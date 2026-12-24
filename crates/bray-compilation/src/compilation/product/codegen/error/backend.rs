@@ -46,14 +46,6 @@ pub(in crate::compilation) fn codegen_backend_failure_kind(
             failure_detail((), [key_failure_field("artifact_kind", artifact.as_str())])
                 .with_presented_values([backend_report(report)]),
         ),
-        Error::ArtifactRead { artifact, operation, kind } => Kind::CodegenBackendArtifactRead(failure_detail(
-            (),
-            [
-                key_failure_field("artifact_kind", artifact.as_str()),
-                key_failure_field("operation", operation.as_str()),
-                DiagnosticFailureField::new("io_error_kind", DiagnosticFailureValue::IoErrorKind((*kind).into())),
-            ],
-        )),
     }
 }
 

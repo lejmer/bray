@@ -96,7 +96,6 @@ fn hash_source_origin(
         MirSourceOrigin::Source(anchor) => {
             digest.write_u8(1);
             anchor.hash(digest);
-            context.compilation.anchor_text(*anchor).hash(digest);
         }
         MirSourceOrigin::ExecutableHost(product) => {
             digest.write_u8(2);
@@ -132,7 +131,6 @@ fn hash_source_anchor(
         MirSourceAnchor::Source(anchor) => {
             digest.write_u8(1);
             anchor.hash(digest);
-            context.compilation.anchor_text(anchor.source_anchor()).hash(digest);
         }
         MirSourceAnchor::ExecutableHost(product) => {
             digest.write_u8(2);
@@ -305,7 +303,8 @@ mod tests {
     use bray_testing::{test_bound_unit_with_declaration, test_mir_target};
 
     use super::mir_content_identity;
-    use crate::test_support::{compilation, compilation_with_sources_and_worker_budget};
+    use crate::Compilation;
+    use crate::test_support::{compilation, compilation_with_sources_and_worker_budget, source_callable_body_key};
 
     #[test]
     fn equal_mir_ignores_semantic_store_and_interning_order() {
@@ -369,6 +368,30 @@ mod tests {
         assert_eq!(first_unit.key().content_identity(), second_unit.key().content_identity());
 
         assert_ne!(second_unit.key().content_identity(), changed_unit.key().content_identity());
+    }
+
+    #[test]
+    fn equal_mir_ignores_where_the_text_of_its_body_lies() {
+        let first = compilation("module app; func main() { let flag = true; panic(\"stop\"); }");
+        let moved = compilation("module app;\n\n// A comment.\nfunc main() { let flag = true; panic(\"stop\"); }");
+        let changed = compilation("module app; func main() { let flag = false; panic(\"stop\"); }");
+
+        assert_eq!(body_identity(&first), body_identity(&moved));
+        assert_ne!(body_identity(&first), body_identity(&changed));
+    }
+
+    fn body_identity(compilation: &Compilation) -> [u8; 32] {
+        let lowered = compilation
+            .lowered_unit(source_callable_body_key(compilation))
+            .expect("fixture body must lower");
+
+        let mir = lowered
+            .value()
+            .as_ref()
+            .and_then(bray_lowering::LoweredUnit::mir)
+            .expect("fixture body must have MIR");
+
+        mir_content_identity(compilation, mir).expect("fixture MIR identity must resolve")
     }
 
     fn mir_with_storages(ty: TypeId, count: usize) -> MirUnit {

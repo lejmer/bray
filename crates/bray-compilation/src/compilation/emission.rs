@@ -479,7 +479,7 @@ mod tests {
             let ordinal = self.observer.complete(request.unit().key(), kinds);
             let bytes = [u8::try_from(ordinal).unwrap_or(u8::MAX)];
 
-            let content = ArtifactContent::try_memory(bytes.as_slice())
+            let content = ArtifactContent::try_new(bytes.as_slice())
                 .unwrap_or_else(|error| panic!("test content must be valid: {error:?}"));
 
             let contributions = request

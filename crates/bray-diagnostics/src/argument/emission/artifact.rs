@@ -22,7 +22,6 @@ impl DiagnosticArg {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticEmissionArtifactOperation {
     CreateStagingStorage,
-    ReadContribution,
     WriteStagingStorage,
     FlushStagingStorage,
 }
@@ -32,7 +31,6 @@ impl DiagnosticEmissionArtifactOperation {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::CreateStagingStorage => "create_staging_storage",
-            Self::ReadContribution => "read_contribution",
             Self::WriteStagingStorage => "write_staging_storage",
             Self::FlushStagingStorage => "flush_staging_storage",
         }

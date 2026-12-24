@@ -318,7 +318,7 @@ impl LlvmCodeGenerator {
         };
 
         let native_unit = if request.product() == ProductKind::Library {
-            crate::serialization::native_unit(&content, kind, request.target())?
+            crate::serialization::native_unit(&content, kind, request.target())
         } else {
             None
         };
@@ -509,7 +509,6 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use bray_base::Cancellation;
-    use bray_codegen::ArtifactContentSource;
     use bray_codegen::test_support::{
         codegen_request_for_backend, codegen_request_for_seed_and_backend, codegen_request_for_target_and_backend,
         codegen_target, codegen_target_with_profile,
@@ -678,8 +677,7 @@ mod tests {
         let emit = |kind| {
             serialize_artifact(&machine, &module, kind, ModuleUse::Kept)
                 .unwrap_or_else(|error| panic!("{kind:?} must serialize: {error:?}"))
-                .read_shared()
-                .expect("serialized artifact bytes are readable")
+                .shared_bytes()
         };
 
         let object = emit(BackendArtifactKind::RelocatableObject);
@@ -762,10 +760,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("successful generation must publish artifacts"))
                 .iter()
                 .map(|contribution| {
-                    let bytes = contribution
-                        .content()
-                        .read_shared()
-                        .expect("generated artifact bytes are readable");
+                    let bytes = contribution.content().shared_bytes();
 
                     (contribution.id().kind(), bytes.to_vec())
                 })
@@ -868,7 +863,7 @@ mod tests {
 
                 let context = Context::create();
 
-                let bytes = content.read_shared().expect("fixture shared artifact bytes must be readable");
+                let bytes = content.shared_bytes();
 
                 let module = crate::parse_bitcode(&bytes, &context)?;
                 let storage = module.add_global(context.i32_type(), None, "finalized_storage");
@@ -876,7 +871,7 @@ mod tests {
                 storage.set_initializer(&context.i32_type().const_int(7, false));
 
                 Ok(BackendBitcodeOptimizationOutcome::Complete(
-                    ArtifactContent::try_memory(crate::bitcode_bytes(&module)).expect("fixture memory must succeed"),
+                    ArtifactContent::try_new(crate::bitcode_bytes(&module)).expect("fixture memory must succeed"),
                 ))
             }
         }
@@ -914,10 +909,7 @@ mod tests {
         for contribution in artifacts {
             let unit = contribution.native_unit().expect("fixture `native_unit` call must succeed");
 
-            let bytes = contribution
-                .content()
-                .read_shared()
-                .expect("fixture shared artifact bytes must be readable");
+            let bytes = contribution.content().shared_bytes();
 
             assert_eq!(
                 unit.digest().bytes(),
@@ -1211,12 +1203,7 @@ mod tests {
 
         artifacts
             .iter()
-            .map(|contribution| match contribution.content().source() {
-                ArtifactContentSource::Memory(bytes) => bytes.to_vec(),
-                ArtifactContentSource::CompilerSpool(_) => {
-                    panic!("small test artifacts must remain memory-backed");
-                }
-            })
+            .map(|contribution| contribution.content().bytes().to_vec())
             .collect()
     }
 

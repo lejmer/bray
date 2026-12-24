@@ -346,7 +346,7 @@ pub fn codegen_unit_key(seed: u8) -> CodegenUnitKey {
 
 /// Creates non-empty in-memory test artifact content.
 pub fn artifact_content() -> ArtifactContent {
-    let Ok(content) = ArtifactContent::try_memory([1_u8, 2, 3].as_slice()) else {
+    let Ok(content) = ArtifactContent::try_new([1_u8, 2, 3].as_slice()) else {
         panic!("test artifact content must be valid");
     };
 
