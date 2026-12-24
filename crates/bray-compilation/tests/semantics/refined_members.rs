@@ -1,5 +1,5 @@
 use bray_diagnostics::DiagnosticKind;
-use bray_testing::assert_goal_state_diagnostic_kind;
+use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostic_outcome};
 
 use crate::support::fixtures::source_errors;
 use crate::test_support::compilation;
@@ -437,4 +437,95 @@ fn a_constant_can_use_the_default_that_a_refinement_restates() {
     );
 
     assert_eq!(errors, []);
+}
+
+#[test]
+fn a_declaration_without_an_optional_result_promises_a_value() {
+    const NOT_MET: Option<DiagnosticKind> = Some(DiagnosticKind::CheckingNoApplicableCandidate);
+
+    for (restated, declared, expected) in [
+        ("usize? ensures(result matches ?_)", "usize", None),
+        ("usize? ensures(result matches ?1)", "usize", NOT_MET),
+        ("usize? ensures(result matches ?1)", "usize ensures(result == 1)", None),
+        ("usize ensures(result < 3)", "usize? ensures(result matches ?1)", None),
+        ("usize ensures(result < 1)", "usize? ensures(result matches ?1)", NOT_MET),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            trait Shape
+            {{
+                func sides() -> usize?;
+            }}
+
+            trait KnownShape = Shape
+            {{
+                func sides() -> {restated};
+            }}
+
+            struct Line
+            {{
+            }}
+
+            impl Line(Shape)
+            {{
+                func sides() -> {declared}
+                {{
+                    return 1;
+                }}
+            }}
+
+            func use_line(pos line: &Line)
+            {{
+                sides(&line.*);
+            }}
+
+            func sides<S>(pos shape: &S)
+                with(S: KnownShape)
+            {{
+            }}
+        "#
+        );
+
+        assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), expected, &source);
+    }
+}
+
+#[test]
+fn an_implementation_without_an_optional_result_meets_the_contract_about_it() {
+    const NOT_PROVEN: Option<DiagnosticKind> = Some(DiagnosticKind::CheckingPostconditionNotProven);
+
+    for (promise, value, expected) in [
+        ("ensures(result matches ?_)", 2, None),
+        ("ensures(result matches ?1)", 1, None),
+        ("ensures(result matches ?1)", 2, NOT_PROVEN),
+        ("when(known) { ensures(result matches ?_) }", 2, None),
+        ("when(known) { ensures(result matches ?1) }", 2, NOT_PROVEN),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            trait Shape
+            {{
+                func sides(pos known: bool) -> usize? {promise};
+            }}
+
+            struct Line
+            {{
+            }}
+
+            impl Line(Shape)
+            {{
+                func sides(pos known: bool) -> usize
+                {{
+                    return {value};
+                }}
+            }}
+        "#
+        );
+
+        assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), expected, &source);
+    }
 }

@@ -1,17 +1,20 @@
 use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_symbols::{
-    CallableContractClause, CallablePredicateContractsQuery, CallableSymbolId, ConstantTermData, GenericArgument,
+    CallableContractClause, CallablePredicateContractsQuery, CallableSignatureQuery, CallableSymbolId,
+    ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId, GenericArgument,
     GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
     GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationInstanceId, ImplementationSymbolId,
-    MemberLookupResult, SelfTypeContext, SemanticValue, SymbolIds, SymbolQueryRequest, TraitApplicationData, TypeData,
-    TypeId,
+    MemberLookupResult, SelfTypeContext, SemanticValue, SymbolIds, SymbolOrdinal, SymbolQueryRequest,
+    TraitApplicationData, TypeData, TypeId,
 };
 
 use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
+use crate::compilation::implementation::is_nullable_template;
 
 /// The trait member that an implementation member fulfills, and what turns the trait member's view of its contract
 /// into the implementation member's: the implementation's `Self`, the trait's arguments and the member's own generic
-/// parameters stand where the trait member's were. Inputs keep their positions, so nothing else changes.
+/// parameters stand where the trait member's were. Inputs keep their positions, and the result stands for the value
+/// where only one of the two returns `T?`.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::compilation) struct FulfilledMember {
     pub(in crate::compilation) requirement: CallableSymbolId,
@@ -19,6 +22,8 @@ pub(in crate::compilation) struct FulfilledMember {
     own_self: TypeId,
     application: GenericSubstitutionId,
     member: Option<GenericSubstitutionId>,
+    /// The trait member's result, and what it is in terms of the declaration's when only one of them returns `T?`.
+    result: Option<(ConstantTermId, ConstantTermId)>,
 }
 
 impl FulfilledMember {
@@ -88,12 +93,17 @@ impl FulfilledMember {
         fulfillment: CallableSymbolId,
         (own_self, application): (TypeId, &TraitApplicationData),
     ) -> BindingQueryResult<Option<Self>> {
-        Ok(member_substitution(context, requirement, fulfillment)?.map(|member| Self {
+        let Some(member) = member_substitution(context, requirement, fulfillment)? else {
+            return Ok(None);
+        };
+
+        Ok(Some(Self {
             requirement,
             trait_self: SelfTypeContext::Trait(application.definition()),
             own_self,
             application: application.substitution(),
             member,
+            result: result_substitution(context, requirement, fulfillment)?,
         }))
     }
 
@@ -113,6 +123,7 @@ impl FulfilledMember {
             own_self: subject,
             application: instance.substitution(),
             member: None,
+            result: None,
         }
     }
 
@@ -139,9 +150,16 @@ impl FulfilledMember {
             .and_then(|value| values.substitute_contextual_self_in_value(&value, self.trait_self, self.own_self))
             .map_err(BindingQueryError::SemanticValue)?;
 
-        match self.member {
+        let value = match self.member {
             Some(member) => values
                 .substitute_value(&value, member)
+                .map_err(BindingQueryError::SemanticValue)?,
+            None => value,
+        };
+
+        match self.result {
+            Some((required, provided)) => values
+                .replace_callable_argument(&value, required, provided)
                 .map_err(BindingQueryError::SemanticValue),
             None => Ok(value),
         }
@@ -180,6 +198,39 @@ pub(in crate::compilation) fn inherited_contract_clauses(
             ))
         })
         .collect()
+}
+
+/// Returns the result of a trait member, and what it is in terms of the result of the declaration that stands for the
+/// member. There is nothing to replace when both or neither of them return `T?`.
+fn result_substitution(
+    context: &CompilationBindingContext<'_>,
+    requirement: CallableSymbolId,
+    fulfillment: CallableSymbolId,
+) -> BindingQueryResult<Option<(ConstantTermId, ConstantTermId)>> {
+    let values = context.semantic_values();
+
+    let required = context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(requirement))?;
+    let provided = context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(fulfillment))?;
+
+    let is_optional = is_nullable_template(values, required.value().result());
+
+    if is_optional == is_nullable_template(values, provided.value().result()) {
+        return Ok(None);
+    }
+
+    // The result follows the receiver and the parameters.
+    let inputs = usize::from(required.value().receiver().is_some()) + required.value().parameters().len();
+    let result = SymbolOrdinal::new(u32::try_from(inputs).expect("a callable has fewer than 2^32 inputs"));
+    let intern = |term| values.intern_constant_term(term).map_err(BindingQueryError::SemanticValue);
+    let result = intern(ConstantTermData::CallableArgument(result))?;
+
+    let stands_for = if is_optional {
+        ConstantTermData::NullablePresent(result)
+    } else {
+        ConstantTermData::Projection(ConstantProjection::new(result, ConstantProjectionKind::NullableValue))
+    };
+
+    Ok(Some((result, intern(stands_for)?)))
 }
 
 /// Returns what puts the implementation member's generic parameters in place of the trait member's, or `None` when they

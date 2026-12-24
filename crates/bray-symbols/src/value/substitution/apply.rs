@@ -113,6 +113,10 @@ impl SemanticValueStore {
         ty: TypeId,
         substitution: &Substitution<'_>,
     ) -> Result<TypeId, SemanticValueStoreError> {
+        if matches!(substitution, Substitution::CallableArgument { .. }) {
+            return Ok(ty);
+        }
+
         if let Some(replacement) = substitution.type_replacement(ty)
             && replacement != ty
         {

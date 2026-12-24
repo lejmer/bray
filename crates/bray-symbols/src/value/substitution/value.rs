@@ -34,6 +34,17 @@ impl SemanticValueStore {
         self.substitute_constant_term_data(term, &Substitution::Members { types: &types, constants })
     }
 
+    /// Replaces an argument or the result of a callable throughout the conditions of its contract. What replaces it
+    /// stays as it is.
+    pub fn replace_callable_argument<T: SemanticValue<SymbolIds>>(
+        &self,
+        value: &T,
+        argument: crate::ConstantTermId,
+        replacement: crate::ConstantTermId,
+    ) -> Result<T::Mapped<SymbolIds>, SemanticValueStoreError> {
+        self.substitute_value_data(value, &Substitution::CallableArgument { argument, replacement })
+    }
+
     /// Rewrites predicate type identities without changing its domain or value subjects.
     pub fn replace_predicate_types(
         &self,
