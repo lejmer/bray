@@ -456,9 +456,13 @@ impl Compilation {
 
     /// Evaluates the definitions that can lead back to themselves, in source order.
     ///
-    /// The reference that closes a cycle gets the error, so it depends on the definition that is evaluated first. The
-    /// checks that follow ask for definitions from several threads.
-    fn evaluate_definitions_in_order(&self, cancellation: &CancellationToken) -> Result<(), FactQueryError> {
+    /// The reference that closes a cycle gets the error, so it depends on the definition that is evaluated first. This
+    /// runs before several threads ask for definitions. A constant of a generic type or a trait has no value of its own,
+    /// so its cycles are found where its type is used.
+    pub(in crate::compilation) fn evaluate_definitions_in_order(
+        &self,
+        cancellation: &CancellationToken,
+    ) -> Result<(), FactQueryError> {
         let binder = self.binding_context(cancellation)?;
         let symbols = self.symbol_graph()?;
 
