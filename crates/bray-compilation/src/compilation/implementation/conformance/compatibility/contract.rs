@@ -2,8 +2,8 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     CallableContractClause, CallableContractSet, CallableContractsQuery, CallablePhaseBehavior, CallableSignatureQuery,
-    CallableSignatureTemplate, CallableSymbolId, GenericSubstitutionId, ReceiverMode, SelfTypeContext,
-    SymbolQueryRequest, TypeData, TypeExpressionTemplate,
+    CallableSignatureTemplate, CallableSymbolId, GenericSubstitutionId, ReceiverMode, SymbolQueryRequest, TypeData,
+    TypeExpressionTemplate,
 };
 
 use crate::compilation::binder::binding_query_error;
