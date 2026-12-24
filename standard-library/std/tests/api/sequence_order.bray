@@ -1,0 +1,134 @@
+module bray.standard_library_tests.sequence_order;
+
+using core.atomic;
+using std.collection;
+using std.testing;
+
+/// Writes its digit behind the digits of the values that were destroyed before.
+struct Digit
+{
+    written: &core.atomic.Atomic<u64>;
+    digit: u64;
+
+    destruct()
+    {
+        let previous: u64 = core.atomic.load<u64, 1>(self.written);
+
+        core.atomic.store<u64, 2>(self.written, previous * 10 + self.digit);
+    }
+}
+
+func digit(pos written: &core.atomic.Atomic<u64>, pos digit: u64) -> Digit
+{
+    return
+    {
+        written = written,
+        digit = digit,
+    };
+}
+
+func three_in_list(pos written: &core.atomic.Atomic<u64>) -> std.collection.List<Digit>
+{
+    let mut list: std.collection.List<Digit> = std.testing.assert_ok(std.collection.List<Digit>());
+
+    std.testing.assert_ok(list.push(digit(written, 1)));
+    std.testing.assert_ok(list.push(digit(written, 2)));
+    std.testing.assert_ok(list.push(digit(written, 3)));
+
+    return list;
+}
+
+/// Returns a deque whose values continue at the first slot after the last one.
+func three_in_deque(pos written: &core.atomic.Atomic<u64>) -> std.collection.Deque<Digit>
+{
+    let mut deque: std.collection.Deque<Digit> = std.testing.assert_ok(std.collection.Deque<Digit>(capacity = 4));
+
+    std.testing.assert_ok(deque.push_back(digit(written, 2)));
+    std.testing.assert_ok(deque.push_back(digit(written, 3)));
+    std.testing.assert_ok(deque.push_front(digit(written, 1)));
+
+    return deque;
+}
+
+func three_in_stack(pos written: &core.atomic.Atomic<u64>) -> std.collection.Stack<Digit>
+{
+    let mut stack: std.collection.Stack<Digit> = std.testing.assert_ok(std.collection.Stack<Digit>());
+
+    std.testing.assert_ok(stack.push(digit(written, 1)));
+    std.testing.assert_ok(stack.push(digit(written, 2)));
+    std.testing.assert_ok(stack.push(digit(written, 3)));
+
+    return stack;
+}
+
+@test
+func a_list_ends_its_elements_from_the_last_to_the_first()
+{
+    let ended = core.atomic.initialize<u64>(0);
+
+    {
+        _ = three_in_list(&ended);
+    }
+
+    let cleared = core.atomic.initialize<u64>(0);
+    let mut values = three_in_list(&cleared);
+
+    values.clear();
+
+    assert(core.atomic.load<u64, 1>(&ended) == 321);
+    assert(core.atomic.load<u64, 1>(&cleared) == 321);
+}
+
+@test
+func a_wrapped_deque_ends_its_elements_from_the_last_to_the_first()
+{
+    let ended = core.atomic.initialize<u64>(0);
+
+    {
+        _ = three_in_deque(&ended);
+    }
+
+    let cleared = core.atomic.initialize<u64>(0);
+    let mut values = three_in_deque(&cleared);
+
+    values.clear();
+
+    assert(core.atomic.load<u64, 1>(&ended) == 321);
+    assert(core.atomic.load<u64, 1>(&cleared) == 321);
+}
+
+@test
+func a_stack_ends_its_elements_from_top_to_bottom()
+{
+    let ended = core.atomic.initialize<u64>(0);
+
+    {
+        _ = three_in_stack(&ended);
+    }
+
+    let cleared = core.atomic.initialize<u64>(0);
+    let mut values = three_in_stack(&cleared);
+
+    values.clear();
+
+    assert(core.atomic.load<u64, 1>(&ended) == 321);
+    assert(core.atomic.load<u64, 1>(&cleared) == 321);
+}
+
+@test
+func a_queue_ends_its_elements_from_the_last_to_the_first()
+{
+    let ended = core.atomic.initialize<u64>(0);
+
+    {
+        _ = std.collection.Queue<Digit>.from_deque(three_in_deque(&ended));
+    }
+
+    let cleared = core.atomic.initialize<u64>(0);
+    let mut values = std.collection.Queue<Digit>.from_deque(three_in_deque(&cleared));
+
+    values.clear();
+
+    assert(core.atomic.load<u64, 1>(&ended) == 321);
+    assert(core.atomic.load<u64, 1>(&cleared) == 321);
+}

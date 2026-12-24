@@ -36,7 +36,9 @@ it as library loops.
 Collections have focused representations. Contiguous sequences favor indexed traversal, deques support both ends, hash
 tables use probing and deletion that preserves probe reachability, and ordered maps and sets share balanced-tree
 machinery. Stack and queue adapters reuse sequence storage. Sets store their values directly rather than fabricating map
-payloads. These choices support each family's operation costs without exposing private layout as a caller contract.
+payloads. Collections whose elements don't form a prefix keep them in a slot buffer. The metadata that finds an element
+is also the only record that it exists, so a slot has the size of its element. These choices support each family's
+operation costs without exposing private layout as a caller contract.
 
 ## Text and portability
 

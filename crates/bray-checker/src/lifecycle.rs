@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use bray_bound_tree::{LifecycleAction, LifecycleCallable, LifecyclePhase};
+use bray_bound_tree::{LifecycleAction, LifecycleCallable, LifecyclePhase, SlotBufferLifecycle};
 use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
 use bray_symbols::{
     DeclaredStorageShape, DeclaredTypeRepresentation, GenericSubstitutionId, NamedTypeSymbolId, SemanticValueStore,
@@ -42,6 +42,12 @@ pub trait LifecycleSelectionContext {
         definition: NamedTypeSymbolId,
         substitution: GenericSubstitutionId,
     ) -> Result<Option<TypeId>, Self::Error>;
+    /// Recognizes a buffer whose elements are where its occupancy says, under the same authority contract.
+    fn slot_buffer(
+        &self,
+        definition: NamedTypeSymbolId,
+        substitution: GenericSubstitutionId,
+    ) -> Result<Option<SlotBufferLifecycle>, Self::Error>;
     /// Returns a declaration's compiler-known representation role.
     fn representation_role(&self, definition: NamedTypeSymbolId) -> Option<RepresentationRole>;
 }
@@ -59,9 +65,14 @@ pub fn select_lifecycle_action<C: LifecycleSelectionContext + ?Sized>(
         if matches!(
             phase,
             LifecyclePhase::Destroy | LifecyclePhase::Cancel | LifecyclePhase::Quiesce
-        ) && let Some(element) = context.raw_buffer_element(*definition, *substitution)?
-        {
-            return Ok(LifecycleAction::RawBuffer(element));
+        ) {
+            if let Some(element) = context.raw_buffer_element(*definition, *substitution)? {
+                return Ok(LifecycleAction::RawBuffer(element));
+            }
+
+            if let Some(slots) = context.slot_buffer(*definition, *substitution)? {
+                return Ok(LifecycleAction::SlotBuffer(slots));
+            }
         }
 
         let release = matches!(phase, LifecyclePhase::Destroy | LifecyclePhase::Resolve);
@@ -292,6 +303,13 @@ mod tests {
             _: NamedTypeSymbolId,
             _: GenericSubstitutionId,
         ) -> Result<Option<TypeId>, Self::Error> {
+            panic!("no imported type in this fixture")
+        }
+        fn slot_buffer(
+            &self,
+            _: NamedTypeSymbolId,
+            _: GenericSubstitutionId,
+        ) -> Result<Option<bray_bound_tree::SlotBufferLifecycle>, Self::Error> {
             panic!("no imported type in this fixture")
         }
         fn representation_role(&self, _: NamedTypeSymbolId) -> Option<RepresentationRole> {

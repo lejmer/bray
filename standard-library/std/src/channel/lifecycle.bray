@@ -298,13 +298,15 @@ trusted internal func release_sender<T>(pos shared: &ChannelCore<T>)
 }
 
 // Returns the queued messages, which the receiver ends.
-trusted internal func release_receiver<T>(pos shared: &ChannelCore<T>) -> (std.memory.RawBuffer<T>)?
+trusted internal func release_receiver<T>(
+    pos shared: &ChannelCore<T>
+) -> (std.memory.SlotBuffer<T, std.collection.ring.Ring>)?
     requires(
         trusted std.sync.spin_lock.valid(&shared.state.instance),
         trusted std.channel.owner.valid(&shared.instance)
     )
 {
-    let messages: (std.memory.RawBuffer<T>)? =
+    let messages: (std.memory.SlotBuffer<T, std.collection.ring.Ring>)? =
     {
         let mut state = shared.state.lock();
         let channel: &mut ChannelState<T> = state.get();
@@ -316,11 +318,11 @@ trusted internal func release_receiver<T>(pos shared: &ChannelCore<T>) -> (std.m
         authorize_state(&channel.instance);
         channel.receiver_open = false;
 
-        let mut result: (std.memory.RawBuffer<T>)? = none;
+        let mut result: (std.memory.SlotBuffer<T, std.collection.ring.Ring>)? = none;
 
         if !channel.rendezvous_ticket.is_present()
         {
-            result = trusted channel.take_storage();
+            result = internal std.collection.ring.take_all<T>(&mut channel.storage);
         }
 
         channel.wake_waiters();

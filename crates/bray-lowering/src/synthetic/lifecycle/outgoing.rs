@@ -1,11 +1,9 @@
 use bray_ir::{MirCapacityError, MirOperationKind, MirRuntimeReference, MirTerminatorKind, MirUnitBuilder};
+use bray_runtime_interface::{RuntimeAbiRole, RuntimeAbiVersion};
 use bray_symbols::TypeId;
 
 pub(super) fn discharge_owner(builder: &mut MirUnitBuilder, ty: TypeId) -> Result<(), MirCapacityError> {
-    let runtime = MirRuntimeReference::new(
-        bray_runtime_interface::RuntimeAbiRole::OutgoingDischarge,
-        builder.target().runtime_abi(),
-    );
+    let abi = builder.target().runtime_abi();
 
     let exits = builder
         .terminated_blocks()
@@ -21,16 +19,16 @@ pub(super) fn discharge_owner(builder: &mut MirUnitBuilder, ty: TypeId) -> Resul
         .collect::<Vec<_>>();
 
     for (block, source) in exits {
-        builder.push_operation(
-            block,
-            source,
-            MirOperationKind::DischargeOutgoing {
-                owner: bray_ir::MirOutgoingOwner::Value(ty),
-                runtime,
-            },
-            None,
-        )?;
+        builder.push_operation(block, source, discharge(abi, ty), None)?;
     }
 
     Ok(())
+}
+
+/// Returns the operation that gives back the capacity that a value of `ty` got when it was made.
+pub(super) fn discharge(abi: RuntimeAbiVersion, ty: TypeId) -> MirOperationKind {
+    MirOperationKind::DischargeOutgoing {
+        owner: bray_ir::MirOutgoingOwner::Value(ty),
+        runtime: MirRuntimeReference::new(RuntimeAbiRole::OutgoingDischarge, abi),
+    }
 }

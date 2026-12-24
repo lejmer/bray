@@ -24,7 +24,7 @@ struct RawBuffer<T>
     {
         if capacity == 0
         {
-            return Ok(trusted internal allocate_buffer<T>(capacity = 0, bytes = 0, align = align_of<T>()));
+            return Ok(empty_buffer<T>());
         }
 
         _ = try layout_of<T>(count = capacity);
@@ -39,47 +39,12 @@ struct RawBuffer<T>
     }
 }
 
-// Detach the allocation and initialized prefix without running element cleanup.
-trusted internal func take_buffer<T>(pos buffer: &mut RawBuffer<T>) -> RawBuffer<T>
-    borrows(buffer.*)
+/// Returns a buffer without memory.
+trusted internal func empty_buffer<T>() -> RawBuffer<T>
+    ensures(result.capacity == 0, result.initialized == 0)
     uses(manual_alloc)
 {
-    let empty = trusted internal allocate_buffer<T>(capacity = 0, bytes = 0, align = align_of<T>());
-
-    return replace(buffer, empty);
-}
-
-trusted internal func uninit_buffer<T>(capacity: usize) -> Result<RawBuffer<Uninit<T>>, MemoryLayoutError>
-{
-    let mut storage: RawBuffer<Uninit<T>> = try RawBuffer<Uninit<T>>(capacity = capacity);
-
-    while storage.initialized < storage.capacity
-    {
-        internal initialize_spare<Uninit<T>>(&mut storage, uninit<T>());
-    }
-
-    return Ok(storage);
-}
-
-internal func nullable_buffer<T>(capacity: usize) -> Result<RawBuffer<(T?)>, MemoryLayoutError>
-{
-    let mut storage: RawBuffer<(T?)> = try RawBuffer<(T?)>(capacity = capacity);
-
-    fill_spare_slots<T>(&mut storage);
-
-    return Ok(storage);
-}
-
-/// Makes every uninitialized slot of a sparse collection hold `none`.
-trusted internal func fill_spare_slots<T>(pos storage: &mut RawBuffer<(T?)>)
-    uses(raw_memory, unchecked_init)
-{
-    while storage.initialized < storage.capacity
-    {
-        let empty: T? = none;
-
-        trusted internal raw_buffer_push<(T?)>(&mut storage.*, empty);
-    }
+    return trusted internal allocate_buffer<T>(capacity = 0, bytes = 0, align = align_of<T>());
 }
 
 trusted internal func initialize_spare<T>(pos buffer: &mut RawBuffer<T>, pos value: T) -> unit

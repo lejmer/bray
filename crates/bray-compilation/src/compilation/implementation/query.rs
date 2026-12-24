@@ -9,7 +9,6 @@ use bray_symbols::{
 };
 
 use super::index::{ImplementationHeader, ImplementationHeaderIndex};
-use crate::compilation::source_graph::{source_declaration_module_parts, source_symbol_contribution_gate};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 impl super::super::Compilation {
@@ -58,10 +57,7 @@ impl super::super::Compilation {
         let values = self.semantic_value_store()?;
         let binding_context = self.binding_context(cancellation)?;
         let source_graph = self.product_source_graph()?;
-        let declarations = source_graph.declarations();
         let symbols = self.symbol_graph()?;
-
-        let source_module_parts = source_declaration_module_parts(declarations);
 
         // The coherence-domain key owns its package identity beyond this compilation borrow.
         let domain = ImplementationCoherenceDomainKey::new(self.package_identity().clone());
@@ -89,8 +85,7 @@ impl super::super::Compilation {
                 continue;
             }
 
-            let contribution_gate =
-                source_symbol_contribution_gate(source_graph, symbols, &source_module_parts, implementation.into_any());
+            let contribution_gate = source_graph.symbol_contribution_gate(symbols, implementation.into_any());
 
             let head = binding_context
                 .resolve_symbol_query(SymbolQueryRequest::<ImplementationHeadTemplateQuery>::new(implementation))
