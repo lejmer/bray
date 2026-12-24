@@ -421,12 +421,14 @@ fn raw_retirement_keeps_owned_and_shared_borrowed_storage() {
 
                 trusted destruct()
                     requires(trusted live(&self.marker))
+                    executes(total)
                 {
                 }
             }
 
             func observe(pos owner: &Owner)
                 requires(trusted live(&owner.marker))
+                executes(pure, total)
             {
             }
 
