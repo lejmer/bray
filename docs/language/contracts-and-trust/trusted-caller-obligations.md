@@ -83,6 +83,9 @@ reasoning cannot derive. The declaration's author is responsible for that premis
 from a checked deduction. A trusted declaration remains subject to ordinary type, ownership,
 borrowing, initialization, lifecycle, effect and execution-property checks.
 
+A trusted postcondition about the result also covers cleanup that ends the result before the caller gets it, for example
+when a cancellation reaches the function while it returns.
+
 A trusted implementation capability permits its named operations. It does not by itself establish a predicate.
 A [trust boundary](trust-boundaries.md) shows where the obligations matter. It does not turn them into established
 postconditions or hide unresolved obligations from the enclosing declaration's callers.

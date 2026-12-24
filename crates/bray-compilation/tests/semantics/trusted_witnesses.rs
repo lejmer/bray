@@ -289,3 +289,74 @@ fn a_copy_of_a_borrow_copies_nothing_that_it_reaches() {
         ),
     ]);
 }
+
+#[test]
+fn a_trusted_function_can_return_a_new_value_that_needs_a_guarantee_and_has_a_finalizer() {
+    let program = |requirement: &str, is_trusted: bool, ensures: &str, body: &str| {
+        let trusted = if is_trusted {
+            "trusted "
+        } else {
+            ""
+        };
+
+        format!(
+            "
+            trusted module app;
+
+            struct Handle
+                requires({requirement})
+            {{
+                raw: u64;
+
+                trusted predicate owned(value: &Handle);
+
+                finalize() -> Result<unit, i32>
+                {{
+                    return Ok(unit);
+                }}
+            }}
+
+            {trusted}func adopt(raw: u64) -> Handle
+                {ensures}
+            {{
+                {body}
+            }}
+            "
+        )
+    };
+
+    let owned = "trusted Handle.owned(value = &self)";
+    let promise = "ensures(trusted Handle.owned(value = &result))";
+    let direct = "return { raw = raw };";
+    let chosen = "if raw == 0 { return { raw = 1 }; } return { raw = raw };";
+
+    let named = "let handle: Handle = { raw = raw }; return handle;";
+
+    for requirement in [owned, &format!("self.raw == 0 || {owned}")] {
+        for body in [direct, chosen, named] {
+            let source = program(requirement, true, promise, body);
+
+            assert_eq!(source_errors(&source), [], "{requirement}: {body}");
+
+            assert_eq!(
+                source_errors(&source.replace("trusted func", "trusted async func")),
+                [],
+                "async {requirement}: {body}"
+            );
+        }
+
+        for (is_trusted, ensures) in [(true, ""), (false, ""), (false, promise)] {
+            let source = program(requirement, is_trusted, ensures, direct);
+
+            assert_ne!(source_errors(&source), [], "{source}");
+        }
+    }
+
+    // The value ends in the function, so what the function promises about its result says nothing about it.
+    let kept = "let handle: Handle = { raw = raw }; panic(\"\");";
+
+    assert_eq!(
+        source_errors(&program(owned, true, promise, kept)),
+        [(DiagnosticKind::CheckingTrustedObligationNotProven, "{ raw = raw }".to_owned())]
+    );
+}

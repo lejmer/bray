@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use bray_ir::{MirPlace, MirPlaceEffect, MirProjection, MirStorageKind, MirUnit};
 use bray_symbols::{ConstantTermId, SemanticValueStoreError};
 
 use super::model::{Goal, TrustedConditions};
@@ -9,7 +10,7 @@ use crate::flow::dataflow::BodyLocation;
 use crate::flow::known::find::BodyPremises;
 use crate::flow::known::inputs::BodyInput;
 use crate::flow::known::storages::NamedInputs;
-use crate::flow::terms::BodyTerms;
+use crate::flow::terms::{BodyTerms, TermsAt};
 
 /// The places where a body completes normally, and what the conditions of its declaration speak of there.
 pub(in crate::flow::known) struct Completions {
@@ -35,17 +36,23 @@ impl CompletionPoint {
 
 impl Completions {
     pub(in crate::flow::known) fn of(premises: &BodyPremises<'_>, owners: &BodyTerms<'_>) -> Self {
-        let (entry, contents) = completed_values(premises, premises.terms);
+        let entry = |terms| {
+            let inputs = BodyInput::of(premises.unit, terms, &premises.clauses);
 
-        let (owned_entry, owned) = completed_values(premises, owners);
+            inputs.into_iter().map(|input| input.entry).collect()
+        };
 
-        let points = contents
-            .into_iter()
-            .zip(owned)
-            .map(|((location, contents), (_, owned))| CompletionPoint { location, contents, owned })
-            .collect();
+        Self {
+            entry: entry(premises.terms),
+            owned_entry: entry(owners),
+            points: points_where(premises, owners, |location, terms| {
+                let completion = completion_at(premises.unit, location)?;
 
-        Self { entry, owned_entry, points }
+                Some(completion.result.map_or_else(ExecutionCondition::unknown, |result| {
+                    premises.declared_result(terms.observed(result))
+                }))
+            }),
+        }
     }
 
     /// Returns what the conditions of the declaration speak of at each completion.
@@ -95,15 +102,23 @@ impl Completions {
         Ok(goals)
     }
 
-    /// Returns what the author of a trusted declaration vouches for at each completion: its trusted promises there.
+    /// Returns what the author of a trusted declaration vouches for at each completion: its trusted promises there. They
+    /// also cover cleanup that ends the result before the caller gets it, such as when the run is cancelled.
     pub(super) fn vouched(
         &self,
         conditions: &TrustedConditions<'_, '_>,
+        owners: &BodyTerms<'_>,
         promised: &[ConstantTermId],
     ) -> Result<HashMap<BodyLocation, Vec<ExecutionCondition>>, SemanticValueStoreError> {
         let mut vouched = HashMap::new();
 
-        for CompletionPoint { location, contents, owned } in &self.points {
+        let used = points_where(conditions.premises, owners, |location, terms| {
+            let result = used_result(conditions.premises.unit, location)?;
+
+            Some(conditions.premises.declared_result(terms.place(&result)))
+        });
+
+        for CompletionPoint { location, contents, owned } in used.iter().chain(&self.points) {
             let mut held = Vec::new();
 
             for condition in promised {
@@ -120,29 +135,65 @@ impl Completions {
     }
 }
 
-/// Returns what each input held when the body started, and at each completion what the inputs and then the result hold.
-fn completed_values(
+/// Returns each point where `result_at` finds a result, with what the inputs and then the result hold there.
+fn points_where(
     premises: &BodyPremises<'_>,
-    terms: &BodyTerms<'_>,
-) -> (Vec<ExecutionCondition>, Vec<(BodyLocation, Vec<ExecutionCondition>)>) {
-    let inputs = BodyInput::of(premises.unit, terms, &premises.clauses);
-    let mut found = Vec::new();
+    owners: &BodyTerms<'_>,
+    result_at: impl Fn(BodyLocation, &TermsAt<'_>) -> Option<ExecutionCondition>,
+) -> Vec<CompletionPoint> {
+    let inputs = [premises.terms, owners].map(|terms| BodyInput::of(premises.unit, terms, &premises.clauses));
+    let mut points = Vec::new();
 
     for block in premises.facts.order() {
-        terms.visit_block(*block, |location, terms| {
-            let Some(completion) = completion_at(premises.unit, location) else {
-                return;
-            };
+        premises
+            .terms
+            .visit_block_with_owners(owners, *block, |location, contents, owned| {
+                let values = |inputs: &[BodyInput], terms: &TermsAt<'_>| {
+                    let result = result_at(location, terms)?;
 
-            let result = completion.result.map_or_else(ExecutionCondition::unknown, |result| {
-                premises.declared_result(terms.observed(result))
+                    Some(inputs.iter().map(|input| input.completed(terms)).chain([result]).collect())
+                };
+
+                if let (Some(contents), Some(owned)) = (values(&inputs[0], contents), values(&inputs[1], owned)) {
+                    points.push(CompletionPoint { location, contents, owned });
+                }
             });
-
-            let values = inputs.iter().map(|input| input.completed(terms)).chain([result]);
-
-            found.push((location, values.collect()));
-        });
     }
 
-    (inputs.into_iter().map(|input| input.entry).collect(), found)
+    points
+}
+
+/// Returns the storage that holds the result of the body on its way to the caller, where something uses it there: the
+/// step that hands it over, or cleanup that ends it instead.
+fn used_result(unit: &MirUnit, location: BodyLocation) -> Option<MirPlace> {
+    let mut used = None;
+
+    let mut visit = |storage, _: &[MirProjection], effect| {
+        let data = unit.storage(storage).expect("an operation names storage of its body");
+
+        if matches!(data.kind(), MirStorageKind::Return | MirStorageKind::FrameCompletion)
+            && !matches!(effect, MirPlaceEffect::Initialize)
+        {
+            used = Some(MirPlace::new(storage, [], data.ty()));
+        }
+    };
+
+    match location {
+        BodyLocation::Operation(id) => {
+            let operation = unit.operation(id).expect("a block lists operations of its body");
+
+            operation.kind().for_each_place_effect(&mut visit);
+        }
+        BodyLocation::Terminator(block) => {
+            let terminator = unit.block(block).expect("a location lies in its body").terminator();
+
+            terminator.kind().for_each_place_effect(&mut visit);
+
+            terminator
+                .kind()
+                .for_each_successor_edge(|successor| successor.for_each_place_effect(&mut visit));
+        }
+    }
+
+    used
 }
