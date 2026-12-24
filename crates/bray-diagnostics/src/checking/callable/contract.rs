@@ -147,6 +147,9 @@ pub enum DiagnosticCallableContractMismatch {
     },
     /// One callable has deferred execution behavior while the other does not.
     DeferredExecutionPresence,
+    /// The `borrows(...)`, `writes(...)` or `isolated(...)` clauses of a restated member promise less than those of the
+    /// trait member.
+    WeakerAccessClauses,
 }
 
 /// Exact semantic difference between a trait requirement and its supplied fulfillment.

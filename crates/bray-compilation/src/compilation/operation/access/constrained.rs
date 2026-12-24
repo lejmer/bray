@@ -1,8 +1,8 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_symbols::{
-    AnySymbolId, CallableContractClauseKind, CallablePredicateContractsQuery, CallableSignatureQuery, CallableSymbolId,
-    CheckedConstraintKind, ExactSymbolId, GenericOwnerId, ImplementationRequirementKey, MemberLookupResult,
-    SelfTypeContext, SymbolName, SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId, TypeId,
+    AnySymbolId, CallableContractClauseKind, CallablePredicateContractsQuery, CallableSymbolId, CheckedConstraintKind,
+    ExactSymbolId, GenericOwnerId, ImplementationRequirementKey, MemberLookupResult, SelfTypeContext, SymbolName,
+    SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId, TypeId,
 };
 
 use bray_bound_tree::{BoundExpression, BoundExpressionId, MemberTarget, SelectedOperation};
@@ -10,7 +10,7 @@ use bray_diagnostics::DiagnosticBag;
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, visible_generic_parameters};
-use crate::compilation::implementation::is_nullable_template;
+use crate::compilation::implementation::result_optionality;
 use crate::compilation::substitution::identity_substitution;
 use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::compilation::{SemanticQueryViolation, SemanticSymbolCategory};
@@ -288,9 +288,7 @@ fn narrowest_match(
 
         let rank = match CallableSymbolId::try_from_any(member).filter(|_| matches.len() > 1) {
             Some(callable) => {
-                let signature = context
-                    .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
-                    .map_err(binding_query_error)?;
+                let arguments = context.semantic_values().trait_application_data(application).substitution();
 
                 let contract = context
                     .resolve_symbol_query(SymbolQueryRequest::<CallablePredicateContractsQuery>::new(callable))
@@ -303,12 +301,12 @@ fn narrowest_match(
                     .count();
 
                 (
-                    is_nullable_template(context.semantic_values(), signature.value().result()),
+                    result_optionality(context, callable, Some(arguments), None)?,
                     refinement.is_none(),
                     requirements,
                 )
             }
-            None => (false, false, 0),
+            None => (0, false, 0),
         };
 
         if narrowest.as_ref().is_none_or(|(least, _)| rank < *least) {

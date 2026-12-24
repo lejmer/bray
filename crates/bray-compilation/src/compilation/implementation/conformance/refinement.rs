@@ -6,10 +6,14 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticRelatedLocationKind, SeverityKind,
 };
-use bray_symbols::{ExactSymbolId, SelfTypeContext, TraitCallableMemberSymbolId, TraitSymbolId, TypeData};
+use bray_symbols::{
+    AccessClauses, ExactSymbolId, SelfTypeContext, TraitCallableMemberSymbolId, TraitSymbolId, TypeData,
+};
 use bray_syntax::{SourceSyntaxNode, TraitDeclarationSyntax};
 
-use super::compatibility::{CompatibilityContext, callable_is_compatible};
+use super::compatibility::{
+    CallableContractMismatch, CompatibilityContext, TraitFulfillmentMismatch, callable_is_compatible,
+};
 use super::diagnostic::conformance_diagnostic;
 use super::inherited::FulfilledMember;
 use super::member::{MemberKind, member_slot};
@@ -89,6 +93,8 @@ impl Compilation {
             &constant_names,
         );
 
+        let nothing_stated = AccessClauses::default();
+
         let restated_members = symbols
             .trait_symbol(refinement)
             .expect("a source trait refinement has a trait record")
@@ -149,17 +155,35 @@ impl Compilation {
                 &binding_context,
                 member.into(),
                 restated.into(),
-                (subject, values.trait_application_data(refined)),
+                (subject, values.trait_application_data(refined), None),
             )
             .map_err(binding_query_error)?;
 
+            // A restated member has no body to check against the trait member's contract. Its signature has the
+            // `borrows(...)` and `writes(...)` clauses that it leaves out, and it states everything else.
             let comparison = ContractComparison {
                 member: member_view.as_ref(),
+                stated: Some(&nothing_stated),
                 ..ContractComparison::default()
             };
 
             let execution =
                 self.execution_contract_conformance(member.into(), restated.into(), comparison, cancellation)?;
+
+            // Only a difference in the access clauses has no diagnostic of its own.
+            if !*execution.value() && !execution.diagnostics().has_errors() {
+                let mismatch =
+                    TraitFulfillmentMismatch::CallableContract(CallableContractMismatch::WeakerAccessClauses);
+
+                diagnostics.add(conformance_diagnostic(
+                    symbols,
+                    DiagnosticKind::CheckingIncompatibleTraitFulfillment,
+                    restated.into(),
+                    &slot,
+                    Some(self.diagnostic_trait_mismatch(refinement.into(), mismatch, cancellation)?),
+                    [(DiagnosticRelatedLocationKind::RequirementOrigin, member.into())],
+                )?);
+            }
 
             diagnostics.add_range(execution.into_parts().1);
         }

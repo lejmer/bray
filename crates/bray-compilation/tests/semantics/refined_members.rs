@@ -330,6 +330,33 @@ fn a_refinement_refines_a_trait() {
 }
 
 #[test]
+fn refinements_that_refine_each_other_are_reported() {
+    let errors = source_errors(
+        r#"
+        module app;
+
+        trait FirstShape = SecondShape
+        {
+            func sides();
+        }
+
+        trait SecondShape = FirstShape
+        {
+            func sides();
+        }
+    "#,
+    );
+
+    assert_eq!(
+        errors,
+        [
+            (DiagnosticKind::CheckingRefinementOfRefinement, "SecondShape".to_owned()),
+            (DiagnosticKind::CheckingRefinementOfRefinement, "FirstShape".to_owned()),
+        ]
+    );
+}
+
+#[test]
 fn an_optional_result_can_promise_a_value_without_a_guard() {
     for (contract, body, is_met) in [
         ("ensures(result matches ?_)", "1", true),
@@ -609,6 +636,205 @@ fn a_generic_caller_uses_its_constraints_to_meet_a_refinement() {
             {{
                 {body}
             }}"
+        );
+
+        assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), expected, &source);
+    }
+}
+
+#[test]
+fn a_restated_member_states_all_that_the_trait_member_promises() {
+    const NOT_PROMISED: Option<DiagnosticKind> = Some(DiagnosticKind::CheckingPostconditionNotProven);
+    const INCOMPATIBLE: Option<DiagnosticKind> = Some(DiagnosticKind::CheckingIncompatibleTraitFulfillment);
+
+    for (member, restated, expected) in [
+        ("ensures(result == 1)", "executes(total)", NOT_PROMISED),
+        ("ensures(result == 1)", "executes(total) ensures(result == 1)", None),
+        ("ensures(result < 3)", "ensures(result < 2)", None),
+        ("ensures(assert(result == 1))", "", NOT_PROMISED),
+        ("ensures(assert(result == 1))", "ensures(result == 1)", None),
+        ("writes()", "", None),
+        ("writes()", "writes(CHANGED)", INCOMPATIBLE),
+        ("writes()", "executes(total) writes()", None),
+        ("writes()", "executes(pure)", None),
+    ] {
+        // Who asks for the refinement can rely on the clause that it leaves out.
+        let caller = if expected.is_none() && member.starts_with("writes") {
+            member
+        } else {
+            ""
+        };
+
+        let source = format!(
+            r#"
+            module app;
+
+            using core.atomic;
+
+            static CHANGED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+            trait Shape
+            {{
+                func sides() -> usize {member};
+            }}
+
+            trait KnownShape = Shape
+            {{
+                func sides() -> usize {restated};
+            }}
+
+            func sides<S>(pos shape: &S) -> usize
+                with(S: KnownShape)
+                {caller}
+            {{
+                return shape.sides();
+            }}
+        "#
+        );
+
+        assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), expected, &source);
+    }
+}
+
+#[test]
+fn an_optional_result_is_told_from_one_that_is_optional_twice() {
+    const NOT_PROVEN: Option<DiagnosticKind> = Some(DiagnosticKind::CheckingPostconditionNotProven);
+
+    for (declared, value, expected) in [("usize?", "none", None), ("usize??", "none", NOT_PROVEN)] {
+        for (generics, member, application, binding) in [
+            ("", "usize??", "Shape", ""),
+            ("<T>", "T?", "Shape<usize?>", ""),
+            ("", "Sides?", "Shape", "type Sides = usize?;"),
+        ] {
+            let types = if binding.is_empty() {
+                ""
+            } else {
+                "type Sides;"
+            };
+
+            let source = format!(
+                r#"
+                module app;
+
+                trait Shape{generics}
+                {{
+                    {types}
+
+                    func sides() -> {member}
+                        ensures(result matches ?_);
+                }}
+
+                struct Line
+                {{
+                }}
+
+                impl Line({application})
+                {{
+                    {binding}
+
+                    func sides() -> {declared}
+                    {{
+                        return {value};
+                    }}
+                }}
+            "#
+            );
+
+            assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), expected, &source);
+        }
+    }
+}
+
+#[test]
+fn an_async_member_passes_a_present_result_on_from_its_parts() {
+    let errors = source_errors(
+        r#"
+        module app;
+
+        trait Shape
+        {
+            async func sides() -> usize?;
+        }
+
+        trait KnownShape = Shape
+        {
+            async func sides() -> usize;
+        }
+
+        struct Frame<S>
+        {
+            inner: S;
+        }
+
+        impl Frame<S>(Shape)
+            with(S: Shape)
+        {
+            async func sides() -> usize?
+                when(S: KnownShape)
+                {
+                    ensures(result matches ?_)
+                }
+            {
+                return await self.inner.sides();
+            }
+        }
+    "#,
+    );
+
+    assert_eq!(errors, []);
+}
+
+#[test]
+fn a_refinement_compares_the_statics_of_the_types_that_an_implementation_names() {
+    const NOT_MET: Option<DiagnosticKind> = Some(DiagnosticKind::CheckingNoApplicableCandidate);
+
+    for (implemented, clause, required, expected) in [
+        ("i32", "writes(TYPED<i32>)", "i32", None),
+        ("i32", "writes()", "i32", None),
+        ("i32", "writes(TYPED<i32>, COUNT)", "i32", NOT_MET),
+        ("i32", "", "i32", NOT_MET),
+        ("Line", "writes(TYPED<Self>)", "Line", None),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            using core.atomic;
+
+            static COUNT: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+            static TYPED<T>: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+            trait Counter<T>
+            {{
+                func count() writes(TYPED<T>, COUNT);
+            }}
+
+            trait NarrowCounter<T> = Counter<T>
+            {{
+                func count() writes(TYPED<T>);
+            }}
+
+            struct Line
+            {{
+            }}
+
+            impl Line(Counter<{implemented}>)
+            {{
+                func count() {clause}
+                {{
+                }}
+            }}
+
+            func use_line(pos line: &Line)
+            {{
+                count<Line, {required}>(&line.*);
+            }}
+
+            func count<C, T>(pos counter: &C)
+                with(C: NarrowCounter<T>)
+            {{
+            }}
+        "#
         );
 
         assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), expected, &source);

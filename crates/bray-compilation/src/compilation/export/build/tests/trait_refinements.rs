@@ -1,7 +1,7 @@
 use bray_diagnostics::DiagnosticKind;
-use bray_testing::assert_goal_state_diagnostic_kind;
+use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostic_outcome};
 
-use super::fixtures::{compilation, execution_consumer};
+use super::fixtures::{compilation, execution_consumer, export, implementation_dependency};
 
 const API: &str = r#"
     module api;
@@ -638,4 +638,131 @@ fn a_refinement_of_one_application_exports_its_constant_arguments() {
 
         bray_testing::assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), error, &source);
     }
+}
+
+#[test]
+fn a_guard_that_repeats_a_requirement_of_another_package_still_has_to_be_met() {
+    const NOT_PROVEN: Option<DiagnosticKind> = Some(DiagnosticKind::CheckingPostconditionNotProven);
+
+    for (requirement, promise) in [
+        ("n > 0", "result == 1"),
+        ("n > 0, n < 9", "result == 1"),
+        ("assert(n > 0)", "result == 1"),
+        ("n > 0", "assert(result == 1)"),
+    ] {
+        let provider = compilation(&format!(
+            r#"
+            module api;
+
+            trait Shape
+            {{
+                func sides(pos n: i32) -> i32
+                    requires({requirement})
+                    when(n > 0)
+                    {{
+                        ensures({promise})
+                    }};
+            }}
+        "#
+        ));
+
+        assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+        for (own, value, expected) in [
+            ("", 2, NOT_PROVEN),
+            ("when(n > 0) { ensures(result == 1) }", 1, None),
+        ] {
+            let source = format!(
+                r#"
+                module app;
+
+                using example.package.api;
+
+                struct Line
+                {{
+                }}
+
+                impl Line(example.package.api.Shape)
+                {{
+                    func sides(pos n: i32) -> i32
+                        {own}
+                    {{
+                        return {value};
+                    }}
+                }}
+            "#
+            );
+
+            let consumer = execution_consumer(&provider, &source);
+
+            assert_goal_state_diagnostic_outcome(
+                consumer.check_diagnostics(),
+                expected,
+                format!("{requirement} {promise} {own}"),
+            );
+        }
+    }
+}
+
+#[test]
+fn an_implementation_of_another_package_keeps_the_asserted_conditions_of_its_trait() {
+    let provider = compilation(
+        r#"
+            module api;
+
+            trait Limited<const LIMIT: i32>
+            {
+                func same(pos n: i32) -> i32
+                    requires(assert(n != 0))
+                    ensures(assert(n < LIMIT));
+            }
+
+            struct Part<const SIZE: i32>
+            {
+            }
+
+            impl PartLimited = Part<SIZE>(Limited<SIZE>)
+            {
+                func same(pos n: i32) -> i32
+                {
+                    return n;
+                }
+            }
+
+            func part() -> Part<9>
+            {
+                return Part<9> {};
+            }
+        "#,
+    );
+
+    let consumer = crate::test_support::compilation_with_dependencies(
+        r#"
+            module app;
+
+            using example.package.api;
+            using example.package.api.PartLimited;
+
+            func main() -> i32
+            {
+                return through_part(3);
+            }
+
+            func through_part(pos n: i32) -> i32
+            {
+                let part = example.package.api.part();
+
+                return part.same(n);
+            }
+        "#,
+        [implementation_dependency(export(&provider))],
+    );
+
+    assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
+
+    let predicates = consumer
+        .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::Predicate(_)))
+        .expect("the conditions of the trait must have code");
+
+    assert_eq!(predicates, 2);
 }

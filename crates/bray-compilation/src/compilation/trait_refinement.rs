@@ -1,18 +1,19 @@
 //! Trait refinements: named trait applications with stronger contracts for some of their callable members.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_bound_tree::BoundUnitKey;
 use bray_symbols::{
-    AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraint, CheckedConstraintKind,
+    AccessClauses, AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraint, CheckedConstraintKind,
     ImplementationInstanceId, RefinedTraitApplicationQuery, SelfTypeContext, SemanticValueStore,
     SemanticValueStoreError, SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId, TraitSymbolId,
     TypeData, TypeId,
 };
 
 use super::Compilation;
-use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext, binding_query_error};
+use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext, binder_error, binding_query_error};
 use crate::compilation::execution_guarantees::ContractComparison;
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::FulfilledMember;
@@ -167,20 +168,15 @@ impl Compilation {
     }
 }
 
-/// Returns the name of a callable member of a trait.
+/// Returns the name of a callable member of a trait, unless its declaration is unfinished and has none.
 fn trait_member_name(
     context: &CompilationBindingContext<'_>,
     member: TraitCallableMemberSymbolId,
-) -> Result<bray_symbols::SymbolName, FactQueryError> {
-    Ok(context
-        .symbols()
-        .member_name(member.into())
-        .cloned()
-        .or(context
-            .imported_symbols()
-            .map_err(binding_query_error)?
-            .and_then(|symbols| symbols.member_name(member.into()).cloned()))
-        .expect("a trait callable member has a name"))
+) -> Result<Option<bray_symbols::SymbolName>, FactQueryError> {
+    Ok(context.symbols().member_name(member.into()).cloned().or(context
+        .imported_symbols()
+        .map_err(binding_query_error)?
+        .and_then(|symbols| symbols.member_name(member.into()).cloned())))
 }
 
 /// Returns the member of the refined trait that `member` restates, or `member` itself when it restates nothing: its
@@ -202,7 +198,9 @@ pub(in crate::compilation) fn refined_trait_member(
         return Ok(member);
     };
 
-    let name = trait_member_name(context, member)?;
+    let Some(name) = trait_member_name(context, member)? else {
+        return Ok(member);
+    };
 
     let definition = context.semantic_values().trait_application_data(refined).definition();
 
@@ -213,6 +211,58 @@ pub(in crate::compilation) fn refined_trait_member(
         bray_symbols::MemberLookupResult::Found(AnySymbolId::TraitCallableMember(restated)) => Ok(restated),
         _ => Ok(member),
     }
+}
+
+/// Returns the access clauses of a trait member, where one that a refinement restates without a `borrows(...)` or a
+/// `writes(...)` clause has that of the member it restates.
+pub(in crate::compilation) fn restated_access_clauses(
+    context: &CompilationBindingContext<'_>,
+    member: TraitCallableMemberSymbolId,
+    clauses: AccessClauses,
+) -> BindingQueryResult<AccessClauses> {
+    if clauses.borrows().is_some() && clauses.writes().is_some() {
+        return Ok(clauses);
+    }
+
+    let refined = refined_trait_member(context, member).map_err(binder_error)?;
+
+    if refined == member {
+        return Ok(clauses);
+    }
+
+    let Some(AnySymbolId::Trait(refinement)) = context.containing_symbol(member.into())? else {
+        panic!("a restated member belongs to a trait refinement");
+    };
+
+    let application = refined_trait_application(context, refinement)?.expect("a refinement refines a trait");
+    let values = context.semantic_values();
+    let application = values.trait_application_data(application);
+
+    // The check of the refinement rejects one that refines another refinement. Such refinements can form a cycle.
+    if refined_trait_application(context, application.definition())?.is_some() {
+        return Ok(clauses);
+    }
+
+    let own_self = values
+        .intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(refinement)))
+        .map_err(BindingQueryError::SemanticValue)?;
+
+    let related = FulfilledMember::of_inputs(context, refined.into(), member.into(), (own_self, application))?;
+
+    // The check of the refinement reports generic parameters that don't line up.
+    let Some(related) = related else {
+        return Ok(clauses);
+    };
+
+    let refined = context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(refined.into()))?;
+    let inherited = related.apply(context, refined.value().clauses())?;
+
+    Ok(clauses.with_entries(
+        clauses.borrows().or(inherited.borrows()).map(Arc::from),
+        clauses.writes().or(inherited.writes()).map(Arc::from),
+        clauses.required().iter().cloned(),
+        clauses.isolated().iter().cloned(),
+    ))
 }
 
 /// The methods of a trait view.
@@ -270,7 +320,9 @@ pub(in crate::compilation) fn restated_trait_member(
     refinement: TraitSymbolId,
     member: TraitCallableMemberSymbolId,
 ) -> Result<Option<TraitCallableMemberSymbolId>, FactQueryError> {
-    let name = trait_member_name(context, member)?;
+    let Some(name) = trait_member_name(context, member)? else {
+        return Ok(None);
+    };
 
     Ok(
         match context
@@ -373,24 +425,39 @@ impl Compilation {
 
         let binding_context = self.binding_context(cancellation)?;
 
-        let signature = |callable: CallableSymbolId| {
-            binding_context
-                .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
-                .map_err(binding_query_error)
-        };
-
-        let restated_signature = signature(restated)?;
-        let member_signature = signature(member)?;
-        let declaration_signature = signature(declaration)?;
+        let member_signature = binding_context
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(member))
+            .map_err(binding_query_error)?;
 
         let values = self.semantic_value_store()?;
 
         // A restated result `T` where the trait member returns `T?` promises a value at every normal completion.
-        let is_nullable = crate::compilation::implementation::is_nullable_template;
+        let implemented = values.trait_application_data(
+            crate::compilation::implementation::implementation_instance_requirement(&binding_context, implementation)?
+                .trait_application(),
+        );
 
-        let needs_present_result = is_nullable(values, member_signature.value().result())
-            && !is_nullable(values, restated_signature.value().result())
-            && is_nullable(values, declaration_signature.value().result());
+        let instance = values.implementation_instance_data(implementation);
+        let definition = instance.definition();
+
+        let optionality = |callable, arguments| {
+            crate::compilation::implementation::result_optionality(
+                &binding_context,
+                callable,
+                Some(arguments),
+                Some(definition),
+            )
+        };
+
+        let promised = optionality(restated, values.trait_application_data(refinement).substitution())?;
+
+        let declared = if declaration == member {
+            optionality(member, implemented.substitution())?
+        } else {
+            optionality(declaration, instance.substitution())?
+        };
+
+        let needs_present_result = promised < declared;
 
         // The clauses of a built-in declaration have no units, so its conditions can't be compared.
         let is_built_in = matches!(
@@ -409,24 +476,30 @@ impl Compilation {
             &binding_context,
             restated,
             declaration,
-            (subject, values.trait_application_data(refinement)),
+            (subject, values.trait_application_data(refinement), Some(definition)),
         )
         .map_err(binding_query_error)?;
 
+        let implemented_member = FulfilledMember::of_application(
+            &binding_context,
+            member,
+            declaration,
+            (subject, implemented, Some(definition)),
+        )
+        .map_err(binding_query_error)?;
+
+        let stated = match &implemented_member {
+            Some(implemented) => implemented
+                .apply(&binding_context, member_signature.value().clauses())
+                .map_err(binding_query_error)?,
+            None => member_signature.value().clauses().clone(),
+        };
+
+        let stated = self.normalized_clauses(&stated, cancellation)?;
+
         // The trait member's default is about the trait's parameters, not about those of the implementation.
         let provided = if declaration == member {
-            let implemented = crate::compilation::implementation::implementation_instance_requirement(
-                &binding_context,
-                implementation,
-            )?;
-
-            FulfilledMember::of_application(
-                &binding_context,
-                member,
-                declaration,
-                (subject, values.trait_application_data(implemented.trait_application())),
-            )
-            .map_err(binding_query_error)?
+            implemented_member
         } else {
             Some(FulfilledMember::of_instance(
                 &binding_context,
@@ -440,7 +513,7 @@ impl Compilation {
             member: fulfilled.as_ref(),
             instance: provided.as_ref(),
             known,
-            stated: Some(member_signature.value().clauses()),
+            stated: Some(&stated),
             needs_present_result: needs_present_result && !is_built_in,
         };
 

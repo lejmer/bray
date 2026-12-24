@@ -77,6 +77,85 @@ func part_fails(pos size: i32) -> bool
     return outcome matches Error(_);
 }
 
+trait Limited<const LIMIT: i32>
+{
+    func same(pos n: i32) -> i32
+        ensures(assert(n < LIMIT));
+
+    func default_same(pos n: i32) -> i32
+        ensures(assert(result < LIMIT))
+    {
+        return n;
+    }
+
+    func bounded<const BOUND: i32>(pos n: i32) -> i32
+        ensures(assert(n < BOUND));
+}
+
+struct Limit<const SIZE: i32> {}
+
+// The trait member's conditions name constants that the implementation gives.
+impl Limit<SIZE>(Limited<SIZE>)
+{
+    func same(pos n: i32) -> i32
+    {
+        return n;
+    }
+
+    func bounded<const MOST: i32>(pos n: i32) -> i32
+    {
+        return n;
+    }
+}
+
+func limit_fails<L>(pos limit: &L, pos n: i32) -> bool
+    with(L: Limited<5>)
+{
+    let same_outcome: Result<i32, PanicReport> = catch
+    {
+        yield limit.same(n);
+    };
+
+    let default_same_outcome: Result<i32, PanicReport> = catch
+    {
+        yield limit.default_same(n);
+    };
+
+    let bounded_outcome: Result<i32, PanicReport> = catch
+    {
+        yield limit.bounded<5>(n);
+    };
+
+    return same_outcome matches Error(_) && default_same_outcome matches Error(_) && bounded_outcome matches Error(_);
+}
+
+trait Lookup
+{
+    func find(pos known: bool) -> i32??;
+}
+
+struct Missing {}
+
+// The member's own result is still optional, and none of its values is the trait member's absent one.
+impl Missing(Lookup)
+{
+    func find(pos known: bool) -> i32?
+    {
+        if known
+        {
+            return 1;
+        }
+
+        return none;
+    }
+}
+
+func finds<L>(pos lookup: &L, pos known: bool) -> bool
+    with(L: Lookup)
+{
+    return lookup.find(known) matches ?_;
+}
+
 func main() -> i32
 {
     if sides_fail(1, true) || sides_fail(2, false)
@@ -99,6 +178,20 @@ func main() -> i32
     if core.atomic.load<usize, 1>(&DESTROYED) != 3
     {
         return 4;
+    }
+
+    let limit = Limit<5> {};
+
+    if limit.same(4) + limit.default_same(4) + limit.bounded<5>(4) != 12 || !limit_fails(&limit, 5)
+    {
+        return 5;
+    }
+
+    let missing = Missing {};
+
+    if !finds(&missing, true) || !finds(&missing, false) || missing.find(false) matches ?_
+    {
+        return 6;
     }
 
     return 0;

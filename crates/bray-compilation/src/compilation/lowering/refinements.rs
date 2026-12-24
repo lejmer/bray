@@ -12,14 +12,14 @@ use bray_symbols::{
     CallableExecutionPromise, CallableInstanceData, CallablePhaseBehavior, CallablePhaseBehaviors,
     CallableSignatureQuery, CallableSymbolId, CheckedConstraintKind, ConstantBinaryOperation, ConstantTermData,
     ConstantValueData, ConstantValueKind, ImplementationRequirementKey, PredicateDomain, PredicateSemanticSummary,
-    SelfTypeContext, SymbolOrdinal, SymbolQueryRequest, TraitCallableMemberSymbolId, TypeData, TypeId,
+    SelfTypeContext, SymbolOrdinal, SymbolQueryRequest, TraitCallableMemberSymbolId, TypeData,
 };
 
 use super::super::Compilation;
 use super::callees::called;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::generic_constraint::KnownConditions;
-use crate::compilation::implementation::{callable_instance, instantiate_implementation_member, is_nullable_template};
+use crate::compilation::implementation::{callable_instance, instantiate_implementation_member, result_optionality};
 use crate::compilation::operation::substitute_callable_self;
 use crate::compilation::trait_refinement::{applied_refined_trait_application, restated_trait_member};
 use crate::fact::{CancellationToken, FactQueryError};
@@ -65,13 +65,6 @@ impl Compilation {
                 .map_err(binding_query_error)?
                 .unwrap_or(dispatch.trait_application());
 
-            let result = mir.operation(id).and_then(|operation| operation.result());
-
-            let seen = result
-                .and_then(|result| mir.value(result))
-                .expect("a call has a result in its body")
-                .ty();
-
             let mut behaviors = None;
 
             for (condition, refined) in &refinements {
@@ -83,9 +76,7 @@ impl Compilation {
                     continue;
                 }
 
-                let Some(restated) =
-                    self.restated_behaviors(&context, *condition, callee, seen, known, cancellation)?
-                else {
+                let Some(restated) = self.restated_behaviors(&context, *condition, callee, known, cancellation)? else {
                     continue;
                 };
 
@@ -125,14 +116,13 @@ impl Compilation {
         Ok(behaviors.clone().with_clauses(declared.value().clauses().clone()))
     }
 
-    /// Returns what the trait refinement of a condition promises for a call of `callee` whose result has the type `seen`.
+    /// Returns what the trait refinement of a condition promises for a call of `callee`.
     /// There is nothing when it doesn't restate the member, or when the member has errors, which its own check reports.
     fn restated_behaviors(
         &self,
         context: &CompilationBindingContext<'_>,
         condition: ImplementationRequirementKey,
         callee: CallableInstanceData,
-        seen: TypeId,
         known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<Option<CallablePhaseBehaviors>, FactQueryError> {
@@ -200,17 +190,24 @@ impl Compilation {
 
         let behaviors = self.settled_behaviors(&behaviors, known, cancellation)?;
 
-        let is_narrowed = is_nullable_template(values, declared(member)?.value().result())
-            && !is_nullable_template(values, declared_restated.value().result())
-            && matches!(values.type_data(seen), TypeData::Nullable(_));
+        let optionality = |callable: CallableInstanceData| {
+            result_optionality(
+                context,
+                callable.definition().callable_symbol(),
+                Some(callable.substitution()),
+                None,
+            )
+        };
 
-        if !is_narrowed {
+        // Only a restated result `T` where the member returns `T?` says more than the restated contract.
+        if optionality(callee)? <= optionality(instance)? {
             return Ok(Some(behaviors));
         }
 
         // The result follows the receiver and the parameters.
         let inputs = usize::from(signature.receiver().is_some()) + callable.parameters().len();
         let result = SymbolOrdinal::new(u32::try_from(inputs).expect("the inputs of a callable fit in u32"));
+        let seen = values.intern_type(TypeData::Nullable(callable.result()))?;
         let absent = values.intern_constant_value(ConstantValueData::new(seen, ConstantValueKind::NullableAbsent))?;
 
         let present = values.intern_constant_term(ConstantTermData::Binary {

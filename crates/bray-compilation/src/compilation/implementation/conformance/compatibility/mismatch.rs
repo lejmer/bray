@@ -88,6 +88,8 @@ pub(in crate::compilation::implementation::conformance) enum CallableContractMis
         component: CallableBehaviorComponent,
     },
     DeferredExecutionPresence,
+    /// The access clauses of a restated member promise less than those of the trait member.
+    WeakerAccessClauses,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
