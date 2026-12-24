@@ -294,6 +294,14 @@ pub trait CheckerRequestContext: Sync {
         Ok(self.symbols().callable_parameter(parameter))
     }
 
+    /// Returns a source or imported generic constant parameter. An imported one has no name.
+    fn generic_const_parameter(
+        &self,
+        parameter: bray_symbols::GenericConstParameterSymbolId,
+    ) -> CheckerQueryResult<Option<&bray_symbols::GenericConstParameterSymbol>, Self::UpstreamError> {
+        Ok(self.symbols().generic_const_parameter(parameter))
+    }
+
     /// Returns a source or imported structure declaration.
     fn structure(&self, id: StructSymbolId) -> CheckerQueryResult<Option<&StructSymbol>, Self::UpstreamError> {
         Ok(self.symbols().structure(id))
@@ -459,6 +467,17 @@ pub trait CheckerRequestContext: Sync {
         _application: TraitApplicationId,
     ) -> CheckerQueryResult<Option<TraitApplicationId>, Self::UpstreamError> {
         Ok(None)
+    }
+
+    /// Whether `subject` meets the trait refinement `application` through `implementation`, which implements the
+    /// application that the refinement refines, where the `known` conditions hold.
+    fn implementation_meets_refinement(
+        &self,
+        (_subject, _application): (TypeId, TraitApplicationId),
+        _implementation: bray_symbols::ImplementationInstanceId,
+        _known: &[bray_symbols::CheckedConstraintKind],
+    ) -> CheckerQueryResult<bool, Self::UpstreamError> {
+        Ok(false)
     }
 
     /// Resolves one selected type-valued member projection when its witness is available.

@@ -1,6 +1,6 @@
 use bray_ir::{MirCallTarget, MirOperationKind, MirTerminatorKind};
 
-use crate::test_support::{compilation, source_function_body_key};
+use crate::test_support::{compilation, source_function_body_key, source_trait_callable_fulfillment_body_key};
 
 use super::support::lowered_mir;
 
@@ -915,6 +915,56 @@ fn asserted_postconditions_check_each_normal_return() {
             message.into_iter().collect::<Vec<_>>(),
             "{name}"
         );
+    }
+}
+
+#[test]
+fn implementations_check_the_asserted_postconditions_of_the_trait_member() {
+    for (member, declared, promise, messages) in [
+        ("i32 ensures(assert(result == 1, \"shape\"))", "i32", "", &["shape"][..]),
+        ("i32? ensures(assert(result matches ?1, \"shape\"))", "i32?", "", &["shape"]),
+        ("i32? ensures(assert(result matches ?1, \"shape\"))", "i32", "", &["shape"]),
+        (
+            "i32? ensures(assert(result matches ?1, \"shape\"))",
+            "i32",
+            "ensures(assert(result < 9, \"own\"))",
+            &["own", "shape"],
+        ),
+    ] {
+        let compilation = checked(&format!(
+            r#"
+            module app;
+
+            {OPAQUE}
+
+            trait Shape
+            {{
+                func sides() -> {member};
+            }}
+
+            struct Line
+            {{
+            }}
+
+            impl Line(Shape)
+            {{
+                func sides() -> {declared}
+                    {promise}
+                {{
+                    return opaque(0);
+                }}
+            }}
+        "#
+        ));
+
+        let result = compilation
+            .lowered_unit(source_trait_callable_fulfillment_body_key(&compilation, "sides"))
+            .unwrap_or_else(|error| panic!("the member must lower: {error:?}"));
+
+        let mir = lowered_mir(&result);
+
+        assert_eq!(reported_message_set(&compilation, mir), messages, "{mir:?}");
+        assert_eq!(predicate_calls_on_paths(mir, None).last(), Some(&messages.len()), "{mir:?}");
     }
 }
 

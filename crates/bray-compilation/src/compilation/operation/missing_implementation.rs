@@ -10,8 +10,10 @@ use super::constraint::{constraint_evidence, unit_generic_constraints};
 use super::model::OperationSite;
 use super::trait_view::expression_span;
 use crate::compilation::Compilation;
+use crate::compilation::binder::binding_query_error;
 use crate::compilation::generic_constraint::ConstraintEvidence;
 use crate::compilation::implementation::NeededTrait;
+use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::FactQueryError;
 
 impl Compilation {
@@ -23,12 +25,52 @@ impl Compilation {
         subjects: &[TypeId],
         application: TraitApplicationId,
     ) -> Result<Diagnostic, FactQueryError> {
-        let needed = NeededTrait::Application(application);
+        let context = site.binding_context;
+
+        // Nothing implements a refinement, only the trait that it refines.
+        let implemented = applied_refined_trait_application(context, application)
+            .map_err(binding_query_error)?
+            .unwrap_or(application);
+
+        let needed = NeededTrait::Application(implemented);
 
         if let Some(unimported) = self.unimported_implementation_diagnostic(site, subjects, needed)? {
             return Ok(unimported);
         }
 
+        let subject = *subjects.first().expect("a use of a trait has a type");
+
+        let diagnostic = self.unusable_view_diagnostic(
+            site,
+            subject,
+            application,
+            DiagnosticKind::CheckingMissingViewImplementation,
+        )?;
+
+        Ok(diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementTraitOfView)))
+    }
+
+    /// Says that a type implements the trait that `refinement` refines, but doesn't promise what the refinement states.
+    pub(super) fn unmet_refinement_diagnostic(
+        &self,
+        site: &OperationSite<'_, '_>,
+        subject: TypeId,
+        refinement: TraitApplicationId,
+    ) -> Result<Diagnostic, FactQueryError> {
+        let diagnostic =
+            self.unusable_view_diagnostic(site, subject, refinement, DiagnosticKind::CheckingUnmetViewRefinement)?;
+
+        Ok(diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::MeetTraitRefinement)))
+    }
+
+    /// Returns an error of `kind` that names a type and the trait view that its values can't be used as.
+    fn unusable_view_diagnostic(
+        &self,
+        site: &OperationSite<'_, '_>,
+        subject: TypeId,
+        application: TraitApplicationId,
+        kind: DiagnosticKind,
+    ) -> Result<Diagnostic, FactQueryError> {
         let context = site.binding_context;
         let checker = self.checker_context(context.cancellation())?;
         let described = |ty| bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from);
@@ -38,14 +80,9 @@ impl Compilation {
             .intern_type(TypeData::TraitView(application))
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        let subject = *subjects.first().expect("a use of a trait has a type");
-
-        Ok(
-            missing_implementation(site.unit, site.expression, DiagnosticKind::CheckingMissingViewImplementation)
-                .with_arg(DiagnosticArg::expected_type(described(view)?))
-                .with_arg(DiagnosticArg::actual_type(described(subject)?))
-                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementTraitOfView)),
-        )
+        Ok(missing_implementation(site.unit, site.expression, kind)
+            .with_arg(DiagnosticArg::expected_type(described(view)?))
+            .with_arg(DiagnosticArg::actual_type(described(subject)?)))
     }
 
     /// Names an implementation of a dependency that would give a value a member of this name, when there is one.

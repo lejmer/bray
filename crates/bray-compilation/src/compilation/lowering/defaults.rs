@@ -17,7 +17,8 @@ use bray_symbols::{
 };
 
 use super::super::Compilation;
-use super::super::operation::{trait_declaration, view_member};
+use super::super::operation::view_member;
+use super::super::trait_refinement::viewed_trait;
 use super::borrows::TypeContents;
 use super::callees::view_application;
 use crate::compilation::binder::binding_query_error;
@@ -281,7 +282,7 @@ impl Compilation {
 
     /// Returns the default value that a call evaluates for an omitted argument or field, with the substitution of the
     /// declaration that owns it. A call through a trait view reads the default from the view's table, where the slots of
-    /// the members' parameters follow those of the members, in declaration order.
+    /// the parameters of the declarations that its calls follow come after those of the members, in declaration order.
     pub(super) fn evaluated_default(
         &self,
         mir: &MirUnit,
@@ -310,18 +311,16 @@ impl Compilation {
             return Ok(None);
         };
 
-        let application = view_application(constants, view);
-
         let context = self.binding_context(cancellation)?;
-        let members = trait_declaration(&context, application.definition())?.callable_members();
+        let viewed = viewed_trait(&context, view_application(constants, view))?;
 
-        let Some(mut position) = slot.checked_sub(members.len()) else {
+        let Some(mut position) = slot.checked_sub(viewed.methods.len()) else {
             // The slot of a member.
             return Ok(None);
         };
 
-        for member in members {
-            let parameters = view_member(&context, *member)?.parameters();
+        for method in &viewed.methods {
+            let parameters = view_member(&context, method.followed)?.parameters();
 
             let Some(parameter) = parameters.get(position) else {
                 position -= parameters.len();
@@ -334,10 +333,12 @@ impl Compilation {
                 .map_err(binding_query_error)?
                 .expect("a default slot of a trait view has a default");
 
+            let application = constants.trait_application_data(method.application);
+
             return Ok(Some((provider.into(), application.substitution())));
         }
 
-        panic!("slot {slot} belongs to the table of {application:?}");
+        panic!("slot {slot} belongs to the table of {view:?}");
     }
 }
 

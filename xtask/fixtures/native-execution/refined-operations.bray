@@ -1,0 +1,408 @@
+module refined_operations;
+
+// Operators, conversions, indexes and loops check what a refinement asserts, like a call that names the member.
+trait SmallAdd = Add<i32>
+{
+    func add(pos rhs: &i32) -> Output
+        requires(assert(rhs < 5));
+}
+
+trait PositiveAdd = Add<i32>
+{
+    func add(pos rhs: &i32) -> Output
+        requires(assert(rhs > 1));
+}
+
+trait SmallIndex = ElementIndex<i32>
+{
+    func index(pos selector: &i32) -> &Output
+        requires(assert(selector < 5));
+}
+
+trait Closed = ConvertTo<i32>
+{
+    consume func convert() -> i32
+        requires(assert(closed<Self>(&self)));
+}
+
+trait ClosedSource = Iterable
+{
+    consume func iterate() -> Cursor
+        requires(assert(closed<Self>(&self)));
+}
+
+trait ClosedCursor = Iterator
+{
+    mut func next() -> Element?
+        requires(assert(closed<Self>(&self)));
+}
+
+// The refinement leaves out what the trait asserts, which its callers still check.
+trait Bounded
+{
+    func scaled(pos n: i32) -> i32
+        requires(assert(n > 0));
+}
+
+trait PositiveBounded = Bounded
+{
+    func scaled(pos n: i32) -> i32
+        ensures(result > 0);
+}
+
+predicate closed<S>(value: &S) = false;
+
+@copy
+struct Number
+{
+    value: i32;
+}
+
+@copy
+struct NumberCursor
+{
+    mut value: i32;
+}
+
+impl Number(Add<i32>)
+{
+    type Output = i32;
+
+    func add(pos rhs: &i32) -> i32
+    {
+        return self.value;
+    }
+}
+
+impl Number(ElementIndex<i32>)
+{
+    type Output = i32;
+
+    func index(pos selector: &i32) -> &i32
+    {
+        return &self.value;
+    }
+}
+
+impl Number(ConvertTo<i32>)
+{
+    consume func convert() -> i32
+    {
+        return self.value;
+    }
+}
+
+impl Number(Iterable)
+{
+    type Element = i32;
+    type Cursor = NumberCursor;
+
+    consume func iterate() -> NumberCursor
+    {
+        return NumberCursor
+        {
+            value = self.value
+        };
+    }
+}
+
+impl NumberCursor(Iterator)
+{
+    type Element = i32;
+
+    mut func next() -> i32?
+    {
+        if self.value > 3
+        {
+            return none;
+        }
+
+        self.value += 1;
+
+        return self.value;
+    }
+}
+
+func sum<S>(pos left: S, pos right: i32)
+    with(S: SmallAdd, S: Copyable, S(Add<i32>).Output: Copyable)
+{
+    _ = left + right;
+}
+
+func sum_of_both<S>(pos left: S, pos right: i32)
+    with(S: SmallAdd, S: PositiveAdd, S: Copyable, S(Add<i32>).Output: Copyable)
+{
+    _ = left + right;
+}
+
+func named_sum_of_both<S>(pos left: S, pos right: i32)
+    with(S: SmallAdd, S: PositiveAdd, S: Copyable, S(Add<i32>).Output: Copyable)
+{
+    _ = left.add(&right);
+}
+
+func qualified_sum<S>(pos left: S, pos right: i32)
+    with(S: SmallAdd, S: Copyable, S(Add<i32>).Output: Copyable)
+{
+    _ = left(Add<i32>).add(&right);
+}
+
+func plain_sum<S>(pos left: S, pos right: i32)
+    with(S: Add<i32>, S: Copyable, S(Add<i32>).Output: Copyable)
+{
+    _ = left + right;
+}
+
+func element<S>(pos source: &S, pos position: i32)
+    with(S: SmallIndex)
+{
+    let found = &source[position];
+}
+
+func converted<S>(pos source: S) -> i32
+    with(S: Closed)
+{
+    return source as i32;
+}
+
+func count<S>(pos source: S)
+    with(S: Iterable, S(Iterable).Cursor: Copyable, S(Iterable).Element: Copyable)
+{
+    for item in move source {}
+}
+
+func count_closed_source<S>(pos source: S)
+    with(S: ClosedSource, S(Iterable).Cursor: Copyable, S(Iterable).Element: Copyable)
+{
+    for item in move source {}
+}
+
+func count_closed_cursor<S>(pos source: S)
+    with(S: Iterable, S(Iterable).Cursor: ClosedCursor, S(Iterable).Cursor: Copyable, S(Iterable).Element: Copyable)
+{
+    for item in move source {}
+}
+
+impl Number(Bounded)
+{
+    func scaled(pos n: i32) -> i32
+        ensures(result > 0)
+    {
+        return n;
+    }
+}
+
+func scaled<S>(pos source: &S, pos n: i32) -> i32
+    with(S: PositiveBounded)
+{
+    return source.scaled(n);
+}
+
+func viewed_scaled(pos source: &view PositiveBounded, pos n: i32) -> i32
+{
+    return source.scaled(n);
+}
+
+func fails(pos outcome: Result<i32, PanicReport>) -> bool
+{
+    return outcome matches Error(_);
+}
+
+func main() -> i32
+{
+    let number: Number =
+    {
+        value = 1
+    };
+
+    if fails(
+        catch
+        {
+            sum(number, 4);
+
+            yield 0;
+        }
+    ) || !fails(
+        catch
+        {
+            sum(number, 5);
+
+            yield 0;
+        }
+    )
+    {
+        return 1;
+    }
+
+    // The trait itself asserts nothing.
+    if fails(
+        catch
+        {
+            plain_sum(number, 5);
+
+            yield 0;
+        }
+    ) || fails(
+        catch
+        {
+            count(number);
+
+            yield 0;
+        }
+    )
+    {
+        return 2;
+    }
+
+    if fails(
+        catch
+        {
+            element(&number, 4);
+
+            yield 0;
+        }
+    ) || !fails(
+        catch
+        {
+            element(&number, 5);
+
+            yield 0;
+        }
+    )
+    {
+        return 3;
+    }
+
+    if !fails(
+        catch
+        {
+            yield converted(number);
+        }
+    )
+    {
+        return 4;
+    }
+
+    if !fails(
+        catch
+        {
+            count_closed_source(number);
+
+            yield 0;
+        }
+    ) || !fails(
+        catch
+        {
+            count_closed_cursor(number);
+
+            yield 0;
+        }
+    )
+    {
+        return 5;
+    }
+
+    // A call follows every refinement that a constraint states.
+    if fails(
+        catch
+        {
+            sum_of_both(number, 2);
+
+            yield 0;
+        }
+    ) || !fails(
+        catch
+        {
+            sum_of_both(number, 1);
+
+            yield 0;
+        }
+    ) || !fails(
+        catch
+        {
+            sum_of_both(number, 5);
+
+            yield 0;
+        }
+    )
+    {
+        return 6;
+    }
+
+    if fails(
+        catch
+        {
+            named_sum_of_both(number, 2);
+
+            yield 0;
+        }
+    ) || !fails(
+        catch
+        {
+            named_sum_of_both(number, 1);
+
+            yield 0;
+        }
+    ) || !fails(
+        catch
+        {
+            named_sum_of_both(number, 5);
+
+            yield 0;
+        }
+    )
+    {
+        return 7;
+    }
+
+    if fails(
+        catch
+        {
+            qualified_sum(number, 4);
+
+            yield 0;
+        }
+    ) || !fails(
+        catch
+        {
+            qualified_sum(number, 5);
+
+            yield 0;
+        }
+    )
+    {
+        return 8;
+    }
+
+    if fails(
+        catch
+        {
+            yield scaled(&number, 1);
+        }
+    ) || !fails(
+        catch
+        {
+            yield scaled(&number, 0);
+        }
+    )
+    {
+        return 9;
+    }
+
+    if fails(
+        catch
+        {
+            yield viewed_scaled(&number, 1);
+        }
+    ) || !fails(
+        catch
+        {
+            yield viewed_scaled(&number, 0);
+        }
+    )
+    {
+        return 10;
+    }
+
+    return 0;
+}

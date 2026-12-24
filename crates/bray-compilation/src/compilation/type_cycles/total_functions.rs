@@ -13,8 +13,8 @@ use bray_symbols::{
 
 use super::super::Compilation;
 use super::super::binder::binding_query_error;
-use super::super::operation::trait_declaration;
 use super::super::substitution::identity_substitution;
+use super::super::trait_refinement::viewed_trait;
 use super::check::{CycleEnd, TELLING_VERSIONS, TypeCycle};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -161,15 +161,14 @@ impl Compilation {
         let context = self.binding_context(cancellation)?;
         let values = self.semantic_value_store()?;
         let view = values.intern_type(TypeData::TraitView(application))?;
-        let declaration = trait_declaration(&context, values.trait_application_data(application).definition())?;
         let mut functions = Vec::new();
 
-        for &member in declaration.callable_members() {
+        for method in viewed_trait(&context, application)?.methods {
             // A declaration with errors was reported where it is written.
             let mut reported = DiagnosticBag::new();
 
             if let Some((instance, signature)) =
-                self.trait_view_signature(&context, member, application, view, &mut reported)?
+                self.trait_view_signature(&context, method.followed, method.application, view, &mut reported)?
                 && let TypeData::Callable(callable) = values.type_data(signature.callable_type())
             {
                 let mut function = FunctionValue::new(callable);
@@ -185,7 +184,7 @@ impl Compilation {
                     .flat_map(|domain| domain.properties.iter())
                     .any(|property| property.implies(ExecutionProperty::Total));
 
-                functions.push((member.into(), function));
+                functions.push((method.followed.into(), function));
             }
         }
 

@@ -175,7 +175,7 @@ fn a_static_guard_adds_a_refinement_to_those_of_the_constraints() {
 }
 
 #[test]
-fn a_call_has_to_meet_only_the_weakest_requirement_of_its_refinements() {
+fn a_call_has_to_meet_what_the_trait_member_requires_also_when_a_refinement_leaves_it_out() {
     let errors = |clauses: &str| {
         source_errors(&format!(
             "module app;
@@ -193,12 +193,11 @@ fn a_call_has_to_meet_only_the_weakest_requirement_of_its_refinements() {
         ))
     };
 
-    assert_eq!(errors(""), []);
     assert_eq!(errors("requires(value > 0) executes(total)"), []);
 
     assert_eq!(
-        errors("executes(total)"),
-        [(DiagnosticKind::CheckingExecutionGuaranteeNotProven, "total".to_owned())]
+        errors(""),
+        [(DiagnosticKind::CheckingRequirementNotProven, "by.halve(value)".to_owned())]
     );
 }
 

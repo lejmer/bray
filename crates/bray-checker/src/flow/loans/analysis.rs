@@ -499,12 +499,13 @@ impl<'body> LoanAnalysis<'body> {
             }
         });
 
-        // A pure call changes nothing that its caller can reach, so it stores no borrow there.
+        // A condition or a pure call changes nothing that its caller can reach, so it stores no borrow there.
         let nothing = WriteSet::nothing();
 
-        let is_pure = call
-            .phase_behaviors()
-            .is_some_and(|behaviors| behaviors.body().promises(ExecutionProperty::Pure));
+        let is_pure = matches!(call.target(), MirCallTarget::Predicate(_))
+            || call
+                .phase_behaviors()
+                .is_some_and(|behaviors| behaviors.body().promises(ExecutionProperty::Pure));
 
         let writes = if is_pure {
             Some(&nothing)

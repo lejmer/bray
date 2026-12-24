@@ -552,6 +552,14 @@ impl MirCall {
         }
     }
 
+    /// Returns a call of a trait member that reaches the function which a trait view holds for the member.
+    pub fn with_view_method(mut self, method: MirCallTarget) -> Self {
+        self.target = method;
+        self.trait_dispatch = None;
+
+        self
+    }
+
     /// Returns a protocol call dispatched through one surrounding generic constraint.
     pub const fn with_trait_dispatch(mut self, dispatch: bray_symbols::ImplementationRequirementKey) -> Self {
         self.trait_dispatch = Some(dispatch);

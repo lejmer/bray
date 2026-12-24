@@ -215,6 +215,7 @@ impl InterfaceSemantics {
                 | InterfaceConstantTerm::Unary { .. }
                 | InterfaceConstantTerm::Binary { .. }
                 | InterfaceConstantTerm::Value(_)
+                | InterfaceConstantTerm::IntegerLiteral { .. }
                 | InterfaceConstantTerm::Unnamed { .. }
                 | InterfaceConstantTerm::Every { .. }
                 | InterfaceConstantTerm::Position { .. }

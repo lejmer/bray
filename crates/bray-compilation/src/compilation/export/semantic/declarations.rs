@@ -5,13 +5,15 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, CheckedTemplateKind};
 use bray_diagnostics::DiagnosticResult;
 use bray_package_interface::{
-    ImportedCallFacts, ImportedTypeRequirements, InterfaceCallFacts, InterfaceCallableParameterDefault,
-    InterfaceCallableSignature, InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType,
-    InterfaceGenericDeclaration, InterfacePredicateDefinition, InterfaceTypeRepresentation, InterfaceTypeRequirements,
+    ImportedCallFacts, ImportedTraitRefinement, ImportedTypeRequirements, InterfaceCallFacts,
+    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceConstraint, InterfaceDeclarationTemplate,
+    InterfaceDeclaredType, InterfaceGenericDeclaration, InterfacePredicateDefinition, InterfaceTraitRefinement,
+    InterfaceTypeRepresentation, InterfaceTypeRequirements,
 };
 use bray_symbols::{
-    AnySymbolId, CallableContractSet, CallableContractTemplate, CallableContractTemplateQuery, CallableContractsQuery,
-    CallableParameterDefaultTemplateQuery, CallableParameterDefaultValue, CallableSignatureQuery, CallableSymbolId,
+    AnySymbolId, CallableContractClauseKind, CallableContractSet, CallableContractTemplate,
+    CallableContractTemplateQuery, CallableContractsQuery, CallableDefinitionId, CallableParameterDefaultTemplateQuery,
+    CallableParameterDefaultValue, CallablePredicateContractsQuery, CallableSignatureQuery, CallableSymbolId,
     CheckedConstraintKind, DeclarationPredicateClauseKind, GenericConstraintsQuery, GenericDeclarationTemplateQuery,
     GenericOwnerId, NamedTypeSymbolId, RuntimeDefaultPresence, SelfTypeContext, StructFieldDefaultValue,
     SymbolQueryRequest, UnionPayloadDefaultValue,
@@ -20,7 +22,8 @@ use bray_symbols::{
 use super::super::PackageInterfaceExportError;
 use super::super::template::export_checked_source_template;
 use crate::compilation::Compilation;
-use crate::compilation::binder::CompilationBindingContext;
+use crate::compilation::binder::{CompilationBindingContext, own_entry_count};
+use crate::compilation::trait_refinement::refined_trait_application;
 
 use super::context::SemanticExporter;
 use super::defaults::{generic_parameters, push_declaration_template};
@@ -36,6 +39,7 @@ pub(super) struct ExportedDeclarations {
     pub(super) constraints: Vec<InterfaceConstraint>,
     pub(super) call_facts: Vec<InterfaceCallFacts>,
     pub(super) type_requirements: Vec<InterfaceTypeRequirements>,
+    pub(super) trait_refinements: Vec<InterfaceTraitRefinement>,
     pub(super) predicate_definitions: Vec<InterfacePredicateDefinition>,
     pub(super) declared_types: Vec<InterfaceDeclaredType>,
     pub(super) type_representations: Vec<InterfaceTypeRepresentation>,
@@ -160,6 +164,51 @@ pub(super) fn export_callable_semantics(
         )?;
 
         push_declaration_template(export, symbol, expression.ordinal(), checked, semantics)?;
+    }
+
+    export_inherited_templates(compilation, binder, callable, export, semantics)
+}
+
+/// Exports the checked entries that a declaration takes on from the trait member that it fulfills or restates, numbered
+/// past those of its own contract.
+fn export_inherited_templates(
+    compilation: &Compilation,
+    binder: &CompilationBindingContext<'_>,
+    callable: CallableSymbolId,
+    export: &mut SemanticExporter<'_>,
+    semantics: &mut ExportedDeclarations,
+) -> Result<(), PackageInterfaceExportError> {
+    if !matches!(
+        callable,
+        CallableSymbolId::TraitFulfillment(_) | CallableSymbolId::TraitMember(_)
+    ) {
+        return Ok(());
+    }
+
+    let symbol = callable.into_any();
+    let definition = CallableDefinitionId::try_new(symbol).expect("a member has a definition");
+    let first = own_entry_count(binder, callable).map_err(super::super::binding_query_export_error)?;
+
+    let clauses = binder
+        .resolve_symbol_query(SymbolQueryRequest::<CallablePredicateContractsQuery>::new(callable))
+        .map_err(super::super::binding_query_export_error)?;
+
+    for clause in clauses.value().iter().filter(|clause| clause.ordinal().raw() >= first) {
+        let is_asserted = clause.predicate().is_some_and(|predicate| predicate.assertion().is_some());
+
+        // Nothing evaluates a postcondition that the body proves.
+        if clause.kind() == CallableContractClauseKind::Ensures && !is_asserted {
+            continue;
+        }
+
+        let template = compilation
+            .declared_predicate_template(definition, clause.ordinal(), &compilation.state.cancellation)
+            .map_err(super::super::fact_query_export_error)?;
+
+        let template = template.value().as_ref().ok_or_else(|| incomplete(symbol))?;
+        let template = export.value(template)?;
+
+        push_declaration_template(export, symbol, clause.ordinal(), template, semantics)?;
     }
 
     Ok(())
@@ -368,6 +417,28 @@ pub(super) fn export_type_requirements(
         let record = ImportedTypeRequirements::new(symbol, requirements.value().clone());
 
         semantics.type_requirements.push(export.value(&record)?);
+    }
+
+    Ok(())
+}
+
+/// Exports which trait application a refinement refines.
+pub(super) fn export_trait_refinement(
+    binder: &CompilationBindingContext<'_>,
+    symbol: AnySymbolId,
+    export: &mut SemanticExporter<'_>,
+    semantics: &mut ExportedDeclarations,
+) -> Result<(), PackageInterfaceExportError> {
+    let AnySymbolId::Trait(refinement) = symbol else {
+        return Ok(());
+    };
+
+    let refined = refined_trait_application(binder, refinement).map_err(super::super::binding_query_export_error)?;
+
+    if let Some(refined) = refined {
+        let record = ImportedTraitRefinement::new(symbol, refined);
+
+        semantics.trait_refinements.push(export.value(&record)?);
     }
 
     Ok(())

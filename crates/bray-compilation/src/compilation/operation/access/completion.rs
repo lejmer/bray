@@ -12,6 +12,7 @@ use bray_symbols::{
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
+use crate::compilation::trait_refinement::{applied_refined_trait_application, refined_trait_application};
 use crate::fact::FactQueryError;
 
 use super::super::constraint::unit_generic_constraints;
@@ -105,7 +106,11 @@ impl Compilation {
 
         let definition = match values.type_data(receiver_type) {
             TypeData::TraitView(application) => {
-                let definition = values.trait_application_data(*application).definition();
+                let implemented = applied_refined_trait_application(binding_context, *application)
+                    .map_err(binding_query_error)?
+                    .unwrap_or(*application);
+
+                let definition = values.trait_application_data(implemented).definition();
 
                 add_members(
                     candidates,
@@ -119,6 +124,18 @@ impl Compilation {
                     candidates,
                     binding_context.members((*definition).into()).map_err(binding_query_error)?,
                 );
+
+                // Inside a refinement, the members of the refined trait have their names too.
+                if let Some(refined) =
+                    refined_trait_application(binding_context, *definition).map_err(binding_query_error)?
+                {
+                    let refined = values.trait_application_data(refined).definition();
+
+                    add_members(
+                        candidates,
+                        binding_context.members(refined.into()).map_err(binding_query_error)?,
+                    );
+                }
 
                 return Ok(());
             }

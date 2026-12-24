@@ -14,9 +14,11 @@ mod trait_operation;
 mod trait_view;
 
 pub(in crate::compilation) use access::{
-    call_required_diagnostic, inapplicable_member_diagnostic, target_selection_error,
+    call_required_diagnostic, inapplicable_member_diagnostic, restated_calls, target_selection_error,
 };
-pub(super) use constraint::{declaration_placement_constraints, enclosing_generic_constraints, placement_constraints};
+pub(super) use constraint::{
+    declaration_placement_constraints, enclosing_generic_constraints, placement_constraints, unit_generic_constraints,
+};
 pub(super) use model::{OperationSubject, SemanticResolution};
 pub(super) use query::{is_operation, selection_type_input, trait_view_borrows};
 pub(super) use signature::substitute_callable_self;

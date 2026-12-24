@@ -393,6 +393,17 @@ where
         requirement: bray_symbols::ImplementationRequirementKey,
         witnesses: &[bray_symbols::ImplementationInstanceId],
     ) -> Result<bray_symbols::ImplementationInstanceId, TemplateEvaluationFailure> {
+        let refined = self
+            .context
+            .refined_trait_application(requirement.trait_application())
+            .map_err(|error| self.record_query_failure(error))?;
+
+        // Nothing implements a refinement itself.
+        let requirement = match refined {
+            Some(refined) => bray_symbols::ImplementationRequirementKey::new(requirement.subject(), refined),
+            None => requirement,
+        };
+
         let selection = self
             .context
             .implementation_selection(requirement, witnesses)

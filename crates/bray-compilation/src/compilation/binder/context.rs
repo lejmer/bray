@@ -271,6 +271,17 @@ impl<'compilation> CompilationBindingContext<'compilation> {
         Ok(self.imported_symbols()?.and_then(|symbols| symbols.callable_parameter(id)))
     }
 
+    pub(in crate::compilation) fn generic_const_parameter(
+        &self,
+        id: bray_symbols::GenericConstParameterSymbolId,
+    ) -> BindingQueryResult<Option<&bray_symbols::GenericConstParameterSymbol>> {
+        if let Some(record) = self.symbols.generic_const_parameter(id) {
+            return Ok(Some(record));
+        }
+
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.generic_const_parameter(id)))
+    }
+
     pub(in crate::compilation) fn receiver_parameter(
         &self,
         id: ReceiverParameterSymbolId,
@@ -384,6 +395,12 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
 
     fn lookup_member(&self, owner: AnySymbolId, name: &str) -> BindingQueryResult<MemberLookupResult<AnySymbolId>> {
         CompilationBindingContext::lookup_member(self, owner, name)
+    }
+
+    fn refined_trait(&self, member: AnySymbolId) -> BindingQueryResult<Option<bray_symbols::TraitSymbolId>> {
+        let refinement = crate::compilation::trait_refinement::enclosing_refinement(self, member)?;
+
+        Ok(refinement.map(|(_, refined)| self.semantic_values().trait_application_data(refined).definition()))
     }
 
     fn own_trait_predicate(

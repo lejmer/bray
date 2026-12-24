@@ -24,6 +24,7 @@ use super::clause_path::{ClauseInputs, resolve_access_clauses, resolve_group_cla
 use super::environment::type_binder;
 use super::surface::{declaration_callable_surface, declaration_child, declaration_syntax};
 use crate::compilation::binder::symbol_query_contract_binding_error as query_contract;
+use crate::compilation::trait_refinement::restated_access_clauses;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation, SemanticSymbolCategory};
 use crate::fact::SymbolQueryCache;
 
@@ -602,7 +603,7 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
                 if crate::compilation::trait_refinement::refined_trait_application(context, definition)?.is_some() {
                     Some((
                         bray_diagnostics::DiagnosticKind::CheckingRefinementImplemented,
-                        bray_diagnostics::DiagnosticLabelKind::RefinementImplemented,
+                        bray_diagnostics::DiagnosticLabelKind::NamedRefinement,
                         bray_diagnostics::DiagnosticNoteKind::ImplementRefinedTrait,
                     ))
                 } else if context
@@ -749,6 +750,11 @@ fn bind_callable_signature(
         &access_paths,
         &mut diagnostics,
     )?;
+
+    let clauses = match callable {
+        CallableSymbolId::TraitMember(member) => restated_access_clauses(context, member, clauses)?,
+        _ => clauses,
+    };
 
     // The groups that limit a call only sometimes are resolved where their guards hold. Here they only report errors.
     for groups in surface.group_access_paths {

@@ -5,7 +5,8 @@ use bray_package_interface::{ImportedImplementation, ImportedSemanticRecord, Int
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableContractTemplate, CallableSignatureTemplate, GenericArgumentTemplate,
     GenericDeclarationTemplate, GenericOwnerId, ImportedSemanticAddress, PredicateDefinitionState,
-    PredicateDefinitionSymbolId, PredicateSemanticSummary, TraitApplicationTemplate, UnevaluatedDefaultTemplate,
+    PredicateDefinitionSymbolId, PredicateSemanticSummary, TraitApplicationId, TraitApplicationTemplate,
+    UnevaluatedDefaultTemplate,
 };
 
 use crate::compilation::binder::CompilationBindingContext;
@@ -287,12 +288,26 @@ pub(in crate::compilation) fn imported_implementation(
     Ok(DiagnosticResult::new(implementation.clone(), result.diagnostics().clone()))
 }
 
-/// Returns the refined application of an imported trait. Compiled interfaces record no trait refinements yet.
+/// Returns the application that an imported trait refines, or nothing for an ordinary trait.
 pub(super) fn imported_refined_trait_application(
-    _context: &CompilationBindingContext<'_>,
-    _address: ImportedSemanticAddress,
+    context: &CompilationBindingContext<'_>,
+    address: ImportedSemanticAddress,
 ) -> BindingQueryResult<DiagnosticResult<Option<TraitApplicationTemplate>>> {
-    Ok(DiagnosticResult::without_diagnostics(None))
+    let result = imported_records(context, address, InterfaceSemanticRecordKind::TraitRefinement)?;
+
+    let application = match result.value().as_ref() {
+        [] => None,
+        [ImportedSemanticRecord::TraitRefinement(record)] => Some(application_template(context, *record.application())),
+        records => {
+            return Err(invalid_imported_record_set(
+                address,
+                InterfaceSemanticRecordKind::TraitRefinement,
+                records,
+            ));
+        }
+    };
+
+    Ok(DiagnosticResult::new(application, result.diagnostics().clone()))
 }
 
 pub(super) fn imported_implemented_trait_application(
@@ -313,21 +328,28 @@ pub(super) fn imported_implemented_trait_application(
         return Ok(DiagnosticResult::new(None, result.diagnostics().clone()));
     };
 
-    let application = context.semantic_values.trait_application_data(application);
+    let template = application_template(context, application);
 
+    // The reconstructed result owns imported diagnostics beyond the shared interface query.
+    Ok(DiagnosticResult::new(Some(template), result.diagnostics().clone()))
+}
+
+/// Returns the template of an application whose arguments are resolved.
+fn application_template(
+    context: &CompilationBindingContext<'_>,
+    application: TraitApplicationId,
+) -> TraitApplicationTemplate {
+    let application = context.semantic_values.trait_application_data(application);
     let substitution = context.semantic_values.generic_substitution_data(application.substitution());
 
-    let template = TraitApplicationTemplate::new(
+    TraitApplicationTemplate::new(
         application.definition(),
         substitution.bindings().iter().map(|binding| binding.parameter()),
         substitution
             .bindings()
             .iter()
             .map(|binding| GenericArgumentTemplate::Resolved(binding.argument())),
-    );
-
-    // The reconstructed result owns imported diagnostics beyond the shared interface query.
-    Ok(DiagnosticResult::new(Some(template), result.diagnostics().clone()))
+    )
 }
 
 /// Returns the target properties and layouts that an imported record depends on.

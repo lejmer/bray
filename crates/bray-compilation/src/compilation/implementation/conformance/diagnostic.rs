@@ -250,6 +250,7 @@ fn diagnostic_callable_contract_mismatch(
         CallableContractMismatch::DeferredExecutionPresence => {
             DiagnosticCallableContractMismatch::DeferredExecutionPresence
         }
+        CallableContractMismatch::WeakerAccessClauses => DiagnosticCallableContractMismatch::WeakerAccessClauses,
     };
 
     Ok(mismatch)

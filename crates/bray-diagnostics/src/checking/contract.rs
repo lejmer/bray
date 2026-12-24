@@ -65,6 +65,8 @@ pub enum DiagnosticCondition {
     Result,
     /// A positional input whose source spelling is unavailable.
     Argument(u32),
+    /// A generic constant whose parameter name is unavailable, by its position among the generic arguments.
+    GenericArgument(u32),
     /// A predicate or deterministic function application.
     Application {
         /// The type that a trait's predicate is named on. The path is then the one of the trait's member.

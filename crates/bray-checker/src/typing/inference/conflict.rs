@@ -1,12 +1,14 @@
 use std::collections::BTreeSet;
 
-use bray_bound_tree::BoundExpressionId;
+use bray_bound_tree::{
+    BoundExpression, BoundExpressionId, SelectedOperation, SemanticSelection, SemanticSelectionEntry,
+};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType, SeverityKind,
 };
 use bray_source::SourceSpan;
-use bray_symbols::TypeId;
+use bray_symbols::{AnySymbolId, TypeData, TypeId};
 
 use crate::diagnostic::{block_span, expression_span};
 use crate::{
@@ -51,6 +53,7 @@ pub(super) fn conflict_diagnostics<C>(
     request: CheckerUnitView<'_, C>,
     conflicts: TypeConflicts,
     deferred: &BTreeSet<BoundExpressionId>,
+    selections: &[SemanticSelectionEntry],
 ) -> Result<Vec<Diagnostic>, CheckerQueryError<C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
@@ -82,6 +85,10 @@ where
             diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::StateEndInCallableType));
         }
 
+        if lacks_present_trait_result(request, &conflict, selections) {
+            diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::RequirePresentTraitResult));
+        }
+
         diagnostics.push(explain_block_end(diagnostic, [conflict.value]));
     }
 
@@ -110,6 +117,47 @@ where
     }
 
     Ok(diagnostics)
+}
+
+/// Whether a value would fit if the trait member that gives it, called through the trait, always returned a value.
+fn lacks_present_trait_result<C>(
+    request: CheckerUnitView<'_, C>,
+    conflict: &PlaceConflict,
+    selections: &[SemanticSelectionEntry],
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let lacks_only_presence = matches!(
+        request.semantic_values().type_data(conflict.value.ty),
+        TypeData::Nullable(present) if *present == conflict.expected
+    );
+
+    let TypeSite::Expression(mut expression) = conflict.value.site else {
+        return false;
+    };
+
+    if !lacks_only_presence {
+        return false;
+    }
+
+    // An `await` gives what the call of an asynchronous member returns.
+    while let Some(BoundExpression::Await(awaited)) = request.view().expression(expression) {
+        expression = awaited.operand();
+    }
+
+    let Some(BoundExpression::Call(call)) = request.view().expression(expression) else {
+        return false;
+    };
+
+    selections.iter().any(|entry| {
+        entry.expression() == call.callee()
+            && matches!(
+                entry.selection(),
+                SemanticSelection::Operation(SelectedOperation::Member(target))
+                    if matches!(target.member(), AnySymbolId::TraitCallableMember(_))
+            )
+    })
 }
 
 /// Reports each `none` where the type of its place has no `?`.

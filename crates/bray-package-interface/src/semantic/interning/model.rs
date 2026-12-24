@@ -15,7 +15,7 @@ use super::InternState;
 use crate::semantic::model::{
     ImportedAbiDependency, ImportedCallFacts, ImportedCallableContract, ImportedCallableParameterDefault,
     ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate, ImportedDeclaredType,
-    ImportedPredicateDefinition, ImportedTargetProperty, ImportedTypeRequirements,
+    ImportedPredicateDefinition, ImportedTargetProperty, ImportedTraitRefinement, ImportedTypeRequirements,
 };
 
 /// Resolves artifact-local and dependency symbol references into one compilation snapshot.
@@ -72,6 +72,7 @@ pub struct ImportedSemantics {
     pub(super) callable_contracts: Arc<[ImportedCallableContract]>,
     pub(super) call_facts: Arc<[ImportedCallFacts]>,
     pub(super) type_requirements: Arc<[ImportedTypeRequirements]>,
+    pub(super) trait_refinements: Arc<[ImportedTraitRefinement]>,
     pub(super) implementations: Arc<[ImportedImplementation]>,
     pub(super) coherence: Arc<[ImplementationCoherenceEvidence]>,
     pub(super) target_dependencies: Arc<[ImportedTargetProperty]>,
@@ -102,6 +103,8 @@ pub enum ImportedSemanticRecord {
     CallFacts(ImportedCallFacts),
     /// What is true of every value of one type.
     TypeRequirements(ImportedTypeRequirements),
+    /// The trait application that one refinement refines.
+    TraitRefinement(ImportedTraitRefinement),
     /// One source-independent checked declaration-owned template.
     DeclarationTemplate(ImportedDeclarationTemplate),
     /// One public implementation surface.
@@ -130,6 +133,7 @@ impl ImportedSemanticRecord {
             Self::CallableContracts(_) => Kind::CallableContracts,
             Self::CallFacts(_) => Kind::CallFacts,
             Self::TypeRequirements(_) => Kind::TypeRequirements,
+            Self::TraitRefinement(_) => Kind::TraitRefinement,
             Self::DeclarationTemplate(_) => Kind::DeclarationTemplate,
             Self::Implementation(_) => Kind::Implementation,
             Self::TargetProperty(_) => Kind::TargetProperty,
@@ -324,6 +328,13 @@ impl ImportedSemantics {
                 .filter(|record| *record.owner() == owner)
                 .cloned()
                 .map(ImportedSemanticRecord::TypeRequirements)
+                .collect(),
+            InterfaceSemanticRecordKind::TraitRefinement => self
+                .trait_refinements
+                .iter()
+                .filter(|record| *record.owner() == owner)
+                .cloned()
+                .map(ImportedSemanticRecord::TraitRefinement)
                 .collect(),
             InterfaceSemanticRecordKind::DeclarationTemplate => self
                 .declaration_templates
@@ -571,6 +582,11 @@ impl ImportedSemantics {
     /// Returns what is true of every value of imported types, in interface order.
     pub fn type_requirements(&self) -> &[ImportedTypeRequirements] {
         &self.type_requirements
+    }
+
+    /// Returns the trait applications that imported refinements refine, in interface order.
+    pub fn trait_refinements(&self) -> &[ImportedTraitRefinement] {
+        &self.trait_refinements
     }
 
     /// Returns imported implementation surfaces in canonical order.

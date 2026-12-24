@@ -175,9 +175,19 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::CallableContract(definition)) => {
                 self.bind_callable_contract(definition, source, reference, arguments)
             }
-            MemberLookupResult::Found(crate::lookup::ResolvedTypeName::GenericParameter(parameter)) => self
-                .intern_type(TypeData::TypeParameter(parameter))
-                .map(TypeExpressionTemplate::Resolved),
+            MemberLookupResult::Found(crate::lookup::ResolvedTypeName::GenericParameter(parameter)) => {
+                let ty = self.intern_type(TypeData::TypeParameter(parameter))?;
+
+                // A parameter of a refined trait stands for its argument in the refined application.
+                let Some(application) = self.refined_application else {
+                    return Ok(TypeExpressionTemplate::Resolved(ty));
+                };
+
+                self.semantic_values
+                    .substitute_type(ty, self.semantic_values.trait_application_data(application).substitution())
+                    .map(TypeExpressionTemplate::Resolved)
+                    .map_err(BindingQueryError::SemanticValue)
+            }
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::TraitMember(member)) => {
                 self.bind_contextual_trait_type_member(member)
             }

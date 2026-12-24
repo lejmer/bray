@@ -24,6 +24,16 @@ pub(in crate::compilation::product) enum ConcreteCodegenCallee {
     Conversion(bray_ir::SelectedConversion),
 }
 
+/// What a dispatch through a trait reaches.
+struct CodegenDispatch {
+    /// The type and the trait application that the dispatch asks for.
+    requirement: ImplementationRequirementKey,
+    /// The implementations that the call brings along.
+    witnesses: Vec<ImplementationInstanceId>,
+    /// The implementation of the requirement. Only a built-in conversion has none.
+    implementation: Option<ImplementationInstanceId>,
+}
+
 type ConcreteStaticSelection = (
     StaticInstanceKey,
     CodegenSpecialization,
@@ -266,18 +276,15 @@ impl Compilation {
             .map(ConcreteCodegenCallee::Instance)
     }
 
-    fn concrete_codegen_generic_callee(
+    /// Selects the implementation that a dispatch through a trait reaches from `owner`.
+    fn concrete_codegen_dispatch(
         &self,
         owner: &ConcreteCodegenInstance,
-        demand: &DemandedCallableInstance,
-        default_provider: Option<bray_symbols::DefaultValueProvider>,
-        target: &CodegenTarget,
+        requirement: ImplementationRequirementKey,
+        witnesses: &[ImplementationInstanceId],
+        is_conversion: bool,
         cancellation: &CancellationToken,
-    ) -> Result<ConcreteCodegenCallee, CodegenPreparationError> {
-        let requirement = demand
-            .trait_dispatch()
-            .expect("generic callable demand retains checked dispatch");
-
+    ) -> Result<CodegenDispatch, CodegenPreparationError> {
         let owner_substitution = owner.substitution().expect("generic dispatch retains its owner substitution");
 
         let values = self.semantic_value_store()?;
@@ -305,8 +312,7 @@ impl Compilation {
                 .map_err(crate::compilation::binder::binding_query_error)?
                 .unwrap_or(application);
 
-        let mut witnesses =
-            self.concrete_codegen_demand_witnesses(demand.witnesses(), Some(owner_substitution), contextual_self)?;
+        let witnesses = self.concrete_codegen_demand_witnesses(witnesses, Some(owner_substitution), contextual_self)?;
 
         let available = witnesses
             .iter()
@@ -320,17 +326,91 @@ impl Compilation {
             cancellation,
         )?;
 
+        let implementation = if is_conversion {
+            let realized = self.realize_codegen_requirement(requirement)?;
+
+            self.concrete_codegen_matching_witness(available, realized, cancellation)?
+        } else {
+            Some(self.concrete_codegen_requirement_witness(available, requirement, cancellation)?)
+        };
+
+        Ok(CodegenDispatch { requirement, witnesses, implementation })
+    }
+
+    /// Returns a trait's own declaration of the member that a call dispatches to, with the implementation that the call
+    /// reaches. The conditions that the trait member states speak of that implementation.
+    pub(in crate::compilation::product) fn concrete_codegen_dispatched_declaration(
+        &self,
+        owner: &ConcreteCodegenInstance,
+        callable: CallableInstanceData,
+        requirement: ImplementationRequirementKey,
+        witnesses: &[ImplementationInstanceId],
+        cancellation: &CancellationToken,
+    ) -> Result<(CallableInstanceData, Vec<ImplementationInstanceId>, ImplementationInstanceId), CodegenPreparationError>
+    {
+        let binding_context = self.binding_context(cancellation)?;
+        let contextual_self = codegen_instance_contextual_self(&binding_context, owner)?;
+
+        let CodegenDispatch { requirement, mut witnesses, implementation } =
+            self.concrete_codegen_dispatch(owner, requirement, witnesses, false, cancellation)?;
+
+        let implementation = implementation
+            .unwrap_or_else(|| panic!("a call of a trait member reaches an implementation: {requirement:?}"));
+
+        witnesses.extend(self.concrete_codegen_implementation_constraint_witnesses(implementation, cancellation)?);
+        witnesses.push(implementation);
+
+        let declaration = substitute_callable_instance(
+            self.semantic_value_store()?,
+            callable,
+            owner.substitution(),
+            contextual_self,
+        )?;
+
+        let declaration = self.normalize_codegen_callable_arguments(declaration, owner, cancellation)?;
+        let substitution = self.realize_codegen_substitution(declaration.substitution())?;
+
+        Ok((
+            CallableInstanceData::new(declaration.definition(), substitution),
+            witnesses,
+            implementation,
+        ))
+    }
+
+    fn concrete_codegen_generic_callee(
+        &self,
+        owner: &ConcreteCodegenInstance,
+        demand: &DemandedCallableInstance,
+        default_provider: Option<bray_symbols::DefaultValueProvider>,
+        target: &CodegenTarget,
+        cancellation: &CancellationToken,
+    ) -> Result<ConcreteCodegenCallee, CodegenPreparationError> {
+        let requirement = demand
+            .trait_dispatch()
+            .expect("generic callable demand retains checked dispatch");
+
+        let owner_substitution = owner.substitution().expect("generic dispatch retains its owner substitution");
+
+        let values = self.semantic_value_store()?;
+        let binding_context = self.binding_context(cancellation)?;
+        let contextual_self = codegen_instance_contextual_self(&binding_context, owner)?;
+
+        let CodegenDispatch { requirement, mut witnesses, implementation } = self.concrete_codegen_dispatch(
+            owner,
+            requirement,
+            demand.witnesses(),
+            demand.conversion().is_some(),
+            cancellation,
+        )?;
+
         let subject = requirement.subject();
         let application = requirement.trait_application();
 
-        let requirement = self.realize_codegen_requirement(requirement)?;
-        let witness = self.concrete_codegen_matching_witness(available, requirement, cancellation)?;
-
         // Only a built-in conversion has no implementation.
-        let Some(witness) = witness else {
-            let target = demand
-                .conversion()
-                .unwrap_or_else(|| panic!("a generic call without an implementation is a conversion: {requirement:?}"));
+        let Some(witness) = implementation else {
+            let requirement = self.realize_codegen_requirement(requirement)?;
+
+            let target = demand.conversion().expect("only a conversion can go without an implementation");
 
             let target = values
                 .substitute_type(target, owner_substitution)
@@ -397,13 +477,18 @@ impl Compilation {
             member,
             application.substitution(),
             implementation.substitution(),
-        )?
-        .ok_or_else(|| {
-            ProductQueryFailure::missing(
+        )?;
+
+        let Some(callable) = callable else {
+            // The check of the implementation reports a member that it doesn't have.
+            self.reject_package_errors(cancellation)?;
+
+            return Err(ProductQueryFailure::missing(
                 ProductQueryContext::Implementation(witness),
                 ProductDataKind::CallableFulfillment,
             )
-        })?;
+            .into());
+        };
 
         let selected = crate::compilation::implementation::instantiate_implementation_member(
             &binding_context,

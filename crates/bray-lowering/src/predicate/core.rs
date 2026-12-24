@@ -5,10 +5,12 @@ use bray_bound_tree::{CheckedTemplate, CheckedTemplateInputKind, CheckedTemplate
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirBlockId, MirBlockKind, MirCall, MirHelperReference, MirOperand, MirOperationKind, MirPlace,
-    MirPredicateReference, MirSourceAnchor, MirStorageKind, MirTargetContract, MirTerminatorKind, MirUnit,
-    MirUnitBuilder, MirUnitId, MirUnitKey, MirValueId,
+    MirPredicateReference, MirProjectionKind, MirSourceAnchor, MirStorageKind, MirTargetContract, MirTerminatorKind,
+    MirUnit, MirUnitBuilder, MirUnitId, MirUnitKey, MirValueId,
 };
-use bray_symbols::{AnySymbolId, ConstantTermId, ConstantValueId, GenericSubstitutionId, SymbolOrdinal, TypeId};
+use bray_symbols::{
+    AnySymbolId, BorrowKind, ConstantTermId, ConstantValueId, GenericSubstitutionId, SymbolOrdinal, TypeData, TypeId,
+};
 
 use crate::{SyntheticLoweringContext, SyntheticLoweringError};
 
@@ -48,6 +50,8 @@ pub trait PredicateLoweringContext: SyntheticLoweringContext {
         implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), Self::Error>;
+    /// Returns the slot and the callable type of the method that a call of a trait member reaches on a trait view.
+    fn predicate_view_method(&self, call: &MirCall) -> Result<Option<(SymbolOrdinal, TypeId)>, Self::Error>;
     /// Evaluates the value that a call uses for an argument it omits.
     fn predicate_default_call(
         &self,
@@ -94,6 +98,36 @@ pub(super) struct PredicateLowerer<'context, C: PredicateLoweringContext + ?Size
     pub(super) imports: BTreeMap<MirBlockId, Vec<MirValueId>>,
     /// The integers of the enclosing conditions about each integer of a range.
     pub(super) positions: BTreeMap<SymbolOrdinal, MirValueId>,
+}
+
+/// Returns the place of an input that a predicate reads through its borrow.
+fn input_place<C: PredicateLoweringContext + ?Sized>(
+    context: &C,
+    builder: &mut MirUnitBuilder,
+    source: &MirSourceAnchor,
+    ordinal: u32,
+    ty: TypeId,
+) -> Result<MirPlace, C::Error> {
+    let values = context.semantic_values();
+
+    if !matches!(values.type_data(ty), TypeData::Slice(_) | TypeData::TraitView(_)) {
+        let storage = builder
+            .push_storage(source.clone(), MirStorageKind::BorrowedParameter(ordinal), ty)
+            .map_err(capacity)?;
+
+        return Ok(MirPlace::new(storage, [], ty));
+    }
+
+    // The borrow of a value without a fixed size also holds its length or its methods.
+    let borrow = values
+        .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: ty })
+        .map_err(SyntheticLoweringError::SemanticValue)?;
+
+    let storage = builder
+        .push_storage(source.clone(), MirStorageKind::Parameter(ordinal), borrow)
+        .map_err(capacity)?;
+
+    Ok(MirPlace::new(storage, [], borrow).project(MirProjectionKind::Dereference, ty))
 }
 
 /// Lowers a complete checked predicate into ordinary synchronous MIR over readonly inputs.
@@ -159,13 +193,11 @@ pub fn lower_predicate<C: PredicateLoweringContext + ?Sized>(
             CheckedTemplateInputKind::Receiver
             | CheckedTemplateInputKind::Parameter(_)
             | CheckedTemplateInputKind::PostconditionResult => {
-                let storage = builder
-                    .push_storage(source.clone(), MirStorageKind::BorrowedParameter(ordinal), ty)
-                    .map_err(capacity)?;
+                let position = ordinal;
 
                 ordinal += 1;
 
-                Some(MirOperand::Copy(MirPlace::new(storage, [], ty)))
+                Some(MirOperand::Copy(input_place(context, &mut builder, &source, position, ty)?))
             }
             CheckedTemplateInputKind::GenericConstant(symbol) => {
                 Some(context.predicate_declaration(*symbol, None, ty)?)

@@ -250,6 +250,8 @@ define_diagnostic_categories! {
     CompareWhatViewOrCallableGives,
     /// Give a type the promises that a trait refinement asks of its implementation of the refined trait.
     MeetTraitRefinement,
+    /// Require a trait refinement that promises a present result of a trait member, or handle the absent one.
+    RequirePresentTraitResult,
     /// Compare the operands of an integer operation with a bound first, or use an explicit arithmetic policy.
     GuardIntegerOperation,
     /// Call an integer arithmetic policy with an integer type.
@@ -395,6 +397,8 @@ define_diagnostic_categories! {
     NeedTraitForSmallerTypes,
     /// Implement the trait that a refinement refines instead of the refinement.
     ImplementRefinedTrait,
+    /// Refine the trait that the named refinement refines, and restate its contracts too.
+    RefineTraitItself,
     /// A type gets a copy contract from a directive on its declaration.
     DeclareCopyDirective,
     FixStaticSelfReferenceArguments,
@@ -528,6 +532,7 @@ impl DiagnosticNoteKind {
             Self::ComparePresentValue => "compare_present_value",
             Self::CompareWhatViewOrCallableGives => "compare_what_view_or_callable_gives",
             Self::MeetTraitRefinement => "meet_trait_refinement",
+            Self::RequirePresentTraitResult => "require_present_trait_result",
             Self::GuardIntegerOperation => "guard_integer_operation",
             Self::IntegerPolicyNeedsIntegerType => "integer_policy_needs_integer_type",
             Self::UseBuiltInImplementation => "use_built_in_implementation",
@@ -607,6 +612,7 @@ impl DiagnosticNoteKind {
             Self::ImplementFiniteIterator => "implement_finite_iterator",
             Self::NeedTraitForSmallerTypes => "need_trait_for_smaller_types",
             Self::ImplementRefinedTrait => "implement_refined_trait",
+            Self::RefineTraitItself => "refine_trait_itself",
             Self::DeclareCopyDirective => "declare_copy_directive",
             Self::FixStaticSelfReferenceArguments => "fix_static_self_reference_arguments",
             Self::MeetStaticConstraints => "meet_static_constraints",

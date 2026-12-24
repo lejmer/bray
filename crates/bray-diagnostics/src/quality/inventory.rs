@@ -741,7 +741,7 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => {
                 Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
             }
-            Self::CheckingMissingViewImplementation => {
+            Self::CheckingMissingViewImplementation | Self::CheckingUnmetViewRefinement => {
                 Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
             }
             Self::CheckingImplementationNotImported => Self::quality_source(
@@ -975,6 +975,9 @@ impl DiagnosticKind {
             ),
             Self::CheckingRefinementImplemented => {
                 Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::ImplementRefinedTrait]))
+            }
+            Self::CheckingRefinementOfRefinement => {
+                Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::RefineTraitItself]))
             }
             Self::CheckingCopyContractImplemented => {
                 Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::DeclareCopyDirective]))

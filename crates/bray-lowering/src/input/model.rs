@@ -12,6 +12,7 @@ use bray_symbols::{AvailableCompilerKnownSymbols, SemanticValueStore};
 
 use crate::result::CompileTimeUnit;
 
+use super::requirements::{InvokedDeclarations, RestatedMembers, TraitMemberCall};
 use super::storage::temporary_storage_indices;
 
 /// A borrowed view of the checked HIR and direct lookup state required by lowering.
@@ -20,7 +21,7 @@ use super::storage::temporary_storage_indices;
 /// only the indexes needed by its hot lookup paths instead of certifying those analyses again.
 #[derive(Clone)]
 pub struct LoweringInput<'unit> {
-    invoked_declarations: &'unit BTreeMap<bray_symbols::CallableInstanceData, super::requirements::InvokedDeclaration>,
+    invoked_declarations: &'unit InvokedDeclarations,
     unit: &'unit BoundUnit,
     generator_observations: Option<&'unit bray_bound_tree::GeneratorObservations>,
     expression_types: &'unit CheckedExpressionTypes,
@@ -37,6 +38,7 @@ pub struct LoweringInput<'unit> {
     constant_reference_operands: &'unit [(BoundExpressionId, MirOperand)],
     runtime_calls: &'unit [(bray_symbols::CallableDefinitionId, bray_runtime_interface::RuntimeAbiRole)],
     present_result_calls: &'unit [bray_symbols::CallableDefinitionId],
+    restated_members: &'unit RestatedMembers,
     presents_result: bool,
     native_static_templates: &'unit [bray_symbols::StaticInstanceTemplateId],
     asserted_postconditions: Option<&'unit super::requirements::AssertedPostconditions>,
@@ -147,6 +149,7 @@ impl<'unit> LoweringInput<'unit> {
             constant_reference_operands,
             runtime_calls: &[],
             present_result_calls: &[],
+            restated_members: const { &RestatedMembers::new() },
             presents_result: false,
             asserted_postconditions: None,
             erased_requirement_reports: &super::requirements::NO_ERASED_REQUIREMENT_REPORTS,
@@ -288,6 +291,18 @@ impl<'unit> LoweringInput<'unit> {
         self.presents_result = body;
 
         self
+    }
+
+    /// Adds the members of trait refinements that calls follow.
+    pub const fn with_restated_members(mut self, members: &'unit RestatedMembers) -> Self {
+        self.restated_members = members;
+
+        self
+    }
+
+    /// Returns the members of trait refinements that a call of a trait member for a type follows, when there are any.
+    pub(crate) fn restated_members(&self, called: TraitMemberCall) -> Option<&'unit [TraitMemberCall]> {
+        self.restated_members.get(&called).map(Vec::as_slice)
     }
 
     /// Whether a call of `declaration` returns the `T?` of a trait member where the declaration says `T`.

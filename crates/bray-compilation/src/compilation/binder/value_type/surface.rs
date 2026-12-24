@@ -5,6 +5,7 @@ use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_bound_tree::{
     BoundReferenceTarget, BoundUnitKind, BoundUnitRoot, DeclaredValueTypeConstraintKind, DeclaredValueTypeTerm,
 };
+use bray_checker::resolve_type_expression_template;
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
     AnyLocalSymbolId, AnySymbolId, CallableParameterSymbolId, CallableSignatureQuery, CallableSignatureTemplate,
@@ -22,6 +23,7 @@ use super::super::symbol::{binder_error, type_binder, visible_generic_const_para
 use super::super::{CompilationBindingContext, semantic_contract_binding_error as binding_contract};
 use super::templates::{DeclaredValueTypeBinding, local_value};
 use crate::compilation::substitution::contextual_self_type;
+use crate::compilation::trait_refinement::{enclosing_refinement, type_inside_refinement};
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryViolation, SemanticSymbolCategory};
 
 impl DeclaredValueTypeBinding<'_> {
@@ -567,14 +569,62 @@ impl DeclaredValueTypeBinding<'_> {
             | AnySymbolId::Static(_)
             | AnySymbolId::TraitConstantMember(_)
             | AnySymbolId::TraitConstantFulfillment(_) => Some(self.constant_declared_type(symbol)?),
+            // A parameter of the trait that the refinement around this unit refines.
+            AnySymbolId::GenericConstParameter(parameter)
+                if !visible_generic_const_parameters(self.context.symbols(), self.owner).contains(&parameter) =>
+            {
+                let declared = self.context.resolve_symbol_query(SymbolQueryRequest::<
+                    GenericConstParameterDeclaredTypeQuery,
+                >::new(parameter))?;
+
+                Some(owned_template(declared.value()))
+            }
             _ => None,
         };
 
         if let Some(template) = template {
+            let template = self.type_where_named(symbol, template)?;
+
             self.add_evidence(surface_value(symbol), template);
         }
 
         Ok(())
+    }
+
+    /// Writes the declared type of a constant for this unit. Inside a refinement, the type of a constant of the refined
+    /// trait is about the `Self` and the arguments of the refinement.
+    fn type_where_named(
+        &self,
+        symbol: AnySymbolId,
+        template: TypeExpressionTemplate,
+    ) -> BindingQueryResult<TypeExpressionTemplate> {
+        if !matches!(
+            symbol,
+            AnySymbolId::TraitConstantMember(_) | AnySymbolId::GenericConstParameter(_)
+        ) {
+            return Ok(template);
+        }
+
+        let Some(refinement) = enclosing_refinement(self.context, self.owner)? else {
+            return Ok(template);
+        };
+
+        let constants = self
+            .context
+            .compilation()
+            .checked_constant_terms(&template)
+            .map_err(super::super::symbol::binder_error)?;
+
+        let values = self.context.semantic_values();
+
+        // A constant with an error in the type has an error of its own.
+        let Some(ty) = resolve_type_expression_template(values, &template, constants.value()) else {
+            return Ok(template);
+        };
+
+        type_inside_refinement(values, refinement, ty)
+            .map(TypeExpressionTemplate::Resolved)
+            .map_err(BindingQueryError::SemanticValue)
     }
 
     /// Adds the type of a constant that a block around this unit declares. The unit that holds the block reports the

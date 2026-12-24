@@ -27,10 +27,13 @@ impl CompilationSyntheticLoweringContext<'_> {
                 self.compilation
                     .implementation_self_context(symbol, implementation, self.cancellation)?
             }
-            Some(CallImplementation::Required(requirement)) => binding
-                .symbols()
-                .enclosing_self_type_context(symbol)
-                .map(|context| (context, requirement.subject())),
+            Some(CallImplementation::Required(requirement)) => {
+                match binding.enclosing_self_type_context(symbol).map_err(binding_query_error)? {
+                    // A condition can name its subject as the `Self` of the implementation that it is checked for.
+                    Some(context) => Some((context, self.predicate_type(requirement.subject())?)),
+                    None => None,
+                }
+            }
             None => None,
         };
 

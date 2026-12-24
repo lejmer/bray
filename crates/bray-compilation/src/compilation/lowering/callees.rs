@@ -9,11 +9,11 @@ use bray_ir::{
 };
 use bray_symbols::{
     CallableDefinitionId, CallableInstanceData, CallableSymbolId, ConstantTermId, SelfTypeContext, SemanticValueStore,
-    SemanticValueStoreError, TraitApplicationData, TypeData, TypeId,
+    SemanticValueStoreError, TraitApplicationId, TypeData, TypeId,
 };
 
 use super::super::Compilation;
-use super::super::operation::trait_declaration;
+use super::super::trait_refinement::viewed_trait;
 use super::declared_inputs::indirect_callee;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -85,19 +85,18 @@ impl Compilation {
             return Ok(None);
         };
 
-        let application = view_application(constants, view);
         let context = self.binding_context(cancellation)?;
+        let viewed = viewed_trait(&context, view_application(constants, view))?;
 
-        // The slots of the default values follow those of the members.
-        let Some(member) = trait_declaration(&context, application.definition())?
-            .callable_members()
-            .get(slot)
-        else {
+        // The slots of the default values follow those of the methods.
+        let Some(method) = viewed.methods.get(slot) else {
             return Ok(None);
         };
 
+        let application = constants.trait_application_data(method.application);
+
         // A view leaves out generic methods, so the arguments of the trait are all there are.
-        let definition = CallableDefinitionId::try_new((*member).into()).expect("a method is callable");
+        let definition = CallableDefinitionId::try_new(method.followed.into()).expect("a method is callable");
 
         Ok(Some(CalledDeclaration {
             instance: CallableInstanceData::new(definition, application.substitution()),
@@ -203,12 +202,12 @@ fn stored_in<'mir>(mir: &'mir MirUnit, operand: &MirOperand) -> Option<&'mir Mir
 }
 
 /// Returns the applied trait of a trait view.
-pub(super) fn view_application(values: &SemanticValueStore, view: TypeId) -> &TraitApplicationData {
+pub(super) fn view_application(values: &SemanticValueStore, view: TypeId) -> TraitApplicationId {
     let TypeData::TraitView(application) = values.type_data(view) else {
         panic!("a table slot belongs to a trait view");
     };
 
-    values.trait_application_data(*application)
+    *application
 }
 
 fn produced_by<'mir>(mir: &'mir MirUnit, operand: &MirOperand) -> Option<&'mir MirOperationKind> {

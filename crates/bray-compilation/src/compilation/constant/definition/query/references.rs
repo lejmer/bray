@@ -1,6 +1,6 @@
 use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId, BoundReferenceTarget, BoundUnit, CheckedSemanticSelections};
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{AnyConstantDefinitionId, AnyLocalSymbolId, AnySymbolId, ConstantTermData, ConstantTermId};
+use bray_symbols::{AnyConstantDefinitionId, AnyLocalSymbolId, AnySymbolId, ConstantTermId};
 
 use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -14,7 +14,6 @@ impl Compilation {
         root: impl Into<AnyBoundNodeId>,
         cancellation: &CancellationToken,
     ) -> Result<(Vec<(BoundExpressionId, ConstantTermId)>, DiagnosticBag), FactQueryError> {
-        let values = self.semantic_value_store()?;
         let mut diagnostics = DiagnosticBag::new();
 
         let references =
@@ -24,16 +23,16 @@ impl Compilation {
                 }
 
                 match target {
-                    BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(parameter)) => values
-                        .intern_constant_term(ConstantTermData::Parameter(parameter))
-                        .map(Some)
-                        .map_err(FactQueryError::SemanticValueStore),
+                    BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(parameter)) => {
+                        self.const_parameter_term(bound.key(), parameter, cancellation).map(Some)
+                    }
                     BoundReferenceTarget::Surface(symbol) => {
                         let Some(definition) = AnyConstantDefinitionId::try_from_any(symbol) else {
                             return Ok(None);
                         };
 
-                        self.constant_reference_term(definition.into_any()).map(Some)
+                        self.constant_reference_term(bound.key(), definition.into_any(), cancellation)
+                            .map(Some)
                     }
                     BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(constant)) => self
                         .block_constant_term(bound, constant, cancellation, &mut diagnostics)

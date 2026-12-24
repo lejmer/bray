@@ -63,10 +63,7 @@ pub(in crate::compilation) fn type_scope(
     let scope = TypeExpressionScope::new(symbol, module, type_parameters, self_type);
 
     // The members of a trait refinement see the names of the trait it refines.
-    if let Some(bray_symbols::SelfTypeContext::Trait(owner)) = self_type
-        && symbol != owner.into()
-        && let Some(application) = crate::compilation::trait_refinement::refined_trait_application(context, owner)?
-    {
+    if let Some((_, application)) = crate::compilation::trait_refinement::enclosing_refinement(context, symbol)? {
         return Ok(scope.with_refined_application(application));
     }
 

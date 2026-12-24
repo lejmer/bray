@@ -14,13 +14,34 @@ impl Compilation {
     pub(in crate::compilation::product) fn concrete_codegen_predicate(
         &self,
         owner: &ConcreteCodegenInstance,
+        operation: &bray_ir::MirOperationKind,
         reference: &MirPredicateReference,
         target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
         let (context, reference) = match reference {
             MirPredicateReference::Clause { callable, ordinal } => {
-                let callee = self.concrete_codegen_callable_data(owner, &callable.instance(), target, cancellation)?;
+                if let bray_ir::MirOperationKind::Call(call) = operation
+                    && let Some(requirement) = call.trait_dispatch()
+                {
+                    return self.dispatched_clause(owner, (*callable, *ordinal), call, requirement, cancellation);
+                }
+
+                // A body that checks its own postconditions passes on the implementation that it runs for, which gives a
+                // trait's default body its `Self`.
+                let implementation = owner.contextual_self_witness().filter(|_| {
+                    owner
+                        .callable_instance()
+                        .is_some_and(|own| own.definition() == callable.instance().definition())
+                });
+
+                let callee = self.concrete_codegen_constant_function(
+                    owner,
+                    &callable.instance(),
+                    implementation,
+                    target,
+                    cancellation,
+                )?;
 
                 let instance = callee
                     .callable_instance()
@@ -156,6 +177,44 @@ impl Compilation {
 
         Ok(ConcreteCodegenInstance::inherited_helper(&context, MirUnitKey::Predicate(key))
             .expect("selected predicate inherits its established specialization"))
+    }
+
+    /// Returns the check of a condition of a trait member that a call dispatches to.
+    fn dispatched_clause(
+        &self,
+        owner: &ConcreteCodegenInstance,
+        (callable, ordinal): (bray_ir::MirCallableReference, bray_symbols::SymbolOrdinal),
+        call: &bray_ir::MirCall,
+        requirement: bray_symbols::ImplementationRequirementKey,
+        cancellation: &CancellationToken,
+    ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
+        let witnesses = call.witnesses().iter().map(|witness| witness.witness()).collect::<Vec<_>>();
+
+        let (instance, witnesses, implementation) = self.concrete_codegen_dispatched_declaration(
+            owner,
+            callable.instance(),
+            requirement,
+            &witnesses,
+            cancellation,
+        )?;
+
+        let reference = MirPredicateReference::Clause {
+            callable: bray_ir::MirCallableReference::new(instance, callable.abi()),
+            ordinal,
+        };
+
+        let specialization = self.codegen_specialization(instance.substitution())?;
+        let key = self.predicate_key(reference, &specialization, cancellation)?;
+        let witnesses = self.concrete_codegen_witnesses(witnesses, cancellation)?;
+
+        Ok(ConcreteCodegenInstance::specialized_helper(
+            MirUnitKey::Predicate(key),
+            instance.substitution(),
+            specialization,
+            &witnesses,
+            Some(implementation),
+            owner.key().target().clone(),
+        ))
     }
 
     pub(in crate::compilation::product) fn codegen_predicate_mir(

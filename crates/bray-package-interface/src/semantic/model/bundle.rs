@@ -7,7 +7,8 @@ use super::{
     InterfaceGenericDeclaration, InterfaceGenericSubstitution, InterfaceImplementationInstance,
     InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceRuntimeRequirement, InterfaceSemanticRecord,
     InterfaceSemanticRecordKind, InterfaceSourceProvenance, InterfaceTargetPropertyDependency,
-    InterfaceTraitApplication, InterfaceType, InterfaceTypeRepresentation, InterfaceTypeRequirements,
+    InterfaceTraitApplication, InterfaceTraitRefinement, InterfaceType, InterfaceTypeRepresentation,
+    InterfaceTypeRequirements,
 };
 
 /// Complete immutable semantic record tables ready for package-interface encoding.
@@ -24,6 +25,7 @@ pub struct InterfaceSemantics {
     pub(crate) callable_contracts: Arc<[InterfaceCallableContract]>,
     pub(crate) call_facts: Arc<[InterfaceCallFacts]>,
     pub(crate) type_requirements: Arc<[InterfaceTypeRequirements]>,
+    pub(crate) trait_refinements: Arc<[InterfaceTraitRefinement]>,
     pub(crate) callable_signatures: Arc<[InterfaceCallableSignature]>,
     pub(crate) generic_declarations: Arc<[InterfaceGenericDeclaration]>,
     pub(crate) callable_parameter_defaults: Arc<[InterfaceCallableParameterDefault]>,
@@ -100,6 +102,16 @@ impl InterfaceSemantics {
         type_requirements: impl IntoIterator<Item = InterfaceTypeRequirements>,
     ) -> Self {
         self.type_requirements = type_requirements.into_iter().collect();
+
+        self
+    }
+
+    /// Replaces the trait applications that refinements refine, in canonical owner order.
+    pub fn with_trait_refinements(
+        mut self,
+        trait_refinements: impl IntoIterator<Item = InterfaceTraitRefinement>,
+    ) -> Self {
+        self.trait_refinements = trait_refinements.into_iter().collect();
 
         self
     }
@@ -223,6 +235,11 @@ impl InterfaceSemantics {
         &self.type_requirements
     }
 
+    /// Returns the trait applications that refinements refine, in canonical owner order.
+    pub fn trait_refinements(&self) -> &[InterfaceTraitRefinement] {
+        &self.trait_refinements
+    }
+
     /// Returns callable signatures in canonical owner order.
     pub fn callable_signatures(&self) -> &[InterfaceCallableSignature] {
         &self.callable_signatures
@@ -331,6 +348,17 @@ impl InterfaceSemantics {
                 .map(|(index, record)| InterfaceSemanticRecord {
                     owner: record.owner.clone(),
                     kind: InterfaceSemanticRecordKind::TypeRequirements,
+                    section: crate::InterfaceSectionTag::Contracts,
+                    record: checked_record(index),
+                });
+
+        let trait_refinements =
+            self.trait_refinements
+                .iter()
+                .enumerate()
+                .map(|(index, record)| InterfaceSemanticRecord {
+                    owner: record.owner.clone(),
+                    kind: InterfaceSemanticRecordKind::TraitRefinement,
                     section: crate::InterfaceSectionTag::Contracts,
                     record: checked_record(index),
                 });
@@ -460,6 +488,7 @@ impl InterfaceSemantics {
             .chain(callable_contracts)
             .chain(call_facts)
             .chain(type_requirements)
+            .chain(trait_refinements)
             .chain(callable_signatures)
             .chain(generic_declarations)
             .chain(callable_parameter_defaults)

@@ -733,6 +733,7 @@ pub(in crate::compilation) fn selected_callables(
 
     callables
         .into_iter()
+        .map(|invocation| invocation.callable)
         // Nothing here says which implementation such an operation of generic code runs.
         .filter(|callable| !matches!(callable.definition().symbol(), AnySymbolId::TraitCallableMember(_)))
         .map(|callable| (callable, None))

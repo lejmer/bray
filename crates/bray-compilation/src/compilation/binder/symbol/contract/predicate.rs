@@ -91,7 +91,8 @@ fn bind_callable_predicate_contracts(
 
     predicates.sort_by_key(|clause| clause.ordinal());
 
-    // An implementation member also promises what the trait member it fulfills does. Those clauses come after its own,
+    // An implementation member also promises what the trait member it fulfills does, and a member that a refinement
+    // restates requires what the original member does. Those clauses come after its own,
     // numbered past every entry of its own contract. One that restates a clause of the trait member keeps its own.
     let inherited = crate::compilation::implementation::inherited_contract_clauses(context, owner)?;
 
@@ -171,6 +172,41 @@ pub(in crate::compilation::binder::symbol) fn guarded_postcondition(
         })
         .map(Some)
         .map_err(BindingQueryError::SemanticValue)
+}
+
+/// Whether a postcondition holds only where the guard of its `when(...)` group did, as [`guarded_postcondition`] writes it.
+pub(in crate::compilation) fn is_guarded_postcondition(
+    values: &bray_symbols::SemanticValueStore,
+    condition: bray_symbols::ConstantTermId,
+) -> bool {
+    use bray_symbols::{ConstantBinaryOperation as Binary, ConstantTermData as Term, ConstantUnaryOperation as Unary};
+
+    if let Term::Binary { operation: Binary::LogicalOr, left, .. } = values.constant_term_data(condition)
+        && let Term::Unary { operation: Unary::LogicalNot, operand } = values.constant_term_data(*left)
+    {
+        matches!(
+            values.constant_term_data(*operand),
+            Term::Unary { operation: Unary::EntryCondition, .. }
+        )
+    } else {
+        false
+    }
+}
+
+/// Whether a callable has a postcondition that holds only where the guard of its `when(...)` group did.
+pub(in crate::compilation) fn states_guarded_postcondition(
+    context: &CompilationBindingContext<'_>,
+    callable: CallableSymbolId,
+) -> BindingQueryResult<bool> {
+    let predicates = context.resolve_symbol_query(
+        SymbolQueryRequest::<bray_symbols::CallablePredicateContractsQuery>::new(callable),
+    )?;
+
+    Ok(predicates
+        .value()
+        .iter()
+        .filter_map(|clause| clause.predicate()?.condition())
+        .any(|condition| is_guarded_postcondition(context.semantic_values(), condition)))
 }
 
 /// Binds `ensures(...)` clauses that hold where the guards of their ordinary groups hold, outermost first. Each promise

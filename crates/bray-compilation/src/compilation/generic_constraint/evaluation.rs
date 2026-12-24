@@ -462,7 +462,12 @@ impl Compilation {
 
             match selection.value() {
                 ImplementationSelection::Selected(implementation) => {
-                    if self.implementation_meets_refinement((subject, application), *implementation, cancellation)? {
+                    if self.implementation_meets_refinement(
+                        (subject, application),
+                        *implementation,
+                        &[],
+                        cancellation,
+                    )? {
                         ProofOutcome::Proven
                     } else {
                         ProofOutcome::Disproven
