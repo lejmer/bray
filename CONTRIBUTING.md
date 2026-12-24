@@ -108,8 +108,9 @@ Keep each PR focused on one coherent change. Use a [Conventional Commits](https:
 title in the form `type: description`, without a scope, such as `feat: add some feature`. Use brief, simple language.
 
 The pull request format check enforces the title form, the sections below and their order, issue link text, at least one
-label, the `develop` base branch and the [prose rules](docs/contributing/testing.md#documentation-tests). A stacked PR
-targets the head branch of the PR below it instead of `develop`. Structure the PR description with these sections:
+label, the `develop` base branch and the [prose rules](docs/contributing/testing.md#documentation-tests). Set every label
+that applies, such as `documentation` when the PR changes the specification. A stacked PR targets the head branch of the
+PR below it instead of `develop`. Structure the PR description with these sections:
 
 - `Problem`: Briefly explain why the PR exists. Make the problem easy to read and understand.
 - `Change Summary`: List the changes as imperative bullets, such as "Add feature" or "Fix bug".
