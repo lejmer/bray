@@ -1,11 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::flow::{CleanupTypes, UnfinishedEnd, cleanup_plan};
+use bray_checker::flow::{BodyOwnership, CleanupTypes, Obligations, UnfinishedEnd, cleanup_plan};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirCleanupPlan, MirCleanupScalars, MirOperand, MirProjection};
 use bray_symbols::{
-    BorrowKind, ConstantValueData, ConstantValueKind, IntegerConstant, SemanticValueStoreError, TypeData, TypeId,
+    BorrowKind, ConstantValueData, ConstantValueKind, IntegerConstant, SemanticValueStore, SemanticValueStoreError,
+    TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -134,6 +135,7 @@ impl Compilation {
         };
 
         let needs_cleanup = |ty: TypeId| may_need_cleanup(constants, self.available_compiler_known_symbols(), ty);
+        let borrow = |target: TypeId| constants.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target });
 
         let finalizer = |ty: TypeId| {
             assert!(
@@ -143,16 +145,6 @@ impl Compilation {
 
             finalizers.get(&ty).cloned()
         };
-
-        let flags = |array: TypeId, entry: TypeId| -> Result<TypeId, SemanticValueStoreError> {
-            let TypeData::Array { length, .. } = constants.type_data(array) else {
-                panic!("a body names the elements of a fixed array only, not of {array:?}");
-            };
-
-            constants.intern_type(TypeData::Array { element: entry, length: *length })
-        };
-
-        let borrow = |target: TypeId| constants.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target });
 
         let waitless_futures = match can_wait {
             true => Vec::new(),
@@ -168,7 +160,7 @@ impl Compilation {
             waitless_futures: &waitless_futures,
             error_variant: &error_variant,
             flag: self.scalar_type(RepresentationRole::ScalarBool)?,
-            flags: &flags,
+            flags: &|array, entry| element_flags(constants, array, entry),
             borrow: &borrow,
             finished: self.compiler_known_predicate("Finished"),
         };
@@ -177,4 +169,58 @@ impl Compilation {
             .map(Some)
             .map_err(FactQueryError::SemanticValueStore)
     }
+
+    /// Decides which values can end where a default value leaves their scopes. Every finalizer counts as one that runs,
+    /// because what a finalizer promises can depend on default values.
+    pub(super) fn default_cleanup(
+        &self,
+        analysis: &BodyAnalysis<'_>,
+        obligations: &Obligations<'_>,
+    ) -> Result<Option<MirCleanupPlan>, FactQueryError> {
+        let BodyAnalysis { mir, facts, loans, .. } = *analysis;
+
+        if mir.cleanup_candidates().is_empty() {
+            return Ok(None);
+        }
+
+        let constants = self.semantic_value_store()?;
+        let parts = self.parts_of_ended_values(mir, facts)?;
+
+        let types = CleanupTypes {
+            finalizer: &|_| None,
+            parts: &|ty| {
+                parts
+                    .get(&ty)
+                    .cloned()
+                    .expect("only a value that lacks a part ends by its parts")
+            },
+            needs_cleanup: &|ty| may_need_cleanup(constants, self.available_compiler_known_symbols(), ty),
+            unfinished_parts: &|_, _| Vec::new(),
+            waits: &|_| false,
+            waitless_futures: &[],
+            error_variant: &|_| None,
+            flag: self.scalar_type(RepresentationRole::ScalarBool)?,
+            flags: &|array, entry| element_flags(constants, array, entry),
+            borrow: &|target| constants.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target }),
+            finished: None,
+        };
+
+        let (plan, _) = cleanup_plan(&BodyOwnership::new(mir, facts, loans), obligations, &types, None)
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        Ok(Some(plan))
+    }
+}
+
+/// Returns the type of an array with one flag for each element of another array.
+fn element_flags(
+    constants: &SemanticValueStore,
+    array: TypeId,
+    entry: TypeId,
+) -> Result<TypeId, SemanticValueStoreError> {
+    let TypeData::Array { length, .. } = constants.type_data(array) else {
+        panic!("a body names the elements of a fixed array only, not of {array:?}");
+    };
+
+    constants.intern_type(TypeData::Array { element: entry, length: *length })
 }

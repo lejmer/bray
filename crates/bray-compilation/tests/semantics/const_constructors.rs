@@ -246,3 +246,42 @@ fn constant_evaluation_does_not_drop_an_owner_in_a_default() {
 
     assert_valid(&format!("{quiet} func build() -> Digit {{ return {{}}; }}"));
 }
+
+#[test]
+fn a_default_can_move_an_owner_out_of_a_larger_value() {
+    for default in [
+        "{ let pair = (make(1), 2); yield pair.0; }",
+        "{ let pair = ((make(1), 3), 2); yield (pair.0).0; }",
+    ] {
+        assert_valid(&format!(
+            "struct Boxed {{ guard: Guard = {default}; }} static SHARED: Boxed = {{}};"
+        ));
+
+        assert_valid(&format!(
+            "const func build(pos guard: Guard = {default}) -> Guard {{ return guard; }} static SHARED: Guard = build();"
+        ));
+    }
+}
+
+#[test]
+fn a_default_can_not_leave_an_owner_in_a_larger_value() {
+    for default in [
+        "{ let pair = (make(1), 2); yield make(2); }",
+        "{ let pair = (make(1), make(2)); yield pair.0; }",
+        "{ let pair = (make(1), 2); if pair.1 == 2 { yield make(3); } yield pair.0; }",
+    ] {
+        assert_kinds(
+            &format!("struct Boxed {{ guard: Guard = {default}; }} static SHARED: Boxed = {{}};"),
+            &[DiagnosticKind::CheckingInvalidConstantExpression],
+        );
+    }
+}
+
+#[test]
+fn a_default_can_not_take_a_part_out_of_an_owner_with_a_destructor() {
+    assert_kinds(
+        "struct Boxed { guard: Guard = { let holder = Holder<Guard>(make(1)); yield holder.value; }; }
+        static SHARED: Boxed = {};",
+        &[DiagnosticKind::CheckingIncompleteLifecycleStorage],
+    );
+}

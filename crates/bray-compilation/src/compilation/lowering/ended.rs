@@ -41,35 +41,13 @@ impl Compilation {
         known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<EndedTypes, FactQueryError> {
-        // A value that ends by its parts is a destructor's receiver or one the body moves parts out of, so only those
-        // types need their parts.
         let paths = facts.move_paths();
-        let mut moved_out = BTreeSet::new();
-
-        if let Some(continuation) = mir.cleanup_continuation() {
-            moved_out.insert(
-                mir.storage(continuation.receiver())
-                    .expect("a destructor has storage for its receiver")
-                    .ty(),
-            );
-        }
-
-        for (storage, _) in mir.storages_with_ids() {
-            paths.for_each_in(paths.root(storage), |path| {
-                if !paths.children(path).is_empty() {
-                    moved_out.insert(paths.ty(path));
-                }
-            });
-        }
-
-        let mut parts = HashMap::new();
+        let parts = self.parts_of_ended_values(mir, facts)?;
         let mut whole_lifecycle = BTreeSet::new();
 
-        for ty in moved_out {
-            parts.insert(ty, self.cleanup_parts(ty)?);
-
-            if self.has_whole_value_lifecycle(ty, cancellation)? {
-                whole_lifecycle.insert(ty);
+        for ty in parts.keys() {
+            if self.has_whole_value_lifecycle(*ty, cancellation)? {
+                whole_lifecycle.insert(*ty);
             }
         }
 
@@ -102,6 +80,35 @@ impl Compilation {
         }
 
         Ok(EndedTypes { parts, whole_lifecycle, owners, finalizers })
+    }
+
+    /// Returns the parts of the types whose values can end part by part in a body. Such a value is a destructor's
+    /// receiver or one that the body moves parts out of.
+    pub(super) fn parts_of_ended_values(
+        &self,
+        mir: &MirUnit,
+        facts: &BodyFacts,
+    ) -> Result<HashMap<TypeId, Vec<MirProjection>>, FactQueryError> {
+        let paths = facts.move_paths();
+        let mut moved_out = BTreeSet::new();
+
+        if let Some(continuation) = mir.cleanup_continuation() {
+            moved_out.insert(
+                mir.storage(continuation.receiver())
+                    .expect("a destructor has storage for its receiver")
+                    .ty(),
+            );
+        }
+
+        for (storage, _) in mir.storages_with_ids() {
+            paths.for_each_in(paths.root(storage), |path| {
+                if !paths.children(path).is_empty() {
+                    moved_out.insert(paths.ty(path));
+                }
+            });
+        }
+
+        moved_out.into_iter().map(|ty| Ok((ty, self.cleanup_parts(ty)?))).collect()
     }
 
     /// Whether a type declares whole-value lifecycle behavior: a finalizer or a destructor.
