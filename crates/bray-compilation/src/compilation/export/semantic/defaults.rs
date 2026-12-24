@@ -13,7 +13,6 @@ use bray_target::TargetPropertyKind;
 use super::super::PackageInterfaceExportError;
 use crate::compilation::Compilation;
 use crate::compilation::binder::CompilationBindingContext;
-use crate::compilation::source_graph::{source_declaration_module_parts, source_symbol_contribution_gate};
 
 use super::context::SemanticExporter;
 use super::declarations::ExportedDeclarations;
@@ -29,11 +28,10 @@ pub(super) fn target_dependencies(
         .product_source_graph()
         .map_err(super::super::fact_query_export_error)?;
 
-    let module_parts = source_declaration_module_parts(source_graph.declarations());
     let mut dependencies = Vec::new();
 
     for owner in selected.iter().copied() {
-        if let Some(gate) = source_symbol_contribution_gate(source_graph, graph, &module_parts, owner) {
+        if let Some(gate) = source_graph.symbol_contribution_gate(graph, owner) {
             for dependency in gate.dependencies() {
                 dependencies.push(InterfaceTargetPropertyDependency::new(
                     export.symbol_reference(owner)?,
