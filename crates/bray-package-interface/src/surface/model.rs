@@ -410,13 +410,6 @@ pub enum PackageInterfaceSurfaceBuildError {
     DependencyCountOverflow,
     /// More than one selected dependency uses the same package identity.
     DuplicateDependencyPackage(PackageIdentity),
-    /// Symbol identities do not use canonical external-key order.
-    NonCanonicalSymbolOrder {
-        /// Previous symbol in the supplied table.
-        previous: InterfaceSymbolId,
-        /// Current symbol that does not sort after `previous`.
-        current: InterfaceSymbolId,
-    },
     /// The decoded symbol skeleton violates its semantic identity contract.
     Identity(ImportedIdentitySurfaceError),
     /// A typed relationship references a symbol outside the identity table.
@@ -463,7 +456,6 @@ pub struct PackageInterfaceSurface {
     pub(super) symbols: ImportedPackageIdentitySurface,
     pub(super) relationships: Arc<[SymbolRelationship]>,
     pub(super) exports: Arc<[ExportedLookupEdge]>,
-    pub(super) symbol_index: BTreeMap<ExternalSymbolKey, InterfaceSymbolId>,
     pub(super) export_index: BTreeMap<(InterfaceSymbolId, SymbolName), usize>,
 }
 
@@ -508,11 +500,6 @@ impl PackageInterfaceSurface {
     /// Returns exported lookup edges in canonical owner and name order.
     pub fn exports(&self) -> &[ExportedLookupEdge] {
         &self.exports
-    }
-
-    /// Resolves one exact external key through the immutable identity index.
-    pub fn symbol_by_external_key(&self, key: &ExternalSymbolKey) -> Option<InterfaceSymbolId> {
-        self.symbol_index.get(key).copied()
     }
 
     /// Resolves one exported ordinary name from a package or module surface.

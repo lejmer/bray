@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::sync::Arc;
 
 use crate::{ModulePathKey, PackageIdentity, SymbolKind, SymbolName, SymbolOrdinal, SynthesizedSymbolRole};
@@ -59,8 +60,25 @@ impl ExternalSymbolKeyData {
 ///
 /// The key contains semantic ownership and category-specific identity components. It never
 /// contains source paths, source ranges, declaration IDs, or compilation-local IDs.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ExternalSymbolKey(Arc<ExternalSymbolKeyData>);
+
+impl Ord for ExternalSymbolKey {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // Most keys that are compared share the keys of their owners, which `Arc` checks only for equality.
+        if Arc::ptr_eq(&self.0, &other.0) {
+            Ordering::Equal
+        } else {
+            self.0.cmp(&other.0)
+        }
+    }
+}
+
+impl PartialOrd for ExternalSymbolKey {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
 
 impl ExternalSymbolKey {
     /// Creates an external package-root key.

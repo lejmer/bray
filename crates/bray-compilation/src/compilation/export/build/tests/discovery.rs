@@ -194,9 +194,15 @@ fn library_interfaces_exclude_test_only_block_module_suffixes() {
     )
     .unwrap_or_else(|| panic!("test module key must be valid"));
 
-    assert!(bundle.surface().symbol_by_external_key(&production_function).is_some());
+    assert!(
+        bundle
+            .surface()
+            .symbols()
+            .symbol_by_external_key(&production_function)
+            .is_some()
+    );
 
-    assert!(bundle.surface().symbol_by_external_key(&test_module).is_none());
+    assert!(bundle.surface().symbols().symbol_by_external_key(&test_module).is_none());
 }
 
 #[test]
@@ -236,9 +242,17 @@ fn internal_owner_chains_retain_identity_and_declared_visibility() {
     )
     .expect("method has a named interface identity");
 
-    let module = surface.symbol_by_external_key(&module).expect("exported module");
-    let hidden = surface.symbol_by_external_key(&hidden).expect("retained internal struct");
-    let method = surface.symbol_by_external_key(&method).expect("retained internal method");
+    let module = surface.symbols().symbol_by_external_key(&module).expect("exported module");
+
+    let hidden = surface
+        .symbols()
+        .symbol_by_external_key(&hidden)
+        .expect("retained internal struct");
+
+    let method = surface
+        .symbols()
+        .symbol_by_external_key(&method)
+        .expect("retained internal method");
 
     assert_eq!(
         surface.symbols().symbol(method).and_then(|symbol| symbol.container()),
@@ -278,7 +292,10 @@ fn public_module_re_exports_enter_the_interface_lookup_surface() {
         )
         .expect("module belongs to the fixture package");
 
-        surface.symbol_by_external_key(&key).expect("exported module identity")
+        surface
+            .symbols()
+            .symbol_by_external_key(&key)
+            .expect("exported module identity")
     });
 
     let [edge] = surface.exports() else {
@@ -530,6 +547,7 @@ fn target_gated_contributions_do_not_invalidate_package_interface_export() {
 
     let owner = bundle
         .surface()
+        .symbols()
         .symbol_by_external_key(&enabled)
         .unwrap_or_else(|| panic!("enabled function must be exported"));
 
