@@ -183,21 +183,57 @@ impl Parser {
             return self.at(SyntaxKind::EndOfFileToken);
         }
 
-        !self.scan_ahead(|scan| {
-            let body = scan.parse_struct_construction_body();
-            let continuation = scan.peek().kind();
-
-            !body.is_recovered()
-                && (at_infix_operator(continuation)
-                    || postfix_operation_start(continuation).is_some()
-                    || matches!(
-                        continuation,
-                        SyntaxKind::OpenBraceToken
-                            | SyntaxKind::CloseParenToken
-                            | SyntaxKind::CloseBracketToken
-                            | SyntaxKind::CommaToken
-                    ))
+        !self.construction_body_follower().is_some_and(|follower| {
+            at_infix_operator(follower)
+                || postfix_operation_start(follower).is_some()
+                || matches!(
+                    follower,
+                    SyntaxKind::OpenBraceToken
+                        | SyntaxKind::CloseParenToken
+                        | SyntaxKind::CloseBracketToken
+                        | SyntaxKind::CommaToken
+                )
         })
+    }
+
+    /// Returns the token after the struct construction body that the `{` at the cursor starts, if it starts one.
+    fn construction_body_follower(&mut self) -> Option<SyntaxKind> {
+        self.decide_list(|parser| {
+            let mut follower = None;
+
+            parser.scan_ahead(|scan| {
+                if scan.scan_construction_body() {
+                    follower = Some(scan.peek().kind());
+                }
+
+                follower.is_some()
+            });
+
+            follower
+        })
+    }
+
+    /// Reads a struct construction body. It stops at the first token that can't be part of one, because the block that
+    /// is there instead can hold many more braces to decide about.
+    fn scan_construction_body(&mut self) -> bool {
+        self.consume();
+
+        while self.consume_if(SyntaxKind::CloseBraceToken).is_none() {
+            if self.consume_if(SyntaxKind::IdentifierToken).is_none()
+                || self.consume_if(SyntaxKind::EqualsToken).is_none()
+                || self
+                    .parse_expression_until(&mut Parser::at_struct_field_initializer_boundary)
+                    .is_recovered()
+            {
+                return false;
+            }
+
+            if self.consume_if(SyntaxKind::CommaToken).is_none() && !self.at(SyntaxKind::CloseBraceToken) {
+                return false;
+            }
+        }
+
+        true
     }
 
     pub(in crate::parser::expression) fn at_expression_before_block_recovery_boundary(&mut self) -> bool {
