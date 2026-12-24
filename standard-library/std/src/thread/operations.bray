@@ -36,7 +36,7 @@ trusted internal func start_with_completion<State, T>(
         {
             control =
             {
-                state = std.atomic.Atomic<u32>(THREAD_RUNNING),
+                state = std.atomic.Atomic<u32>(THREAD_STARTING),
                 cancellation = std.atomic.Atomic<u32>(0),
                 identity = std.atomic.Atomic<u64>(0),
                 park_token = std.atomic.Atomic<u32>(0),
@@ -123,7 +123,7 @@ trusted internal func start_with_completion<State, T>(
     };
 
     // The thread ended before it could run its entry, because it could not secure what it needs.
-    if thread.identity.value == THREAD_NOT_ATTACHED
+    if thread.identity.value == 0
     {
         let mut terminal: (u32, ThreadStorage<T>) = internal joined_thread_storage<T>(&mut thread);
 
@@ -273,9 +273,9 @@ trusted internal func execute_thread_entry<State, T>(pos context: usize)
     {
         let control: &ThreadControl = internal thread_control<T>(storage_pointer);
 
-        control.identity.store(current_native_thread_identity(), order = std.atomic.StoreOrder.Release);
+        control.identity.store(current_native_thread_identity(), order = std.atomic.StoreOrder.Relaxed);
 
-        control.identity.notify_all();
+        internal publish_thread_state(control, THREAD_RUNNING);
 
         core.atomic.store<usize, 2>(
             &CURRENT_THREAD_CONTROL,
@@ -331,12 +331,6 @@ trusted internal func publish_native_thread_outcome(pos control_pointer: DataPoi
 
 internal func publish_thread_state(pos control: &ThreadControl, pos state: u32)
 {
-    if control.identity.load(order = std.atomic.LoadOrder.Relaxed) == 0
-    {
-        control.identity.store(THREAD_NOT_ATTACHED, order = std.atomic.StoreOrder.Release);
-        control.identity.notify_all();
-    }
-
     control.state.store(state, order = std.atomic.StoreOrder.Release);
     control.state.notify_all();
 }

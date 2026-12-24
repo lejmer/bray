@@ -279,33 +279,6 @@ impl Atomic<T>
             }
         }
     }
-
-    /// Waits while the observed value equals the expected value.
-    /// Returns after observing a different value or waking spuriously, so callers must recheck the condition.
-    func wait(pos expected: T, order: LoadOrder)
-    {
-        with _ = std.run.blocking()
-        {
-            match order
-            {
-                case LoadOrder.Relaxed { core.atomic.wait<T, 0>(&self.storage, expected); }
-                case LoadOrder.Acquire { core.atomic.wait<T, 1>(&self.storage, expected); }
-                case LoadOrder.SequentiallyConsistent { core.atomic.wait<T, 4>(&self.storage, expected); }
-            }
-        }
-    }
-
-    /// Permits at least one eligible waiter to resume.
-    func notify_one()
-    {
-        core.atomic.notify_one<T>(&self.storage);
-    }
-
-    /// Permits every eligible waiter to resume.
-    func notify_all()
-    {
-        core.atomic.notify_all<T>(&self.storage);
-    }
 }
 
 func fence(order: FenceOrder)
@@ -330,8 +303,36 @@ func single_thread_fence(order: FenceOrder)
     }
 }
 
+// A thread can sleep only on a 32-bit value.
 impl Atomic<u32>
 {
+    /// Waits while the observed value equals the expected value.
+    /// Returns after observing a different value or waking spuriously, so callers must recheck the condition.
+    func wait(pos expected: u32, order: LoadOrder)
+    {
+        with _ = std.run.blocking()
+        {
+            match order
+            {
+                case LoadOrder.Relaxed { core.atomic.wait<u32, 0>(&self.storage, expected); }
+                case LoadOrder.Acquire { core.atomic.wait<u32, 1>(&self.storage, expected); }
+                case LoadOrder.SequentiallyConsistent { core.atomic.wait<u32, 4>(&self.storage, expected); }
+            }
+        }
+    }
+
+    /// Permits at least one eligible waiter to resume.
+    func notify_one()
+    {
+        core.atomic.notify_one<u32>(&self.storage);
+    }
+
+    /// Permits every eligible waiter to resume.
+    func notify_all()
+    {
+        core.atomic.notify_all<u32>(&self.storage);
+    }
+
     internal func wait_for(pos expected: u32, pos timeout_milliseconds: u32)
     {
         with _ = std.run.blocking()

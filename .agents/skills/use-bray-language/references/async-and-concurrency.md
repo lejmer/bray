@@ -353,28 +353,28 @@ func atomic_surface(pos counter: &Atomic<u64>)
     );
 }
 
-func wait_until_ready(pos ready: &Atomic<bool>)
+func wait_until_ready(pos ready: &Atomic<u32>)
 {
-    while !ready.load(order = LoadOrder.Acquire)
+    while ready.load(order = LoadOrder.Acquire) == 0
     {
-        ready.wait(false, order = LoadOrder.Acquire);
+        ready.wait(0, order = LoadOrder.Acquire);
     }
 }
 
-func publish_one(pos ready: &Atomic<bool>)
+func publish_one(pos ready: &Atomic<u32>)
 {
-    ready.store(true, order = StoreOrder.Release);
+    ready.store(1, order = StoreOrder.Release);
     ready.notify_one();
 }
 
-func publish_all(pos ready: &Atomic<bool>)
+func publish_all(pos ready: &Atomic<u32>)
 {
-    ready.store(true, order = StoreOrder.Release);
+    ready.store(1, order = StoreOrder.Release);
     ready.notify_all();
 }
 ```
 
-Loads cannot use release ordering. Stores cannot use acquire ordering. Compare-exchange failure ordering may not contain release semantics and may not be stronger than success ordering. Weak compare-exchange may fail spuriously. Atomic wait may also wake spuriously, and notification is advisory rather than a memory-ordering operation.
+Loads cannot use release ordering. Stores cannot use acquire ordering. Compare-exchange failure ordering may not contain release semantics and may not be stronger than success ordering. Weak compare-exchange may fail spuriously. `wait` and notification exist only for `Atomic<u32>`. Atomic wait may also wake spuriously, and notification is advisory rather than a memory-ordering operation.
 
 See [atomic operation contracts](https://github.com/lejmer/bray/blob/develop/docs/language/async-and-concurrency/atomic-operation-contracts.md).
 

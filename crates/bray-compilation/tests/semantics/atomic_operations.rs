@@ -281,6 +281,49 @@ using core.atomic;
     }
 }
 
+#[test]
+fn only_known_32_bit_values_can_park_a_thread() {
+    for (parameters, element, valid) in [
+        ("", "u32", true),
+        ("", "i32", true),
+        ("", "bool", false),
+        ("", "u16", false),
+        ("", "u64", false),
+        ("", "usize", false),
+        ("", "DataPointer<u8>", false),
+        ("<T>", "T", false),
+    ] {
+        for operation in [
+            "wait<{}, 1>(word, value)",
+            "notify_one<{}>(word)",
+            "notify_all<{}>(word)",
+        ] {
+            let operation = operation.replace("{}", element);
+
+            let compilation = compilation(&format!(
+                r#"module app;
+
+using core.atomic;
+
+func probe{parameters}(pos word: &core.atomic.Atomic<{element}>, pos value: {element})
+{{
+    core.atomic.{operation};
+}}"#
+            ));
+
+            let operations = compilation
+                .memory_operations(source_function_body_key(&compilation, "probe"))
+                .unwrap_or_else(|error| panic!("atomic memory operations must publish: {error:?}"));
+
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                operations.diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingTargetMemoryOperationUnavailable),
+                &operation,
+            );
+        }
+    }
+}
+
 /// Asserts that the only source callable admits no memory operations and returns their diagnostics.
 #[track_caller]
 fn rejected_memory_operation_diagnostics(compilation: &Compilation) -> DiagnosticBag {

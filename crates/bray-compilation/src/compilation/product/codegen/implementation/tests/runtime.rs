@@ -569,26 +569,16 @@ trusted internal func initialize() -> u32
 
 #[test]
 #[ignore = "tier:native"]
-fn native_atomic_word_calls_survive_generic_specialization() {
+fn atomic_waits_and_notifications_call_the_native_word_operations() {
     let source = r#"
         module app;
 
         using core.atomic;
-        func generic<T>(pos word: &core.atomic.Atomic<T>, pos expected: T)
-        {
-            core.atomic.wait<T, 1>(word, expected);
-            core.atomic.notify_one<T>(word);
-            core.atomic.notify_all<T>(word);
-        }
         func direct(pos word: &core.atomic.Atomic<u32>, pos expected: u32)
         {
             core.atomic.wait<u32, 1>(word, expected);
             core.atomic.notify_one<u32>(word);
             core.atomic.notify_all<u32>(word);
-        }
-        func specialized(pos word: &core.atomic.Atomic<u32>, pos expected: u32)
-        {
-            generic<u32>(word, expected);
         }
     "#;
 
@@ -613,7 +603,7 @@ fn native_atomic_word_calls_survive_generic_specialization() {
             .filter(|line| line.contains("call ") && line.contains(symbol))
             .count();
 
-        assert_eq!(calls, 2, "direct and generic calls must use {symbol}: {ir}");
+        assert_eq!(calls, 1, "the atomic operation must call {symbol}: {ir}");
     }
 
     assert!(ir.contains("load atomic i32") && ir.contains("acquire"), "{ir}");

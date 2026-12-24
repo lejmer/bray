@@ -4,24 +4,23 @@ trusted module std.thread;
 using core.atomic;
 using std.atomic;
 using std.memory;
-using std.numeric;
 using std.run;
 
-internal const THREAD_RUNNING: u32 = 0;
+// The thread has not published its identity yet.
+internal const THREAD_STARTING: u32 = 0;
 
-internal const THREAD_COMPLETED: u32 = 1;
+internal const THREAD_RUNNING: u32 = 1;
 
-internal const THREAD_PANICKED: u32 = 2;
+internal const THREAD_COMPLETED: u32 = 2;
 
-internal const THREAD_CANCELLED: u32 = 3;
+internal const THREAD_PANICKED: u32 = 3;
 
-internal const THREAD_FAILED: u32 = 4;
+internal const THREAD_CANCELLED: u32 = 4;
+
+internal const THREAD_FAILED: u32 = 5;
 
 // The thread could not be attached, so the creating thread still owns the start value.
-internal const THREAD_REFUSED: u32 = 5;
-
-// The runtime never gives this identity to a thread.
-internal const THREAD_NOT_ATTACHED: u64 = std.numeric.U64_MAX;
+internal const THREAD_REFUSED: u32 = 6;
 
 internal const THREAD_CANCELLATION_POLL_MILLISECONDS: u32 = 10;
 
