@@ -1,8 +1,8 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_symbols::{
-    AnySymbolId, CallableContractClauseKind, CallablePredicateContractsQuery, CallableSymbolId, CheckedConstraintKind,
-    ExactSymbolId, GenericOwnerId, ImplementationRequirementKey, MemberLookupResult, SelfTypeContext, SymbolName,
-    SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId, TypeId,
+    AnySymbolId, CallableSymbolId, CheckedConstraintKind, ExactSymbolId, GenericOwnerId, ImplementationRequirementKey,
+    MemberLookupResult, SelfTypeContext, SymbolName, SymbolQueryRequest, TraitApplicationId,
+    TraitCallableMemberSymbolId, TypeId,
 };
 
 use bray_bound_tree::{BoundExpression, BoundExpressionId, MemberTarget, SelectedOperation};
@@ -301,8 +301,8 @@ impl Compilation {
 /// or nothing when they belong to different traits.
 ///
 /// A trait refinement restates the member of the application that it refines. The call follows all of the refinements, so
-/// it selects the member whose result is present, when there is one, and then the one that requires the least. The check
-/// of the body adds what the others promise.
+/// it selects the member whose result is present, when there is one, and then one that a refinement restates. The check of
+/// the body adds what the others promise.
 fn narrowest_match(
     context: &CompilationBindingContext<'_>,
     matches: &[(TraitApplicationId, AnySymbolId)],
@@ -319,24 +319,8 @@ fn narrowest_match(
         }
 
         let rank = match CallableSymbolId::try_from_any(member).filter(|_| matches.len() > 1) {
-            Some(callable) => {
-                let contract = context
-                    .resolve_symbol_query(SymbolQueryRequest::<CallablePredicateContractsQuery>::new(callable))
-                    .map_err(binding_query_error)?;
-
-                let requirements = contract
-                    .value()
-                    .iter()
-                    .filter(|clause| clause.kind() == CallableContractClauseKind::Requires)
-                    .count();
-
-                (
-                    !presents_optional_trait_result(context, callable)?,
-                    refinement.is_none(),
-                    requirements,
-                )
-            }
-            None => (false, false, 0),
+            Some(callable) => (!presents_optional_trait_result(context, callable)?, refinement.is_none()),
+            None => (false, false),
         };
 
         if narrowest.as_ref().is_none_or(|(least, _)| rank < *least) {

@@ -91,7 +91,8 @@ fn bind_callable_predicate_contracts(
 
     predicates.sort_by_key(|clause| clause.ordinal());
 
-    // An implementation member also promises what the trait member it fulfills does. Those clauses come after its own,
+    // An implementation member also promises what the trait member it fulfills does, and a member that a refinement
+    // restates requires what the original member does. Those clauses come after its own,
     // numbered past every entry of its own contract. One that restates a clause of the trait member keeps its own.
     let inherited = crate::compilation::implementation::inherited_contract_clauses(context, owner)?;
 

@@ -169,8 +169,8 @@ pub(super) fn export_callable_semantics(
     export_inherited_templates(compilation, binder, callable, export, semantics)
 }
 
-/// Exports the checked entries that an implementation member takes on from the trait member it fulfills, numbered past
-/// those of its own contract.
+/// Exports the checked entries that a declaration takes on from the trait member that it fulfills or restates, numbered
+/// past those of its own contract.
 fn export_inherited_templates(
     compilation: &Compilation,
     binder: &CompilationBindingContext<'_>,
@@ -178,12 +178,15 @@ fn export_inherited_templates(
     export: &mut SemanticExporter<'_>,
     semantics: &mut ExportedDeclarations,
 ) -> Result<(), PackageInterfaceExportError> {
-    if !matches!(callable, CallableSymbolId::TraitFulfillment(_)) {
+    if !matches!(
+        callable,
+        CallableSymbolId::TraitFulfillment(_) | CallableSymbolId::TraitMember(_)
+    ) {
         return Ok(());
     }
 
     let symbol = callable.into_any();
-    let definition = CallableDefinitionId::try_new(symbol).expect("an implementation member has a definition");
+    let definition = CallableDefinitionId::try_new(symbol).expect("a member has a definition");
     let first = own_entry_count(binder, callable).map_err(super::super::binding_query_export_error)?;
 
     let clauses = binder

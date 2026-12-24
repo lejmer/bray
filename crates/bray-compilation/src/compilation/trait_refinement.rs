@@ -220,21 +220,16 @@ pub(in crate::compilation) fn refined_trait_member(
     }
 }
 
-/// Returns the access clauses of a trait member, where one that a refinement restates without a `borrows(...)` or a
-/// `writes(...)` clause has that of the member it restates.
-pub(in crate::compilation) fn restated_access_clauses(
+/// Returns the member of the refined trait that `member` restates, for what speaks only of the inputs. A member that
+/// restates nothing, or whose generic parameters don't line up, has none. The check of the refinement reports the latter.
+pub(in crate::compilation) fn restated_from(
     context: &CompilationBindingContext<'_>,
     member: TraitCallableMemberSymbolId,
-    clauses: AccessClauses,
-) -> BindingQueryResult<AccessClauses> {
-    if clauses.borrows().is_some() && clauses.writes().is_some() {
-        return Ok(clauses);
-    }
-
+) -> BindingQueryResult<Option<FulfilledMember>> {
     let refined = refined_trait_member(context, member).map_err(binder_error)?;
 
     if refined == member {
-        return Ok(clauses);
+        return Ok(None);
     }
 
     let Some(AnySymbolId::Trait(refinement)) = context.containing_symbol(member.into())? else {
@@ -247,21 +242,34 @@ pub(in crate::compilation) fn restated_access_clauses(
 
     // The check of the refinement rejects one that refines another refinement. Such refinements can form a cycle.
     if refined_trait_application(context, application.definition())?.is_some() {
-        return Ok(clauses);
+        return Ok(None);
     }
 
     let own_self = values
         .intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(refinement)))
         .map_err(BindingQueryError::SemanticValue)?;
 
-    let related = FulfilledMember::of_inputs(context, refined.into(), member.into(), (own_self, application))?;
+    FulfilledMember::of_inputs(context, refined.into(), member.into(), (own_self, application))
+}
 
-    // The check of the refinement reports generic parameters that don't line up.
-    let Some(related) = related else {
+/// Returns the access clauses of a trait member, where one that a refinement restates without a `borrows(...)` or a
+/// `writes(...)` clause has that of the member it restates.
+pub(in crate::compilation) fn restated_access_clauses(
+    context: &CompilationBindingContext<'_>,
+    member: TraitCallableMemberSymbolId,
+    clauses: AccessClauses,
+) -> BindingQueryResult<AccessClauses> {
+    if clauses.borrows().is_some() && clauses.writes().is_some() {
+        return Ok(clauses);
+    }
+
+    let Some(related) = restated_from(context, member)? else {
         return Ok(clauses);
     };
 
-    let refined = context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(refined.into()))?;
+    let refined =
+        context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(related.requirement()))?;
+
     let inherited = related.apply(context, refined.value().clauses())?;
 
     Ok(clauses.with_entries(

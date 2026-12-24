@@ -98,6 +98,45 @@ fn a_restated_member_can_assert_a_condition_and_keep_the_promises_of_the_trait_m
 }
 
 #[test]
+fn a_restated_member_requires_what_the_trait_member_does() {
+    let source = |calls: &str| {
+        format!(
+            "trait Source {{ func at(pos n: i32) -> i32 requires(n > 0); }}
+            trait Positive = Source {{ func at(pos n: i32) -> i32 ensures(result > 0); }}
+            struct Value {{}}
+            impl Value(Source) {{ func at(pos n: i32) -> i32 ensures(result > 0) {{ return n; }} }}
+            struct Other {{}}
+            impl Other(Source) {{ func at(pos n: i32) -> i32 requires(n > 0) ensures(result > 0) {{ return n; }} }}
+            {calls}"
+        )
+    };
+
+    assert_errors(
+        &source(
+            "func through<S>(pos source: &S, pos n: i32) -> i32 with(S: Positive) requires(n > 0)
+            {
+                return source.at(n);
+            }
+
+            func viewed(pos source: &view Positive, pos n: i32) -> i32 requires(n > 0) { return source.at(n); }
+            func both(pos value: &Value, pos other: &Other) -> i32 { return through(value, 1) + viewed(&other.*, 1); }",
+        ),
+        &[],
+    );
+
+    assert_errors(
+        &source(
+            "func through<S>(pos source: &S, pos n: i32) -> i32 with(S: Positive) { return source.at(n); }
+            func viewed(pos source: &view Positive, pos n: i32) -> i32 { return source.at(n + 0); }",
+        ),
+        &[
+            (DiagnosticKind::CheckingRequirementNotProven, "source.at(n)"),
+            (DiagnosticKind::CheckingRequirementNotProven, "source.at(n + 0)"),
+        ],
+    );
+}
+
+#[test]
 fn a_type_that_asserts_more_than_a_refinement_does_not_meet_it() {
     assert_errors(
         "trait Source { func at(pos n: i32) -> i32; }

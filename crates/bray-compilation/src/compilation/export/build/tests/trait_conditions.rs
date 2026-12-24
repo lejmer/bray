@@ -158,6 +158,69 @@ fn conditions_of_another_package_can_call_the_members_of_its_traits() {
     assert_eq!(conditions, 5);
 }
 
+#[test]
+fn a_restated_member_of_another_package_requires_what_the_trait_member_does() {
+    let library = |requirement: &str| {
+        format!(
+            r#"
+            module api;
+
+            trait Source
+            {{
+                func at(pos n: i32) -> i32
+                    requires({requirement});
+            }}
+
+            trait Positive = Source
+            {{
+                func at(pos n: i32) -> i32
+                    ensures(result > 0);
+            }}
+        "#
+        )
+    };
+
+    let program = r#"
+        module app;
+
+        using example.package.api;
+
+        struct Value {}
+
+        impl Value(example.package.api.Source)
+        {
+            func at(pos n: i32) -> i32
+                ensures(result > 0)
+            {
+                return n;
+            }
+        }
+
+        func through<S>(pos source: &S, pos n: i32) -> i32
+            with(S: example.package.api.Positive)
+        {
+            return source.at(n);
+        }
+
+        func main() -> i32
+        {
+            let value: Value = {};
+
+            return through(&value, 1);
+        }
+    "#;
+
+    assert_eq!(checked_conditions(&library("assert(n > 0)"), program), 1);
+
+    let provider = compilation(&library("n > 0"));
+    let consumer = compilation_with_dependencies(program, [implementation_dependency(export(&provider))]);
+
+    assert_eq!(
+        crate::test_support::diagnostic_kinds(consumer.check_diagnostics()),
+        [DiagnosticKind::CheckingRequirementNotProven]
+    );
+}
+
 /// Checks that a program with errors has no code, and that building it reports them.
 #[track_caller]
 fn assert_build_reports(source: &str, expected: &[DiagnosticKind]) {

@@ -14,7 +14,7 @@ use crate::compilation::Compilation;
 use crate::compilation::binder::{
     ContractOwner, binding_query_error, states_guarded_postcondition, static_guard_groups,
 };
-use crate::compilation::implementation::FulfilledMember;
+use crate::compilation::implementation::{FulfilledMember, inherited_contract_clauses};
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// One set of calls that a declaration makes promises about.
@@ -73,6 +73,24 @@ impl Compilation {
                 .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
                 .map_err(binding_query_error)?;
 
+            // A member of a refinement that is compared with a declaration also requires what the refined trait does.
+            let inherited = if restated || !matches!(callable, CallableSymbolId::TraitMember(_)) {
+                Vec::new()
+            } else {
+                let values = self.semantic_value_store()?;
+                let inputs = self.execution_callable_inputs(symbol, cancellation)?;
+
+                inherited_contract_clauses(&context, callable)
+                    .map_err(binding_query_error)?
+                    .iter()
+                    .filter_map(|clause| clause.predicate()?.condition())
+                    .map(|condition| {
+                        bray_checker::execution_condition_from_term(values, condition, &inputs)
+                            .map_err(FactQueryError::SemanticValueStore)
+                    })
+                    .collect::<Result<_, _>>()?
+            };
+
             for domain in declared.value().domains().iter().chain(guarded) {
                 let anchors = declared
                     .value()
@@ -120,6 +138,7 @@ impl Compilation {
                         .into_iter()
                         .filter(|(_, source)| is_promised_under(source))
                         .map(|(condition, _)| condition)
+                        .chain(inherited.iter().cloned())
                         .collect(),
                     properties: domain.properties.iter().map(|property| property.property).collect(),
                     postconditions: posts

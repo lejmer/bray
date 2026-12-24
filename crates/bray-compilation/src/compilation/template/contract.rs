@@ -160,9 +160,9 @@ impl Compilation {
                 .map_err(binding_query_error);
         }
 
-        // An entry past the member's own contract is one that it takes on from the trait member it fulfills.
+        // An entry past the member's own contract is one that it takes on from a trait member.
         if let Some(fulfilled) =
-            FulfilledMember::of(&binding, callable.callable_symbol()).map_err(binding_query_error)?
+            FulfilledMember::inherited_by(&binding, callable.callable_symbol()).map_err(binding_query_error)?
             && let first = own_entry_count(&binding, callable.callable_symbol()).map_err(binding_query_error)?
             && ordinal.raw() >= first
         {

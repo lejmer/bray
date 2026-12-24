@@ -1,7 +1,7 @@
 use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_symbols::{
-    CallableContractClause, CallablePredicateContractsQuery, CallableSignatureQuery, CallableSymbolId,
-    ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId, GenericArgument,
+    CallableContractClause, CallableContractClauseKind, CallablePredicateContractsQuery, CallableSignatureQuery,
+    CallableSymbolId, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId, GenericArgument,
     GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
     GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationInstanceId, ImplementationSymbolId,
     MemberLookupResult, SelfTypeContext, SemanticValue, SymbolIds, SymbolOrdinal, SymbolQueryRequest,
@@ -12,6 +12,7 @@ use crate::compilation::binder::{
     BindingQueryResult, CompilationBindingContext, binder_error, is_guarded_postcondition,
 };
 use crate::compilation::implementation::presents_optional_trait_result;
+use crate::compilation::trait_refinement::restated_from;
 
 /// The trait member that an implementation member fulfills, and what turns the trait member's view of its contract
 /// into the implementation member's: the implementation's `Self`, the trait's arguments and the member's own generic
@@ -86,6 +87,18 @@ impl FulfilledMember {
             .map_err(BindingQueryError::SemanticValue)?;
 
         Self::of_application(context, requirement, fulfillment, (own_self, application))
+    }
+
+    /// Finds the trait member whose contract clauses `declaration` takes on: what an implementation member fulfills, or
+    /// what a member of a trait refinement restates.
+    pub(in crate::compilation) fn inherited_by(
+        context: &CompilationBindingContext<'_>,
+        declaration: CallableSymbolId,
+    ) -> BindingQueryResult<Option<Self>> {
+        match declaration {
+            CallableSymbolId::TraitMember(member) => restated_from(context, member),
+            _ => Self::of(context, declaration),
+        }
     }
 
     /// Relates a member of a trait to the declaration that stands for it where a type meets an application of the trait.
@@ -185,15 +198,15 @@ impl FulfilledMember {
     }
 }
 
-/// Returns the contract clauses that an implementation member takes on from the trait member it fulfills, written for
-/// the implementation member and numbered as in the trait member. A trait member whose contract has errors gives none:
-/// they are reported at the trait member. An implementation member states the postconditions of a `when(...)` group
-/// itself, so those aren't among them.
+/// Returns the contract clauses that a declaration takes on from the trait member that it fulfills or restates, written
+/// for the declaration and numbered as in the trait member. A trait member whose contract has errors gives none: they are
+/// reported at the trait member. An implementation member states the postconditions of a `when(...)` group itself, and a
+/// restated member all of its postconditions, so those aren't among them.
 pub(in crate::compilation) fn inherited_contract_clauses(
     context: &CompilationBindingContext<'_>,
-    fulfillment: CallableSymbolId,
+    declaration: CallableSymbolId,
 ) -> BindingQueryResult<Vec<CallableContractClause>> {
-    let Some(fulfilled) = FulfilledMember::of(context, fulfillment)? else {
+    let Some(fulfilled) = FulfilledMember::inherited_by(context, declaration)? else {
         return Ok(Vec::new());
     };
 
@@ -205,9 +218,12 @@ pub(in crate::compilation) fn inherited_contract_clauses(
         return Ok(Vec::new());
     }
 
+    let states_postconditions = matches!(declaration, CallableSymbolId::TraitMember(_));
+
     required
         .value()
         .iter()
+        .filter(|clause| !states_postconditions || clause.kind() == CallableContractClauseKind::Requires)
         .map(|clause| (clause, clause.predicate().expect("a predicate contract holds predicates")))
         .filter(|(_, predicate)| {
             !predicate
