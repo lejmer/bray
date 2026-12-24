@@ -2,318 +2,282 @@ trusted module std.format;
 
 using std.numeric;
 
-// The product of a significand and the largest needed power of five has at most 767 decimal digits for IEEE binary64
-// and 11564 for IEEE binary128. Limbs of base 10^9 cover both bounds in local storage.
-// Formatting takes the capacity as its constant argument, which also tells formats of at most 64 bits from wider ones.
-internal const NATIVE_REAL_LIMBS: usize = 96;
+// The number of 64-bit words that hold the fraction of every finite value. The integer part needs fewer. One word would
+// hold the fraction of an `r16`, but its integer part follows in the next words.
+internal const REAL_16_WORDS: usize = 3;
 
-internal const WIDE_REAL_LIMBS: usize = 1288;
+internal const REAL_32_WORDS: usize = 3;
 
-// The first `length` limbs hold a number from its least significant limb on.
-internal struct RealLimbs
+internal const REAL_64_WORDS: usize = 17;
+
+internal const REAL_128_WORDS: usize = 258;
+
+// The space for the text of a number with a fixed precision, for each word of its fraction.
+// Every bit of a fraction gives one decimal digit. A word of an integer has fewer than 20 digits.
+internal const REAL_WORD_INTEGER_DIGITS: usize = 20;
+
+internal const REAL_WORD_TEXT_CAPACITY: usize = REAL_WORD_INTEGER_DIGITS + 64;
+
+internal const POWERS_OF_TEN: [u64; DECIMAL_CHUNK_DIGITS + 1] = powers_of_ten();
+
+internal const func powers_of_ten() -> [u64; DECIMAL_CHUNK_DIGITS + 1]
 {
-    mut limbs: &mut [u32];
-    mut length: usize;
-}
+    let mut powers: [u64; DECIMAL_CHUNK_DIGITS + 1] = [1; DECIMAL_CHUNK_DIGITS + 1];
 
-internal union RealCoefficient
-{
-    Small(pos value: u128);
-    /// The digits are in the limbs that accompany the rendering.
-    Large;
-}
-
-internal struct RealFixed
-{
-    coefficient: RealCoefficient;
-    digits: usize;
-    scale: usize;
-    precision: usize;
-}
-
-internal func round_real_integer(pos value: u128, pos shift: u32) -> u128
-{
-    if shift == 0
+    for index in 0..DECIMAL_CHUNK_DIGITS
     {
-        return value;
+        powers[index + 1] = powers[index] * 10;
     }
 
-    let one: u128 = 1;
-
-    if shift >= 128
-    {
-        if shift == 128 && value > one << 127
-        {
-            return 1;
-        }
-
-        return 0;
-    }
-
-    let half: u128 = one << (shift - 1) as u128;
-    let remainder: u128 = value & (one << shift as u128) - 1;
-    let mut rounded: u128 = value >> shift as u128;
-
-    if remainder > half || remainder == half && rounded % 2 != 0
-    {
-        rounded += 1;
-    }
-
-    return rounded;
+    return powers;
 }
 
-internal func append_real_limbs(pos value: &mut RealLimbs, pos mut number: u128)
+// Writes a number to words that are zero, from the least significant word on. The bits must fit.
+internal func place_real_bits(pos words: &mut [u64], pos value: u128, pos position: usize)
 {
-    while number != 0
+    let shift: u64 = (position % 64) as u64;
+    let mut index: usize = position / 64;
+    let mut rest: u128 = value >> 64 - shift as u128;
+
+    words[index] = std.numeric.truncate_to<u64>(value) << shift;
+
+    while rest != 0
     {
-        value.limbs[value.length] = std.numeric.truncate_to<u32>(number % 1000000000);
-        value.length += 1;
-        number /= 1000000000;
+        index += 1;
+        words[index] = std.numeric.truncate_to<u64>(rest);
+        rest >>= 64;
     }
 }
 
-internal func multiply_real_big(pos value: &mut RealLimbs, pos factor: u32)
+// Multiplies the fraction that the words hold and returns the new integer part.
+internal func multiply_real_fraction(pos words: &mut [u64], pos factor: u64) -> u64
 {
     let mut carry: u64 = 0;
 
-    for index in 0..value.length
+    for index in 0..words.length()
     {
-        let part: u64 = value.limbs[index] as u64 * factor as u64 + carry;
+        let part: u128 = words[index] as u128 * factor as u128 + carry as u128;
 
-        value.limbs[index] = std.numeric.truncate_to<u32>(part % 1000000000);
-        carry = part / 1000000000;
+        words[index] = std.numeric.truncate_to<u64>(part);
+        carry = std.numeric.truncate_to<u64>(part >> 64);
     }
 
-    append_real_limbs(value, carry as u128);
+    return carry;
 }
 
-// The largest power of five that fits a limb factor, and its exponent.
-internal const REAL_FIVE_POWER: u32 = 1220703125;
-
-internal const REAL_FIVE_DIGITS: usize = 13;
-
-internal func multiply_real_fives(pos value: &mut RealLimbs, pos mut count: usize)
+// Writes the digits of a fraction with one word from `start` to `end` and returns the rest of the fraction. This needs
+// no division, unlike the digits of a larger product. The storage already holds the zeroes after the last other digit.
+internal func render_real_fraction(pos digits: &mut [u8], pos start: usize, pos end: usize, pos fraction: u64) -> u64
 {
-    while count >= REAL_FIVE_DIGITS
+    let mut position: usize = start;
+    let mut rest: u64 = fraction;
+
+    while rest != 0 && end - position >= 2
     {
-        multiply_real_big(value, REAL_FIVE_POWER);
-        count -= REAL_FIVE_DIGITS;
+        let product: u128 = rest as u128 * 100;
+        let pair: usize = std.numeric.truncate_to<usize>(product >> 64) * 2;
+
+        digits[position + 1] = DIGIT_PAIRS[pair + 1];
+        digits[position] = DIGIT_PAIRS[pair];
+        position += 2;
+        rest = std.numeric.truncate_to<u64>(product);
     }
 
-    if count != 0
+    if rest != 0 && position != end
     {
-        let mut factor: u32 = 1;
+        let product: u128 = rest as u128 * 10;
 
-        while count != 0
-        {
-            factor *= 5;
-            count -= 1;
-        }
-
-        multiply_real_big(value, factor);
+        digits[position] = b"0"[0] + std.numeric.truncate_to<u8>(product >> 64);
+        rest = std.numeric.truncate_to<u64>(product);
     }
+
+    return rest;
 }
 
-internal func multiply_real_twos(pos value: &mut RealLimbs, pos mut count: u32)
+// Divides the integer that the words hold by 10^9 and returns the remainder.
+internal func divide_real_integer(pos words: &mut [u64]) -> u64
 {
-    while count >= 29
-    {
-        multiply_real_big(value, 536870912);
-        count -= 29;
-    }
-
-    if count != 0
-    {
-        let one: u32 = 1;
-
-        multiply_real_big(value, one << count);
-    }
-}
-
-internal func divide_real_big(pos value: &mut RealLimbs, pos divisor: u32) -> u32
-{
-    let mut carry: u64 = 0;
-    let mut index: usize = value.length;
+    let mut remainder: u64 = 0;
+    let mut index: usize = words.length();
 
     while index != 0
     {
         index -= 1;
 
-        let part: u64 = carry * 1000000000 + value.limbs[index] as u64;
+        let high: u64 = remainder << 32 | words[index] >> 32;
+        let low: u64 = high % 1000000000 << 32 | words[index] & std.numeric.U32_MAX as u64;
 
-        value.limbs[index] = std.numeric.truncate_to<u32>(part / divisor as u64);
-        carry = part % divisor as u64;
+        words[index] = high / 1000000000 << 32 | low / 1000000000;
+        remainder = low % 1000000000;
     }
 
-    while value.length > 1 && value.limbs[value.length - 1] == 0
-    {
-        value.length -= 1;
-    }
-
-    return std.numeric.truncate_to<u32>(carry);
+    return remainder;
 }
 
-internal func increment_real_big(pos value: &mut RealLimbs)
+// Writes the digits of an integer before `end` and returns the position of the first one. The words end up as zero.
+internal func render_real_integer(pos digits: &mut [u8], pos end: usize, pos words: &mut [u64]) -> usize
 {
-    let mut index: usize = 0;
+    let mut start: usize = end;
+    let mut count: usize = words.length();
 
-    while index < value.length && value.limbs[index] == 999999999
+    loop
     {
-        value.limbs[index] = 0;
-        index += 1;
-    }
-
-    if index == value.length
-    {
-        value.limbs[index] = 0;
-        value.length += 1;
-    }
-
-    value.limbs[index] += 1;
-}
-
-internal func round_real_big(pos value: &mut RealLimbs, pos mut count: u32)
-{
-    let one: u32 = 1;
-    let mut sticky: bool = false;
-
-    while count != 0
-    {
-        let step: u32 = if count >= 29
+        while count != 0 && words[count - 1] == 0
         {
-            yield 29;
+            count -= 1;
+        }
+
+        let chunk: u64 = divide_real_integer(&mut words[..count]);
+
+        if count == 0 || count == 1 && words[0] == 0
+        {
+            return render_decimal_digits(digits, start, chunk);
+        }
+
+        _ = render_decimal_digits(digits, start, chunk);
+
+        start -= 9;
+    }
+}
+
+/// Writes `significand * 2^exponent` with `precision` digits after the point, rounded to the nearest and to even.
+///
+/// The storage starts out with zero digits.
+internal func fixed_real_text<const WORDS: usize>(
+    pos storage: &mut [u8],
+    pos significand: u128,
+    pos exponent: i32,
+    pos precision: usize,
+) -> RealText
+{
+    let point: usize = WORDS * REAL_WORD_INTEGER_DIGITS;
+    let mut words: [u64; WORDS] = [0; WORDS];
+
+    if exponent >= 0
+    {
+        let shift: u128 = std.numeric.truncate_to<u128>(exponent);
+
+        let start: usize = if shift < 128 && significand <= std.numeric.U128_MAX >> shift
+        {
+            yield render_wide_decimal_digits(storage, point, significand << shift);
         }
         else
         {
-            yield count;
+            place_real_bits(&mut words[..], significand, std.numeric.truncate_to<usize>(exponent));
+
+            yield render_real_integer(storage, point, &mut words[..]);
         };
 
-        let divisor: u32 = one << step;
-        let remainder: u32 = divide_real_big(value, divisor);
+        return finish_fixed_real_text(storage, start, point, precision);
+    }
 
-        count -= step;
+    let fraction_bits: usize = std.numeric.truncate_to<usize>(-exponent);
+    let count: usize = (fraction_bits + 63) / 64;
+    let mut integer: u128 = 0;
 
-        if count == 0
+    // The words above the fraction receive the integer part. It is zero where they don't exist.
+    place_real_bits(&mut words[..], significand, count * 64 - fraction_bits);
+
+    if count + 1 < WORDS
+    {
+        integer = words[count + 1] as u128 << 64 | words[count] as u128;
+    }
+
+    let mut start: usize = render_wide_decimal_digits(storage, point, integer);
+    let mut end: usize = point;
+    let mut position: usize = point + 1;
+    let mut first: usize = 0;
+
+    if precision != 0
+    {
+        end = position + lesser(precision, fraction_bits);
+    }
+
+    // Low words turn into zero, because every product with a power of ten also moves the fraction up.
+    while first < count && words[first] == 0
+    {
+        first += 1;
+    }
+
+    while position < end && count - first > 1
+    {
+        let digits: usize = lesser(end - position, DECIMAL_CHUNK_DIGITS);
+        let chunk: u64 = multiply_real_fraction(&mut words[first..count], POWERS_OF_TEN[digits]);
+
+        position += digits;
+
+        _ = render_decimal_digits(storage, position, chunk);
+
+        while words[first] == 0 && first < count - 1
         {
-            let half: u32 = divisor / 2;
-
-            if remainder > half || remainder == half && (sticky || value.limbs[0] % 2 != 0)
-            {
-                increment_real_big(value);
-            }
-        }
-        else
-        {
-            if value.length == 1 && value.limbs[0] == 0
-            {
-                return;
-            }
-
-            sticky = sticky || remainder != 0;
+            first += 1;
         }
     }
+
+    if position < end && first < count
+    {
+        words[first] = render_real_fraction(storage, position, end, words[first]);
+    }
+
+    let half: u64 = 9223372036854775808;
+    let rest: u64 = words[count - 1];
+
+    // The digits have the same parity as their characters.
+    if rest > half || rest == half && (first < count - 1 || storage[end - 1] % 2 != 0)
+    {
+        start = lesser(start, increment_real_text(storage, end, point));
+    }
+
+    return finish_fixed_real_text(storage, start, point, precision);
 }
 
-internal func real_fixed_coefficient(
-    pos mut value: u128,
-    pos exponent: i32,
-    pos mut precision: usize,
-    pos limbs: &mut RealLimbs,
-) -> RealCoefficient
+// Adds one to the last digit before `end` and returns the position of the first digit that changed.
+internal func increment_real_text(pos storage: &mut [u8], pos end: usize, pos point: usize) -> usize
 {
-    let shift: i32 = exponent + std.numeric.truncate_to<i32>(precision);
+    let mut index: usize = end - 1;
 
-    while precision >= REAL_FIVE_DIGITS && value <= std.numeric.U128_MAX / REAL_FIVE_POWER as u128
+    while storage[index] == b"9"[0] || index == point
     {
-        value *= REAL_FIVE_POWER as u128;
-        precision -= REAL_FIVE_DIGITS;
+        storage[index] = b"0"[0];
+        index -= 1;
     }
 
-    while precision != 0 && value <= std.numeric.U128_MAX / 5
-    {
-        value *= 5;
-        precision -= 1;
-    }
+    storage[index] += 1;
 
+    return index;
+}
+
+// Adds the point and the zeroes that follow the digits. The storage already holds as many zeroes as fit.
+internal func finish_fixed_real_text(
+    pos storage: &mut [u8],
+    pos start: usize,
+    pos point: usize,
+    pos precision: usize,
+) -> RealText
+{
     if precision == 0
     {
-        if shift <= 0
+        return RealText
         {
-            return RealCoefficient.Small(round_real_integer(value, std.numeric.truncate_to<u32>(-shift)));
-        }
-
-        if shift < 128 && value <= (std.numeric.U128_MAX >> std.numeric.truncate_to<u128>(shift))
-        {
-            return RealCoefficient.Small(value << std.numeric.truncate_to<u128>(shift));
-        }
+            start = start,
+            split = point,
+            end = point,
+            zeroes = 0,
+        };
     }
 
-    append_real_limbs(limbs, value);
-    multiply_real_fives(limbs, precision);
+    // One byte stays free for the suffix of a complex number.
+    let digits: usize = lesser(precision, storage.length() - point - 2);
 
-    if shift > 0
+    let end: usize = point + 1 + digits;
+
+    storage[point] = b"."[0];
+
+    return RealText
     {
-        multiply_real_twos(limbs, std.numeric.truncate_to<u32>(shift));
-    }
-    else
-    {
-        round_real_big(limbs, std.numeric.truncate_to<u32>(-shift));
-    }
-
-    return RealCoefficient.Large;
-}
-
-internal func fixed_real_decimal(
-    pos mut significand: u128,
-    pos mut exponent: i32,
-    pos precision: usize,
-    pos limbs: &mut RealLimbs,
-) -> RealFixed
-{
-    // Remove exact binary factors before choosing the terminating decimal scale.
-    // This keeps values such as 1.5 in the scalar case even at huge precision.
-    if significand != 0
-    {
-        let one: u128 = 1;
-        let mut shift: u128 = 64;
-
-        while shift != 0
-        {
-            if significand & (one << shift) - 1 == 0
-            {
-                significand >>= shift;
-                exponent += std.numeric.truncate_to<i32>(shift);
-            }
-
-            shift /= 2;
-        }
-    }
-
-    let mut scale: usize = 0;
-
-    if exponent < 0 && significand != 0
-    {
-        scale = std.numeric.truncate_to<usize>(-exponent);
-
-        if precision < scale
-        {
-            scale = precision;
-        }
-    }
-
-    let coefficient: RealCoefficient = real_fixed_coefficient(significand, exponent, scale, limbs);
-
-    let digits: usize = match coefficient
-    {
-        case Small(value) { yield decimal_digit_count(value); }
-        case Large { yield (limbs.length - 1) * 9 + decimal_digit_count(limbs.limbs[limbs.length - 1] as u128); }
-    };
-
-    return RealFixed
-    {
-        coefficient = coefficient,
-        digits = digits,
-        scale = scale,
-        precision = precision,
+        start = start,
+        split = end,
+        end = end,
+        zeroes = precision - digits,
     };
 }

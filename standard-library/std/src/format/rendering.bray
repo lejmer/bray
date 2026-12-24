@@ -154,34 +154,6 @@ internal func padding_count(pos width: usize, pos content_length: usize) -> usiz
     return 0;
 }
 
-internal func decimal_digit_count(pos value: u128) -> usize
-{
-    let mut wide: u128 = value;
-    let mut count: usize = 1;
-
-    while wide > std.numeric.U64_MAX as u128
-    {
-        wide /= DECIMAL_CHUNK;
-        count += DECIMAL_CHUNK_DIGITS;
-    }
-
-    let mut remaining: u64 = std.numeric.truncate_to<u64>(wide);
-
-    while remaining >= 10000
-    {
-        remaining /= 10000;
-        count += 4;
-    }
-
-    while remaining >= 10
-    {
-        remaining /= 10;
-        count += 1;
-    }
-
-    return count;
-}
-
 internal func left_padding(pos padding: usize, pos options: &Options) -> usize
 {
     match options.alignment

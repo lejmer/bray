@@ -2,14 +2,6 @@ trusted module std.format;
 
 using std.numeric;
 
-internal struct RealRadix
-{
-    coefficient: u128;
-    exponent: i32;
-    scale: usize;
-    precision: usize;
-}
-
 internal func real_significand_bits(pos mut value: u128) -> u32
 {
     let mut count: u32 = 0;
@@ -23,140 +15,89 @@ internal func real_significand_bits(pos mut value: u128) -> u32
     return count;
 }
 
-internal func radix_real(pos significand: u128, pos exponent: i32, pos group: u32, pos precision: usize?) -> RealRadix
+internal func round_real_integer(pos value: u128, pos shift: u32) -> u128
 {
-    if significand == 0
-    {
-        let mut requested: usize = 0;
-
-        if let ?digits = precision
-        {
-            requested = digits;
-        }
-
-        return RealRadix
-        {
-            coefficient = 0,
-            exponent = 0,
-            scale = 0,
-            precision = requested
-        };
-    }
-
-    let bits: u32 = real_significand_bits(significand) - 1;
-    let mut output_exponent: i32 = exponent + std.numeric.truncate_to<i32>(bits);
-    let mut digits: u32 = (bits + group - 1) / group;
-    let mut requested: usize = digits as usize;
-
-    if let ?count = precision
-    {
-        requested = count;
-
-        if count < digits as usize
-        {
-            digits = std.numeric.truncate_to<u32>(count);
-        }
-    }
-
-    let scale: u32 = digits * group;
     let one: u128 = 1;
-    let mut coefficient: u128 = significand;
+    let half: u128 = one << (shift - 1) as u128;
+    let remainder: u128 = value & (one << shift as u128) - 1;
+    let mut rounded: u128 = value >> shift as u128;
 
-    if scale < bits
+    if remainder > half || remainder == half && rounded % 2 != 0
     {
-        coefficient = round_real_integer(coefficient, bits - scale);
-
-        if coefficient == one << (scale + 1) as u128
-        {
-            coefficient >>= 1;
-            output_exponent += 1;
-        }
-    }
-    else
-    {
-        coefficient <<= (scale - bits) as u128;
+        rounded += 1;
     }
 
-    if precision matches none
-    {
-        let radix: u128 = one << group as u128;
-
-        while digits != 0 && coefficient % radix == 0
-        {
-            coefficient /= radix;
-            digits -= 1;
-        }
-
-        requested = digits as usize;
-    }
-
-    return RealRadix
-    {
-        coefficient = coefficient,
-        exponent = output_exponent,
-        scale = digits as usize,
-        precision = requested,
-    };
+    return rounded;
 }
 
-internal func write_real_radix<Destination>(
-    pos destination: &mut Destination,
-    pos value: &RealRadix,
+/// Writes `significand * 2^exponent` with one digit before the point and a binary exponent.
+internal func radix_real_text(
+    pos storage: &mut [u8],
+    pos significand: u128,
+    pos exponent: i32,
     pos options: &Options,
-) -> Result<unit, Destination(Sink).Failure>
-    with(Destination: Sink)
+) -> RealText
 {
-    let bits: u128 = radix_bits(options) as u128;
-    let mask: u8 = radix_mask(options);
-    let uppercase: bool = uppercase_digits(options);
-    let mut digits: bytes<116> = [0; 116];
-    let mut start: usize = 116;
-    let mut remaining: usize = value.scale;
-    let mut coefficient: u128 = value.coefficient;
+    let group: u32 = radix_bits(options) as u32;
+    let mut digits: u32 = 0;
+    let mut coefficient: u128 = significand;
+    let mut output_exponent: i32 = 0;
 
-    while remaining != 0
+    if significand != 0
     {
-        start -= 1;
-        digits[start] = digit_byte(std.numeric.truncate_to<u8>(coefficient) & mask, uppercase);
-        coefficient >>= bits;
-        remaining -= 1;
+        let bits: u32 = real_significand_bits(significand) - 1;
+
+        output_exponent = exponent + std.numeric.truncate_to<i32>(bits);
+        digits = (bits + group - 1) / group;
+
+        if let ?precision = options.precision
+        {
+            if precision < digits as usize
+            {
+                digits = std.numeric.truncate_to<u32>(precision);
+            }
+        }
+
+        let scale: u32 = digits * group;
+        let one: u128 = 1;
+
+        if scale < bits
+        {
+            coefficient = round_real_integer(coefficient, bits - scale);
+
+            if coefficient == one << (scale + 1) as u128
+            {
+                coefficient >>= 1;
+                output_exponent += 1;
+            }
+        }
+        else
+        {
+            coefficient <<= (scale - bits) as u128;
+        }
+
+        if options.precision matches none
+        {
+            let mask: u128 = radix_mask(options) as u128;
+
+            while digits != 0 && coefficient & mask == 0
+            {
+                coefficient >>= group as u128;
+                digits -= 1;
+            }
+        }
     }
 
-    if value.precision != 0
+    let mut zeroes: usize = 0;
+
+    if let ?precision = options.precision
     {
-        start -= 1;
-        digits[start] = b"."[0];
+        zeroes = precision - digits as usize;
     }
 
-    start -= 1;
-    digits[start] = digit_byte(std.numeric.truncate_to<u8>(coefficient), uppercase);
-    start -= 1;
+    let start: usize = render_real_radix_digits(storage, coefficient, digits, digits != 0 || zeroes != 0, options);
 
-    digits[start] = if uppercase
-    {
-        yield b"X"[0];
-    }
-    else
-    {
-        yield b"x"[0];
-    };
-
-    if options.radix matches Binary
-    {
-        digits[start] = b"b"[0];
-    }
-    else if options.radix matches Octal
-    {
-        digits[start] = b"o"[0];
-    }
-
-    start -= 1;
-    digits[start] = b"0"[0];
-
-    try destination.write(&digits[start..116]);
-    try write_leading_zeroes<Destination>(&mut destination.*, value.precision - value.scale);
-
-    let marker: u8 = if uppercase
+    let marker: u8 = if uppercase_digits(options)
     {
         yield b"P"[0];
     }
@@ -165,5 +106,57 @@ internal func write_real_radix<Destination>(
         yield b"p"[0];
     };
 
-    return write_real_exponent<Destination>(destination, value.exponent, marker);
+    return RealText
+    {
+        start = start,
+        split = REAL_TEXT_DIGITS_END,
+        end = render_real_exponent(storage, REAL_TEXT_DIGITS_END, output_exponent, marker),
+        zeroes = zeroes,
+    };
+}
+
+// Writes the prefix and the digits, of which `fraction` follow the point.
+internal func render_real_radix_digits(
+    pos storage: &mut [u8],
+    pos mut coefficient: u128,
+    pos fraction: u32,
+    pos pointed: bool,
+    pos options: &Options,
+) -> usize
+{
+    let bits: u128 = radix_bits(options) as u128;
+    let mask: u8 = radix_mask(options);
+    let uppercase: bool = uppercase_digits(options);
+    let mut start: usize = REAL_TEXT_DIGITS_END;
+
+    for _ in 0..fraction
+    {
+        start -= 1;
+        storage[start] = digit_byte(std.numeric.truncate_to<u8>(coefficient) & mask, uppercase);
+        coefficient >>= bits;
+    }
+
+    if pointed
+    {
+        start -= 1;
+        storage[start] = b"."[0];
+    }
+
+    start -= 1;
+    storage[start] = digit_byte(std.numeric.truncate_to<u8>(coefficient), uppercase);
+    start -= 1;
+
+    storage[start] = match options.radix
+    {
+        case Binary { yield b"b"[0]; }
+        case Octal { yield b"o"[0]; }
+        case Decimal { yield b"d"[0]; }
+        case HexadecimalLowercase { yield b"x"[0]; }
+        case HexadecimalUppercase { yield b"X"[0]; }
+    };
+
+    start -= 1;
+    storage[start] = b"0"[0];
+
+    return start;
 }

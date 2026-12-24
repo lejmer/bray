@@ -46,6 +46,6 @@ impl C256Format = c256(Format<Destination>)
     {
         let (real, imaginary): (u128, u128) = complex256_bits(&self);
 
-        return write_complex_bits<Destination, 112, 15, WIDE_REAL_LIMBS>(destination, real, imaginary, options);
+        return write_wide_complex_bits<Destination>(destination, real, imaginary, options);
     }
 }
