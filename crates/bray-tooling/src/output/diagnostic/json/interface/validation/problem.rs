@@ -110,9 +110,6 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
                 },
             ],
         ),
-        Problem::DuplicateExternalIdentity(identity) => {
-            problem("duplicate_external_identity", [problem_symbol_identity("identity", identity)])
-        }
         Problem::RelationshipSymbolOutOfBounds { interface, symbol } => problem(
             "relationship_symbol_out_of_bounds",
             [
@@ -201,13 +198,6 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
             "surface_duplicate_dependency_package",
             [problem_text("package", package.as_str())],
         ),
-        Problem::SurfaceNonCanonicalSymbolOrder { previous, current } => problem(
-            "surface_non_canonical_symbol_order",
-            [
-                problem_count("previous", *previous),
-                problem_count("current", *current),
-            ],
-        ),
         Problem::SurfaceIdentity(cause) => problem("surface_identity", identity_surface_problem_fields(*cause)),
         Problem::SurfaceRelationshipSymbolOutOfBounds(relationship) => {
             problem("surface_relationship_symbol_out_of_bounds", relationship_fields(*relationship))
@@ -288,9 +278,9 @@ fn identity_surface_problem_fields(
             fields.push(problem_text("declared_kind", declared.as_str()));
             fields.push(problem_text("keyed_kind", keyed.as_str()));
         }
-        Problem::DuplicateExternalKey { first, duplicate } => {
-            fields.push(problem_count("first", first));
-            fields.push(problem_count("duplicate", duplicate));
+        Problem::NonCanonicalSymbolOrder { previous, current } => {
+            fields.push(problem_count("previous", previous));
+            fields.push(problem_count("current", current));
         }
         Problem::InvalidContainer { symbol, container } | Problem::ContainerKeyMismatch { symbol, container } => {
             fields.push(problem_count("symbol", symbol));

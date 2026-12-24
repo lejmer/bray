@@ -16,7 +16,7 @@ pub(super) struct AssignedIdentity {
 struct AssignedSymbols {
     identities: Vec<AssignedIdentity>,
     local_index: LocalSymbolIndex,
-    external_index: BTreeMap<crate::ExternalSymbolKey, AnySymbolId>,
+    external_index: Vec<(crate::ExternalSymbolKey, AnySymbolId)>,
 }
 
 pub(super) fn build_imported_symbol_skeleton(
@@ -80,7 +80,8 @@ fn validate_and_sort_inputs(
     Ok(())
 }
 
-type LocalSymbolIndex = BTreeMap<(crate::ImportedInterfaceId, crate::InterfaceSymbolId), AnySymbolId>;
+/// The symbols of each interface, in the order of their interface-local IDs.
+type LocalSymbolIndex = BTreeMap<crate::ImportedInterfaceId, Vec<AnySymbolId>>;
 
 fn assign_symbol_ids(
     first_symbol_id: SymbolId,
@@ -109,13 +110,13 @@ fn assign_symbol_ids(
         });
     }
 
+    // Every surface is already in key order, so this merges the surfaces. Their packages differ, so all keys do too.
     identities.sort_by(|left, right| left.1.key().cmp(right.1.key()));
 
     let mut assigned = Vec::with_capacity(identities.len());
 
-    let mut local_index = BTreeMap::new();
-    let mut external_index = BTreeMap::new();
-    let mut external_origins = BTreeMap::new();
+    let mut local_index = LocalSymbolIndex::new();
+    let mut external_index = Vec::with_capacity(identities.len());
 
     for (offset, (interface, identity)) in identities.into_iter().enumerate() {
         let offset = u32::try_from(offset).map_err(|_| ImportedSymbolSkeletonBuildError::SymbolCapacityExceeded {
@@ -135,17 +136,11 @@ fn assign_symbol_ids(
         let id = AnySymbolId::from_kind(identity.kind(), symbol_id)
             .ok_or(ImportedSymbolSkeletonBuildError::UnsupportedSymbolKind(identity.kind()))?;
 
-        if let Some(first) = external_origins.insert(identity.key().clone(), interface) {
-            return Err(ImportedSymbolSkeletonBuildError::DuplicateExternalKey {
-                key: identity.key().clone(),
-                first,
-                duplicate: interface,
-            });
-        }
+        // The index shares the Arc-backed key with the identity.
+        external_index.push((identity.key().clone(), id));
 
-        external_index.insert(identity.key().clone(), id);
-
-        local_index.insert((interface, identity.id()), id);
+        // Interface-local IDs follow the key order, so each symbol lands at the position of its ID.
+        local_index.entry(interface).or_default().push(id);
 
         assigned.push(AssignedIdentity { interface, identity, id });
     }
@@ -281,7 +276,7 @@ fn build_relationships(
 fn build_lookups(
     inputs: &[ImportedSymbolSkeletonInput],
     local_index: &LocalSymbolIndex,
-    external_index: &BTreeMap<crate::ExternalSymbolKey, AnySymbolId>,
+    external_index: &[(crate::ExternalSymbolKey, AnySymbolId)],
 ) -> Result<super::snapshot::ImportedLookups, ImportedSymbolSkeletonBuildError> {
     let mut lookups = BTreeMap::<_, BTreeMap<_, _>>::new();
 
@@ -293,7 +288,7 @@ fn build_lookups(
                 return Err(ImportedSymbolSkeletonBuildError::InvalidLookupOwner(owner));
             }
 
-            let Some(target) = external_index.get(edge.target()).copied() else {
+            let Some(target) = super::snapshot::symbol_by_external_key(external_index, edge.target()) else {
                 return Err(ImportedSymbolSkeletonBuildError::MissingLookupTarget(edge.target().clone()));
             };
 
@@ -323,7 +318,11 @@ fn local_symbol(
         ImportedSymbolSkeletonBuildError::LookupOwnerOutOfBounds { interface, owner: symbol }
     };
 
-    local_index.get(&(interface, symbol)).copied().ok_or(error)
+    symbol
+        .to_index()
+        .and_then(|index| local_index.get(&interface)?.get(index))
+        .copied()
+        .ok_or(error)
 }
 
 #[cfg(test)]

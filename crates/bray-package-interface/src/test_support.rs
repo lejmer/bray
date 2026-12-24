@@ -199,6 +199,7 @@ fn package_interface_export_bundle_for(
     );
 
     let template_owner = surface
+        .symbols()
         .symbol_by_external_key(&function)
         .unwrap_or_else(|| panic!("test template owner must be present"));
 
@@ -638,6 +639,7 @@ pub fn constant_callable_body(bundle: &PackageInterfaceExportBundle) -> crate::I
 
 fn local_by_key(surface: &PackageInterfaceSurface, key: &ExternalSymbolKey) -> InterfaceSymbolReference {
     surface
+        .symbols()
         .symbol_by_external_key(key)
         .map(InterfaceSymbolReference::Local)
         .unwrap_or_else(|| panic!("test symbol key must be present: {key:?}"))

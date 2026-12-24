@@ -586,7 +586,12 @@ mod tests {
         );
 
         let reference = |key| {
-            InterfaceSymbolReference::Local(surface.symbol_by_external_key(key).expect("fixture symbol is exported"))
+            InterfaceSymbolReference::Local(
+                surface
+                    .symbols()
+                    .symbol_by_external_key(key)
+                    .expect("fixture symbol is exported"),
+            )
         };
 
         let first = reference(&first);
