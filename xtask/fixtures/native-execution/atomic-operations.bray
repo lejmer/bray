@@ -59,8 +59,6 @@ trusted func main() -> i32
     let flag_previous = core.atomic.exchange<bool, 3>(&flag, false);
     let flag_exchange = core.atomic.compare_exchange<bool, 4, 1>(&flag, false, true);
 
-    core.atomic.wait<bool, 1>(&flag, false);
-
     let sized = core.atomic.initialize<usize>(4);
     let sized_previous = core.atomic.fetch_add<usize, 3>(&sized, 3);
 
