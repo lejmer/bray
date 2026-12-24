@@ -187,7 +187,7 @@ impl MirMemoryOperation {
         self
     }
 
-    /// Native word operation used when this operation specializes to 32-bit atomic storage.
+    /// Native word operation that this operation calls. Checking admits only 32-bit storage for it.
     pub const fn atomic_word_runtime_role(&self) -> Option<bray_runtime_interface::RuntimeAbiRole> {
         use bray_runtime_interface::RuntimeAbiRole;
 

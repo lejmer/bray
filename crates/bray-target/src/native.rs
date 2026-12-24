@@ -217,21 +217,22 @@ impl NativeTarget {
 
 fn native_atomic_properties() -> TargetAtomicSupport {
     TargetAtomicSupport::new(
-        lock_free_integer(1),
-        lock_free_integer(2),
-        lock_free_integer(4),
-        lock_free_integer(8),
+        lock_free_integer(1, false),
+        lock_free_integer(2, false),
+        // Native thread parking compares one 32-bit word.
+        lock_free_integer(4, true),
+        lock_free_integer(8, false),
         unavailable_atomic(16),
         lock_free_pointer(8),
     )
 }
 
-fn lock_free_integer(alignment: u64) -> TargetAtomicRepresentationSupport {
-    atomic_representation(TargetAtomicOperations::integer(), alignment, true)
+fn lock_free_integer(alignment: u64, wait_notify: bool) -> TargetAtomicRepresentationSupport {
+    atomic_representation(TargetAtomicOperations::integer(), alignment, wait_notify)
 }
 
 fn lock_free_pointer(alignment: u64) -> TargetAtomicRepresentationSupport {
-    atomic_representation(TargetAtomicOperations::pointer(), alignment, true)
+    atomic_representation(TargetAtomicOperations::pointer(), alignment, false)
 }
 
 fn unavailable_atomic(alignment: u64) -> TargetAtomicRepresentationSupport {
@@ -348,11 +349,12 @@ mod tests {
                 (TargetAtomicRepresentation::U128, 16, false),
                 (TargetAtomicRepresentation::Pointer, 8, true),
             ] {
+                let wait_notify = representation == TargetAtomicRepresentation::U32;
                 let representation = atomics.representation(representation);
 
                 assert_eq!(representation.required_alignment().get(), alignment);
                 assert_eq!(representation.always_lock_free(), available);
-                assert_eq!(representation.wait_notify(), available);
+                assert_eq!(representation.wait_notify(), wait_notify);
                 assert_eq!(representation.cross_process(), available);
             }
 

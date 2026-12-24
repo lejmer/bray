@@ -98,7 +98,10 @@ where
         AtomicRepresentationResolution::Known(representation) => {
             value_operation_allowed(hook, representation) && operation_available(request, hook, representation.target)
         }
-        AtomicRepresentationResolution::OpenGeneric => true,
+        // Not every element type can park a thread, and an open one does not show whether it can.
+        AtomicRepresentationResolution::OpenGeneric => {
+            !matches!(hook, Hook::AtomicWait | Hook::AtomicNotifyOne | Hook::AtomicNotifyAll)
+        }
     };
 
     if !available {

@@ -75,16 +75,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Ok(None)
             }
-            CheckedMemoryOperationKind::AtomicNotify { value, .. } => {
-                if self.atomic_storage_type(value)? == self.types.context().i32_type().into() {
-                    let [storage] = operation.operands() else {
-                        panic!("atomic notification requires one checked storage operand");
-                    };
+            CheckedMemoryOperationKind::AtomicNotify { .. } => {
+                let [storage] = operation.operands() else {
+                    panic!("atomic notification requires one checked storage operand");
+                };
 
-                    let storage = self.memory_pointer(storage)?;
+                let storage = self.memory_pointer(storage)?;
 
-                    self.invoke_atomic_word(operation, &[storage.into()])?;
-                }
+                self.invoke_atomic_word(operation, &[storage.into()])?;
 
                 Ok(None)
             }
@@ -202,29 +200,26 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let expected = self.atomic_encode_value(expected, value)?;
 
         let waiting = self.types.context().append_basic_block(self.function, "atomic.wait");
-
+        let park = self.types.context().append_basic_block(self.function, "atomic.wait.park");
         let complete = self.types.context().append_basic_block(self.function, "atomic.wait.complete");
 
         llvm(self.builder.build_unconditional_branch(waiting))?;
         self.builder.position_at_end(waiting);
 
         let observed = self.atomic_load_storage(storage, value, order)?;
-        let equal = self.atomic_values_equal(observed, expected)?;
 
-        let retry = if expected.get_type() == self.types.context().i32_type().into() {
-            let park = self.types.context().append_basic_block(self.function, "atomic.wait.park");
+        let equal = llvm(self.builder.build_int_compare(
+            IntPredicate::EQ,
+            atomic_word(observed),
+            atomic_word(expected),
+            "atomic.wait.equal",
+        ))?;
 
-            self.builder.position_at_end(park);
-            self.invoke_atomic_word(operation, &[storage.into(), expected])?;
-            llvm(self.builder.build_unconditional_branch(waiting))?;
-            self.builder.position_at_end(waiting);
+        llvm(self.builder.build_conditional_branch(equal, park, complete))?;
 
-            park
-        } else {
-            waiting
-        };
-
-        llvm(self.builder.build_conditional_branch(equal, retry, complete))?;
+        self.builder.position_at_end(park);
+        self.invoke_atomic_word(operation, &[storage.into(), expected])?;
+        llvm(self.builder.build_unconditional_branch(waiting))?;
 
         self.builder.position_at_end(complete);
 
@@ -370,32 +365,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .map(|mapping| matches!(mapping.kind(), CodegenTypeKind::Boolean))
             .expect("atomic value types must have codegen mappings")
     }
+}
 
-    fn atomic_values_equal(
-        &self,
-        left: BasicValueEnum<'context>,
-        right: BasicValueEnum<'context>,
-    ) -> Result<IntValue<'context>, CodegenFailure> {
-        if let (Some(left), Some(right)) = (int_value(left), int_value(right)) {
-            return llvm(
-                self.builder
-                    .build_int_compare(IntPredicate::EQ, left, right, "atomic.wait.equal"),
-            );
-        }
-
-        let left =
-            pointer_value(left).expect("checked MIR memory translation requires an established mapping or value");
-
-        let right =
-            pointer_value(right).expect("checked MIR memory translation requires an established mapping or value");
-
-        llvm(self.builder.build_int_compare(
-            IntPredicate::EQ,
-            self.pointer_address(left)?,
-            self.pointer_address(right)?,
-            "atomic.wait.equal",
-        ))
-    }
+/// Returns the 32-bit word that an atomic wait compares.
+fn atomic_word(value: BasicValueEnum<'_>) -> IntValue<'_> {
+    int_value(value)
+        .filter(|value| value.get_type().get_bit_width() == 32)
+        .expect("checking admits atomic waits only on 32-bit storage")
 }
 
 const fn llvm_fetch_kind(kind: AtomicFetchKind) -> AtomicRMWBinOp {

@@ -7,19 +7,17 @@ using internal std.platform;
 using std.atomic;
 using std.memory;
 
-// Returns THREAD_NOT_ATTACHED for a thread that ended without running its entry.
+// Returns zero for a thread that ended without running its entry.
 trusted internal func await_thread_identity<T>(pos pointer: DataPointer<ThreadStorage<T>>) -> u64
 {
-    let value: &ThreadControl = internal thread_control<T>(pointer);
-    let mut identity: u64 = value.identity.load(order = std.atomic.LoadOrder.Acquire);
+    let control: &ThreadControl = internal thread_control<T>(pointer);
 
-    while identity == 0
+    while control.state.load(order = std.atomic.LoadOrder.Acquire) == THREAD_STARTING
     {
-        value.identity.wait(0, order = std.atomic.LoadOrder.Acquire);
-        identity = value.identity.load(order = std.atomic.LoadOrder.Acquire);
+        control.state.wait(THREAD_STARTING, order = std.atomic.LoadOrder.Acquire);
     }
 
-    return identity;
+    return control.identity.load(order = std.atomic.LoadOrder.Relaxed);
 }
 
 trusted internal func thread_control<T>(pos pointer: DataPointer<ThreadStorage<T>>) -> &ThreadControl

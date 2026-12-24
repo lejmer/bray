@@ -104,12 +104,12 @@ func native_atomic_target_facts_are_explicit()
     assert(!target.atomic.U128_ALWAYS_LOCK_FREE);
     assert(target.atomic.POINTER_ALWAYS_LOCK_FREE);
 
-    assert(target.atomic.U8_WAIT_NOTIFY);
-    assert(target.atomic.U16_WAIT_NOTIFY);
+    assert(!target.atomic.U8_WAIT_NOTIFY);
+    assert(!target.atomic.U16_WAIT_NOTIFY);
     assert(target.atomic.U32_WAIT_NOTIFY);
-    assert(target.atomic.U64_WAIT_NOTIFY);
+    assert(!target.atomic.U64_WAIT_NOTIFY);
     assert(!target.atomic.U128_WAIT_NOTIFY);
-    assert(target.atomic.POINTER_WAIT_NOTIFY);
+    assert(!target.atomic.POINTER_WAIT_NOTIFY);
 }
 
 @test
