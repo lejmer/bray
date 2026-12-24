@@ -6,17 +6,25 @@ use inkwell::targets::FileType;
 use crate::bitcode::bitcode_bytes;
 use crate::machine::LlvmTargetMachine;
 
+/// Whether another artifact of a module follows the one that is being serialized.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ModuleUse {
+    /// Another artifact follows and needs the module as it is.
+    Kept,
+    /// This is the last artifact of the module.
+    Last,
+}
+
 pub(crate) fn serialize_artifact(
     machine: &LlvmTargetMachine,
     module: &Module<'_>,
     kind: BackendArtifactKind,
+    module_use: ModuleUse,
 ) -> Result<ArtifactContent, CodegenFailure> {
     let bytes = match kind {
-        BackendArtifactKind::RelocatableObject => machine
-            .serialize(&machine_code_module(machine, module), FileType::Object)
+        BackendArtifactKind::RelocatableObject => machine_code(machine, module, FileType::Object, module_use)
             .map_err(|failure| artifact_serialization_failure(kind, failure))?,
-        BackendArtifactKind::Assembly => machine
-            .serialize(&machine_code_module(machine, module), FileType::Assembly)
+        BackendArtifactKind::Assembly => machine_code(machine, module, FileType::Assembly, module_use)
             .map_err(|failure| artifact_serialization_failure(kind, failure))?,
         // The caller selects the module state. Unoptimized IR is printed before the pipeline runs.
         BackendArtifactKind::BackendIr | BackendArtifactKind::UnoptimizedBackendIr => {
@@ -31,12 +39,23 @@ pub(crate) fn serialize_artifact(
     ArtifactContent::try_memory(bytes).map_err(|cause| CodegenFailure::invalid_artifact_content(kind, cause))
 }
 
-/// Copies the module for machine code, with every function in its own section.
-///
-/// Code generation rewrites the module it runs on. The copy lets the other artifacts still see it as optimized.
-fn machine_code_module<'context>(machine: &LlvmTargetMachine, module: &Module<'context>) -> Module<'context> {
-    let module = module.clone();
+/// Generates machine code, which rewrites the module it runs on. A module that is still needed is copied first.
+fn machine_code(
+    machine: &LlvmTargetMachine,
+    module: &Module<'_>,
+    file_type: FileType,
+    module_use: ModuleUse,
+) -> Result<Vec<u8>, CodegenFailure> {
+    let copy = (module_use == ModuleUse::Kept).then(|| module.clone());
+    let module = copy.as_ref().unwrap_or(module);
 
+    separate_functions(machine, module);
+
+    machine.serialize(module, file_type)
+}
+
+/// Puts every function in its own section, so that linkers can drop the unused ones.
+fn separate_functions(machine: &LlvmTargetMachine, module: &Module<'_>) {
     for function in module.get_functions().filter(|function| function.count_basic_blocks() > 0) {
         let value = function.as_global_value();
 
@@ -54,14 +73,12 @@ fn machine_code_module<'context>(machine: &LlvmTargetMachine, module: &Module<'c
                 if value.get_comdat().is_none()
                     && matches!(function.get_linkage(), Linkage::External | Linkage::Internal) =>
             {
-                crate::comdat::attach_unique(&module, value, &name);
+                crate::comdat::attach_unique(module, value, &name);
             }
             // Mach-O linkers drop single functions.
             ObjectFormat::Coff | ObjectFormat::MachO | ObjectFormat::WebAssembly | ObjectFormat::Xcoff => {}
         }
     }
-
-    module
 }
 
 pub(crate) fn native_unit(
@@ -139,7 +156,7 @@ mod tests {
     use inkwell::context::Context;
     use inkwell::memory_buffer::MemoryBuffer;
 
-    use super::{native_unit, serialize_artifact};
+    use super::{ModuleUse, native_unit, serialize_artifact};
 
     #[test]
     fn emitted_native_units_retain_their_hosted_runtime_dependency() {
@@ -178,7 +195,7 @@ mod tests {
 
                 machine.configure_module(&module);
 
-                let content = serialize_artifact(&machine, &module, BackendArtifactKind::RelocatableObject)
+                let content = serialize_artifact(&machine, &module, BackendArtifactKind::RelocatableObject, ModuleUse::Last)
                     .expect("LLVM emits the native object");
 
                 let unit = native_unit(&content, BackendArtifactKind::RelocatableObject, &target)
@@ -234,7 +251,7 @@ mod tests {
             machine.configure_module(&module);
 
             let content =
-                serialize_artifact(&machine, &module, BackendArtifactKind::Assembly).expect("LLVM emits the assembly");
+                serialize_artifact(&machine, &module, BackendArtifactKind::Assembly, ModuleUse::Kept).expect("LLVM emits the assembly");
 
             let bytes = content.read_shared().expect("the assembly is readable");
             let assembly = std::str::from_utf8(bytes.as_ref()).expect("the assembly is text");
@@ -246,7 +263,7 @@ mod tests {
     }
 
     #[test]
-    fn emitting_machine_code_leaves_the_module_unchanged() {
+    fn emitting_machine_code_leaves_a_kept_module_unchanged() {
         crate::initialization::initialize();
 
         let context = inkwell::context::Context::create();
@@ -275,7 +292,7 @@ mod tests {
             bray_codegen::BackendArtifactKind::RelocatableObject,
             bray_codegen::BackendArtifactKind::Assembly,
         ] {
-            super::serialize_artifact(&machine, &module, kind).expect("machine code serializes");
+            super::serialize_artifact(&machine, &module, kind, ModuleUse::Kept).expect("machine code serializes");
 
             assert_eq!(module.print_to_string().to_string(), before, "{kind:?}");
         }
