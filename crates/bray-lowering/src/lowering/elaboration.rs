@@ -125,6 +125,15 @@ pub fn expose_end_calls(
     bray_ir::elaborate_cleanup(capability, unit, plan, scalars, &reach_target, Some(&end_calls))
 }
 
+/// Returns the body that calls enter which don't go through a trait, without its entry checks.
+///
+/// # Errors
+///
+/// Returns an error when the reduced body does not fit its identity spaces.
+pub fn enter_directly(unit: MirUnit) -> Result<MirUnit, MirCapacityError> {
+    bray_ir::enter_directly(MirConstructionCapability::obtain(), unit)
+}
+
 /// Removes the cleanup control flow of an elaborated body that cannot run or has no effect.
 ///
 /// `reports` returns what ending a value of a type may report.

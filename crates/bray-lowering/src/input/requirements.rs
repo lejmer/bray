@@ -127,12 +127,17 @@ pub struct EntryCheck {
     pub message: Option<ConstantValueId>,
 }
 
-/// The asserted postconditions that a callable body doesn't prove, so it checks them at each
-/// normal return.
+/// The contract entries that a callable body checks itself.
 #[derive(Clone, Debug)]
-pub struct AssertedPostconditions {
-    entries: Arc<[AssertedPostcondition]>,
-    receiver: Option<ReceiverMode>,
+pub struct BodyChecks {
+    /// What the declaration asserts beyond the trait member that it fulfills. A call through the trait checks these where
+    /// the body starts.
+    pub requirements: Arc<[EntryCheck]>,
+    /// The asserted postconditions in declaration order. The body checks each one at each normal return, until the flow
+    /// checker proves it.
+    pub postconditions: Arc<[AssertedPostcondition]>,
+    /// The declared receiver mode when the callable has a receiver.
+    pub receiver: Option<ReceiverMode>,
 }
 
 /// One asserted postcondition entry that its callable checks at runtime.
@@ -145,27 +150,6 @@ pub struct AssertedPostcondition {
     /// Whether the entry comes from the trait member that the callable fulfills, so that its result is the trait
     /// member's.
     pub is_inherited: bool,
-}
-
-impl AssertedPostconditions {
-    /// Retains each unproven entry in declaration order.
-    pub fn new(entries: impl IntoIterator<Item = AssertedPostcondition>, receiver: Option<ReceiverMode>) -> Self {
-        let entries = shared_slice(entries);
-
-        assert!(!entries.is_empty(), "asserted postcondition checks retain an unproven entry");
-
-        Self { entries, receiver }
-    }
-
-    /// Returns each unproven entry in declaration order.
-    pub fn entries(&self) -> &[AssertedPostcondition] {
-        &self.entries
-    }
-
-    /// Returns the declared receiver mode when this callable has a receiver.
-    pub const fn receiver(&self) -> Option<ReceiverMode> {
-        self.receiver
-    }
 }
 
 #[cfg(test)]

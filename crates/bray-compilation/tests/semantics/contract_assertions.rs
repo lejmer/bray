@@ -147,3 +147,36 @@ fn requirements_and_bodies_of_total_declarations_can_assert() {
         assert_eq!(errors(declaration), [], "{declaration}");
     }
 }
+
+#[test]
+fn an_implementation_can_assert_more_than_its_trait_unless_the_trait_promises_total() {
+    // The check runs before the body, so the promise of the member itself covers it.
+    for (promise, expected) in [
+        ("", vec![]),
+        ("executes(total)", vec![DiagnosticKind::CheckingExecutionGuaranteeNotProven]),
+        ("requires(n < 3) executes(total)", vec![]),
+    ] {
+        let declarations = format!(
+            r#"
+            trait Source {{ func at(pos n: i32) -> i32 {promise}; }}
+
+            struct Table {{}}
+
+            impl Table(Source)
+            {{
+                func at(pos n: i32) -> i32
+                    requires(assert(n < 3))
+                    ensures(result < 3)
+                    executes(total)
+                {{
+                    return n;
+                }}
+            }}
+            "#
+        );
+
+        let kinds = errors(&declarations).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
+
+        assert_eq!(kinds, expected, "{promise}");
+    }
+}

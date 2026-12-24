@@ -1,11 +1,12 @@
 use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
+use bray_checker::{execution_condition_follows, execution_condition_from_type_term};
 use bray_symbols::{
     CallableContractClause, CallableContractClauseKind, CallablePredicateContractsQuery, CallableSignatureQuery,
     CallableSymbolId, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId, GenericArgument,
     GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
     GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationInstanceId, ImplementationSymbolId,
-    MemberLookupResult, SelfTypeContext, SemanticValue, SymbolIds, SymbolOrdinal, SymbolQueryRequest,
-    TraitApplicationData, TypeData, TypeId,
+    MemberLookupResult, PredicateSemanticSummary, SelfTypeContext, SemanticValue, SymbolIds, SymbolOrdinal,
+    SymbolQueryRequest, TraitApplicationData, TypeData, TypeId,
 };
 
 use crate::compilation::binder::{
@@ -238,6 +239,66 @@ pub(in crate::compilation) fn inherited_contract_clauses(
             ))
         })
         .collect()
+}
+
+/// Returns what an implementation member asserts of its inputs beyond the requirements of the trait member that it
+/// fulfills. A caller that goes through the trait doesn't know these conditions, so the member checks them itself.
+pub(in crate::compilation) fn entry_checked_requirements(
+    context: &CompilationBindingContext<'_>,
+    member: CallableSymbolId,
+) -> BindingQueryResult<Vec<(SymbolOrdinal, PredicateSemanticSummary)>> {
+    if !matches!(member, CallableSymbolId::TraitFulfillment(_)) {
+        return Ok(Vec::new());
+    }
+
+    let required = |clauses: &[CallableContractClause]| {
+        clauses
+            .iter()
+            .filter(|clause| clause.kind() == CallableContractClauseKind::Requires)
+            .filter_map(|clause| Some((clause.ordinal(), clause.predicate()?)))
+            .collect::<Vec<_>>()
+    };
+
+    let declared = context.resolve_symbol_query(SymbolQueryRequest::<CallablePredicateContractsQuery>::new(member))?;
+
+    let mut asserted = required(declared.value());
+
+    asserted.retain(|(_, predicate)| predicate.requires_runtime_check());
+
+    if asserted.is_empty() {
+        return Ok(asserted);
+    }
+
+    let signature = context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(member))?;
+    let signature = signature.value();
+    let inputs = usize::from(signature.receiver().is_some()) + signature.parameters().len();
+
+    let decoded = |predicate: &PredicateSemanticSummary| {
+        predicate
+            .condition()
+            .map(|condition| execution_condition_from_type_term(context.semantic_values(), condition, inputs))
+            .transpose()
+            .map_err(BindingQueryError::SemanticValue)
+    };
+
+    let mut established = Vec::new();
+
+    for (_, predicate) in required(&inherited_contract_clauses(context, member)?) {
+        established.extend(decoded(&predicate)?);
+    }
+
+    let mut checked = Vec::with_capacity(asserted.len());
+
+    for (ordinal, predicate) in asserted {
+        let is_established =
+            decoded(&predicate)?.is_some_and(|condition| execution_condition_follows(&condition, &established));
+
+        if !is_established {
+            checked.push((ordinal, predicate));
+        }
+    }
+
+    Ok(checked)
 }
 
 /// Whether a declaration has the inputs that the conditions of a trait member can name. Conformance reports one that has

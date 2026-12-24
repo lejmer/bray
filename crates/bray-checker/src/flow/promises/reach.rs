@@ -246,7 +246,7 @@ pub(super) fn terminator(unit: &MirUnit, block: MirBlockId) -> &MirTerminatorKin
 }
 
 /// Returns the block where the execution that a body promises something about starts. An async body first looks for a
-/// cancellation that arrived before it, which its promises don't cover.
+/// cancellation that arrived before it, and then a body can check what it asserts, which its promises don't cover either.
 pub(super) fn start(unit: &MirUnit) -> MirBlockId {
     let entry = unit.block(unit.entry()).expect("a body has an entry");
 
@@ -257,10 +257,16 @@ pub(super) fn start(unit: &MirUnit) -> MirBlockId {
         )
     });
 
-    match entry.terminator().kind() {
+    let mut start = match entry.terminator().kind() {
         MirTerminatorKind::Branch { else_edge, .. } if observes => else_edge.target(),
         _ => unit.entry(),
+    };
+
+    while let Some(checked) = unit.after_entry_check(start) {
+        start = checked.target();
     }
+
+    start
 }
 
 /// Whether an async body ends with a panic in a block.

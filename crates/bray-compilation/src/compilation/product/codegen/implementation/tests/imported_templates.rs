@@ -9,7 +9,7 @@ use crate::compilation::product::codegen::NativeProductPlanningError;
 use crate::compilation::product::specialization::ConcreteCodegenReachability;
 use crate::{CancellationToken, Compilation, DependencyInterfaceInput, ImportedSemanticRecordKey, SelectedTarget};
 use bray_codegen::{CodegenGenericArgument, CodegenOptions, CodegenSpecialization, OptimizationLevel};
-use bray_ir::{MirOperationKind, MirUnitKey};
+use bray_ir::{MirOperationKind, MirTerminatorKind, MirUnitKey};
 use bray_package_interface::{ImportedSemanticRecord, InterfaceSemanticRecordKind};
 use bray_runtime_interface::PlatformServiceRole;
 use bray_symbols::{ConstantValueKind, IntegerConstant, IntegerSign, ProductIdentity};
@@ -291,6 +291,69 @@ fn imported_implementation_members_dispatch_through_their_implementation_constra
     }));
 
     realize_codegen_mappings(&compilation, &reachability);
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn only_calls_through_a_trait_run_the_checks_of_an_imported_implementation() {
+    // The consumer calls the member itself, or through the trait.
+    for (imports, call, expected) in [
+        (
+            "using example.dependency.templates.Source;",
+            "let one: i32 = 1; let direct = one(example.dependency.templates.Source).value(2);",
+            [false],
+        ),
+        (
+            "using example.dependency.templates.read;",
+            "let dispatched = example.dependency.templates.read<i32>(1, 2);",
+            [true],
+        ),
+    ] {
+        let compilation = generic_consumer_for_target_with_source(
+            generic_dependency_from_fixture(true, false, ASSERTING_IMPLEMENTATION_DEPENDENCY),
+            SelectedTarget::baseline(),
+            &format!(
+                "module application;\n\
+                {imports}\n\
+                using internal example.dependency.templates.I32Source;\n\
+                func main() {{ {call} }}\n"
+            ),
+        );
+
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
+
+        let reachability = product_codegen_reachability(&compilation, CodegenOptions::default())
+            .unwrap_or_else(|error| panic!("consumer reachability must close: {error:?}"));
+
+        let checks = reachability
+            .graph()
+            .instances()
+            .iter()
+            .filter(|instance| {
+                matches!(instance.key().template(), MirUnitKey::ImportedExecutable(key)
+                    if key.owner().kind() == bray_symbols::SymbolKind::TraitCallableFulfillment)
+            })
+            .map(|instance| {
+                let branches = instance
+                    .mir()
+                    .blocks()
+                    .iter()
+                    .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Branch { .. }));
+
+                assert_eq!(branches, instance.key().runs_entry_checks());
+
+                branches
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(checks, expected, "{call}");
+
+        realize_codegen_mappings(&compilation, &reachability);
+    }
 }
 
 #[test]
@@ -931,6 +994,34 @@ const CONSTRAINED_IMPLEMENTATION_DEPENDENCY: GenericDependencyFixture = GenericD
         "    }\n",
         "}\n",
     ),
+    runtime_frames: &[],
+    executable_templates: 2,
+    platform_service: None,
+};
+
+const ASSERTING_IMPLEMENTATION_DEPENDENCY: GenericDependencyFixture = GenericDependencyFixture {
+    source: r"module templates;
+
+trait Source
+{
+    func value(pos n: i32) -> i32;
+}
+
+impl I32Source = i32(Source)
+{
+    func value(pos n: i32) -> i32
+        requires(assert(n < 3))
+    {
+        return n;
+    }
+}
+
+func read<S>(pos source: S, pos n: i32) -> i32
+    with(S: Source, disposable<S>())
+{
+    return source.value(n);
+}
+",
     runtime_frames: &[],
     executable_templates: 2,
     platform_service: None,

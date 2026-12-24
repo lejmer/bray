@@ -11,6 +11,8 @@ pub(super) const REFINED_VIEWS_FIXTURE: &str = "xtask/fixtures/native-execution/
 pub(super) const REFINED_OPERATIONS_FIXTURE: &str = "xtask/fixtures/native-execution/refined-operations.bray";
 pub(super) const TRAIT_POSTCONDITIONS_FIXTURE: &str = "xtask/fixtures/native-execution/trait-postconditions.bray";
 pub(super) const TRAIT_REQUIREMENTS_FIXTURE: &str = "xtask/fixtures/native-execution/trait-requirements.bray";
+pub(super) const IMPLEMENTATION_REQUIREMENTS_FIXTURE: &str =
+    "xtask/fixtures/native-execution/implementation-requirements.bray";
 pub(super) const PATTERN_CONDITIONS_FIXTURE: &str = "xtask/fixtures/native-execution/pattern-conditions.bray";
 pub(super) const ENTRY_RESULT_FIXTURE: &str = "xtask/fixtures/native-execution/entry-i32.bray";
 pub(super) const ASYNC_UNIT_FIXTURE: &str = "xtask/fixtures/native-execution/async-unit.bray";

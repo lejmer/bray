@@ -506,7 +506,32 @@ impl Compilation {
             target,
             cancellation,
         )
+        .and_then(|callee| self.entered_through_trait(callee, cancellation))
         .map(ConcreteCodegenCallee::Instance)
+    }
+
+    /// Returns the definition of a function that a call enters through a trait. It is a definition of its own only when
+    /// the function asserts something that the trait doesn't state.
+    pub(in crate::compilation::product) fn entered_through_trait(
+        &self,
+        callee: ConcreteCodegenInstance,
+        cancellation: &CancellationToken,
+    ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
+        let Some(callable) = callee.callable_instance() else {
+            return Ok(callee);
+        };
+
+        let checked = crate::compilation::implementation::entry_checked_requirements(
+            &self.binding_context(cancellation)?,
+            callable.definition().callable_symbol(),
+        )
+        .map_err(crate::compilation::binder::binding_query_error)?;
+
+        Ok(if checked.is_empty() {
+            callee
+        } else {
+            callee.with_entry_checks()
+        })
     }
 
     pub(in crate::compilation::product) fn concrete_codegen_callable_data(
