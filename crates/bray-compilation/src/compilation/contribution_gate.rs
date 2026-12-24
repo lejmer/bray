@@ -346,15 +346,17 @@ impl Compilation {
         // Independently cached semantic results retain the same Arc-backed unit identity.
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
+        // The published gate owns its diagnostics.
+        let mut diagnostics = bound.result().diagnostics().clone();
+
         // Checking any other expression could need the declarations that this gate selects.
-        if let Some(source) = self.expression_outside_target_gate(bound.result().value()) {
-            // The published gate owns its diagnostics.
-            let mut diagnostics = bound.result().diagnostics().clone();
+        if !diagnostics.has_errors()
+            && let Some(source) = self.expression_outside_target_gate(bound.result().value())
+        {
+            diagnostics.add(constant_eligibility_diagnostic(bound.result().value(), source));
+        }
 
-            if !diagnostics.has_errors() {
-                diagnostics.add(constant_eligibility_diagnostic(bound.result().value(), source));
-            }
-
+        if diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(ModuleContributionGate::new(false, []), diagnostics));
         }
 
@@ -394,7 +396,8 @@ impl Compilation {
         let unit = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
         let term = checker_result(DefaultConstantChecker.check_constant_term(unit, &input))?;
 
-        let mut diagnostics = DiagnosticBag::merged_all([
+        diagnostics = DiagnosticBag::merged_all([
+            &diagnostics,
             semantics.result().diagnostics(),
             patterns.result().diagnostics(),
             term.diagnostics(),
@@ -875,6 +878,57 @@ mod tests {
 
             assert!(!result.value().is_enabled(), "{gate}");
             assert!(compilation.check_diagnostics().has_errors(), "{gate}");
+        }
+    }
+
+    #[test]
+    fn target_gates_have_only_built_in_operators() {
+        const OPERANDS: [&str; 9] = [
+            "target.identity.SYSTEM",
+            "target.pointer.BITS",
+            "target.atomic.U64",
+            "1",
+            "2i",
+            "1.5",
+            "'a'",
+            "\"a\"",
+            "b\"a\"",
+        ];
+
+        for left in OPERANDS {
+            for right in OPERANDS {
+                for operator in ["==", "!=", "<", ">=", "&&", "||"] {
+                    let compilation = compilation(&format!("@target({left} {operator} {right}) module app;"));
+
+                    // Every combination gives a value or an error.
+                    let gate = module_gate(&compilation);
+
+                    assert!(
+                        !gate.value().is_enabled() || !gate.diagnostics().has_errors(),
+                        "{left} {operator} {right}"
+                    );
+                }
+            }
+        }
+
+        let ordered = compilation("@target(target.identity.SYSTEM < \"windows\") module app;");
+
+        assert!(module_gate(&ordered).diagnostics().has_errors());
+    }
+
+    #[test]
+    fn target_gates_report_unknown_names() {
+        for gate in ["targt.identity.SYSTEM == \"linux\"", "missing", "!missing"] {
+            let compilation = compilation(&format!("@target({gate}) module app;"));
+            let result = module_gate(&compilation);
+
+            let kinds = result
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.kind())
+                .collect::<Vec<_>>();
+
+            assert_eq!(kinds, [DiagnosticKind::BindingUnresolvedName], "{gate}");
         }
     }
 

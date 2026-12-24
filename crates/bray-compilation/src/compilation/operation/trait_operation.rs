@@ -1,7 +1,7 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
-    BoundExpression, ConversionTarget, IndexTarget, OperatorTarget, SelectedCompoundAssignment, SelectedConversion,
-    SelectedOperation,
+    BoundExpression, BoundUnitKind, ConversionTarget, IndexTarget, OperatorTarget, SelectedCompoundAssignment,
+    SelectedConversion, SelectedOperation,
 };
 use bray_checker::{CompilerKnownOperationEvidence, ImplementationSelectionEvidence};
 use bray_diagnostics::DiagnosticBag;
@@ -85,6 +85,21 @@ impl Compilation {
         // exists, so its requirement is checked where it applies.
         if arguments.iter().all(|argument| *argument == subject) && built_in(subject) {
             return Ok(None);
+        }
+
+        // The implementations of an operator depend on the declarations that a target gate selects, so a gate has only the
+        // built-in operators.
+        if unit.key().kind() == BoundUnitKind::TargetGate {
+            return self.select_operation(
+                key,
+                binding_context,
+                unit,
+                types,
+                operands.iter().copied(),
+                None,
+                cancellation,
+                diagnostics,
+            );
         }
 
         let present = self.present_right_operand(binding_context, &context, unit, role, subject, arguments)?;
