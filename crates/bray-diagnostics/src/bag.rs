@@ -13,9 +13,9 @@ use crate::severity::SeverityKind;
 /// Callers that need global deterministic ordering should merge bags in stable
 /// source-and-stage order.
 ///
-/// Merge deduplication compares structured content: severity, kind, primary span,
-/// labels, notes, related locations, suggestions, and typed arguments. Localized
-/// rendered text and diagnostic IDs are excluded from the key.
+/// A bag yields each diagnostic once, however often it was added or merged. Two
+/// diagnostics are the same if their structured content is: severity, kind, primary
+/// span, labels, notes, related locations, suggestions, and typed arguments.
 ///
 /// Shared access is thread-safe. Mutation requires exclusive `&mut self` access
 /// or caller-owned synchronization.
@@ -129,11 +129,7 @@ impl DiagnosticBag {
 
     /// Returns the number of diagnostics in the bag.
     pub fn len(&self) -> usize {
-        match self.root.as_deref() {
-            None => 0,
-            Some(root) if root.sources.is_empty() => root.local.len(),
-            Some(_) => self.iter().count(),
-        }
+        self.iter().count()
     }
 
     /// Returns whether the bag contains no diagnostics.
@@ -141,23 +137,15 @@ impl DiagnosticBag {
         self.root.is_none()
     }
 
-    /// Converts the bag into its underlying ordered diagnostics.
+    /// Converts the bag into its ordered diagnostics.
     pub fn into_vec(self) -> Vec<Diagnostic> {
-        let mut root = self.root;
-
-        if let Some(collection) = root.as_mut().and_then(Arc::get_mut)
-            && collection.sources.is_empty()
-        {
-            return std::mem::take(&mut collection.local);
-        }
-
-        DiagnosticIter::new(root.as_deref()).cloned().collect()
+        // The collections can be shared with other bags, so their diagnostics can't move out.
+        self.iter().cloned().collect()
     }
 }
 
 /// Iterator over the unique diagnostics referenced by a bag.
 pub struct DiagnosticIter<'diagnostic> {
-    leaf: Option<std::slice::Iter<'diagnostic, Diagnostic>>,
     frames: Vec<DiagnosticFrame<'diagnostic>>,
     visited: HashSet<*const DiagnosticCollection>,
     yielded: HashSet<DiagnosticDuplicateKey<'diagnostic>>,
@@ -171,18 +159,12 @@ struct DiagnosticFrame<'diagnostic> {
 
 impl<'diagnostic> DiagnosticIter<'diagnostic> {
     fn new(root: Option<&'diagnostic DiagnosticCollection>) -> Self {
-        let merged = root.filter(|root| !root.sources.is_empty());
-
         Self {
-            leaf: match merged {
-                Some(_) => None,
-                None => Some(root.map_or(&[][..], |root| &root.local).iter()),
-            },
-            frames: merged
+            frames: root
                 .map(|root| DiagnosticFrame { collection: root, source: 0, local: 0 })
                 .into_iter()
                 .collect(),
-            visited: merged.map(std::ptr::from_ref).into_iter().collect(),
+            visited: HashSet::new(),
             yielded: HashSet::new(),
         }
     }
@@ -192,10 +174,6 @@ impl<'diagnostic> Iterator for DiagnosticIter<'diagnostic> {
     type Item = &'diagnostic Diagnostic;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if let Some(leaf) = &mut self.leaf {
-            return leaf.next();
-        }
-
         loop {
             let frame = self.frames.last_mut()?;
 
@@ -406,6 +384,40 @@ mod tests {
                 third
             ]
         );
+    }
+
+    #[test]
+    fn bags_yield_an_added_duplicate_once() {
+        let repeated = || diagnostic(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error);
+
+        let mut bag = DiagnosticBag::new();
+
+        bag.add(repeated());
+        bag.add(repeated());
+
+        assert_eq!(bag.len(), 1);
+        assert_eq!(bag.iter().count(), 1);
+        assert_eq!(bag, DiagnosticBag::single(repeated()));
+        assert_eq!(bag.into_vec().len(), 1);
+    }
+
+    #[test]
+    fn bags_without_diagnostics_are_empty() {
+        let mut extended = DiagnosticBag::new();
+
+        extended.extend(Vec::new());
+
+        for bag in [
+            DiagnosticBag::new(),
+            DiagnosticBag::from(Vec::new()),
+            Vec::new().into_iter().collect(),
+            DiagnosticBag::merged_all([&extended, &DiagnosticBag::new()]),
+            extended,
+        ] {
+            assert!(bag.is_empty());
+            assert_eq!(bag.len(), 0);
+            assert!(!bag.has_errors());
+        }
     }
 
     #[test]
