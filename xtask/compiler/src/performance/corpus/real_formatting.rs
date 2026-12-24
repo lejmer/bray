@@ -95,8 +95,8 @@ func main()
     storage: Some(StorageExpectation {
         allocation_count: 0,
         allocated_bytes: 0,
-        // The last 25 places at precision 80 are filled, rather than copied.
-        copied_bytes: 50_688,
+        // The whole text of each value is copied once.
+        copied_bytes: 63_488,
     }),
 };
 
