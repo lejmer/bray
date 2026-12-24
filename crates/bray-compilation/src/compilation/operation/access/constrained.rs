@@ -1,7 +1,7 @@
 use bray_binder::BindingQueryContext;
 use bray_symbols::{
     AnySymbolId, CallableSymbolId, CheckedConstraintKind, ExactSymbolId, GenericOwnerId, ImplementationRequirementKey,
-    MemberLookupResult, SelfTypeContext, SymbolName, TraitApplicationId, TraitCallableMemberSymbolId, TypeId,
+    MemberLookupResult, SelfTypeContext, SymbolName, TraitApplicationId, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 
 use bray_bound_tree::{BoundExpression, BoundExpressionId, MemberTarget, SelectedOperation};
@@ -28,7 +28,39 @@ use super::super::signature::{
 };
 
 impl Compilation {
-    pub(super) fn resolve_trait_default_body_member_operation(
+    /// Selects a member of a type that only the surrounding declarations describe, such as a type parameter.
+    pub(super) fn resolve_abstract_member_operation(
+        &self,
+        site: &OperationSite<'_, '_>,
+        semantics: &bray_bound_tree::CheckedExpressionSemantics,
+        receiver: BoundExpressionId,
+        receiver_type: TypeId,
+        name: &SymbolName,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let data = site.binding_context.semantic_values().type_data(receiver_type);
+
+        if let TypeData::ContextualSelf(SelfTypeContext::Trait(definition)) = *data {
+            let previous_diagnostics = diagnostics.len();
+
+            let resolution = self.resolve_trait_default_body_member_operation(
+                site,
+                receiver_type,
+                definition,
+                name.as_str(),
+                diagnostics,
+            )?;
+
+            if resolution.is_some() || diagnostics.len() != previous_diagnostics {
+                return Ok(resolution);
+            }
+        }
+
+        // A constraint can say what a type parameter implements, and which other traits `Self` implements.
+        self.resolve_constrained_member_operation(site, semantics, receiver, receiver_type, name, diagnostics)
+    }
+
+    fn resolve_trait_default_body_member_operation(
         &self,
         site: &OperationSite<'_, '_>,
         receiver_type: TypeId,

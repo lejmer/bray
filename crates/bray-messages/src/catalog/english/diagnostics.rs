@@ -2448,6 +2448,12 @@ const NOTE_CHANGE_FIELD_TYPE_OR_STATE_CONDITION: &[MessageTemplatePart] = &[Mess
 const NOTE_IMPLEMENT_FOR_SATISFYING_TYPES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Implement the trait only for types that satisfy the condition, for example by stating it for the type parameters in the `with(...)` clause of the implementation, as in `with(transferable<T>())`.",
 )];
+const NOTE_MEET_TRAIT_CONSTRAINTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "A constraint on `Self` in the `with(...)` clause of a trait applies to every type that implements the trait. Make the type meet it, or state it for the type parameters in the `with(...)` clause of the implementation.",
+)];
+const NOTE_CONSTRAIN_REFINED_TRAIT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Whether a type meets a refinement depends only on its implementation of the refined trait. State the constraint on that trait, or in the `with(...)` clause of the code that uses the refinement.",
+)];
 const NOTE_MEET_TYPE_CONSTRAINTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Use type arguments that meet the `with(...)` clause of the type, or state the same constraints in the `with(...)` clause of this declaration.",
 )];
@@ -2674,6 +2680,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ChangeFieldTypeOrStateCondition
         | DiagnosticNoteKind::ImplementForSatisfyingTypes
         | DiagnosticNoteKind::MeetTypeConstraints
+        | DiagnosticNoteKind::MeetTraitConstraints
+        | DiagnosticNoteKind::ConstrainRefinedTrait
         | DiagnosticNoteKind::MeetMemberImplementation
         | DiagnosticNoteKind::SeparateOverlappingImplementations
         | DiagnosticNoteKind::GroupImplementationOverloads
@@ -3014,6 +3022,11 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingRangeElementTypeMustBeInteger => {
             MessageTemplate::new(CHECKING_RANGE_ELEMENT_TYPE_MUST_BE_INTEGER)
         }
+        DiagnosticKind::CheckingTraitConstraintUnsatisfied => MessageTemplate::new(&[
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(" doesn't meet the with clause of "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+        ]),
         DiagnosticKind::CheckingTypeConditionNotSatisfied => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
             MessageTemplatePart::Text(" doesn't satisfy "),
@@ -3099,6 +3112,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         ]),
         DiagnosticKind::CheckingRefinementImplemented => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a trait refinement can't be implemented",
+        )]),
+        DiagnosticKind::CheckingRefinementConstrainsSelf => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a trait refinement can't constrain `Self`",
         )]),
         DiagnosticKind::CheckingRefinementOfRefinement => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a trait refinement can only refine a trait, not another refinement",
@@ -3952,6 +3968,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::StoreRecursiveFieldIndirectly => type_note_template(kind),
         DiagnosticNoteKind::NameTraitArguments
         | DiagnosticNoteKind::ImplementForSatisfyingTypes
+        | DiagnosticNoteKind::MeetTraitConstraints
+        | DiagnosticNoteKind::ConstrainRefinedTrait
         | DiagnosticNoteKind::MeetMemberImplementation
         | DiagnosticNoteKind::SeparateOverlappingImplementations
         | DiagnosticNoteKind::GroupImplementationOverloads
@@ -4088,6 +4106,8 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
             "the type of the receiver doesn't determine a parameter that appears only in the implemented trait. Name the trait with its arguments, as in `value(Trait<Argument>).member()`. An unknown name in the header of an implementation also becomes a parameter, so check its spelling",
         )]),
         DiagnosticNoteKind::ImplementForSatisfyingTypes => MessageTemplate::new(NOTE_IMPLEMENT_FOR_SATISFYING_TYPES),
+        DiagnosticNoteKind::MeetTraitConstraints => MessageTemplate::new(NOTE_MEET_TRAIT_CONSTRAINTS),
+        DiagnosticNoteKind::ConstrainRefinedTrait => MessageTemplate::new(NOTE_CONSTRAIN_REFINED_TRAIT),
         DiagnosticNoteKind::MeetMemberImplementation => MessageTemplate::new(NOTE_MEET_MEMBER_IMPLEMENTATION),
         DiagnosticNoteKind::SeparateOverlappingImplementations => {
             MessageTemplate::new(NOTE_SEPARATE_OVERLAPPING_IMPLEMENTATIONS)

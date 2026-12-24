@@ -224,6 +224,8 @@ define_diagnostic_categories! {
     CopyContractImplemented,
     /// Label for a written type whose `with(...)` clauses don't hold.
     UnsatisfiedTypeConstraint,
+    UnsatisfiedTraitConstraint,
+    RefinementSelfConstraint,
     /// Label for a value that holds a borrow of another value that holds a borrow of it.
     MutuallyBorrowingOwner,
     /// Label for a value that a task keeps while it waits.
@@ -413,6 +415,8 @@ impl DiagnosticLabelKind {
             Self::NamedRefinement => "named_refinement",
             Self::CopyContractImplemented => "copy_contract_implemented",
             Self::UnsatisfiedTypeConstraint => "unsatisfied_type_constraint",
+            Self::UnsatisfiedTraitConstraint => "unsatisfied_trait_constraint",
+            Self::RefinementSelfConstraint => "refinement_self_constraint",
             Self::MutuallyBorrowingOwner => "mutually_borrowing_owner",
             Self::KeptAcrossAwait => "kept_across_await",
             Self::BoxStoragePolicy => "box_storage_policy",

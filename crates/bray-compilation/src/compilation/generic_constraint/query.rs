@@ -3,8 +3,9 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    ConstantTermData, ConstantValueKind, GenericArgument, GenericConstraintObligationKey,
-    GenericConstraintSatisfactionQuery, GenericDeclarationTemplateQuery, ProofOutcome, SymbolQueryRequest,
+    AnySymbolId, ConstantTermData, ConstantValueKind, GenericArgument, GenericConstraintObligationKey,
+    GenericConstraintSatisfactionQuery, GenericDeclarationTemplateQuery, GenericOwnerId, GenericTypeConstraintsQuery,
+    ProofOutcome, SymbolOrdinal, SymbolQueryRequest,
 };
 
 use super::super::Compilation;
@@ -48,7 +49,7 @@ impl Compilation {
     pub(in crate::compilation) fn one_generic_constraint_satisfaction(
         &self,
         key: GenericConstraintObligationKey,
-        ordinal: bray_symbols::SymbolOrdinal,
+        ordinal: SymbolOrdinal,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<ProofOutcome>, FactQueryError> {
         let key = self.valued_constraint_obligation(key, cancellation)?;
@@ -147,8 +148,14 @@ impl Compilation {
         let mut outcome = ProofOutcome::Proven;
         let mut diagnostics = template.diagnostics().clone();
 
+        let about_self = self.implementing_type_constraints(key.owner(), cancellation)?;
+
         for constraint in template.value().constraints() {
             cancellation.check()?;
+
+            if about_self.contains(&constraint.ordinal()) {
+                continue;
+            }
 
             let result = self.evaluate_constraint(key.owner(), constraint, key.substitution(), cancellation)?;
 
@@ -161,5 +168,32 @@ impl Compilation {
         }
 
         Ok(DiagnosticResult::new(outcome, diagnostics))
+    }
+
+    /// Returns the constraints of a trait that are about the type that implements it. Each implementation proves them, so
+    /// the arguments of the trait alone don't decide them.
+    pub(in crate::compilation) fn implementing_type_constraints(
+        &self,
+        owner: GenericOwnerId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<SymbolOrdinal>, FactQueryError> {
+        if !matches!(owner.symbol(), AnySymbolId::Trait(_)) {
+            return Ok(Vec::new());
+        }
+
+        let values = self.semantic_value_store()?;
+
+        let constraints = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(owner))
+            .map_err(super::super::binder::binding_query_error)?;
+
+        Ok(constraints
+            .value()
+            .constraints()
+            .iter()
+            .filter(|constraint| bray_checker::constrains_implementing_type(values, owner, constraint.kind()))
+            .map(|constraint| constraint.ordinal())
+            .collect())
     }
 }

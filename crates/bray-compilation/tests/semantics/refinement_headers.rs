@@ -62,6 +62,29 @@ fn a_refinement_meets_the_constraints_of_the_trait_that_it_refines() {
 }
 
 #[test]
+fn a_refinement_cannot_constrain_self() {
+    let constrains = DiagnosticKind::CheckingRefinementConstrainsSelf;
+
+    for (constraint, location) in [
+        ("Q: Known", None),
+        ("Self: Known", Some("with(Self: Known)")),
+        ("Self: Copyable", Some("with(Self: Copyable)")),
+        ("transferable<Self>()", Some("transferable<Self>()")),
+        (
+            "Q: Known, Self: Known, Self: Copyable",
+            Some("with(Q: Known, Self: Known, Self: Copyable)"),
+        ),
+    ] {
+        let expected = location.map(|location| (constrains, location));
+
+        assert_errors(
+            &format!("trait Known {{}} trait Sized {{}} trait Small<Q> with({constraint}) = Sized {{}}"),
+            expected.as_slice(),
+        );
+    }
+}
+
+#[test]
 fn a_refinement_can_call_the_members_that_it_leaves_as_they_are() {
     let declarations = |condition: &str| {
         format!(

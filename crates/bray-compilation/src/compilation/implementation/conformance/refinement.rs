@@ -73,6 +73,8 @@ impl Compilation {
             return Ok(diagnostics);
         }
 
+        diagnostics.add_range(self.refinement_constraint_diagnostics(refinement, cancellation)?);
+
         let subject = values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(refinement)))?;
         let type_bindings = BTreeMap::new();
         let constant_names = BTreeMap::new();

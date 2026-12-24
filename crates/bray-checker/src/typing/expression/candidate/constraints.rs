@@ -541,7 +541,7 @@ where
 
 /// Whether a constraint of a trait is about the type that implements the trait. Each implementation proves such a
 /// constraint, so naming the trait doesn't have to.
-fn constrains_implementing_type(
+pub fn constrains_implementing_type(
     values: &bray_symbols::SemanticValueStore,
     owner: GenericOwnerId,
     constraint: CheckedConstraintKind,

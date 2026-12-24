@@ -146,6 +146,7 @@ mod task_borrows;
 mod terminal_destructor;
 mod text_literals;
 mod total_function_values;
+mod trait_constraints;
 mod trait_predicates;
 mod trait_refinements;
 mod trait_requirements;

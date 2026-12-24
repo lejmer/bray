@@ -348,6 +348,8 @@ define_diagnostic_categories! {
     CheckingMissingViewImplementation,
     /// A value becomes a view of a trait refinement that its type does not meet.
     CheckingUnmetViewRefinement,
+    CheckingTraitConstraintUnsatisfied,
+    CheckingRefinementConstrainsSelf,
     /// A type would implement a trait if a `using` declaration named an implementation of another package.
     CheckingImplementationNotImported,
     /// A use of a member leaves a parameter of the implementation that provides it without an argument.
@@ -1036,6 +1038,8 @@ impl DiagnosticKind {
             Self::CheckingDifferentValueTypes => 7184,
             Self::CheckingMissingViewImplementation => 7195,
             Self::CheckingUnmetViewRefinement => 7221,
+            Self::CheckingTraitConstraintUnsatisfied => 7223,
+            Self::CheckingRefinementConstrainsSelf => 7224,
             Self::CheckingImplementationNotImported => 7200,
             Self::CheckingUndeterminedImplementationParameter => 7222,
             Self::CheckingCallRequired => 7280,
@@ -1469,6 +1473,8 @@ impl DiagnosticKind {
             Self::CheckingDifferentValueTypes => "checking_different_value_types",
             Self::CheckingMissingViewImplementation => "checking_missing_view_implementation",
             Self::CheckingUnmetViewRefinement => "checking_unmet_view_refinement",
+            Self::CheckingTraitConstraintUnsatisfied => "checking_trait_constraint_unsatisfied",
+            Self::CheckingRefinementConstrainsSelf => "checking_refinement_constrains_self",
             Self::CheckingImplementationNotImported => "checking_implementation_not_imported",
             Self::CheckingUndeterminedImplementationParameter => "checking_undetermined_implementation_parameter",
             Self::CheckingCallRequired => "checking_call_required",
