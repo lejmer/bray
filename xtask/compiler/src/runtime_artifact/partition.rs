@@ -12,168 +12,98 @@ use sha2::{Digest, Sha256};
 
 use super::command::{CommandError, RuntimeArchiveKind};
 
-pub(super) struct RuntimeArchivePartitioner {
-    tool: PathBuf,
+/// The names of the objects that the adapter crate itself compiles to.
+const ADAPTER_MEMBER_PREFIX: &str = "bray_runtime_adapter-";
+
+/// Splits the Rust static library of the test host into the archive with its exports and one with the members that they
+/// reach, and returns the second one. Members that nothing reaches are left out.
+pub(super) fn partition_test_host(
     target: NativeTarget,
-    support: BTreeMap<NativeContentDigest, SupportMember>,
-    test_support: BTreeMap<NativeContentDigest, Vec<u8>>,
-    components: BTreeMap<RuntimeArchiveKind, BTreeMap<NativeContentDigest, Vec<u8>>>,
-}
+    archive: &Path,
+    output: &Path,
+) -> Result<PathBuf, CommandError> {
+    let tool = bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::Archiver)
+        .map_err(CommandError::RuntimePartitionToolUnavailable)?;
 
-pub(super) struct RuntimeSupportArchive {
-    pub(super) owners: BTreeSet<RuntimeArchiveKind>,
-    pub(super) archive: PathBuf,
-}
+    let mut member_bytes = BTreeMap::new();
+    let mut units = Vec::new();
+    let mut owned = BTreeSet::new();
 
-struct SupportMember {
-    bytes: Vec<u8>,
-    owners: BTreeSet<RuntimeArchiveKind>,
-}
+    for member in extract_members(&tool, archive)? {
+        let digest = NativeContentDigest::new(Sha256::digest(&member.bytes).into());
 
-impl RuntimeArchivePartitioner {
-    pub(super) fn new(target: NativeTarget) -> Result<Self, CommandError> {
-        let tool = bray_tooling::llvm_tool_path(bray_diagnostics::DiagnosticLlvmToolRole::Archiver)
-            .map_err(CommandError::RuntimePartitionToolUnavailable)?;
+        let is_owned = Path::new(&member.name)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or(CommandError::RuntimePartitionFailed)?
+            .starts_with(ADAPTER_MEMBER_PREFIX);
 
-        Ok(Self {
-            tool,
-            target,
-            support: BTreeMap::new(),
-            test_support: BTreeMap::new(),
-            components: BTreeMap::new(),
-        })
+        let summary = scan_object_unit_summary(&member.bytes).unwrap_or(NativeUnitSummary::opaque([]));
+
+        units.push(NativeUnit::new(digest, NativeUnitKind::Object, summary, []));
+        member_bytes.insert(digest, member.bytes);
+
+        if is_owned {
+            owned.insert(digest);
+        }
     }
 
-    pub(super) fn add(
-        &mut self,
-        kind: RuntimeArchiveKind,
-        archive: &Path,
-        crate_member_prefix: &str,
-        test_support: bool,
-    ) -> Result<(), CommandError> {
-        let members = extract_members(&self.tool, archive)?;
-        let mut member_bytes = BTreeMap::new();
-        let mut units = Vec::new();
-        let mut owned = BTreeMap::new();
-
-        for member in members {
-            let digest = NativeContentDigest::new(Sha256::digest(&member.bytes).into());
-
-            let name = Path::new(&member.name)
-                .file_name()
-                .and_then(|name| name.to_str())
-                .ok_or(CommandError::RuntimePartitionFailed)?
-                .to_owned();
-
-            let summary = scan_object_unit_summary(&member.bytes).unwrap_or(NativeUnitSummary::opaque([]));
-
-            units.push(NativeUnit::new(digest, NativeUnitKind::Object, summary, []));
-            member_bytes.insert(digest, member.bytes);
-
-            if name.starts_with(crate_member_prefix) {
-                owned.insert(digest, Vec::new());
-            }
-        }
-
-        if owned.is_empty() {
-            return Err(CommandError::RuntimePartitionMissingOwner(kind));
-        }
-
-        let producer = NativeContentDigest::new(
-            bray_base::sha256_file(archive).map_err(|error| CommandError::read(archive, error))?,
-        );
-
-        // An opaque member may reference any sibling, including assembly that has an
-        // exact summary. Keep that physical archive indivisible during partitioning.
-        let groups = units
-            .iter()
-            .any(|unit| matches!(unit.summary(), NativeUnitSummary::Opaque { .. }))
-            .then(|| NativeCoRetentionGroup::try_new(units.iter().map(NativeUnit::digest)))
-            .flatten();
-
-        let index = NativeArtifactIndex::try_new(self.target, producer, units, groups)
-            .map_err(CommandError::RuntimePartitionIndex)?;
-
-        let reachable = NativeUnitResolver::new([index])
-            .select_seeded(
-                [],
-                owned
-                    .keys()
-                    .map(|&digest| bray_native_artifact::NativeUnitLocation { artifact: 0, digest }),
-            )
-            .map_err(CommandError::RuntimePartitionResolution)?;
-
-        for location in reachable.units() {
-            let digest = location.digest;
-
-            let bytes = member_bytes.remove(&digest).ok_or(CommandError::RuntimePartitionFailed)?;
-
-            if let Some(owner) = owned.get_mut(&digest) {
-                *owner = bytes;
-            } else if test_support {
-                self.test_support.entry(digest).or_insert(bytes);
-            } else {
-                let support = self
-                    .support
-                    .entry(digest)
-                    .or_insert_with(|| SupportMember { bytes, owners: BTreeSet::new() });
-
-                support.owners.insert(kind);
-            }
-        }
-
-        self.components.insert(kind, owned);
-
-        Ok(())
+    if owned.is_empty() {
+        return Err(CommandError::RuntimePartitionMissingOwner(RuntimeArchiveKind::TestHost));
     }
 
-    pub(super) fn write(self, target: NativeTarget, output: &Path) -> Result<Vec<RuntimeSupportArchive>, CommandError> {
-        let mut grouped = BTreeMap::<BTreeSet<RuntimeArchiveKind>, Vec<Vec<u8>>>::new();
+    let producer =
+        NativeContentDigest::new(bray_base::sha256_file(archive).map_err(|error| CommandError::read(archive, error))?);
 
-        for member in self.support.into_values() {
-            grouped.entry(member.owners).or_default().push(member.bytes);
-        }
+    // An opaque member may reference any sibling, including assembly that has an
+    // exact summary. Keep that physical archive indivisible during partitioning.
+    let groups = units
+        .iter()
+        .any(|unit| matches!(unit.summary(), NativeUnitSummary::Opaque { .. }))
+        .then(|| NativeCoRetentionGroup::try_new(units.iter().map(NativeUnit::digest)))
+        .flatten();
 
-        grouped.insert(
-            BTreeSet::from([RuntimeArchiveKind::TestHost]),
-            self.test_support.into_values().collect(),
-        );
+    let index =
+        NativeArtifactIndex::try_new(target, producer, units, groups).map_err(CommandError::RuntimePartitionIndex)?;
 
-        let mut support = Vec::with_capacity(grouped.len());
+    let reachable = NativeUnitResolver::new([index])
+        .select_seeded(
+            [],
+            owned
+                .iter()
+                .map(|&digest| bray_native_artifact::NativeUnitLocation { artifact: 0, digest }),
+        )
+        .map_err(CommandError::RuntimePartitionResolution)?;
 
-        for (owners, members) in grouped {
-            let name = support_name(&owners);
-            let archive = output.join(support_archive_file_name(target, &name));
+    let reached = reachable.units().iter().map(|unit| unit.digest).collect::<BTreeSet<_>>();
 
-            let bytes = crate::native_archive::archive_bytes(&self.tool, &members, "o")
-                .map_err(CommandError::RuntimePartitionTool)?;
+    member_bytes.retain(|digest, _| reached.contains(digest));
 
-            fs::write(&archive, bytes).map_err(|error| CommandError::write(&archive, error))?;
+    let (exports, support): (BTreeMap<_, _>, BTreeMap<_, _>) =
+        member_bytes.into_iter().partition(|(digest, _)| owned.contains(digest));
 
-            support.push(RuntimeSupportArchive { owners, archive });
-        }
+    let write = |archive: &Path, members: BTreeMap<_, Vec<u8>>| {
+        let bytes = crate::native_archive::archive_bytes(&tool, &members.into_values().collect::<Vec<_>>(), "o")
+            .map_err(CommandError::RuntimePartitionTool)?;
 
-        for (kind, members) in self.components {
-            let archive = output.join(super::command::archive_file_name(target, kind));
+        fs::write(archive, bytes).map_err(|error| CommandError::write(archive, error))
+    };
 
-            let bytes =
-                crate::native_archive::archive_bytes(&self.tool, &members.into_values().collect::<Vec<_>>(), "o")
-                    .map_err(CommandError::RuntimePartitionTool)?;
+    write(
+        &output.join(super::command::archive_file_name(target, RuntimeArchiveKind::TestHost)),
+        exports,
+    )?;
 
-            fs::write(&archive, bytes).map_err(|error| CommandError::write(&archive, error))?;
-        }
+    let support_archive = output.join(support_archive_file_name(target));
 
-        Ok(support)
-    }
+    write(&support_archive, support)?;
+
+    Ok(support_archive)
 }
 
-fn support_name(owners: &BTreeSet<RuntimeArchiveKind>) -> String {
-    owners.iter().map(|owner| owner.component_name()).collect::<Vec<_>>().join("_")
-}
-
-fn support_archive_file_name(target: NativeTarget, name: &str) -> String {
+fn support_archive_file_name(target: NativeTarget) -> String {
     bray_target::TargetOutputName::for_native(target.object_format(), bray_target::TargetOutputKind::StaticLibrary)
-        .file_name(&format!("bray_runtime_support_{name}"))
+        .file_name("bray_runtime_support_test_host")
         .unwrap_or_else(|| panic!("runtime support identity must form a native archive name"))
 }
 

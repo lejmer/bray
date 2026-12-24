@@ -618,9 +618,6 @@ impl NativeInactiveFrame {
 /// Callback waking a generated task observer.
 pub type NativeWakeCallback = extern "C" fn(context: usize);
 
-/// Runtime event callback accepted by the native artifact.
-pub type NativeRuntimeEventCallback = extern "C" fn(context: usize) -> NativeRuntimeStatus;
-
 #[cfg(test)]
 mod tests {
     use super::{

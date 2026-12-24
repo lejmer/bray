@@ -5,7 +5,6 @@ use bray_runtime_abi::NativeRuntimeStatus;
 unsafe extern "C" {
     safe fn bray_runtime_thread_attachment_enter() -> u32;
     safe fn bray_runtime_thread_attachment_leave() -> u32;
-    safe fn bray_runtime_thread_attachment_mark_main() -> u32;
     #[cfg(test)]
     safe fn bray_runtime_thread_attachment_cleanup(callback: extern "C" fn(u64) -> u32) -> u32;
     safe fn bray_runtime_current_native_thread_identity() -> u64;
@@ -20,10 +19,6 @@ pub(crate) fn current_runtime_thread() -> Option<RuntimeThread> {
 #[cfg(test)]
 pub(crate) fn main_runtime_thread() -> Option<RuntimeThread> {
     RuntimeThread::from_native_identity(bray_runtime_main_native_thread_identity())
-}
-
-pub(crate) fn mark_current_runtime_thread_as_main() -> bool {
-    bray_runtime_thread_attachment_mark_main() == 0
 }
 
 #[cfg(test)]

@@ -47,9 +47,6 @@ fn smoke_test_direct_hooks(package: &Package, target: NativeTarget, directory: &
         &[
             RuntimeArchiveKind::Observation,
             RuntimeArchiveKind::Bootstrap,
-            RuntimeArchiveKind::Host,
-            RuntimeArchiveKind::Callback,
-            RuntimeArchiveKind::Cancellation,
         ],
     )?;
 

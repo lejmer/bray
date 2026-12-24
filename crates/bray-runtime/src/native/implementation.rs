@@ -1,14 +1,13 @@
 //! Internal implementation surface consumed by link-isolated native adapters.
 
-pub use super::activation::bray_runtime_activation_callback_admission;
 pub use super::export::{
     bray_runtime_activation_action_readiness, bray_runtime_activation_callback, bray_runtime_awaited_frame_composition,
-    bray_runtime_event, bray_runtime_execution_shutdown, bray_runtime_main_thread_lane_drive,
-    bray_runtime_main_thread_lane_startup, bray_runtime_root_cancellation_request,
-    bray_runtime_root_completion_resolution, bray_runtime_root_execution, bray_runtime_root_terminal_observation,
-    bray_runtime_suspension_registration, bray_runtime_task_allocation, bray_runtime_task_cancellation_request,
-    bray_runtime_task_destruction, bray_runtime_task_event_creation, bray_runtime_task_event_destruction,
-    bray_runtime_task_event_signal, bray_runtime_task_resolution, bray_runtime_task_start, bray_runtime_wake,
+    bray_runtime_execution_shutdown, bray_runtime_main_thread_lane_drive, bray_runtime_main_thread_lane_startup,
+    bray_runtime_root_cancellation_request, bray_runtime_root_completion_resolution, bray_runtime_root_execution,
+    bray_runtime_root_terminal_observation, bray_runtime_suspension_registration, bray_runtime_task_allocation,
+    bray_runtime_task_cancellation_request, bray_runtime_task_destruction, bray_runtime_task_event_creation,
+    bray_runtime_task_event_destruction, bray_runtime_task_event_signal, bray_runtime_task_resolution,
+    bray_runtime_task_start, bray_runtime_wake,
 };
 pub use super::host::NativeCleanupFailure;
 #[cfg(feature = "test-output")]

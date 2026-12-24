@@ -9,31 +9,16 @@ rust-version.workspace = true
 crate-type = ["staticlib"]
 
 [features]
-# Each feature exports one family of runtime entries, because every family has its own native archive.
-
-# Selects the archive for native callbacks, whose code has no exports of its own here.
-callback = []
-# Selects the archive for cancellation, whose code has no exports of its own here.
-cancellation = []
-# Exports the entries for native events.
-event = ["dep:bray-runtime", "dep:bray-runtime-abi"]
-# Selects the archive for the product host, whose code has no exports of its own here.
-host = []
-# Exports the entries for the scheduler.
-scheduler = ["dep:bray-runtime", "dep:bray-runtime-abi"]
-# Exports the test host, which also needs all other entries.
+# Exports the test host. Without it the crate is empty, so that a workspace build needs no runtime.
 test-host = [
-    "callback",
-    "cancellation",
     "dep:bray-platform",
     "bray-platform/test-output",
     "dep:bray-platform-abi-support",
+    "dep:bray-runtime",
+    "bray-runtime/test-output",
+    "dep:bray-runtime-abi",
     "dep:bray-source",
     "dep:bray-test-protocol",
-    "event",
-    "host",
-    "bray-runtime/test-output",
-    "scheduler",
 ]
 
 [dependencies]

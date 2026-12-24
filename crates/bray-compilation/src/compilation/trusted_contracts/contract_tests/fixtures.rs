@@ -384,7 +384,7 @@ fn build_production_host(
         PackageIdentity::try_new("std").expect("standard library identity must be valid"),
         sources,
         crate::CompilationOptions::new(workers, bray_symbols::ProductKind::Library, target)
-            .with_native_link_inputs(production_native_link_inputs(["bray_runtime_host"])),
+            .with_native_link_inputs(production_native_link_inputs([])),
     )
     .with_standard_library_source_authority();
 

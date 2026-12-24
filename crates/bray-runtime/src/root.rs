@@ -1,12 +1,11 @@
-use std::panic::{AssertUnwindSafe, catch_unwind};
-
 #[cfg(test)]
-use std::panic::panic_any;
+use std::panic::{AssertUnwindSafe, catch_unwind, panic_any};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use crate::context::with_run_cancellation_context;
-use crate::{CancellationContext, RunOutcome};
+use crate::CancellationContext;
+#[cfg(test)]
+use crate::{RunOutcome, context::with_run_cancellation_context};
 
 /// Product-host authority to request cancellation of the executable root run.
 #[derive(Clone, Debug)]
@@ -82,6 +81,7 @@ pub(crate) fn is_propagated_cancellation(payload: &(dyn std::any::Any + Send)) -
     payload.is::<PropagatedCancellation>()
 }
 
+#[cfg(test)]
 pub(crate) fn execute_synchronous_root<T>(
     root: impl FnOnce() -> T,
     on_started: impl FnOnce(RootCancellationHandle),
@@ -94,6 +94,7 @@ pub(crate) fn execute_synchronous_root<T>(
     with_run_cancellation_context(cancellation, || contain_callback(root, outgoing))
 }
 
+#[cfg(test)]
 pub(crate) fn contain_callback<T>(
     callback: impl FnOnce() -> T,
     outgoing: &mut crate::outgoing::OutgoingRecords,

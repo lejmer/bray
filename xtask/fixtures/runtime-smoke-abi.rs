@@ -191,7 +191,7 @@ unsafe extern "C" {
         shape: &StorageShape,
     ) -> usize;
     safe fn bray_runtime_cleanup_storage_release(lease: &mut StorageLease) -> u32;
-    safe fn bray_runtime_activation_callback_admission(count: usize, records: &mut Records) -> u32;
+    safe fn bray_runtime_report_records_admit(count: usize, records: &mut Records) -> u32;
     safe fn bray_runtime_activation_initialization(
         token: &InactiveFrame,
         context: usize,

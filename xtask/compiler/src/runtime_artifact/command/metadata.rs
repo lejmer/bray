@@ -10,11 +10,13 @@ use super::package::RuntimeArchiveKind;
 
 const RUNTIME_IDENTITY: &str = "bray.runtime.reference";
 const PANIC_ABI: &str = "bray.panic.unwind";
-const SCHEDULER_CAPABILITIES: [RuntimeCapability; 4] = [
+/// What the Bray runtime provides.
+const EXECUTION_CAPABILITIES: [RuntimeCapability; 5] = [
     RuntimeCapability::CooperativeExecution,
     RuntimeCapability::LocalLanes,
     RuntimeCapability::MigratableLanes,
     RuntimeCapability::MainThreadLane,
+    RuntimeCapability::Reactor,
 ];
 const SUPPORTED_CAPABILITIES: [RuntimeCapability; 6] = [
     RuntimeCapability::PerformanceObservation,
@@ -54,8 +56,14 @@ pub(super) fn metadata(
 
     for purpose in RuntimeArtifactPurpose::ALL {
         metadata_components.push(
-            component_metadata(target, purpose, "bootstrap", RuntimeArchiveKind::Bootstrap.runtime_roles(), [])?
-                .with_platform_services(RuntimeArchiveKind::Bootstrap.platform_services()),
+            component_metadata(
+                target,
+                purpose,
+                "bootstrap",
+                RuntimeArchiveKind::Bootstrap.runtime_roles(),
+                EXECUTION_CAPABILITIES,
+            )?
+            .with_platform_services(RuntimeArchiveKind::Bootstrap.platform_services()),
         );
 
         metadata_components.push(component_metadata(
@@ -66,34 +74,10 @@ pub(super) fn metadata(
             [RuntimeCapability::PerformanceObservation],
         )?);
 
-        if purpose == RuntimeArtifactPurpose::Product {
-            for (kind, name, capabilities) in [
-                (RuntimeArchiveKind::Host, "host", &[][..]),
-                (RuntimeArchiveKind::Callback, "callback", &[][..]),
-                (RuntimeArchiveKind::Scheduler, "scheduler", &SCHEDULER_CAPABILITIES[..]),
-                (RuntimeArchiveKind::Cancellation, "cancellation", &[][..]),
-                (RuntimeArchiveKind::Event, "event", &[RuntimeCapability::Reactor][..]),
-            ] {
-                metadata_components.push(component_metadata(
-                    target,
-                    purpose,
-                    name,
-                    kind.runtime_roles(),
-                    capabilities.iter().copied(),
-                )?);
-            }
-        }
-
         if purpose == RuntimeArtifactPurpose::TestRunner {
             metadata_components.push(
-                component_metadata(
-                    target,
-                    purpose,
-                    "test_host",
-                    RuntimeArchiveKind::TestHost.runtime_roles(),
-                    SCHEDULER_CAPABILITIES.into_iter().chain([RuntimeCapability::Reactor]),
-                )?
-                .with_platform_services(RuntimeArchiveKind::TestHost.platform_services()),
+                component_metadata(target, purpose, "test_host", RuntimeArchiveKind::TestHost.runtime_roles(), [])?
+                    .with_platform_services(RuntimeArchiveKind::TestHost.platform_services()),
             );
         }
     }
@@ -128,22 +112,6 @@ fn component_identity(
         .ok_or(CommandError::MetadataContract)
 }
 
-pub(in crate::runtime_artifact) fn runtime_role_archive(role: RuntimeAbiRole) -> Option<RuntimeArchiveKind> {
-    use bray_runtime_interface::RuntimeRoleArtifact;
-
-    Some(match role.artifact_owner() {
-        RuntimeRoleArtifact::Compiler => return None,
-        RuntimeRoleArtifact::Bootstrap => RuntimeArchiveKind::Bootstrap,
-        RuntimeRoleArtifact::Observation => RuntimeArchiveKind::Observation,
-        RuntimeRoleArtifact::Host => RuntimeArchiveKind::Host,
-        RuntimeRoleArtifact::Callback => RuntimeArchiveKind::Callback,
-        RuntimeRoleArtifact::Scheduler => RuntimeArchiveKind::Scheduler,
-        RuntimeRoleArtifact::Cancellation => RuntimeArchiveKind::Cancellation,
-        RuntimeRoleArtifact::Event => RuntimeArchiveKind::Event,
-        RuntimeRoleArtifact::TestHost => RuntimeArchiveKind::TestHost,
-    })
-}
-
 fn runtime_role_bindings() -> Result<Vec<RuntimeRoleBinding>, CommandError> {
     let bindings: Vec<_> = RuntimeAbiRole::ALL
         .into_iter()
@@ -165,7 +133,7 @@ mod tests {
     };
     use bray_target::NativeTarget;
 
-    use super::{RuntimeArchiveKind, metadata, runtime_role_archive, runtime_role_bindings};
+    use super::{RuntimeArchiveKind, metadata, runtime_role_bindings};
 
     #[test]
     fn runtime_metadata_covers_every_native_target_reproducibly() {
@@ -187,7 +155,7 @@ mod tests {
 
             assert_eq!(first, second);
             assert_eq!(first.contract().target().as_str(), target.as_str());
-            assert_eq!(first.components().len(), 10);
+            assert_eq!(first.components().len(), 5);
 
             let observation = first
                 .components()
@@ -205,22 +173,6 @@ mod tests {
                     RuntimeAbiRole::PerformanceIntervalEnd,
                 ]
             );
-
-            let callback = first
-                .components()
-                .iter()
-                .find(|component| component.identity().as_str().ends_with("product.callback"))
-                .unwrap_or_else(|| panic!("runtime metadata must contain callback support"));
-
-            let callback_roles = RuntimeAbiRole::ALL
-                .into_iter()
-                .filter(|role| {
-                    role.source_declaration().is_none()
-                        && runtime_role_archive(*role) == Some(RuntimeArchiveKind::Callback)
-                })
-                .collect::<Vec<_>>();
-
-            assert_eq!(callback.roles(), callback_roles);
 
             let bootstrap = first
                 .components()

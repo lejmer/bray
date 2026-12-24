@@ -1,7 +1,7 @@
-#[macro_use]
-mod macros;
 mod activation;
 pub(crate) mod bridge;
+
+// rust-style: allow(separate-test-module, reason = "the file holds the entries that the tests of several native modules call")
 #[cfg(test)]
 mod entry;
 #[cfg(test)]
@@ -19,7 +19,6 @@ mod host;
 pub(crate) use host::{NativeCleanupFailure, record_cleanup_failure};
 #[doc(hidden)]
 pub mod implementation;
-mod outgoing;
 mod scope;
 mod state;
 #[cfg(test)]

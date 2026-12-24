@@ -72,7 +72,7 @@ macro_rules! runtime_role_catalog {
                 native: (REPORT_RECORDS_ADMIT_SYMBOL = "bray_runtime_report_records_admit", [Usize, Pointer] -> U32),
                 call_hook: (),
                 compiler: C [Usize, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("report_records_admit"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("report_records_admit"), host_control: false,
                 capabilities: [],
                 effects: [TransferCleanupIncident]
             }
@@ -81,7 +81,7 @@ macro_rules! runtime_role_catalog {
                 native: (REPORT_RECORDS_TAKE_SYMBOL = "bray_runtime_report_records_take", [Pointer, Usize, Pointer] -> Void),
                 call_hook: (),
                 compiler: C [Pointer, Usize, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("report_records_take"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("report_records_take"), host_control: false,
                 capabilities: [],
                 effects: [TransferCleanupIncident]
             }
@@ -90,7 +90,7 @@ macro_rules! runtime_role_catalog {
                 native: (REPORT_RECORD_EXCHANGE_SYMBOL = "bray_runtime_report_record_exchange", [Usize, Pointer] -> Void),
                 call_hook: (),
                 compiler: C [Usize, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("report_record_exchange"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("report_record_exchange"), host_control: false,
                 capabilities: [],
                 effects: [TransferCleanupIncident]
             }
@@ -99,7 +99,7 @@ macro_rules! runtime_role_catalog {
                 native: (REPORT_RECORDS_APPEND_SYMBOL = "bray_runtime_report_records_append", [Pointer, Pointer] -> Void),
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("report_records_append"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("report_records_append"), host_control: false,
                 capabilities: [],
                 effects: [TransferCleanupIncident]
             }
@@ -108,7 +108,7 @@ macro_rules! runtime_role_catalog {
                 native: (CLEANUP_INCIDENT_CONSUMER_SYMBOL = "bray_runtime_cleanup_incident_consumer", [Pointer] -> U32),
                 call_hook: (),
                 compiler: C [Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("report.incident.deliver"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("report.incident.deliver"), host_control: false,
                 capabilities: [],
                 effects: [TransferCleanupIncident]
             }
@@ -117,7 +117,7 @@ macro_rules! runtime_role_catalog {
                 native: (REPORT_CONSUMER_SYMBOL = "bray_runtime_report_consumer", [Pointer, U32] -> U32),
                 call_hook: (),
                 compiler: C [Pointer, U32] -> U32,
-                owner: Host, availability: All, bootstrap: ("consume_report"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("consume_report"), host_control: false,
                 capabilities: [],
                 effects: [TransferCleanupIncident]
             }
@@ -126,7 +126,7 @@ macro_rules! runtime_role_catalog {
                 native: (REPORT_MESSAGE_COPY_SYMBOL = "bray_runtime_report_message_copy", [Usize, Usize, Pointer, Usize] -> U32),
                 call_hook: (),
                 compiler: C [Usize, Usize, Pointer, Usize] -> U32,
-                owner: Host, availability: All, bootstrap: ("panic_message_copy"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("panic_message_copy"), host_control: false,
                 capabilities: [],
                 effects: [TransferCleanupIncident]
             }
@@ -135,7 +135,7 @@ macro_rules! runtime_role_catalog {
                 native: (REPORT_MESSAGE_RELEASE_SYMBOL = "bray_runtime_report_message_release", [Usize, Usize, Pointer] -> Void),
                 call_hook: (),
                 compiler: C [Usize, Usize, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("panic_message_release"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("panic_message_release"), host_control: false,
                 capabilities: [],
                 effects: [TransferCleanupIncident]
             }
@@ -144,7 +144,7 @@ macro_rules! runtime_role_catalog {
                 native: (RUNTIME_INITIALIZATION_SYMBOL = "bray_runtime_initialization", [] -> U32),
                 call_hook: (),
                 compiler: C [] -> U32,
-                owner: Host, availability: All, bootstrap: ("runtime_initialization"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("runtime_initialization"), host_control: false,
                 capabilities: [],
                 effects: [InitializeRuntime]
             }
@@ -338,7 +338,7 @@ macro_rules! runtime_role_catalog {
                 native: (THREAD_ATTACHMENT_ENTER_SYMBOL = "bray_runtime_thread_attachment_enter", [] -> U32),
                 call_hook: (),
                 compiler: C [] -> U32,
-                owner: Host, availability: All, bootstrap: ("host.thread_attachment_enter"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.thread_attachment_enter"), host_control: false,
                 capabilities: [],
                 effects: [ObserveThreadAttachment]
             }
@@ -347,7 +347,7 @@ macro_rules! runtime_role_catalog {
                 native: (THREAD_ATTACHMENT_LEAVE_SYMBOL = "bray_runtime_thread_attachment_leave", [] -> U32),
                 call_hook: (),
                 compiler: C [] -> U32,
-                owner: Host, availability: All, bootstrap: ("host.thread_attachment_leave"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.thread_attachment_leave"), host_control: false,
                 capabilities: [],
                 effects: [ObserveThreadAttachment]
             }
@@ -356,7 +356,7 @@ macro_rules! runtime_role_catalog {
                 native: (THREAD_ATTACHMENT_MARK_MAIN_SYMBOL = "bray_runtime_thread_attachment_mark_main", [] -> U32),
                 call_hook: (),
                 compiler: C [] -> U32,
-                owner: Host, availability: All, bootstrap: ("host.thread_attachment_mark_main"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.thread_attachment_mark_main"), host_control: false,
                 capabilities: [],
                 effects: [ObserveThreadAttachment]
             }
@@ -365,7 +365,7 @@ macro_rules! runtime_role_catalog {
                 native: (THREAD_ATTACHMENT_CLEANUP_SYMBOL = "bray_runtime_thread_attachment_cleanup", [Pointer] -> U32),
                 call_hook: (),
                 compiler: C [Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("host.thread_attachment_cleanup"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.thread_attachment_cleanup"), host_control: false,
                 capabilities: [],
                 effects: [ObserveThreadAttachment]
             }
@@ -374,7 +374,7 @@ macro_rules! runtime_role_catalog {
                 native: (THREAD_STORAGE_EXIT_SYMBOL = "bray_runtime_thread_storage_exit", [Pointer] -> Void),
                 call_hook: (),
                 compiler: C [Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("thread.destruction.thread_storage_exit"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("thread.destruction.thread_storage_exit"), host_control: false,
                 capabilities: [],
                 effects: [ObserveThreadAttachment]
             }
@@ -384,7 +384,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (CurrentNativeThreadIdentity),
                 compiler: Bray [] -> U64,
-                owner: Callback, availability: All, bootstrap: ("host.current_native_thread_identity"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.current_native_thread_identity"), host_control: false,
                 capabilities: [],
                 effects: [ObserveThreadAttachment]
             }
@@ -394,7 +394,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (MainNativeThreadIdentity),
                 compiler: Bray [] -> U64,
-                owner: Callback, availability: All, bootstrap: ("host.main_native_thread_identity"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.main_native_thread_identity"), host_control: false,
                 capabilities: [],
                 effects: [ObserveThreadAttachment]
             }
@@ -434,7 +434,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (),
                 compiler: C [Pointer] -> U64,
-                owner: Host, availability: All, bootstrap: ("host.product.thread_attachment_identity"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.product.thread_attachment_identity"), host_control: false,
                 capabilities: [],
                 effects: [ObserveThreadAttachment]
             }
@@ -444,7 +444,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (),
                 compiler: C [Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("host.product.thread_static_cleanup_registration"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.product.thread_static_cleanup_registration"), host_control: false,
                 capabilities: [],
                 effects: [RegisterThreadCleanup]
             }
@@ -454,7 +454,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (),
                 compiler: Bray [] -> Void,
-                owner: Host, availability: All, bootstrap: ("host.product.control"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.product.control"), host_control: false,
                 capabilities: [],
                 effects: [ControlProductHost]
             }
@@ -474,7 +474,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (),
                 compiler: C [Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("domain.domain_access"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("domain.domain_access"), host_control: false,
                 capabilities: [],
                 effects: [ControlProductHost]
             }
@@ -484,7 +484,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (),
                 compiler: C [Usize, Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("host.product.form_provider"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.product.form_provider"), host_control: false,
                 capabilities: [],
                 effects: [ControlProductHost]
             }
@@ -494,7 +494,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (),
                 compiler: C [Usize, U64, U32, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("host.product.control_provider"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.product.control_provider"), host_control: false,
                 capabilities: [],
                 effects: [ControlProductHost]
             }
@@ -504,7 +504,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (),
                 compiler: C [Usize, U64, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("host.product.retire_provider"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.product.retire_provider"), host_control: false,
                 capabilities: [],
                 effects: [ControlProductHost]
             }
@@ -514,7 +514,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (),
                 compiler: C [Usize, Usize, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("host.product.notify_provider"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.product.notify_provider"), host_control: false,
                 capabilities: [],
                 effects: [ControlProductHost]
             }
@@ -524,7 +524,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (),
                 compiler: C [Usize, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("host.product.acquire_provider_root"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.product.acquire_provider_root"), host_control: false,
                 capabilities: [],
                 effects: [ControlProductHost]
             }
@@ -534,7 +534,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (),
                 compiler: C [Usize] -> Void,
-                owner: Host, availability: All, bootstrap: ("host.product.root_retain"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.product.root_retain"), host_control: false,
                 capabilities: [],
                 effects: [ControlProductHost]
             }
@@ -544,7 +544,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (),
                 compiler: C [Usize] -> Void,
-                owner: Host, availability: All, bootstrap: ("host.product.root_release"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.product.root_release"), host_control: false,
                 capabilities: [],
                 effects: [ControlProductHost]
             }
@@ -554,7 +554,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (),
                 compiler: C [Usize] -> Usize,
-                owner: Host, availability: All, bootstrap: ("host.product.root_references"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("host.product.root_references"), host_control: false,
                 capabilities: [],
                 effects: [ControlProductHost]
             }
@@ -574,7 +574,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [U64, Pointer] -> Usize,
-                owner: Host, availability: All, bootstrap: ("event.creation"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("event.creation"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -584,7 +584,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [U64, Usize, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("event.acquisition"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("event.acquisition"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -594,7 +594,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("event.release"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("event.release"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -604,7 +604,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("event.observation"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("event.observation"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -614,7 +614,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U64, Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("event.registration"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("event.registration"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -624,7 +624,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("event.readiness"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("event.readiness"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -634,7 +634,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("event.withdrawal"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("event.withdrawal"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -644,7 +644,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U32, Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("event.notification"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("event.notification"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -654,7 +654,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Usize] -> U32,
-                owner: Host, availability: All, bootstrap: ("event.signal"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("event.signal"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -664,7 +664,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [U64, Usize] -> U32,
-                owner: Host, availability: All, bootstrap: ("event.destruction"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("event.destruction"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -674,7 +674,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [U64] -> Void,
-                owner: Host, availability: All, bootstrap: ("event.clear"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("event.clear"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -684,7 +684,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [U32, U64, Usize, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("scheduler.creation"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.creation"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -694,7 +694,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("scheduler.destruction"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.destruction"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -704,7 +704,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U64, Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("scheduler.selection"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.selection"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -714,7 +714,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U64, Pointer, U32] -> Void,
-                owner: Host, availability: All, bootstrap: ("scheduler.recovery"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.recovery"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -724,7 +724,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, Pointer, U64] -> U32,
-                owner: Host, availability: All, bootstrap: ("scheduler.compatibility"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.compatibility"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -734,7 +734,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U64, Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("scheduler.admission"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.admission"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -744,7 +744,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U64] -> Void,
-                owner: Host, availability: All, bootstrap: ("scheduler.withdrawal"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.withdrawal"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -754,7 +754,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U64, U32, U64] -> U32,
-                owner: Host, availability: All, bootstrap: ("scheduler.wake"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.wake"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -764,7 +764,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U64, U32, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("scheduler.acquisition"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.acquisition"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -774,7 +774,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U64, Pointer, U32, U64] -> U32,
-                owner: Host, availability: All, bootstrap: ("scheduler.release"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.release"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -784,7 +784,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U64, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("scheduler.snapshot"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.snapshot"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -794,7 +794,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("scheduler.parking_registration"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.parking_registration"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -804,7 +804,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U32] -> Void,
-                owner: Host, availability: All, bootstrap: ("scheduler.parking_withdrawal"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.parking_withdrawal"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -814,7 +814,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U32, U32] -> Void,
-                owner: Host, availability: All, bootstrap: ("scheduler.parking"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.parking"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -824,7 +824,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("scheduler.notification"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.notification"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -834,7 +834,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U64] -> U32,
-                owner: Host, availability: All, bootstrap: ("scheduler.slot_release"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.slot_release"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -844,7 +844,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U64] -> U32,
-                owner: Host, availability: All, bootstrap: ("scheduler.slot_acquisition"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.slot_acquisition"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -854,7 +854,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U32] -> U32,
-                owner: Host, availability: All, bootstrap: ("scheduler.worker_admission_state"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.worker_admission_state"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -864,7 +864,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("worker.failure_reporting"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("worker.failure_reporting"), host_control: false,
                 capabilities: [],
                 effects: [ConstructPanicReport]
             }
@@ -874,7 +874,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("worker.creation"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("worker.creation"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -884,7 +884,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("worker.destruction"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("worker.destruction"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -894,7 +894,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U32, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("worker.demand"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("worker.demand"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -904,7 +904,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("worker.stop"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("worker.stop"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -914,7 +914,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U32, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("worker.acquisition"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("worker.acquisition"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -924,7 +924,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("worker.compatibility"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("worker.compatibility"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -934,7 +934,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> Pointer,
-                owner: Host, availability: All, bootstrap: ("worker.pointer_entry"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("worker.pointer_entry"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -944,7 +944,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("worker.word_entry"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("worker.word_entry"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -954,7 +954,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, Usize, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("deadline.creation"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("deadline.creation"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -964,7 +964,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("deadline.destruction"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("deadline.destruction"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -974,7 +974,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U64, U64, Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("deadline.registration"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("deadline.registration"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -984,7 +984,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U64] -> U32,
-                owner: Host, availability: All, bootstrap: ("deadline.withdrawal"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("deadline.withdrawal"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -994,7 +994,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U64] -> Void,
-                owner: Host, availability: All, bootstrap: ("deadline.scope_withdrawal"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("deadline.scope_withdrawal"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -1004,7 +1004,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U64] -> U32,
-                owner: Host, availability: All, bootstrap: ("deadline.dispatch"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("deadline.dispatch"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -1014,7 +1014,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("deadline.next"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("deadline.next"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -1024,7 +1024,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> Usize,
-                owner: Host, availability: All, bootstrap: ("deadline.membership_count"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("deadline.membership_count"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -1034,7 +1034,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("scheduler.deadline_closure"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("scheduler.deadline_closure"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -1043,7 +1043,7 @@ macro_rules! runtime_role_catalog {
                 native: (TASK_NATIVE_CONTEXT_PUBLICATION_SYMBOL = "bray_runtime_task_native_context_publication", [Pointer, Usize] -> Void),
                 service: Execution,
                 call_hook: (), compiler: C [Pointer, Usize] -> Void,
-                owner: Host, availability: All, bootstrap: ("task.native_context_publication"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.native_context_publication"), host_control: false,
                 capabilities: [CooperativeExecution], effects: []
             }
             ExecutionTaskWake {
@@ -1051,7 +1051,7 @@ macro_rules! runtime_role_catalog {
                 native: (EXECUTION_TASK_WAKE_SYMBOL = "bray_runtime_execution_task_wake", [Pointer, U32] -> U32),
                 service: Execution,
                 call_hook: (), compiler: C [Pointer, U32] -> U32,
-                owner: Host, availability: All, bootstrap: ("execution.wake_task"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("execution.wake_task"), host_control: false,
                 capabilities: [CooperativeExecution], effects: []
             }
             TaskControlCreation {
@@ -1060,7 +1060,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> U64,
-                owner: Host, availability: All, bootstrap: ("task.creation"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.creation"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [AllocateTask]
             }
@@ -1070,7 +1070,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> U64,
-                owner: Host, availability: All, bootstrap: ("task.admission"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.admission"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [AllocateTask, AdmitCleanupStorage]
             }
@@ -1080,7 +1080,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U64, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("task.retention"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.retention"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -1090,7 +1090,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("task.arena_reference_release"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.arena_reference_release"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -1100,7 +1100,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, U32] -> U32,
-                owner: Host, availability: All, bootstrap: ("task.cancellation_control"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.cancellation_control"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -1110,7 +1110,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("task.snapshot"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.snapshot"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -1120,7 +1120,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, Usize, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("task.publication"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.publication"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [TransferFrame, PublishWork]
             }
@@ -1130,7 +1130,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, Pointer, Pointer, Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("task.dispatch"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.dispatch"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [ExecuteCallbackRoot, PublishTerminalState]
             }
@@ -1140,7 +1140,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("task.observation"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.observation"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [AcquireTerminalState, EstablishVisibility]
             }
@@ -1150,7 +1150,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("task.destruction"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.destruction"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [ReleaseCleanupStorage]
             }
@@ -1160,7 +1160,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("task.reference_release"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.reference_release"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [ReleaseCleanupStorage]
             }
@@ -1170,7 +1170,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, Pointer, U8, Pointer] -> Usize,
-                owner: Host, availability: All, bootstrap: ("task.callback_enter"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.callback_enter"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -1180,7 +1180,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, Usize, U8] -> Void,
-                owner: Host, availability: All, bootstrap: ("task.callback_exit"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.callback_exit"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -1190,7 +1190,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, Pointer, U8] -> U32,
-                owner: Host, availability: All, bootstrap: ("task.wait"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.wait"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [RegisterContinuation]
             }
@@ -1200,7 +1200,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("task.request_retirement"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.request_retirement"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [ReleaseCleanupStorage]
             }
@@ -1210,7 +1210,7 @@ macro_rules! runtime_role_catalog {
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, Pointer, U32, U64, Usize, U8, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("task.composition"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.composition"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [TransferFrame]
             }
@@ -1229,7 +1229,7 @@ macro_rules! runtime_role_catalog {
                 native: (TASK_ADMISSION_FAILURE_SYMBOL = "bray_runtime_task_admission_failure", [Pointer] -> Void),
                 call_hook: (),
                 compiler: C [Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("task.admission_failure"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.admission_failure"), host_control: false,
                 capabilities: [],
                 effects: [ConstructPanicReport]
             }
@@ -1337,7 +1337,7 @@ macro_rules! runtime_role_catalog {
                 native: (TASK_OBSERVATION_CREATION_SYMBOL = "bray_runtime_task_observation_creation", [U64, U8, Pointer, Pointer, Pointer] -> InactiveFrame),
                 call_hook: (),
                 compiler: Bray [] -> Void,
-                owner: Scheduler, availability: All, bootstrap: ("task.observer.create"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.observer.create"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [CreateFrame]
             }
@@ -1346,7 +1346,7 @@ macro_rules! runtime_role_catalog {
                 native: (TASK_OBSERVATION_RESUME_SYMBOL = "bray_runtime_task_observation_resume", [Pointer, Usize] -> Void),
                 call_hook: (),
                 compiler: C [] -> Void,
-                owner: Scheduler, availability: All, bootstrap: ("task.observer.resume"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.observer.resume"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -1355,7 +1355,7 @@ macro_rules! runtime_role_catalog {
                 native: (TASK_OBSERVATION_CANCEL_SYMBOL = "bray_runtime_task_observation_cancel", [Pointer, Usize] -> Void),
                 call_hook: (),
                 compiler: C [] -> Void,
-                owner: Scheduler, availability: All, bootstrap: ("task.observer.cancel"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.observer.cancel"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -1364,7 +1364,7 @@ macro_rules! runtime_role_catalog {
                 native: (TASK_OBSERVATION_BROADCAST_SYMBOL = "bray_runtime_task_observation_broadcast", [Pointer, Usize] -> Void),
                 call_hook: (),
                 compiler: C [] -> Void,
-                owner: Scheduler, availability: All, bootstrap: ("task.observer.broadcast"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.observer.broadcast"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -1373,7 +1373,7 @@ macro_rules! runtime_role_catalog {
                 native: (TASK_OBSERVATION_RESOLVE_SYMBOL = "bray_runtime_task_observation_resolve", [Pointer, Usize, U32] -> Void),
                 call_hook: (),
                 compiler: C [] -> Void,
-                owner: Scheduler, availability: All, bootstrap: ("task.observer.resolve"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.observer.resolve"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -1382,7 +1382,7 @@ macro_rules! runtime_role_catalog {
                 native: (TASK_OBSERVATION_MOVE_SYMBOL = "bray_runtime_task_observation_move", [Usize, Usize] -> Void),
                 call_hook: (),
                 compiler: C [] -> Void,
-                owner: Scheduler, availability: All, bootstrap: ("task.observer.move_completion"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.observer.move_completion"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -1391,7 +1391,7 @@ macro_rules! runtime_role_catalog {
                 native: (TASK_OBSERVATION_DESTROY_SYMBOL = "bray_runtime_task_observation_destroy", [Usize] -> Void),
                 call_hook: (),
                 compiler: C [] -> Void,
-                owner: Scheduler, availability: All, bootstrap: ("task.observer.destroy"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.observer.destroy"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -1400,7 +1400,7 @@ macro_rules! runtime_role_catalog {
                 native: (TASK_OBSERVATION_QUERY_SYMBOL = "bray_runtime_task_observation_query", [Usize, U32, U32, Usize] -> FrameState),
                 call_hook: (),
                 compiler: C [] -> Void,
-                owner: Scheduler, availability: All, bootstrap: ("task.observer.query_requirements"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.observer.query_requirements"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -1419,7 +1419,7 @@ macro_rules! runtime_role_catalog {
                 native: (TASK_RESULT_TRANSFER_SYMBOL = "bray_runtime_task_result_transfer", [Pointer, Pointer, Pointer] -> U32),
                 call_hook: (),
                 compiler: C [Pointer, Pointer, Pointer] -> U32,
-                owner: Scheduler, availability: All, bootstrap: ("task.result.transfer"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("task.result.transfer"), host_control: false,
                 capabilities: [],
                 effects: [MoveCompletion]
             }
@@ -1431,16 +1431,6 @@ macro_rules! runtime_role_catalog {
                 owner: Compiler, availability: All, bootstrap: (), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [PublishTerminalState, EstablishVisibility]
-            }
-            RuntimeEvent {
-                "Integrate one runtime event source.", "runtime_event",
-                native: (RUNTIME_EVENT_SYMBOL = "bray_runtime_event", [Pointer, Usize] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: Bray [] -> Void,
-                owner: Event, availability: All, bootstrap: (), host_control: false,
-                capabilities: [Reactor],
-                effects: [ExecuteCallbackRoot]
             }
             MainThreadLaneStartup {
                 "Initialize the distinguished main-thread execution lane.", "main_thread_lane_startup",
@@ -1524,7 +1514,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("storage.admit"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("storage.admit"), host_control: false,
                 capabilities: [],
                 effects: [AdmitCleanupStorage]
             }
@@ -1534,7 +1524,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> Pointer,
-                owner: Host, availability: All, bootstrap: ("storage.activate"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("storage.activate"), host_control: false,
                 capabilities: [],
                 effects: [ActivateCleanupStorage]
             }
@@ -1543,7 +1533,7 @@ macro_rules! runtime_role_catalog {
                 native: (ACTIVATION_HEADER_LAYOUT_SYMBOL = "bray_runtime_activation_header_layout", [Pointer, Pointer] -> Void),
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("activation.provider.layout"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("activation.provider.layout"), host_control: false,
                 capabilities: [], effects: []
             }
             ActivationInitialization {
@@ -1551,7 +1541,7 @@ macro_rules! runtime_role_catalog {
                 native: (ACTIVATION_INITIALIZATION_SYMBOL = "bray_runtime_activation_initialization", [Pointer, Usize, Pointer] -> Void),
                 call_hook: (),
                 compiler: C [Pointer, Usize, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("activation.provider.initialize"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("activation.provider.initialize"), host_control: false,
                 capabilities: [], effects: [CreateFrame]
             }
             ActivationPublication {
@@ -1560,7 +1550,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (),
                 compiler: C [Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("activation.publication"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("activation.publication"), host_control: false,
                 capabilities: [],
                 effects: [ActivateCleanupStorage]
             }
@@ -1570,7 +1560,7 @@ macro_rules! runtime_role_catalog {
                 service: Host,
                 call_hook: (),
                 compiler: C [Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("storage.retire"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("storage.retire"), host_control: false,
                 capabilities: [],
                 effects: [ReleaseCleanupStorage]
             }
@@ -1580,7 +1570,7 @@ macro_rules! runtime_role_catalog {
                 service: Report,
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("outgoing.admission"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("outgoing.admission"), host_control: false,
                 capabilities: [],
                 effects: [ConstructPanicReport]
             }
@@ -1590,7 +1580,7 @@ macro_rules! runtime_role_catalog {
                 service: Report,
                 call_hook: (),
                 compiler: C [Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("outgoing.discharge"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("outgoing.discharge"), host_control: false,
                 capabilities: [],
                 effects: [DestroyPanicReport]
             }
@@ -1600,7 +1590,7 @@ macro_rules! runtime_role_catalog {
                 service: Report,
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> Usize,
-                owner: Host, availability: All, bootstrap: ("outgoing.activation"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("outgoing.activation"), host_control: false,
                 capabilities: [],
                 effects: [TransferCleanupIncident]
             }
@@ -1610,7 +1600,7 @@ macro_rules! runtime_role_catalog {
                 service: Report,
                 call_hook: (),
                 compiler: C [Usize, Pointer, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("outgoing.retirement"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("outgoing.retirement"), host_control: false,
                 capabilities: [],
                 effects: [TransferCleanupIncident]
             }
@@ -1620,7 +1610,7 @@ macro_rules! runtime_role_catalog {
                 service: Report,
                 call_hook: (),
                 compiler: Bray [Pointer, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("panic_report_suppression"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("panic_report_suppression"), host_control: false,
                 capabilities: [],
                 effects: [TransferCleanupIncident]
             }
@@ -1666,7 +1656,7 @@ macro_rules! runtime_role_catalog {
                 native: (STRUCTURED_SHUTDOWN_SYMBOL = "bray_runtime_structured_shutdown", [] -> U32),
                 call_hook: (),
                 compiler: C [] -> U32,
-                owner: Host, availability: All, bootstrap: ("structured_shutdown"), host_control: true,
+                owner: Bootstrap, availability: All, bootstrap: ("structured_shutdown"), host_control: true,
                 capabilities: [],
                 effects: [StructuredShutdown]
             }
@@ -1693,7 +1683,7 @@ macro_rules! runtime_role_catalog {
                 native: (FRAME_COMPLETION_MOVE_SYMBOL = "bray_runtime_frame_completion_move", [Pointer, Pointer] -> Void),
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("activation.completion.take"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("activation.completion.take"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [MoveCompletion]
             }
@@ -1711,7 +1701,7 @@ macro_rules! runtime_role_catalog {
                 native: (PANIC_REPORT_CONSTRUCTION_SYMBOL = "bray_runtime_panic_report_construction", [U32, U32, U32, U32, U32, U64, U64, U64, U64, U64, Pointer, Usize, Usize] -> PanicReport),
                 call_hook: (),
                 compiler: Bray [] -> Void,
-                owner: Host, availability: All, bootstrap: ("panic_report_construction"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("panic_report_construction"), host_control: false,
                 capabilities: [],
                 effects: [ConstructPanicReport]
             }
@@ -1748,7 +1738,7 @@ macro_rules! runtime_role_catalog {
                 native: (ACTIVATION_INSPECTION_SYMBOL = "bray_runtime_activation_inspection", [Pointer, U32, U32, Usize, Pointer] -> U32),
                 call_hook: (),
                 compiler: C [Pointer, U32, U32, Usize, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("activation.requirements.inspect"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("activation.requirements.inspect"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -1766,7 +1756,7 @@ macro_rules! runtime_role_catalog {
                 native: (ACTIVATION_ENTRY_SYMBOL = "bray_runtime_activation_entry", [Pointer, U64] -> Usize),
                 call_hook: (),
                 compiler: C [Pointer, U64] -> Usize,
-                owner: Host, availability: All, bootstrap: ("activation.activate"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("activation.activate"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [ActivateCleanupStorage]
             }
@@ -1775,7 +1765,7 @@ macro_rules! runtime_role_catalog {
                 native: (ACTIVATION_COMPOSITION_SYMBOL = "bray_runtime_activation_composition", [Pointer, Pointer, U32, U64, Usize, U8, Pointer] -> Usize),
                 call_hook: (),
                 compiler: C [Pointer, Pointer, U32, U64, Usize, U8, Pointer] -> Usize,
-                owner: Host, availability: All, bootstrap: ("activation.composition.compose"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("activation.composition.compose"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [ComposeAwaitedFrame]
             }
@@ -1784,7 +1774,7 @@ macro_rules! runtime_role_catalog {
                 native: (ACTIVATION_RUN_SNAPSHOT_SYMBOL = "bray_runtime_activation_run_snapshot", [Pointer, U8, Pointer] -> Void),
                 call_hook: (),
                 compiler: C [Pointer, U8, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("activation.run.snapshot"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("activation.run.snapshot"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
             }
@@ -1792,7 +1782,7 @@ macro_rules! runtime_role_catalog {
                 "Advance the exclusively owned activation chain by one producer transition.", "activation_step",
                 native: (ACTIVATION_STEP_SYMBOL = "bray_runtime_activation_step", [Pointer, Pointer, Pointer, U8, U8, Pointer, Pointer] -> U32),
                 call_hook: (), compiler: C [Pointer, Pointer, Pointer, U8, U8, Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("activation.run.dispatch"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("activation.run.dispatch"), host_control: false,
                 capabilities: [CooperativeExecution], effects: []
             }
             ActivationDispatch {
@@ -1800,18 +1790,9 @@ macro_rules! runtime_role_catalog {
                 native: (ACTIVATION_DISPATCH_SYMBOL = "bray_runtime_activation_dispatch", [Pointer, Pointer, Pointer, U32, Usize, Pointer, Pointer] -> U32),
                 call_hook: (),
                 compiler: C [Pointer, Pointer, Pointer, U32, Usize, Pointer, Pointer] -> U32,
-                owner: Host, availability: All, bootstrap: ("activation.execution.execute"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("activation.execution.execute"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: []
-            }
-            ActivationCallbackAdmission {
-                "Reserve native unwind payload backing before accepting a callback owner.", "activation_callback_admission",
-                native: (ACTIVATION_CALLBACK_ADMISSION_SYMBOL = "bray_runtime_activation_callback_admission", [Usize, Pointer] -> U32),
-                call_hook: (),
-                compiler: C [Usize, Pointer] -> U32,
-                owner: Scheduler, availability: All, bootstrap: (), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: [TransferCleanupIncident]
             }
             ActivationCallback {
                 "Invoke one producer through its complete Bray activation context.", "activation_callback",
@@ -1833,28 +1814,28 @@ macro_rules! runtime_role_catalog {
                 "Broadcast cancellation to an inactive computation's captured owners.", "inactive_frame_broadcast",
                 native: (INACTIVE_FRAME_BROADCAST_SYMBOL = "bray_runtime_inactive_frame_broadcast", [Pointer, Pointer, Pointer, Pointer] -> Void),
                 call_hook: (), compiler: C [Pointer, Pointer, Pointer, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("activation.inactive.broadcast"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("activation.inactive.broadcast"), host_control: false,
                 capabilities: [CooperativeExecution], effects: []
             }
             InactiveFrameResolution {
                 "Resolve synchronously admitted inactive captures and consume their computation's backing.", "inactive_frame_resolution",
                 native: (INACTIVE_FRAME_RESOLUTION_SYMBOL = "bray_runtime_inactive_frame_resolution", [Pointer, Pointer, Pointer, Pointer] -> Void),
                 call_hook: (), compiler: C [Pointer, Pointer, Pointer, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("activation.inactive.dispose"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("activation.inactive.dispose"), host_control: false,
                 capabilities: [CooperativeExecution], effects: []
             }
             InactiveFrameQuiescence {
                 "Quiesce synchronously admitted inactive captures and retain their computation for destruction.", "inactive_frame_quiescence",
                 native: (INACTIVE_FRAME_QUIESCENCE_SYMBOL = "bray_runtime_inactive_frame_quiescence", [Pointer, Pointer, Pointer, Pointer] -> Void),
                 call_hook: (), compiler: C [Pointer, Pointer, Pointer, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("activation.inactive.quiesce"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("activation.inactive.quiesce"), host_control: false,
                 capabilities: [CooperativeExecution], effects: []
             }
             InactiveFrameDestruction {
                 "Destroy quiescent captures and consume their inactive computation's backing.", "inactive_frame_destruction",
                 native: (INACTIVE_FRAME_DESTRUCTION_SYMBOL = "bray_runtime_inactive_frame_destruction", [Pointer, Pointer, Pointer, Pointer] -> Void),
                 call_hook: (), compiler: C [Pointer, Pointer, Pointer, Pointer] -> Void,
-                owner: Host, availability: All, bootstrap: ("activation.inactive.destroy"), host_control: false,
+                owner: Bootstrap, availability: All, bootstrap: ("activation.inactive.destroy"), host_control: false,
                 capabilities: [CooperativeExecution], effects: []
             }
             InactiveFrameExecution {

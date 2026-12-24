@@ -312,8 +312,7 @@ static int check_execution_roots(void)
 
     bray_runtime_execution_owner_clone(&retained, &duplicate);
 
-    if (!enter_root_owner(&scope, &duplicate) ||
-        bray_runtime_main_thread_lane_drive() != 6)
+    if (!enter_root_owner(&scope, &duplicate) || bray_runtime_main_thread_lane_drive() != 6)
         return 249;
 
     bray_runtime_execution_owner_release(&duplicate, scope.storage);
