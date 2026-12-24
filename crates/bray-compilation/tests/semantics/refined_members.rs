@@ -382,3 +382,59 @@ fn an_optional_result_can_promise_a_value_without_a_guard() {
         assert_eq!(errors, expected.into_iter().collect::<Vec<_>>(), "{contract}");
     }
 }
+
+#[test]
+fn a_constant_can_use_the_default_that_a_refinement_restates() {
+    let errors = source_errors(
+        r#"
+        module app;
+
+        trait Shape
+        {
+            const LIMIT: usize;
+
+            const func size() -> usize;
+            const func scaled(pos by: usize = 1) -> usize;
+        }
+
+        trait LimitedShape = Shape
+        {
+            const func scaled(pos by: usize = LIMIT) -> usize;
+        }
+
+        struct Line
+        {
+        }
+
+        impl Line(Shape)
+        {
+            const LIMIT: usize = 3;
+
+            const func size() -> usize
+            {
+                return 1;
+            }
+
+            const func scaled(pos by: usize = 1) -> usize
+            {
+                return by;
+            }
+        }
+
+        const func scale<S>(pos shape: &S) -> usize
+            with(S: LimitedShape)
+        {
+            return shape.scaled();
+        }
+
+        const SCALE: usize = scale(&Line {});
+
+        func three(pos bytes: [u8; SCALE]) -> [u8; 3]
+        {
+            return bytes;
+        }
+    "#,
+    );
+
+    assert_eq!(errors, []);
+}
