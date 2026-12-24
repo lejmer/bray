@@ -6,8 +6,8 @@ use bray_base::{StableDigestHasher, shared_slice, sorted_unique_shared_slice};
 use bray_ir::{MirTargetContract, MirUnit};
 
 use super::{
-    CodegenInstance, CodegenInstanceDependency, CodegenInstanceKey, CodegenOversizedUnit,
-    CodegenPartitionCompatibility, CodegenPartitionPolicy, CodegenWork,
+    CodegenInstance, CodegenInstanceKey, CodegenOversizedUnit, CodegenPartitionCompatibility, CodegenPartitionPolicy,
+    CodegenWork,
 };
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -36,15 +36,9 @@ pub struct CodegenUnitKey(Arc<CodegenUnitKeyData>);
 struct CodegenUnitRecipe {
     instances: Arc<[CodegenInstanceKey]>,
     compatibilities: Arc<[CodegenPartitionCompatibility]>,
-    dependencies: Arc<[Arc<[CodegenInstanceDependency]>]>,
 }
 
 impl CodegenUnitKey {
-    /// Returns the complete code generation partition policy.
-    pub fn partition_policy(&self) -> CodegenPartitionPolicy {
-        self.0.partition_policy
-    }
-
     /// Returns the package, source, linkage, and visibility class of one definition.
     pub fn compatibility(&self, instance: &CodegenInstanceKey) -> Option<&CodegenPartitionCompatibility> {
         self.0
@@ -78,16 +72,6 @@ impl CodegenUnitKey {
     /// Returns canonical concrete definitions that structurally identify this unit.
     pub fn instances(&self) -> &[CodegenInstanceKey] {
         &self.0.recipe.instances
-    }
-
-    /// Returns exact generated-definition dependencies for one named instance.
-    pub fn dependencies(&self, instance: &CodegenInstanceKey) -> Option<&[CodegenInstanceDependency]> {
-        self.0
-            .recipe
-            .instances
-            .binary_search(instance)
-            .ok()
-            .map(|index| self.0.recipe.dependencies[index].as_ref())
     }
 }
 
@@ -181,8 +165,6 @@ impl CodegenUnit {
         let instance_keys = shared_slice(instances.iter().map(|instance| instance.key().clone()));
         let compatibilities = shared_slice(compatibilities);
 
-        let dependencies = shared_slice(instances.iter().map(|instance| Arc::from(instance.dependencies())));
-
         let estimated_work = instances.iter().fold(CodegenWork::new(0), |work, instance| {
             work.saturating_add(partition_policy.estimate(instance))
         });
@@ -218,11 +200,7 @@ impl CodegenUnit {
                 content_identity,
                 // The key retains target identity independently of the unit payload.
                 target: target.clone(),
-                recipe: Arc::new(CodegenUnitRecipe {
-                    instances: instance_keys,
-                    compatibilities,
-                    dependencies,
-                }),
+                recipe: Arc::new(CodegenUnitRecipe { instances: instance_keys, compatibilities }),
             })),
             target,
             estimated_work,
@@ -474,18 +452,7 @@ mod tests {
             panic!("test unit must validate");
         };
 
-        assert_eq!(unit.external_instances(), std::slice::from_ref(&external),);
-
-        assert_eq!(
-            unit.key().dependencies(&first_key),
-            Some(
-                [
-                    CodegenInstanceDependency::definition(second_key),
-                    CodegenInstanceDependency::definition(external.clone()),
-                ]
-                .as_slice(),
-            ),
-        );
+        assert_eq!(unit.external_instances(), std::slice::from_ref(&external));
     }
 
     fn unit_with_optional_storage(has_storage: bool) -> MirUnit {

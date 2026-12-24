@@ -11,7 +11,7 @@ use bray_codegen::{
 use bray_diagnostics::DiagnosticBag;
 #[cfg(test)]
 use bray_ir::MirUnitKind;
-use bray_ir::{MirCapacityError, MirUnit, MirUnitId, MirUnitKey};
+use bray_ir::{MirCapacityError, MirUnit, MirUnitKey};
 #[cfg(test)]
 use bray_runtime_interface::{BinarySymbolName, ExecutableHostContract, ProtectedFrameOperation};
 #[cfg(test)]
@@ -70,7 +70,7 @@ impl Compilation {
                 mir.clone()
             }
             MirUnitKey::ImportedExecutable(key) => self
-                .imported_executable_mir(*key, MirUnitId::new(0), instance.target().clone(), cancellation)?
+                .imported_executable_mir(*key, instance.target().clone(), cancellation)?
                 .unwrap_or_else(|| panic!("checked native MirUnavailable contract failed: {:?}", instance.template())),
             MirUnitKey::ExecutableHost(_)
             | MirUnitKey::GeneratedLifecycle(_)

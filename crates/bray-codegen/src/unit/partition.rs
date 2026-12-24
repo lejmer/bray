@@ -364,7 +364,7 @@ mod tests {
 
         assert_eq!(units.len(), 1);
         assert_eq!(units[0].instances().len(), 3);
-        assert!(units[0].estimated_work() <= units[0].key().partition_policy().upper_bound());
+        assert!(units[0].estimated_work() <= CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.upper_bound());
     }
 
     #[test]
