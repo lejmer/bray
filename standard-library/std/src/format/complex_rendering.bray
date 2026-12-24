@@ -1,6 +1,6 @@
 trusted module std.format;
 
-internal func write_complex_bits<Destination, const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const LIMBS: usize>(
+internal func write_complex_bits<Destination, const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS: usize>(
     pos destination: &mut Destination,
     pos real: u128,
     pos imaginary: u128,
@@ -8,51 +8,104 @@ internal func write_complex_bits<Destination, const FRACTION_BITS: u32, const EX
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
-    let mut real_storage: [u32; LIMBS] = [0; LIMBS];
-    let mut imaginary_storage: [u32; LIMBS] = [0; LIMBS];
-
-    let mut real_limbs: RealLimbs =
+    if fixed_real_format(options)
     {
-        limbs = &mut real_storage[..],
-        length = 0,
-    };
+        return write_stored_complex<
+            Destination,
+            FRACTION_BITS,
+            EXPONENT_BITS,
+            WORDS,
+            (WORDS * REAL_WORD_TEXT_CAPACITY)
+        >(destination, real, imaginary, options);
+    }
 
-    let mut imaginary_limbs: RealLimbs =
-    {
-        limbs = &mut imaginary_storage[..],
-        length = 0,
-    };
-
-    let real_part: RealRendering = make_real_rendering<FRACTION_BITS, EXPONENT_BITS, LIMBS>(
+    return write_stored_complex<Destination, FRACTION_BITS, EXPONENT_BITS, WORDS, REAL_TEXT_CAPACITY>(
+        destination,
         real,
-        options,
-        &mut real_limbs
-    );
-
-    let imaginary_part: RealRendering = make_real_rendering<FRACTION_BITS, EXPONENT_BITS, LIMBS>(
         imaginary,
-        options,
-        &mut imaginary_limbs
+        options
+    );
+}
+
+/// Writes a `c256`.
+internal func write_wide_complex_bits<Destination>(
+    pos destination: &mut Destination,
+    pos real: u128,
+    pos imaginary: u128,
+    pos options: &Options,
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
+{
+    if fixed_real_format(options) && fits_real_64_words(real) && fits_real_64_words(imaginary)
+    {
+        return write_stored_complex<Destination, 112, 15, REAL_64_WORDS, (REAL_64_WORDS * REAL_WORD_TEXT_CAPACITY)>(
+            destination,
+            real,
+            imaginary,
+            options
+        );
+    }
+
+    return write_complex_bits<Destination, 112, 15, REAL_128_WORDS>(destination, real, imaginary, options);
+}
+
+internal func write_stored_complex<
+    Destination,
+    const FRACTION_BITS: u32,
+    const EXPONENT_BITS: u32,
+    const WORDS: usize,
+    const CAPACITY: usize
+>(
+    pos destination: &mut Destination,
+    pos real: u128,
+    pos imaginary: u128,
+    pos options: &Options,
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
+{
+    let mut real_storage: bytes<CAPACITY> = [b"0"[0]; CAPACITY];
+    let mut imaginary_storage: bytes<CAPACITY> = [b"0"[0]; CAPACITY];
+
+    let real_part: RealText = real_text<FRACTION_BITS, EXPONENT_BITS, WORDS>(
+        &mut real_storage[..],
+        real,
+        requested_sign(real_bits_negative<FRACTION_BITS, EXPONENT_BITS>(real), options),
+        options
     );
 
-    let real_length: usize = integer_content_length(
-        sign_length(real_part.negative, options),
-        real_body_length(&real_part.body)
+    // The sign of the imaginary part also joins the parts.
+    let mut sign: u8 = b"+"[0];
+
+    if real_bits_negative<FRACTION_BITS, EXPONENT_BITS>(imaginary)
+    {
+        sign = b"-"[0];
+    }
+
+    let imaginary_part: RealText = real_text<FRACTION_BITS, EXPONENT_BITS, WORDS>(
+        &mut imaginary_storage[..],
+        imaginary,
+        sign,
+        options
     );
 
-    let imaginary_length: usize = integer_content_length(1, real_body_length(&imaginary_part.body));
-    let length: usize = integer_content_length(integer_content_length(real_length, imaginary_length), 1);
+    imaginary_storage[imaginary_part.end] = b"i"[0];
+
+    let suffixed_part: RealText = RealText
+    {
+        start = imaginary_part.start,
+        split = imaginary_part.split,
+        end = imaginary_part.end + 1,
+        zeroes = imaginary_part.zeroes,
+    };
+
+    let length: usize = integer_content_length(real_part.length(), suffixed_part.length());
     let padding: usize = padding_count(options.width, length);
     let left: usize = left_padding(padding, options);
-    let imaginary_sign: Options = Options(sign = Sign.Always);
 
     try destination.prepare(additional = maximum(length, options.width));
     try write_padding<Destination>(&mut destination.*, left);
-    try write_requested_sign<Destination>(&mut destination.*, real_part.negative, options);
-    try write_real_body<Destination>(&mut destination.*, &real_part.body, &real_limbs, options);
-    try write_requested_sign<Destination>(&mut destination.*, imaginary_part.negative, &imaginary_sign);
-    try write_real_body<Destination>(&mut destination.*, &imaginary_part.body, &imaginary_limbs, options);
-    try destination.write(&b"i"[..]);
+    try write_real_text<Destination>(&mut destination.*, &real_storage[..], &real_part);
+    try write_real_text<Destination>(&mut destination.*, &imaginary_storage[..], &suffixed_part);
 
     return write_padding<Destination>(destination, padding - left);
 }
