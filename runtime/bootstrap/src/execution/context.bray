@@ -103,7 +103,11 @@ internal struct Context
     mut lanes: u32;
     mut worker_attached: bool;
     // Nested announcements of blocking on this thread. Only its own thread changes it.
-    blocking: core.atomic.Atomic<u32>;
+    mut blocking: core.atomic.Atomic<u32>;
+    // A wait in this context keeps the thread from returning to synchronous code below it.
+    mut nested: bool;
+    // How far the wait of a nested context has come. See `relieve`.
+    relief: core.atomic.Atomic<u32>;
     task: core.atomic.Atomic<usize>;
     registration: core.atomic.Atomic<u64>;
     lane: core.atomic.Atomic<u32>;

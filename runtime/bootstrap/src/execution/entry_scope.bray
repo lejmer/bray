@@ -318,6 +318,11 @@ trusted internal func finish_entry_scope(pos owner: EntryScope) -> u32
 
     // No view of the nested context can remain when its actual owner retires.
     {
+        if let ?nested = operation
+        {
+            trusted end_relief(&nested);
+        }
+
         _ = operation;
     }
 

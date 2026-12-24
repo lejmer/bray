@@ -443,5 +443,14 @@ trusted internal func wait_for_task(
         ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
     }
 {
-    trusted wait_ready(selected, trusted bray.runtime.bootstrap.task.execution_reference(reference), group);
+    let within: u64? = if (trusted context(selected)).nested
+    {
+        yield trusted bray.runtime.bootstrap.task.scheduler_registration(reference);
+    }
+    else
+    {
+        yield none;
+    };
+
+    trusted wait_ready(selected, trusted bray.runtime.bootstrap.task.execution_reference(reference), group, within);
 }

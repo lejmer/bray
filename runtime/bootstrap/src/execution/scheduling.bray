@@ -53,6 +53,7 @@ trusted internal func select_lane(
 trusted internal func register_task(
     pos owner: &bray.runtime.bootstrap.execution.Reference,
     pos task: u64,
+    pos parent: u64,
     pos lane: bray.runtime.bootstrap.scheduler.Lane,
     pos driver: bray.runtime.bootstrap.scheduler.Lane?
 ) -> u64
@@ -71,6 +72,7 @@ trusted internal func register_task(
             trusted scheduler_reference(owner),
             &mut prepared,
             task,
+            parent,
             lane,
             driver
         )
@@ -114,12 +116,7 @@ trusted internal func wake_reference(pos reference: &bray.runtime.bootstrap.task
 {
     let execution = trusted bray.runtime.bootstrap.task.execution_reference(reference);
 
-    let registration =
-    {
-        let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
-
-        yield guard.get().registration;
-    };
+    let registration = trusted bray.runtime.bootstrap.task.scheduler_registration(reference);
 
     if registration == 0
     {

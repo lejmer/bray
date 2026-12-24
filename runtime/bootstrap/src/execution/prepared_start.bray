@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.execution;
 
+using core.atomic;
 using core.target;
 using std.memory;
 using internal bray.runtime.bootstrap;
@@ -72,7 +73,13 @@ trusted internal func commit_preparation(
     }
     else
     {
-        yield trusted register_task(&owner.execution.execution, owner.reference.handle, lane, driver);
+        yield trusted register_task(
+            &owner.execution.execution,
+            owner.reference.handle,
+            core.atomic.load<u64, 0>(&(trusted context(owner.selected)).registration),
+            lane,
+            driver
+        );
     };
 
     if registration == 0

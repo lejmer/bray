@@ -49,7 +49,7 @@ trusted internal func acquire_ready(pos owner: &Scope, pos lanes: u32) -> bray.r
 
     let scheduler = trusted scheduler_reference(&row.pool);
 
-    return trusted bray.runtime.bootstrap.scheduler.acquire(scheduler, owner.attachment, lanes);
+    return trusted bray.runtime.bootstrap.scheduler.acquire(scheduler, owner.attachment, lanes, none);
 }
 
 @abi(c)

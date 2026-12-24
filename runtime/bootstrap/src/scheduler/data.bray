@@ -60,6 +60,8 @@ internal struct Entry
     mut generation: u32;
     mut phase: u32;
     mut task: u64;
+    // The registration of the task that started this one, or that waits for its end.
+    mut parent: u64;
     mut lane: Lane;
     mut queue: usize;
     mut previous: usize;
@@ -87,6 +89,8 @@ internal struct State
     mut tail: usize;
     mut running: usize;
     mut waiters: [usize; 2];
+    // A wait has taken only the tasks that it depends on. A changed parent can then make a queued task eligible.
+    mut selective: bool;
 }
 
 internal struct Domain
@@ -119,6 +123,7 @@ internal func empty_entry(pos next: usize) -> Entry
         generation = 0,
         phase = 3,
         task = 0,
+        parent = 0,
         lane =
         {
             placement = 0,

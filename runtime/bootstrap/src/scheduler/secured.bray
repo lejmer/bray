@@ -60,7 +60,7 @@ trusted internal func register_secured(pos owner: &Reference, pos task: u64, pos
 
     while state.available != 0
     {
-        let registration = take_entry(state, task, lane, driver);
+        let registration = take_entry(state, task, 0, lane, driver);
 
         if registration != 0
         {

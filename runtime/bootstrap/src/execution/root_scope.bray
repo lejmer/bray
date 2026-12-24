@@ -171,6 +171,8 @@ trusted internal func nested_context(
 
     value.lanes = active.lanes;
     value.worker_attached = active.worker_attached;
+    value.nested = true;
+    value.blocking = core.atomic.initialize<u32>(core.atomic.load<u32, 0>(&active.blocking));
 
     value.binding = internal std.memory.store_without_cleanup<(Binding?)>(
         trusted pin_binding(trusted pin(bound_execution(parent)))
@@ -323,7 +325,13 @@ trusted internal func resume_binding(pos pointer: DataPointer<Context>)
 
                 return;
             }
-            case 0 { trusted wait_ready(&selected, owner, group); }
+            case 0
+            {
+                // Another thread returns the slot. A task that ran here could wait for this continuation.
+                trusted poll_deadlines(owner);
+
+                trusted park_waiter(owner, group);
+            }
             case _ { trusted core.target.abort(); }
         }
     }

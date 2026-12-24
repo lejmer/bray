@@ -45,6 +45,8 @@ trusted internal func worker_context(pos scope: &bray.runtime.bootstrap.worker.S
         lanes = lanes,
         worker_attached = true,
         blocking = core.atomic.initialize<u32>(0),
+        nested = false,
+        relief = core.atomic.initialize<u32>(0),
         task = core.atomic.initialize<usize>(0),
         registration = core.atomic.initialize<u64>(0),
         lane = core.atomic.initialize<u32>(0),
