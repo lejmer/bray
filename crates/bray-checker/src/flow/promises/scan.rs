@@ -10,10 +10,7 @@ use bray_ir::{
 };
 use bray_symbols::{BorrowKind, CallFacts, ExecutionProperty, TypeData};
 
-use super::endings::EndingRule;
-use super::model::{
-    Breach, CalledCode, EndingPromise, Excuse, ExecutionPromise, PromisedEffect, PromisedEntries, ValueEnding,
-};
+use super::model::{Breach, CalledCode, Excuse, ExecutionPromise, PromisedEffect, PromisedEntries};
 use super::reach::{start, taken_routes, terminator};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::dense::DenseSet;
@@ -86,55 +83,6 @@ impl<'body> PromiseScan<'body> {
         }
 
         found
-    }
-
-    /// Returns the properties that the body keeps when only the limits in `broken` are broken, apart from the ends of
-    /// values and from cleanup capacity. The ends have to keep a property for every value.
-    pub fn kept_properties<E>(
-        &self,
-        broken: &BTreeSet<PromisedEffect>,
-        rule: &mut EndingRule<'_, E>,
-    ) -> Result<Vec<ExecutionProperty>, E> {
-        let mut kept = Vec::new();
-
-        for property in ExecutionProperty::ALL {
-            if kept.iter().any(|kept: &ExecutionProperty| kept.implies(property)) {
-                continue;
-            }
-
-            let mut is_kept = true;
-
-            for effect in PromisedEffect::apart_from_capacity(property) {
-                is_kept = is_kept && !broken.contains(&effect) && self.ends_keep(&effect, rule)?;
-            }
-
-            if is_kept {
-                kept.push(property);
-            }
-        }
-
-        Ok(kept)
-    }
-
-    /// Whether every end of a value in the body keeps a limit.
-    pub fn ends_keep<E>(&self, effect: &PromisedEffect, rule: &mut EndingRule<'_, E>) -> Result<bool, E> {
-        let reached = self.reached_blocks(effect).into_iter().collect::<BTreeSet<_>>();
-
-        for id in self.unit.cleanup_candidates() {
-            let kind = self.unit.operation(*id).expect("a candidate belongs to its body").kind();
-
-            let MirOperationKind::Cleanup { place, .. } = kind else {
-                panic!("cleanup candidate {id:?} is a cleanup");
-            };
-
-            let runs = reached.contains(&self.facts.block(BodyLocation::Operation(*id))) && !self.terms.is_idle(*id);
-
-            if runs && rule(place.ty(), ValueEnding::Whole, effect)? != EndingPromise::Kept {
-                return Ok(false);
-            }
-        }
-
-        Ok(true)
     }
 
     fn total(&self, found: &mut Vec<Breach>) {

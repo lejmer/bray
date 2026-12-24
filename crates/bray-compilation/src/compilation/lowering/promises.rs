@@ -448,13 +448,22 @@ impl Compilation {
     ) -> Result<CallFacts, FactQueryError> {
         // A default doesn't look into what its calls promise for some inputs only.
         let promised = BTreeMap::new();
+        let plan = self.default_cleanup(analysis, obligations)?;
 
         self.with_promise_scan(analysis, key, &promised, cancellation, |scan, rule| {
             let mut broken = BTreeSet::new();
 
             // Together with another promise, a breach of both is only found once, so each one is checked alone.
             for promise in promises {
-                let breaches = scan.breaches(std::slice::from_ref(promise));
+                let promise_alone = std::slice::from_ref(promise);
+                let mut breaches = scan.breaches(promise_alone);
+
+                // Callers find out by themselves which values need capacity to end.
+                if promise.effect != PromisedEffect::Capacity
+                    && let Some(plan) = &plan
+                {
+                    breaches.extend(scan.ending_breaches(plan, promise_alone, rule)?);
+                }
 
                 let is_broken = !obligations
                     .broken_promises(&breaches)
@@ -466,15 +475,10 @@ impl Compilation {
                 }
             }
 
-            let is_constant =
-                !broken.contains(&PromisedEffect::Constant) && scan.ends_keep(&PromisedEffect::Constant, rule)?;
-
-            let needs_capacity = broken.contains(&PromisedEffect::Capacity);
-
             Ok(facts
-                .with_properties(scan.kept_properties(&broken, rule)?)
-                .with_capacity_need(needs_capacity)
-                .with_constness(is_constant))
+                .with_properties(kept_properties(&broken))
+                .with_capacity_need(broken.contains(&PromisedEffect::Capacity))
+                .with_constness(!broken.contains(&PromisedEffect::Constant)))
         })
     }
 
@@ -597,6 +601,25 @@ pub(super) fn possible_promises() -> Vec<ExecutionPromise> {
         .into_iter()
         .map(|effect| ExecutionPromise { entry: Vec::new(), effect })
         .collect()
+}
+
+/// Returns the properties that a body keeps when it breaks only the limits in `broken`, apart from cleanup capacity.
+fn kept_properties(broken: &BTreeSet<PromisedEffect>) -> Vec<ExecutionProperty> {
+    let mut kept = Vec::<ExecutionProperty>::new();
+
+    for property in ExecutionProperty::ALL {
+        let is_implied = kept.iter().any(|kept| kept.implies(property));
+
+        if !is_implied
+            && PromisedEffect::apart_from_capacity(property)
+                .iter()
+                .all(|effect| !broken.contains(effect))
+        {
+            kept.push(property);
+        }
+    }
+
+    kept
 }
 
 /// The entry conditions of the domains in which a callee promises a property.
