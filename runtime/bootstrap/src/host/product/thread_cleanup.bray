@@ -163,8 +163,7 @@ trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explic
         return current;
     }
 
-    // A closing attachment cannot enter another execution. Static finalizers are
-    // synchronous, so they clean directly on this exact thread.
+    // Static finalizers are synchronous, so they clean directly on this exact thread.
     trusted clean_statics(&mut cleanup);
 
     let current =
