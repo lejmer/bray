@@ -8,6 +8,7 @@ use bray_symbols::{AnyLocalSymbolId, AnySymbolId, ConstantValueKind, SemanticVal
 
 use crate::ExecutionCondition;
 
+use super::super::equality::compares_nullable_values;
 use super::calls::selected_condition;
 use super::values::{constructed_condition, conversion_condition, pattern_condition};
 
@@ -179,13 +180,15 @@ where
                 _ => return ExecutionCondition::unknown(),
             };
 
-            let Some(SemanticSelection::Operation(SelectedOperation::Operator {
-                target: OperatorTarget::BuiltIn(_),
-                ..
-            })) = semantics.selections().expression(expression)
+            let Some(SemanticSelection::Operation(SelectedOperation::Operator { target, .. })) =
+                semantics.selections().expression(expression)
             else {
                 return ExecutionCondition::unknown();
             };
+
+            if !matches!(target, OperatorTarget::BuiltIn(_)) {
+                return nullable_equality(normalization, *target, operands);
+            }
 
             // The sign of a literal folds exactly. Its checked literal already fits the negated value.
             let literal_sign = operator == bray_bound_tree::BoundOperator::Subtract
@@ -233,6 +236,42 @@ where
         }
         _ => ExecutionCondition::unknown(),
     }
+}
+
+/// Returns the condition of a comparison of nullable values with `==` or `!=`, when equal ones can replace each other.
+fn nullable_equality<V, E>(
+    normalization: &Normalization<'_, V, E>,
+    target: OperatorTarget,
+    operands: &[BoundExpressionId],
+) -> ExecutionCondition
+where
+    V: crate::execution_guarantees::ExecutionValues + ?Sized,
+    E: Fn(BoundExpressionId) -> Option<ExecutionCondition>,
+{
+    let OperatorTarget::Trait { operator, fulfillment, requirement, .. } = target else {
+        return ExecutionCondition::unknown();
+    };
+
+    let is_nullable_equality = operator.equality_complement().is_some()
+        && compares_nullable_values(normalization.known, normalization.values, fulfillment, requirement.subject());
+
+    let &[left, right] = operands else {
+        return ExecutionCondition::unknown();
+    };
+
+    if !is_nullable_equality {
+        return ExecutionCondition::unknown();
+    }
+
+    let left = expression_condition(normalization, left);
+    let right = expression_condition(normalization, right);
+
+    let right = match target.present_right_operand() {
+        Some(_) => right.present(),
+        None => right,
+    };
+
+    ExecutionCondition::operation(operator, vec![left, right])
 }
 
 /// Returns whether `receiver.*` names the target of a box. A place names a borrow and its target by the same path, but

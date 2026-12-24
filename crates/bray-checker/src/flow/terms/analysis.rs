@@ -6,8 +6,8 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundOperator, ConversionTarget, PatternOperation, StorageProjection};
 use bray_ir::{
     MirBlockId, MirCall, MirCallTarget, MirCleanupPhase, MirEdge, MirNullableQuery, MirNullableQueryKind, MirOperand,
-    MirOperation, MirOperationId, MirOperationKind, MirPlaceEffect, MirPredicateReference, MirProjection, MirStorageId,
-    MirStorageKind, MirSuccessor, MirTerminatorKind, MirUnit, MirUnitKey, MirValueId,
+    MirOperation, MirOperationId, MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirStorageKind,
+    MirSuccessor, MirTerminatorKind, MirTextOperationKind, MirUnit, MirUnitKey, MirValueId,
 };
 use bray_symbols::{ConstantTermId, SemanticValueStore, TypeId};
 
@@ -27,7 +27,7 @@ use crate::flow::parts::{pattern_component, step_component};
 use crate::flow::paths::{MovePathId, PathReach};
 use crate::flow::shared::SharedList;
 
-/// What a predicate helper evaluates, over the arguments of its call.
+/// What a predicate helper or a built-in comparison evaluates, over the arguments of its call.
 #[derive(Clone, Debug)]
 pub struct PredicateCondition {
     /// The condition, over the inputs of its contract.
@@ -82,7 +82,7 @@ pub struct TermAnalysis<'body> {
     pub(super) unit: &'body MirUnit,
     pub(super) facts: &'body BodyFacts,
     pub(super) constants: &'body SemanticValueStore,
-    conditions: &'body dyn Fn(&MirPredicateReference) -> Option<PredicateCondition>,
+    conditions: &'body dyn Fn(&MirCallTarget) -> Option<PredicateCondition>,
     pub(super) body: &'body BodyLoans<'body>,
     /// The storages that decide which places the borrows of the body lead to.
     pub(super) supports: Rc<HashSet<MovePathId>>,
@@ -105,7 +105,7 @@ impl<'body> TermAnalysis<'body> {
         facts: &'body BodyFacts,
         constants: &'body SemanticValueStore,
         body: &'body BodyLoans<'body>,
-        conditions: &'body dyn Fn(&MirPredicateReference) -> Option<PredicateCondition>,
+        conditions: &'body dyn Fn(&MirCallTarget) -> Option<PredicateCondition>,
     ) -> Self {
         Self {
             reading: Reading::Contents,
@@ -169,7 +169,9 @@ impl<'body> TermAnalysis<'body> {
     ) -> ExecutionCondition {
         let term = match operation.kind() {
             // A number that a running body calculates may not fit its type, so it has a name of its own.
-            MirOperationKind::Binary { .. } | MirOperationKind::Unary { .. } if self.reading == Reading::Contents => {
+            MirOperationKind::Binary { .. } | MirOperationKind::Unary { .. } | MirOperationKind::Text(_)
+                if self.reading == Reading::Contents =>
+            {
                 self.applied(state, operation)
                     .filter(|(operator, _)| !is_arithmetic(*operator) || calculates_exactly(self.unit))
                     .map(|(_, term)| term)
@@ -232,6 +234,9 @@ impl<'body> TermAnalysis<'body> {
         let (operator, operands) = match operation.kind() {
             MirOperationKind::Binary { operator, left, right } => (binary_operator(*operator)?, vec![left, right]),
             MirOperationKind::Unary { operator, operand } => (unary_operator(*operator), vec![operand]),
+            MirOperationKind::Text(text) if text.kind() == MirTextOperationKind::Equals => {
+                (BoundOperator::Equal, text.operands().iter().collect())
+            }
             _ => return None,
         };
 
@@ -244,17 +249,13 @@ impl<'body> TermAnalysis<'body> {
     }
 
     /// Returns what a predicate evaluates, where a proof can read it.
-    pub(super) fn condition_of(&self, reference: &MirPredicateReference) -> Option<PredicateCondition> {
-        (self.conditions)(reference)
+    pub(super) fn condition_of(&self, target: &MirCallTarget) -> Option<PredicateCondition> {
+        (self.conditions)(target)
     }
 
-    /// Returns the condition that a predicate call evaluates, over what its arguments hold.
+    /// Returns the condition that a call evaluates, over what its arguments hold.
     fn predicate(&self, state: &TermState, call: &MirCall) -> Option<ExecutionCondition> {
-        let MirCallTarget::Predicate(reference) = call.target() else {
-            return None;
-        };
-
-        let predicate = (self.conditions)(reference)?;
+        let predicate = (self.conditions)(call.target())?;
 
         let mut arguments = call
             .arguments()

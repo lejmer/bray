@@ -66,9 +66,9 @@ pub(crate) use execution_guarantees::PlaceRoot;
 pub use execution_guarantees::{
     ExecutionClauseId, ExecutionCondition, ExecutionConditionKind, ExecutionDeclaration, ExecutionDomain,
     ExecutionObligation, ExecutionPlace, ExecutionProperty, ExecutionVerificationFailure, PredicateEntry, ValueName,
-    ValueOrigin, declared_execution_properties, execution_condition_follows, execution_condition_from_term,
-    execution_condition_from_type_term, execution_condition_term, hidden_end, predicate_conditions_with_inputs,
-    present_result_condition, remap_execution_condition_inputs,
+    ValueOrigin, compares_nullable_values, declared_execution_properties, execution_condition_follows,
+    execution_condition_from_term, execution_condition_from_type_term, execution_condition_term, hidden_end,
+    predicate_conditions_with_inputs, present_result_condition, remap_execution_condition_inputs,
 };
 pub use lifecycle::{
     LifecycleSelectionContext, declared_execution_requirements, invocation_execution_requirements,

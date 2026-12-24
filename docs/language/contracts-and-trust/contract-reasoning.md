@@ -114,10 +114,13 @@ A condition satisfies a requirement exactly when the rules below establish it.
 2. **And, or, not.** `!a` holds when `a` does not hold, and does not hold when `a` holds. When `a && b` holds, both
    sides hold. When both sides hold, `a && b` holds. When one side does not hold, `a && b` does not hold. When `a && b`
    does not hold and one side holds, the other side does not hold. `a || b` means `!(!a && !b)`, so when `a || b` holds
-   and one side does not, the other side holds.
+   and one side does not, the other side holds. Between conditions, `a == b` means `(!a || b) && (a || !b)`.
 3. **Equal values.** Equal integers, `bool`, `char` and string values can replace each other in any condition, and so
    can a value and its copy. A pure call or predicate gives equal results for arguments that can replace each other.
    Different literals of these types are different values. A union value has exactly one of its variants.
+
+   Nullable values are equal when both are absent, or when both are present and their payloads are equal. Equal nullable
+   values can replace each other when their payloads could.
 
    Real and complex numbers can't replace each other when they are equal, because `0.0 == -0.0` holds but `1.0 / 0.0`
    and `1.0 / -0.0` differ. Neither can values that are equal according to a type's own `==`, because it can ignore
