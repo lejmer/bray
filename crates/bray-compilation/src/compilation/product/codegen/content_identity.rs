@@ -372,9 +372,9 @@ mod tests {
 
     #[test]
     fn equal_mir_ignores_where_the_text_of_its_body_lies() {
-        let first = compilation("module app; func main() { let flag = true; }");
-        let moved = compilation("module app;\n\n// A comment.\nfunc main() { let flag = true; }");
-        let changed = compilation("module app; func main() { let flag = false; }");
+        let first = compilation("module app; func main() { let flag = true; panic(\"stop\"); }");
+        let moved = compilation("module app;\n\n// A comment.\nfunc main() { let flag = true; panic(\"stop\"); }");
+        let changed = compilation("module app; func main() { let flag = false; panic(\"stop\"); }");
 
         assert_eq!(body_identity(&first), body_identity(&moved));
         assert_ne!(body_identity(&first), body_identity(&changed));
