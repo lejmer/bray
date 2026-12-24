@@ -820,10 +820,10 @@ mod tests {
         assert_eq!(collisions.units, "collision-chain lookups");
         assert!(collisions.source.contains("sink.write(0)"));
         assert_eq!(growth_storage.allocation_count, 22);
-        assert_eq!(growth_storage.allocated_bytes, 524_032);
+        assert_eq!(growth_storage.allocated_bytes, 540_408);
         assert_eq!(growth_storage.copied_bytes, 0);
         assert_eq!(collision_storage.allocation_count, 2);
-        assert_eq!(collision_storage.allocated_bytes, 2_048);
+        assert_eq!(collision_storage.allocated_bytes, 2_112);
         assert_eq!(collision_storage.copied_bytes, 0);
     }
 
