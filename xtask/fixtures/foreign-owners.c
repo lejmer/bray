@@ -18,6 +18,11 @@ typedef struct
     Session held;
 } Choice;
 
+typedef struct
+{
+    int32_t value;
+} Handle;
+
 static Session kept;
 
 Session bray_foreign_session_make(int32_t value)
@@ -59,4 +64,19 @@ Choice bray_foreign_choice_pass(Choice choice)
 Session bray_foreign_session_call(Session (*callback)(Session), Session session)
 {
     return callback(session);
+}
+
+// Bray never owned this value before the callback gets it.
+void bray_foreign_session_give(void (*callback)(Session), int32_t value)
+{
+    Session session = {value};
+
+    callback(session);
+}
+
+Handle bray_foreign_handle_call(Handle (*callback)(Handle), int32_t value)
+{
+    Handle handle = {value};
+
+    return callback(handle);
 }

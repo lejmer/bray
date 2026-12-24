@@ -92,10 +92,11 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
             None => ty,
         };
 
-        if self
-            .compilation
-            .codegen_lifecycle_phase_is_trivial(ty, bray_bound_tree::LifecyclePhase::Resolve, self.cancellation)?
-        {
+        if self.compilation.codegen_lifecycle_phase_is_trivial(
+            ty,
+            bray_bound_tree::LifecyclePhase::Resolve,
+            self.cancellation,
+        )? {
             return Ok(bray_bound_tree::LifecycleAction::None);
         }
 

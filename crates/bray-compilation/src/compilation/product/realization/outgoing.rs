@@ -62,10 +62,7 @@ impl Compilation {
                 continue;
             };
 
-            for ty in self
-                .outgoing_owner_types(owner, value, cancellation)?
-                .unwrap_or_default()
-            {
+            for ty in self.outgoing_owner_types(owner, value, cancellation)?.unwrap_or_default() {
                 if self.synchronous_resolution_waits(ty, cancellation)? {
                     waiting.insert(id);
 

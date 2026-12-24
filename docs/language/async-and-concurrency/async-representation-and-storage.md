@@ -69,7 +69,8 @@ Capacity doesn't cross a function boundary with another ABI than Bray's, because
 Bray code. A caller secures the capacity for the result before the call. If it can't, the call doesn't take place and
 the caller keeps its arguments. Otherwise it discharges the capacity for the arguments that it gives away. A Bray
 function with such an ABI secures the capacity for its parameters before it owns them, and discharges the capacity for
-its result when it returns.
+its result when it returns. If it can't secure the capacity for its parameters, the call panics before the body starts,
+and the values that the caller gave away don't end.
 
 The local allowance is discharged when ownership ends. It covers the mandatory terminal cleanup path, not unlimited
 explicit finalizer calls or retries on a surviving owner. Those calls retain their ordinary execution requirements.

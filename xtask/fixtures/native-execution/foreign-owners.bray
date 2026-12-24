@@ -15,6 +15,8 @@ static FINISHED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
 static DESTROYED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
+static HANDLES: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
 // The call also makes the linker take the allocator of the probe instead of the one of the C library.
 @abi(c)
 @link(name = "bray_allocation_probe")
@@ -58,6 +60,28 @@ union Choice
     Held(session: Session);
 }
 
+// Nothing waits for the end of this value, but its destructor can fail.
+@layout(c)
+struct Handle
+{
+    value: i32;
+
+    destruct()
+    {
+        assert(self.value != 0, "a handle has lost its contents");
+
+        _ = core.atomic.fetch_add<usize, 0>(&HANDLES, value = 1);
+    }
+}
+
+callable Receiver =
+    @abi(c)
+    func(pos session: Session);
+
+callable HandleCallback =
+    @abi(c)
+    func(pos handle: Handle) -> Handle;
+
 callable Callback =
     @abi(c)
     func(pos session: Session) -> Session;
@@ -97,6 +121,16 @@ extern trusted func pass_choice(pos choice: Choice) -> Choice
 extern trusted func call(pos callback: Callback, pos session: Session) -> Session
     uses(foreign_call);
 
+@abi(c)
+@symbol(name = "bray_foreign_session_give")
+extern trusted func give(pos callback: Receiver, pos value: i32)
+    uses(foreign_call);
+
+@abi(c)
+@symbol(name = "bray_foreign_handle_call")
+extern trusted func call_handle(pos callback: HandleCallback, pos value: i32) -> Handle
+    uses(foreign_call);
+
 func open<T>(pos value: T) -> T
 {
     _ = core.atomic.fetch_add<usize, 0>(&OPENED, value = 1);
@@ -121,6 +155,28 @@ func verify(ended: usize)
     assert(core.atomic.exchange<usize, 0>(&FAILED, value = 0) == 1, "a value was refused");
     assert(core.atomic.exchange<usize, 0>(&FINISHED, value = 0) == opened, "a finalizer was refused");
     assert(opened == ended, "a value is missing");
+}
+
+// Nothing has secured the end of this value before. If that is refused, the body doesn't start and the value doesn't
+// end, so the program misses only its failed case.
+@abi(c)
+func receive(pos session: Session)
+{
+    _ = catch
+    {
+        fail(open(session));
+
+        yield unit;
+    };
+}
+
+@abi(c)
+func replace_handle(pos handle: Handle) -> Handle
+{
+    return
+    {
+        value = handle.value + 1
+    };
 }
 
 @abi(c)
@@ -258,6 +314,18 @@ trusted func main()
     uses(foreign_call)
 {
     assert(trusted allocation_attempts(0) != 0, "the probe saw no allocation");
+
+    trusted give(receive, 1);
+
+    verify(ended = 1);
+
+    {
+        let handle = trusted call_handle(replace_handle, 1);
+
+        assert(handle.value == 2, "the callback returned another handle");
+    }
+
+    assert(core.atomic.load<usize, 0>(&HANDLES) == 2, "a handle did not end once");
 
     _ = catch
     {

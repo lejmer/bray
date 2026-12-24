@@ -26,7 +26,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let count = self.pointer_integer_type().const_int(1, false);
 
-        let bundle = crate::mapping::cleanup::bundle(&self.builder, descriptor.as_pointer_value(), count, count, self.types)?;
+        let bundle =
+            crate::mapping::cleanup::bundle(&self.builder, descriptor.as_pointer_value(), count, count, self.types)?;
 
         self.invoke_native_runtime(
             MirRuntimeReference::new(RuntimeAbiRole::OutgoingAdmission, self.unit.target().runtime_abi()),

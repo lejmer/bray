@@ -450,6 +450,9 @@ fn refuse_each_allocation(
 
     let mut attempts = MAXIMUM_ATTEMPTS;
 
+    // The boundary of a C callback reports the refusal, and the entry then misses the callback's value.
+    let boundary_reports = usize::from(name == "foreign-owners");
+
     // Without any more memory, each of these fails on its own: the entry, its child task, the finalizers of their two
     // live sessions, and the static that misses them.
     for (variable, refuses_later, failures) in [
@@ -465,7 +468,9 @@ fn refuse_each_allocation(
             let lines = String::from_utf8_lossy(&result.stderr).lines().count();
 
             let completed = attempt > STARTUP_ATTEMPTS && result.status.code() == Some(0) && lines == reports;
-            let failed = result.status.code() == Some(1) && (1..=failures + reports).contains(&lines);
+
+            let failed =
+                result.status.code() == Some(1) && (1..=failures + boundary_reports + reports).contains(&lines);
 
             if attempt == MAXIMUM_ATTEMPTS || !completed && !failed {
                 return Err(CommandError::EntrySmoke(xtask::command::failure(

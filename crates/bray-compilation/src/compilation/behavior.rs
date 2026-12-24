@@ -10,9 +10,10 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableContractsQuery, CallableExecution, CallableExecutionRequirement,
     CallableParameterDefaultQuery, CallableParameterDefaultTemplateQuery, CallableParameterDefaultValue,
-    CallablePhaseBehavior, CallableSymbolId, CallableTypeData, CallableTypeTemplate, StaticSymbolId, StructFieldDefaultQuery, StructFieldDefaultTemplateQuery,
-    StructFieldDefaultValue, SymbolQueryRequest, TypeData, TypeExpressionTemplate, UnevaluatedDefaultTemplate,
-    UnionPayloadDefaultValue, UnionPayloadFieldDefaultQuery, UnionPayloadFieldDefaultTemplateQuery,
+    CallablePhaseBehavior, CallableSymbolId, CallableTypeData, CallableTypeTemplate, StaticSymbolId,
+    StructFieldDefaultQuery, StructFieldDefaultTemplateQuery, StructFieldDefaultValue, SymbolQueryRequest, TypeData,
+    TypeExpressionTemplate, UnevaluatedDefaultTemplate, UnionPayloadDefaultValue, UnionPayloadFieldDefaultQuery,
+    UnionPayloadFieldDefaultTemplateQuery,
 };
 
 use super::binder::{CompilationBindingContext, bind_declared_execution_requirements, binding_query_error};
@@ -423,12 +424,7 @@ pub(in crate::compilation) fn callable_abi(
     binding_context: &CompilationBindingContext<'_>,
     callable: CallableSymbolId,
 ) -> Result<bray_symbols::CallableAbi, FactQueryError> {
-    declared_callable(
-        binding_context,
-        callable,
-        CallableTypeTemplate::abi,
-        CallableTypeData::abi,
-    )
+    declared_callable(binding_context, callable, CallableTypeTemplate::abi, CallableTypeData::abi)
 }
 
 fn declared_callable<T>(

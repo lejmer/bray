@@ -2,8 +2,8 @@ use bray_bound_tree::LifecycleAction;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirBlockId, MirEdge, MirOperand, MirOperationKind, MirOutgoingOwner, MirPatternPredicate, MirPlace,
-    MirProjectionKind, MirReverseLoop, MirRuntimeReference, MirSourceAnchor,
-    MirTerminatorKind, MirUnit, MirUnitBuilder,
+    MirProjectionKind, MirReverseLoop, MirRuntimeReference, MirSourceAnchor, MirTerminatorKind, MirUnit,
+    MirUnitBuilder,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_symbols::{SymbolOrdinal, TypeId, UnionVariantSymbolId};
