@@ -98,6 +98,8 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
     )
     ensures(trusted view_owned(owner = &selected.acquisition))
 {
+    let services = empty_services();
+
     let provider = match consume trusted create_native_provider(&configuration)
     {
         case Ok(value) { yield value; }
@@ -152,7 +154,7 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
         return 4;
     }
 
-    let execution = trusted initialize_domain(memory, scheduler, arena, configuration);
+    let execution = trusted initialize_domain(memory, scheduler, arena, configuration, services);
 
     trusted install_binding(selected, trusted own_binding(selected, execution));
     trusted install_native_provider(selected, provider);

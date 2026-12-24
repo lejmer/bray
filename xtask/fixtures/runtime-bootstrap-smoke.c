@@ -497,12 +497,14 @@ static int stream_without_allocation(void)
 
     uint32_t entry = bray_runtime_entry_failure_reporting(0);
     uint32_t cancelled = bray_runtime_entry_failure_reporting(1);
+    uint32_t unrun = bray_runtime_entry_failure_reporting(2);
 
     atomic_store(&reject_allocations, 0);
 
     if (status != 0 ||
         entry != 0 ||
         cancelled != 0 ||
+        unrun != 0 ||
         streamed_releases != 1 ||
         streamed_chunks != 33 ||
         atomic_load(&allocation_attempts) != before)
@@ -837,7 +839,8 @@ static int check_primitive_attachment(void)
 
     atomic_store(&reject_allocations, 1);
 
-    if (bray_runtime_thread_attachment_enter() != 4 || bray_runtime_current_native_thread_identity() != 0)
+    // The entry has already reported the panic of its refused allocation.
+    if (bray_runtime_thread_attachment_enter() != 5 || bray_runtime_current_native_thread_identity() != 0)
         return 23;
 
     atomic_store(&reject_allocations, 0);

@@ -1659,7 +1659,7 @@ macro_rules! runtime_role_catalog {
                 effects: [TransferCleanupIncident]
             }
             EntryFailureReporting {
-                "Report that the entry returned an error or, when the argument is one, that it was cancelled.", "entry_failure_reporting",
+                "Report why the entry failed without a panic.", "entry_failure_reporting",
                 native: (ENTRY_FAILURE_REPORTING_SYMBOL = "bray_runtime_entry_failure_reporting", [U32] -> U32),
                 service: Report,
                 call_hook: (),

@@ -13,11 +13,31 @@ using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.heap;
 
+// The cells for what an execution starts on demand. Forming them can fail for want of cleanup storage,
+// so they exist before the execution acquires anything that an unwind would leave behind.
+internal struct Services
+{
+    workers: std.sync.Once<bray.runtime.bootstrap.worker.Reference>;
+    deadlines: std.sync.Once<bray.runtime.bootstrap.deadline.Reference>;
+    failure: std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>;
+}
+
+internal func empty_services() -> Services
+{
+    return
+    {
+        workers = std.sync.Once<bray.runtime.bootstrap.worker.Reference>(),
+        deadlines = std.sync.Once<bray.runtime.bootstrap.deadline.Reference>(),
+        failure = std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>(bray.runtime.bootstrap.worker.no_failure())
+    };
+}
+
 trusted internal func initialize_domain(
     pos memory: core.memory.OwnedPointer<Domain>,
     pos scheduler: bray.runtime.bootstrap.scheduler.Reference,
     pos arena: bray.runtime.bootstrap.task.ArenaReference,
-    pos configuration: Configuration
+    pos configuration: Configuration,
+    pos services: Services
 ) -> Owner
     requires(
         trusted core.memory.valid_write<Domain>(pointer = memory.address, count = 1),
@@ -54,11 +74,9 @@ trusted internal func initialize_domain(
             owners = core.atomic.initialize<usize>(1),
             pins = core.atomic.initialize<usize>(1),
             completion = core.atomic.initialize<u32>(0),
-            workers = std.sync.Once<bray.runtime.bootstrap.worker.Reference>(),
-            deadlines = std.sync.Once<bray.runtime.bootstrap.deadline.Reference>(),
-            failure = std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>(
-                bray.runtime.bootstrap.worker.no_failure()
-            )
+            workers = services.workers,
+            deadlines = services.deadlines,
+            failure = services.failure
         }
     );
 

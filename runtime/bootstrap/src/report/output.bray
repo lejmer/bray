@@ -177,13 +177,15 @@ trusted internal func part(pos source: DataPointer<u8>, pos offset: usize, pos l
     return std.memory.offset<u8>(source, elements = std.numeric.truncate_to<isize, usize>(offset));
 }
 
-// Reports an entry that returned an error, or one that was cancelled when `cancelled` is one.
+// Reports an entry that returned an error, one that was cancelled when `reason` is one,
+// or one that the runtime could not run when it is two.
 @abi(c)
-trusted internal func entry_failure(pos cancelled: u32) -> u32
+trusted internal func entry_failure(pos reason: u32) -> u32
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+    uses(intrinsic)
 {
     let value = bray.runtime.bootstrap.empty_primary();
-    let observed = trusted bray.runtime.bootstrap.entry.bridge.observe(1 + cancelled, &value);
+    let observed = trusted bray.runtime.bootstrap.entry.bridge.observe(1 + reason, &value);
 
     if observed != bray.runtime.bootstrap.STATUS_NOT_INITIALIZED
     {
@@ -197,12 +199,15 @@ trusted internal func entry_failure(pos cancelled: u32) -> u32
         return locked;
     }
 
-    if cancelled == 1
-    {
-        return unlock(write(&b"entry was cancelled\n"[..]));
-    }
-
-    return unlock(write(&b"entry returned an error\n"[..]));
+    return unlock(
+        match reason
+        {
+            case 0 { yield write(&b"entry returned an error\n"[..]); }
+            case 1 { yield write(&b"entry was cancelled\n"[..]); }
+            case 2 { yield write(&b"entry could not run\n"[..]); }
+            case _ { yield trusted core.target.abort(); }
+        }
+    );
 }
 
 trusted internal func number(pos value: u64) -> u32

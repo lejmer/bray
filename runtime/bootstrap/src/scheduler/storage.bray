@@ -39,6 +39,30 @@ internal func create(pos capabilities: u32, pos main: u64, pos limit: usize) -> 
         )
     )
 {
+    // Forming the queues can fail for want of cleanup storage, so it comes before the memory that holds them.
+    let queues: Domain =
+    {
+        references = core.atomic.initialize<usize>(1),
+        capabilities = capabilities,
+        main = main,
+        limit = limit,
+        state = std.sync.SpinLock<State>(
+            {
+                deadline_closed = false,
+                worker_closed = false,
+                entries = none,
+                queues = none,
+                free_queue = 0,
+                free = 0,
+                head = 0,
+                tail = 0,
+                running = 0,
+                waiters = [0; 2]
+            }
+        ),
+        signals = [core.atomic.initialize<u32>(0), core.atomic.initialize<u32>(0)]
+    };
+
     let memory = bray.runtime.bootstrap.heap.value_memory<Domain>();
 
     if std.memory.is_null<Domain>(memory.address)
@@ -46,16 +70,11 @@ internal func create(pos capabilities: u32, pos main: u64, pos limit: usize) -> 
         return none;
     }
 
-    return trusted initialize(memory, capabilities, main, limit);
+    return trusted initialize(memory, queues);
 }
 
 // Turn the memory into one initialized scheduler owner.
-trusted internal func initialize(
-    pos memory: core.memory.OwnedPointer<Domain>,
-    pos capabilities: u32,
-    pos main: u64,
-    pos limit: usize
-) -> Reference
+trusted internal func initialize(pos memory: core.memory.OwnedPointer<Domain>, pos queues: Domain) -> Reference
     requires(
         trusted core.memory.valid_write<Domain>(pointer = memory.address, count = 1),
         trusted core.memory.aligned_for<Domain>(pointer = memory.address)
@@ -65,30 +84,7 @@ trusted internal func initialize(
 {
     let pointer = memory.address;
 
-    trusted std.memory.write<Domain>(
-        pointer,
-        {
-            references = core.atomic.initialize<usize>(1),
-            capabilities = capabilities,
-            main = main,
-            limit = limit,
-            state = std.sync.SpinLock<State>(
-                {
-                    deadline_closed = false,
-                    worker_closed = false,
-                    entries = none,
-                    queues = none,
-                    free_queue = 0,
-                    free = 0,
-                    head = 0,
-                    tail = 0,
-                    running = 0,
-                    waiters = [0; 2]
-                }
-            ),
-            signals = [core.atomic.initialize<u32>(0), core.atomic.initialize<u32>(0)]
-        }
-    );
+    trusted std.memory.write<Domain>(pointer, queues);
 
     return
     {

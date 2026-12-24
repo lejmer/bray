@@ -1,7 +1,7 @@
 use super::super::core::UnitTranslator;
 use super::super::support::{int_value, llvm, native_run_outcome, native_run_state_is};
 use bray_codegen::CodegenFailure;
-use bray_runtime_abi::NativeRunState;
+use bray_runtime_abi::{NativeEntryFailure, NativeRunState};
 use bray_runtime_interface::{ExecutableEntryResult, RootExecution, RuntimeAbiRole, RuntimeRoleImplementation};
 use inkwell::IntPredicate;
 use inkwell::values::BasicValueEnum;
@@ -229,9 +229,20 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         if self.host_role_implementation(entry_failure) != RuntimeRoleImplementation::CompilerLowering {
             let cancelled = native_run_state_is(&self.builder, state, NativeRunState::CANCELLED, "root.cancelled")?;
-            let reason = self.types.context().i32_type().const_int(1, false);
+
+            let reason = self
+                .types
+                .context()
+                .i32_type()
+                .const_int(u64::from(NativeEntryFailure::CANCELLED.code()), false);
 
             self.invoke_native_runtime_if(cancelled, entry_failure, &[reason.into()])?;
+
+            let failed = native_run_state_is(&self.builder, state, NativeRunState::RUNTIME_FAILURE, "root.failed")?;
+            let unreported = self.unreported_status(payload)?;
+            let unreported = llvm(self.builder.build_and(failed, unreported, "root.unreported_failure"))?;
+
+            self.report_unrun_entry(unreported, entry_failure)?;
         }
 
         let payload = match entry_result {
@@ -333,7 +344,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.builder.position_at_end(failed);
 
         if self.host_role_implementation(reporter) != RuntimeRoleImplementation::CompilerLowering {
-            let reason = self.types.context().i32_type().const_zero();
+            let reason = self
+                .types
+                .context()
+                .i32_type()
+                .const_int(u64::from(NativeEntryFailure::ERROR.code()), false);
 
             self.invoke_native_runtime(reporter, &[reason.into()])?;
         }
@@ -369,7 +384,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
-    fn invoke_native_runtime_if(
+    pub(super) fn invoke_native_runtime_if(
         &self,
         condition: inkwell::values::IntValue<'context>,
         runtime: bray_ir::MirRuntimeReference,

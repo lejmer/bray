@@ -61,7 +61,7 @@ pub use records::NativeReportRecords;
 pub use report_format::NativeReportFormat;
 pub use run_result::NativeRunResultLayout;
 pub use runtime::{
-    MAX_PERFORMANCE_OBSERVATION_RECORDS, NativeFrameActionCallback, NativeFrameAffinity,
+    MAX_PERFORMANCE_OBSERVATION_RECORDS, NativeEntryFailure, NativeFrameActionCallback, NativeFrameAffinity,
     NativeFrameCancellationCallback, NativeFrameCompletionMoveCallback, NativeFrameComposition, NativeFrameExit,
     NativeFrameProgress, NativeFrameProgressKind, NativeFrameResolveCallback, NativeFrameResumeCallback,
     NativeFrameState, NativeFrameStateCallback, NativeInactiveFrame, NativeInactiveFrameTransfer,
