@@ -80,6 +80,7 @@ mod tests {
     use bray_target::NativeTarget;
     use inkwell::context::Context;
     use inkwell::memory_buffer::MemoryBuffer;
+    use inkwell::values::AnyValue;
 
     use crate::machine::LlvmTargetMachine;
 
