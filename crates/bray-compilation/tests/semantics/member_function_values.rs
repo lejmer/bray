@@ -70,7 +70,23 @@ const DECLARATIONS: &str = "
 
     func apply(pos change: func(pos value: usize) -> usize) -> usize { return change(1); }
 
+    func apply_flag(pos change: func(pos value: bool) -> bool) {}
+
+    func take_number(pos value: i32) {}
+
+    overload start = { apply, apply_flag, take_number, }
+
+    func change_each<T>(pos value: T, pos change: func(pos value: T) -> T) -> T { return change(value); }
+
+    func only<T>(pos change: func(pos value: T) -> T) {}
+
+    func only_const<T>(pos change: const func(pos value: T) -> T) {}
+
     func apply_const(pos change: const func(pos value: usize) -> usize) -> usize { return change(1); }
+
+    func take_flag(pos value: bool) {}
+
+    overload start_const = { apply_const, take_flag, }
 
     func apply_generic<T>() -> usize with(T: Maker)
     {
@@ -270,4 +286,46 @@ fn a_constant_calls_the_member_function_that_it_stands_for() {
     }
 
     assert_eq!(errors("NEXT(6)").len(), 1);
+}
+
+#[test]
+fn a_member_function_is_an_argument_of_an_overloaded_or_generic_call() {
+    for body in [
+        "let result = start(Two.plain);",
+        "start(Two.flag);",
+        "let result = start_const(Two.triple);",
+        "let result = start_const(Two.base);",
+        "let result = start_const(Two(Maker).next);",
+        "let result = start_const(Boxed<u8>(Maker).next);",
+        "let result = start(if two.width == 0 { yield Two.plain; } else { yield plain_usize; });",
+        "let result = start({ yield Two.plain; });",
+        "only(Two.plain);",
+        "only(Two.flag);",
+        "only_const(Two(Maker).next);",
+        "let result: usize = change_each(two.width, Two.plain);",
+        "let result: bool = change_each(true, Two.flag);",
+        "only(match two.width { case 0 { yield Two.plain; } case _ { yield plain_usize; } });",
+    ] {
+        assert_eq!(errors_in(body), [], "{body}");
+    }
+
+    for (body, kind, source) in [
+        ("start(Two.missing);", DiagnosticKind::BindingUnresolvedName, "Two.missing"),
+        ("start(missing);", DiagnosticKind::BindingUnresolvedName, "missing"),
+        ("start(missing());", DiagnosticKind::BindingUnresolvedName, "missing"),
+        ("start(two.missing);", DiagnosticKind::BindingUnresolvedName, "two.missing"),
+        ("only(Two.missing);", DiagnosticKind::BindingUnresolvedName, "Two.missing"),
+        (
+            "start(Two.same_value<u8>);",
+            DiagnosticKind::CheckingIncompatibleCandidate,
+            "start(Two.same_value<u8>)",
+        ),
+        (
+            "start(Two.plain<u8>);",
+            DiagnosticKind::BindingGenericArgumentCountMismatch,
+            "Two.plain<u8>",
+        ),
+    ] {
+        assert_eq!(errors_in(body), [(kind, source.to_owned())], "{body}");
+    }
 }

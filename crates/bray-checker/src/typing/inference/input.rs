@@ -96,7 +96,7 @@ impl ExpressionTypeInput {
     }
 
     /// Replaces the types that lambdas and functions have by themselves, which their context can replace.
-    pub(crate) fn with_own_types(mut self, types: impl IntoIterator<Item = (BoundExpressionId, TypeId)>) -> Self {
+    pub fn with_own_types(mut self, types: impl IntoIterator<Item = (BoundExpressionId, TypeId)>) -> Self {
         self.own_types = sorted_unique_shared_slice(types);
 
         self

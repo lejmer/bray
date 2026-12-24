@@ -9,7 +9,7 @@ use bray_symbols::{TypeData, TypeId};
 use super::operation::callable_shapes_match;
 use crate::typing::inference::{
     array_length, element_values, empty_braces_accept_type, is_absence, is_never, numeric_literal_accepts_type,
-    numeric_literal_rejects_type, possible_values, takes_callable_type,
+    numeric_literal_rejects_type, possible_values,
 };
 use crate::{CheckerRequestContext, CheckerUnitView};
 
@@ -44,7 +44,7 @@ where
         .given_value(expression)
         .unwrap_or_else(|| panic!("selection requires a checked type for {expression:?}"));
 
-    let mut target = accepting_conversion(request, expression, actual, expected, formed_views);
+    let mut target = accepting_conversion(request, types, expression, actual, expected, formed_views);
     let values = possible_values(request, types, expression);
 
     // Nothing gives `none` a type once types are final, and then each nullable place still accepts it.
@@ -57,13 +57,13 @@ where
         && formed_views.is_empty()
         && values
             .iter()
-            .any(|(value, ty)| !ty.is_recovered() && !takes_callable_type(request, *value))
+            .any(|(value, ty)| !ty.is_recovered() && !types.takes_callable_type(*value))
     {
         return InputMatch::Unknown;
     }
 
     for (value, ty) in values {
-        if let Some(accepted) = accepting_conversion(request, value, ty, expected, formed_views) {
+        if let Some(accepted) = accepting_conversion(request, types, value, ty, expected, formed_views) {
             target.get_or_insert(accepted);
             is_known &= is_final || !ty.is_recovered();
 
@@ -178,6 +178,7 @@ where
 
 fn accepting_conversion<C>(
     request: CheckerUnitView<'_, C>,
+    types: &CheckedExpressionTypes,
     value: BoundExpressionId,
     actual: ExpressionTypeResult,
     expected: TypeId,
@@ -187,9 +188,9 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     let values = request.semantic_values();
-    let takes_callable_type = takes_callable_type(request, value);
+    let takes_callable_type = types.takes_callable_type(value);
 
-    // A function name or a lambda takes the type of its place. Its own contract is compared with that type once all types
+    // A function or a lambda takes the type of its place. Its own contract is compared with that type once all types
     // are known.
     let has_type = |ty| {
         actual.ty() == ty
