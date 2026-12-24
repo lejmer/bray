@@ -5,7 +5,7 @@ use bray_checker::ConstantReferenceResolution;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_ir::{MirOperand, MirUnit};
 use bray_lowering::{CompileTimeUnit, LoweredUnit, LoweringError, LoweringInput, executable_unit_kind, lower_unit};
-use bray_symbols::{AnyLocalSymbolId, AnySymbolId, ConstantTermData, StaticInstanceTemplateId};
+use bray_symbols::{AnyLocalSymbolId, AnySymbolId, StaticInstanceTemplateId};
 
 use super::super::Compilation;
 use crate::compilation::generic_constraint::KnownConditions;
@@ -492,10 +492,7 @@ impl Compilation {
                 };
 
                 if let AnySymbolId::GenericConstParameter(parameter) = symbol {
-                    let term = self
-                        .semantic_value_store()?
-                        .intern_constant_term(ConstantTermData::Parameter(parameter))
-                        .map_err(FactQueryError::SemanticValueStore)?;
+                    let term = self.const_parameter_term(unit.key(), parameter, cancellation)?;
 
                     return Ok(Some(ConstantReferenceResolution::Term(term)));
                 }
@@ -504,7 +501,7 @@ impl Compilation {
                     return Ok(None);
                 }
 
-                let term = self.constant_reference_term(symbol)?;
+                let term = self.constant_reference_term(unit.key(), symbol, cancellation)?;
 
                 self.resolve_constant_term_reference(
                     term,

@@ -386,6 +386,12 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
         CompilationBindingContext::lookup_member(self, owner, name)
     }
 
+    fn refined_trait(&self, member: AnySymbolId) -> BindingQueryResult<Option<bray_symbols::TraitSymbolId>> {
+        let refinement = crate::compilation::trait_refinement::enclosing_refinement(self, member)?;
+
+        Ok(refinement.map(|(_, refined)| self.semantic_values().trait_application_data(refined).definition()))
+    }
+
     fn own_trait_predicate(
         &self,
         member: AnySymbolId,

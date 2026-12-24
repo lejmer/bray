@@ -2,12 +2,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey};
-use bray_checker::{ExecutionObligation, execution_condition_is_implied, remap_execution_condition_inputs};
+use bray_checker::{
+    ExecutionCondition, ExecutionObligation, execution_condition_follows, remap_execution_condition_inputs,
+};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AccessClauses, AccessPath, AnySymbolId, CallableDefinitionId, CallableExecutionPromise, CallableSignatureQuery,
-    CallableSymbolId, CheckedConstraintKind, GenericSubstitutionId, PredicateDomain, PredicateSemanticSummary,
-    ProofOutcome, SymbolQueryRequest, TypeId,
+    CallableSymbolId, CheckedConstraintKind, GenericArgument, GenericSubstitutionId, PredicateDomain,
+    PredicateSemanticSummary, ProofOutcome, SymbolQueryRequest, TypeId,
 };
 
 use crate::compilation::Compilation;
@@ -19,13 +21,16 @@ use crate::fact::{CancellationToken, FactQueryError};
 /// How a declaration is compared with the trait member that it stands for.
 #[derive(Clone, Copy, Default)]
 pub(in crate::compilation) struct ContractComparison<'a> {
-    /// What writes the static guards of the trait member for the declaration.
+    /// What writes the conditions of the trait member for the declaration.
     pub(in crate::compilation) member: Option<&'a FulfilledMember>,
-    /// The generic arguments of the implementation that has the declaration, when the comparison is about some.
-    pub(in crate::compilation) arguments: Option<GenericSubstitutionId>,
+    /// What writes the conditions of the declaration for one instance of the implementation that has it, when the
+    /// comparison is about one.
+    pub(in crate::compilation) instance: Option<&'a FulfilledMember>,
     /// What a call can keep and change when the declaration doesn't say so. Without it, the check of the body holds the
     /// declaration to the `borrows(...)` and `writes(...)` clauses of the trait member.
     pub(in crate::compilation) stated: Option<&'a AccessClauses>,
+    /// Whether the declaration returns `T?` where the trait member returns `T`, so that it has to promise a value.
+    pub(in crate::compilation) needs_present_result: bool,
 }
 
 struct ConformanceExecutionDomain {
@@ -49,7 +54,9 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<bool>, FactQueryError> {
         let compares_clauses = comparison.stated.is_some();
-        let required = self.conformance_execution_domains(requirement, compares_clauses, cancellation)?;
+
+        let required =
+            self.conformance_execution_domains(requirement, comparison.member, compares_clauses, cancellation)?;
 
         let inputs = self.execution_contract_input_mapping(fulfillment, requirement, cancellation)?;
 
@@ -86,8 +93,12 @@ impl Compilation {
                     .all(|property| implied.iter().any(|provided| provided.implies(*property)))
         });
 
-        let provided =
-            self.conformance_execution_domains(fulfillment, compares_clauses || !is_for_body, cancellation)?;
+        let provided = self.conformance_execution_domains(
+            fulfillment,
+            comparison.instance,
+            compares_clauses || !is_for_body,
+            cancellation,
+        )?;
 
         let mut diagnostics = DiagnosticBag::merged_all([
             required.diagnostics(),
@@ -101,6 +112,18 @@ impl Compilation {
             return Ok(DiagnosticResult::new(valid, diagnostics));
         }
 
+        let present_result = if comparison.needs_present_result {
+            let arguments = comparison.instance.map(FulfilledMember::arguments);
+
+            let ty = self
+                .declared_result(fulfillment, arguments, cancellation)?
+                .expect("a declaration that returns `T?` has a result type");
+
+            Some(bray_checker::present_result_condition(self.semantic_value_store()?, ty))
+        } else {
+            None
+        };
+
         for domain in required.value() {
             let Some(given) = self.given_conditions(&domain.conditions, comparison, cancellation)? else {
                 continue;
@@ -112,10 +135,7 @@ impl Compilation {
             let mut applicable = Vec::new();
 
             for candidate in provided.value() {
-                if candidate
-                    .entry
-                    .iter()
-                    .all(|condition| execution_condition_is_implied(condition, &domain.entry, inputs.value()))
+                if self.conditions_are_implied(&candidate.entry, &domain.entry, inputs.value(), cancellation)?
                     && self.conditions_follow(&candidate.conditions, &given, comparison, cancellation)?
                 {
                     applicable.push(&candidate.clauses);
@@ -134,7 +154,7 @@ impl Compilation {
                 && (!clauses_are_covered(&domain.clauses, &applicable, stated)
                     || self.leads_to_unnamed_storage(
                         (&domain.clauses, &applicable, stated),
-                        (fulfillment, comparison.arguments),
+                        (fulfillment, comparison.instance.map(FulfilledMember::arguments)),
                         cancellation,
                     )?)
             {
@@ -147,11 +167,22 @@ impl Compilation {
                 .filter(|property| !implied.iter().chain(&properties).any(|provided| provided.implies(**property)))
                 .map(|property| ExecutionObligation::Property(*property, None));
 
-            let missing_posts = domain
-                .postconditions
-                .iter()
-                .filter(|(condition, _)| !execution_condition_is_implied(condition, &postconditions, &identity))
-                .map(|(_, clause)| ExecutionObligation::Postcondition(*clause));
+            if !self.conditions_are_implied(present_result.as_slice(), &postconditions, &identity, cancellation)? {
+                valid = false;
+            }
+
+            let mut missing_posts = Vec::new();
+
+            for (condition, clause) in &domain.postconditions {
+                if !self.conditions_are_implied(
+                    std::slice::from_ref(condition),
+                    &postconditions,
+                    &identity,
+                    cancellation,
+                )? {
+                    missing_posts.push(ExecutionObligation::Postcondition(*clause));
+                }
+            }
 
             for obligation in missing_properties.chain(missing_posts) {
                 valid = false;
@@ -172,6 +203,40 @@ impl Compilation {
         }
 
         Ok(DiagnosticResult::new(valid, diagnostics))
+    }
+
+    /// Whether assumptions establish conditions after matching the inputs of the callable that has the conditions. What
+    /// the constants and the predicates of traits mean on the types that both name counts too.
+    fn conditions_are_implied(
+        &self,
+        conditions: &[ExecutionCondition],
+        assumptions: &[ExecutionCondition],
+        inputs: &BTreeMap<BoundReferenceTarget, BoundReferenceTarget>,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        for condition in conditions {
+            let condition = remap_execution_condition_inputs(condition, inputs);
+
+            if execution_condition_follows(&condition, assumptions) {
+                continue;
+            }
+
+            let mut known = assumptions.to_vec();
+
+            known.push(condition.clone());
+
+            let facts = self.named_facts(&known, cancellation)?;
+
+            // The condition itself is what the assumptions have to establish.
+            known.pop();
+            known.extend(facts);
+
+            if !execution_condition_follows(&condition, &known) {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
     }
 
     /// Writes the static guards of a trait member's domain for the declaration that it is compared with. There are none
@@ -211,12 +276,11 @@ impl Compilation {
         comparison: ContractComparison<'_>,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
         for condition in conditions {
-            let condition = match comparison.arguments {
-                Some(arguments) => self
-                    .semantic_value_store()?
-                    .substitute_value(condition, arguments)
-                    .map_err(FactQueryError::SemanticValueStore)?,
+            let condition = match comparison.instance {
+                Some(instance) => instance.apply(&context, condition).map_err(binding_query_error)?,
                 None => *condition,
             };
 
@@ -290,10 +354,12 @@ impl Compilation {
     }
 
     /// Returns the execution domains of a declaration. A declaration without execution clauses promises nothing beyond
-    /// its ordinary contract, so its domains are left out unless `all` asks for them.
+    /// its ordinary contract, so its domains are left out unless `all` asks for them. Their conditions are written with
+    /// `written`.
     fn conformance_execution_domains(
         &self,
         symbol: AnySymbolId,
+        written: Option<&FulfilledMember>,
         all: bool,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Vec<ConformanceExecutionDomain>>, FactQueryError> {
@@ -455,8 +521,50 @@ impl Compilation {
             }
         }
 
+        if let Some(written) = written {
+            let inputs = self.execution_callable_inputs(symbol, cancellation)?;
+
+            for domain in &mut domains {
+                let postconditions = domain.postconditions.iter_mut().map(|(condition, _)| condition);
+
+                for condition in domain.entry.iter_mut().chain(postconditions) {
+                    *condition = self.written_condition(condition, written, &inputs, cancellation)?;
+                }
+            }
+        }
+
         Ok(DiagnosticResult::new(domains, diagnostics))
     }
+
+    /// Writes a condition of a member with `written`. A condition that has no portable form stays as it is.
+    fn written_condition(
+        &self,
+        condition: &ExecutionCondition,
+        written: &FulfilledMember,
+        inputs: &[BoundReferenceTarget],
+        cancellation: &CancellationToken,
+    ) -> Result<ExecutionCondition, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+
+        let Some(term) = bray_checker::execution_condition_term(values, condition, inputs, boolean)? else {
+            return Ok(condition.clone());
+        };
+
+        let context = self.binding_context(cancellation)?;
+
+        let written = written
+            .apply(&context, &GenericArgument::Constant(term))
+            .map_err(binding_query_error)?;
+
+        match written {
+            GenericArgument::Constant(written) if written != term => {
+                Ok(bray_checker::execution_condition_from_term(values, written, inputs)?)
+            }
+            _ => Ok(condition.clone()),
+        }
+    }
+
     pub(in crate::compilation) fn execution_contract_owner(
         &self,
         symbol: AnySymbolId,

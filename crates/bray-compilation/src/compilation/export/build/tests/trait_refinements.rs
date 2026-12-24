@@ -214,3 +214,382 @@ fn a_generic_refinement_of_another_package_keeps_its_arguments() {
         Some(DiagnosticKind::CheckingNoApplicableCandidate),
     );
 }
+
+#[test]
+fn a_refinement_can_name_the_constants_and_predicates_of_another_package() {
+    let provider = compilation(
+        r#"
+            module api;
+
+            trait Sized<const N: usize>
+            {
+                const LIMIT: usize;
+
+                predicate ok(size: usize);
+
+                func size() -> usize;
+                func room(pos bytes: [u8; N]) -> usize;
+            }
+
+            trait Source<X, B>
+            {
+                func next(pos step: X, pos other: B) -> X?;
+            }
+
+            trait SmallSized<const M: usize> = Sized<M>
+            {
+                func size() -> usize
+                    ensures(result < LIMIT, ok(result));
+
+                func room(pos bytes: [u8; N]) -> usize
+                    ensures(result < N);
+            }
+        "#,
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    for (contract, is_met) in [("result < 4", true), ("result < 5", false)] {
+        let consumer = execution_consumer(
+            &provider,
+            &format!(
+                r#"
+                    module app;
+
+                    using example.package.api;
+
+                    trait OwnSized = example.package.api.Sized<4>
+                    {{
+                        func size() -> usize
+                            ensures(result < LIMIT, ok(result));
+
+                        func room(pos bytes: [u8; N]) -> usize
+                            ensures(result < N);
+                    }}
+
+                    trait Numbers = example.package.api.Source<u32, bool>
+                    {{
+                        func next(pos step: X, pos other: B) -> X;
+                    }}
+
+                    struct Bag
+                    {{
+                    }}
+
+                    impl Bag(example.package.api.Source<u32, bool>)
+                    {{
+                        func next(pos step: u32, pos other: bool) -> u32
+                        {{
+                            return step;
+                        }}
+                    }}
+
+                    func next<S>(pos value: &S) -> u32
+                        with(S: Numbers)
+                    {{
+                        return value.next(3, true);
+                    }}
+
+                    func use_next(pos bag: &Bag) -> u32
+                    {{
+                        return next(&bag.*);
+                    }}
+
+                    impl Bag(example.package.api.Sized<4>)
+                    {{
+                        const LIMIT: usize = 4;
+
+                        predicate ok(size: usize) = size < 4;
+
+                        func size() -> usize
+                            ensures({contract})
+                        {{
+                            return 3;
+                        }}
+
+                        func room(pos bytes: [u8; 4]) -> usize
+                            ensures({contract})
+                        {{
+                            return 2;
+                        }}
+                    }}
+
+                    func own<S>(pos value: &S) -> usize
+                        with(S: OwnSized)
+                    {{
+                        return value.size() + value.room([1, 2, 3, 4]);
+                    }}
+
+                    func imported<S>(pos value: &S) -> usize
+                        with(S: example.package.api.SmallSized<4>)
+                    {{
+                        return value.size() + value.room([1, 2, 3, 4]);
+                    }}
+
+                    func use_bag(pos bag: &Bag) -> usize
+                    {{
+                        return own(&bag.*) + imported(&bag.*);
+                    }}
+                "#
+            ),
+        );
+
+        let diagnostics = consumer.check_diagnostics();
+
+        if is_met {
+            assert!(!diagnostics.has_errors(), "{diagnostics:?}");
+        } else {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
+        }
+    }
+}
+
+#[test]
+fn an_implementation_of_another_package_can_promise_a_present_result() {
+    let provider = compilation(
+        r#"
+            module api;
+
+            trait Shape
+            {
+                func sides() -> usize?;
+            }
+
+            trait KnownShape = Shape
+            {
+                func sides() -> usize;
+            }
+
+            struct Line
+            {
+            }
+
+            impl LineShape = Line(Shape)
+            {
+                func sides() -> usize?
+                    ensures(result matches ?_)
+                {
+                    return 1;
+                }
+            }
+
+            struct Blob
+            {
+            }
+
+            impl BlobShape = Blob(Shape)
+            {
+                func sides() -> usize?
+                {
+                    return none;
+                }
+            }
+
+            struct Frame<S>
+            {
+                inner: S;
+            }
+
+            impl FrameShape = Frame<S>(Shape)
+                with(S: Shape)
+            {
+                func sides() -> usize?
+                    when(S: KnownShape)
+                    {
+                        ensures(result matches ?_)
+                    }
+                {
+                    return self.inner.sides();
+                }
+            }
+        "#,
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    for (shape, is_met) in [
+        ("Line", true),
+        ("Blob", false),
+        ("Frame<Line>", true),
+        ("Frame<Frame<Line>>", true),
+        ("Frame<Blob>", false),
+    ] {
+        let source = format!(
+            r#"
+                module app;
+
+                using example.package.api;
+                using example.package.api.LineShape;
+                using example.package.api.BlobShape;
+                using example.package.api.FrameShape;
+
+                func known<S>(pos shape: &S) -> usize
+                    with(S: API.KnownShape)
+                {{
+                    return shape.sides();
+                }}
+
+                func use_shape(pos shape: &{}) -> usize
+                {{
+                    return known(&shape.*);
+                }}
+            "#,
+            shape
+                .replace("Line", "API.Line")
+                .replace("Blob", "API.Blob")
+                .replace("Frame", "API.Frame")
+        )
+        .replace("API", "example.package.api");
+
+        let consumer = execution_consumer(&provider, &source);
+        let diagnostics = consumer.check_diagnostics();
+
+        if is_met {
+            assert!(!diagnostics.has_errors(), "{shape}: {diagnostics:?}");
+        } else {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
+        }
+    }
+}
+
+#[test]
+fn a_wrong_restated_member_of_another_package_is_reported() {
+    for (member, expected) in [
+        (
+            "func area(pos scale: usize) -> bool;",
+            DiagnosticKind::CheckingIncompatibleTraitFulfillment,
+        ),
+        (
+            "func area(pos scale: usize = 1) -> usize;",
+            DiagnosticKind::CheckingIncompatibleTraitFulfillment,
+        ),
+        ("func name() -> usize;", DiagnosticKind::CheckingExtraTraitFulfillment),
+    ] {
+        assert_consumer(&format!("trait WrongShape = API.Shape {{ {member} }}"), Some(expected));
+    }
+
+    assert_consumer(
+        "trait SmallerShape = API.SmallShape { func sides() -> usize; }",
+        Some(DiagnosticKind::CheckingRefinementOfRefinement),
+    );
+}
+
+#[test]
+fn a_restated_postcondition_of_another_package_has_to_be_met() {
+    let provider = compilation(
+        r#"
+            module api;
+
+            trait Shape
+            {
+                func sides() -> usize
+                    executes(total)
+                    ensures(result > 0);
+            }
+
+            trait SmallShape = Shape
+            {
+                func sides() -> usize
+                    executes(total)
+                    ensures(result > 0, result < 3);
+            }
+
+            struct Line
+            {
+            }
+
+            impl LineShape = Line(Shape)
+            {
+                func sides() -> usize
+                    executes(total)
+                    ensures(result == 1)
+                {
+                    return 1;
+                }
+            }
+
+            struct Square
+            {
+            }
+
+            impl SquareShape = Square(Shape)
+            {
+                func sides() -> usize
+                    executes(total)
+                    ensures(result == 4)
+                {
+                    return 4;
+                }
+            }
+        "#,
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    for (shape, is_met) in [
+        ("example.package.api.Line", true),
+        ("example.package.api.Square", false),
+        ("OwnLine", true),
+        ("OwnSquare", false),
+    ] {
+        let consumer = execution_consumer(
+            &provider,
+            &format!(
+                r#"
+                    module app;
+
+                    using example.package.api;
+                    using example.package.api.LineShape;
+                    using example.package.api.SquareShape;
+
+                    struct OwnLine
+                    {{
+                    }}
+
+                    impl OwnLine(example.package.api.Shape)
+                    {{
+                        func sides() -> usize
+                            executes(total)
+                            ensures(result > 0, result < 3)
+                        {{
+                            return 1;
+                        }}
+                    }}
+
+                    struct OwnSquare
+                    {{
+                    }}
+
+                    impl OwnSquare(example.package.api.Shape)
+                    {{
+                        func sides() -> usize
+                            executes(total)
+                            ensures(result > 0)
+                        {{
+                            return 4;
+                        }}
+                    }}
+
+                    func small<S>(pos shape: &S) -> usize
+                        with(S: example.package.api.SmallShape)
+                    {{
+                        return shape.sides();
+                    }}
+
+                    func use_shape(pos shape: &{shape}) -> usize
+                    {{
+                        return small(&shape.*);
+                    }}
+                "#
+            ),
+        );
+
+        let diagnostics = consumer.check_diagnostics();
+
+        if is_met {
+            assert!(!diagnostics.has_errors(), "{shape}: {diagnostics:?}");
+        } else {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
+        }
+    }
+}

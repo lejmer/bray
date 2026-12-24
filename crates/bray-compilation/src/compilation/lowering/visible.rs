@@ -466,6 +466,19 @@ impl Compilation {
         })
     }
 
+    /// Returns what holds because conditions outside of a body name traits' predicates and constants on types.
+    pub(in crate::compilation) fn named_facts(
+        &self,
+        conditions: &[bray_checker::ExecutionCondition],
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<bray_checker::ExecutionCondition>, FactQueryError> {
+        bray_checker::flow::named_facts(self.semantic_value_store()?, conditions, |callee| match callee {
+            ConstantCallee::Predicate(predicate) => self.named_predicate(*predicate, &[], cancellation),
+            ConstantCallee::Constant(constant) => self.named_constant(*constant, &[], cancellation).map(Some),
+            _ => Ok(None),
+        })
+    }
+
     /// Returns the condition that a trait's predicate on a type stands for, or `None` when the type doesn't tell yet.
     /// `constraints` hold in the body that the proof is about.
     pub(in crate::compilation) fn named_predicate(

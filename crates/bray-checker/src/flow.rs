@@ -74,7 +74,7 @@ pub use facts::BodyFacts;
 pub use filled_arrays::{SourceCount, SourceElements};
 pub use initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 pub use isolation_diagnostic::{unproven_isolation_diagnostics, unproven_isolation_promise_diagnostics};
-pub use known::{UnprovenIsolation, cleanups_promise, names_storage, predicate_facts};
+pub use known::{UnprovenIsolation, cleanups_promise, named_facts, names_storage};
 pub use liveness::{LivenessAnalysis, LivenessState};
 pub use loans::{
     BodyLoans, BorrowRules, DeclaredInputs, DeclaredIsolation, DefaultBorrow, EndChanges, InputBorrows, InputPart,

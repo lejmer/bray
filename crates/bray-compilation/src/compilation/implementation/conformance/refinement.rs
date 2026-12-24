@@ -41,7 +41,7 @@ impl Compilation {
 
         let compatibility = CompatibilityContext::new(
             symbols,
-            None,
+            binding_context.imported_symbols().map_err(binding_query_error)?,
             &binding_context,
             subject,
             refined,

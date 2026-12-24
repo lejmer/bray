@@ -488,17 +488,17 @@ impl Compilation {
         };
 
         // A member that declares `T` where its trait member returns `T?` gives a call through the trait member the
-        // value in the present state of a `T?`.
+        // value in the present state of a `T?`. A call through a refinement that restates the result as `T` takes the
+        // value out of the `T?` of a member that promises it.
         let values = self.semantic_value_store()?;
-        let presented = contract.result() != key.result_type();
+        let is_nullable = |ty, target| *values.type_data(ty) == bray_symbols::TypeData::Nullable(target);
+        let presented = is_nullable(key.result_type(), contract.result());
+        let unwrapped = is_nullable(contract.result(), key.result_type());
 
-        if presented {
-            assert_eq!(
-                values.type_data(key.result_type()),
-                &bray_symbols::TypeData::Nullable(contract.result()),
-                "checked constant invocation retains its selected result type for {target:?}"
-            );
-        }
+        assert!(
+            presented || unwrapped || contract.result() == key.result_type(),
+            "checked constant invocation retains its selected result type for {target:?}"
+        );
 
         let result_type = contract.result();
 
@@ -562,22 +562,30 @@ impl Compilation {
             return Ok(DiagnosticResult::new(None, errors));
         }
 
-        let evaluated_value = if presented {
-            evaluated
-                .value()
-                .clone()
-                .map(|call| {
-                    let value = values.intern_constant_value(bray_symbols::ConstantValueData::new(
-                        key.result_type(),
-                        bray_symbols::ConstantValueKind::NullablePresent(call.value()),
-                    ))?;
+        let received = |value| -> Result<_, FactQueryError> {
+            if presented {
+                return Ok(values.intern_constant_value(bray_symbols::ConstantValueData::new(
+                    key.result_type(),
+                    bray_symbols::ConstantValueKind::NullablePresent(value),
+                ))?);
+            }
 
-                    Ok::<_, FactQueryError>(call.with_value(value))
-                })
-                .transpose()?
-        } else {
-            evaluated.value().clone()
+            if !unwrapped {
+                return Ok(value);
+            }
+
+            match values.constant_value_data(value).kind() {
+                bray_symbols::ConstantValueKind::NullablePresent(value) => Ok(*value),
+                bray_symbols::ConstantValueKind::Error => Ok(values.intern_error_constant_value(key.result_type())?),
+                kind => panic!("a member that promises a present result returns one: {kind:?}"),
+            }
         };
+
+        let evaluated_value = evaluated
+            .value()
+            .clone()
+            .map(|call| received(call.value()).map(|value| call.with_value(value)))
+            .transpose()?;
 
         Ok(DiagnosticResult::new(
             evaluated_value,

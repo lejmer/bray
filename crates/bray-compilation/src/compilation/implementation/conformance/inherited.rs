@@ -2,8 +2,9 @@ use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_symbols::{
     CallableContractClause, CallablePredicateContractsQuery, CallableSymbolId, ConstantTermData, GenericArgument,
     GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
-    GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationSymbolId, MemberLookupResult, SelfTypeContext,
-    SemanticValue, SymbolIds, SymbolQueryRequest, TraitApplicationData, TypeData, TypeId,
+    GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationInstanceId, ImplementationSymbolId,
+    MemberLookupResult, SelfTypeContext, SemanticValue, SymbolIds, SymbolQueryRequest, TraitApplicationData, TypeData,
+    TypeId,
 };
 
 use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
@@ -94,6 +95,30 @@ impl FulfilledMember {
             application: application.substitution(),
             member,
         }))
+    }
+
+    /// Relates a declaration of an implementation to one instance of the implementation: the arguments and the type of
+    /// the instance stand where the implementation's generic parameters and its `Self` were.
+    pub(in crate::compilation) fn of_instance(
+        context: &CompilationBindingContext<'_>,
+        declaration: CallableSymbolId,
+        instance: ImplementationInstanceId,
+        subject: TypeId,
+    ) -> Self {
+        let instance = context.semantic_values().implementation_instance_data(instance);
+
+        Self {
+            requirement: declaration,
+            trait_self: SelfTypeContext::Implementation(instance.definition()),
+            own_self: subject,
+            application: instance.substitution(),
+            member: None,
+        }
+    }
+
+    /// Returns the generic arguments that stand where the parameters around the member were.
+    pub(in crate::compilation) const fn arguments(&self) -> GenericSubstitutionId {
+        self.application
     }
 
     /// Returns the trait member.

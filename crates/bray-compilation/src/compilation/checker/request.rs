@@ -96,7 +96,13 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             bray_symbols::ImplementationInstanceId,
         )>,
     > {
-        let selected = self.implementation_selection(requirement, witnesses)?;
+        // Nothing implements a refinement itself.
+        let implemented = match self.refined_trait_application(requirement.trait_application())? {
+            Some(refined) => ImplementationRequirementKey::new(requirement.subject(), refined),
+            None => requirement,
+        };
+
+        let selected = self.implementation_selection(implemented, witnesses)?;
 
         let ImplementationSelection::Selected(witness) = selected.value() else {
             return Ok(None);

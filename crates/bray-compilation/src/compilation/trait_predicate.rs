@@ -18,21 +18,28 @@ use super::Compilation;
 use super::binder::{BindingQueryResult, CompilationBindingContext, visible_generic_parameters};
 use super::implementation::{implementation_fulfillments, instantiate_fulfillment, selected_predicate};
 use super::substitution::{identity_substitution, substitution_for_owner};
+use super::trait_refinement::refined_trait_application;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// Returns the type and the trait that the members of a trait are named on inside the trait: its `Self` and the trait
-/// with its own generic parameters.
+/// with its own generic parameters. A refinement names the members of the trait that it refines.
 pub(in crate::compilation) fn own_requirement(
     context: &CompilationBindingContext<'_>,
     definition: TraitSymbolId,
 ) -> Result<ImplementationRequirementKey, FactQueryError> {
     let values = context.semantic_values();
+    let subject = values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(definition)))?;
+
+    if let Some(refined) = refined_trait_application(context, definition).map_err(super::binder::binding_query_error)? {
+        return Ok(ImplementationRequirementKey::new(subject, refined));
+    }
+
     let owner = GenericOwnerId::try_new(definition.into()).expect("a trait can be generic");
     let parameters = visible_generic_parameters(context.symbols(), definition.into());
     let substitution = identity_substitution(values, owner, &parameters)?;
 
     Ok(ImplementationRequirementKey::new(
-        values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(definition)))?,
+        subject,
         values.intern_trait_application(TraitApplicationData::new(definition, substitution))?,
     ))
 }

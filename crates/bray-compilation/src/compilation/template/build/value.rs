@@ -232,7 +232,11 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         };
 
         if bray_symbols::AnyConstantDefinitionId::try_from_any(symbol).is_some() {
-            let term = self.context.compilation().constant_reference_term(symbol)?;
+            let term = self.context.compilation().constant_reference_term(
+                self.unit.key(),
+                symbol,
+                self.context.cancellation(),
+            )?;
 
             return Ok(CheckedTemplateOperation::Constant { term, usage: Default::default() });
         }

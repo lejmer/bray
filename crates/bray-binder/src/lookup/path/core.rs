@@ -6,7 +6,10 @@ use bray_symbols::{
 };
 use bray_syntax::{PathSyntax, SyntaxToken};
 
-use super::super::binding::{NameLookupResult, combine_name_lookups, lookup_surface_name, lookup_unqualified_name};
+use super::super::binding::{
+    NameLookupResult, combine_name_lookups, enclosing_value_name, lookup_declared_name, lookup_module_name,
+    lookup_surface_name,
+};
 use super::super::category::{ResolvedName, ResolvedValueName, classify_value};
 use super::super::diagnostic::{NameReference, lookup_diagnostic, malformed_lookup, report_lookup_result};
 use super::prefix::{
@@ -474,9 +477,17 @@ where
     ) -> BindingQueryResult<NameLookupResult<ResolvedName>, C::UpstreamError> {
         let symbols = self.binding_context().symbols();
 
-        let found = lookup_unqualified_name(self.unit(), symbols, context.scope, context.module, name, context.access);
-
         let key = self.unit().key();
+
+        let mut found = lookup_declared_name(self.unit(), symbols, context.scope, name);
+
+        if matches!(found, MemberLookupResult::NotFound) {
+            found = self.lookup_refined_trait_name(name)?;
+        }
+
+        if matches!(found, MemberLookupResult::NotFound) {
+            found = lookup_module_name(symbols, context.module, name, context.access);
+        }
 
         let can_be_predicate = match found {
             MemberLookupResult::Found(ResolvedName::Surface(_)) => key.kind().states_conditions(),
@@ -494,6 +505,35 @@ where
         Ok(match predicate {
             Some((predicate, _)) => MemberLookupResult::Found(ResolvedName::Surface(predicate.into())),
             None => found,
+        })
+    }
+
+    /// Looks up a value of the trait that the refinement around this unit refines.
+    fn lookup_refined_trait_name(
+        &self,
+        name: &str,
+    ) -> BindingQueryResult<NameLookupResult<ResolvedName>, C::UpstreamError> {
+        let binding = self.binding_context();
+        let symbols = binding.symbols();
+
+        let refined = match symbols.symbol_for_key(self.unit().key().declared_owner()) {
+            Some(owner) => binding.refined_trait(owner)?,
+            None => None,
+        };
+
+        let Some(refined) = refined else {
+            return Ok(MemberLookupResult::NotFound);
+        };
+
+        // The refinement sees what the members of the trait see, whichever package declares it.
+        let found = binding
+            .lookup_member(refined.into(), name)?
+            .map(ResolvedName::Surface, ResolvedName::Surface);
+
+        // The lookup of a type or of a predicate reports a name of another kind.
+        Ok(match enclosing_value_name(found, true) {
+            MemberLookupResult::WrongKind(_) => MemberLookupResult::NotFound,
+            found => found,
         })
     }
 

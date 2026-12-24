@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use bray_ir::{MirOperation, MirOperationId, MirStorageId};
-use bray_symbols::{CallFacts, PredicateInstanceData, SemanticValueStore, SemanticValueStoreError};
+use bray_symbols::{CallFacts, SemanticValueStore, SemanticValueStoreError};
 
 use super::find::Fact;
 use super::operations::ContractCall;
@@ -30,17 +30,18 @@ pub(in crate::flow) struct CalleeBodies<'body> {
     numbered: Cell<u32>,
 }
 
-/// Returns what holds because conditions name traits' predicates on types. `find` says what a predicate means.
-pub fn predicate_facts<E: From<SemanticValueStoreError>>(
+/// Returns what holds because conditions name traits' predicates on types and constants that depend on types. `find` says
+/// what is known about one.
+pub fn named_facts<E: From<SemanticValueStoreError>>(
     constants: &SemanticValueStore,
     conditions: &[ExecutionCondition],
-    mut find: impl FnMut(PredicateInstanceData) -> Result<Option<CalledBody>, E>,
+    find: impl FnMut(&ConstantCallee) -> Result<Option<CalledBody>, E>,
 ) -> Result<Vec<ExecutionCondition>, E> {
     let mut called = BTreeSet::new();
 
     for condition in conditions {
         visit_calls(constants, condition, &mut |_, callee| {
-            if matches!(callee, ConstantCallee::Predicate(_)) {
+            if matches!(callee, ConstantCallee::Predicate(_) | ConstantCallee::Constant(_)) {
                 called.insert(callee);
             }
         });
@@ -57,10 +58,7 @@ pub fn predicate_facts<E: From<SemanticValueStoreError>>(
         BTreeMap::new(),
         ViewedTypes::default(),
         None,
-        |callee| match callee {
-            ConstantCallee::Predicate(predicate) => find(*predicate),
-            _ => Ok(None),
-        },
+        find,
     )?;
 
     let bodies = CalleeBodies::new(constants, &callees, Arc::default());

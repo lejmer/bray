@@ -190,8 +190,9 @@ impl InterfaceDependency {
 pub struct SymbolRelationship {
     kind: SymbolRelationshipKind,
     owner: InterfaceSymbolId,
-    member: InterfaceSymbolId,
+    // The members of an owner stay in the order of their declarations.
     ordinal: u32,
+    member: InterfaceSymbolId,
     position: CallablePosition,
     allows_mutation: bool,
 }

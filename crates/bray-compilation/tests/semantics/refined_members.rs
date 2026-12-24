@@ -1,0 +1,329 @@
+use bray_diagnostics::DiagnosticKind;
+use bray_testing::assert_goal_state_diagnostic_kind;
+
+use crate::support::fixtures::source_errors;
+use crate::test_support::compilation;
+
+const SIZED: &str = r#"
+    module app;
+
+    const LIMIT: bool = true;
+
+    trait Sized
+    {
+        const LIMIT: usize;
+
+        predicate ok(size: usize);
+
+        func size() -> usize;
+    }
+
+    trait SmallSized = Sized
+    {
+        func size() -> usize
+            ensures(result < LIMIT);
+    }
+
+    trait ValidSized = Sized
+    {
+        func size() -> usize
+            ensures(ok(result));
+    }
+
+    func need_small(pos size: usize)
+        requires(size < 4)
+    {
+    }
+
+    func small_size<S>(pos value: &S) -> usize
+        with(S: SmallSized)
+        ensures(result < S(Sized).LIMIT)
+    {
+        return value.size();
+    }
+
+    func valid_size<S>(pos value: &S) -> usize
+        with(S: ValidSized)
+        ensures(S(Sized).ok(result))
+    {
+        return value.size();
+    }
+
+    struct Bag
+    {
+    }
+"#;
+
+/// Returns the errors of a `Bag` whose `size` promises `contract`, where `calls` use it.
+fn bag_errors(contract: &str, body: &str, calls: &str) -> Vec<(DiagnosticKind, String)> {
+    source_errors(&format!(
+        r#"{SIZED}
+        impl Bag(Sized)
+        {{
+            const LIMIT: usize = 4;
+
+            predicate ok(size: usize) = size < 4;
+
+            func size() -> usize
+                {contract}
+            {{
+                return {body};
+            }}
+        }}
+
+        func use_bag(pos bag: &Bag)
+        {{
+            {calls}
+        }}
+    "#
+    ))
+}
+
+#[test]
+fn a_restated_contract_can_name_the_constants_of_the_refined_trait() {
+    for contract in [
+        "ensures(result < 4)",
+        "ensures(result == 3)",
+        "ensures(result < LIMIT)",
+    ] {
+        assert_eq!(bag_errors(contract, "3", "need_small(small_size(&bag.*));"), [], "{contract}");
+    }
+
+    for contract in ["ensures(result < 5)", ""] {
+        assert_eq!(
+            bag_errors(contract, "4", "small_size(&bag.*);"),
+            [(DiagnosticKind::CheckingNoApplicableCandidate, "small_size(&bag.*)".to_owned())],
+            "{contract}"
+        );
+    }
+}
+
+#[test]
+fn a_restated_contract_can_name_the_predicates_of_the_refined_trait() {
+    for contract in ["ensures(result < 4)", "ensures(ok(result))"] {
+        assert_eq!(bag_errors(contract, "3", "need_small(valid_size(&bag.*));"), [], "{contract}");
+    }
+
+    assert_eq!(
+        bag_errors("ensures(result < 5)", "4", "valid_size(&bag.*);"),
+        [(DiagnosticKind::CheckingNoApplicableCandidate, "valid_size(&bag.*)".to_owned())]
+    );
+}
+
+#[test]
+fn a_restated_member_can_name_the_parameters_of_the_refined_trait() {
+    const SOURCE: &str = r#"
+        module app;
+
+        trait Source<X>
+        {
+            func next(pos step: X) -> X?;
+        }
+
+        trait EndlessSource<U> = Source<U>
+        {
+            func next(pos step: X) -> X;
+        }
+
+        trait NumberSource = Source<u32>
+        {
+            func next(pos step: X) -> X;
+        }
+
+        trait Buffer<const N: usize>
+        {
+            func used(pos bytes: [u8; N]) -> usize;
+        }
+
+        trait FourBuffer = Buffer<4>
+        {
+            func used(pos bytes: [u8; N]) -> usize
+                ensures(result < N);
+        }
+
+        trait OpenBuffer<const M: usize> = Buffer<M>
+        {
+            func used(pos bytes: [u8; N]) -> usize
+                ensures(result < N);
+        }
+
+        struct Both
+        {
+        }
+
+        impl Both(Source<u32>)
+        {
+            func next(pos step: u32) -> u32
+            {
+                return step;
+            }
+        }
+
+        impl Both(Buffer<4>)
+        {
+            func used(pos bytes: [u8; 4]) -> usize
+                ensures(result < LIMIT)
+            {
+                return 3;
+            }
+        }
+
+        func need_small(pos size: usize)
+            requires(size < 4)
+        {
+        }
+
+        func next<U, S>(pos source: &S, pos step: U) -> U
+            with(S: EndlessSource<U>)
+        {
+            return source.next(step);
+        }
+
+        func four<S>(pos buffer: &S)
+            with(S: FourBuffer)
+        {
+            need_small(buffer.used([1, 2, 3, 4]));
+        }
+
+        func open<S>(pos buffer: &S)
+            with(S: OpenBuffer<4>)
+        {
+            need_small(buffer.used([1, 2, 3, 4]));
+        }
+
+        func viewed(pos buffer: &view OpenBuffer<4>, pos source: &view NumberSource) -> u32
+        {
+            need_small(buffer.used([1, 2, 3, 4]));
+
+            return source.next(3);
+        }
+
+        func use_both(pos both: &Both) -> u32
+        {
+            four(&both.*);
+            open(&both.*);
+
+            return next<u32, Both>(&both.*, 3) + viewed(&both.*, &both.*);
+        }
+    "#;
+
+    assert_eq!(source_errors(&SOURCE.replace("LIMIT", "4")), []);
+
+    let errors = source_errors(&SOURCE.replace("LIMIT", "5"));
+
+    assert_eq!(
+        errors.iter().map(|(_, source)| source.as_str()).collect::<Vec<_>>(),
+        ["four(&both.*)", "open(&both.*)", "&both.*"],
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_constant_can_call_a_function_that_requires_a_refinement() {
+    let errors = source_errors(
+        r#"
+        module app;
+
+        trait Shape
+        {
+            const func sides() -> usize;
+            const func corners() -> usize?;
+        }
+
+        trait SmallShape = Shape
+        {
+            const func sides() -> usize
+                ensures(result < 3);
+
+            const func corners() -> usize;
+        }
+
+        struct Line
+        {
+        }
+
+        impl Line(Shape)
+        {
+            const func sides() -> usize
+                ensures(result < 3)
+            {
+                return 1;
+            }
+
+            const func corners() -> usize
+            {
+                return 2;
+            }
+        }
+
+        const func count<S>(pos shape: &S) -> usize
+            with(S: SmallShape)
+        {
+            return shape.sides() + shape.corners();
+        }
+
+        const COUNT: usize = count(&Line {});
+
+        func three(pos bytes: [u8; COUNT]) -> [u8; 3]
+        {
+            return bytes;
+        }
+    "#,
+    );
+
+    assert_eq!(errors, []);
+}
+
+#[test]
+fn an_optional_result_can_promise_a_value_without_a_guard() {
+    for (contract, body, is_met) in [
+        ("ensures(result matches ?_)", "1", true),
+        ("ensures(result matches ?_, true)", "1", true),
+        ("ensures(result matches _)", "none", false),
+        ("", "1", false),
+    ] {
+        let errors = source_errors(&format!(
+            r#"
+            module app;
+
+            trait Shape
+            {{
+                func sides() -> usize?;
+            }}
+
+            trait KnownShape = Shape
+            {{
+                func sides() -> usize;
+            }}
+
+            struct Line
+            {{
+            }}
+
+            impl Line(Shape)
+            {{
+                func sides() -> usize?
+                    {contract}
+                {{
+                    return {body};
+                }}
+            }}
+
+            func use_line(pos line: &Line) -> usize
+            {{
+                return sides(&line.*);
+            }}
+
+            func sides<S>(pos shape: &S) -> usize
+                with(S: KnownShape)
+            {{
+                return shape.sides();
+            }}
+        "#
+        ));
+
+        let expected = (!is_met).then(|| (DiagnosticKind::CheckingNoApplicableCandidate, "sides(&line.*)".to_owned()));
+
+        assert_eq!(errors, expected.into_iter().collect::<Vec<_>>(), "{contract}");
+    }
+}

@@ -15,12 +15,12 @@ pub use condition::{
     ExecutionDescriptorKind, ExecutionObservationKind,
 };
 pub use declaration::declared_execution_properties;
-pub use implication::{execution_condition_follows, execution_condition_is_implied, remap_execution_condition_inputs};
+pub use implication::{execution_condition_follows, remap_execution_condition_inputs};
 pub use model::{
     DeclaredExecutionProperty, ExecutionDeclaration, ExecutionDomain, ExecutionObligation, ExecutionVerificationFailure,
 };
 pub(crate) use normalize::{PatternMeaning, array_length, sequence_length};
-pub use normalize::{PredicateEntry, predicate_conditions_with_inputs};
+pub use normalize::{PredicateEntry, predicate_conditions_with_inputs, present_result_condition};
 pub(crate) use place::ExecutionValues;
 pub use place::{ExecutionPlace, PlaceRoot, ValueName, ValueOrigin};
 
