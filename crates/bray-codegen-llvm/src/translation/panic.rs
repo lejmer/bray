@@ -255,6 +255,7 @@ pub(crate) fn consume_report_slot<'context>(
 
     let role = RuntimeAbiRole::ReportConsumer;
     let runtime = crate::native::declare_runtime_function(module, context, target, role)?;
+
     let reporting = context
         .i32_type()
         .const_int(u64::from(reporting == ReportConsumption::Report), false);
