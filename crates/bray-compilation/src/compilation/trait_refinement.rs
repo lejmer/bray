@@ -128,7 +128,8 @@ pub(in crate::compilation) fn refined_requirements(
 
 impl Compilation {
     /// Whether a `when(...)` group of the built-in `declaration` promises `ensures(result matches ?_)` under static
-    /// guards that hold for `implementation`. A guard of a built-in implementation for tuples holds when it holds for each element.
+    /// guards that hold for `implementation`. A guard of a built-in implementation for tuples holds when it holds
+    /// for each element.
     fn guards_promise_present_result(
         &self,
         declaration: CallableSymbolId,
@@ -184,8 +185,8 @@ fn trait_member_name(
         .expect("a trait callable member has a name"))
 }
 
-/// Returns the member of the refined trait that `member` restates, or `member` itself when it restates nothing: its trait
-/// refines nothing, or the check of the refinement reports that the refined trait has no such member.
+/// Returns the member of the refined trait that `member` restates, or `member` itself when it restates nothing: its
+/// trait refines nothing, or the check of the refinement reports that the refined trait has no such member.
 pub(in crate::compilation) fn refined_trait_member(
     context: &CompilationBindingContext<'_>,
     member: TraitCallableMemberSymbolId,

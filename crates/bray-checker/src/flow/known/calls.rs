@@ -30,8 +30,8 @@ pub(in crate::flow) struct CalleeBodies<'body> {
     numbered: Cell<u32>,
 }
 
-/// Returns what holds because conditions name traits' predicates on types and constants that depend on types. `find` says
-/// what is known about one.
+/// Returns what holds because conditions name traits' predicates on types and constants that depend on types. `find`
+/// says what is known about one.
 pub fn named_facts<E: From<SemanticValueStoreError>>(
     constants: &SemanticValueStore,
     conditions: &[ExecutionCondition],

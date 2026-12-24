@@ -214,7 +214,8 @@ fn added_requirement(
     Ok(None)
 }
 
-/// Returns what is established together with what the traits' predicates and constants mean that it or `condition` names.
+/// Returns what is established together with what the traits' predicates and constants mean that it or
+/// `condition` names.
 fn with_named_facts(
     context: &CompatibilityContext<'_, '_>,
     established: &[bray_checker::ExecutionCondition],

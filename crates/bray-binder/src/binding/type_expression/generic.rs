@@ -178,7 +178,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::GenericParameter(parameter)) => {
                 let ty = self.intern_type(TypeData::TypeParameter(parameter))?;
 
-                // A parameter of a refined trait stands for its argument in the application that the refinement refines.
+                // A parameter of a refined trait stands for its argument in the refined application.
                 let Some(application) = self.refined_application else {
                     return Ok(TypeExpressionTemplate::Resolved(ty));
                 };
