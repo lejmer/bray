@@ -469,7 +469,7 @@ mod tests {
     use std::sync::Arc;
 
     use bray_compiler_known::ImplementationHook;
-    use bray_diagnostics::DiagnosticKind;
+    use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 
     use bray_symbols::ProductKind;
 
@@ -547,10 +547,10 @@ mod tests {
             }
 
             @abi(c)
-            extern func first_native() requires(first_missing());
+            extern func second_native() requires(second_missing());
 
             @abi(c)
-            extern func second_native() requires(second_missing());
+            extern func first_native() requires(first_missing());
         "#;
 
         let [serial, parallel] = [1, 4].map(|workers| {
@@ -566,16 +566,21 @@ mod tests {
 
             (
                 behavior.value().static_dependencies().to_vec(),
-                diagnostic_source_fragments(&compilation, behavior.diagnostics()),
+                behavior
+                    .diagnostics()
+                    .iter()
+                    .flat_map(|diagnostic| {
+                        diagnostic_source_fragments(&compilation, &DiagnosticBag::single(diagnostic.clone()))
+                    })
+                    .map(|(_, text)| text)
+                    .collect::<Vec<_>>(),
             )
         });
 
         assert_eq!(serial.0.len(), 2);
 
-        assert_eq!(
-            serial.1.iter().map(|(_, text)| text.as_str()).collect::<Vec<_>>(),
-            ["first_missing", "second_missing"]
-        );
+        // The order follows the calls, which is the opposite of the order of the declarations here.
+        assert_eq!(serial.1, ["first_missing", "second_missing"]);
 
         assert_eq!(serial, parallel);
     }
