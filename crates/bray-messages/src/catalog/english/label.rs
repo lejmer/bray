@@ -264,6 +264,12 @@ const UNSATISFIED_TYPE_CONSTRAINT: &[MessageTemplatePart] = &[MessageTemplatePar
     "this type doesn't meet the with clause of its declaration",
 )];
 
+const SELF_MEMBER: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "only `old` in `ensures(...)` has this member",
+)];
+
+const COVERED_OPERATOR: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this operation comes first")];
+
 const CONTROL_TRANSFER_WITHOUT_TARGET: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("nothing around this can take it")];
 
@@ -316,9 +322,8 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::EarlierValue => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this stands for the inputs before the call",
         )]),
-        DiagnosticLabelKind::SelfMember => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "only `old` in `ensures(...)` has this member",
-        )]),
+        DiagnosticLabelKind::SelfMember => MessageTemplate::new(SELF_MEMBER),
+        DiagnosticLabelKind::CoveredOperator => MessageTemplate::new(COVERED_OPERATOR),
         DiagnosticLabelKind::ControlTransferWithoutTarget => MessageTemplate::new(CONTROL_TRANSFER_WITHOUT_TARGET),
         DiagnosticLabelKind::PanicArguments => MessageTemplate::new(&[MessageTemplatePart::Text("panic arguments")]),
         DiagnosticLabelKind::DirectiveArgument => MessageTemplate::new(DIRECTIVE_ARGUMENT),
