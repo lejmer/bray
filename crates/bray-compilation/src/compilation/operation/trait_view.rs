@@ -158,17 +158,18 @@ impl Compilation {
         let mut methods = Vec::new();
         let mut defaults = Vec::new();
 
-        for &ViewedMethod { member, .. } in &viewed.methods {
-            // A borrowed view can't give away its value, so it has no use for a method that consumes it.
+        for &ViewedMethod { member, followed, application } in &viewed.methods {
+            // A borrowed view can't give away its value, so it has no use for a method that consumes it. A restated
+            // contract that speaks of `Self` takes the member out of the view.
             let is_callable = self
-                .trait_view_signature(context, member, viewed.implemented, result_type, diagnostics)?
+                .trait_view_signature(context, followed, application, result_type, diagnostics)?
                 .and_then(|(_, signature)| signature.receiver())
                 .is_some_and(|receiver| values.is_owned_view(result_type) || !receiver.mode().consumes());
 
             if !is_callable {
                 methods.push(None);
 
-                defaults.extend(view_member(context, member)?.parameters().iter().map(|_| None));
+                defaults.extend(view_member(context, followed)?.parameters().iter().map(|_| None));
 
                 continue;
             }
@@ -213,17 +214,17 @@ impl Compilation {
             };
 
             let (instance, signature) = self
-                .trait_view_signature(context, member, viewed.implemented, subject, diagnostics)?
+                .trait_view_signature(context, followed, application, subject, diagnostics)?
                 .expect("selected view member retains its abstract declaration");
 
             let providers = self.resolve_callable_defaults(context, &signature, diagnostics)?;
 
             let default_owner =
-                MemberTarget::new(member.into(), signature.callable_type(), method.witnesses().iter().copied())
+                MemberTarget::new(followed.into(), signature.callable_type(), method.witnesses().iter().copied())
                     .with_callable(instance, signature, [])
-                    .with_trait_dispatch(requirement);
+                    .with_trait_dispatch(ImplementationRequirementKey::new(subject, application));
 
-            let declaration = view_member(context, member)?;
+            let declaration = view_member(context, followed)?;
 
             // Slots share the checked signature and witness arrays from this immutable selection.
             for parameter in declaration.parameters() {
@@ -318,7 +319,7 @@ impl Compilation {
             let mut default_base = viewed.methods.len();
 
             for prior in &viewed.methods[..slot] {
-                default_base += view_member(context, prior.member)?.parameters().len();
+                default_base += view_member(context, prior.followed)?.parameters().len();
             }
 
             let default_base = bray_symbols::SymbolOrdinal::new(

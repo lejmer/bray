@@ -282,7 +282,7 @@ impl Compilation {
 
     /// Returns the default value that a call evaluates for an omitted argument or field, with the substitution of the
     /// declaration that owns it. A call through a trait view reads the default from the view's table, where the slots of
-    /// the members' parameters follow those of the members, in declaration order.
+    /// the parameters of the declarations that its calls follow come after those of the members, in declaration order.
     pub(super) fn evaluated_default(
         &self,
         mir: &MirUnit,
@@ -320,7 +320,7 @@ impl Compilation {
         };
 
         for method in &viewed.methods {
-            let parameters = view_member(&context, method.member)?.parameters();
+            let parameters = view_member(&context, method.followed)?.parameters();
 
             let Some(parameter) = parameters.get(position) else {
                 position -= parameters.len();
@@ -333,7 +333,7 @@ impl Compilation {
                 .map_err(binding_query_error)?
                 .expect("a default slot of a trait view has a default");
 
-            let application = constants.trait_application_data(viewed.implemented);
+            let application = constants.trait_application_data(method.application);
 
             return Ok(Some((provider.into(), application.substitution())));
         }

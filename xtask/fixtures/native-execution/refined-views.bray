@@ -99,6 +99,22 @@ func measured(pos source: &view EndlessSource<i64>) -> usize
     return source.size() + source.size(2);
 }
 
+trait DoubledSource<T> = Source<T>
+{
+    func size(pos scale: usize = 2) -> usize;
+}
+
+func doubled(pos source: &view DoubledSource<i64>) -> usize
+{
+    return source.size();
+}
+
+func doubled_directly<S>(pos source: &S) -> usize
+    with(S: DoubledSource<i64>)
+{
+    return source.size();
+}
+
 func ordered(pos left: &view TotalOrder<i32>, pos right: i32) -> bool
 {
     return left.compare(&right) matches Ordering.Less;
@@ -157,6 +173,11 @@ async func main() -> i32
     if !ordered(&two, 3) || ordered(&two, 1)
     {
         return 7;
+    }
+
+    if doubled(&counter) != 6 || doubled_directly(&counter) != 6
+    {
+        return 8;
     }
 
     return 0;

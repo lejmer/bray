@@ -341,3 +341,186 @@ fn a_member_that_calls_itself_through_a_view_of_a_refinement_does_not_end() {
         Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
     );
 }
+
+#[test]
+fn a_view_uses_the_default_that_the_refinement_restates() {
+    let compilation = compilation(
+        r#"
+            module app;
+
+            trait Shape
+            {
+                func area(pos scale: usize = 1) -> usize;
+            }
+
+            trait WideShape = Shape
+            {
+                func area(pos scale: usize = 2) -> usize;
+            }
+
+            struct Line
+            {
+            }
+
+            impl Line(Shape)
+            {
+                func area(pos scale: usize = 1) -> usize
+                {
+                    return scale;
+                }
+            }
+
+            func area(pos shape: &view WideShape) -> usize
+            {
+                return shape.area();
+            }
+
+            func use_area(pos line: &Line) -> usize
+            {
+                return area(&line.*);
+            }
+        "#,
+    );
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+}
+
+#[test]
+fn a_view_of_a_refinement_with_a_wrong_member_reports_the_member() {
+    for (member, expected) in [
+        (
+            "func area(pos scale: usize = 1) -> usize;",
+            DiagnosticKind::CheckingIncompatibleTraitFulfillment,
+        ),
+        (
+            "func area(pos scale: usize, pos extra: usize = 1) -> usize;",
+            DiagnosticKind::CheckingIncompatibleTraitFulfillment,
+        ),
+        (
+            "func area(pos scale: usize) -> usize; func name() -> usize;",
+            DiagnosticKind::CheckingExtraTraitFulfillment,
+        ),
+    ] {
+        for call in ["shape.area(1)", "shape.area()", "shape.name()"] {
+            let source = format!(
+                r#"
+                    module app;
+
+                    trait Shape
+                    {{
+                        func area(pos scale: usize) -> usize;
+                    }}
+
+                    trait WrongShape = Shape
+                    {{
+                        {member}
+                    }}
+
+                    struct Line
+                    {{
+                    }}
+
+                    impl Line(Shape)
+                    {{
+                        func area(pos scale: usize) -> usize
+                        {{
+                            return scale;
+                        }}
+                    }}
+
+                    func viewed(pos shape: &view WrongShape) -> usize
+                    {{
+                        return {call};
+                    }}
+
+                    func called<S>(pos shape: &S) -> usize
+                        with(S: WrongShape)
+                    {{
+                        return {call};
+                    }}
+
+                    func use_both(pos line: &Line) -> usize
+                    {{
+                        return viewed(&line.*) + called(&line.*);
+                    }}
+                "#
+            );
+
+            let compilation = compilation(&source);
+            let diagnostics = compilation.check_diagnostics();
+
+            assert!(
+                diagnostics.iter().any(|diagnostic| diagnostic.kind() == expected),
+                "{member} {call}: {diagnostics:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_restated_contract_about_self_takes_the_member_out_of_the_view() {
+    let source = |call: &str| {
+        format!(
+            r#"
+                module app;
+
+                trait Sized
+                {{
+                    const LIMIT: usize;
+
+                    func size() -> usize;
+                    func other() -> usize;
+                }}
+
+                trait SmallSized = Sized
+                {{
+                    func size() -> usize
+                        ensures(result < LIMIT);
+                }}
+
+                struct Bag
+                {{
+                }}
+
+                impl Bag(Sized)
+                {{
+                    const LIMIT: usize = 4;
+
+                    func size() -> usize
+                        ensures(result < 4)
+                    {{
+                        return 3;
+                    }}
+
+                    func other() -> usize
+                    {{
+                        return 9;
+                    }}
+                }}
+
+                func viewed(pos value: &view SmallSized) -> usize
+                {{
+                    return value.{call}();
+                }}
+
+                func use_bag(pos bag: &Bag) -> usize
+                {{
+                    return viewed(&bag.*);
+                }}
+            "#
+        )
+    };
+
+    let allowed = compilation(&source("other"));
+
+    assert!(!allowed.check_diagnostics().has_errors(), "{:?}", allowed.check_diagnostics());
+
+    assert_goal_state_diagnostic_kind(
+        compilation(&source("size")).check_diagnostics(),
+        DiagnosticKind::CheckingNoApplicableCandidate,
+    );
+}
