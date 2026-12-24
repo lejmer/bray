@@ -1,3 +1,4 @@
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundExpressionId, BoundUnitKey};
@@ -253,7 +254,7 @@ impl IterationSourceQueryKey {
 }
 
 /// Complete identity of one independently requested code generation contribution.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) struct CodegenArtifactQueryKey {
     unit: CodegenUnitKey,
     mappings: CodegenMappings,
@@ -290,6 +291,13 @@ impl OptimizedMirQueryKey {
 
     pub(crate) const fn options(&self) -> CodegenOptions {
         self.options
+    }
+}
+
+impl Hash for CodegenArtifactQueryKey {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        // Requests that share a unit are rare, and equality tells them apart.
+        self.unit.hash(state);
     }
 }
 
