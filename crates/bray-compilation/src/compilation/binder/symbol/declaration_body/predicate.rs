@@ -11,7 +11,7 @@ use bray_symbols::{
 use super::super::binding::CompilationSymbolQueryEvaluator;
 use super::super::cache::CompilationSymbolSemantics;
 use super::super::imported::imported_predicate_definition;
-use super::shared::{checked_source_predicate_sequence, syntax_diagnostics};
+use super::shared::{checked_source_predicate_sequence, has_syntax_errors};
 use crate::compilation::binder::CompilationBindingContext;
 use crate::fact::SymbolQueryCache;
 
@@ -92,16 +92,12 @@ fn predicate_definition(
         ));
     }
 
-    let parser_diagnostics = syntax_diagnostics(context, key.source());
+    let has_syntax_errors = has_syntax_errors(context, key.source());
     let checked = checked_source_predicate_sequence(context, key)?;
 
-    let diagnostics = bray_diagnostics::DiagnosticBag::merged_all([
-        signature.diagnostics(),
-        &checked.diagnostics,
-        &parser_diagnostics,
-    ]);
+    let diagnostics = bray_diagnostics::DiagnosticBag::merged_all([signature.diagnostics(), &checked.diagnostics]);
 
-    let state = if diagnostics.has_errors() {
+    let state = if has_syntax_errors || diagnostics.has_errors() {
         PredicateDefinitionState::Error
     } else {
         let [meaning] = checked.predicates.as_slice() else {

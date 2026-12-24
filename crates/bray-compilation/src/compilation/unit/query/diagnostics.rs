@@ -162,6 +162,26 @@ mod tests {
     use bray_messages::DiagnosticRenderer;
 
     #[test]
+    fn broken_predicates_can_be_used_by_a_broken_body() {
+        let compilation = compilation(
+            r#"
+            module app;
+            struct Input {}
+            predicate ready(input: Input) = (;
+            func check()
+                ensures(trusted ready(input))
+                ensures(missing)
+            {
+                check&
+        "#,
+        );
+
+        let kinds = diagnostic_kinds(compilation.check_diagnostics());
+
+        assert!(kinds.contains(&DiagnosticKind::BindingUnresolvedName), "{kinds:?}");
+    }
+
+    #[test]
     fn ignored_results_publish_typed_warnings_and_applicable_discard_edits() {
         let text = r#"
             module app;

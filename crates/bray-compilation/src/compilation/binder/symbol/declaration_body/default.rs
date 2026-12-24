@@ -21,7 +21,7 @@ use super::super::cache::CompilationSymbolSemantics;
 use super::super::environment::visible_generic_parameters;
 use super::super::imported::{imported_declaration_template, missing_imported_template};
 use super::lookup::{callable_parameter, runtime_default_provider, struct_field, union_payload_field, union_variant};
-use super::shared::{checked_source_expression, syntax_diagnostics};
+use super::shared::{checked_source_expression, has_syntax_errors};
 use crate::compilation::binder::CompilationBindingContext;
 use crate::fact::SymbolQueryCache;
 
@@ -177,13 +177,12 @@ fn checked_runtime_default(
 
             let behavior = runtime_default_behavior(context, checked.result, body_behavior.result().value())?;
 
-            let syntax_diagnostics = syntax_diagnostics(context, expression.syntax());
+            let has_syntax_errors = has_syntax_errors(context, expression.syntax());
 
             let diagnostics = DiagnosticBag::merged_all([
                 template_diagnostics,
                 &checked.diagnostics,
                 body_behavior.result().diagnostics(),
-                &syntax_diagnostics,
             ]);
 
             Ok(DiagnosticResult::new(
@@ -193,7 +192,7 @@ fn checked_runtime_default(
                     generic_context,
                     behavior,
                     template: RuntimeDefaultTemplateReference::Source(expression.syntax()),
-                    is_recovered: checked.is_recovered || diagnostics.has_errors(),
+                    is_recovered: checked.is_recovered || has_syntax_errors || diagnostics.has_errors(),
                 },
                 diagnostics,
             ))
@@ -628,7 +627,7 @@ mod tests {
     }
 
     #[test]
-    fn recovered_runtime_defaults_publish_error_values_with_diagnostics() {
+    fn recovered_runtime_defaults_publish_error_values() {
         let compilation = compilation(concat!("module app;\n", "func broken(value: i32 = @value)\n", "{\n", "}\n",));
 
         let symbols = compilation
@@ -645,8 +644,10 @@ mod tests {
             .callable_parameter_default(parameter.id())
             .unwrap_or_else(|error| panic!("recovered default must publish: {error:?}"));
 
-        assert!(default.diagnostics().has_errors());
-
         assert!(matches!(default.value().value(), CallableParameterDefaultValue::Error(_)));
+
+        // Parsing reports the syntax error, so the default doesn't repeat it.
+        assert!(!default.diagnostics().has_errors());
+        assert!(compilation.check_diagnostics().has_errors());
     }
 }
