@@ -1,8 +1,10 @@
 trusted module bray.standard_library_tests.hash_table;
 
 using std.collection;
+using internal std.collection;
 using std.hash;
 using std.hash.StableHasherSink;
+using std.hash.U64Hashable;
 using std.memory;
 using std.numeric;
 using std.testing;
@@ -98,4 +100,33 @@ trusted func a_map_keeps_its_contents_while_clusters_grow_and_shrink() -> Result
     assert(map.capacity() == 96);
 
     return Ok(unit);
+}
+
+@test
+func keys_that_differ_in_high_bits_use_many_groups()
+{
+    let patterns: u64 = 7;
+    let key_count: u64 = 512;
+
+    for pattern in 0..patterns
+    {
+        let mut used: [bool; 512] = [false; 512];
+        let mut groups: usize = 0;
+
+        for value in 0..key_count
+        {
+            let key: u64 = value << pattern * 9;
+            let hash: usize = internal std.collection.hash_table_fingerprint(std.hash.stable_hash<u64>(&key));
+            let group: usize = internal std.collection.hash_table_group(hash, 512);
+
+            if !used[group]
+            {
+                used[group] = true;
+                groups += 1;
+            }
+        }
+
+        // Random hashes would use about 324 groups.
+        assert(groups > 256);
+    }
 }

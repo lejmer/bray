@@ -118,9 +118,16 @@ internal func hash_table_is_empty<Item>(pos table: &HashTable<Item>) -> bool
     return table.count == 0;
 }
 
+/// Reduces a stable hash to the bits that choose a bucket.
+///
+/// Keys that differ only in their high bits also have hashes that differ only in their high bits. The folded product
+/// spreads such differences over the whole word.
 internal func hash_table_fingerprint(pos hash: u128) -> usize
 {
-    return std.numeric.truncate_to<usize>(hash);
+    let folded: u64 = std.numeric.truncate_to<u64>(hash ^ hash >> 64);
+    let product: u128 = folded as u128 * 0x9e3779b97f4a7c15;
+
+    return std.numeric.truncate_to<usize>(product ^ product >> 64);
 }
 
 internal func hash_table_tag(pos hash: usize) -> u64
