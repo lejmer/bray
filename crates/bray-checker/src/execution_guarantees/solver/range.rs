@@ -394,7 +394,9 @@ mod tests {
 
     #[test]
     fn bitwise_ranges_end_at_the_smallest_and_largest_result() {
-        let ranges = (-5..=5).flat_map(|low| (low..=5).map(move |high| (low, high))).collect::<Vec<_>>();
+        let ranges = (-5..=5)
+            .flat_map(|low| (low..=5).map(move |high| (low, high)))
+            .collect::<Vec<_>>();
 
         for (operator, apply) in [
             (Operator::BitwiseAnd, (|left, right| left & right) as fn(i64, i64) -> i64),
