@@ -10,10 +10,15 @@ using std.os.linux;
 internal const PROCESS_STATUS_START_FIELD: u32 = 22;
 
 trusted internal func process_identity() -> ProcessIdentity
+{
+    return child_identity(process_number());
+}
+
+trusted internal func process_number() -> u64
     uses(foreign_call)
 {
     // POSIX getpid always succeeds and returns the positive identity of the calling process.
-    return child_identity(std.numeric.truncate_to<u64>(trusted internal std.os.linux.getpid()));
+    return std.numeric.truncate_to<u64>(trusted internal std.os.linux.getpid());
 }
 
 /// Returns the identity of a process that nobody has reaped yet. Its handle is its number.
