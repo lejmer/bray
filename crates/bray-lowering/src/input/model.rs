@@ -12,7 +12,7 @@ use bray_symbols::{AvailableCompilerKnownSymbols, SemanticValueStore};
 
 use crate::result::CompileTimeUnit;
 
-use super::requirements::{RestatedMembers, TraitMemberCall};
+use super::requirements::{InvokedDeclarations, RestatedMembers, TraitMemberCall};
 use super::storage::temporary_storage_indices;
 
 /// A borrowed view of the checked HIR and direct lookup state required by lowering.
@@ -21,7 +21,7 @@ use super::storage::temporary_storage_indices;
 /// only the indexes needed by its hot lookup paths instead of certifying those analyses again.
 #[derive(Clone)]
 pub struct LoweringInput<'unit> {
-    invoked_declarations: &'unit BTreeMap<bray_symbols::CallableInstanceData, super::requirements::InvokedDeclaration>,
+    invoked_declarations: &'unit InvokedDeclarations,
     unit: &'unit BoundUnit,
     generator_observations: Option<&'unit bray_bound_tree::GeneratorObservations>,
     expression_types: &'unit CheckedExpressionTypes,
@@ -293,16 +293,16 @@ impl<'unit> LoweringInput<'unit> {
         self
     }
 
-    /// Adds the members of trait refinements that operators, conversions and loops follow.
+    /// Adds the members of trait refinements that calls follow.
     pub const fn with_restated_members(mut self, members: &'unit RestatedMembers) -> Self {
         self.restated_members = members;
 
         self
     }
 
-    /// Returns the member of a trait refinement that a call of a trait member for a type follows.
-    pub(crate) fn restated_member(&self, called: TraitMemberCall) -> Option<TraitMemberCall> {
-        self.restated_members.get(&called).copied()
+    /// Returns the members of trait refinements that a call of a trait member for a type follows, when there are any.
+    pub(crate) fn restated_members(&self, called: TraitMemberCall) -> Option<&'unit [TraitMemberCall]> {
+        self.restated_members.get(&called).map(Vec::as_slice)
     }
 
     /// Whether a call of `declaration` returns the `T?` of a trait member where the declaration says `T`.

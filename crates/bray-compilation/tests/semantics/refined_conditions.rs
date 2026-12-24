@@ -111,14 +111,68 @@ fn a_type_that_asserts_more_than_a_refinement_does_not_meet_it() {
 }
 
 #[test]
-fn a_caller_does_not_rely_on_a_refinement_whose_condition_the_call_leaves_unchecked() {
+fn a_call_follows_every_refinement_that_a_constraint_states() {
+    let source = |body: &str| {
+        format!(
+            "trait Source {{ const func at(pos n: i32) -> i32; }}
+            trait Positive = Source {{ const func at(pos n: i32) -> i32 requires(assert(n > 0)) ensures(result > 0); }}
+            trait Small = Source {{ const func at(pos n: i32) -> i32 requires(assert(n < 5)) ensures(result < 100); }}
+            func between(pos n: i32) -> i32 requires(n > 0, n < 100) {{ return n; }}
+            {body}"
+        )
+    };
+
     assert_errors(
-        "trait Source { func at(pos n: i32) -> i32; }
-        trait Positive = Source { func at(pos n: i32) -> i32 requires(assert(n > 0)) ensures(result > 0); }
-        trait Small = Source { func at(pos n: i32) -> i32 ensures(result < 100); }
-        func positive(pos n: i32) -> i32 requires(n > 0) { return n; }
-        func both<S>(pos source: &S, pos n: i32) -> i32 with(S: Positive, S: Small) { return positive(source.at(n)); }",
-        &[(DiagnosticKind::CheckingRequirementNotProven, "positive(source.at(n))")],
+        &source(
+            "func both<S>(pos source: &S, pos n: i32) -> i32 with(S: Positive, S: Small)
+            {
+                return between(source.at(n));
+            }",
+        ),
+        &[],
+    );
+
+    // A body that also runs at compile time checks nothing, so it has to prove what each refinement asserts.
+    assert_errors(
+        &source(
+            "const func proven<S>(pos source: &S, pos n: i32) -> i32 with(S: Positive, S: Small) requires(n > 0, n < 5)
+            {
+                return source.at(n);
+            }",
+        ),
+        &[],
+    );
+
+    assert_errors(
+        &source(
+            "const func both<S>(pos source: &S, pos n: i32) -> i32 with(S: Positive, S: Small)
+            {
+                return source.at(n);
+            }",
+        ),
+        &[
+            (DiagnosticKind::CheckingRequirementNotProven, "source.at(n)"),
+            (DiagnosticKind::CheckingRequirementNotProven, "source.at(n)"),
+        ],
+    );
+}
+
+#[test]
+fn a_caller_does_not_rely_on_a_guarded_refinement_whose_condition_the_call_leaves_unchecked() {
+    let source = |requirement: &str| {
+        format!(
+            "trait Source {{ func at(pos n: i32) -> i32; }}
+            trait Positive = Source {{ func at(pos n: i32) -> i32 {requirement} ensures(result > 0); }}
+            func through<S>(pos source: &S, pos n: i32) -> i32 with(S: Source)
+                when(S: Positive) {{ ensures(result > 0) }} {{ return source.at(n); }}"
+        )
+    };
+
+    assert_errors(&source(""), &[]);
+
+    assert_errors(
+        &source("requires(assert(n > 0))"),
+        &[(DiagnosticKind::CheckingPostconditionNotProven, "result > 0")],
     );
 }
 

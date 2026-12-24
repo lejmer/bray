@@ -39,6 +39,9 @@ impl Compilation {
             return Ok(mir);
         }
 
+        // The body checks what the refinements assert that its declarations state, but not what those of a guard do.
+        let checks_assertions = known.guards().is_empty();
+
         let context = self.binding_context(cancellation)?;
         let mut refinements = Vec::new();
 
@@ -87,7 +90,7 @@ impl Compilation {
                     None => self.selected_behaviors(&context, call, callee)?,
                 };
 
-                behaviors = Some(following(followed, restated.body()));
+                behaviors = Some(following(followed, restated.body(), checks_assertions));
             }
 
             refined_calls.extend(behaviors.map(|behaviors| (id, Arc::new(behaviors))));
@@ -249,9 +252,14 @@ fn refinable_calls(mir: &MirUnit) -> impl Iterator<Item = (MirOperationId, &MirC
 }
 
 /// Returns the behaviors of a call that also follows a `restated` member. The call only has to meet the requirements of
-/// the member that it selects. Where the restated member requires more, its execution promises and its clauses hold for
-/// the calls that meet that too, and its postconditions are left out.
-fn following(behaviors: CallablePhaseBehaviors, restated: &CallablePhaseBehavior) -> CallablePhaseBehaviors {
+/// the member that it selects, and the assertions of both when it `checks_assertions`. Where the restated member requires
+/// more, its execution promises and its clauses hold for the calls that meet that too, and its postconditions are left
+/// out.
+fn following(
+    behaviors: CallablePhaseBehaviors,
+    restated: &CallablePhaseBehavior,
+    checks_assertions: bool,
+) -> CallablePhaseBehaviors {
     let selected = behaviors.body();
     let clauses = restated.clauses();
 
@@ -263,7 +271,7 @@ fn following(behaviors: CallablePhaseBehaviors, restated: &CallablePhaseBehavior
         return behaviors;
     }
 
-    let more = restated
+    let (asserted, more) = restated
         .predicate_requirements()
         .iter()
         .filter(|requirement| {
@@ -273,7 +281,9 @@ fn following(behaviors: CallablePhaseBehaviors, restated: &CallablePhaseBehavior
                 .all(|met| met.condition() != requirement.condition())
         })
         .copied()
-        .collect::<Vec<_>>();
+        .partition::<Vec<_>, _>(|requirement| checks_assertions && requirement.requires_runtime_check());
+
+    let requirements = [selected.predicate_requirements(), &asserted].concat();
 
     let conditional = restated.settled_promises().map(|promise| {
         CallableExecutionPromise::new(
@@ -296,7 +306,11 @@ fn following(behaviors: CallablePhaseBehaviors, restated: &CallablePhaseBehavior
                 .with_clauses(clauses.clone()),
         );
 
-        return behaviors.with_execution_promises(promises);
+        let guarantees = selected.predicate_guarantees().to_vec();
+
+        return behaviors
+            .with_predicates(requirements, guarantees)
+            .with_execution_promises(promises);
     }
 
     let properties = [selected, restated]
@@ -309,7 +323,6 @@ fn following(behaviors: CallablePhaseBehaviors, restated: &CallablePhaseBehavior
         .flat_map(|body| body.predicate_guarantees().iter().copied())
         .collect::<Vec<_>>();
 
-    let requirements = selected.predicate_requirements().to_vec();
     let clauses = selected.clauses().joined_with(clauses);
 
     behaviors

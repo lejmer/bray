@@ -96,20 +96,18 @@ impl Lowerer<'_> {
         selection: &SelectedCall,
         arguments: &[MirCallArgument],
     ) -> Result<MirBlockId, LoweringError> {
-        let checks = self.requirement_checks(selection, arguments);
+        let dispatch = selection.resolution().trait_dispatch();
 
-        self.lower_requirement_checks(
-            expression,
-            block,
-            source,
-            &checks,
-            arguments,
-            selection.receiver().map(|receiver| receiver.mode()),
-            CalledImplementation {
-                dispatch: selection.resolution().trait_dispatch(),
-                witnesses: selection.witnesses(),
-            },
-        )
+        let checks = match selection.target() {
+            BoundCallableTarget::Declaration(instance) => {
+                self.followed_requirement_checks(MirCallableReference::new(instance, selection.abi()), dispatch)
+            }
+            _ => vec![(dispatch, self.erased_requirement_checks(selection, arguments))],
+        };
+
+        let receiver = selection.receiver().map(|receiver| receiver.mode());
+
+        self.lower_followed_requirements(expression, block, source, &checks, arguments, receiver, selection.witnesses())
     }
 
     pub(in crate::lowering) fn lower_declared_requirements(
@@ -150,15 +148,7 @@ impl Lowerer<'_> {
             return Ok((block, call));
         };
 
-        // An operator, a conversion or a loop follows a trait refinement like a call that names the member.
-        let restated = call.trait_dispatch().and_then(|dispatch| {
-            self.input
-                .restated_member(TraitMemberCall { dispatch, member: callable.instance() })
-        });
-
-        let checked = restated.map_or(callable, |restated| MirCallableReference::new(restated.member, callable.abi()));
-
-        let checks = self.declaration_requirement_checks(checked);
+        let checks = self.followed_requirement_checks(callable, call.trait_dispatch());
         let receiver = declaration.receiver();
 
         let call = match call.phase_behaviors() {
@@ -175,7 +165,7 @@ impl Lowerer<'_> {
             call
         };
 
-        if checks.is_empty() {
+        if checks.iter().all(|(_, checks)| checks.is_empty()) {
             return Ok((block, call));
         }
 
@@ -198,20 +188,67 @@ impl Lowerer<'_> {
             self.materialize_owned_input(block, source, value.clone(), ty)
         })?;
 
-        let block = self.lower_requirement_checks(
+        let block = self.lower_followed_requirements(
             expression,
             block,
             source,
             &checks,
             call.arguments(),
             receiver,
-            CalledImplementation {
-                dispatch: restated.map(|restated| restated.dispatch).or(call.trait_dispatch()),
-                witnesses: call.witnesses(),
-            },
+            call.witnesses(),
         )?;
 
         Ok((block, call))
+    }
+
+    /// Returns the checks of the asserted requirements of a call of `callable`, with the trait application whose
+    /// implementation gives them their meaning. A call for a generic type follows each trait refinement that restates the
+    /// member.
+    fn followed_requirement_checks(
+        &self,
+        callable: MirCallableReference,
+        dispatch: Option<ImplementationRequirementKey>,
+    ) -> Vec<(Option<ImplementationRequirementKey>, Vec<EntryCheck>)> {
+        let restated = dispatch.and_then(|dispatch| {
+            self.input
+                .restated_members(TraitMemberCall { dispatch, member: callable.instance() })
+        });
+
+        let Some(restated) = restated else {
+            return vec![(dispatch, self.declaration_requirement_checks(callable))];
+        };
+
+        restated
+            .iter()
+            .map(|restated| {
+                let member = MirCallableReference::new(restated.member, callable.abi());
+
+                (Some(restated.dispatch), self.declaration_requirement_checks(member))
+            })
+            .collect()
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "requirement checks join selected predicates, receiver, arguments, and implementation witnesses"
+    )]
+    fn lower_followed_requirements(
+        &mut self,
+        expression: BoundExpressionId,
+        mut block: MirBlockId,
+        source: &MirSourceAnchor,
+        checks: &[(Option<ImplementationRequirementKey>, Vec<EntryCheck>)],
+        arguments: &[MirCallArgument],
+        receiver: Option<ReceiverMode>,
+        witnesses: &[SelectedImplementationWitness],
+    ) -> Result<MirBlockId, LoweringError> {
+        for (dispatch, checks) in checks {
+            let called = CalledImplementation { dispatch: *dispatch, witnesses };
+
+            block = self.lower_requirement_checks(expression, block, source, checks, arguments, receiver, called)?;
+        }
+
+        Ok(block)
     }
 
     #[expect(
@@ -457,11 +494,8 @@ impl Lowerer<'_> {
             .collect()
     }
 
-    fn requirement_checks(&self, selection: &SelectedCall, arguments: &[MirCallArgument]) -> Vec<EntryCheck> {
-        if let BoundCallableTarget::Declaration(instance) = selection.target() {
-            return self.declaration_requirement_checks(MirCallableReference::new(instance, selection.abi()));
-        }
-
+    /// Returns the check of each runtime requirement that the type of a called value states.
+    fn erased_requirement_checks(&self, selection: &SelectedCall, arguments: &[MirCallArgument]) -> Vec<EntryCheck> {
         if self.input.proves_requirements() {
             return Vec::new();
         }

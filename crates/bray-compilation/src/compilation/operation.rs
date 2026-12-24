@@ -14,7 +14,7 @@ mod trait_operation;
 mod trait_view;
 
 pub(in crate::compilation) use access::{
-    call_required_diagnostic, inapplicable_member_diagnostic, restated_call, target_selection_error,
+    call_required_diagnostic, inapplicable_member_diagnostic, restated_calls, target_selection_error,
 };
 pub(super) use constraint::{
     declaration_placement_constraints, enclosing_generic_constraints, placement_constraints, unit_generic_constraints,

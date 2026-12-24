@@ -7,6 +7,12 @@ trait SmallAdd = Add<i32>
         requires(assert(rhs < 5));
 }
 
+trait PositiveAdd = Add<i32>
+{
+    func add(pos rhs: &i32) -> Output
+        requires(assert(rhs > 1));
+}
+
 trait SmallIndex = ElementIndex<i32>
 {
     func index(pos selector: &i32) -> &Output
@@ -108,6 +114,24 @@ func sum<S>(pos left: S, pos right: i32)
     with(S: SmallAdd, S: Copyable, S(Add<i32>).Output: Copyable)
 {
     _ = left + right;
+}
+
+func sum_of_both<S>(pos left: S, pos right: i32)
+    with(S: SmallAdd, S: PositiveAdd, S: Copyable, S(Add<i32>).Output: Copyable)
+{
+    _ = left + right;
+}
+
+func named_sum_of_both<S>(pos left: S, pos right: i32)
+    with(S: SmallAdd, S: PositiveAdd, S: Copyable, S(Add<i32>).Output: Copyable)
+{
+    _ = left.add(&right);
+}
+
+func qualified_sum<S>(pos left: S, pos right: i32)
+    with(S: SmallAdd, S: Copyable, S(Add<i32>).Output: Copyable)
+{
+    _ = left(Add<i32>).add(&right);
 }
 
 func plain_sum<S>(pos left: S, pos right: i32)
@@ -243,6 +267,78 @@ func main() -> i32
     )
     {
         return 5;
+    }
+
+    // A call follows every refinement that a constraint states.
+    if fails(
+        catch
+        {
+            sum_of_both(number, 2);
+
+            yield 0;
+        }
+    ) || !fails(
+        catch
+        {
+            sum_of_both(number, 1);
+
+            yield 0;
+        }
+    ) || !fails(
+        catch
+        {
+            sum_of_both(number, 5);
+
+            yield 0;
+        }
+    )
+    {
+        return 6;
+    }
+
+    if fails(
+        catch
+        {
+            named_sum_of_both(number, 2);
+
+            yield 0;
+        }
+    ) || !fails(
+        catch
+        {
+            named_sum_of_both(number, 1);
+
+            yield 0;
+        }
+    ) || !fails(
+        catch
+        {
+            named_sum_of_both(number, 5);
+
+            yield 0;
+        }
+    )
+    {
+        return 7;
+    }
+
+    if fails(
+        catch
+        {
+            qualified_sum(number, 4);
+
+            yield 0;
+        }
+    ) || !fails(
+        catch
+        {
+            qualified_sum(number, 5);
+
+            yield 0;
+        }
+    )
+    {
+        return 8;
     }
 
     return 0;

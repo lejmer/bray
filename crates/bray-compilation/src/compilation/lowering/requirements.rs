@@ -11,8 +11,8 @@ use bray_diagnostics::DiagnosticName;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_ir::MirPredicateReference;
 use bray_lowering::{
-    AssertedPostcondition, AssertedPostconditions, ClauseCheck, EntryCheck, InvokedDeclaration, OperatorChecks,
-    RestatedMembers, TraitMemberCall,
+    AssertedPostcondition, AssertedPostconditions, ClauseCheck, EntryCheck, InvokedDeclaration, InvokedDeclarations,
+    OperatorChecks, RestatedMembers, TraitMemberCall,
 };
 use bray_symbols::{
     CallableAbi, CallableConstness, CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery,
@@ -23,20 +23,19 @@ use bray_symbols::{
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::generic_constraint::KnownConditions;
-use crate::compilation::operation::{restated_call, unit_generic_constraints};
+use crate::compilation::operation::{restated_calls, unit_generic_constraints};
 use crate::compilation::template::{explicit_parameters, parameter_names};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     /// Returns what the declaration of every callable that a unit invokes promises and requires, and the members of trait
-    /// refinements that its operators, conversions and loops follow.
+    /// refinements that its calls follow.
     pub(super) fn lowering_invoked_declarations(
         &self,
         key: &BoundUnitKey,
         selections: &CheckedSemanticSelections,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<(BTreeMap<CallableInstanceData, InvokedDeclaration>, RestatedMembers)>, FactQueryError>
-    {
+    ) -> Result<DiagnosticResult<(InvokedDeclarations, RestatedMembers)>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
         let mut declarations = BTreeMap::new();
         let mut diagnostics = DiagnosticBag::new();
@@ -61,10 +60,16 @@ impl Compilation {
 
                 let called = TraitMemberCall { dispatch, member };
 
-                if let Some(followed) = restated_call(&context, constraints, called)? {
-                    restated.insert(called, followed);
+                if restated.contains_key(&called) {
+                    continue;
+                }
 
-                    invocations.push(SelectedInvocation::direct(followed.member));
+                let followed = restated_calls(&context, constraints, called)?;
+
+                if !followed.is_empty() {
+                    invocations.extend(followed.iter().map(|call| SelectedInvocation::direct(call.member)));
+
+                    restated.insert(called, followed);
                 }
             }
 
@@ -629,8 +634,7 @@ impl Compilation {
 #[derive(Clone, Copy)]
 pub(in crate::compilation) struct SelectedInvocation {
     pub(in crate::compilation) callable: CallableInstanceData,
-    /// The type and the trait that select the implementation when an operator, a conversion or a loop calls a trait
-    /// member for a generic type.
+    /// The type and the trait that select the implementation when a trait member is called for a generic type.
     constraint: Option<ImplementationRequirementKey>,
 }
 
@@ -648,7 +652,10 @@ pub(in crate::compilation) fn selected_invocations(
     match selection {
         SemanticSelection::Call(call) => {
             if let BoundCallableTarget::Declaration(callable) = call.target() {
-                result.push(SelectedInvocation::direct(callable));
+                result.push(SelectedInvocation {
+                    callable,
+                    constraint: call.resolution().trait_dispatch(),
+                });
             }
 
             for argument in call.arguments() {

@@ -17,8 +17,11 @@ pub struct TraitMemberCall {
     pub member: CallableInstanceData,
 }
 
-/// The members of trait refinements that calls of trait members follow.
-pub type RestatedMembers = BTreeMap<TraitMemberCall, TraitMemberCall>;
+/// The declaration of each callable that a unit invokes.
+pub type InvokedDeclarations = BTreeMap<CallableInstanceData, InvokedDeclaration>;
+
+/// The members of trait refinements that a call of a trait member follows, when there are any.
+pub type RestatedMembers = BTreeMap<TraitMemberCall, Vec<TraitMemberCall>>;
 
 /// What the declaration of an invoked callable promises, and the requirements that its callers check.
 #[derive(Clone, Debug)]
