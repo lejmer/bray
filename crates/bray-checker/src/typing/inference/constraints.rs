@@ -436,29 +436,19 @@ where
     };
 
     is_construction
-        || takes_callable_type(request, expression)
+        || is_lambda(request, expression)
         || is_contextual_variant(request, expression)
         || contextual_numeric_kind(request, expression).is_some()
 }
 
-/// Whether an expression is a function name or a lambda, which takes the callable type that its place expects.
-pub(crate) fn takes_callable_type<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+pub(super) fn is_lambda<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
 where
     C: CheckerRequestContext + ?Sized,
 {
     matches!(
         request.view().expression(expression),
         Some(BoundExpression::AnonymousCallable(_))
-    ) || is_callable_name(request, expression)
-}
-
-pub(super) fn is_callable_name<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    matches!(request.view().expression(expression), Some(BoundExpression::Name(name))
-        if matches!(name.target(), BoundReferenceTarget::Surface(symbol)
-            if bray_symbols::CallableDefinitionId::try_new(symbol).is_some()))
+    )
 }
 
 pub(super) fn add_expectations<C>(

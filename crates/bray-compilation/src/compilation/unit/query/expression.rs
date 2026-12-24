@@ -3,14 +3,14 @@ use std::collections::BTreeMap;
 use bray_bound_tree::{
     AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit, BoundWalkControl,
     BoundWalkEvent, BoundWalkOutcome, CheckedExpressionSemantics, CheckedSemanticSelections, SelectedIterationSource,
-    SemanticSelection, walk_bound_unit_view,
+    SelectedOperation, SemanticSelection, walk_bound_unit_view,
 };
 use bray_checker::{
     CheckerUnitView, DefaultExpressionSemanticChecker, ExpressionCheckInput, ExpressionSemanticChecker,
     PatternSubjectType, VariableOrder, VariableSource, VariableTypes,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_symbols::ConstantTermId;
+use bray_symbols::{ConstantTermId, TypeId};
 
 use super::super::reference::is_member_callable_value;
 use super::super::support::unit_walk_failure;
@@ -143,6 +143,7 @@ impl ExpressionCheck<'_, '_> {
             self.cancellation.check()?;
 
             let input = selection_type_input(selected.resolutions.values())
+                .with_own_types(self.member_function_types(&selected)?)
                 .with_iteration_sources(selected.iteration_sources.values().cloned())
                 .with_repeated_array_lengths(
                     selected
@@ -204,6 +205,36 @@ impl ExpressionCheck<'_, '_> {
             applies_lengths |= is_context_complete;
             selected = next;
         }
+    }
+
+    /// Returns the declared type of each function that a selected member path names as a value.
+    fn member_function_types(
+        &self,
+        selected: &SelectedOperations,
+    ) -> Result<Vec<(BoundExpressionId, TypeId)>, FactQueryError> {
+        let mut types = Vec::new();
+
+        for (path, resolution) in &selected.resolutions {
+            let Some(SemanticSelection::Operation(SelectedOperation::Member(target))) = resolution.selection() else {
+                continue;
+            };
+
+            if target.callable_instance().is_none() || self.request.view().is_callee(*path) {
+                continue;
+            }
+
+            let ty = self.compilation.member_function_type(
+                self.request,
+                self.binding_context,
+                *path,
+                target,
+                self.cancellation,
+            )?;
+
+            types.extend(ty.map(|ty| (*path, ty)));
+        }
+
+        Ok(types)
     }
 
     fn check(

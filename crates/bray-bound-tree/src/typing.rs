@@ -83,6 +83,7 @@ pub struct CheckedExpressionTypes {
     kind: BoundUnitKind,
     entries: Arc<[ExpressionTypeEntry]>,
     box_views: Arc<[(BoundExpressionId, TypeId)]>,
+    flexible_callables: Arc<[BoundExpressionId]>,
     callable_result_type: Option<TypeId>,
 }
 
@@ -98,6 +99,7 @@ impl CheckedExpressionTypes {
             kind,
             entries: entries.into(),
             box_views: Arc::default(),
+            flexible_callables: Arc::default(),
             callable_result_type: None,
         }
     }
@@ -110,6 +112,17 @@ impl CheckedExpressionTypes {
         views.sort_unstable();
 
         self.box_views = views.into();
+
+        self
+    }
+
+    /// Returns these expression types with the functions and lambdas that take the callable type of their place.
+    pub fn with_flexible_callables(mut self, callables: impl IntoIterator<Item = BoundExpressionId>) -> Self {
+        let mut callables = callables.into_iter().collect::<Vec<_>>();
+
+        callables.sort_unstable();
+
+        self.flexible_callables = callables.into();
 
         self
     }
@@ -161,6 +174,11 @@ impl CheckedExpressionTypes {
             .map(|index| self.box_views[index].1);
 
         Some(view.map_or(result, |view| ExpressionTypeResult::new(view, result.status())))
+    }
+
+    /// Whether an expression is a function or a lambda, which takes the callable type of its place.
+    pub fn takes_callable_type(&self, expression: BoundExpressionId) -> bool {
+        self.flexible_callables.binary_search(&expression).is_ok()
     }
 
     /// Returns the callable result boundary active for this unit, when any.
