@@ -294,12 +294,12 @@ fn bitwise_end(operator: Operator, ends: [&[BigInt; 2]; 2], largest: bool) -> Bi
         let end_bits = ends.map(|ends| ends.each_ref().map(|end| end.bit(position)));
 
         for bits in [[false, false], [false, true], [true, false], [true, true]] {
-            let mut equal = 0;
-            let mut outside = 0;
+            let mut equal = 0_u32;
+            let mut outside = 0_u32;
 
             for (operand, bit) in bits.into_iter().enumerate() {
                 for (end, end_bit) in end_bits[operand].into_iter().enumerate() {
-                    let flag = 1_u16 << (2 * operand + end);
+                    let flag = 1 << (2 * operand + end);
 
                     // A set sign bit makes a number smaller.
                     if bit == end_bit {
@@ -316,8 +316,16 @@ fn bitwise_end(operator: Operator, ends: [&[BigInt; 2]; 2], largest: bool) -> Bi
                 _ => bits[0] != bits[1],
             };
 
-            for state in (0..16_u16).filter(|state| states & (1 << state) != 0 && state & outside == 0) {
-                next[usize::from(bit)] |= 1 << (state & equal);
+            let mut remaining = states;
+
+            while remaining != 0 {
+                let state = remaining.trailing_zeros();
+
+                if state & outside == 0 {
+                    next[usize::from(bit)] |= 1 << (state & equal);
+                }
+
+                remaining &= remaining - 1;
             }
         }
 
