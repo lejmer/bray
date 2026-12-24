@@ -1,5 +1,5 @@
 use crate::id::SourceId;
-use crate::line_index::{LineColumn, LineIndex, LspPosition};
+use crate::line_index::{LineColumn, LspPosition};
 use crate::origin::SourceOrigin;
 use crate::snapshot::SourceSnapshot;
 use crate::span::{SourceSpan, TextSpan};
@@ -22,20 +22,21 @@ pub struct SourceLocation<'source> {
 }
 
 impl<'source> SourceLocation<'source> {
-    /// Resolves a source span through a source snapshot and line index.
-    pub fn resolve(snapshot: &'source SourceSnapshot, line_index: &LineIndex, span: SourceSpan) -> Option<Self> {
+    /// Resolves a source span through a source snapshot.
+    pub fn resolve(snapshot: &'source SourceSnapshot, span: SourceSpan) -> Option<Self> {
         if snapshot.source_id() != span.source_id() {
             return None;
         }
 
         let span = span.resolve(snapshot);
 
-        if span.end() > snapshot.text_len() || line_index.text_len() != snapshot.text_len() {
+        if span.end() > snapshot.text_len() {
             return None;
         }
 
+        let line_index = snapshot.line_index();
         let start = line_index.line_column(span.start())?;
-        let end = line_column_end_position(snapshot, line_index, span)?;
+        let end = line_column_end_position(snapshot, span)?;
 
         let lsp_start = line_index.lsp_position(span.start())?;
         let lsp_end = line_index.lsp_position(span.end())?;
@@ -90,7 +91,9 @@ impl<'source> SourceLocation<'source> {
     }
 }
 
-fn line_column_end_position(snapshot: &SourceSnapshot, line_index: &LineIndex, span: TextSpan) -> Option<LineColumn> {
+fn line_column_end_position(snapshot: &SourceSnapshot, span: TextSpan) -> Option<LineColumn> {
+    let line_index = snapshot.line_index();
+
     if span.start() == span.end() {
         return line_index.line_column(span.end());
     }
@@ -114,8 +117,8 @@ fn line_column_end_position(snapshot: &SourceSnapshot, line_index: &LineIndex, s
 mod tests {
     use super::SourceLocation;
     use crate::{
-        LineColumn, LineIndex, LspPosition, SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceSpan,
-        SourceVersion, TextRange, TextSize,
+        LineColumn, LspPosition, SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceSpan, SourceVersion,
+        TextRange, TextSize,
     };
 
     #[test]
@@ -128,11 +131,9 @@ mod tests {
             "aé\n𝄞b",
         );
 
-        let line_index = line_index(snapshot.text());
-
         let span = SourceSpan::from_text(snapshot.source_id(), TextRange::new(TextSize::new(4), TextSize::new(8)));
 
-        let location = match SourceLocation::resolve(&snapshot, &line_index, span) {
+        let location = match SourceLocation::resolve(&snapshot, span) {
             Some(location) => location,
             None => panic!("span should resolve inside snapshot"),
         };
@@ -159,11 +160,9 @@ mod tests {
             "abc",
         );
 
-        let line_index = line_index(snapshot.text());
-
         let span = SourceSpan::from_text(snapshot.source_id(), TextRange::new(TextSize::ZERO, TextSize::new(3)));
 
-        let location = match SourceLocation::resolve(&snapshot, &line_index, span) {
+        let location = match SourceLocation::resolve(&snapshot, span) {
             Some(location) => location,
             None => panic!("span should resolve inside snapshot"),
         };
@@ -184,11 +183,9 @@ mod tests {
             "a\nbc",
         );
 
-        let line_index = line_index(snapshot.text());
-
         let span = SourceSpan::from_text(snapshot.source_id(), TextRange::new(TextSize::ZERO, TextSize::new(4)));
 
-        let location = match SourceLocation::resolve(&snapshot, &line_index, span) {
+        let location = match SourceLocation::resolve(&snapshot, span) {
             Some(location) => location,
             None => panic!("multi-line span should resolve inside snapshot"),
         };
@@ -209,10 +206,9 @@ mod tests {
             "abc",
         );
 
-        let line_index = line_index(snapshot.text());
         let span = SourceSpan::from_text(snapshot.source_id(), TextRange::empty(TextSize::new(2)));
 
-        let location = match SourceLocation::resolve(&snapshot, &line_index, span) {
+        let location = match SourceLocation::resolve(&snapshot, span) {
             Some(location) => location,
             None => panic!("empty span should resolve inside snapshot"),
         };
@@ -233,10 +229,9 @@ mod tests {
             "abc",
         );
 
-        let line_index = line_index(snapshot.text());
         let span = SourceSpan::from_text(SourceId::new(4), TextRange::empty(TextSize::ZERO));
 
-        assert_eq!(SourceLocation::resolve(&snapshot, &line_index, span), None);
+        assert_eq!(SourceLocation::resolve(&snapshot, span), None);
     }
 
     fn snapshot(
@@ -248,13 +243,6 @@ mod tests {
     ) -> SourceSnapshot {
         match SourceSnapshot::new(source_id, identity, origin, version, text) {
             Ok(snapshot) => snapshot,
-            Err(error) => panic!("test source should fit in TextSize: {error:?}"),
-        }
-    }
-
-    fn line_index(text: &str) -> LineIndex {
-        match LineIndex::new(text) {
-            Ok(index) => index,
             Err(error) => panic!("test source should fit in TextSize: {error:?}"),
         }
     }

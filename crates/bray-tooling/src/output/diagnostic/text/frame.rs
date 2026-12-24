@@ -3,7 +3,7 @@ use std::ops::Range;
 
 use bray_diagnostics::DiagnosticLabelStyle;
 use bray_messages::{DiagnosticRenderer, RenderedDiagnostic, RenderedDiagnosticNote};
-use bray_source::{LineColumn, LineIndex, SourceLocation, SourceOrigin, SourceSnapshot};
+use bray_source::{LineColumn, SourceLocation, SourceOrigin, SourceSnapshot};
 
 use crate::output::{color_frame_text, color_note_heading, color_severity_label, path_to_output_string};
 
@@ -18,7 +18,7 @@ pub(super) fn write_source_frame(
     resolved: ResolvedSourceSpan<'_>,
     writer: &mut impl Write,
 ) -> io::Result<()> {
-    let lines = frame_lines(resolved.snapshot, resolved.line_index, resolved.location);
+    let lines = frame_lines(resolved.snapshot, resolved.location);
     let gutter_width = gutter_width(&lines);
     let viewport = TextFrameViewport::new(&lines, resolved.location);
 
@@ -122,51 +122,40 @@ fn write_frame_notes(
     Ok(())
 }
 
-fn frame_lines<'source>(
-    snapshot: &'source SourceSnapshot,
-    line_index: &LineIndex,
-    location: SourceLocation<'_>,
-) -> Vec<FrameLine<'source>> {
+fn frame_lines<'source>(snapshot: &'source SourceSnapshot, location: SourceLocation<'_>) -> Vec<FrameLine<'source>> {
     let start_line = location.start().line();
     let end_line = location.end().line();
     let line_count = end_line.saturating_sub(start_line).saturating_add(1);
 
     if line_count <= SOURCE_FRAME_MAX_LINES {
-        return source_lines(snapshot, line_index, start_line..end_line.saturating_add(1));
+        return source_lines(snapshot, start_line..end_line.saturating_add(1));
     }
 
     let head_count = SOURCE_FRAME_MAX_LINES / 2;
     let tail_count = SOURCE_FRAME_MAX_LINES.saturating_sub(head_count);
     let tail_start = end_line.saturating_add(1).saturating_sub(tail_count);
 
-    let mut lines = source_lines(snapshot, line_index, start_line..start_line.saturating_add(head_count));
+    let mut lines = source_lines(snapshot, start_line..start_line.saturating_add(head_count));
 
     lines.push(FrameLine::Omitted);
 
-    lines.extend(source_lines(snapshot, line_index, tail_start..end_line.saturating_add(1)));
+    lines.extend(source_lines(snapshot, tail_start..end_line.saturating_add(1)));
 
     lines
 }
 
-fn source_lines<'source>(
-    snapshot: &'source SourceSnapshot,
-    line_index: &LineIndex,
-    lines: Range<u32>,
-) -> Vec<FrameLine<'source>> {
+fn source_lines<'source>(snapshot: &'source SourceSnapshot, lines: Range<u32>) -> Vec<FrameLine<'source>> {
     lines
         .filter_map(|line_number| {
-            source_line_text(snapshot, line_index, line_number)
+            source_line_text(snapshot, line_number)
                 .map(|text| FrameLine::Source(SourceFrameLine::new(line_number, text)))
         })
         .collect()
 }
 
-fn source_line_text<'source>(
-    snapshot: &'source SourceSnapshot,
-    line_index: &LineIndex,
-    line_number: u32,
-) -> Option<&'source str> {
+fn source_line_text(snapshot: &SourceSnapshot, line_number: u32) -> Option<&str> {
     let zero_based_line = line_number.checked_sub(1)?;
+    let line_index = snapshot.line_index();
     let start = byte_index(line_index.line_start(zero_based_line)?)?;
 
     let end = match line_index.line_start(zero_based_line.checked_add(1)?) {

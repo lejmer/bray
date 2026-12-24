@@ -9,7 +9,7 @@ use crate::inspection::lowered::model::{
 use crate::inspection::lowered::notation;
 use crate::inspection::unit::{UnitInspectionSelectionError, select_units};
 use crate::inspection::{
-    InspectionOutput, InspectionSources, InspectionSyntaxAnchor, TreeWriter, push_text_diagnostic, render_pretty_json,
+    InspectionOutput, InspectionSyntaxAnchor, TreeWriter, push_text_diagnostic, render_pretty_json,
 };
 use crate::output::{DiagnosticJson, diagnostic_jsons};
 use crate::{InspectionTarget, OutputFormat};
@@ -20,13 +20,6 @@ pub(crate) enum LoweredInspectionRenderError {
     Json(serde_json::Error),
     Model(MirInspectionModelError),
     Source,
-    SourceIndexOverflow(bray_source::TextSizeOverflow),
-}
-
-impl From<bray_source::TextSizeOverflow> for LoweredInspectionRenderError {
-    fn from(error: bray_source::TextSizeOverflow) -> Self {
-        Self::SourceIndexOverflow(error)
-    }
 }
 
 impl From<MirInspectionModelError> for LoweredInspectionRenderError {
@@ -40,7 +33,6 @@ impl From<UnitInspectionSelectionError> for LoweredInspectionRenderError {
         match error {
             UnitInspectionSelectionError::Evaluation(error) => Self::Evaluation(error),
             UnitInspectionSelectionError::Source => Self::Source,
-            UnitInspectionSelectionError::SourceOverflow(error) => Self::SourceIndexOverflow(error),
         }
     }
 }
@@ -112,7 +104,7 @@ fn inspect_units(
         .semantic_value_store()
         .map_err(LoweredInspectionRenderError::Evaluation)?;
 
-    let sources = InspectionSources::new(compilation.sources())?;
+    let sources = compilation.sources();
     let mut diagnostics = source_diagnostics;
     let mut units = Vec::with_capacity(bounds.len());
 
@@ -126,13 +118,13 @@ fn inspect_units(
 
         diagnostics = DiagnosticBag::merged_all([&diagnostics, bound.diagnostics(), lowered.diagnostics()]);
 
-        let source = InspectionSyntaxAnchor::from_anchor(&sources, bound.value().key().source());
+        let source = InspectionSyntaxAnchor::from_anchor(sources, bound.value().key().source());
 
         let unit_kind = bound.value().key().kind().as_str();
 
         let unit = match lowered.value() {
             Some(LoweredUnit::Mir(mir)) => InspectionLoweredUnit::Mir {
-                mir: Box::new(InspectionMirUnit::from_mir(mir, symbols, semantic_values, &sources)?),
+                mir: Box::new(InspectionMirUnit::from_mir(mir, symbols, semantic_values, sources)?),
             },
             Some(LoweredUnit::CompileTime(_)) => InspectionLoweredUnit::CompileTime { unit_kind, source },
             None => InspectionLoweredUnit::Unavailable { unit_kind, source },
@@ -604,7 +596,6 @@ mod tests {
     use serde_json::Value;
 
     use super::{InspectionMirUnit, render_lowered_inspection, render_mir_inspection};
-    use crate::inspection::InspectionSources;
     use crate::{InspectionTarget, OutputFormat};
 
     const SOURCE: &str = concat!(
@@ -932,8 +923,7 @@ mod tests {
         let mir =
             lower_executable_host(input).unwrap_or_else(|error| panic!("generated host MIR must lower: {error:?}"));
 
-        let sources = InspectionSources::new(compilation.sources())
-            .unwrap_or_else(|error| panic!("inspection sources must be available: {error:?}"));
+        let sources = compilation.sources();
 
         let model = InspectionMirUnit::from_mir(
             &mir,
@@ -943,7 +933,7 @@ mod tests {
             compilation
                 .semantic_value_store()
                 .unwrap_or_else(|error| panic!("semantic values must be available: {error:?}")),
-            &sources,
+            sources,
         )
         .unwrap_or_else(|error| panic!("generated host MIR must project: {error:?}"));
 

@@ -127,15 +127,15 @@ impl WorkspaceSource {
 }
 
 pub(crate) fn offset_for_position(source: &SourceSnapshot, position: Position) -> Result<TextSize, WorkspaceError> {
-    LineIndex::new(source.text())
-        .map_err(WorkspaceError::SourceTooLarge)?
+    source
+        .line_index()
         .offset_for_lsp_position(lsp_position(position))
         .ok_or(WorkspaceError::InvalidEdit)
 }
 
 pub(crate) fn text_range(source: &SourceSnapshot, range: Range) -> Result<TextRange, WorkspaceError> {
-    LineIndex::new(source.text())
-        .map_err(WorkspaceError::SourceTooLarge)?
+    source
+        .line_index()
         .text_range_for_lsp_range(lsp_position(range.start), lsp_position(range.end))
         .ok_or(WorkspaceError::InvalidEdit)
 }

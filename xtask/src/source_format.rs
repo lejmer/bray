@@ -8,7 +8,6 @@ use bray_formatter::{
     FormatBytesError, FormatFileError, FormatFileFailure, FormatFileOutcome, FormatMode, FormatterConfiguration,
     format_files,
 };
-use bray_source::LineIndex;
 use unicode_width::UnicodeWidthStr;
 
 use crate::{command, workspace};
@@ -89,8 +88,7 @@ fn format_failure(error: &FormatFileError) -> String {
         FormatFileFailure::Source(FormatBytesError::SyntaxErrors(errors)) => {
             let mut failure = format!("source has syntax errors and was not formatted: {path}");
 
-            let line_index = LineIndex::new(errors.source().text())
-                .expect("formatter-loaded source text fits compact source offsets");
+            let line_index = errors.source().line_index();
 
             for diagnostic in errors.diagnostics() {
                 let location = diagnostic

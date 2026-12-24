@@ -2,7 +2,7 @@ use bray_codegen::{BackendSelectionError, CodegenInstanceKey, CodegenUnitKey};
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_declarations::{ContainerId, DeclarationId};
 use bray_ir::MirOperationId;
-use bray_source::{SourceId, TextSize, TextSizeOverflow};
+use bray_source::{SourceId, TextSize};
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, ConstantValueId, ConstantValueKind, FunctionSymbolId,
     GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey, ModuleOwnerId, ModulePathKey,
@@ -171,8 +171,6 @@ pub(crate) enum ProductDataKind {
     RuntimeDefaultUnit,
     /// The result type of a MIR operation.
     OperationResultType,
-    /// The line index for a loaded source.
-    SourceLineIndex,
     /// A source location retained by generated code.
     SourceLocation,
     /// The native-storage contract for a static reference.
@@ -213,13 +211,6 @@ pub(crate) enum ProductQueryFailure {
         value: ConstantValueId,
         /// The retained constant value category.
         kind: ConstantValueKind,
-    },
-    /// A source line index exceeded the compiler's compact text-offset range.
-    SourceIndex {
-        /// The exact loaded source.
-        source: SourceId,
-        /// The exact rejected byte count.
-        cause: TextSizeOverflow,
     },
     /// Stable external-symbol identity construction failed for one semantic symbol.
     ExternalSymbolIdentity {

@@ -61,53 +61,61 @@ impl LspPosition {
 /// source line breaks. A lone CR is still indexed as a recovery line break so
 /// diagnostics after an invalid line ending stay aligned with editor line
 /// numbers.
+///
+/// Most source characters take one byte, one Unicode scalar and one UTF-16 code unit. The index keeps only the
+/// characters that differ, so its size does not grow with the length of ASCII lines.
 #[derive(Debug, Eq, PartialEq)]
 pub struct LineIndex {
-    text_len: TextSize,
-    lines: Vec<LineMetrics>,
+    lines: Vec<LineBounds>,
+    wide_characters: Vec<WideCharacter>,
 }
 
 impl LineIndex {
     /// Builds a line index for UTF-8 source text.
+    ///
+    /// A [`SourceSnapshot`](crate::SourceSnapshot) already offers the index of its text.
     pub fn new(text: &str) -> Result<Self, TextSizeOverflow> {
         let text_len = TextSize::try_from(text.len())?;
         let newline_policy = SourceNewlinePolicy::DEFAULT;
 
         let mut lines = Vec::new();
-        let mut current_line = LineMetrics::new(TextSize::ZERO);
+        let mut wide_characters = Vec::new();
+        let mut line_start = TextSize::ZERO;
+        let mut count = CharacterCount::default();
+        let mut counted_end = TextSize::ZERO;
         let mut characters = text.char_indices().peekable();
 
         while let Some((byte_index, character)) = characters.next() {
             let offset = TextSize::try_from(byte_index)?;
             let next_character = characters.peek().map(|(_, next_character)| *next_character);
 
-            match source_line_break(newline_policy, character, next_character) {
-                Some(line_break) => {
-                    current_line.end = offset;
-                    lines.push(current_line);
+            if let Some(line_break) = source_line_break(newline_policy, character, next_character) {
+                lines.push(LineBounds { start: line_start, end: offset });
 
-                    if line_break.consumes_next_character {
-                        let _line_feed = characters.next();
-                    }
-
-                    let next_line_start = TextSize::try_from(byte_index + line_break.byte_len)?;
-
-                    current_line = LineMetrics::new(next_line_start);
+                if line_break.consumes_next_character {
+                    let _line_feed = characters.next();
                 }
-                None => current_line.push_character(offset, character),
+
+                line_start = TextSize::try_from(byte_index + line_break.byte_len)?;
+            } else if !character.is_ascii() {
+                let end = TextSize::try_from(byte_index + character.len_utf8())?;
+                let utf16_len = TextSize::try_from(character.len_utf16())?.bytes();
+                let before = count.after_ascii(offset.bytes() - counted_end.bytes());
+
+                count = CharacterCount {
+                    scalars: before.scalars + 1,
+                    utf16_units: before.utf16_units + utf16_len,
+                };
+
+                counted_end = end;
+
+                wide_characters.push(WideCharacter { start: offset, end, utf16_len, count });
             }
         }
 
-        current_line.end = text_len;
+        lines.push(LineBounds { start: line_start, end: text_len });
 
-        lines.push(current_line);
-
-        Ok(Self { text_len, lines })
-    }
-
-    /// Returns the indexed source text byte length.
-    pub const fn text_len(&self) -> TextSize {
-        self.text_len
+        Ok(Self { lines, wide_characters })
     }
 
     /// Returns the number of lines in the indexed text.
@@ -119,7 +127,7 @@ impl LineIndex {
     pub fn line_start(&self, line: u32) -> Option<TextSize> {
         let index = usize::try_from(line).ok()?;
 
-        self.lines.get(index).map(|metrics| metrics.start)
+        self.lines.get(index).map(|line| line.start)
     }
 
     /// Returns the one-based source line and column for a byte offset.
@@ -137,10 +145,23 @@ impl LineIndex {
     /// Returns `None` when the line does not exist, the UTF-16 character value
     /// falls inside a surrogate pair, or the position is beyond the line end.
     pub fn offset_for_lsp_position(&self, position: LspPosition) -> Option<TextSize> {
-        let line_index = usize::try_from(position.line()).ok()?;
-        let metrics = self.lines.get(line_index)?;
+        let line = self.lines.get(usize::try_from(position.line()).ok()?)?;
 
-        metrics.offset_for_lsp_character(position.character())
+        let target = self.count_before(line.start)?.utf16_units.checked_add(position.character())?;
+
+        let index = self.wide_characters.partition_point(|wide| wide.count.utf16_units <= target);
+
+        if let Some(next) = self.wide_characters.get(index)
+            && next.count.utf16_units - next.utf16_len < target
+        {
+            return None;
+        }
+
+        let (end, count) = self.counted_before(index);
+
+        let offset = end.checked_add(TextSize::new(target - count.utf16_units))?;
+
+        (offset <= line.end).then_some(offset)
     }
 
     /// Returns the source text range covered by a zero-based LSP UTF-16 range.
@@ -153,15 +174,49 @@ impl LineIndex {
     }
 
     fn position(&self, offset: TextSize) -> Option<ResolvedPosition> {
-        if offset > self.text_len {
+        let line_index = self.line_index_for_offset(offset)?;
+        let line = self.lines.get(line_index)?;
+
+        // Such an offset lies inside a line break or behind the end of the text.
+        if offset > line.end {
             return None;
         }
 
-        let line_index = self.line_index_for_offset(offset)?;
-        let metrics = self.lines.get(line_index)?;
         let line_number = u32::try_from(line_index).ok()?;
+        let line_start = self.count_before(line.start)?;
+        let count = self.count_before(offset)?;
 
-        metrics.position(offset, line_number)
+        Some(ResolvedPosition {
+            line_column: LineColumn::new(
+                line_number.checked_add(1)?,
+                (count.scalars - line_start.scalars).checked_add(1)?,
+            ),
+            lsp_position: LspPosition::new(line_number, count.utf16_units - line_start.utf16_units),
+        })
+    }
+
+    /// Counts the characters before `offset`, or returns `None` when it lies inside a character.
+    fn count_before(&self, offset: TextSize) -> Option<CharacterCount> {
+        let index = self.wide_characters.partition_point(|wide| wide.end <= offset);
+
+        if self.wide_characters.get(index).is_some_and(|next| next.start < offset) {
+            return None;
+        }
+
+        let (end, count) = self.counted_before(index);
+
+        Some(count.after_ascii(offset.bytes() - end.bytes()))
+    }
+
+    /// Returns the end of the last wide character before `index` and the characters up to there.
+    fn counted_before(&self, index: usize) -> (TextSize, CharacterCount) {
+        index
+            .checked_sub(1)
+            .map_or((TextSize::ZERO, CharacterCount::default()), |index| {
+                let wide = &self.wide_characters[index];
+
+                (wide.end, wide.count)
+            })
     }
 
     fn line_index_for_offset(&self, offset: TextSize) -> Option<usize> {
@@ -200,71 +255,35 @@ impl IndexedLineBreak {
     }
 }
 
-#[derive(Debug, Eq, PartialEq)]
-struct LineMetrics {
+/// Text of one line without its line break.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct LineBounds {
     start: TextSize,
     end: TextSize,
-    character_offsets: Vec<TextSize>,
-    utf16_columns: Vec<u32>,
-    utf16_len: u32,
 }
 
-impl LineMetrics {
-    fn new(start: TextSize) -> Self {
+/// Character whose UTF-8 encoding takes more than one byte.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct WideCharacter {
+    start: TextSize,
+    end: TextSize,
+    utf16_len: u32,
+    /// All characters of the source up to and including this one.
+    count: CharacterCount,
+}
+
+/// Size of a stretch of source text in Unicode scalars and in UTF-16 code units.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct CharacterCount {
+    scalars: u32,
+    utf16_units: u32,
+}
+
+impl CharacterCount {
+    const fn after_ascii(self, characters: u32) -> Self {
         Self {
-            start,
-            end: start,
-            character_offsets: Vec::new(),
-            utf16_columns: Vec::new(),
-            utf16_len: 0,
-        }
-    }
-
-    fn push_character(&mut self, offset: TextSize, character: char) {
-        self.character_offsets.push(offset);
-        self.utf16_columns.push(self.utf16_len);
-
-        let units = if character.len_utf16() == 1 {
-            1
-        } else {
-            2
-        };
-
-        // UTF-16 units for a scalar never exceed its UTF-8 byte length, and
-        // source text byte length already fits in `TextSize`.
-        self.utf16_len += units;
-    }
-
-    fn position(&self, offset: TextSize, line_number: u32) -> Option<ResolvedPosition> {
-        if offset < self.start || offset > self.end {
-            return None;
-        }
-
-        let character_index = match self.character_offsets.binary_search(&offset) {
-            Ok(index) => index,
-            Err(index) if offset == self.end => index,
-            Err(_) => return None,
-        };
-
-        let zero_based_column = u32::try_from(character_index).ok()?;
-
-        let line_column = LineColumn::new(line_number.checked_add(1)?, zero_based_column.checked_add(1)?);
-
-        let utf16_column = match self.utf16_columns.get(character_index) {
-            Some(column) => *column,
-            None => self.utf16_len,
-        };
-
-        let lsp_position = LspPosition::new(line_number, utf16_column);
-
-        Some(ResolvedPosition { line_column, lsp_position })
-    }
-
-    fn offset_for_lsp_character(&self, character: u32) -> Option<TextSize> {
-        match self.utf16_columns.binary_search(&character) {
-            Ok(index) => self.character_offsets.get(index).copied(),
-            Err(index) if index == self.utf16_columns.len() && character == self.utf16_len => Some(self.end),
-            Err(_) => None,
+            scalars: self.scalars + characters,
+            utf16_units: self.utf16_units + characters,
         }
     }
 }
@@ -417,6 +436,52 @@ mod tests {
         assert_eq!(index.line_column(TextSize::new(6)), Some(LineColumn::new(3, 2)));
 
         assert_eq!(index.line_column(TextSize::new(7)), Some(LineColumn::new(4, 1)));
+    }
+
+    #[test]
+    fn line_index_agrees_with_counted_characters() {
+        let text = "a𝄞é\r\n\n→b𝄞𝄞\rplain ascii\né";
+        let index = line_index(text);
+
+        let mut line = 0;
+        let mut line_start = 0;
+
+        for offset in 0..=text.len() + 1 {
+            let position = TextSize::try_from(offset).unwrap_or_else(|error| panic!("test offset must fit: {error:?}"));
+
+            let is_inside_line_break =
+                text.get(..offset).is_some_and(|before| before.ends_with('\r')) && text[offset..].starts_with('\n');
+
+            if !text.is_char_boundary(offset) || is_inside_line_break {
+                assert_eq!(index.lsp_position(position), None, "offset {offset}");
+                assert_eq!(index.line_column(position), None, "offset {offset}");
+
+                continue;
+            }
+
+            if offset > 0 && matches!(text.as_bytes()[offset - 1], b'\r' | b'\n') {
+                line += 1;
+                line_start = offset;
+            }
+
+            let before = &text[line_start..offset];
+            let expected = LspPosition::new(line, before.encode_utf16().count() as u32);
+
+            assert_eq!(index.lsp_position(position), Some(expected), "offset {offset}");
+            assert_eq!(index.offset_for_lsp_position(expected), Some(position), "offset {offset}");
+
+            assert_eq!(
+                index.line_column(position),
+                Some(LineColumn::new(line + 1, before.chars().count() as u32 + 1)),
+                "offset {offset}"
+            );
+
+            if matches!(text.as_bytes().get(offset), None | Some(b'\r' | b'\n')) {
+                let past_line_end = LspPosition::new(line, expected.character() + 1);
+
+                assert_eq!(index.offset_for_lsp_position(past_line_end), None, "offset {offset}");
+            }
+        }
     }
 
     fn line_index(text: &str) -> LineIndex {

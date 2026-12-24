@@ -5,12 +5,11 @@ use bray_bound_tree::{
     StorageAccessRoot, StorageAlternative, StorageBinding, StorageBindingTarget, StorageIdentity, StoragePlan,
     StorageProjection,
 };
+use bray_source::SourceStore;
 use bray_symbols::{SemanticValueStore, SymbolGraph};
 use serde::Serialize;
 
-use crate::inspection::{
-    InspectionSources, InspectionSymbolIdentity, InspectionSyntaxAnchor, InspectionType, TypeInspectionError,
-};
+use crate::inspection::{InspectionSymbolIdentity, InspectionSyntaxAnchor, InspectionType, TypeInspectionError};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum StorageInspectionError {
@@ -53,7 +52,7 @@ impl InspectionStorage {
         plan: &StoragePlan,
         symbols: &SymbolGraph,
         semantic_values: &SemanticValueStore,
-        sources: &InspectionSources<'_>,
+        sources: &SourceStore,
     ) -> Result<Self, StorageInspectionError> {
         let identities = plan
             .identity_entries()
@@ -134,7 +133,7 @@ impl InspectionStorageIdentity {
         id: u32,
         identity: StorageIdentity,
         symbols: &SymbolGraph,
-        sources: &InspectionSources<'_>,
+        sources: &SourceStore,
     ) -> Result<Self, StorageInspectionError> {
         Ok(Self {
             id,
@@ -186,7 +185,7 @@ impl InspectionStorageProvenance {
     fn new(
         identity: StorageIdentity,
         symbols: &SymbolGraph,
-        sources: &InspectionSources<'_>,
+        sources: &SourceStore,
     ) -> Result<Self, StorageInspectionError> {
         match identity {
             StorageIdentity::LocalOwned(node) | StorageIdentity::Result(node) => Ok(Self::Node {
@@ -274,7 +273,7 @@ impl InspectionStorageAccess {
         access: &StorageAccess,
         symbols: &SymbolGraph,
         semantic_values: &SemanticValueStore,
-        sources: &InspectionSources<'_>,
+        sources: &SourceStore,
     ) -> Result<Self, StorageInspectionError> {
         Ok(Self {
             id,
@@ -525,7 +524,7 @@ impl InspectionBorrowCapability {
     fn new(
         id: u32,
         capability: PlannedBorrowCapability,
-        sources: &InspectionSources<'_>,
+        sources: &SourceStore,
     ) -> Result<Self, StorageInspectionError> {
         Ok(Self {
             id,

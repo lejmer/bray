@@ -116,7 +116,6 @@ fn inspection_detail_cause(detail: &bray_diagnostics::DiagnosticInspectionFailur
     use bray_diagnostics::DiagnosticInspectionResource as Resource;
 
     let message = match detail.reason() {
-        Reason::ResourceLimit(Resource::SourceTextBytes) => "exceeds the supported source size",
         Reason::ResourceLimit(Resource::SourceLineCount) => "exceeds the supported source line count",
         Reason::ResourceLimit(Resource::TypeDepth) => "exceeds the supported type nesting depth",
         Reason::ResourceLimit(Resource::StorageAlternativeCount) => {

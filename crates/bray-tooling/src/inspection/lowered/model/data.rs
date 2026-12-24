@@ -1,4 +1,5 @@
 use bray_ir::{MirUnit, MirValueOrigin};
+use bray_source::SourceStore;
 use bray_symbols::{SemanticValueStore, SymbolGraph};
 use serde::Serialize;
 
@@ -6,9 +7,7 @@ use super::operation::inspection_operation;
 use super::source::{inspection_source_anchor, inspection_source_origin, inspection_unit_key};
 use super::terminator::inspection_terminator;
 use super::text::{block_kind, compact_id, digest_text, format_abi, mir_unit_kind, storage_kind};
-use crate::inspection::{
-    InspectionSources, InspectionSymbolIdentity, InspectionSyntaxAnchor, InspectionType, TypeInspectionError,
-};
+use crate::inspection::{InspectionSymbolIdentity, InspectionSyntaxAnchor, InspectionType, TypeInspectionError};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum MirInspectionModelError {
@@ -41,7 +40,7 @@ impl InspectionMirUnit {
         mir: &MirUnit,
         symbols: &SymbolGraph,
         semantic_values: &SemanticValueStore,
-        sources: &InspectionSources<'_>,
+        sources: &SourceStore,
     ) -> Result<Self, MirInspectionModelError> {
         let key = inspection_unit_key(mir.key(), symbols, sources);
         let source = inspection_source_origin(mir.source(), symbols, sources);

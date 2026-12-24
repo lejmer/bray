@@ -11,7 +11,6 @@ use crate::InspectionTarget;
 pub(crate) enum UnitInspectionSelectionError {
     Evaluation(FactQueryError),
     Source,
-    SourceOverflow(bray_source::TextSizeOverflow),
 }
 
 pub(crate) struct UnitInspectionSelection {
@@ -33,10 +32,7 @@ pub(crate) fn select_units(
 
     let source = compilation.source(source_id).ok_or(UnitInspectionSelectionError::Source)?;
 
-    let source_length =
-        bray_source::TextSize::try_from(source.text().len()).map_err(UnitInspectionSelectionError::SourceOverflow)?;
-
-    if target.position().is_some_and(|position| position > source_length) {
+    if target.position().is_some_and(|position| position > source.text_len()) {
         return Err(UnitInspectionSelectionError::Source);
     }
 

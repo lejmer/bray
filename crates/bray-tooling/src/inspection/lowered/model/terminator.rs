@@ -1,4 +1,5 @@
 use bray_ir::{MirCleanupEdge, MirEdge, MirOperand, MirPatternPredicate, MirPlace, MirSourceAnchor, MirTerminatorKind};
+use bray_source::SourceStore;
 use bray_symbols::{AnySymbolId, SemanticValueStore, SymbolGraph, TypeId};
 
 use super::data::{
@@ -10,14 +11,14 @@ use super::operand::{inspection_operand, inspection_place};
 use super::operation::MirInspectionContext;
 use super::source::inspection_source_anchor;
 use super::text::{cleanup_phase, constant_text, runtime_abi_text};
-use crate::inspection::{InspectionSources, InspectionSymbolIdentity, InspectionType};
+use crate::inspection::{InspectionSymbolIdentity, InspectionType};
 
 pub(super) fn inspection_terminator(
     terminator: &MirTerminatorKind,
     source: &MirSourceAnchor,
     symbols: &SymbolGraph,
     semantic_values: &SemanticValueStore,
-    sources: &InspectionSources<'_>,
+    sources: &SourceStore,
 ) -> Result<InspectionMirTerminator, MirInspectionModelError> {
     let context = MirInspectionContext { symbols, semantic_values };
 
