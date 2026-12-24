@@ -17,6 +17,15 @@ activation consume these results rather than reconstructing compiler models, sym
 
 Requirements preserve multiplicity and actual storage lifetime. Structural traversal shares enclosing activation state
 where possible. Arrays and buffers use element traversal instead of a separate unrolled cleanup body per element.
+
+One traversal serves every element sequence, and only the rule for which elements exist varies. All elements of an array
+exist, and the elements of a raw buffer are a prefix that it counts. A slot buffer is a recognized standard-library type
+for elements that lie anywhere in its memory. The collection's own metadata, its occupancy, already knows where they
+are, so the slots carry no flag. Generated cleanup asks the occupancy for the next slot that holds an element and tells
+it that the slot is empty before the element ends. A panic or suspension therefore continues with the remaining
+elements, and no element ends twice. Both operations of the occupancy are total, and the type stays internal to the
+library because cleanup trusts their answers.
+
 Recursive ownership refers to a child's local allowance, and erased ownership retains the concrete descriptor and
 provider. A helper introduced for compiler organization does not itself justify another reservation.
 

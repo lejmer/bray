@@ -232,24 +232,7 @@ pub(super) enum TypePlace<'view, 'compilation> {
     Subject,
 }
 
-/// A type or trait applied to generic arguments that depend on no generic parameter.
-pub(super) struct ConcreteApplication {
-    pub(super) ty: TypeId,
-    pub(super) owner: GenericOwnerId,
-    pub(super) substitution: GenericSubstitutionId,
-}
-
-/// Returns a type as an application of its declaration, when its arguments depend on no generic parameter.
-pub(super) fn concrete_application(values: &SemanticValueStore, ty: TypeId) -> Option<ConcreteApplication> {
-    let (definition, substitution) = applied_declaration(values, ty)?;
-
-    values.substitution_is_concrete(substitution).then(|| ConcreteApplication {
-        ty,
-        owner: GenericOwnerId::try_new(definition).expect("a named type or trait owns its constraints"),
-        substitution,
-    })
-}
-
+/// Returns the declaration that a type applies, with its generic arguments.
 pub(super) fn applied_declaration(
     values: &SemanticValueStore,
     ty: TypeId,

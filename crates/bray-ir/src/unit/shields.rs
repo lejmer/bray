@@ -216,12 +216,12 @@ mod tests {
 
             self.push(
                 block,
-                MirOperationKind::Call(MirCall::protocol(
+                MirOperationKind::Call(Box::new(MirCall::protocol(
                     MirCallTarget::Runtime(MirRuntimeReference::new(role, runtime)),
                     BoundCallResult::Immediate(test_type()),
                     [],
                     [],
-                )),
+                ))),
             )
         }
 

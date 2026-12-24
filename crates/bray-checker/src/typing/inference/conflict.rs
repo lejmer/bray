@@ -17,8 +17,35 @@ use crate::{
 };
 
 use super::check::diagnostic_type;
-use super::context::{PlaceConflict, SourcedType, TypeConflicts, TypeSite};
+use super::constraints::is_lambda;
+use super::context::{SourcedType, TypeSite};
 use super::session::FinishedExpressionTypes;
+
+/// A value whose type differs from the type of the place that it goes to.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) struct PlaceConflict {
+    pub(super) value: SourcedType,
+    pub(super) expected: TypeId,
+}
+
+/// Two values with different types where one type is needed.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) struct ValueConflict {
+    pub(super) first: SourcedType,
+    pub(super) second: SourcedType,
+}
+
+impl ValueConflict {
+    pub(super) fn new(left: SourcedType, right: SourcedType) -> Self {
+        Self { first: left.min(right), second: left.max(right) }
+    }
+}
+
+/// The mismatches that a unit reports.
+pub(super) struct TypeConflicts {
+    pub(super) places: Vec<PlaceConflict>,
+    pub(super) values: Vec<ValueConflict>,
+}
 
 /// Adds a mismatch for each lambda whose own contract doesn't allow the type that its context gave it.
 pub(super) fn add_lambda_conflicts<C>(
@@ -29,7 +56,13 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     for (expression, result) in &finished.results {
-        let Some(own) = finished.lambda_types.get(expression).copied() else {
+        // The check of a reference to a function compares the contract of the function.
+        let Some(own) = finished
+            .own_types
+            .get(expression)
+            .copied()
+            .filter(|_| is_lambda(request, *expression))
+        else {
             continue;
         };
 

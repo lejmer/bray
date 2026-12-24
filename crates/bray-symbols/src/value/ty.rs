@@ -417,6 +417,16 @@ impl<I: SemanticIds> TypeData<I> {
         Self::Tuple(shared_slice(elements))
     }
 
+    /// Returns the type of the element at a position of a tuple or an array. Other types have no elements, and an array
+    /// has the same type at every position.
+    pub fn element(&self, position: usize) -> Option<I::Ty> {
+        match self {
+            Self::Tuple(elements) => elements.get(position).copied(),
+            Self::Array { element, .. } => Some(*element),
+            _ => None,
+        }
+    }
+
     /// Checks that a package interface can hold this type. Recovery types and exact integer
     /// intermediates exist only inside one compilation.
     const fn validate(&self) -> Result<(), bray_diagnostics::DiagnosticSemanticValueDefect> {

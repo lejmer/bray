@@ -184,7 +184,9 @@ pub enum MirOperationKind {
         operation: bray_bound_tree::PatternOperation,
     },
     /// Invoke an exact callable target.
-    Call(MirCall),
+    ///
+    /// The separate payload keeps calls out of ordinary operation slots.
+    Call(Box<MirCall>),
     /// Perform one checked compiler-provided memory operation.
     ///
     /// The separate payload keeps assembly descriptors out of ordinary operation slots.

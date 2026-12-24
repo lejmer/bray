@@ -448,6 +448,8 @@ pub(crate) enum CompilationFactKey {
     MemoryOperations(BoundUnitKey),
     /// The lowered body of a `const` function or a default value, and what its callers know about it.
     VisibleBody(BoundUnitKey),
+    /// What the body of a generic callable needs from its generic arguments.
+    GenericNeeds(BoundUnitKey),
     /// Selected calls and local effects before correlated body flow.
     SelectedBodyBehavior(BoundUnitKey),
     ConstantBodyTemplate(BoundUnitKey),
@@ -616,6 +618,7 @@ impl CompilationFactKey {
             | Self::StorageCleanup(key)
             | Self::MemoryOperations(key)
             | Self::VisibleBody(key)
+            | Self::GenericNeeds(key)
             | Self::ConstantBodyTemplate(key)
             | Self::ContractClauseEntries(key)
             | Self::SelectedBodyBehavior(key)

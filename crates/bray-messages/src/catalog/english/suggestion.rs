@@ -23,6 +23,12 @@ pub(crate) const fn template(kind: DiagnosticSuggestionKind) -> MessageTemplate 
         DiagnosticSuggestionKind::ExplicitlyDiscardResult => &[MessageTemplatePart::Text(
             "explicitly discard this expression result",
         )],
+        DiagnosticSuggestionKind::LimitUnaryOperator => &[MessageTemplatePart::Text(
+            "add parentheses so that the unary operator applies only to the left side",
+        )],
+        DiagnosticSuggestionKind::GroupCoveredOperation => &[MessageTemplatePart::Text(
+            "add parentheses that show that the unary operator applies to the whole operation",
+        )],
     };
 
     MessageTemplate::new(parts)

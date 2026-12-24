@@ -129,6 +129,8 @@ define_diagnostic_categories! {
     SelfMember,
     /// A `yield`, `break` or `continue` without a target.
     ControlTransferWithoutTarget,
+    /// A binary operator inside the operand of a unary operator.
+    CoveredOperator,
     /// Label for a module export rejected during binding.
     ModuleExport,
     /// Label for an expression whose actual type conflicts with its expected type.
@@ -370,6 +372,7 @@ impl DiagnosticLabelKind {
             Self::EarlierValue => "earlier_value",
             Self::SelfMember => "self_member",
             Self::ControlTransferWithoutTarget => "control_transfer_without_target",
+            Self::CoveredOperator => "covered_operator",
             Self::ModuleExport => "module_export",
             Self::IncompatibleExpressionType => "incompatible_expression_type",
             Self::DifferentValueType => "different_value_type",

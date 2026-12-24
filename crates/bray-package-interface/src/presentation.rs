@@ -651,6 +651,7 @@ const fn diagnostic_semantic_record_kind(kind: InterfaceSemanticRecordKind) -> D
         InterfaceSemanticRecordKind::CallFacts => DiagnosticInterfaceSemanticRecordKind::CallFacts,
         InterfaceSemanticRecordKind::TypeRequirements => DiagnosticInterfaceSemanticRecordKind::TypeRequirements,
         InterfaceSemanticRecordKind::TraitRefinement => DiagnosticInterfaceSemanticRecordKind::TraitRefinement,
+        InterfaceSemanticRecordKind::GenericNeeds => DiagnosticInterfaceSemanticRecordKind::GenericNeeds,
         InterfaceSemanticRecordKind::DeclarationTemplate => DiagnosticInterfaceSemanticRecordKind::DeclarationTemplate,
         InterfaceSemanticRecordKind::Implementation => DiagnosticInterfaceSemanticRecordKind::Implementation,
         InterfaceSemanticRecordKind::TargetProperty => DiagnosticInterfaceSemanticRecordKind::TargetProperty,

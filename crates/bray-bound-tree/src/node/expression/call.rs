@@ -319,7 +319,9 @@ pub enum BoundCallResolution {
     /// Overload selection and type checking have not completed yet.
     Pending,
     /// The exact callable target and invocation result are available.
-    Resolved(BoundResolvedCall),
+    ///
+    /// The separate payload keeps selected calls out of ordinary expression slots.
+    Resolved(Box<BoundResolvedCall>),
 }
 
 impl BoundCallResolution {
@@ -374,7 +376,7 @@ impl BoundCallExpression {
             callee,
             generic_arguments,
             arguments,
-            BoundCallResolution::Resolved(resolution),
+            BoundCallResolution::Resolved(Box::new(resolution)),
         )
     }
 

@@ -314,6 +314,8 @@ impl SyntaxIndex {
 
             let node_count = nodes.len();
 
+            nodes.shrink_to_fit();
+
             source_units.insert(
                 source_unit.source().source_id(),
                 IndexedSourceUnit { position, first_ordinal, nodes },

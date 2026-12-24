@@ -804,8 +804,8 @@ mod tests {
         assert!(workload.source.contains("values.pop_back()"));
         assert!(workload.source.contains("values.capacity() == 128"));
         assert_eq!(storage.allocation_count, 2);
-        assert_eq!(storage.allocated_bytes, 3_072);
-        assert_eq!(storage.copied_bytes, 1_024);
+        assert_eq!(storage.allocated_bytes, 1_536);
+        assert_eq!(storage.copied_bytes, 512);
     }
 
     #[test]
@@ -820,10 +820,10 @@ mod tests {
         assert_eq!(collisions.units, "collision-chain lookups");
         assert!(collisions.source.contains("sink.write(0)"));
         assert_eq!(growth_storage.allocation_count, 22);
-        assert_eq!(growth_storage.allocated_bytes, 540_408);
+        assert_eq!(growth_storage.allocated_bytes, 409_400);
         assert_eq!(growth_storage.copied_bytes, 0);
         assert_eq!(collision_storage.allocation_count, 2);
-        assert_eq!(collision_storage.allocated_bytes, 2_112);
+        assert_eq!(collision_storage.allocated_bytes, 1_600);
         assert_eq!(collision_storage.copied_bytes, 0);
     }
 

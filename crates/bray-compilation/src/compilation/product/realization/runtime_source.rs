@@ -706,7 +706,7 @@ mod tests {
                 "serialized_primary",
                 "panic_report_construction",
                 "allocation_failure",
-                "acquire_execution",
+                "attach_worker",
                 "clean_static",
                 "progress",
                 "domain_access",
@@ -757,7 +757,6 @@ mod tests {
                             "HostAnchor",
                             "AttachmentExit",
                             "Product",
-                            "NativeExecution",
                             "AdmittedStatic",
                             "PendingCleanup",
                         ]
@@ -773,7 +772,7 @@ mod tests {
                 })
                 .collect::<std::collections::BTreeSet<_>>();
 
-            assert_eq!(types.len(), 12);
+            assert_eq!(types.len(), 11);
 
             let target = compilation
                 .selected_target()
@@ -785,7 +784,7 @@ mod tests {
                 .codegen_types(types, None, &target, &CancellationToken::new())
                 .expect("fixture `codegen_types` call must succeed");
 
-            for name in ["HostOwner", "Product", "AdmittedStatic", "NativeExecution"] {
+            for name in ["HostOwner", "Product", "AdmittedStatic"] {
                 let symbol = symbols
                     .structures()
                     .iter()

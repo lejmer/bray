@@ -44,7 +44,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 let field = ExecutableTemplateField::FrameInitializer;
 
                 let initializer = match read_u32(&mut self.reader, field)? {
-                    0 => bray_ir::MirFrameInitializer::Callable(self.call()?),
+                    0 => bray_ir::MirFrameInitializer::Callable(Box::new(self.call()?)),
                     1 => bray_ir::MirFrameInitializer::TaskObservation {
                         task: self.operand()?,
                         result: BoundFutureConstruction::new(self.ty()?, self.ty()?),

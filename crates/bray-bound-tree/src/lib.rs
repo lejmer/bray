@@ -37,7 +37,7 @@ pub use declared_type::{
     DeclaredValueTypeConstraint, DeclaredValueTypeConstraintKind, DeclaredValueTypeEvidence,
     DeclaredValueTypeTemplates, DeclaredValueTypeTerm,
 };
-pub use lifecycle::{LifecycleAction, LifecycleCallable, LifecyclePhase};
+pub use lifecycle::{LifecycleAction, LifecycleCallable, LifecyclePhase, SlotBufferLifecycle};
 pub use literal::{CheckedLiteralValueEntry, CheckedLiteralValues};
 pub use memory::{
     AtomicFetchKind, CheckedMemoryOperation, CheckedMemoryOperationKind, CheckedMemoryOperations,

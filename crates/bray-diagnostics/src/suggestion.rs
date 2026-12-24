@@ -175,6 +175,10 @@ define_diagnostic_categories! {
     FormatSource,
     /// Acknowledge an unused result with discard shorthand.
     ExplicitlyDiscardResult,
+    /// Put parentheses around what a unary operator should apply to.
+    LimitUnaryOperator,
+    /// Put parentheses around the whole operation that a unary operator applies to.
+    GroupCoveredOperation,
 }
 
 impl DiagnosticSuggestionKind {
@@ -186,6 +190,8 @@ impl DiagnosticSuggestionKind {
             Self::AddTerminator => "add_terminator",
             Self::FormatSource => "format_source",
             Self::ExplicitlyDiscardResult => "explicitly_discard_result",
+            Self::LimitUnaryOperator => "limit_unary_operator",
+            Self::GroupCoveredOperation => "group_covered_operation",
         }
     }
 }

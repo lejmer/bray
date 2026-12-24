@@ -8,6 +8,7 @@ mod frame;
 mod outcome;
 mod outgoing;
 mod representation;
+mod slots;
 mod storage;
 mod task;
 

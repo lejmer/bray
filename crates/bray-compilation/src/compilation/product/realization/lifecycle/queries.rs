@@ -1,10 +1,14 @@
-use bray_bound_tree::LifecycleCallable;
-use bray_symbols::{TypeAssociatedLifecycleSlot, TypeData, TypeId};
+use bray_bound_tree::{LifecycleCallable, SlotBufferLifecycle};
+use bray_symbols::{
+    CallableInstanceData, CallableSignature, DeclaredStorageShape, GenericSubstitutionId, MemberLookupResult,
+    NamedTypeSymbolId, TypeAssociatedLifecycleSlot, TypeData, TypeId,
+};
 
 use crate::compilation::CodegenPreparationError;
 use crate::compilation::Compilation;
+use crate::compilation::binder::binding_query_error;
 use crate::compilation::generic_constraint::KnownConditions;
-use crate::fact::CancellationToken;
+use crate::fact::{CancellationToken, FactQueryError};
 use bray_compiler_known::CompilerKnownDeclarationKey;
 
 impl Compilation {
@@ -33,13 +37,29 @@ impl Compilation {
             return Ok(None);
         };
 
-        let mut selected =
-            LifecycleCallable::from_signature(values, self.available_compiler_known_symbols(), *callable, signature)
-                .map_err(crate::fact::FactQueryError::SemanticValueStore)?;
+        self.concrete_member_callable(*callable, signature, *substitution, cancellation)
+            .map(Some)
+    }
 
-        selected.receiver = self.concrete_codegen_type(selected.receiver, Some(*substitution), None, cancellation)?;
+    /// Returns a member callable with the concrete types that the generic arguments of its owner give its signature.
+    fn concrete_member_callable(
+        &self,
+        callable: CallableInstanceData,
+        signature: &CallableSignature,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<LifecycleCallable, CodegenPreparationError> {
+        let mut selected = LifecycleCallable::from_signature(
+            self.semantic_value_store()?,
+            self.available_compiler_known_symbols(),
+            callable,
+            signature,
+        )
+        .map_err(FactQueryError::SemanticValueStore)?;
 
-        let concrete = |ty| self.concrete_codegen_type(ty, Some(*substitution), None, cancellation);
+        let concrete = |ty| self.concrete_codegen_type(ty, Some(substitution), None, cancellation);
+
+        selected.receiver = concrete(selected.receiver)?;
 
         selected.result = match selected.result {
             bray_bound_tree::BoundCallResult::Immediate(ty) => {
@@ -53,7 +73,91 @@ impl Compilation {
             }
         };
 
-        Ok(Some(selected))
+        Ok(selected)
+    }
+
+    /// Returns the parts of a recognized slot buffer and the operations that its end runs, or nothing for another type.
+    pub(in crate::compilation::product::realization) fn slot_buffer_lifecycle(
+        &self,
+        definition: NamedTypeSymbolId,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<SlotBufferLifecycle>, CodegenPreparationError> {
+        if !self.is_slot_buffer(definition, cancellation)? {
+            return Ok(None);
+        }
+
+        let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;
+
+        let DeclaredStorageShape::Structure(members) = representation.value().storage() else {
+            panic!("the recognized slot buffer {definition:?} is a struct");
+        };
+
+        let [slots, occupancy] = &**members else {
+            panic!("the recognized slot buffer {definition:?} has slots and an occupancy, got {members:?}");
+        };
+
+        let values = self.semantic_value_store()?;
+        let buffer = self.resolve_codegen_type(slots.ty(), substitution, cancellation)?;
+        let occupancy = self.resolve_codegen_type(occupancy.ty(), substitution, cancellation)?;
+
+        let element = match values.type_data(buffer) {
+            TypeData::Named { definition, substitution } => {
+                self.raw_buffer_element(*definition, *substitution, cancellation)?
+            }
+            _ => None,
+        }
+        .expect("a raw buffer owns the slots of a slot buffer");
+
+        let TypeData::Named { definition, substitution } = values.type_data(occupancy) else {
+            panic!("a declared type is the occupancy of a slot buffer: {occupancy:?}");
+        };
+
+        let member = |name| self.named_member_callable(*definition, *substitution, name, cancellation);
+
+        Ok(Some(SlotBufferLifecycle {
+            buffer,
+            element,
+            occupancy,
+            next: member("next_slot")?,
+            vacate: member("vacate")?,
+        }))
+    }
+
+    /// Returns the method `name` of the occupancy of a slot buffer for the generic arguments of the type.
+    fn named_member_callable(
+        &self,
+        definition: NamedTypeSymbolId,
+        substitution: GenericSubstitutionId,
+        name: &str,
+        cancellation: &CancellationToken,
+    ) -> Result<LifecycleCallable, CodegenPreparationError> {
+        let context = self.binding_context(cancellation)?;
+
+        let MemberLookupResult::Found(member) = context
+            .lookup_member(definition.into_any(), name)
+            .map_err(binding_query_error)?
+        else {
+            panic!("the occupancy {definition:?} of a slot buffer declares the method {name}");
+        };
+
+        let (callable, mut diagnostics) = self.type_member_callable(member, substitution, cancellation)?.into_parts();
+
+        let signature = match callable {
+            Some(callable) => self
+                .resolve_callable_instance_signature(&context, callable, &KnownConditions::default(), &mut diagnostics)?
+                .map(|signature| (callable, signature)),
+            None => None,
+        };
+
+        if diagnostics.has_errors() {
+            return Err(CodegenPreparationError::Diagnostics(diagnostics));
+        }
+
+        let (callable, signature) =
+            signature.unwrap_or_else(|| panic!("the method {name} of {definition:?} has a signature"));
+
+        self.concrete_member_callable(callable, &signature, substitution, cancellation)
     }
 
     pub(in crate::compilation::product::realization) fn storage_lifecycle_callable(

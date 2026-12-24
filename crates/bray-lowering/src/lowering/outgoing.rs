@@ -286,7 +286,7 @@ impl Lowerer<'_> {
             expression,
             block,
             Self::retained_source(&source),
-            MirOperationKind::Call(call),
+            MirOperationKind::Call(Box::new(call)),
             result_type,
         )?;
 

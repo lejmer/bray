@@ -18,12 +18,12 @@ pub use constant::{
 pub use declaration::{
     ImportedAbiDependency, ImportedCallFacts, ImportedCallableContract, ImportedCallableParameterDefault,
     ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate, ImportedDeclaredType,
-    ImportedPredicateDefinition, ImportedTargetProperty, ImportedTraitRefinement, ImportedTypeRequirements,
-    InterfaceAbiDependency, InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableParameterDefault,
-    InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstraint, InterfaceDeclarationTemplate,
-    InterfaceDeclaredType, InterfaceGenericDeclaration, InterfaceImplementationRecord, InterfacePredicateDefinition,
-    InterfaceTargetPropertyDependency, InterfaceTraitRefinement, InterfaceTypeRepresentation,
-    InterfaceTypeRequirements,
+    ImportedGenericNeeds, ImportedPredicateDefinition, ImportedTargetProperty, ImportedTraitRefinement,
+    ImportedTypeRequirements, InterfaceAbiDependency, InterfaceCallFacts, InterfaceCallableContract,
+    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstraint,
+    InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration, InterfaceGenericNeeds,
+    InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceTargetPropertyDependency,
+    InterfaceTraitRefinement, InterfaceTypeRepresentation, InterfaceTypeRequirements,
 };
 pub use id::{
     InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,

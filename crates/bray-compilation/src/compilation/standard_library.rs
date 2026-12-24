@@ -74,6 +74,16 @@ impl Compilation {
 
         Ok(Some(element))
     }
+
+    pub(in crate::compilation) fn is_slot_buffer(
+        &self,
+        definition: bray_symbols::NamedTypeSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
+        recognized_declaration(&context, definition.into_any(), "StandardSlotBuffer")
+    }
 }
 
 pub(super) fn recognized_declaration(

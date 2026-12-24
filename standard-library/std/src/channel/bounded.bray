@@ -53,7 +53,7 @@ func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelErro
         yield capacity;
     };
 
-    let storage: std.memory.RawBuffer<Uninit<T>> = match internal std.memory.uninit_buffer<T>(
+    let storage: std.memory.SlotBuffer<T, std.collection.ring.Ring> = match internal std.collection.ring.allocate<T>(
         capacity = storage_capacity
     )
     {
@@ -66,8 +66,6 @@ func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelErro
         instance = std.channel.owner.Marker {},
         storage = storage,
         capacity = capacity,
-        head = 0,
-        length = 0,
         receiver_open = true,
         rendezvous_ticket = none,
         send_waiters = WaitQueue(),

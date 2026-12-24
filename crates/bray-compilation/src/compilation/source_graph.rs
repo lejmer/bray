@@ -5,7 +5,7 @@ use bray_declarations::{
     merge_selected_declaration_chunks, trusted_module_diagnostics,
 };
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{AnySymbolId, ModuleContributionGate, ProductKind, SymbolGraph, SymbolKey};
+use bray_symbols::{AnySymbolId, ModuleContributionGate, ProductKind, SymbolGraph};
 
 use super::Compilation;
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
@@ -17,6 +17,8 @@ pub struct ProductSourceGraph {
     product_kind: ProductKind,
     declarations: DeclarationTable,
     contribution_gates: BTreeMap<SyntaxAnchor, ModuleContributionGate>,
+    /// The module part that contributes each declaration.
+    module_parts: BTreeMap<DeclarationId, ModulePartId>,
     diagnostics: DiagnosticBag,
 }
 
@@ -27,10 +29,17 @@ impl ProductSourceGraph {
         contribution_gates: BTreeMap<SyntaxAnchor, ModuleContributionGate>,
         diagnostics: DiagnosticBag,
     ) -> Self {
+        let module_parts = declarations
+            .module_parts()
+            .iter()
+            .flat_map(|part| part.declarations().iter().map(|declaration| (*declaration, part.id())))
+            .collect();
+
         Self {
             product_kind,
             declarations,
             contribution_gates,
+            module_parts,
             diagnostics,
         }
     }
@@ -53,35 +62,18 @@ impl ProductSourceGraph {
     pub(super) fn contribution_gate(&self, syntax: SyntaxAnchor) -> Option<&ModuleContributionGate> {
         self.contribution_gates.get(&syntax)
     }
-}
 
-pub(super) fn source_declaration_module_parts(
-    declarations: &DeclarationTable,
-) -> BTreeMap<DeclarationId, ModulePartId> {
-    declarations
-        .module_parts()
-        .iter()
-        .flat_map(|part| {
-            part.declarations()
-                .iter()
-                .copied()
-                .map(move |declaration| (declaration, part.id()))
-        })
-        .collect()
-}
+    /// Returns the gate of the module part that contributes a source symbol.
+    pub(super) fn symbol_contribution_gate(
+        &self,
+        symbols: &SymbolGraph,
+        symbol: AnySymbolId,
+    ) -> Option<&ModuleContributionGate> {
+        let declaration = symbols.symbol_key(symbol)?.source_declaration_id()?;
+        let part = self.declarations.module_part(*self.module_parts.get(&declaration)?)?;
 
-pub(super) fn source_symbol_contribution_gate<'graph>(
-    source_graph: &'graph ProductSourceGraph,
-    symbols: &SymbolGraph,
-    module_parts: &BTreeMap<DeclarationId, ModulePartId>,
-    symbol: AnySymbolId,
-) -> Option<&'graph ModuleContributionGate> {
-    symbols
-        .symbol_key(symbol)
-        .and_then(SymbolKey::source_declaration_id)
-        .and_then(|declaration| module_parts.get(&declaration).copied())
-        .and_then(|part| source_graph.declarations().module_part(part))
-        .and_then(|part| source_graph.contribution_gate(part.syntax_anchor()))
+        self.contribution_gate(part.syntax_anchor())
+    }
 }
 
 impl Compilation {

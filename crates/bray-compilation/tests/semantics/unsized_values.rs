@@ -297,3 +297,21 @@ fn the_error_at_a_generic_use_shows_the_declaration_that_needs_a_value() {
             .any(|related| related.kind() == DiagnosticRelatedLocationKind::FixedSizeNeeded)
     }));
 }
+
+#[test]
+fn a_type_that_is_wrong_for_every_argument_is_an_error_where_it_is_written() {
+    assert_unsized(
+        r#"
+            struct Row<T> { cells: &Held<[T]>; }
+
+            func read<T>(pos held: &Held<[T]>) {}
+
+            func hold<T>() with(disposable<T>()) { let nothing: Held<[T]>? = none; }
+
+            func fine<T>(pos held: &Held<(T, T)>, pos rows: &Held<box[Heap] [T]>) {}
+
+            func run() { hold<u8>(); }
+        "#,
+        &["&Held<[T]>", "&Held<[T]>", "Held<[T]>?"],
+    );
+}

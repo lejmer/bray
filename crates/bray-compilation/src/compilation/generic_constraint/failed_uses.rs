@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{
-    BoundBlockItem, BoundCallableTarget, BoundExpression, BoundExpressionId, BoundUnit, BoundUnitKey,
-    CheckedExpressionSemantics, DeclaredValueTypeTemplates, SemanticSelection,
+    BoundCallableTarget, BoundExpression, BoundExpressionId, BoundUnit, CheckedExpressionSemantics,
+    DeclaredValueTypeTemplates, SemanticSelection,
 };
 use bray_checker::{CheckerRequestContext, TypeNormalizer};
 use bray_diagnostics::{
@@ -18,17 +18,16 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallableInstanceData, CallableSignatureQuery, GenericConstraintObligationKey, GenericSubstitutionId,
-    ImplementationRequirementKey, NamedTypeSymbolId, ProofOutcome, SelfTypeContext, SymbolQueryRequest,
-    TypeAssociatedLifecycleSlot, TypeExpressionTemplate, TypeId,
+    AnySymbolId, CallableInstanceData, CallableSignatureQuery, GenericConstraintObligationKey, GenericNeed,
+    GenericOwnerId, GenericSubstitutionId, ImplementationRequirementKey, NamedTypeSymbolId, ProofOutcome,
+    SelfTypeContext, SymbolQueryRequest, TypeAssociatedLifecycleSlot, TypeExpressionTemplate, TypeId,
 };
 
-use super::application::{concrete_application, type_applications};
+use super::application::{applied_declaration, type_applications};
 use super::instantiation::{span_of, storage_members};
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::checker::CompilationCheckerContext;
-use crate::compilation::constant::block_constant_key;
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::lowering::selected_invocations;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -169,7 +168,8 @@ impl<'compilation> FailedUseSearch<'compilation> {
         Ok(failed)
     }
 
-    /// Searches the declarations of the types that `ty` applies to concrete arguments.
+    /// Searches the declarations of the types that `ty` applies. Arguments that depend on generic parameters can already
+    /// be wrong for every value of the parameters, as in `Cell<[T]>`.
     fn search_type(&mut self, ty: TypeId) -> Search {
         if !self.types.insert(ty) {
             return Ok(Ok(()));
@@ -180,12 +180,15 @@ impl<'compilation> FailedUseSearch<'compilation> {
                 continue;
             }
 
-            let Some(application) = concrete_application(self.checker.semantic_values(), application) else {
-                continue;
-            };
+            let values = self.checker.semantic_values();
+
+            let (declaration, substitution) =
+                applied_declaration(values, application).expect("the type applies a declaration");
+
+            let owner = GenericOwnerId::try_new(declaration).expect("a named type or trait owns its constraints");
 
             let satisfied = self.compilation.generic_constraint_satisfaction_with_cancellation(
-                GenericConstraintObligationKey::new(application.owner, application.substitution),
+                GenericConstraintObligationKey::new(owner, substitution),
                 self.cancellation,
             )?;
 
@@ -194,23 +197,21 @@ impl<'compilation> FailedUseSearch<'compilation> {
                 continue;
             }
 
-            let (AnySymbolId::Struct(_) | AnySymbolId::Union(_)) = application.owner.symbol() else {
+            let (AnySymbolId::Struct(_) | AnySymbolId::Union(_)) = declaration else {
                 continue;
             };
 
-            let definition = NamedTypeSymbolId::try_from_any(application.owner.symbol())
-                .expect("a struct or a union is a named type");
+            let definition = NamedTypeSymbolId::try_from_any(declaration).expect("a struct or a union is a named type");
 
-            let arguments = Arguments {
-                substitution: application.substitution,
-                contextual_self: None,
-            };
+            let arguments = Arguments { substitution, contextual_self: None };
 
             if let Err(failed) = self.search_applied(arguments, |search| search.search_fields(definition, arguments))? {
                 return Ok(Err(failed));
             }
 
-            if let Err(failed) = self.search_lifecycle(application.ty)? {
+            if self.checker.semantic_values().type_is_concrete(application)
+                && let Err(failed) = self.search_lifecycle(application)?
+            {
                 return Ok(Err(failed));
             }
         }
@@ -315,12 +316,22 @@ impl<'compilation> FailedUseSearch<'compilation> {
 
     /// Returns what a type of a generic declaration is for the given arguments, or `None` for a type without generic
     /// parameters, which was checked where it is written.
-    fn given_type(&self, ty: TypeId, written_at: Option<SourceSpan>, arguments: Arguments) -> Search<Option<TypeId>> {
-        let values = self.checker.semantic_values();
-
-        if values.type_is_concrete(ty) {
+    fn given_type(
+        &mut self,
+        ty: TypeId,
+        written_at: Option<SourceSpan>,
+        arguments: Arguments,
+    ) -> Search<Option<TypeId>> {
+        if self.checker.semantic_values().type_is_concrete(ty) {
             return Ok(Ok(None));
         }
+
+        // rust-style: allow(discarded-failure-cause, reason = "what fails for all arguments has its own error where the type is written")
+        if self.search_type(ty)?.is_err() {
+            return Ok(Err(FailedUse::Reported));
+        }
+
+        let values = self.checker.semantic_values();
 
         let mut ty = values
             .substitute_type(ty, arguments.substitution)
@@ -358,7 +369,7 @@ impl<'compilation> FailedUseSearch<'compilation> {
         self.search_callable(CallableInstanceData::new(callable.definition(), substitution), None)
     }
 
-    /// Searches the signature and the body of a callable. The body of another package's callable isn't available.
+    /// Searches the signature and the body of a callable.
     fn search_callable(
         &mut self,
         callable: CallableInstanceData,
@@ -385,10 +396,15 @@ impl<'compilation> FailedUseSearch<'compilation> {
                 return Ok(Err(failed));
             }
 
-            match search.compilation.callable_body_key(callable.definition())? {
-                Some(body) => search.search_body(&body, arguments),
-                None => Ok(Ok(())),
+            let needs = search.compilation.generic_needs(callable.definition(), search.cancellation)?;
+
+            for (need, written_at) in needs.iter() {
+                if let Err(failed) = search.search_need(need, *written_at, arguments)? {
+                    return Ok(Err(failed));
+                }
             }
+
+            Ok(Ok(()))
         })
     }
 
@@ -429,119 +445,29 @@ impl<'compilation> FailedUseSearch<'compilation> {
         Ok(Ok(()))
     }
 
-    fn search_body(&mut self, key: &BoundUnitKey, arguments: Arguments) -> Search {
-        let compilation = self.compilation;
+    /// Searches something that a body needs from its generic arguments.
+    fn search_need(&mut self, need: &GenericNeed, written_at: Option<SourceSpan>, arguments: Arguments) -> Search {
+        match need {
+            GenericNeed::FixedSize(ty) => self.search_value_type(*ty, written_at, arguments),
+            GenericNeed::Type(ty) => self.search_open_type(*ty, written_at, arguments),
+            GenericNeed::Constant { term, ty } => {
+                let diagnostics = self.compilation.instantiated_constant_diagnostics(
+                    *term,
+                    *ty,
+                    written_at,
+                    arguments.substitution,
+                    arguments.contextual_self,
+                    self.cancellation,
+                )?;
 
-        // Cached queries share the Arc-backed identity of the unit.
-        let bound = compilation.bound_unit_with_cancellation(key.clone(), self.cancellation)?;
-        let declared = compilation.declared_value_type_templates_with_cancellation(key.clone(), self.cancellation)?;
-        let semantics = compilation.expression_semantics_with_cancellation(key.clone(), self.cancellation)?;
-
-        let storage = compilation.storage_plan_with_cancellation(key.clone(), self.cancellation)?;
-
-        // The diagnostics of a storage plan include those of the results that it is made from.
-        if storage.result().diagnostics().has_errors() {
-            return Ok(Ok(()));
-        }
-
-        let bound = bound.result().value();
-        let semantics = semantics.result().value();
-
-        let constants = bound.tree().blocks().flat_map(|(_, block)| {
-            block.items().iter().filter_map(|item| match item {
-                BoundBlockItem::LocalConstant(constant) => constant.symbol(),
-                BoundBlockItem::LocalBinding(_) | BoundBlockItem::Expression(_) => None,
-            })
-        });
-
-        for constant in constants {
-            let key = block_constant_key(bound, constant);
-            let written_at = span_of(key.source());
-            let term = compilation.embedded_unit_term(key.clone(), self.cancellation)?;
-            let ty = compilation.block_constant_type(bound, constant, self.cancellation)?;
-            let values = self.checker.semantic_values();
-
-            // A constant that depends on no parameter is checked on its own.
-            if values.constant_term_is_closed(*term.value()) && values.type_is_concrete(ty) {
-                let own = compilation.embedded_constant_value_diagnostics(key, self.cancellation)?;
-
-                if own.has_errors() {
-                    return Ok(Err(FailedUse::Reported));
-                }
-
-                continue;
+                Ok(first_failure(&diagnostics, written_at).map_or(Ok(()), Err))
             }
+            GenericNeed::Call { callable, dispatch } => {
+                let callable = *self.checker.semantic_values().callable_instance_data(*callable);
 
-            let mut diagnostics = DiagnosticBag::new();
-
-            compilation.instantiated_block_constant_reference(
-                bound,
-                constant,
-                arguments.substitution,
-                arguments.contextual_self,
-                self.cancellation,
-                &mut diagnostics,
-            )?;
-
-            if let Some(failed) = first_failure(&diagnostics, Some(written_at)) {
-                return Ok(Err(failed));
+                self.search_open_call(callable, *dispatch, written_at, arguments)
             }
         }
-
-        for (template, span) in compilation.written_types(bound, declared.result().value()) {
-            if let Err(failed) = self.search_written_type(template, Some(span), arguments)? {
-                return Ok(Err(failed));
-            }
-        }
-
-        for (expression, node) in bound.tree().expressions() {
-            let span = span_of(node.origin().source_anchor());
-
-            if let Some(ty) = semantics.types().expression(expression).filter(|ty| !ty.is_recovered())
-                && let Err(failed) = self.search_open_type(ty.ty(), Some(span), arguments)?
-            {
-                return Ok(Err(failed));
-            }
-
-            let Some(selection) = semantics.selections().expression(expression) else {
-                continue;
-            };
-
-            for (callable, requirement) in selected_callables(selection) {
-                if let Err(failed) = self.search_open_call(callable, requirement, span, arguments)? {
-                    return Ok(Err(failed));
-                }
-            }
-        }
-
-        let storage = storage.result().value();
-
-        for plan in storage
-            .access_plans()
-            .iter()
-            .filter(|plan| bray_checker::takes_place_value(storage, **plan))
-        {
-            let taken = storage.access(plan.access()).expect("an access plan names its access");
-
-            let node = bound
-                .view()
-                .expression(plan.expression())
-                .expect("an access plan names an expression of its unit");
-
-            let span = span_of(node.origin().source_anchor());
-
-            if let Err(failed) = self.search_value_type(taken.reached_type(), Some(span), arguments)? {
-                return Ok(Err(failed));
-            }
-        }
-
-        for nested in bound.nested_units() {
-            if let Err(failed) = self.search_body(nested, arguments)? {
-                return Ok(Err(failed));
-            }
-        }
-
-        Ok(Ok(()))
     }
 
     /// Searches what a call in a generic declaration runs for the given arguments.
@@ -549,15 +475,10 @@ impl<'compilation> FailedUseSearch<'compilation> {
         &mut self,
         callable: CallableInstanceData,
         requirement: Option<ImplementationRequirementKey>,
-        span: SourceSpan,
+        written_at: Option<SourceSpan>,
         arguments: Arguments,
     ) -> Search {
         let values = self.checker.semantic_values();
-
-        // A call that gives concrete arguments was checked where it is written.
-        if requirement.is_none() && values.substitution_is_concrete(callable.substitution()) {
-            return Ok(Ok(()));
-        }
 
         let mut substitution = values
             .substitute_generic_substitution(callable.substitution(), arguments.substitution)
@@ -573,7 +494,7 @@ impl<'compilation> FailedUseSearch<'compilation> {
 
         let substitution = normalizer.normalize_substitution(substitution).map_err(FactQueryError::from)?;
 
-        if let Some(failed) = first_failure(&normalizer.take_diagnostics(), Some(span)) {
+        if let Some(failed) = first_failure(&normalizer.take_diagnostics(), written_at) {
             return Ok(Err(failed));
         }
 

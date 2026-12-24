@@ -227,18 +227,10 @@ impl Compilation {
             let action = self.codegen_lifecycle_action(&helper, cancellation)?;
 
             if matches!(helper, MirHelperReference::Destroy(..))
-                && matches!(
-                    action,
-                    bray_bound_tree::LifecycleAction::RawBuffer(_)
-                        | bray_bound_tree::LifecycleAction::Generator(_)
-                        | bray_bound_tree::LifecycleAction::Owned { .. }
-                )
+                && (action.visits_buffer() || matches!(action, bray_bound_tree::LifecycleAction::Owned { .. }))
             {
                 for role in [
-                    if matches!(
-                        action,
-                        bray_bound_tree::LifecycleAction::RawBuffer(_) | bray_bound_tree::LifecycleAction::Generator(_)
-                    ) {
+                    if action.visits_buffer() {
                         bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer
                     } else {
                         bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic)

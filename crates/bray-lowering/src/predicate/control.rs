@@ -360,7 +360,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         let presents_result = call.presents_result();
         let fallible = call.may_propagate_panic();
-        let mut value = self.value(block, MirOperationKind::Call(call), ty)?;
+        let mut value = self.value(block, MirOperationKind::Call(Box::new(call)), ty)?;
 
         if fallible {
             (block, value) = self.returned_value(block, value)?;

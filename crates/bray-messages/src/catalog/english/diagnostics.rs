@@ -1038,6 +1038,10 @@ const NOTE_LOOP_CONTROL_BELONGS_TO_LOOP: &[MessageTemplatePart] = &[MessageTempl
     "it needs a loop in the same function or lambda body, so use `return` to leave the body",
 )];
 
+const NOTE_KEYWORD_COVERS_WHOLE_EXPRESSION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "`trusted`, `try`, `await` and `catch` cover the whole expression after them, so use parentheses to show what the operator before them applies to",
+)];
+
 const NOTE_SELF_REQUIRES_ENCLOSING_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Self refers to the enclosing type, trait or implementation, so use it only inside one",
 )];
@@ -2743,6 +2747,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::SelfMemberBelongsToOld
         | DiagnosticNoteKind::YieldBelongsToRegion
         | DiagnosticNoteKind::LoopControlBelongsToLoop
+        | DiagnosticNoteKind::KeywordCoversWholeExpression
         | DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult
         | DiagnosticNoteKind::TypeInferenceNeedsConstraint
         | DiagnosticNoteKind::BlockEndGivesUnit
@@ -3580,6 +3585,11 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
             MessageTemplatePart::Text("` is used outside a loop"),
         ]),
+        DiagnosticKind::BindingUnaryOperatorCoversOperation => MessageTemplate::new(&[
+            MessageTemplatePart::Text("`"),
+            MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+            MessageTemplatePart::Text("` applies to the result of the whole operation, not only to its left side"),
+        ]),
         DiagnosticKind::BindingGenericApplicationRequiresName => {
             MessageTemplate::new(BINDING_GENERIC_APPLICATION_REQUIRES_NAME)
         }
@@ -3796,7 +3806,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::GenericArgumentRequiresType => MessageTemplate::new(NOTE_GENERIC_ARGUMENT_REQUIRES_TYPE),
         DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult
         | DiagnosticNoteKind::YieldBelongsToRegion
-        | DiagnosticNoteKind::LoopControlBelongsToLoop => value_flow_note_template(kind),
+        | DiagnosticNoteKind::LoopControlBelongsToLoop
+        | DiagnosticNoteKind::KeywordCoversWholeExpression => expression_note_template(kind),
         DiagnosticNoteKind::TypeInferenceNeedsConstraint => MessageTemplate::new(NOTE_TYPE_INFERENCE_NEEDS_CONSTRAINT),
         DiagnosticNoteKind::BlockEndGivesUnit => MessageTemplate::new(NOTE_BLOCK_END_GIVES_UNIT),
         DiagnosticNoteKind::ImplementTraitOfView => MessageTemplate::new(NOTE_IMPLEMENT_TRAIT_OF_VIEW),
@@ -3996,15 +4007,16 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     }
 }
 
-/// Returns the notes about where the value of an expression goes.
-const fn value_flow_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+/// Returns the notes about what an expression covers and where its value goes.
+const fn expression_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     match kind {
         DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult => MessageTemplate::new(&[MessageTemplatePart::Text(
             "use `_ = expression;` to acknowledge an intentionally unused result",
         )]),
         DiagnosticNoteKind::YieldBelongsToRegion => MessageTemplate::new(NOTE_YIELD_BELONGS_TO_REGION),
         DiagnosticNoteKind::LoopControlBelongsToLoop => MessageTemplate::new(NOTE_LOOP_CONTROL_BELONGS_TO_LOOP),
-        _ => panic!("only a note about where a value goes has a template here"),
+        DiagnosticNoteKind::KeywordCoversWholeExpression => MessageTemplate::new(NOTE_KEYWORD_COVERS_WHOLE_EXPRESSION),
+        _ => panic!("only a note about an expression has a template here"),
     }
 }
 

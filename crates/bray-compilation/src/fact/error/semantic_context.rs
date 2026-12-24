@@ -181,6 +181,11 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "visible_body"
         }
+        Fact::GenericNeeds(unit) => {
+            push_bound_unit_key(fields, unit);
+
+            "generic_needs"
+        }
         Fact::ConstantBodyTemplate(unit) => {
             push_bound_unit_key(fields, unit);
 

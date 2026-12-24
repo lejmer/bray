@@ -152,6 +152,8 @@ pub enum InterfaceInspectionRecordKind {
     TypeRequirements,
     /// The trait applications that refinements refine.
     TraitRefinements,
+    /// What the bodies of generic callables need from their arguments.
+    GenericNeeds,
     /// Callable signature semantics.
     CallableSignatures,
     /// Generic declaration semantics.
@@ -201,6 +203,7 @@ impl InterfaceInspectionRecordKind {
             Self::CallFacts => "call_facts",
             Self::TypeRequirements => "type_requirements",
             Self::TraitRefinements => "trait_refinements",
+            Self::GenericNeeds => "generic_needs",
             Self::CallableSignatures => "callable_signatures",
             Self::GenericDeclarations => "generic_declarations",
             Self::CallableParameterDefaults => "callable_parameter_defaults",

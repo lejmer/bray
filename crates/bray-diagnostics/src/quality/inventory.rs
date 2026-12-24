@@ -725,6 +725,26 @@ impl DiagnosticKind {
                 &[TokenText],
                 note_components!(&[TokenText], DiagnosticNoteKind::LoopControlBelongsToLoop),
             ),
+            Self::BindingUnaryOperatorCoversOperation => Self::quality_source(
+                &[TokenText],
+                &[
+                    DiagnosticComponentContract::PrimaryMessage { args: &[TokenText] },
+                    DiagnosticComponentContract::Note {
+                        kinds: &[DiagnosticNoteKind::KeywordCoversWholeExpression],
+                        args: &[],
+                    },
+                    DiagnosticComponentContract::Suggestion {
+                        kind: DiagnosticSuggestionKind::LimitUnaryOperator,
+                        applicability: DiagnosticSuggestionApplicability::MaybeApplicable,
+                        args: &[],
+                    },
+                    DiagnosticComponentContract::Suggestion {
+                        kind: DiagnosticSuggestionKind::GroupCoveredOperation,
+                        applicability: DiagnosticSuggestionApplicability::MaybeApplicable,
+                        args: &[],
+                    },
+                ],
+            ),
             Self::BindingSelfOutsideType => Self::quality_source(
                 &[TokenText],
                 note_components!(&[TokenText], DiagnosticNoteKind::SelfRequiresEnclosingType),

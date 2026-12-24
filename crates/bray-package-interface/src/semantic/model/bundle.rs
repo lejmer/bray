@@ -4,7 +4,7 @@ use super::{
     InterfaceAbiDependency, InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableInstance,
     InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstantTerm,
     InterfaceConstantValue, InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType,
-    InterfaceGenericDeclaration, InterfaceGenericSubstitution, InterfaceImplementationInstance,
+    InterfaceGenericDeclaration, InterfaceGenericNeeds, InterfaceGenericSubstitution, InterfaceImplementationInstance,
     InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceRuntimeRequirement, InterfaceSemanticRecord,
     InterfaceSemanticRecordKind, InterfaceSourceProvenance, InterfaceTargetPropertyDependency,
     InterfaceTraitApplication, InterfaceTraitRefinement, InterfaceType, InterfaceTypeRepresentation,
@@ -26,6 +26,7 @@ pub struct InterfaceSemantics {
     pub(crate) call_facts: Arc<[InterfaceCallFacts]>,
     pub(crate) type_requirements: Arc<[InterfaceTypeRequirements]>,
     pub(crate) trait_refinements: Arc<[InterfaceTraitRefinement]>,
+    pub(crate) generic_needs: Arc<[InterfaceGenericNeeds]>,
     pub(crate) callable_signatures: Arc<[InterfaceCallableSignature]>,
     pub(crate) generic_declarations: Arc<[InterfaceGenericDeclaration]>,
     pub(crate) callable_parameter_defaults: Arc<[InterfaceCallableParameterDefault]>,
@@ -112,6 +113,13 @@ impl InterfaceSemantics {
         trait_refinements: impl IntoIterator<Item = InterfaceTraitRefinement>,
     ) -> Self {
         self.trait_refinements = trait_refinements.into_iter().collect();
+
+        self
+    }
+
+    /// Replaces what the bodies of generic callables need from their arguments, in canonical owner order.
+    pub fn with_generic_needs(mut self, generic_needs: impl IntoIterator<Item = InterfaceGenericNeeds>) -> Self {
+        self.generic_needs = generic_needs.into_iter().collect();
 
         self
     }
@@ -240,6 +248,11 @@ impl InterfaceSemantics {
         &self.trait_refinements
     }
 
+    /// Returns what the bodies of generic callables need from their arguments, in canonical owner order.
+    pub fn generic_needs(&self) -> &[InterfaceGenericNeeds] {
+        &self.generic_needs
+    }
+
     /// Returns callable signatures in canonical owner order.
     pub fn callable_signatures(&self) -> &[InterfaceCallableSignature] {
         &self.callable_signatures
@@ -362,6 +375,17 @@ impl InterfaceSemantics {
                     section: crate::InterfaceSectionTag::Contracts,
                     record: checked_record(index),
                 });
+
+        let generic_needs = self
+            .generic_needs
+            .iter()
+            .enumerate()
+            .map(|(index, record)| InterfaceSemanticRecord {
+                owner: record.owner.clone(),
+                kind: InterfaceSemanticRecordKind::GenericNeeds,
+                section: crate::InterfaceSectionTag::Contracts,
+                record: checked_record(index),
+            });
 
         let callable_signatures =
             self.callable_signatures
@@ -489,6 +513,7 @@ impl InterfaceSemantics {
             .chain(call_facts)
             .chain(type_requirements)
             .chain(trait_refinements)
+            .chain(generic_needs)
             .chain(callable_signatures)
             .chain(generic_declarations)
             .chain(callable_parameter_defaults)

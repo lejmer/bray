@@ -18,6 +18,7 @@ pub(crate) const fn profile_query_kind(key: &CompilationFactKey) -> ProfileQuery
         CompilationFactKey::StorageCleanup(_) => ProfileQueryKind::StorageCleanup,
         CompilationFactKey::MemoryOperations(_) => ProfileQueryKind::MemoryOperations,
         CompilationFactKey::VisibleBody(_) => ProfileQueryKind::VisibleBody,
+        CompilationFactKey::GenericNeeds(_) => ProfileQueryKind::GenericNeeds,
         CompilationFactKey::SelectedBodyBehavior(_) => ProfileQueryKind::SelectedBodyBehavior,
         CompilationFactKey::CheckedBodyBehavior(_) => ProfileQueryKind::CheckedBodyBehavior,
         CompilationFactKey::LoweredUnit(_) => ProfileQueryKind::LoweredUnit,

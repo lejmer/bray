@@ -42,6 +42,6 @@ pub(in crate::compilation) use environment::{
     visible_generic_const_parameters, visible_generic_parameters,
 };
 pub(in crate::compilation) use imported::{
-    imported_call_facts, imported_declaration_template, imported_declaration_template_at, imported_implementation,
-    imported_target_inputs, imported_type_requirements, target_mismatch,
+    imported_call_facts, imported_declaration_template, imported_declaration_template_at, imported_generic_needs,
+    imported_implementation, imported_target_inputs, imported_type_requirements, target_mismatch,
 };

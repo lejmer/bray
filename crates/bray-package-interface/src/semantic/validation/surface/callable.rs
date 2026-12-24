@@ -47,6 +47,11 @@ impl InterfaceSemantics {
                 .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::TraitRefinement, index))?;
         }
 
+        for (index, record) in self.generic_needs.iter().enumerate() {
+            self.validate_references(record, symbol_count, dependency_count)
+                .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::GenericNeeds, index))?;
+        }
+
         for (index, signature) in self.callable_signatures.iter().enumerate() {
             self.validate_references(signature, symbol_count, dependency_count)
                 .and_then(|()| self.validate_callable_signature(signature, surface))

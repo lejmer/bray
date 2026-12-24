@@ -10,7 +10,6 @@ use bray_symbols::{
 use super::aggregation::sort_symbols_by_key;
 use crate::compilation::Compilation;
 use crate::compilation::binder;
-use crate::compilation::source_graph::{source_declaration_module_parts, source_symbol_contribution_gate};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 #[derive(Hash)]
@@ -45,8 +44,6 @@ impl Compilation {
 
         let source_graph = self.product_source_graph()?;
 
-        let source_module_parts = source_declaration_module_parts(source_graph.declarations());
-
         let imported = binding_context.imported_symbols().map_err(binder::binding_query_error)?;
 
         let mut implementations = binding_context
@@ -55,13 +52,9 @@ impl Compilation {
             .iter()
             .filter(|implementation| {
                 implementation.origin() != SymbolOrigin::Source
-                    || source_symbol_contribution_gate(
-                        source_graph,
-                        binding_context.symbols(),
-                        &source_module_parts,
-                        implementation.id().into(),
-                    )
-                    .is_some()
+                    || source_graph
+                        .symbol_contribution_gate(binding_context.symbols(), implementation.id().into())
+                        .is_some()
             })
             .map(|implementation| implementation.id())
             .chain(

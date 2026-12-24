@@ -92,6 +92,8 @@ pub enum DiagnosticInterfaceSemanticRecordKind {
     TypeRequirements,
     /// The trait application that a refinement refines.
     TraitRefinement,
+    /// What the body of a generic callable needs from its arguments.
+    GenericNeeds,
     /// Declaration-owned checked template.
     DeclarationTemplate,
     /// Public implementation subject and applied trait.
@@ -119,6 +121,7 @@ impl DiagnosticInterfaceSemanticRecordKind {
             Self::CallFacts => "call_facts",
             Self::TypeRequirements => "type_requirements",
             Self::TraitRefinement => "trait_refinement",
+            Self::GenericNeeds => "generic_needs",
             Self::DeclarationTemplate => "declaration_template",
             Self::Implementation => "implementation",
             Self::TargetProperty => "target_property",

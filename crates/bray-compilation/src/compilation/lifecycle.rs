@@ -59,22 +59,33 @@ impl Compilation {
             }
         };
 
-        let callable = super::implementation::callable_instance(values, member, [*substitution])?;
-        let binding = self.binding_context(cancellation)?;
+        let (callable, member_diagnostics) =
+            self.type_member_callable(member, *substitution, cancellation)?.into_parts();
 
         let mut diagnostics = surface.diagnostics().clone();
 
+        diagnostics.add_range(member_diagnostics);
+
+        Ok(DiagnosticResult::new(callable, diagnostics))
+    }
+
+    /// Returns a callable member of a named type for the generic arguments of the type.
+    pub(in crate::compilation) fn type_member_callable(
+        &self,
+        member: bray_symbols::AnySymbolId,
+        substitution: bray_symbols::GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<Option<CallableInstanceData>>, FactQueryError> {
+        let callable = super::implementation::callable_instance(self.semantic_value_store()?, member, [substitution])?;
+
+        let binding = self.binding_context(cancellation)?;
         let inherited = self.inherited_callable_substitution(&binding, callable)?;
 
-        diagnostics.add_range(inherited.diagnostics().iter().cloned());
+        let callable =
+            (*inherited.value()).map(|substitution| CallableInstanceData::new(callable.definition(), substitution));
 
-        let Some(substitution) = *inherited.value() else {
-            return Ok(DiagnosticResult::new(None, diagnostics));
-        };
-
-        let callable = CallableInstanceData::new(callable.definition(), substitution);
-
-        Ok(DiagnosticResult::new(Some(callable), diagnostics))
+        // The callable outlives the query result that found its generic arguments.
+        Ok(DiagnosticResult::new(callable, inherited.diagnostics().clone()))
     }
 
     /// Returns the lifecycle member that a type declares for `slot`, if it has one, with its signature.

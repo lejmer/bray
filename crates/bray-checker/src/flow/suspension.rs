@@ -251,7 +251,7 @@ impl<'unit> FrameCalls<'unit> {
                     }),
                     Some(frame),
                 ) => {
-                    made.insert(frame, (id, call));
+                    made.insert(frame, (id, call.as_ref()));
                 }
                 (
                     MirOperationKind::Async(MirAsyncOperation::CreateFrame {

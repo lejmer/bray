@@ -1,0 +1,175 @@
+trusted module std.memory;
+
+using core.memory;
+using std.numeric;
+
+/// Memory for elements that don't have to lie side by side. The occupancy alone says which slots hold one.
+///
+/// The end of a slot buffer cancels, finishes and destroys exactly those elements. Then it releases the memory and ends
+/// the occupancy. To find the elements, it calls two methods of the occupancy, which must always return:
+///
+/// - `func next_slot(pos position: usize, capacity: usize) -> usize` returns the end of the slot to visit after the one
+///   at `position`, or zero after the last one. The first position is the capacity, which no slot has.
+/// - `mut func vacate(pos index: usize)` records that the slot that was visited last holds no element any more. This
+///   happens before the element is destroyed, so no element can end twice.
+internal struct SlotBuffer<T, Occupancy>
+{
+    // The prefix of this buffer stays empty, so it only owns the memory.
+    mut slots: RawBuffer<T>;
+    mut occupancy: Occupancy;
+}
+
+/// Borrows the element in a slot. The slot must hold one.
+trusted internal func borrow_slot<T>(pos slots: &RawBuffer<T>, index: usize) -> &T
+    uses(raw_memory, unchecked_alias)
+{
+    let address: DataPointer<T> = element_pointer<T>(slots, index, count = 1);
+
+    return trusted &address.*;
+}
+
+/// Borrows the elements in `count` slots side by side. Each of them must hold one.
+trusted internal func borrow_slots<T>(pos slots: &RawBuffer<T>, from: usize, count: usize) -> &[T]
+    uses(raw_memory, unchecked_alias)
+{
+    let first: DataPointer<T> = element_pointer<T>(slots, from, count = count);
+
+    return trusted &first[0..count];
+}
+
+/// Borrows the element in a slot. The slot must hold one.
+trusted internal func borrow_slot_mut<T>(pos slots: &mut RawBuffer<T>, index: usize) -> &mut T
+    uses(raw_memory, unchecked_alias)
+{
+    let address: DataPointer<T> = element_pointer<T>(&slots.*, index, count = 1);
+
+    return trusted &mut address.*;
+}
+
+/// Moves an element into an empty slot. The caller records it in the occupancy.
+trusted internal func write_slot<T>(pos slots: &mut RawBuffer<T>, pos value: T, index: usize)
+    uses(raw_memory, unchecked_init)
+{
+    trusted write<T>(slot_pointer<T>(&slots.*, index, count = 1), value);
+
+    keep_prefix<T>(slots.pointer.address, count = slots.initialized);
+}
+
+/// Moves the element out of a slot. The caller records that the slot is empty.
+trusted internal func take_slot<T>(pos slots: &mut RawBuffer<T>, index: usize) -> T
+    uses(raw_memory)
+{
+    let address: DataPointer<T> = element_pointer<T>(&slots.*, index, count = 1);
+    let value: T = trusted read<T>(address);
+
+    keep_prefix<T>(slots.pointer.address, count = slots.initialized);
+
+    return value;
+}
+
+/// Moves the elements of `count` slots to other slots of the same buffer, which may overlap the old ones.
+trusted internal func shift_slots<T>(pos slots: &mut RawBuffer<T>, from: usize, to: usize, count: usize)
+    uses(raw_memory, unchecked_init)
+{
+    let destination: DataPointer<T> = slot_pointer<T>(&slots.*, to, count = count);
+    let source: DataPointer<T> = element_pointer<T>(&slots.*, from, count = count);
+
+    trusted copy_overlapping<T>(source, destination, count = count);
+
+    keep_prefix<T>(slots.pointer.address, count = slots.initialized);
+}
+
+/// Moves `count` slots to empty slots of another buffer. A slot without an element stays one.
+trusted internal func move_slots<T>(
+    pos source: &mut RawBuffer<T>,
+    pos destination: &mut RawBuffer<T>,
+    from: usize,
+    to: usize,
+    count: usize,
+)
+    uses(raw_memory, unchecked_init, layout_reinterpret)
+{
+    let old_place: DataPointer<Uninit<T>> = trusted reinterpret<Uninit<T>, T>(
+        slot_pointer<T>(&source.*, from, count = count)
+    );
+
+    let new_place: DataPointer<Uninit<T>> = trusted reinterpret<Uninit<T>, T>(
+        slot_pointer<T>(&destination.*, to, count = count)
+    );
+
+    // Two buffers share no memory, and any bytes are a value of the uninitialized type.
+    let authorize = trusted lambda(
+        pos left: DataPointer<Uninit<T>>,
+        pos right: DataPointer<Uninit<T>>,
+        pos count: usize,
+    )
+        ensures(
+            trusted core.memory.valid_read<Uninit<T>>(pointer = left, count = count),
+            trusted core.memory.initialized_range_as<Uninit<T>>(pointer = left, count = count),
+            trusted core.memory.valid_write<Uninit<T>>(pointer = right, count = count),
+            trusted core.memory.non_overlapping<Uninit<T>>(
+                left = left,
+                left_count = count,
+                right = right,
+                right_count = count,
+            ),
+        )
+        executes(pure, total) {};
+
+    authorize(old_place, new_place, count);
+
+    trusted copy<Uninit<T>>(old_place, new_place, count = count);
+
+    keep_prefix<T>(source.pointer.address, count = source.initialized);
+    keep_prefix<T>(destination.pointer.address, count = destination.initialized);
+}
+
+/// Exchanges the elements of two slots that hold one.
+trusted internal func swap_slots<T>(pos slots: &mut RawBuffer<T>, left: usize, right: usize)
+{
+    if left == right
+    {
+        return unit;
+    }
+
+    let previous: T = take_slot<T>(&mut slots.*, index = left);
+
+    shift_slots<T>(&mut slots.*, from = right, to = left, count = 1);
+    write_slot<T>(&mut slots.*, previous, index = right);
+}
+
+/// Vouches that the elements of a prefix are where they were, because the slots that changed lie behind it.
+trusted internal func keep_prefix<T>(pos first: DataPointer<T>, count: usize)
+    ensures(trusted core.memory.initialized_range_as<T>(pointer = first, count = count))
+    executes(pure, total) {}
+
+/// Returns the address of `count` slots. The caller vouches that they lie within the capacity.
+trusted internal func slot_pointer<T>(pos slots: &RawBuffer<T>, pos index: usize, count: usize) -> DataPointer<T>
+    ensures(
+        trusted core.memory.valid_write<T>(pointer = result, count = count),
+        trusted core.memory.aligned_for<T>(pointer = result),
+    )
+    executes(pure, total)
+{
+    return offset<T>(slots.pointer.address, elements = std.numeric.truncate_to<isize>(index));
+}
+
+/// Returns the address of `count` slots. The caller vouches that each of them holds an element.
+trusted internal func element_pointer<T>(pos slots: &RawBuffer<T>, pos index: usize, count: usize) -> DataPointer<T>
+    ensures(
+        trusted core.memory.valid_read<T>(pointer = result, count = count),
+        trusted core.memory.valid_write<T>(pointer = result, count = count),
+        trusted core.memory.aligned_for<T>(pointer = result),
+        trusted core.memory.initialized_as<T>(pointer = result),
+        trusted core.memory.initialized_range_as<T>(pointer = result, count = count),
+        trusted core.memory.shared_alias_valid<T>(pointer = result, count = count),
+        trusted core.memory.exclusive_alias_valid<T>(pointer = result, count = count),
+        trusted core.memory.epoch_current<T>(pointer = result, count = count),
+        trusted core.memory.synchronized_access<T>(pointer = result, count = count),
+        trusted core.memory.movement_stable<T>(pointer = result, count = count),
+        trusted core.memory.finalization_pending<T>(pointer = result, count = count),
+    )
+    executes(pure, total)
+{
+    return slot_pointer<T>(slots, index, count = count);
+}

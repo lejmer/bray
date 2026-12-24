@@ -12,6 +12,7 @@ pub(super) struct ContractRecordTables<'bytes> {
     pub(super) call_facts: RecordTable<'bytes>,
     pub(super) type_requirements: RecordTable<'bytes>,
     pub(super) trait_refinements: RecordTable<'bytes>,
+    pub(super) generic_needs: RecordTable<'bytes>,
 }
 
 pub(super) fn decode_contract_tables<'bytes>(
@@ -25,6 +26,7 @@ pub(super) fn decode_contract_tables<'bytes>(
     let call_facts = RecordTable::read_from(&mut reader, context, section.tag())?;
     let type_requirements = RecordTable::read_from(&mut reader, context, section.tag())?;
     let trait_refinements = RecordTable::read_from(&mut reader, context, section.tag())?;
+    let generic_needs = RecordTable::read_from(&mut reader, context, section.tag())?;
 
     validate_record_count(
         section,
@@ -34,6 +36,7 @@ pub(super) fn decode_contract_tables<'bytes>(
             call_facts.len(),
             type_requirements.len(),
             trait_refinements.len(),
+            generic_needs.len(),
         ],
     )?;
 
@@ -45,6 +48,7 @@ pub(super) fn decode_contract_tables<'bytes>(
         call_facts,
         type_requirements,
         trait_refinements,
+        generic_needs,
     })
 }
 
@@ -65,11 +69,14 @@ pub(super) fn decode_contracts(
 
     let trait_refinements = tables.trait_refinements.decode_all(context, decode_value)?;
 
+    let generic_needs = tables.generic_needs.decode_all(context, decode_value)?;
+
     semantics.constraints = constraints.into();
     semantics.callable_contracts = callables.into();
     semantics.call_facts = call_facts.into();
     semantics.type_requirements = type_requirements.into();
     semantics.trait_refinements = trait_refinements.into();
+    semantics.generic_needs = generic_needs.into();
 
     Ok(())
 }

@@ -52,6 +52,9 @@ return `none` when empty. Indexed access is constant time, and traversal is line
 operations and `Queue<T>` exposes first-in-first-out operations. A queue yields its values from front to back, and a
 stack from top to bottom. Construction creates an empty adapter, while `from_deque` explicitly adopts existing storage.
 
+When a sequence collection ends or is cleared, it ends its remaining elements from the last one to the first one. A
+stack ends them from top to bottom.
+
 ## Iteration
 
 Adapters retain their source cursor, callable, and borrowed dependencies. They advance lazily. `take` yields at most its

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::contracts::{PlannedBorrowCapability, StorageAlternative};
 use super::model::ResolvedStorageAccess;
 use crate::{BoundUnitId, StorageAccess, StorageIdentity, StorageIdentityId, StoragePath};
@@ -67,11 +69,7 @@ fn resolve_borrowed_access(
                 projections: shared_slice(path.projections.iter().chain(access.projections()).copied()),
             })),
         ),
-        Some(storage) => (
-            storage,
-            shared_slice(access.projections().iter().copied()),
-            inherited.paths.clone(),
-        ),
+        Some(storage) => (storage, Arc::clone(access.projections_shared()), Arc::clone(&inherited.paths)),
     };
 
     Some(ResolvedStorageAccess {
@@ -93,6 +91,11 @@ fn resolve_storage_access(
     resolved: &[Option<ResolvedStorageAccess>],
 ) -> Option<ResolvedStorageAccess> {
     let identity = identities.get(root.storage_index()?)?;
+
+    let logical = StoragePath {
+        root,
+        projections: Arc::clone(access.projections_shared()),
+    };
 
     let paths = match identity {
         StorageIdentity::Alternative { alternative, .. } => {
@@ -119,18 +122,9 @@ fn resolve_storage_access(
 
             paths
         }
-        _ => vec![StoragePath {
-            root,
-            projections: shared_slice(access.projections().iter().copied()),
-        }],
+        // The path shares its projections with the access.
+        _ => vec![logical.clone()],
     };
 
-    Some(ResolvedStorageAccess {
-        logical: StoragePath {
-            root,
-            projections: shared_slice(access.projections().iter().copied()),
-        },
-        paths: paths.into(),
-        reference: None,
-    })
+    Some(ResolvedStorageAccess { logical, paths: paths.into(), reference: None })
 }

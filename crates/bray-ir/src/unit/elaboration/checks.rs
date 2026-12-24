@@ -250,7 +250,7 @@ mod tests {
             [],
         );
 
-        let condition = push(MirOperationKind::Call(call));
+        let condition = push(MirOperationKind::Call(Box::new(call)));
 
         let check = MirTerminatorKind::Branch {
             condition,
