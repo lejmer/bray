@@ -24,7 +24,7 @@ impl TrustedConditions<'_, '_> {
         let mut found = Vec::new();
 
         // A postcondition is no code that a caller calls.
-        if premises.clauses.completion.is_some() {
+        if premises.clauses.requires.is_empty() || premises.clauses.completion.is_some() {
             return Ok(found);
         }
 

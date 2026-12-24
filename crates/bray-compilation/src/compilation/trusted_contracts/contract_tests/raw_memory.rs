@@ -439,6 +439,12 @@ fn raw_retirement_keeps_owned_and_shared_borrowed_storage() {
                     trusted core.memory.aligned_for<u8>(pointer = owner.pointer),
                     trusted core.memory.initialized_as<u8>(pointer = owner.pointer)
                 )
+                ensures(
+                    !trusted core.memory.owned_allocation(pointer = allocation, bytes = 1, align = 1),
+                    !trusted core.memory.cleanup_resolved(pointer = allocation, count = 1),
+                    trusted core.memory.valid_read<u8>(pointer = owner.pointer, count = 1),
+                    trusted core.memory.initialized_as<u8>(pointer = owner.pointer),
+                )
                 uses(CAPABILITIES)
             {
                 trusted core.memory.deallocate(allocation, bytes = 1, align = 1);
@@ -506,11 +512,14 @@ fn returned_raw_allocation_retains_the_exact_preceding_discharge() {
                 trusted core.memory.initialized_as<Value>(pointer = pointer),
                 trusted core.memory.aligned_for<Value>(pointer = pointer)
             )
-            ensures(trusted core.memory.owned_allocation(
-                pointer = result.pointer,
-                bytes = 1,
-                align = 1
-            ))
+            ensures(
+                trusted core.memory.owned_allocation(
+                    pointer = result.pointer,
+                    bytes = 1,
+                    align = 1
+                ),
+                !trusted core.memory.initialized_as<Value>(pointer = pointer),
+            )
             uses(raw_memory)
         {
             let value = trusted core.memory.read<Value>(pointer);
@@ -532,6 +541,15 @@ fn returned_raw_allocation_retains_the_exact_preceding_discharge() {
                 trusted core.memory.valid_read<Value>(pointer = pointer, count = 1),
                 trusted core.memory.valid_write<Value>(pointer = pointer, count = 1),
                 trusted core.memory.aligned_for<Value>(pointer = pointer)
+            )
+            ensures(
+                !trusted core.memory.owned_allocation(
+                    pointer = core.memory.byte_address<Value>(pointer),
+                    bytes = 1,
+                    align = 1
+                ),
+                !trusted core.memory.valid_read<Value>(pointer = pointer, count = 1),
+                !trusted core.memory.valid_write<Value>(pointer = pointer, count = 1),
             )
             uses(raw_memory, unchecked_init)
         {
@@ -757,11 +775,12 @@ fn checked_raw_primitives_complete_only_on_their_required_storage_domains() {
         }
     }
 
-    for (pointee, result, access, capabilities, body) in [
+    for (pointee, result, access, ended, capabilities, body) in [
         (
             "u8",
             "u8",
             "write",
+            "",
             "raw_memory, unchecked_init",
             "trusted core.memory.write<u8>(pointer, 1); return 0;",
         ),
@@ -769,6 +788,7 @@ fn checked_raw_primitives_complete_only_on_their_required_storage_domains() {
             "Owner",
             "Owner",
             "read",
+            "ensures(!trusted core.memory.initialized_as<Owner>(pointer = pointer))",
             "raw_memory",
             "return trusted core.memory.read<Owner>(pointer);",
         ),
@@ -788,6 +808,7 @@ fn checked_raw_primitives_complete_only_on_their_required_storage_domains() {
                     trusted core.memory.aligned_for<{pointee}>(pointer = pointer),
                     trusted core.memory.initialized_as<{pointee}>(pointer = pointer),
                 )
+                {ended}
                 executes(pure, total) uses({capabilities})
             {{
                 {body}
@@ -863,7 +884,7 @@ fn shared_borrows_keep_their_storage_across_raw_writes() {
                     trusted core.memory.valid_write<u32>(pointer = destination, count = 1),
                     trusted core.memory.aligned_for<u32>(pointer = destination)
                 )
-                ensures(result == 0)
+                ensures(result == 0, trusted armed(holder))
                 uses(raw_memory, unchecked_init)
             {{
                 let current: Current =
