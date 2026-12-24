@@ -173,8 +173,6 @@ pub(in crate::compilation::binder::symbol) fn guarded_postcondition(
         .map_err(BindingQueryError::SemanticValue)
 }
 
-/// Binds `ensures(...)` clauses that hold where the guards of their ordinary groups hold, outermost first. Each promise
-/// is the implication from those guards.
 /// Whether a postcondition holds only where the guard of its `when(...)` group did, as [`guarded_postcondition`] writes it.
 pub(in crate::compilation) fn is_guarded_postcondition(
     values: &bray_symbols::SemanticValueStore,
@@ -194,6 +192,24 @@ pub(in crate::compilation) fn is_guarded_postcondition(
     }
 }
 
+/// Whether a callable has a postcondition that holds only where the guard of its `when(...)` group did.
+pub(in crate::compilation) fn states_guarded_postcondition(
+    context: &CompilationBindingContext<'_>,
+    callable: CallableSymbolId,
+) -> BindingQueryResult<bool> {
+    let predicates = context.resolve_symbol_query(
+        SymbolQueryRequest::<bray_symbols::CallablePredicateContractsQuery>::new(callable),
+    )?;
+
+    Ok(predicates
+        .value()
+        .iter()
+        .filter_map(|clause| clause.predicate()?.condition())
+        .any(|condition| is_guarded_postcondition(context.semantic_values(), condition)))
+}
+
+/// Binds `ensures(...)` clauses that hold where the guards of their ordinary groups hold, outermost first. Each promise
+/// is the implication from those guards.
 fn bind_postcondition_groups(
     context: &CompilationBindingContext<'_>,
     owner: CallableSymbolId,

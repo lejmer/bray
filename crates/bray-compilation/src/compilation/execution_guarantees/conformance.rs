@@ -13,7 +13,9 @@ use bray_symbols::{
 };
 
 use crate::compilation::Compilation;
-use crate::compilation::binder::{ContractOwner, binding_query_error, static_guard_groups};
+use crate::compilation::binder::{
+    ContractOwner, binding_query_error, states_guarded_postcondition, static_guard_groups,
+};
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::FulfilledMember;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -38,7 +40,8 @@ pub(in crate::compilation) struct ContractComparison<'a> {
 struct ConformanceExecutionDomain {
     /// The static guards that limit the domain.
     conditions: Vec<CheckedConstraintKind>,
-    /// Whether a `when(...)` guard limits the domain beyond the callable's requirements.
+    /// Whether the domain belongs to a `when(...)` group with a guard on the inputs. The domains of another package's
+    /// callable only show that for the callable as a whole when a guard repeats a requirement.
     guarded: bool,
     entry: Vec<bray_checker::ExecutionCondition>,
     properties: Vec<bray_checker::ExecutionProperty>,
@@ -358,8 +361,8 @@ impl Compilation {
     }
 
     /// Returns the execution domains of a declaration. A declaration without execution clauses promises nothing beyond
-    /// its ordinary contract, so its domains are left out unless `all` asks for them. Their conditions are written with
-    /// `written`.
+    /// its ordinary contract, so its domains are left out unless `all` asks for them. Their conditions and clauses are
+    /// written with `written`.
     fn conformance_execution_domains(
         &self,
         symbol: AnySymbolId,
@@ -492,6 +495,9 @@ impl Compilation {
                 postconditions: Vec::new(),
             });
 
+            let states_guarded_postcondition =
+                states_guarded_postcondition(&context, callable).map_err(binding_query_error)?;
+
             let execution = contract.value().execution_contract();
 
             let unconditional = execution.domains.iter().map(|domain| (&[][..], domain));
@@ -517,7 +523,9 @@ impl Compilation {
                 domains.push(ConformanceExecutionDomain {
                     conditions: conditions.to_vec(),
                     clauses: domain.clauses.clone(),
-                    guarded: !domain.requires_only(&requirements),
+                    guarded: states_guarded_postcondition
+                        || !domain.clauses.is_empty()
+                        || !domain.requires_only(&requirements),
                     entry: required.iter().cloned().chain(entry).collect(),
                     properties: domain.properties.to_vec(),
                     postconditions,
@@ -534,6 +542,11 @@ impl Compilation {
                 for condition in domain.entry.iter_mut().chain(postconditions) {
                     *condition = self.written_condition(condition, written, &inputs, cancellation)?;
                 }
+
+                let context = self.binding_context(cancellation)?;
+                let clauses = written.apply(&context, &domain.clauses).map_err(binding_query_error)?;
+
+                domain.clauses = self.normalized_clauses(&clauses, cancellation)?;
             }
         }
 
