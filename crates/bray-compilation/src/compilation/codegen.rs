@@ -123,6 +123,13 @@ impl Compilation {
                         return Err(CodegenPreparationError::Diagnostics(lowered.diagnostics().clone()));
                     }
 
+                    // A body that uses a declaration with an error leaves the error to that declaration.
+                    let package = self.check_diagnostics_with_cancellation(cancellation)?;
+
+                    if package.has_errors() {
+                        return Err(CodegenPreparationError::Diagnostics(package.clone()));
+                    }
+
                     panic!("checked native MirUnavailable contract failed: {:?}", key);
                 };
 

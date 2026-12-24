@@ -221,6 +221,7 @@ impl Compilation {
             || unit.result().value().tree().is_recovered()
             || storage.result().value().is_recovered()
             || cleanup.result().value().is_recovered()
+            || Self::calls_recovered_requirement(expressions.result().value().selections())
         {
             return Ok(Err(diagnostics));
         }

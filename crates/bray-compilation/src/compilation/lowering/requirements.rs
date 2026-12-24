@@ -399,6 +399,24 @@ impl Compilation {
 }
 
 impl Compilation {
+    /// Whether `selections` call a callable value or a method of a trait view with an asserted requirement that has an
+    /// error. The declaration of the requirement reports the error.
+    pub(super) fn calls_recovered_requirement(selections: &CheckedSemanticSelections) -> bool {
+        selections.entries().iter().any(|entry| {
+            let SemanticSelection::Call(call) = entry.selection() else {
+                return false;
+            };
+
+            !matches!(call.target(), BoundCallableTarget::Declaration(_))
+                && call
+                    .phase_behaviors()
+                    .invocation()
+                    .predicate_requirements()
+                    .iter()
+                    .any(|requirement| requirement.requires_runtime_check() && requirement.condition().is_none())
+        })
+    }
+
     /// Returns the reports of the asserted requirements without a message of the callable values
     /// that `selections` call, by the callable type and the condition. A declaration's
     /// requirements are checked through its own preconditions instead.
