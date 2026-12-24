@@ -20,7 +20,21 @@ impl Compilation {
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
         let (context, reference) = match reference {
             MirPredicateReference::Clause { callable, ordinal } => {
-                let callee = self.concrete_codegen_callable_data(owner, &callable.instance(), target, cancellation)?;
+                // A body that checks its own postconditions passes on the implementation that it runs for, which gives a
+                // trait's default body its `Self`.
+                let implementation = owner.contextual_self_witness().filter(|_| {
+                    owner
+                        .callable_instance()
+                        .is_some_and(|own| own.definition() == callable.instance().definition())
+                });
+
+                let callee = self.concrete_codegen_constant_function(
+                    owner,
+                    &callable.instance(),
+                    implementation,
+                    target,
+                    cancellation,
+                )?;
 
                 let instance = callee
                     .callable_instance()
