@@ -1,6 +1,5 @@
-//! Link integration for independently packaged temporal and dynamic-library providers.
+//! Link integration for the independently packaged temporal provider.
 
 #![deny(unsafe_code)]
 
-#[cfg(feature = "temporal")]
 mod temporal_link;

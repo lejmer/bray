@@ -9,21 +9,13 @@ build = "build/main.rs"
 [lib]
 crate-type = ["rlib", "staticlib"]
 
-[features]
-default = ["temporal", "dynamic"]
-# Links the time zone provider. Each of the two features builds its own native archive.
-temporal = ["dep:bray-platform-abi-temporal"]
-# Links the loader for dynamic libraries.
-dynamic = []
-
 [dependencies]
-bray-platform-abi-temporal = { path = "../bray-platform-abi-temporal", optional = true }
+bray-platform-abi-temporal = { path = "../bray-platform-abi-temporal" }
 
 [dev-dependencies]
 bray-runtime-abi = { path = "../bray-runtime-abi" }
 
 [build-dependencies]
-bray-runtime-abi = { path = "../bray-runtime-abi" }
 cc = "1.2.48"
 serde = { workspace = true }
 serde_json = "1"
