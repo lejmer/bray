@@ -21,9 +21,14 @@ impl Lowerer<'_> {
             .with_completion_cleanup(self.completion_cleanup.is_some()))
     }
 
-    /// Whether ending a value of `ty` here may suspend. Only a frame can, so cleanup elsewhere runs to its end.
+    /// Whether cleanup here can suspend. Only a frame can, so cleanup elsewhere runs to its end.
+    pub(super) fn cleanup_can_suspend(&self) -> bool {
+        self.input.unit_kind().protected_frame().is_some() && !self.synchronous_cleanup
+    }
+
+    /// Whether ending a value of `ty` here may suspend.
     pub(in crate::lowering) fn end_may_suspend(&self, ty: bray_symbols::TypeId) -> bool {
-        self.input.unit_kind().protected_frame().is_some()
+        self.cleanup_can_suspend()
             && self
                 .input
                 .cleanup_type(ty)

@@ -191,7 +191,7 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 34] = [
         "waiting-async-finalizers",
         include_str!("../../../fixtures/native-execution/waiting-async-finalizers.bray"),
         0,
-        0,
+        1,
     ),
     (
         "threads-async-finalizers",

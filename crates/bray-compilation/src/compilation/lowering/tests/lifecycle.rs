@@ -3242,6 +3242,44 @@ fn retained_capture_cleanup_publishes_frame_outcomes() {
 }
 
 #[test]
+fn only_captures_whose_end_can_wait_need_synchronous_entries() {
+    let application = compilation(
+        r#"
+        module app;
+        struct Immediate { destruct() {} }
+        struct Waiting { async finalize() {} }
+        async func immediate(pos capture: Immediate) {}
+        async func waiting(pos capture: Waiting) {}
+        async func nested(pos capture: Future<unit>) {}
+        async func generic<T>(pos capture: T) with(disposable<T>()) {}
+    "#,
+    );
+
+    assert!(
+        !application.check_diagnostics().has_errors(),
+        "{:?}",
+        application.check_diagnostics()
+    );
+
+    for (name, waits) in [
+        ("immediate", false),
+        ("waiting", true),
+        ("nested", true),
+        ("generic", true),
+    ] {
+        let lowered = crate::test_support::source_function_lowering(&application, name);
+
+        let cleanup = lowered_mir(&lowered)
+            .frame_descriptor()
+            .expect("an async body has a frame")
+            .capture_cleanup()
+            .expect("every fixture captures a value that ends");
+
+        assert_eq!(cleanup.synchronous().is_some(), waits, "{name}");
+    }
+}
+
+#[test]
 fn destructor_receiver_tail_retains_normal_completion() {
     for (fields, body) in [
         ("", "assert(true);"),

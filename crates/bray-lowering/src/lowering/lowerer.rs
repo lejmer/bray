@@ -127,7 +127,9 @@ pub(super) struct Lowerer<'unit> {
     pub(super) frame_states: Vec<MirFrameState>,
     pub(super) completion_cleanup: Option<bray_ir::MirPlace>,
     pub(super) initial_broadcast: Option<MirBlockId>,
-    pub(super) capture_cleanup: Option<(MirFrameStateId, MirFrameStateId)>,
+    pub(super) capture_cleanup: Option<bray_ir::MirCaptureCleanup>,
+    /// Whether the frame can't suspend in the cleanup being lowered, because synchronous code runs it.
+    pub(super) synchronous_cleanup: bool,
     pub(super) broadcast_outcome: Option<(crate::cleanup_outcome::CleanupOutcome, MirBlockId)>,
     pub(super) cleanup_outcome: Option<crate::cleanup_outcome::CleanupOutcome>,
     /// How control leaves at the cleanup candidates being placed.
@@ -204,6 +206,7 @@ impl<'unit> Lowerer<'unit> {
             completion_cleanup: None,
             initial_broadcast: None,
             capture_cleanup: None,
+            synchronous_cleanup: false,
             broadcast_outcome: None,
             cleanup_outcome: None,
             cleanup_exit: bray_ir::MirCleanupExit::Successful,

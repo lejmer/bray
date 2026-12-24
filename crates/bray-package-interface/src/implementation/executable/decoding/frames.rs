@@ -211,23 +211,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     other => return Err(unknown_tag(ExecutableTemplateField::FrameCompletionState, other)),
                 };
 
-                let field = ExecutableTemplateField::FrameCaptureCleanup;
-
-                let capture_cleanup = match read_u32(&mut self.reader, field)? {
-                    0 => None,
-                    1 => Some((
-                        bray_ir::MirFrameStateId::new(read_u32(
-                            &mut self.reader,
-                            ExecutableTemplateField::FrameCaptureCleanup,
-                        )?),
-                        bray_ir::MirFrameStateId::new(read_u32(
-                            &mut self.reader,
-                            ExecutableTemplateField::FrameCaptureCleanup,
-                        )?),
-                    )),
-                    other => return Err(unknown_tag(field, other)),
-                };
-
+                let capture_cleanup = self.capture_cleanup()?;
                 let state_count = self.count(ExecutableTemplateField::FrameStateCount)?;
                 let mut states = self.items(state_count)?;
 
@@ -240,7 +224,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     states.push(MirFrameState::new(state, entry, self.frame_retention()?));
                 }
 
-                validate_frame_states(&states, completion_state, capture_cleanup)?;
+                validate_frame_states(&states, completion_state, &capture_cleanup)?;
 
                 let descriptor =
                     MirFrameDescriptor::new(frame, abi_version, frame_abi, result_type, completion_state, states)
@@ -249,19 +233,47 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 Ok(Some(
                     descriptor
                         .with_optional_result(optional_result)
-                        .with_capture_cleanup(capture_cleanup),
+                        .with_capture_cleanup(capture_cleanup_entries(&capture_cleanup)),
                 ))
             }
             other => Err(unknown_tag(field, other)),
         }
     }
+
+    /// Reads the quiescence and destruction entries, and the synchronous quiescence and disposal entries if the frame
+    /// has them.
+    fn capture_cleanup(&mut self) -> Result<Vec<bray_ir::MirFrameStateId>, ExecutableTemplateDecodeError> {
+        let field = ExecutableTemplateField::FrameCaptureCleanup;
+
+        let count = match read_u32(&mut self.reader, field)? {
+            0 => 0,
+            1 => 2,
+            2 => 4,
+            other => return Err(unknown_tag(field, other)),
+        };
+
+        (0..count)
+            .map(|_| Ok(bray_ir::MirFrameStateId::new(read_u32(&mut self.reader, field)?)))
+            .collect()
+    }
+}
+
+/// Returns the capture cleanup that validated entries describe.
+fn capture_cleanup_entries(entries: &[bray_ir::MirFrameStateId]) -> Option<bray_ir::MirCaptureCleanup> {
+    let (&[quiescence, destruction], synchronous) = entries.split_first_chunk()?;
+
+    let synchronous = synchronous
+        .first_chunk()
+        .map(|&[quiescence, disposal]| (quiescence, disposal));
+
+    Some(bray_ir::MirCaptureCleanup::new(quiescence, destruction).with_synchronous(synchronous))
 }
 
 /// Checks that frame states are numbered by position, enter distinct blocks, and contain every referenced state.
 fn validate_frame_states(
     states: &[MirFrameState],
     completion_state: Option<bray_ir::MirFrameStateId>,
-    capture_cleanup: Option<(bray_ir::MirFrameStateId, bray_ir::MirFrameStateId)>,
+    capture_cleanup: &[bray_ir::MirFrameStateId],
 ) -> Result<(), ExecutableTemplateDecodeError> {
     if states.is_empty() {
         return Err(malformed(InterfaceMalformedCause::Missing {
@@ -292,14 +304,15 @@ fn validate_frame_states(
         require_frame_state(states, ExecutableTemplateField::FrameCompletionState, completion)?;
     }
 
-    if let Some((quiescence, destruction)) = capture_cleanup {
-        require_frame_state(states, ExecutableTemplateField::FrameCaptureCleanup, quiescence)?;
-        require_frame_state(states, ExecutableTemplateField::FrameCaptureCleanup, destruction)?;
+    let mut capture_entries = BTreeSet::new();
 
-        if quiescence == destruction {
+    for entry in capture_cleanup {
+        require_frame_state(states, ExecutableTemplateField::FrameCaptureCleanup, *entry)?;
+
+        if !capture_entries.insert(*entry) {
             return Err(malformed(InterfaceMalformedCause::Duplicate {
                 field: ExecutableTemplateField::FrameCaptureCleanup.into(),
-                index: u64::from(quiescence.raw()),
+                index: u64::from(entry.raw()),
             }));
         }
     }

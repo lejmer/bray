@@ -146,7 +146,7 @@ pub(super) fn translate_state_callback<'context>(
 
     let operation = callback_entry(context, &builder, function, context_type, storage, operation)?;
 
-    // Capture resolution selects its own entry after ordinary cancellation routing.
+    // Capture resolution overrides the ordinary cancellation routing.
     let (state, operation) = capture_entry(context, &builder, function, descriptor, state, operation)?;
 
     for state in descriptor.states() {
@@ -302,19 +302,20 @@ fn capture_entry<'context>(
     state: inkwell::values::IntValue<'context>,
     operation: inkwell::values::IntValue<'context>,
 ) -> Result<(inkwell::values::IntValue<'context>, inkwell::values::IntValue<'context>), CodegenFailure> {
-    let Some((quiescence, destruction)) = descriptor.capture_cleanup() else {
-        return Ok((state, operation));
-    };
-
     let argument = function
         .get_nth_param(3)
         .expect("state query retains its operation argument")
         .into_int_value();
 
+    let requested_operation = function
+        .get_nth_param(2)
+        .expect("state query has its callback operation")
+        .into_int_value();
+
     let resolving = builder
         .build_int_compare(
             inkwell::IntPredicate::EQ,
-            operation,
+            requested_operation,
             context.i32_type().const_int(3, false),
             "frame.capture.resolve",
         )
@@ -323,7 +324,7 @@ fn capture_entry<'context>(
     let mut selected = state;
     let mut selected_operation = operation;
 
-    for (exit, entry) in [(4, quiescence), (7, quiescence), (5, destruction)] {
+    for (exit, entry) in super::support::capture_exits(descriptor) {
         let requested = builder
             .build_int_compare(
                 inkwell::IntPredicate::EQ,

@@ -145,6 +145,62 @@ impl MirFrameState {
     }
 }
 
+/// The entries that end the captures of a frame whose body never runs.
+///
+/// Quiescence keeps the storage of the captures for the later destruction.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct MirCaptureCleanup {
+    quiescence: MirFrameStateId,
+    destruction: MirFrameStateId,
+    synchronous: Option<(MirFrameStateId, MirFrameStateId)>,
+}
+
+impl MirCaptureCleanup {
+    /// Creates the entries for quiescence and destruction. They must differ.
+    pub fn new(quiescence: MirFrameStateId, destruction: MirFrameStateId) -> Self {
+        assert_ne!(
+            quiescence, destruction,
+            "capture quiescence and destruction are distinct entries"
+        );
+
+        Self {
+            quiescence,
+            destruction,
+            synchronous: None,
+        }
+    }
+
+    /// Adds the entries for quiescence and disposal by synchronous code, which can't suspend the frame.
+    pub const fn with_synchronous(mut self, entries: Option<(MirFrameStateId, MirFrameStateId)>) -> Self {
+        self.synchronous = entries;
+
+        self
+    }
+
+    /// Returns the entry that quiesces the captures and may suspend.
+    pub const fn quiescence(&self) -> MirFrameStateId {
+        self.quiescence
+    }
+
+    /// Returns the entry that destroys quiescent captures.
+    pub const fn destruction(&self) -> MirFrameStateId {
+        self.destruction
+    }
+
+    /// Returns the entries that quiesce and dispose of the captures without suspending.
+    ///
+    /// `None` means that the end of no capture can wait, so the other entries never suspend either.
+    pub const fn synchronous(&self) -> Option<(MirFrameStateId, MirFrameStateId)> {
+        self.synchronous
+    }
+
+    fn entries(self) -> impl Iterator<Item = MirFrameStateId> {
+        [self.quiescence, self.destruction]
+            .into_iter()
+            .chain(self.synchronous.into_iter().flat_map(|(quiescence, disposal)| [quiescence, disposal]))
+    }
+}
+
 /// Hidden descriptor required to execute one protected async frame.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct MirFrameDescriptor {
@@ -154,7 +210,7 @@ pub struct MirFrameDescriptor {
     result_type: TypeId,
     has_optional_result: bool,
     completion_state: Option<MirFrameStateId>,
-    capture_cleanup: Option<(MirFrameStateId, MirFrameStateId)>,
+    capture_cleanup: Option<MirCaptureCleanup>,
     states: Arc<[MirFrameState]>,
 }
 
@@ -246,21 +302,13 @@ impl MirFrameDescriptor {
         self.has_optional_result
     }
 
-    /// Records quiescence and subsequent synchronous destruction of inactive captures.
-    /// Both entries retain the original capture storage. Quiescence never enters the body.
-    pub fn with_capture_cleanup(mut self, entries: Option<(MirFrameStateId, MirFrameStateId)>) -> Self {
-        if let Some((quiescence, destruction)) = entries {
-            assert_ne!(
-                quiescence, destruction,
-                "capture quiescence and destruction are distinct entries"
+    /// Records how the captures of a frame end when its body never runs.
+    pub fn with_capture_cleanup(mut self, entries: Option<MirCaptureCleanup>) -> Self {
+        for entry in entries.into_iter().flat_map(MirCaptureCleanup::entries) {
+            assert!(
+                self.states.iter().any(|state| state.state() == entry),
+                "capture cleanup identifies a described frame state"
             );
-
-            for entry in [quiescence, destruction] {
-                assert!(
-                    self.states.iter().any(|state| state.state() == entry),
-                    "capture cleanup identifies a described frame state"
-                );
-            }
         }
 
         self.capture_cleanup = entries;
@@ -268,8 +316,8 @@ impl MirFrameDescriptor {
         self
     }
 
-    /// Returns the quiescence entry followed by the retained-capture destruction entry.
-    pub const fn capture_cleanup(&self) -> Option<(MirFrameStateId, MirFrameStateId)> {
+    /// Returns the entries that end the captures of a frame whose body never runs.
+    pub const fn capture_cleanup(&self) -> Option<MirCaptureCleanup> {
         self.capture_cleanup
     }
 

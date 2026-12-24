@@ -205,6 +205,45 @@ func end_service(pos service: Service) -> Result<unit, i32>
     return Error(1);
 }
 
+async func hold_task(pos task: Task<unit>)
+{
+    try await task.join();
+}
+
+func end_call(pos call: Future<unit>) -> Result<unit, i32>
+{
+    return Error(1);
+}
+
+// Its error leaves the task that the call holds to the end of the parts.
+struct Rejecting
+{
+    call: Future<unit>;
+
+    finalize() -> Result<unit, i32>
+    {
+        return Error(2);
+    }
+}
+
+func end_rejecting(pos rejecting: Rejecting) -> Result<unit, i32>
+{
+    return Error(1);
+}
+
+async func start_background() -> Task<unit>
+    requires(main_thread_execution())
+{
+    let task = background().start();
+
+    for turn in 0..4
+    {
+        await std.task.yield_now();
+    }
+
+    return task;
+}
+
 async func main()
     requires(main_thread_execution())
 {
@@ -247,4 +286,17 @@ async func main()
 
     assert(core.atomic.load<usize, 1>(&ENDED) == 7, "a finalizer of an owner of a task did not end");
     assert(core.atomic.load<usize, 1>(&STOPPED) == 2, "an owned task did not stop");
+
+    _ = end_call(hold_task(await start_background()));
+
+    assert(core.atomic.load<usize, 1>(&STOPPED) == 4, "a task that a call holds did not stop");
+
+    _ = end_rejecting(
+        Rejecting
+        {
+            call = hold_task(await start_background())
+        }
+    );
+
+    assert(core.atomic.load<usize, 1>(&STOPPED) == 6, "a task in a rejected value did not stop");
 }
