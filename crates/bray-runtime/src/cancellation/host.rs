@@ -95,7 +95,6 @@ impl HostContext {
         self.state.requested.load(Ordering::Acquire) && self.state.shields.load(Ordering::Acquire) == 0
     }
 
-    /// Captures pending and currently observable cancellation state.
     /// Returns whether a request of this run, or one that its native thread received, can take effect now.
     pub(crate) fn delivers(&self, thread_requested: bool) -> bool {
         let shielded = self.state.shields.load(Ordering::Acquire) != 0;
@@ -103,6 +102,7 @@ impl HostContext {
         !shielded && (thread_requested || self.state.requested.load(Ordering::Acquire))
     }
 
+    /// Captures pending and currently observable cancellation state.
     pub fn observation(&self) -> CancellationObservation {
         let requested = self.state.requested.load(Ordering::Acquire);
 
