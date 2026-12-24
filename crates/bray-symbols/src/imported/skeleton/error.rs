@@ -17,15 +17,6 @@ pub enum ImportedSymbolSkeletonBuildError {
         /// Greatest number of identities representable by the compact ID domain.
         maximum: u64,
     },
-    /// Two interface symbols define the same stable external identity.
-    DuplicateExternalKey {
-        /// Stable external identity defined more than once.
-        key: ExternalSymbolKey,
-        /// Interface containing the first definition.
-        first: ImportedInterfaceId,
-        /// Interface containing the repeated definition.
-        duplicate: ImportedInterfaceId,
-    },
     /// A relationship references an interface-local symbol that does not exist.
     RelationshipSymbolOutOfBounds {
         /// Interface containing the malformed relationship.

@@ -401,6 +401,7 @@ fn public_constant_callables_round_trip_as_implementation_bodies() {
 
     let owner = bundle
         .surface()
+        .symbols()
         .symbol_by_external_key(&callable)
         .unwrap_or_else(|| panic!("constant callable must be exported"));
 

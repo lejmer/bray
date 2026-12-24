@@ -65,7 +65,7 @@ macro_rules! define_record_vectors {
 
             pub(super) fn finish(
                 self,
-                external_index: BTreeMap<crate::ExternalSymbolKey, AnySymbolId>,
+                external_index: Vec<(crate::ExternalSymbolKey, AnySymbolId)>,
                 lookups: super::snapshot::ImportedLookups,
                 member_names: BTreeMap<AnySymbolId, (crate::SymbolName, MemberVisibility)>,
                 relationship_index: &RelationshipIndex,
@@ -96,9 +96,8 @@ macro_rules! define_record_vectors {
                 }
 
                 let member_indexes = external_index
-                    .values()
-                    .copied()
-                    .filter_map(|owner| {
+                    .iter()
+                    .filter_map(|&(_, owner)| {
                         let entries = relationship_index
                             .children(owner)
                             .iter()
@@ -148,7 +147,7 @@ macro_rules! define_record_vectors {
                         self.union_payload_default_providers,
                         UnionPayloadDefaultProviderSymbol::id,
                     ),
-                    external_index,
+                    external_index: external_index.into_boxed_slice(),
                     lookups,
                     member_indexes,
                     module_paths,

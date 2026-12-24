@@ -1,9 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use bray_declarations::{DeclarationChunk, DeclarationKind, DiscoveredDeclaration, DiscoveredModulePart, SyntaxAnchor};
 use bray_syntax::{
-    LambdaExpressionSyntax, SourceUnitSyntax, SyntaxCast, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent,
-    walk_source_unit,
+    LambdaExpressionSyntax, SourceSyntaxNode, SourceUnitSyntax, SyntaxCast, SyntaxKind, SyntaxNodeView,
+    SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit,
 };
 
 /// Where the surface or the whole syntax of one source unit holds the expressions, bodies and clauses that become
@@ -33,6 +33,12 @@ impl ClauseSource {
     pub(super) const fn callable(&self) -> Option<SyntaxAnchor> {
         self.callable
     }
+}
+
+/// A node around the current one, with its anchor when the index has an entry for it.
+struct ParentNode<'syntax> {
+    node: SyntaxNodeView<'syntax>,
+    entry: Option<SyntaxAnchor>,
 }
 
 impl SemanticSyntaxIndex {
@@ -78,9 +84,23 @@ impl SemanticSyntaxIndex {
             }
         }
 
+        // Most nodes have no entry. Their text positions rule them out, which saves the stable positions of an anchor.
+        let anchors = entries
+            .keys()
+            .map(|anchor| {
+                let node = (
+                    anchor.full_text_range(syntax.source()),
+                    anchor.syntax_kind(),
+                    anchor.is_recovered(),
+                );
+
+                (node, *anchor)
+            })
+            .collect::<HashMap<_, _>>();
+
         let mut trusted_lambdas = Vec::new();
         let mut active = Vec::new();
-        let mut parents = Vec::<SyntaxAnchor>::new();
+        let mut parents = Vec::<ParentNode<'_>>::new();
         let mut depth = 0_usize;
 
         walk_source_unit(syntax, |event| {
@@ -91,9 +111,7 @@ impl SemanticSyntaxIndex {
                     node
                 }
                 SyntaxWalkEvent::ExitNode(_) => {
-                    let anchor = parents.pop();
-
-                    if active.last().is_some_and(|(active, _)| Some(*active) == anchor) {
+                    if parents.pop().is_some_and(|parent| parent.entry.is_some()) {
                         active.pop();
                     }
 
@@ -104,7 +122,7 @@ impl SemanticSyntaxIndex {
                 SyntaxWalkEvent::Token(_) => return SyntaxWalkControl::Continue,
             };
 
-            let anchor = SyntaxAnchor::from_node(&node);
+            let mut entry = anchors.get(&(node.full_range(), node.kind(), node.is_recovered())).copied();
 
             if matches!(
                 node.kind(),
@@ -113,12 +131,18 @@ impl SemanticSyntaxIndex {
                 // A clause stands directly below what it belongs to, or in the groups there.
                 let owner = parents
                     .iter()
-                    .rfind(|parent| parent.syntax_kind() != SyntaxKind::WhenClause)
-                    .copied();
+                    .rfind(|parent| parent.node.kind() != SyntaxKind::WhenClause)
+                    .map(|parent| SyntaxAnchor::from_node(&parent.node));
 
-                let declaration = parents.iter().rfind(|parent| clauses.contains_key(parent)).copied();
+                let declaration = parents
+                    .iter()
+                    .rev()
+                    .filter_map(|parent| parent.entry)
+                    .find(|parent| clauses.contains_key(parent));
 
                 if let Some(declaration) = declaration {
+                    let anchor = SyntaxAnchor::from_node(&node);
+
                     clauses
                         .get_mut(&declaration)
                         .expect("the declaration has an entry")
@@ -128,40 +152,41 @@ impl SemanticSyntaxIndex {
                         });
 
                     entries.entry(anchor).or_default();
+                    entry = Some(anchor);
                 }
             }
 
             if let Some(lambda) = LambdaExpressionSyntax::cast_from(node)
                 && lambda.callable_modifiers().trusted_token().is_some()
             {
-                trusted_lambdas.push(anchor);
+                trusted_lambdas.push(SyntaxAnchor::from_node(&node));
             }
 
             if node.kind() == SyntaxKind::CallableBodyBlockExpression
-                && let Some(entry) = parents.last().and_then(|parent| entries.get_mut(parent))
+                && let Some(parent) = parents.last().and_then(|parent| parent.entry)
             {
-                entry.has_callable_body = true;
+                entries.get_mut(&parent).expect("the parent has an entry").has_callable_body = true;
             }
 
-            parents.push(anchor);
+            parents.push(ParentNode { node, entry });
 
-            if entries.contains_key(&anchor) {
-                active.push((anchor, depth));
+            if let Some(entry) = entry {
+                active.push((entry, depth));
             }
 
-            if let Some((active_anchor, active_depth)) = active.last()
-                && let Some(entry) = entries.get_mut(active_anchor)
+            if node.kind() == SyntaxKind::Expression
+                && let Some((active_anchor, active_depth)) = active.last()
             {
                 let expression_depth = depth - active_depth;
+                let entry = entries.get_mut(active_anchor).expect("the active node has an entry");
 
                 // The length in an array type isn't the value of what has the type.
-                if node.kind() == SyntaxKind::Expression
-                    && entry.surface_expression_depth.is_none_or(|current| expression_depth < current)
+                if entry.surface_expression_depth.is_none_or(|current| expression_depth < current)
                     && !parents[*active_depth..]
                         .iter()
-                        .any(|parent| parent.syntax_kind() == SyntaxKind::TypeExpression)
+                        .any(|parent| parent.node.kind() == SyntaxKind::TypeExpression)
                 {
-                    entry.surface_expression = Some(anchor);
+                    entry.surface_expression = Some(SyntaxAnchor::from_node(&node));
                     entry.surface_expression_depth = Some(expression_depth);
                 }
             }

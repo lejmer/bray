@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, marker::PhantomData, sync::Arc};
+use std::{marker::PhantomData, sync::Arc};
 
 use bray_base::shared_slice;
 
@@ -136,12 +136,12 @@ pub enum ImportedIdentitySurfaceError {
         /// The kind encoded structurally by the key.
         keyed: SymbolKind,
     },
-    /// Two records use the same stable external key.
-    DuplicateExternalKey {
-        /// The first record using the key.
-        first: InterfaceSymbolId,
-        /// The later duplicate record.
-        duplicate: InterfaceSymbolId,
+    /// The records are not in ascending order of their external keys, or two records share a key.
+    NonCanonicalSymbolOrder {
+        /// The previous record.
+        previous: InterfaceSymbolId,
+        /// The record that does not sort after `previous`.
+        current: InterfaceSymbolId,
     },
     /// A non-root record has no semantic container.
     MissingContainer {
@@ -173,9 +173,9 @@ pub enum ImportedIdentitySurfaceError {
 
 /// An immutable, semantically validated imported package identity skeleton input.
 ///
-/// Records use dense canonical interface IDs. Every non-root record follows its semantic
-/// container, which makes containment acyclic and permits deterministic single-pass mapping to
-/// compilation-local typed symbol IDs.
+/// Records use dense canonical interface IDs in ascending order of their external keys. Every
+/// non-root record follows its semantic container, which makes containment acyclic and permits
+/// deterministic single-pass mapping to compilation-local typed symbol IDs.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ImportedPackageIdentitySurface {
     package: PackageIdentity,
@@ -216,6 +216,13 @@ impl ImportedPackageIdentitySurface {
     /// Returns a validated identity record by its checked interface-local ID.
     pub fn symbol(&self, id: InterfaceSymbolId) -> Option<&ImportedSymbolIdentity> {
         id.to_index().and_then(|index| self.symbols.get(index))
+    }
+
+    /// Returns the interface-local ID of the record with one exact external key.
+    pub fn symbol_by_external_key(&self, key: &ExternalSymbolKey) -> Option<InterfaceSymbolId> {
+        let index = self.symbols.binary_search_by(|symbol| symbol.key().cmp(key)).ok()?;
+
+        Some(self.symbols[index].id())
     }
 
     /// Creates a category-typed imported semantic key when the symbol has the requested exact kind.
@@ -302,15 +309,14 @@ fn validate_surface(
         return Err(ImportedIdentitySurfaceError::Empty);
     };
 
-    validate_package_root(package, root)?;
+    validate_symbol_order(symbols)?;
 
-    let mut keys = BTreeMap::new();
+    validate_package_root(package, root)?;
 
     for (index, symbol) in symbols.iter().enumerate() {
         validate_symbol_position(index, symbol)?;
         validate_symbol_package(package, symbol)?;
         validate_symbol_kind(symbol)?;
-        validate_unique_key(&mut keys, symbol)?;
 
         if index > 0 {
             validate_containment(index, symbol, symbols)?;
@@ -383,12 +389,14 @@ fn validate_symbol_kind(symbol: &ImportedSymbolIdentityInput) -> Result<(), Impo
     Ok(())
 }
 
-fn validate_unique_key<'a>(
-    keys: &mut BTreeMap<&'a ExternalSymbolKey, InterfaceSymbolId>,
-    symbol: &'a ImportedSymbolIdentityInput,
-) -> Result<(), ImportedIdentitySurfaceError> {
-    if let Some(first) = keys.insert(symbol.key(), symbol.id()) {
-        return Err(ImportedIdentitySurfaceError::DuplicateExternalKey { first, duplicate: symbol.id() });
+fn validate_symbol_order(symbols: &[ImportedSymbolIdentityInput]) -> Result<(), ImportedIdentitySurfaceError> {
+    for pair in symbols.windows(2) {
+        if pair[0].key() >= pair[1].key() {
+            return Err(ImportedIdentitySurfaceError::NonCanonicalSymbolOrder {
+                previous: pair[0].id(),
+                current: pair[1].id(),
+            });
+        }
     }
 
     Ok(())
@@ -587,30 +595,31 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_keys_are_rejected_deterministically() {
-        let (package, mut records) = valid_records();
+    fn keys_that_do_not_ascend_are_rejected() {
+        // The last valid record is the function `run`, so the first name comes before it and the second repeats it.
+        for name in ["early", "run"] {
+            let (package, mut records) = valid_records();
 
-        let Some(function) = records.last() else {
-            panic!("valid test records must contain a function");
-        };
+            let key = ExternalSymbolKey::named(records[1].key().clone(), SymbolKind::Function, symbol_name(name))
+                .expect("function must support named external identity");
 
-        let function_key = function.key().clone();
+            records.push(ImportedSymbolIdentityInput::new(
+                InterfaceSymbolId::new(3),
+                key,
+                SymbolKind::Function,
+                Some(InterfaceSymbolId::new(1)),
+                crate::MemberVisibility::Public,
+            ));
 
-        records.push(ImportedSymbolIdentityInput::new(
-            InterfaceSymbolId::new(3),
-            function_key,
-            SymbolKind::Function,
-            Some(InterfaceSymbolId::new(1)),
-            crate::MemberVisibility::Public,
-        ));
-
-        assert_eq!(
-            ImportedPackageIdentitySurface::try_new(package, records),
-            Err(ImportedIdentitySurfaceError::DuplicateExternalKey {
-                first: InterfaceSymbolId::new(2),
-                duplicate: InterfaceSymbolId::new(3),
-            })
-        );
+            assert_eq!(
+                ImportedPackageIdentitySurface::try_new(package, records),
+                Err(ImportedIdentitySurfaceError::NonCanonicalSymbolOrder {
+                    previous: InterfaceSymbolId::new(2),
+                    current: InterfaceSymbolId::new(3),
+                }),
+                "{name}"
+            );
+        }
     }
 
     #[test]

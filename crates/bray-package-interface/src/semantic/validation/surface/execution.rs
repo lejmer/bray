@@ -470,7 +470,10 @@ mod tests {
 
         let symbol = |key| {
             crate::InterfaceSymbolReference::Local(
-                surface.symbol_by_external_key(key).expect("fixture symbol is exported"),
+                surface
+                    .symbols()
+                    .symbol_by_external_key(key)
+                    .expect("fixture symbol is exported"),
             )
         };
 

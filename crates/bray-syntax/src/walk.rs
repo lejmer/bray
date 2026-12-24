@@ -47,7 +47,7 @@ impl<'syntax> SyntaxNodeView<'syntax> {
 
     /// Returns whether this node contains explicit parser recovery.
     pub fn is_recovered(&self) -> bool {
-        self.kind() == SyntaxKind::SkippedSyntax || self.node.contains_recovery()
+        self.node.is_recovered()
     }
 
     /// Returns descendant syntax tokens in source order.
@@ -219,9 +219,9 @@ pub fn walk_syntax_tree(
 /// This is the preferred syntax traversal primitive for scheduler-owned
 /// source-unit tasks. Keep visitor state task-local and merge task output
 /// deterministically in the owning compiler phase.
-pub fn walk_source_unit(
-    source_unit: &SourceUnitSyntax,
-    mut visitor: impl for<'syntax> FnMut(SyntaxWalkEvent<'syntax>) -> SyntaxWalkControl,
+pub fn walk_source_unit<'syntax>(
+    source_unit: &'syntax SourceUnitSyntax,
+    mut visitor: impl FnMut(SyntaxWalkEvent<'syntax>) -> SyntaxWalkControl,
 ) {
     walk_source_unit_inner(source_unit, &mut visitor);
 }
