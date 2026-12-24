@@ -325,7 +325,10 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 // A wait of synchronous code forms its own execution, and a finalizer can sleep in it.
                 if !matches!(
                     name,
-                    "sync-async-finalizers" | "async-failing-finalizers" | "nested-native-entry"
+                    "sync-async-finalizers"
+                        | "async-failing-finalizers"
+                        | "nested-native-entry"
+                        | "closing-thread-cleanup"
                 ) {
                     super::smoke::audit_link_symbols(
                         &symbols,
