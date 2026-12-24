@@ -11,7 +11,10 @@ fn source_attachment_owner_requires_the_native_thread_protocol() {
         &[
             ("probe_attachment_cleanup", None),
             ("probe_attachment_finish", None),
-            ("probe_attachment_mutated", missing),
+            (
+                "probe_attachment_mutated",
+                Some(DiagnosticKind::CheckingMissingMutationAuthority),
+            ),
             ("probe_attachment_copied", missing),
         ],
         &[],
