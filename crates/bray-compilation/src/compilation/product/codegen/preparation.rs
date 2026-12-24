@@ -461,19 +461,28 @@ impl Compilation {
             CodegenPartitionPolicy::NATIVE_BALANCED
         };
 
-        let mut identities = BTreeMap::new();
+        // Instances share immutable MIR by allocation. Concrete descriptors can
+        // differ even when their template-local unit identities are equal.
+        let mut seen = BTreeSet::new();
 
-        for instance in reachability.graph().instances() {
-            let mir = instance.mir();
+        let templates = reachability
+            .graph()
+            .instances()
+            .iter()
+            .map(|instance| (std::ptr::from_ref(instance.mir()).addr(), instance.mir()))
+            .filter(|(address, _)| seen.insert(*address))
+            .collect::<Vec<_>>();
 
-            // Instances share immutable MIR by allocation. Concrete descriptors can
-            // differ even when their template-local unit identities are equal.
-            let identity = std::ptr::from_ref(mir);
+        let identities = self
+            .state
+            .fact_runtime
+            .map_indexed(templates.len(), |index| {
+                let (address, mir) = templates[index];
 
-            if let std::collections::btree_map::Entry::Vacant(e) = identities.entry(identity) {
-                e.insert(super::mir_content_identity(self, mir)?);
-            }
-        }
+                super::mir_content_identity(self, mir).map(|identity| (address, identity))
+            })?
+            .into_iter()
+            .collect::<Result<BTreeMap<_, _>, _>>()?;
 
         let partition = partition_codegen_units(
             policy,
@@ -481,7 +490,7 @@ impl Compilation {
             |instance| compatibility.get(instance.key()).cloned(),
             |mir| {
                 *identities
-                    .get(&std::ptr::from_ref(mir))
+                    .get(&std::ptr::from_ref(mir).addr())
                     .expect("partition MIR identity must be prepared")
             },
         )
