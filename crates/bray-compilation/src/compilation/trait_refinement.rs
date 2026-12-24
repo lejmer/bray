@@ -501,6 +501,7 @@ impl Compilation {
             known,
             stated: Some(&stated),
             needs_present_result: needs_present_result && !is_built_in,
+            restated: false,
         };
 
         let execution =

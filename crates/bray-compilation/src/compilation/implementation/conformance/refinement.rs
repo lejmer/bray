@@ -158,6 +158,7 @@ impl Compilation {
             let comparison = ContractComparison {
                 member: member_view.as_ref(),
                 stated: Some(&nothing_stated),
+                restated: true,
                 ..ContractComparison::default()
             };
 

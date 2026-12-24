@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use bray_ir::{MirOperation, MirOperationId, MirStorageId};
-use bray_symbols::{CallFacts, SemanticValueStore, SemanticValueStoreError};
+use bray_symbols::{CallFacts, CallImplementation, SemanticValueStore, SemanticValueStoreError};
 
 use super::find::Fact;
 use super::operations::ContractCall;
@@ -30,8 +30,8 @@ pub(in crate::flow) struct CalleeBodies<'body> {
     numbered: Cell<u32>,
 }
 
-/// Returns what holds because conditions name traits' predicates on types and constants that depend on types. `find`
-/// says what is known about one.
+/// Returns what holds because conditions name traits' predicates and functions on types and constants that depend on
+/// types. `find` says what is known about one.
 pub fn named_facts<E: From<SemanticValueStoreError>>(
     constants: &SemanticValueStore,
     conditions: &[ExecutionCondition],
@@ -41,7 +41,12 @@ pub fn named_facts<E: From<SemanticValueStoreError>>(
 
     for condition in conditions {
         visit_calls(constants, condition, &mut |_, callee| {
-            if matches!(callee, ConstantCallee::Predicate(_) | ConstantCallee::Constant(_)) {
+            if matches!(
+                callee,
+                ConstantCallee::Predicate(_)
+                    | ConstantCallee::Constant(_)
+                    | ConstantCallee::Function(_, Some(CallImplementation::Required(_)))
+            ) {
                 called.insert(callee);
             }
         });
