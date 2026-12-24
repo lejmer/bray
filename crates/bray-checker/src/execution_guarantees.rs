@@ -1,6 +1,7 @@
 mod clause;
 mod condition;
 mod declaration;
+mod equality;
 mod implication;
 mod model;
 mod normalize;
@@ -16,6 +17,7 @@ pub use condition::{
     ExecutionDescriptorKind, ExecutionObservationKind,
 };
 pub use declaration::declared_execution_properties;
+pub use equality::compares_nullable_values;
 pub use implication::{execution_condition_follows, remap_execution_condition_inputs};
 pub use model::{
     DeclaredExecutionProperty, ExecutionDeclaration, ExecutionDomain, ExecutionObligation, ExecutionVerificationFailure,

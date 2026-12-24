@@ -54,10 +54,10 @@ impl BodyPremises<'_> {
             return None;
         };
 
-        let MirCallTarget::Predicate(reference) = call.target() else {
+        if !matches!(call.target(), MirCallTarget::Predicate(_)) {
             return None;
-        };
+        }
 
-        self.terms.condition_of(reference)
+        self.terms.condition_of(call.target())
     }
 }

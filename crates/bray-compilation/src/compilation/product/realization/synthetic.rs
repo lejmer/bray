@@ -169,12 +169,7 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
             self.cancellation,
             |cancellation| {
                 let prepared = (|| {
-                    let unit = self.compilation.codegen_mir_for_plan(
-                        instance.key(),
-                        bray_ir::MirUnitId::new(0),
-                        None,
-                        cancellation,
-                    )?;
+                    let unit = self.compilation.codegen_body_mir(instance.key(), cancellation)?;
 
                     let types = unit
                         .referenced_types()

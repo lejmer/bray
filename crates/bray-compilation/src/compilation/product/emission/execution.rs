@@ -1,4 +1,3 @@
-use bray_codegen::CodegenUnit;
 use bray_diagnostics::DiagnosticBag;
 use bray_emitter::{
     ArtifactContribution, ArtifactKind, ArtifactProducer, BackendContributionSet, EmissionOutcome, EmissionPlan,
@@ -13,7 +12,7 @@ use std::sync::Arc;
 use super::native::{package_native_implementation, product_staging_error, stage_native_link_inputs};
 use super::publishing::{package_implementation_contribution, publisher, test_catalog_contribution};
 use super::{ProductEmissionError, ProductEmissionErrorKind};
-use crate::compilation::{Compilation, EmissionCodegenError, EmissionCodegenErrorKind, NativeProductPlan};
+use crate::compilation::{Compilation, EmissionCodegenError, NativeProductPlan};
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// Borrowed immutable producer and host inputs for one product emission operation.
@@ -202,25 +201,8 @@ impl Compilation {
             .transpose()
             .map_err(|kind| ProductEmissionError::new(kind, planning_diagnostics.clone(), &product, &target))?;
 
-        let units = match inputs.native {
-            Some(native) => native.units().to_vec(),
-            None => self
-                .codegen_units_for_plan(plan.backend_requests(), plan.request().executable_host(), cancellation)
-                .map_err(|(unit, error)| {
-                    ProductEmissionError::new(
-                        ProductEmissionErrorKind::Codegen(EmissionCodegenError::new(
-                            EmissionCodegenErrorKind::Request { unit, error: Box::new(error) },
-                            DiagnosticBag::new(),
-                        )),
-                        planning_diagnostics.clone(),
-                        &product,
-                        &target,
-                    )
-                })?,
-        };
-
         let codegen = self
-            .product_emission_contributions(&plan, &units, inputs, cancellation)
+            .product_emission_contributions(&plan, inputs, cancellation)
             .map_err(|error| {
                 let diagnostics = planning_diagnostics.merged(error.diagnostics());
 
@@ -374,7 +356,6 @@ impl Compilation {
     fn product_emission_contributions(
         &self,
         plan: &EmissionPlan,
-        units: &[CodegenUnit],
         inputs: ProductEmissionInputs<'_>,
         cancellation: &CancellationToken,
     ) -> Result<ProductEmissionContributions, EmissionCodegenError> {
@@ -389,7 +370,7 @@ impl Compilation {
 
         let result = self.emission_backend_contributions_with_cancellation(
             plan,
-            units,
+            codegen.units(),
             codegen.mappings(),
             codegen.target(),
             codegen.options(),

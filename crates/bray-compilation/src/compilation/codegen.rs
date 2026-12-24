@@ -1,9 +1,8 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_codegen::{
-    BackendArtifactRequest, CodegenCallableSignature, CodegenInstance, CodegenMappings, CodegenOptions, CodegenOutcome,
-    CodegenRequest, CodegenTarget, CodegenUnit, CodegenUnitKey,
+    BackendArtifactRequest, CodegenCallableSignature, CodegenMappings, CodegenOptions, CodegenOutcome, CodegenRequest,
+    CodegenTarget, CodegenUnit,
 };
 #[cfg(test)]
 use bray_codegen::{
@@ -12,13 +11,11 @@ use bray_codegen::{
 use bray_diagnostics::DiagnosticBag;
 #[cfg(test)]
 use bray_ir::MirUnitKind;
-use bray_ir::{MirCapacityError, MirUnit, MirUnitId, MirUnitKey};
-use bray_runtime_interface::ExecutableHostContract;
+use bray_ir::{MirCapacityError, MirUnit, MirUnitKey};
 #[cfg(test)]
-use bray_runtime_interface::{BinarySymbolName, ProtectedFrameOperation};
+use bray_runtime_interface::{BinarySymbolName, ExecutableHostContract, ProtectedFrameOperation};
 #[cfg(test)]
 use bray_symbols::CallableAbi;
-use bray_symbols::CallableDefinitionId;
 
 use super::Compilation;
 use crate::fact::{CancellationToken, CodegenArtifactQueryKey, CompilationFactKey, FactQueryError};
@@ -39,85 +36,10 @@ impl Compilation {
         Ok(())
     }
 
-    pub(super) fn codegen_units_for_plan(
-        &self,
-        requests: &[BackendArtifactRequest],
-        executable_host: Option<&ExecutableHostContract>,
-        cancellation: &CancellationToken,
-    ) -> Result<Vec<CodegenUnit>, (CodegenUnitKey, CodegenPreparationError)> {
-        let Some(first) = requests.first() else {
-            return Ok(Vec::new());
-        };
-
-        self.state
-            .fact_runtime
-            .map_indexed(requests.len(), |index| {
-                let request = &requests[index];
-
-                // Scheduled errors own their Arc-backed unit identity past the plan borrow.
-                self.codegen_unit_for_plan(request.unit(), executable_host, cancellation)
-                    .map_err(|error| (request.unit().clone(), error))
-            })
-            .map_err(|error| (first.unit().clone(), CodegenPreparationError::Query(error)))?
-            .into_iter()
-            .collect()
-    }
-
-    fn codegen_unit_for_plan(
-        &self,
-        key: &CodegenUnitKey,
-        executable_host: Option<&ExecutableHostContract>,
-        cancellation: &CancellationToken,
-    ) -> Result<CodegenUnit, CodegenPreparationError> {
-        let instance_keys = key.instances();
-
-        let instances = self
-            .state
-            .fact_runtime
-            .map_indexed(instance_keys.len(), |index| {
-                let instance = &instance_keys[index];
-
-                let Some(mir_unit) = key.mir_unit(instance) else {
-                    panic!("checked native UnitMismatch contract failed: {:?}", key);
-                };
-
-                let mir = self.codegen_mir_for_plan(instance, mir_unit, executable_host, cancellation)?;
-
-                let Some(dependencies) = key.dependencies(instance) else {
-                    panic!("checked native UnitMismatch contract failed: {:?}", key);
-                };
-
-                let instance = CodegenInstance::try_new(instance.clone(), mir, dependencies.iter().cloned())
-                    .unwrap_or_else(|cause| panic!("checked native InvalidInstance construction failed: {cause:?}"));
-
-                Ok::<_, CodegenPreparationError>(instance)
-            })?
-            .into_iter()
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let mut identities = BTreeMap::new();
-
-        for instance in &instances {
-            let mir = instance.mir();
-
-            if let std::collections::btree_map::Entry::Vacant(e) = identities.entry(mir.unit()) {
-                e.insert(super::product::mir_content_identity(self, mir).map_err(CodegenPreparationError::Query)?);
-            }
-        }
-
-        let unit = CodegenUnit::try_from_key(key, instances, |mir| {
-            *identities.get(&mir.unit()).expect("planned MIR identity must be prepared")
-        })
-        .unwrap_or_else(|cause| panic!("checked native unit construction failed: {cause:?}"));
-
-        Ok(unit)
-    }
-
-    pub(in crate::compilation) fn codegen_mir_for_plan(
+    /// Returns the MIR of a source body or an imported body. Every other template generates its MIR from its instance.
+    pub(in crate::compilation) fn codegen_body_mir(
         &self,
         instance: &bray_codegen::CodegenInstanceKey,
-        mir_unit: MirUnitId,
-        executable_host: Option<&ExecutableHostContract>,
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, CodegenPreparationError> {
         let mir = match instance.template() {
@@ -144,72 +66,18 @@ impl Compilation {
                     panic!("checked native MirUnavailable contract failed: {:?}", key);
                 };
 
-                // The reconstructed unit owns the immutable MIR independently of the query borrow.
+                // The instance owns the immutable MIR independently of the query borrow.
                 mir.clone()
             }
-            MirUnitKey::ExecutableHost(product) => {
-                let host = executable_host
-                    .unwrap_or_else(|| panic!("codegen unit for executable host {product:?} has no host contract"));
-
-                let semantics = self.product_semantics_with_cancellation(cancellation)?;
-
-                let roots = match semantics.value().kind() {
-                    bray_symbols::ProductKind::Test => {
-                        let discovery = self.test_discovery_with_cancellation(product.clone(), cancellation)?;
-
-                        discovery
-                            .value()
-                            .catalog()
-                            .entries()
-                            .iter()
-                            .map(|entry| {
-                                let function = discovery
-                                    .value()
-                                    .function(entry.identity())
-                                    .unwrap_or_else(|| panic!("checked native MissingEntrypoint contract failed"));
-
-                                let definition = CallableDefinitionId::try_new(function.into())
-                                    .unwrap_or_else(|| panic!("checked native MissingEntrypoint contract failed"));
-
-                                Ok::<_, CodegenPreparationError>(
-                                    self.callable_body_key(definition)?
-                                        .expect("checked executable entry must retain its body"),
-                                )
-                            })
-                            .collect::<Result<Vec<_>, _>>()?
-                    }
-                    bray_symbols::ProductKind::Executable | bray_symbols::ProductKind::Library => {
-                        let entrypoint = semantics
-                            .value()
-                            .entrypoint()
-                            .unwrap_or_else(|| panic!("checked native MissingEntrypoint contract failed"));
-
-                        let definition = CallableDefinitionId::try_new(entrypoint.into())
-                            .unwrap_or_else(|| panic!("checked native MissingEntrypoint contract failed"));
-
-                        vec![
-                            self.callable_body_key(definition)?
-                                .unwrap_or_else(|| panic!("checked native MissingEntrypoint contract failed")),
-                        ]
-                    }
-                };
-
-                return bray_lowering::lower_executable_host(bray_lowering::ExecutableHostLoweringInput::new(
-                    mir_unit,
-                    roots,
-                    // Generated MIR owns host and target properties after this request.
-                    host.clone(),
-                    instance.target().clone(),
-                ))
-                .map_err(CodegenPreparationError::MirCapacity);
-            }
-            MirUnitKey::GeneratedLifecycle(_) | MirUnitKey::CompilerProvidedCallable(_) => {
-                panic!("checked native MirUnavailable contract failed: {:?}", instance.template())
-            }
             MirUnitKey::ImportedExecutable(key) => self
-                .imported_executable_mir(*key, mir_unit, instance.target().clone(), cancellation)?
+                .imported_executable_mir(*key, instance.target().clone(), cancellation)?
                 .unwrap_or_else(|| panic!("checked native MirUnavailable contract failed: {:?}", instance.template())),
-            MirUnitKey::Predicate(_) | MirUnitKey::ExternalCallable(_) | MirUnitKey::ExternalRuntimeDefault(_) => {
+            MirUnitKey::ExecutableHost(_)
+            | MirUnitKey::GeneratedLifecycle(_)
+            | MirUnitKey::CompilerProvidedCallable(_)
+            | MirUnitKey::Predicate(_)
+            | MirUnitKey::ExternalCallable(_)
+            | MirUnitKey::ExternalRuntimeDefault(_) => {
                 panic!("checked native MirUnavailable contract failed: {:?}", instance.template())
             }
         };
@@ -483,52 +351,16 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Condvar, Mutex};
 
-    use bray_codegen::test_support::{codegen_backend_capabilities, codegen_partition_compatibility, codegen_request};
+    use bray_codegen::test_support::{codegen_backend_capabilities, codegen_request};
     use bray_codegen::{
         BackendCapabilities, CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration, CodegenFailure,
-        CodegenOutcome, CodegenPartitionPolicy, CodegenRequest,
+        CodegenOutcome, CodegenRequest,
     };
     use bray_diagnostics::DiagnosticBag;
 
     use super::{Compilation, codegen_mappings};
     use crate::CompilationRequest;
-    use crate::test_support::{
-        compilation as source_compilation, package_identity, source_callable_body_key, source_input,
-    };
-
-    #[test]
-    fn plan_named_units_are_reconstructed_from_lazy_mir_queries() {
-        let compilation = source_compilation("module app; func main() {}");
-        let key = source_callable_body_key(&compilation);
-
-        let lowered = compilation
-            .lowered_unit(key)
-            .unwrap_or_else(|error| panic!("test source unit must lower: {error:?}"));
-
-        let mir = lowered
-            .value()
-            .as_ref()
-            .and_then(bray_lowering::LoweredUnit::mir)
-            .cloned()
-            .unwrap_or_else(|| panic!("test source unit must publish MIR"));
-
-        let expected = bray_codegen::CodegenUnit::try_new(
-            CodegenPartitionPolicy::NATIVE_BALANCED,
-            codegen_partition_compatibility(),
-            [mir],
-            |mir| {
-                crate::compilation::product::mir_content_identity(&compilation, mir)
-                    .unwrap_or_else(|error| panic!("test MIR identity must resolve: {error:?}"))
-            },
-        )
-        .unwrap_or_else(|error| panic!("test codegen unit must validate: {error:?}"));
-
-        let actual = compilation
-            .codegen_unit_for_plan(expected.key(), None, &crate::CancellationToken::new())
-            .unwrap_or_else(|error| panic!("plan-named unit must resolve: {error:?}"));
-
-        assert_eq!(actual, expected);
-    }
+    use crate::test_support::{package_identity, source_input};
 
     #[test]
     fn mapping_free_units_construct_exact_realization_inputs() {

@@ -637,7 +637,7 @@ fn scalar_and_nullable_branches_prune_native_demand_only_when_enabled() {
                 )
             },
             |mir| {
-                crate::compilation::product::mir_content_identity(&compilation, mir)
+                crate::compilation::product::codegen::mir_content_identity(&compilation, mir)
                     .expect("optimized partition content must resolve")
             },
         )

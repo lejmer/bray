@@ -718,6 +718,13 @@ impl DiagnosticKind {
             Self::BindingSelfMemberOutsideOld => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::SelfMemberBelongsToOld))
             }
+            Self::BindingYieldWithoutRegion => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::YieldBelongsToRegion))
+            }
+            Self::BindingLoopControlOutsideLoop => Self::quality_source(
+                &[TokenText],
+                note_components!(&[TokenText], DiagnosticNoteKind::LoopControlBelongsToLoop),
+            ),
             Self::BindingSelfOutsideType => Self::quality_source(
                 &[TokenText],
                 note_components!(&[TokenText], DiagnosticNoteKind::SelfRequiresEnclosingType),

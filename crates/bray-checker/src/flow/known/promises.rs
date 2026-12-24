@@ -116,8 +116,8 @@ impl<'body> BodyPremises<'body> {
             // Only the check of a call's requirement evaluates a clause or an erased condition there.
             match call.target() {
                 MirCallTarget::Predicate(
-                    reference @ (MirPredicateReference::Clause { .. } | MirPredicateReference::Condition { .. }),
-                ) => self.terms.condition_of(reference).map(|predicate| predicate.condition),
+                    MirPredicateReference::Clause { .. } | MirPredicateReference::Condition { .. },
+                ) => self.terms.condition_of(call.target()).map(|predicate| predicate.condition),
                 _ => None,
             }
         })

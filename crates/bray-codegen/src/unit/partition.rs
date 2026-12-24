@@ -364,7 +364,7 @@ mod tests {
 
         assert_eq!(units.len(), 1);
         assert_eq!(units[0].instances().len(), 3);
-        assert!(units[0].estimated_work() <= units[0].key().partition_policy().upper_bound());
+        assert!(units[0].estimated_work() <= CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.upper_bound());
     }
 
     #[test]
@@ -466,15 +466,6 @@ mod tests {
         assert_eq!(units.len(), 1);
         assert_eq!(units[0].compatibility(first.key()), Some(&first_class));
         assert_eq!(units[0].compatibility(second.key()), Some(&second_class));
-
-        let reconstructed = crate::CodegenUnit::try_from_key(
-            units[0].key(),
-            units[0].instances().iter().cloned(),
-            test_mir_content_identity,
-        )
-        .unwrap_or_else(|error| panic!("mixed metadata must reconstruct: {error:?}"));
-
-        assert_eq!(reconstructed, units[0]);
     }
 
     #[test]
@@ -914,7 +905,7 @@ mod tests {
     }
 
     #[test]
-    fn oversized_single_definitions_publish_an_exact_reason_and_reconstruct() {
+    fn oversized_single_definitions_publish_an_exact_reason() {
         let units = partitions(singleton_policy(), [partition_test_instance(1)], |_| {
             compatibility(1, CodegenLinkage::Internal)
         });
@@ -924,15 +915,6 @@ mod tests {
             .unwrap_or_else(|| panic!("the single definition must exceed the tiny bound"));
 
         assert_eq!(oversized.reason(), CodegenOversizedUnitReason::IndivisibleDefinition);
-
-        let reconstructed = crate::CodegenUnit::try_from_key(
-            units[0].key(),
-            units[0].instances().iter().cloned(),
-            test_mir_content_identity,
-        )
-        .unwrap_or_else(|error| panic!("oversized unit must reconstruct: {error:?}"));
-
-        assert_eq!(reconstructed, units[0]);
     }
 
     fn partitions(

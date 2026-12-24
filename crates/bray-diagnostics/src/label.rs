@@ -127,6 +127,8 @@ define_diagnostic_categories! {
     EarlierValue,
     /// `self` as a member of a path.
     SelfMember,
+    /// A `yield`, `break` or `continue` without a target.
+    ControlTransferWithoutTarget,
     /// Label for a module export rejected during binding.
     ModuleExport,
     /// Label for an expression whose actual type conflicts with its expected type.
@@ -367,6 +369,7 @@ impl DiagnosticLabelKind {
             Self::PanicArguments => "panic_arguments",
             Self::EarlierValue => "earlier_value",
             Self::SelfMember => "self_member",
+            Self::ControlTransferWithoutTarget => "control_transfer_without_target",
             Self::ModuleExport => "module_export",
             Self::IncompatibleExpressionType => "incompatible_expression_type",
             Self::DifferentValueType => "different_value_type",

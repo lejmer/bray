@@ -663,12 +663,20 @@ mod tests {
             "fixture must exercise different concrete descriptors for one template"
         );
 
-        for unit in units.iter() {
-            bray_codegen::CodegenUnit::try_from_key(unit.key(), unit.instances().iter().cloned(), |mir| {
+        let expected = bray_codegen::partition_codegen_units(
+            bray_codegen::CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION,
+            graph.graph(),
+            |instance| units.iter().find_map(|unit| unit.compatibility(instance.key())).cloned(),
+            |mir| {
                 super::super::mir_content_identity(&compilation, mir)
                     .expect("fixture `super::super::mir_content_identity` call must succeed")
-            })
-            .expect("planned identity must include each concrete descriptor's actual content");
-        }
+            },
+        )
+        .expect("fixture graph must partition");
+
+        assert_eq!(
+            units, expected,
+            "planned identities must include each concrete descriptor's actual content"
+        );
     }
 }

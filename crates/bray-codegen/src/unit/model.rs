@@ -1,14 +1,13 @@
-use std::cmp::Ordering;
 use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use bray_base::{StableDigestHasher, shared_slice, sorted_unique_shared_slice};
-use bray_ir::{MirTargetContract, MirUnit, MirUnitId};
+use bray_ir::{MirTargetContract, MirUnit};
 
 use super::{
-    CodegenInstance, CodegenInstanceDependency, CodegenInstanceKey, CodegenOversizedUnit,
-    CodegenPartitionCompatibility, CodegenPartitionPolicy, CodegenWork,
+    CodegenInstance, CodegenInstanceKey, CodegenOversizedUnit, CodegenPartitionCompatibility, CodegenPartitionPolicy,
+    CodegenWork,
 };
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -33,46 +32,13 @@ impl Hash for CodegenUnitKeyData {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CodegenUnitKey(Arc<CodegenUnitKeyData>);
 
-#[derive(Debug)]
+#[derive(Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct CodegenUnitRecipe {
     instances: Arc<[CodegenInstanceKey]>,
     compatibilities: Arc<[CodegenPartitionCompatibility]>,
-    mir_units: Arc<[MirUnitId]>,
-    dependencies: Arc<[Arc<[CodegenInstanceDependency]>]>,
-}
-
-impl PartialEq for CodegenUnitRecipe {
-    fn eq(&self, other: &Self) -> bool {
-        self.instances == other.instances
-            && self.compatibilities == other.compatibilities
-            && self.dependencies == other.dependencies
-    }
-}
-
-impl Eq for CodegenUnitRecipe {}
-
-impl Ord for CodegenUnitRecipe {
-    fn cmp(&self, other: &Self) -> Ordering {
-        (&self.instances, &self.compatibilities, &self.dependencies).cmp(&(
-            &other.instances,
-            &other.compatibilities,
-            &other.dependencies,
-        ))
-    }
-}
-
-impl PartialOrd for CodegenUnitRecipe {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
 }
 
 impl CodegenUnitKey {
-    /// Returns the complete code generation partition policy.
-    pub fn partition_policy(&self) -> CodegenPartitionPolicy {
-        self.0.partition_policy
-    }
-
     /// Returns the package, source, linkage, and visibility class of one definition.
     pub fn compatibility(&self, instance: &CodegenInstanceKey) -> Option<&CodegenPartitionCompatibility> {
         self.0
@@ -106,26 +72,6 @@ impl CodegenUnitKey {
     /// Returns canonical concrete definitions that structurally identify this unit.
     pub fn instances(&self) -> &[CodegenInstanceKey] {
         &self.0.recipe.instances
-    }
-
-    /// Returns exact generated-definition dependencies for one named instance.
-    pub fn dependencies(&self, instance: &CodegenInstanceKey) -> Option<&[CodegenInstanceDependency]> {
-        self.0
-            .recipe
-            .instances
-            .binary_search(instance)
-            .ok()
-            .map(|index| self.0.recipe.dependencies[index].as_ref())
-    }
-
-    /// Returns the MIR unit identity used by one named concrete instance.
-    pub fn mir_unit(&self, instance: &CodegenInstanceKey) -> Option<MirUnitId> {
-        self.0
-            .recipe
-            .instances
-            .binary_search(instance)
-            .ok()
-            .map(|index| self.0.recipe.mir_units[index])
     }
 }
 
@@ -173,28 +119,6 @@ impl CodegenUnit {
         )
     }
 
-    /// Reconstructs an exact planned unit from its concrete definition payloads.
-    pub fn try_from_key(
-        key: &CodegenUnitKey,
-        instances: impl IntoIterator<Item = CodegenInstance>,
-        mir_content_identity: impl Fn(&MirUnit) -> [u8; 32],
-    ) -> Result<Self, CodegenUnitBuildError> {
-        let unit = Self::try_from_partition(
-            key.partition_policy(),
-            instances,
-            // The reconstructed recipe owns compatibility independently of the plan key borrow.
-            |instance| key.compatibility(instance.key()).cloned(),
-            key.oversized().is_some(),
-            &mir_content_identity,
-        )?;
-
-        if unit.key() != key {
-            return Err(CodegenUnitBuildError::RecipeMismatch);
-        }
-
-        Ok(unit)
-    }
-
     pub(super) fn try_from_partition(
         partition_policy: CodegenPartitionPolicy,
         instances: impl IntoIterator<Item = CodegenInstance>,
@@ -240,9 +164,6 @@ impl CodegenUnit {
         // The structural recipe owns identities independently of retained instance payloads.
         let instance_keys = shared_slice(instances.iter().map(|instance| instance.key().clone()));
         let compatibilities = shared_slice(compatibilities);
-        let mir_units = shared_slice(instances.iter().map(|instance| instance.mir().unit()));
-
-        let dependencies = shared_slice(instances.iter().map(|instance| Arc::from(instance.dependencies())));
 
         let estimated_work = instances.iter().fold(CodegenWork::new(0), |work, instance| {
             work.saturating_add(partition_policy.estimate(instance))
@@ -279,12 +200,7 @@ impl CodegenUnit {
                 content_identity,
                 // The key retains target identity independently of the unit payload.
                 target: target.clone(),
-                recipe: Arc::new(CodegenUnitRecipe {
-                    instances: instance_keys,
-                    compatibilities,
-                    mir_units,
-                    dependencies,
-                }),
+                recipe: Arc::new(CodegenUnitRecipe { instances: instance_keys, compatibilities }),
             })),
             target,
             estimated_work,
@@ -384,8 +300,6 @@ pub enum CodegenUnitBuildError {
     TargetMismatch,
     /// Divisible membership exceeds the selected policy upper bound.
     WorkBoundExceeded,
-    /// Concrete payloads do not reproduce the supplied structural unit recipe.
-    RecipeMismatch,
 }
 
 #[cfg(test)]
@@ -538,18 +452,7 @@ mod tests {
             panic!("test unit must validate");
         };
 
-        assert_eq!(unit.external_instances(), std::slice::from_ref(&external),);
-
-        assert_eq!(
-            unit.key().dependencies(&first_key),
-            Some(
-                [
-                    CodegenInstanceDependency::definition(second_key),
-                    CodegenInstanceDependency::definition(external.clone()),
-                ]
-                .as_slice(),
-            ),
-        );
+        assert_eq!(unit.external_instances(), std::slice::from_ref(&external));
     }
 
     fn unit_with_optional_storage(has_storage: bool) -> MirUnit {

@@ -18,8 +18,8 @@ use bray_checker::{
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticOwnedInputChange};
 use bray_ir::{
-    MirBlockId, MirCleanupPlan, MirCleanupScalars, MirOperationId, MirOperationKind, MirPredicateReference,
-    MirProjection, MirUnit,
+    MirBlockId, MirCallTarget, MirCleanupPlan, MirCleanupScalars, MirOperationId, MirOperationKind, MirProjection,
+    MirUnit,
 };
 use bray_lowering::{CompileTimeUnit, EndCalls};
 use bray_source::{SourceSpan, TextRange};
@@ -52,7 +52,7 @@ pub(super) struct BodyAnalysis<'a> {
     pub(super) loans: &'a BodyLoans<'a>,
     pub(super) terms: &'a BodyTerms<'a>,
     /// What each predicate that the body evaluates says to a proof.
-    pub(super) predicates: &'a HashMap<MirPredicateReference, PredicateCondition>,
+    pub(super) predicates: &'a HashMap<MirCallTarget, PredicateCondition>,
     /// What is known about the value of each argument and field that the body leaves to a default.
     pub(super) defaults: &'a BTreeMap<MirOperationId, CallFacts>,
     /// The group with a static guard that the body is checked for, besides its declaration.
@@ -276,7 +276,7 @@ impl Compilation {
         };
 
         let predicates = self.predicate_conditions(&mir, cancellation)?;
-        let conditions = |predicate: &MirPredicateReference| predicates.get(predicate).cloned();
+        let conditions = |target: &MirCallTarget| predicates.get(target).cloned();
 
         let (mir, body) = if has_raw_accesses(&mir) {
             let facts = BodyFacts::new(&body);
