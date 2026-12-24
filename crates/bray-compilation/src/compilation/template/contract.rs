@@ -1,21 +1,26 @@
 use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_bound_tree::{BoundUnitKey, CheckedTemplate, CheckedTemplateInputKind, CheckedTemplateKind};
+use bray_bound_tree::{
+    BoundUnitKey, CheckedTemplate, CheckedTemplateInputId, CheckedTemplateInputKind, CheckedTemplateKind,
+    CheckedTemplateNode, CheckedTemplateOperation,
+};
 use bray_checker::{ConstantCallTarget, ConstantContractEntry};
 use bray_diagnostics::{DiagnosticBag, DiagnosticName, DiagnosticResult};
 use bray_package_interface::InterfaceConstantCode;
 use bray_source::SourceSpan;
 use bray_symbols::{
-    CallableContractTemplate, CallableContractTemplateQuery, CallableDefinitionId, CallableSignatureQuery,
-    GenericDeclarationTemplateQuery, GenericOwnerId, SymbolOrdinal, SymbolQueryRequest,
+    AnySymbolId, CallableContractTemplate, CallableContractTemplateQuery, CallableDefinitionId, CallableSignatureQuery,
+    ConstantTermData, GenericArgument, GenericDeclarationTemplateQuery, GenericOwnerId, SymbolOrdinal,
+    SymbolQueryRequest,
 };
 
 use super::{SourceTemplateInput, callable_template_inputs, generic_template_inputs, template_result};
 use crate::compilation::{
     Compilation,
-    binder::{binding_query_error, imported_declaration_template_at},
+    binder::{CompilationBindingContext, binding_query_error, imported_declaration_template_at, own_entry_count},
     constant::imported_code,
+    implementation::FulfilledMember,
 };
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -72,7 +77,7 @@ impl Compilation {
 
         // The entries past the callable's own contract come from the trait member that it fulfills, which has no guards
         // around them.
-        let first = crate::compilation::binder::own_entry_count(&binding, callable).map_err(binding_query_error)?;
+        let first = own_entry_count(&binding, callable).map_err(binding_query_error)?;
 
         let entries = asserted
             .into_iter()
@@ -157,10 +162,8 @@ impl Compilation {
 
         // An entry past the member's own contract is one that it takes on from the trait member it fulfills.
         if let Some(fulfilled) =
-            crate::compilation::implementation::FulfilledMember::of(&binding, callable.callable_symbol())
-                .map_err(binding_query_error)?
-            && let first = crate::compilation::binder::own_entry_count(&binding, callable.callable_symbol())
-                .map_err(binding_query_error)?
+            FulfilledMember::of(&binding, callable.callable_symbol()).map_err(binding_query_error)?
+            && let first = own_entry_count(&binding, callable.callable_symbol()).map_err(binding_query_error)?
             && ordinal.raw() >= first
         {
             let requirement = CallableDefinitionId::try_new(fulfilled.requirement.into_any())
@@ -171,9 +174,8 @@ impl Compilation {
                 .into_parts();
 
             let template = template
-                .map(|template| fulfilled.apply(&binding, &template))
-                .transpose()
-                .map_err(binding_query_error)?;
+                .map(|template| fulfilled_template(&binding, &fulfilled, &template))
+                .transpose()?;
 
             return Ok(DiagnosticResult::new(template, diagnostics));
         }
@@ -410,4 +412,83 @@ pub(in crate::compilation) fn explicit_parameters(
         .checked_sub(explicit)
         .map(|first| &parameters[first..])
         .expect("a callable type lists every explicit parameter")
+}
+
+/// Writes the checked template of a trait member's contract entry for the implementation member. What stands for the
+/// generic constants of the trait and of its member takes the place of the inputs for them.
+fn fulfilled_template(
+    context: &CompilationBindingContext<'_>,
+    fulfilled: &FulfilledMember,
+    template: &CheckedTemplate,
+) -> Result<CheckedTemplate, FactQueryError> {
+    let values = context.semantic_values();
+    let template = fulfilled.apply(context, template).map_err(binding_query_error)?;
+
+    let constant = |parameter: AnySymbolId| {
+        let AnySymbolId::GenericConstParameter(parameter) = parameter else {
+            panic!("a generic constant names its parameter, not {parameter:?}");
+        };
+
+        let parameter = values
+            .intern_constant_term(ConstantTermData::Parameter(parameter))
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        let argument = fulfilled
+            .apply(context, &GenericArgument::Constant(parameter))
+            .map_err(binding_query_error)?;
+
+        let GenericArgument::Constant(term) = argument else {
+            panic!("a constant stands for the generic constant {parameter:?}, not {argument:?}");
+        };
+
+        Ok::<_, FactQueryError>(CheckedTemplateOperation::Constant { term, usage: Default::default() })
+    };
+
+    let mut inputs = Vec::new();
+    let mut read = Vec::with_capacity(template.inputs().len());
+
+    for input in template.inputs() {
+        read.push(match input.kind() {
+            CheckedTemplateInputKind::GenericType(_) => None,
+            CheckedTemplateInputKind::GenericConstant(parameter) => Some(constant(*parameter)?),
+            _ => {
+                let ordinal = u32::try_from(inputs.len()).expect("template inputs fit their ordinals");
+
+                inputs.push(input.clone());
+
+                Some(CheckedTemplateOperation::Input(CheckedTemplateInputId::new(ordinal)))
+            }
+        });
+    }
+
+    let mut nodes = Vec::with_capacity(template.nodes().len());
+
+    for node in template.nodes() {
+        let operation = match node.operation() {
+            CheckedTemplateOperation::Input(input) => read
+                [usize::try_from(input.raw()).expect("template inputs fit host")]
+            .clone()
+            .expect("no operation reads a generic type"),
+            // The parameters around the trait member aren't inputs of its template.
+            CheckedTemplateOperation::Declaration {
+                declaration: declaration @ AnySymbolId::GenericConstParameter(_),
+                ..
+            } => constant(*declaration)?,
+            operation => operation.clone(),
+        };
+
+        nodes.push(
+            CheckedTemplateNode::new(operation, node.ty()).with_unsigned_integer_bits(node.unsigned_integer_bits()),
+        );
+    }
+
+    Ok(CheckedTemplate::from_checked_parts(
+        template.kind(),
+        inputs,
+        nodes,
+        template.temporaries().iter().cloned(),
+        template.result(),
+        template.behavior().clone(),
+    )
+    .with_memory(template.memory()))
 }
