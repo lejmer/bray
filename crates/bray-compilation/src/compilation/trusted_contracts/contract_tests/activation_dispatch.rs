@@ -220,7 +220,8 @@ fn activation_callback_requires_one_exact_authorized_invocation() {
                     operation = owner.operation,
                     progress = owner.progress,
                     records = owner.records,
-                    admission = owner.admission
+                    admission = owner.admission,
+                    thread = owner.thread
                 };
 
                 _ = trusted bray.runtime.bootstrap.activation.callback.invoke(callback, reconstructed);

@@ -1,5 +1,6 @@
 trusted module std.process;
 
+using core.atomic;
 using internal std.platform;
 using std.sync;
 using std.memory;
@@ -20,46 +21,75 @@ internal struct ProcessContextTable
     entries: std.memory.RawBuffer<ProcessContextEntry>;
 }
 
-internal struct ProcessContext
+// Each part has its own cell, so that a program only prepares the parts it asks for.
+internal static ARGUMENTS: std.sync.Once<ProcessContextTable> = std.sync.Once<ProcessContextTable>();
+
+internal static ENVIRONMENT: std.sync.Once<ProcessContextTable> = std.sync.Once<ProcessContextTable>();
+
+internal static WORKING_DIRECTORY: std.sync.Once<std.memory.RawBuffer<u8>> = std.sync.Once<std.memory.RawBuffer<u8>>();
+
+// The process that observed its start time, and that time. The number is 0 as long as no process did.
+internal static OBSERVED_PROCESS: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(0);
+
+internal static OBSERVED_START: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(0);
+
+internal func create_argument_table() -> ProcessContextTable
 {
-    arguments: ProcessContextTable;
-    environment: ProcessContextTable;
-    directory: std.memory.RawBuffer<u8>;
+    return internal context_table(internal std.platform.argument_storage(), environment = false);
 }
 
-internal static PROCESS_CONTEXT: std.sync.Once<ProcessContext> = std.sync.Once<ProcessContext>();
-
-internal func create_process_context() -> ProcessContext
-{
-    return
-    {
-        arguments = internal context_table(internal std.platform.argument_storage(), environment = false),
-        environment = internal context_table(internal required_environment_storage(), environment = true),
-        directory = internal std.platform.working_directory_storage(),
-    };
-}
-
-trusted internal func required_environment_storage() -> std.memory.RawBuffer<u8>
+internal func create_environment_table() -> ProcessContextTable
 {
     match consume internal std.platform.environment_storage()
     {
-        case Ok(value) { return value; }
+        case Ok(storage) { return internal context_table(storage, environment = true); }
         case Error(_) { panic("the platform process environment is unavailable"); }
     }
 }
 
+internal func create_working_directory() -> std.memory.RawBuffer<u8>
+{
+    return internal std.platform.working_directory_storage();
+}
+
+/// Returns the identity of this process and asks the system for the start time only once.
+///
+/// A process that native code forked starts with the values of its parent. Its own number differs, so it asks again.
+trusted internal func identity_context() -> std.platform.ProcessIdentity
+{
+    let number: u64 = internal std.platform.process_number();
+
+    if core.atomic.load<u64, 1>(&OBSERVED_PROCESS) == number
+    {
+        return
+        {
+            number = number,
+            started = core.atomic.load<u64, 0>(&OBSERVED_START),
+        };
+    }
+
+    let identity: std.platform.ProcessIdentity = internal std.platform.process_identity();
+
+    // Threads that get here at the same time store the same values.
+    core.atomic.store<u64, 0>(&OBSERVED_START, identity.started);
+
+    core.atomic.store<u64, 2>(&OBSERVED_PROCESS, identity.number);
+
+    return identity;
+}
+
 trusted internal func argument_context_table() -> &ProcessContextTable
 {
-    return &PROCESS_CONTEXT.get_or_init(create_process_context).arguments;
+    return ARGUMENTS.get_or_init(create_argument_table);
 }
 
 trusted internal func environment_context_table() -> &ProcessContextTable
 {
-    return &PROCESS_CONTEXT.get_or_init(create_process_context).environment;
+    return ENVIRONMENT.get_or_init(create_environment_table);
 }
 
 trusted internal func directory_context() -> &[u8]
     uses(raw_memory)
 {
-    return trusted std.memory.initialized_slice<u8>(&PROCESS_CONTEXT.get_or_init(create_process_context).directory);
+    return trusted std.memory.initialized_slice<u8>(WORKING_DIRECTORY.get_or_init(create_working_directory));
 }
