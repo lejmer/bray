@@ -4,15 +4,16 @@ use std::sync::Arc;
 
 use bray_binder::BindingQueryContext;
 use bray_codegen::{
-    CodegenLinkage, CodegenOptions, CodegenTarget, demanded_runtime_references_for_mir, mapped_symbol_runtime_roles,
+    CodegenInstanceKey, CodegenLinkage, CodegenNativeEntryMapping, CodegenOptions, CodegenTarget,
+    demanded_runtime_references_for_mir, mapped_symbol_runtime_roles,
 };
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, SeverityKind};
 use bray_native_artifact::{NativeArtifactIndex, NativeUnitKind, NativeUnitLocation, NativeUnitResolver};
 use bray_package_interface::{PackageArtifactInput, PackageImplementationArtifact, PackageNativeArtifactError};
-use bray_runtime_interface::{BinarySymbolName, RuntimeAbiRole};
+use bray_runtime_interface::{BinarySymbolName, PlatformServiceRole, RuntimeAbiRole};
 use bray_symbols::{PackageIdentity, ProductIdentity};
 
-use super::super::super::Compilation;
+use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::specialization::ConcreteCodegenReachability;
 use super::NativeDemand;
 use super::error::NativeProductPlanningError;
@@ -24,6 +25,16 @@ use crate::fact::{CancellationToken, FactQueryError};
 pub(in crate::compilation) struct NativeLibraries {
     pub(super) resolver: NativeUnitResolver,
     artifacts: Vec<(PackageArtifactInput, PackageImplementationArtifact)>,
+}
+
+/// Symbols through which one reachable definition takes part in native linking.
+struct ProductSymbol {
+    name: BinarySymbolName,
+    linkage: CodegenLinkage,
+    native_entry: Option<CodegenNativeEntryMapping>,
+    /// Whether the definition turns a panic into an outcome that native code can handle.
+    native_outcome_boundary: bool,
+    static_definition: Option<(BinarySymbolName, bray_symbols::NativeSymbolBinding)>,
 }
 
 impl Compilation {
@@ -136,63 +147,46 @@ impl Compilation {
         let mut native_roots = Vec::new();
         let mut definitions = BTreeMap::new();
 
-        for key in graph
+        let keys = graph
             .instances()
             .iter()
             .map(bray_codegen::CodegenInstance::key)
             .chain(graph.external_instances())
-        {
-            let realization = reachability
-                .instance(key)
-                .expect("reachable callable must have a concrete realization");
+            .collect::<Vec<_>>();
 
-            let (name, linkage, native_entry) = match graph.instance(key) {
-                Some(instance) => self.codegen_emitted_symbol_boundary(
+        let symbols = self
+            .state
+            .fact_runtime
+            .map_indexed(keys.len(), |index| {
+                self.product_symbol(
                     product,
-                    instance,
+                    keys[index],
                     &platform_overrides,
                     target,
                     &roots,
                     reachability,
                     cancellation,
-                )?,
-                None => match reachability.selected_native(key) {
-                    Some(selected) => self.codegen_selected_native_boundary(selected, realization, cancellation)?,
-                    None => self.codegen_callable_symbol_boundary(
-                        product,
-                        target,
-                        realization,
-                        self.codegen_native_boundary(realization, &platform_overrides, cancellation)?,
-                        CodegenLinkage::Import,
-                        cancellation,
-                    )?,
-                },
-            };
+                )
+            })?
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()?;
 
-            let signature = self.codegen_instance_signature(realization, cancellation)?;
-
-            let native_outcome_boundary = graph.instance(key).is_some_and(|instance| {
-                signature.abi() != bray_symbols::CallableAbi::Bray
-                    || instance.protected_frame_identity().is_some()
-                    || (matches!(instance.key().template(), bray_ir::MirUnitKey::GeneratedLifecycle(_))
-                        && !signature.has_panic_report_context())
-            });
-
+        for (key, symbol) in keys.into_iter().zip(symbols) {
             demands.extend(
                 mapped_symbol_runtime_roles(
-                    native_entry.as_ref().map(bray_codegen::CodegenNativeEntryMapping::kind),
-                    native_outcome_boundary,
+                    symbol.native_entry.as_ref().map(CodegenNativeEntryMapping::kind),
+                    symbol.native_outcome_boundary,
                 )
                 .map(|role| NativeDemand::runtime_role(key.clone(), role)),
             );
 
-            if linkage == CodegenLinkage::Import {
-                native_roots.push(super::link::required_native_symbol(&native_target, name.as_str()));
-            } else if let Some(binding) = super::link::product_symbol_binding(linkage) {
-                super::link::insert_product_definition(&mut definitions, name, binding);
+            if symbol.linkage == CodegenLinkage::Import {
+                native_roots.push(super::link::required_native_symbol(&native_target, symbol.name.as_str()));
+            } else if let Some(binding) = super::link::product_symbol_binding(symbol.linkage) {
+                super::link::insert_product_definition(&mut definitions, symbol.name, binding);
             }
 
-            if let Some(entry) = native_entry {
+            if let Some(entry) = symbol.native_entry {
                 if entry.linkage() == CodegenLinkage::Import {
                     native_roots.push(super::link::required_native_symbol(&native_target, entry.name().as_str()));
                 } else {
@@ -205,13 +199,12 @@ impl Compilation {
                 }
             }
 
-            if graph.instance(key).is_some()
-                && let Some((symbol, binding)) = self.codegen_static_definition(realization, target, cancellation)?
-            {
-                let host = BinarySymbolName::try_new(bray_codegen::CodegenStaticStorageMapping::host_name_for(&symbol))
-                    .expect("generated static host name must be valid");
+            if let Some((storage, binding)) = symbol.static_definition {
+                let host =
+                    BinarySymbolName::try_new(bray_codegen::CodegenStaticStorageMapping::host_name_for(&storage))
+                        .expect("generated static host name must be valid");
 
-                super::link::insert_product_definition(&mut definitions, symbol, binding);
+                super::link::insert_product_definition(&mut definitions, storage, binding);
 
                 super::link::insert_product_definition(
                     &mut definitions,
@@ -295,6 +288,72 @@ impl Compilation {
         );
 
         Ok((demands, selected))
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a definition's symbol depends on the product's roots, reachability and platform service overrides on its target"
+    )]
+    fn product_symbol(
+        &self,
+        product: &ProductIdentity,
+        key: &CodegenInstanceKey,
+        platform_overrides: &BTreeSet<PlatformServiceRole>,
+        target: &CodegenTarget,
+        roots: &BTreeSet<CodegenInstanceKey>,
+        reachability: &ConcreteCodegenReachability,
+        cancellation: &CancellationToken,
+    ) -> Result<ProductSymbol, CodegenPreparationError> {
+        let instance = reachability.graph().instance(key);
+
+        let realization = reachability
+            .instance(key)
+            .expect("reachable callable must have a concrete realization");
+
+        let (name, linkage, native_entry) = match instance {
+            Some(instance) => self.codegen_emitted_symbol_boundary(
+                product,
+                instance,
+                platform_overrides,
+                target,
+                roots,
+                reachability,
+                cancellation,
+            )?,
+            None => match reachability.selected_native(key) {
+                Some(selected) => self.codegen_selected_native_boundary(selected, realization, cancellation)?,
+                None => self.codegen_callable_symbol_boundary(
+                    product,
+                    target,
+                    realization,
+                    self.codegen_native_boundary(realization, platform_overrides, cancellation)?,
+                    CodegenLinkage::Import,
+                    cancellation,
+                )?,
+            },
+        };
+
+        let signature = self.codegen_instance_signature(realization, cancellation)?;
+
+        let native_outcome_boundary = instance.is_some_and(|instance| {
+            signature.abi() != bray_symbols::CallableAbi::Bray
+                || instance.protected_frame_identity().is_some()
+                || (matches!(instance.key().template(), bray_ir::MirUnitKey::GeneratedLifecycle(_))
+                    && !signature.has_panic_report_context())
+        });
+
+        let static_definition = match instance {
+            Some(_) => self.codegen_static_definition(realization, target, cancellation)?,
+            None => None,
+        };
+
+        Ok(ProductSymbol {
+            name,
+            linkage,
+            native_entry,
+            native_outcome_boundary,
+            static_definition,
+        })
     }
 
     pub(super) fn native_libraries(
