@@ -131,6 +131,8 @@ pub struct NativeActivationInvocation<'a> {
     pub records: &'a mut NativeReportRecords,
     /// Lane admission result for this invocation, set before producer entry.
     pub admission: u32,
+    /// Thread that admission selected to run the producer.
+    pub thread: u64,
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]
@@ -143,8 +145,9 @@ mod tests {
     fn activation_invocation_matches_the_dispatcher_layout() {
         assert_abi_layout!(NativeActivationOperation, size: 16, align: 8, fields: {});
 
-        assert_abi_layout!(NativeActivationInvocation<'_>, size: 64, align: 8, fields: {
+        assert_abi_layout!(NativeActivationInvocation<'_>, size: 72, align: 8, fields: {
             execution: 0, descriptor: 8, context: 16, operation: 24, progress: 40, records: 48, admission: 56,
+            thread: 64,
         });
     }
 

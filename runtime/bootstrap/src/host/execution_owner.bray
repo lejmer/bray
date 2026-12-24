@@ -18,54 +18,6 @@ trusted internal func exchange_attachment_execution(pos execution: ExecutionOwne
         ensures(result.0 == 0 || result.1 matches ?_)
     }
 {
-    let mut needs_exit = false;
-
-    {
-        let lease = host_access();
-
-        if !lease.active
-        {
-            return (4, execution);
-        }
-
-        let identity = trusted current_attachment_locked(&lease);
-        let mut anchor = trusted host_anchor(&lease);
-        let host = trusted host_value(&lease, &mut anchor);
-
-        if let ?mut storage = host.storage
-        {
-            let selected = find_attachment(&mut storage, identity, 0);
-
-            if let ?entry = selected
-            {
-                if entry.closing
-                {
-                    return (4, execution);
-                }
-
-                needs_exit = entry.cleanup matches none && execution matches ?_;
-            }
-            else
-            {
-                return (4, execution);
-            }
-        }
-        else
-        {
-            return (4, execution);
-        }
-    }
-
-    if needs_exit
-    {
-        let status = trusted publish_attachment_cleanup(prepare_attachment_cleanup(none));
-
-        if status != 0
-        {
-            return (status, execution);
-        }
-    }
-
     let lease = host_access();
 
     if !lease.active

@@ -28,30 +28,19 @@ trusted internal func task_resolution(
     )
 {
     let output = trusted bray.runtime.bootstrap.task.result.acquire_resolution(&handle, &destination, layout);
-    let scope = trusted root_scope();
-    let mut ended: u32 = 0;
+    let mut nested = std.memory.uninit<Context>();
+    let scope = trusted root_scope(&mut nested);
 
-    let result = with entered = EntryRestoration
+    let result = if scope.status == 0
     {
-        scope = scope,
-        completion = &mut ended
+        yield trusted task_resolution_action(trusted entry_current(&scope), output);
     }
+    else
     {
-        let entered_scope = &entered.scope;
-
-        let status = entered_scope.status;
-
-        let result = if status == 0
-        {
-            yield trusted task_resolution_action(trusted entry_current(entered_scope), output);
-        }
-        else
-        {
-            yield status;
-        };
-
-        yield result;
+        yield scope.status;
     };
+
+    let ended = trusted finish_entry_scope(scope);
 
     return if result != 0
     {

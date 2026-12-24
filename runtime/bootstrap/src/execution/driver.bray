@@ -60,6 +60,8 @@ trusted internal func driver_startup() -> u32
 
     if marked != 0
     {
+        _ = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
+
         return marked;
     }
 
@@ -67,6 +69,8 @@ trusted internal func driver_startup() -> u32
 
     if prepared != 0
     {
+        _ = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
+
         return prepared;
     }
 
@@ -74,10 +78,12 @@ trusted internal func driver_startup() -> u32
 
     if std.memory.is_null<Context>(memory.address)
     {
+        _ = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
+
         return 4;
     }
 
-    return trusted commit_driver(memory, trusted root_context(attachment));
+    return trusted commit_driver(memory.address, trusted root_context(attachment), retire = retire_driver);
 }
 
 // Return an inactive owner only after the scoped view used to withdraw it ends.
@@ -152,6 +158,8 @@ trusted internal func origin_driver_startup() -> u32
 
     if prepared != 0
     {
+        _ = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
+
         return prepared;
     }
 
@@ -159,10 +167,12 @@ trusted internal func origin_driver_startup() -> u32
 
     if std.memory.is_null<Context>(memory.address)
     {
+        _ = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
+
         return 4;
     }
 
-    return trusted commit_driver(memory, trusted origin_context(attachment));
+    return trusted commit_driver(memory.address, trusted origin_context(attachment), retire = retire_driver);
 }
 
 trusted internal func prepare_driver(pos attachment: &bray.runtime.bootstrap.host.attachment.Owner) -> u32

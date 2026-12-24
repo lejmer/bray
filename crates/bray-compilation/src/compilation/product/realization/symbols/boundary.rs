@@ -5,6 +5,7 @@ use crate::compilation::product::visibility::symbol_is_publicly_reachable;
 use crate::compilation::{CodegenPreparationError, Compilation};
 use crate::fact::CancellationToken;
 use bray_binder::SymbolQueryProvider;
+use bray_checker::CheckerRequestContext;
 use bray_codegen::{
     CodegenDefinitionVisibility, CodegenInstance, CodegenLinkage, CodegenNativeEntryMapping,
     CodegenPartitionCompatibility, CodegenTarget,
@@ -224,7 +225,7 @@ impl Compilation {
                 (callable.abi() != CallableAbi::Bray).then_some(NativeBoundaryMapping::Callback {
                     name: None,
                     linkage: CodegenLinkage::LinkOnce,
-                    kind: self.source_callback_entry_kind(realization, None)?,
+                    kind: self.source_callback_entry_kind(realization, None, cancellation)?,
                 }),
             );
         }
@@ -359,7 +360,7 @@ impl Compilation {
                 .then_some(NativeBoundaryMapping::Callback {
                     name: None,
                     linkage: CodegenLinkage::LinkOnce,
-                    kind: self.source_callback_entry_kind(realization, Some(function))?,
+                    kind: self.source_callback_entry_kind(realization, Some(function), cancellation)?,
                 }),
         )
     }
@@ -369,12 +370,22 @@ impl Compilation {
     /// Runtime source passes callbacks that foreign code cannot name only to its own native
     /// services. They run under the runtime's existing native entry, because attaching them as
     /// foreign callbacks would re-enter the runtime that called them.
+    ///
+    /// The standard entry of a new thread attaches that thread itself, because it has to report
+    /// a refused attachment to the creating thread.
     fn source_callback_entry_kind(
         &self,
         realization: &ConcreteCodegenInstance,
         function: Option<bray_symbols::FunctionSymbolId>,
+        cancellation: &CancellationToken,
     ) -> Result<bray_runtime_interface::NativeEntryKind, CodegenPreparationError> {
         use bray_runtime_interface::NativeEntryKind;
+
+        if let Some(function) = function
+            && let Some(kind) = self.thread_entry_kind(function, cancellation)?
+        {
+            return Ok(kind);
+        }
 
         if !matches!(realization.key().template(), MirUnitKey::Bound(_)) || self.runtime_roles().is_empty() {
             return Ok(NativeEntryKind::ForeignCallback);
@@ -393,6 +404,28 @@ impl Compilation {
             NativeEntryKind::ForeignCallback
         } else {
             NativeEntryKind::RuntimeValue
+        })
+    }
+
+    fn thread_entry_kind(
+        &self,
+        function: bray_symbols::FunctionSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<bray_runtime_interface::NativeEntryKind>, CodegenPreparationError> {
+        use bray_compiler_known::ImplementationHook;
+        use bray_runtime_interface::NativeEntryKind;
+
+        let hook = self
+            .checker_context(cancellation)?
+            .implementation_hook(function.into())
+            .map_err(crate::fact::FactQueryError::from)?
+            .filter(|hook| hook.is_available())
+            .map(|hook| hook.hook());
+
+        Ok(match hook {
+            Some(ImplementationHook::NativeThreadEntry) => Some(NativeEntryKind::RuntimeValue),
+            Some(ImplementationHook::AttachedThreadEntry) => Some(NativeEntryKind::ThreadCallback),
+            _ => None,
         })
     }
 

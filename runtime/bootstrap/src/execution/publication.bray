@@ -113,14 +113,18 @@ trusted internal func publish_driver(
     }
 }
 
-trusted internal func commit_driver(pos memory: core.memory.OwnedPointer<Context>, pos value: Context) -> u32
+trusted internal func commit_driver(
+    pos pointer: DataPointer<Context>,
+    pos value: Context,
+    retire: bray.runtime.bootstrap.host.ExecutionRetire
+) -> u32
     requires(
         trusted context_owned(owner = &value),
-        trusted core.memory.valid_write<Context>(pointer = memory.address, count = 1),
-        trusted core.memory.aligned_for<Context>(pointer = memory.address)
+        trusted core.memory.valid_write<Context>(pointer = pointer, count = 1),
+        trusted core.memory.aligned_for<Context>(pointer = pointer)
     )
 {
-    let execution = trusted initialize_context(memory, value);
+    let execution = trusted initialize_context(pointer, value, retire = retire);
     let (status, unpublished) = trusted publish_driver(execution);
 
     if unpublished matches ?_

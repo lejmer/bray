@@ -71,6 +71,14 @@ uint32_t bray_allocation_probe_end(uint32_t before)
     return atomic_load(&allocation_attempts) - before;
 }
 
+// Tells a program how many report records to hold before it starts its child.
+uint32_t bray_allocation_probe_held_records(void)
+{
+    const char* records = getenv("BRAY_ALLOCATION_PROBE_HELD_RECORDS");
+
+    return records != NULL ? (uint32_t)strtoul(records, NULL, 10) : 0;
+}
+
 void bray_allocation_probe_snapshot(unsigned* attempts, unsigned* live, size_t* bytes, size_t* retained)
 {
     *attempts = atomic_load(&allocation_attempts);
@@ -118,29 +126,66 @@ void bray_allocation_probe_expect_shutdown(void)
 
 // The Windows C runtime deprecates getenv in favor of _dupenv_s, which the other targets' C
 // libraries lack.
-static int environment_defines(const char* name)
+static int read_environment(const char* name, unsigned* number)
 {
 #ifdef _WIN32
     char* value = NULL;
     size_t length = 0;
     int defined = _dupenv_s(&value, &length, name) == 0 && value != NULL;
 
+    *number = defined ? (unsigned)atoi(value) : 0;
     free(value);
     return defined;
 #else
-    return getenv(name) != NULL;
+    const char* value = getenv(name);
+
+    *number = value != NULL ? (unsigned)atoi(value) : 0;
+    return value != NULL;
 #endif
+}
+
+static int environment_defines(const char* name)
+{
+    unsigned number;
+
+    return read_environment(name, &number);
+}
+
+static void verify_nothing_live(void)
+{
+    if (atomic_load(&live_allocations) != 0)
+        abort();
+}
+
+// Two variables refuse memory before a product can call the probe. BRAY_ALLOCATION_PROBE_REJECT
+// names the first attempt to refuse along with every later one, and BRAY_ALLOCATION_PROBE_REJECT_ONE
+// names a single attempt. The count starts at one. Such a product must also release all its memory.
+static int environment_rejects(unsigned attempt)
+{
+    static unsigned first;
+    static unsigned only;
+
+    // The first attempt happens before the product starts another thread.
+    if (attempt == 1)
+    {
+        read_environment("BRAY_ALLOCATION_PROBE_REJECT", &first);
+        read_environment("BRAY_ALLOCATION_PROBE_REJECT_ONE", &only);
+
+        if ((first != 0 || only != 0) && atexit(verify_nothing_live) != 0)
+            abort();
+    }
+
+    return (first != 0 && attempt >= first) || attempt == only;
 }
 
 static void* allocate_report_memory(size_t bytes, size_t alignment)
 {
-    atomic_fetch_add(&allocation_attempts, 1);
+    unsigned attempt = atomic_fetch_add(&allocation_attempts, 1) + 1;
 
     if (allocation_callback != NULL)
         allocation_callback();
 
-    // The variable refuses memory before a product can call the probe.
-    if (atomic_load(&reject_allocations) || environment_defines("BRAY_ALLOCATION_PROBE_REJECT"))
+    if (environment_rejects(attempt) || atomic_load(&reject_allocations))
         return NULL;
 
     if (alignment == 0 || (alignment & (alignment - 1)) != 0)

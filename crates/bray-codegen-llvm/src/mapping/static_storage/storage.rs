@@ -64,7 +64,6 @@ pub(in crate::mapping) fn declare_static_storages<'context, 'mappings>(
             global.as_pointer_value(),
             attachment.map(GlobalValue::as_pointer_value),
             initializer,
-            callbacks,
             product_host,
             types,
         )?;
@@ -214,17 +213,12 @@ fn declare_static_attachment<'context>(
     Ok(Some(attachment))
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the accessor receives every paired native storage and callback explicitly"
-)]
 fn declare_static_accessor<'context>(
     module: &Module<'context>,
     mapping: &CodegenStaticStorageMapping,
     storage: PointerValue<'context>,
     attachment: Option<PointerValue<'context>>,
     initializer: BasicValueEnum<'context>,
-    callbacks: StaticLifecycleCallbacks<'context>,
     product_host: Option<&CodegenProductHostMapping>,
     types: &mut LlvmTypeMappings<'context, '_>,
 ) -> Result<FunctionValue<'context>, CodegenFailure> {
@@ -264,7 +258,7 @@ fn declare_static_accessor<'context>(
         // nothing for the attachment to finalize, so it never enrolls for cleanup.
         let registration = mapping
             .has_lifecycle()
-            .then(|| declare_thread_static_registration(module, product_host, mapping, callbacks, pointer, types))
+            .then(|| declare_thread_static_registration(module, product_host, mapping, pointer, types))
             .transpose()?;
 
         let descriptor = module

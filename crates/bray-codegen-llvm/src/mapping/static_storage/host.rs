@@ -25,7 +25,6 @@ pub(super) fn declare_thread_static_registration<'context>(
     module: &Module<'context>,
     product_host: &CodegenProductHostMapping,
     mapping: &CodegenStaticStorageMapping,
-    callbacks: StaticLifecycleCallbacks<'context>,
     pointer: PointerType<'context>,
     types: &LlvmTypeMappings<'context, '_>,
 ) -> Result<GlobalValue<'context>, CodegenFailure> {
@@ -38,25 +37,11 @@ pub(super) fn declare_thread_static_registration<'context>(
         .find(|entry| entry.host_symbol().as_str() == mapping.host_name())
         .expect("static-storage realization requires an established mapping or value");
 
-    let registration_type = context.struct_type(
-        &[
-            pointer.into(),
-            static_identity_type(context).into(),
-            pointer.into(),
-            static_finalizer_type(context, pointer).into(),
-            pointer.into(),
-            pointer.into(),
-        ],
-        false,
-    );
+    let registration_type = context.struct_type(&[pointer.into(), static_identity_type(context).into()], false);
 
     let initializer = registration_type.const_named_struct(&[
         descriptor.as_pointer_value().into(),
         crate::native::identity_value(context, entry.identity().bytes()).into(),
-        callbacks.prepare.as_global_value().as_pointer_value().into(),
-        static_finalizer_value(context, callbacks, pointer).into(),
-        callbacks.destroy.as_global_value().as_pointer_value().into(),
-        callbacks.detach.as_global_value().as_pointer_value().into(),
     ]);
 
     let name = format!("{}.registration", mapping.prepare_name());

@@ -13,21 +13,10 @@ using internal std.thread;
 trusted internal func thread_attachment_enter() -> u32
     requires(trusted bray.runtime.bootstrap.host.attachment.native_acquisition())
 {
-    let transfer = trusted lambda(pos owner: &mut bray.runtime.bootstrap.host.attachment.Owner) -> u32
-        requires(trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &owner.*))
-        ensures(trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &owner.*))
-        executes(total)
-    {
-        let status = owner.status;
+    // The paired leave on this thread finishes the acquisition.
+    let owner = trusted bray.runtime.bootstrap.host.attachment.acquire();
 
-        owner.status = bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
-
-        return status;
-    };
-
-    let mut owner = trusted bray.runtime.bootstrap.host.attachment.acquire();
-
-    return trusted transfer(&mut owner);
+    return owner.status;
 }
 
 trusted internal func enter_attachment_locked(

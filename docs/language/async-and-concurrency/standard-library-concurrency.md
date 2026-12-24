@@ -65,9 +65,10 @@ func checkpoint();
 func blocking() -> Blocking;
 ```
 
-`cancellation_requested()` reports the current run's request state. `checkpoint()` enters cancellation when a request is
-pending and otherwise returns normally. Executable roots, tasks, native threads, and conforming child-process roots all
-use this state.
+`cancellation_requested()` reports the current run's request state. Outside
+[shielded cleanup](cancellation.md#cleanup-shielding), `checkpoint()` enters cancellation when a request is pending.
+Otherwise it returns normally. Executable roots, tasks, native threads, and conforming child-process roots all use this
+state.
 
 `Blocking` is a nonforgeable value for scoped use. While the body of `with _ = std.run.blocking()` runs, the current
 thread counts as blocked and other ready tasks can continue on another thread. Outside a thread that runs tasks, it has
@@ -561,10 +562,10 @@ The end of a `Thread<T>` waits for the thread and then ends its result. A `Threa
 the owner with `join()` or `cancel()` on a successful exit and handle the completed payload.
 
 Thread cancellation is observed through `std.thread.cancellation_requested()` or `std.run.cancellation_requested()`.
-`std.thread.checkpoint()` and `std.run.checkpoint()` terminate the thread run with `RunResult.Cancelled` when a request
-is pending and otherwise return normally. Native or noncooperative work can delay cancellation indefinitely. The safe
-contracts of `Entry`, `Thread`, and `start` carry every ownership, dependency, and cross-run visibility rule required by
-the transferred state.
+Outside shielded cleanup, `std.thread.checkpoint()` and `std.run.checkpoint()` terminate the thread run with
+`RunResult.Cancelled` when a request is pending. Otherwise they return normally. Native or noncooperative work can delay
+cancellation indefinitely. The safe contracts of `Entry`, `Thread`, and `start` carry every ownership, dependency, and
+cross-run visibility rule required by the transferred state.
 
 `run` is the async bridge. It creates an operating-system thread without blocking a thread that runs tasks and suspends
 the current task until the thread completes. Creation failure produces `Result.Error(ThreadError)`. Normal thread

@@ -2,6 +2,7 @@ use crate::translation::unit::core::UnitTranslator;
 use crate::translation::unit::support::{int_value, llvm};
 use bray_codegen::CodegenFailure;
 use bray_ir::MirRuntimeReference;
+use bray_runtime_abi::NativeEntryFailure;
 use bray_runtime_interface::{RuntimeAbiRole, RuntimeCapability};
 use inkwell::IntPredicate;
 use inkwell::values::{BasicValueEnum, IntValue};
@@ -118,25 +119,82 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.builder.position_at_end(failure);
 
-        // No task or product entry has published yet. Retire accepted execution
-        // services before releasing their common host and report backing.
-        for role in [
-            RuntimeAbiRole::ExecutionShutdown,
-            RuntimeAbiRole::StructuredShutdown,
-        ] {
-            let bray_ir::MirUnitKind::ExecutableHost(host) = self.unit.kind() else {
-                unreachable!("runtime initialization retains its executable host");
-            };
+        let unreported = self.unreported_status(status)?;
 
-            if host.requirements().requires_role(role) {
-                self.invoke_native_runtime(MirRuntimeReference::new(role, self.unit.target().runtime_abi()), &[])?;
-            }
-        }
-
-        self.translate_compiler_shutdown(context.i64_type().const_int(1, false))?;
-        llvm(self.builder.build_unreachable())?;
+        self.abandon_startup(unreported)?;
         self.builder.position_at_end(continuation);
 
         Ok(())
+    }
+
+    /// Ends a program whose start failed, and reports the failure when nothing has reported it yet.
+    pub(super) fn abandon_startup(&mut self, unreported: IntValue<'context>) -> Result<(), CodegenFailure> {
+        let bray_ir::MirUnitKind::ExecutableHost(host) = self.unit.kind() else {
+            unreachable!("a program start retains its executable host");
+        };
+
+        let requirements = host.requirements();
+        let runtime = |role| MirRuntimeReference::new(role, self.unit.target().runtime_abi());
+
+        let reporting = requirements
+            .requires_role(RuntimeAbiRole::EntryFailureReporting)
+            .then(|| runtime(RuntimeAbiRole::EntryFailureReporting));
+
+        // No task runs yet. Retire accepted execution services before releasing
+        // their common host and report backing.
+        let shutdown = [
+            RuntimeAbiRole::ExecutionShutdown,
+            requirements.shutdown_role(),
+        ]
+        .into_iter()
+        .filter(|role| requirements.requires_role(*role))
+        .map(runtime)
+        .collect::<Vec<_>>();
+
+        if let Some(reporting) = reporting {
+            self.report_unrun_entry(unreported, reporting)?;
+        }
+
+        for runtime in shutdown {
+            self.invoke_native_runtime(runtime, &[])?;
+        }
+
+        self.translate_compiler_shutdown(self.types.context().i64_type().const_int(1, false))?;
+        llvm(self.builder.build_unreachable())?;
+
+        Ok(())
+    }
+
+    /// Returns whether a failed runtime status still needs a report. The boundary that returned
+    /// [`bray_runtime_abi::NativeRuntimeStatus::PANICKED`] has already reported its panic.
+    pub(in crate::translation::unit::effect) fn unreported_status(
+        &self,
+        status: IntValue<'context>,
+    ) -> Result<IntValue<'context>, CodegenFailure> {
+        llvm(
+            self.builder.build_int_compare(
+                IntPredicate::NE,
+                status,
+                status
+                    .get_type()
+                    .const_int(u64::from(bray_runtime_abi::NativeRuntimeStatus::PANICKED.code()), false),
+                "runtime.failure.unreported",
+            ),
+        )
+    }
+
+    /// Reports an entry that the runtime could not run when `unreported` holds.
+    pub(in crate::translation::unit::effect) fn report_unrun_entry(
+        &mut self,
+        unreported: IntValue<'context>,
+        reporting: MirRuntimeReference,
+    ) -> Result<(), CodegenFailure> {
+        let reason = self
+            .types
+            .context()
+            .i32_type()
+            .const_int(u64::from(NativeEntryFailure::NOT_RUN.code()), false);
+
+        self.invoke_native_runtime_if(unreported, reporting, &[reason.into()])
     }
 }

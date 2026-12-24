@@ -38,7 +38,11 @@ impl Callbacks {
 
 extern "C" fn control(operation: u32) -> u32 {
     match operation {
-        0 => u32::from(crate::current_run_cancellation_requested()),
+        // Bit zero reports a request. Bit one reports that it can take effect now.
+        0 => {
+            u32::from(crate::current_run_cancellation_requested())
+                | u32::from(crate::context::current_run_cancellation_deliverable()) << 1
+        }
         1 => {
             crate::context::enter_current_run_cleanup_shield();
 
@@ -71,8 +75,8 @@ extern "C" fn observe(kind: u32, primary: &bray_runtime_abi::NativePanicPrimary)
     match kind {
         0 => super::host::record_report(primary),
         1 => super::host::record_returned_error(),
-        // The recorded outcome already tells the test host that the test was cancelled.
-        2 => NativeRuntimeStatus::SUCCESS,
+        // The recorded outcome already tells the test host that the test was cancelled or could not run.
+        2 | 3 => NativeRuntimeStatus::SUCCESS,
         _ => panic!("unknown host report observation kind {kind}"),
     }
     .code()

@@ -319,6 +319,7 @@ static atomic_uint cleanup_shield_balance;
 extern void bray_runtime_cleanup_shield_enter(void);
 extern void bray_runtime_cleanup_shield_leave(void);
 extern uint8_t bray_runtime_current_run_cancellation_observation(void);
+extern uint8_t bray_runtime_current_run_cancellation_delivery(void);
 
 typedef struct
 {
@@ -332,7 +333,7 @@ extern uint32_t bray_runtime_entry_context_registration(const EntryCallbacks*, E
 static uint32_t execution_control(uint32_t operation)
 {
     if (operation == 0)
-        return atomic_load(&cleanup_shield_balance) == 0;
+        return atomic_load(&cleanup_shield_balance) == 0 ? 3 : 1;
 
     if (operation == 1)
     {
@@ -497,12 +498,14 @@ static int stream_without_allocation(void)
 
     uint32_t entry = bray_runtime_entry_failure_reporting(0);
     uint32_t cancelled = bray_runtime_entry_failure_reporting(1);
+    uint32_t unrun = bray_runtime_entry_failure_reporting(2);
 
     atomic_store(&reject_allocations, 0);
 
     if (status != 0 ||
         entry != 0 ||
         cancelled != 0 ||
+        unrun != 0 ||
         streamed_releases != 1 ||
         streamed_chunks != 33 ||
         atomic_load(&allocation_attempts) != before)
@@ -750,16 +753,21 @@ static int check_execution_control_bridge(void)
         bray_runtime_current_run_cancellation_observation() != 1)
         return 78;
 
+    if (bray_runtime_current_run_cancellation_delivery() != 1)
+        return 78;
+
     bray_runtime_cleanup_shield_enter();
     bray_runtime_cleanup_shield_enter();
 
-    if (bray_runtime_current_run_cancellation_observation() != 0)
+    // The request stays visible during cleanup, but it cannot take effect.
+    if (bray_runtime_current_run_cancellation_observation() != 1 ||
+        bray_runtime_current_run_cancellation_delivery() != 0)
         return 78;
 
     bray_runtime_cleanup_shield_leave();
     bray_runtime_cleanup_shield_leave();
 
-    if (bray_runtime_current_run_cancellation_observation() != 1 ||
+    if (bray_runtime_current_run_cancellation_delivery() != 1 ||
         bray_runtime_entry_context_registration(&previous, &replaced) != 0 ||
         replaced.control != execution_control ||
         bray_runtime_current_run_cancellation_observation() != 0 ||
@@ -802,8 +810,16 @@ static int check_primitive_attachment(void)
         atomic_load(&live_keys) != 0)
         return 33;
 
-    // Failed acquisition returns every reservation. Free pool capacity remains
-    // reusable until shutdown, which must reclaim it without allocating.
+    CleanupBundle reserved = {1, NULL, 0};
+    RunOutcome admitted = {0};
+    bray_runtime_outgoing_admission(&reserved, &admitted);
+
+    if (admitted.state != 0)
+        return 33;
+
+    bray_runtime_outgoing_discharge(&reserved);
+
+    // Free pool capacity remains reusable until shutdown, which must reclaim it without allocating.
     unsigned rollback_allocations = atomic_load(&allocation_attempts);
     atomic_store(&reject_allocations, 1);
     atomic_store(&reenter_deallocation, 1);
@@ -862,6 +878,10 @@ static int check_primitive_attachment(void)
         return 34;
 #endif
 
+    // The only allocation of the first attachment belongs to the host that is still forming.
+    if (atomic_load(&recursive_attachment_status) != 4)
+        return 34;
+
     unsigned empty_exit_allocations = atomic_load(&allocation_attempts);
     atomic_store(&reject_allocations, 1);
 
@@ -896,6 +916,17 @@ static int check_primitive_attachment(void)
     }
 
     atomic_store(&reject_allocations, 0);
+    atomic_store(&reenter_allocation, 1);
+
+    // An allocation can attach its thread once the host has formed.
+    CleanupBundle growth = {1024, NULL, 0};
+    RunOutcome grown = {0};
+    bray_runtime_outgoing_admission(&growth, &grown);
+
+    if (grown.state != 0 || atomic_load(&reenter_allocation) != 0)
+        return 34;
+
+    bray_runtime_outgoing_discharge(&growth);
 
     int status = attach_with_cleanup();
 
@@ -1324,6 +1355,7 @@ typedef struct ActivationInvocation
     ActivationProgress* progress;
     ActivationRecords* records;
     uint32_t admission;
+    uint64_t thread;
 } ActivationInvocation;
 
 typedef void (*ActivationCallback)(ActivationInvocation*);
@@ -1403,6 +1435,7 @@ static void activation_ready(ActivationInvocation* invocation)
 {
     const ActivationExecution* execution = invocation->execution;
 
+    invocation->thread = bray_runtime_current_native_thread_identity();
     invocation->admission = execution->address != 0 &&
             execution->requirements.lanes == 0 &&
             execution->requirements.affinity <= 1 &&
@@ -1838,6 +1871,7 @@ static void composition_ready(ActivationInvocation* invocation)
 {
     const ActivationExecution* execution = invocation->execution;
 
+    invocation->thread = bray_runtime_current_native_thread_identity();
     invocation->admission = execution->address != 0 &&
             execution->requirements.affinity == 1 &&
             execution->requirements.lanes == 1 &&

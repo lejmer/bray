@@ -1336,6 +1336,16 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: [ObserveCancellation]
             }
+            CurrentRunCancellationDelivery {
+                "Observe whether requested cancellation can take effect now in the current run.", "current_run_cancellation_delivery",
+                native: (CURRENT_RUN_CANCELLATION_DELIVERY_SYMBOL = "bray_runtime_current_run_cancellation_delivery", [] -> U8),
+                service: Report,
+                call_hook: (),
+                compiler: Bray [] -> Bool,
+                owner: Bootstrap, availability: All, bootstrap: ("entry.control.deliverable"), host_control: false,
+                capabilities: [],
+                effects: [ObserveCancellation]
+            }
             CleanupShieldEnter {
                 "Defer cancellation delivery during current-run cleanup.", "cleanup_shield_enter",
                 native: (CLEANUP_SHIELD_ENTER_SYMBOL = "bray_runtime_cleanup_shield_enter", [] -> Void),
@@ -1659,7 +1669,7 @@ macro_rules! runtime_role_catalog {
                 effects: [TransferCleanupIncident]
             }
             EntryFailureReporting {
-                "Report that the entry returned an error or, when the argument is one, that it was cancelled.", "entry_failure_reporting",
+                "Report why the entry failed without a panic.", "entry_failure_reporting",
                 native: (ENTRY_FAILURE_REPORTING_SYMBOL = "bray_runtime_entry_failure_reporting", [U32] -> U32),
                 service: Report,
                 call_hook: (),

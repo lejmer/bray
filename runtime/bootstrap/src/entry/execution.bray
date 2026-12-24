@@ -167,6 +167,8 @@ trusted internal func invoke(
 
         if status != bray.runtime.bootstrap.STATUS_SUCCESS
         {
+            _ = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
+
             return status;
         }
     }

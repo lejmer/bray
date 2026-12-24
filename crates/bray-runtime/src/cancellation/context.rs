@@ -68,6 +68,16 @@ impl CancellationContext {
         self.observation().observable()
     }
 
+    /// Returns whether a request of this run, or one that its native thread received, can take effect now.
+    ///
+    /// A request to a native thread reaches its Bray tasks through their own cancellation.
+    pub(crate) fn delivers(&self, thread_requested: bool) -> bool {
+        match &self.state {
+            State::Host(owner) => owner.delivers(thread_requested),
+            State::Native(owner) => owner.observation().observable(),
+        }
+    }
+
     pub(crate) fn recheck_dispatch(&self) -> bool {
         match &self.state {
             State::Host(owner) => owner.is_requested(),

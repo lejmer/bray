@@ -85,8 +85,7 @@ trusted internal func select_cleanup_slot(
     pos lease: &HostLease,
     pos anchor: &mut HostAnchor,
     pos identity: u64,
-    pos native_thread: u64,
-    pos callback: bool
+    pos native_thread: u64
 ) -> AttachmentSelection
     requires(
         trusted host_access_live(owner = &lease.acquisition),
@@ -145,11 +144,10 @@ trusted internal func select_cleanup_slot(
                 return rejected;
             }
 
-            // Installing an execution owner reserves the exit without a callback.
-            // A native callback may still join that exit, but never replaces one.
+            // A native callback joins the exit of the attachment, but never replaces another one.
             if let ?reserved = entry.cleanup
             {
-                if !callback || reserved.cleanup matches ?_
+                if reserved.cleanup matches ?_
                 {
                     return rejected;
                 }
@@ -170,7 +168,7 @@ trusted internal func select_cleanup_slot(
 }
 
 trusted internal func prepare_attachment_cleanup(
-    pos callback: AttachmentCleanup?
+    pos callback: AttachmentCleanup
 ) -> (HostLease, AttachmentSelection, AttachmentExit)
     borrows(&bray.runtime.bootstrap.domain.BINDING, &HOST_OWNER, &SYNCHRONIZATION)
     ensures(
@@ -189,10 +187,7 @@ trusted internal func prepare_attachment_cleanup(
     let native_thread = std.thread.current_platform_identity();
     let lease = host_access();
     let mut anchor = trusted host_anchor(&lease);
-    let selected = trusted select_cleanup_slot(&lease, &mut anchor, identity, native_thread, callback matches ?_);
-    let mut cleanup: AttachmentCleanup? = none;
-
-    cleanup = callback;
+    let selected = trusted select_cleanup_slot(&lease, &mut anchor, identity, native_thread);
 
     return (
         lease,
@@ -201,7 +196,7 @@ trusted internal func prepare_attachment_cleanup(
         {
             identity = identity,
             native_thread = native_thread,
-            cleanup = cleanup,
+            cleanup = callback,
             domain_cleanup = none
         }
     );

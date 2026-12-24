@@ -95,8 +95,11 @@ pub(super) fn translate_runtime_boundary<'context>(
             .basic()
             .expect("runtime status body returns its native status");
 
-        let failure = if kind == bray_runtime_interface::NativeEntryKind::EntryStatus {
-            // The adapter has already transferred or consumed this terminal report.
+        let failure = if kind == bray_runtime_interface::NativeEntryKind::RuntimeIdentity {
+            context.i64_type().const_zero().into()
+        } else {
+            // This boundary has already transferred or consumed the terminal report, so
+            // the caller must not report the failure again.
             let panicked = native_run_state_is(&builder, state, NativeRunState::PANICKED, "entry.cleanup.panicked")?;
 
             llvm(
@@ -111,13 +114,6 @@ pub(super) fn translate_runtime_boundary<'context>(
                     "entry.cleanup.status",
                 ),
             )?
-        } else if kind == bray_runtime_interface::NativeEntryKind::RuntimeIdentity {
-            context.i64_type().const_zero().into()
-        } else {
-            context
-                .i32_type()
-                .const_int(u64::from(bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE.code()), false)
-                .into()
         };
 
         let returned = llvm(builder.build_select(completed, status, failure, "runtime.status"))?;

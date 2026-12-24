@@ -144,8 +144,19 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         llvm(self.builder.build_conditional_branch(accepted, continuation, rejection))?;
 
         self.builder.position_at_end(rejection);
-        self.translate_compiler_shutdown(context.i64_type().const_int(1, false))?;
-        llvm(self.builder.build_unreachable())?;
+
+        // The admission of a static reports its own refusal.
+        let unreported = llvm(self.builder.build_int_compare(
+            IntPredicate::NE,
+            status,
+            status.get_type().const_int(
+                u64::from(bray_runtime_abi::NativeProductHostStatus::OUTGOING_STORAGE_UNAVAILABLE.code()),
+                false,
+            ),
+            "product.entry.unreported",
+        ))?;
+
+        self.abandon_startup(unreported)?;
         self.builder.position_at_end(continuation);
 
         Ok(())

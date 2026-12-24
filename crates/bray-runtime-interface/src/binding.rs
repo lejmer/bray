@@ -55,6 +55,8 @@ impl<Role: Copy> SourceRoleBinding<Role> {
 pub enum NativeEntryKind {
     /// Enter an ordinary foreign callback through the runtime attachment service.
     ForeignCallback,
+    /// Enter a new thread like a foreign callback, but leave a refused entry to the thread's creator to report.
+    ThreadCallback,
     /// Finish an existing exact-thread owner without recursively attaching.
     ThreadStorageExit,
     /// Contain bootstrap failures and return the native runtime failure status.

@@ -69,24 +69,23 @@ trusted internal func root_context(pos attachment: bray.runtime.bootstrap.host.a
     return value;
 }
 
+// The storage of the context outlives its owner, and `retire` ends both.
 trusted internal func initialize_context(
-    pos memory: core.memory.OwnedPointer<Context>,
-    pos owner: Context
+    pos pointer: DataPointer<Context>,
+    pos owner: Context,
+    retire: bray.runtime.bootstrap.host.ExecutionRetire
 ) -> bray.runtime.bootstrap.host.ExecutionOwner
     requires(
-        trusted core.memory.valid_write<Context>(pointer = memory.address, count = 1),
-        trusted core.memory.aligned_for<Context>(pointer = memory.address),
+        trusted core.memory.valid_write<Context>(pointer = pointer, count = 1),
+        trusted core.memory.aligned_for<Context>(pointer = pointer),
         trusted context_owned(owner = &owner)
     )
     ensures(trusted bray.runtime.bootstrap.host.execution_owned(owner = &result))
     uses(raw_memory, unchecked_init)
 {
-    let pointer = memory.address;
-
     trusted std.memory.write<Context>(pointer, owner);
 
     let bind: bray.runtime.bootstrap.host.ExecutionEnter = enter_driver;
-    let retire: bray.runtime.bootstrap.host.ExecutionRetire = retire_driver;
 
     return
     {

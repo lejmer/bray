@@ -37,7 +37,7 @@ trusted internal func platform_set_current_thread_name(pos name: &string) -> Res
 @abi(c)
 trusted internal func unix_thread_entry(pos context: DataPointer<u8>) -> DataPointer<u8>
 {
-    internal run_native_thread_start(context);
+    internal enter_native_thread(context);
 
     return std.memory.null<u8>();
 }

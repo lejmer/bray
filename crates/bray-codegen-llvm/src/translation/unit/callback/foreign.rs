@@ -1,7 +1,10 @@
-use bray_codegen::{CodegenFailure, CodegenRequest, CodegenResultMapping, CodegenSymbolKey, CodegenSymbolMapping};
+use bray_codegen::{
+    CodegenFailure, CodegenNativeEntryMapping, CodegenRequest, CodegenResultMapping, CodegenSymbolKey,
+    CodegenSymbolMapping,
+};
 use bray_ir::MirRuntimeReference;
 use bray_runtime_abi::NativeRunState;
-use bray_runtime_interface::RuntimeAbiRole;
+use bray_runtime_interface::{NativeEntryKind, RuntimeAbiRole};
 use inkwell::AddressSpace;
 use inkwell::builder::Builder;
 use inkwell::context::Context;
@@ -26,10 +29,9 @@ pub(in crate::translation::unit) fn translate<'context, 'request>(
     trampoline: FunctionValue<'context>,
     types: &mut LlvmTypeMappings<'context, 'request>,
 ) -> Result<(), CodegenFailure> {
-    if symbol
-        .native_entry()
-        .is_some_and(|entry| entry.kind() != bray_runtime_interface::NativeEntryKind::ForeignCallback)
-    {
+    let kind = symbol.native_entry().map(CodegenNativeEntryMapping::kind);
+
+    if kind.is_some_and(|kind| !matches!(kind, NativeEntryKind::ForeignCallback | NativeEntryKind::ThreadCallback)) {
         return translate_runtime_boundary(context, module, request, symbol, body, trampoline, types);
     }
 
@@ -117,9 +119,41 @@ pub(in crate::translation::unit) fn translate<'context, 'request>(
 
     let outcome = llvm(builder.build_load(outcome_type, destination, "callback.body.outcome"))?;
 
-    resolve_callback_outcome(context, module, request, &builder, trampoline, outcome)?;
+    let resolved = context.append_basic_block(trampoline, "callback.resolved");
 
+    // A callback that ran has resolved its own report and always leaves a completed outcome.
+    if kind == Some(NativeEntryKind::ThreadCallback) {
+        let (state, _) = native_run_outcome(&builder, outcome)?;
+
+        let ran = native_run_state_is(&builder, state, NativeRunState::COMPLETED, "callback.ran")?;
+
+        let refused = context.append_basic_block(trampoline, "callback.refused");
+        let finished = context.append_basic_block(trampoline, "callback.finished");
+
+        llvm(builder.build_conditional_branch(ran, finished, refused))?;
+        builder.position_at_end(refused);
+
+        let report = llvm(builder.build_struct_gep(outcome_type, destination, 2, "callback.refusal"))?;
+
+        crate::translation::panic::consume_report_slot(
+            module,
+            context,
+            &builder,
+            request.target(),
+            request.unit().target().runtime_abi(),
+            report,
+            crate::translation::panic::ReportConsumption::Discard,
+        )?;
+
+        llvm(builder.build_unconditional_branch(resolved))?;
+        builder.position_at_end(finished);
+    }
+
+    resolve_callback_outcome(context, module, request, &builder, trampoline, outcome)?;
     resolve_terminal_status(context, module, request, &builder, trampoline, terminal_status)?;
+
+    llvm(builder.build_unconditional_branch(resolved))?;
+    builder.position_at_end(resolved);
 
     if let Some(observation) = crate::translation::product::control(
         context,

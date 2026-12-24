@@ -341,6 +341,19 @@ trusted internal func find_attachment(
     return none;
 }
 
+trusted internal func fresh_attachment_exit(pos identity: u64, pos native_thread: u64) -> AttachmentExit
+    executes(pure, total)
+{
+    return
+    {
+        identity = identity,
+        native_thread = native_thread,
+        cleanup = none,
+        domain_cleanup = none
+    };
+}
+
+// Each attachment owns its exit from the start, so a product can secure thread cleanup from any thread.
 trusted internal func insert_attachment(
     pos host: &mut HostStorage,
     pos identity: u64,
@@ -370,6 +383,7 @@ trusted internal func insert_attachment(
                 entry.native_thread = native_thread;
                 entry.depth = 1;
                 entry.closing = false;
+                entry.cleanup = fresh_attachment_exit(identity, native_thread);
 
                 return Ok(true);
             }
@@ -406,7 +420,7 @@ trusted internal func insert_attachment(
             context_bridge = none,
             report_observer = none,
             domains = none,
-            cleanup = none,
+            cleanup = fresh_attachment_exit(identity, native_thread),
             execution = none
         }
     );

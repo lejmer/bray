@@ -362,36 +362,18 @@ impl NativeStaticHostEntry {
     }
 }
 
-/// Exact-thread cleanup registration transferred to the runtime registry.
+/// Names the exact-thread static whose secured cleanup becomes due.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct NativeThreadStaticCleanupRegistration {
     product: &'static NativeProductHostDescriptor,
     static_identity: NativeStaticIdentity,
-    prepare: NativeStaticTransitionCallback,
-    finalizer: NativeStaticFinalizer,
-    destroy: NativeStaticCleanupCallback,
-    detach: NativeStaticTransitionCallback,
 }
 
 impl NativeThreadStaticCleanupRegistration {
     /// Creates one exact-thread cleanup registration.
-    pub const fn new(
-        product: &'static NativeProductHostDescriptor,
-        static_identity: NativeStaticIdentity,
-        prepare: NativeStaticTransitionCallback,
-        finalizer: NativeStaticFinalizer,
-        destroy: NativeStaticCleanupCallback,
-        detach: NativeStaticTransitionCallback,
-    ) -> Self {
-        Self {
-            product,
-            static_identity,
-            prepare,
-            finalizer,
-            destroy,
-            detach,
-        }
+    pub const fn new(product: &'static NativeProductHostDescriptor, static_identity: NativeStaticIdentity) -> Self {
+        Self { product, static_identity }
     }
 
     /// Returns the compiler-generated product descriptor.
@@ -402,26 +384,6 @@ impl NativeThreadStaticCleanupRegistration {
     /// Returns the exact static instance identity.
     pub const fn static_identity(self) -> NativeStaticIdentity {
         self.static_identity
-    }
-
-    /// Returns the callback making this instance unavailable for cleanup.
-    pub const fn prepare(self) -> NativeStaticTransitionCallback {
-        self.prepare
-    }
-
-    /// Returns the graceful finalization callback.
-    pub const fn finalizer(self) -> NativeStaticFinalizer {
-        self.finalizer
-    }
-
-    /// Returns the infallible destruction callback.
-    pub const fn destroy(self) -> NativeStaticCleanupCallback {
-        self.destroy
-    }
-
-    /// Returns the infallible exact-thread detach callback.
-    pub const fn detach(self) -> NativeStaticTransitionCallback {
-        self.detach
     }
 }
 

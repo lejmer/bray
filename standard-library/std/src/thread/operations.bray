@@ -24,45 +24,7 @@ trusted internal func start_with_completion<State, T>(
     pos completion_event: usize,
 ) -> Result<Thread<T>, ThreadError>
     with(transferable<State>(), transferable<T>())
-{
-    // The construction ends inside the creation, so nothing can release the storage once the handle owns it.
-    let (owner, storage) = try internal create_native_thread<State, T>(
-        entry,
-        state,
-        completion_event = completion_event,
-    );
-
-    let identity: u64 = internal await_thread_identity<T>(storage);
-
-    let handed_over = trusted lambda(pos storage: DataPointer<ThreadStorage<T>>)
-        ensures(trusted core.memory.shared_ownership<ThreadStorage<T>>(pointer = storage))
-        executes(pure, total) {};
-
-    handed_over(storage);
-
-    return Ok(
-        {
-            owner = owner,
-            storage =
-            {
-                address = storage
-            },
-            identity =
-            {
-                value = identity
-            },
-            active = true,
-        },
-    );
-}
-
-trusted internal func create_native_thread<State, T>(
-    pos entry: Entry<State, T>,
-    pos state: State,
-    pos completion_event: usize,
-) -> Result<(u64, DataPointer<ThreadStorage<T>>), ThreadError>
-    with(transferable<State>(), transferable<T>())
-    uses(layout_reinterpret)
+    uses(layout_reinterpret, unchecked_init)
 {
     let mut construction: ThreadConstruction<State, T> =
     {
@@ -91,7 +53,8 @@ trusted internal func create_native_thread<State, T>(
     {
         dispatch =
         {
-            operation = run_owned_native_thread_start<State, T>
+            operation = run_owned_native_thread_start<State, T>,
+            control = internal thread_storage_control_pointer<T>(storage),
         },
         work = std.memory.null<ThreadStart<State, T>>(),
         storage = storage,
@@ -110,6 +73,9 @@ trusted internal func create_native_thread<State, T>(
     >(native_start);
 
     construction.native = native_context;
+
+    // Forming the handle can fail, so it exists before the native thread that it has to join.
+    let mut thread: Thread<T> = internal idle_thread<T>(storage);
 
     let callback = internal native_thread_entry();
 
@@ -144,10 +110,65 @@ trusted internal func create_native_thread<State, T>(
         );
     }
 
+    // From here on the handle owns the storage, and the new thread owns its start value.
+    thread.owner = owner;
+
+    thread.active = true;
     construction.native = std.memory.null<NativeThreadStart<State, T>>();
     construction.storage = std.memory.null<ThreadStorage<T>>();
 
-    return Ok((owner, storage));
+    thread.identity =
+    {
+        value = internal await_thread_identity<T>(storage)
+    };
+
+    // The thread ended before it could run its entry, because it could not secure what it needs.
+    if thread.identity.value == THREAD_NOT_ATTACHED
+    {
+        let mut terminal: (u32, ThreadStorage<T>) = internal joined_thread_storage<T>(&mut thread);
+
+        match terminal.0
+        {
+            case THREAD_REFUSED
+            {
+                _ = internal take_transferred_value<NativeThreadStart<State, T>>(native_context);
+            }
+            case THREAD_PANICKED
+            {
+                _ = trusted std.memory.move_initialized<PanicReport>(&mut terminal.1.report);
+            }
+            case THREAD_FAILED {}
+            case _ { panic("a native thread without an identity ran its entry"); }
+        }
+
+        return Error(ThreadError.Capacity);
+    }
+
+    return Ok(thread);
+}
+
+// Forms the handle of a thread that does not exist yet. Until it is active, its creator still releases the storage.
+trusted internal func idle_thread<T>(pos storage: DataPointer<ThreadStorage<T>>) -> Thread<T>
+{
+    let handed_over = trusted lambda(pos storage: DataPointer<ThreadStorage<T>>)
+        ensures(trusted core.memory.shared_ownership<ThreadStorage<T>>(pointer = storage))
+        executes(pure, total) {};
+
+    handed_over(storage);
+
+    return
+    {
+        owner = 0,
+        storage =
+        {
+            address = storage
+        },
+        identity =
+        {
+            value = 0
+        },
+        active = false,
+    };
 }
 
 func cancellation_requested() -> bool
@@ -300,14 +321,62 @@ trusted internal func publish_native_thread_outcome(pos control_pointer: DataPoi
         case _ { yield THREAD_FAILED; }
     };
 
-    control.state.store(state, order = std.atomic.StoreOrder.Release);
-    control.state.notify_all();
-    control.identity.notify_all();
+    internal publish_thread_state(control, state);
 
     if control.completion_event != 0
     {
         internal std.task.signal(control.completion_event);
     }
+}
+
+internal func publish_thread_state(pos control: &ThreadControl, pos state: u32)
+{
+    if control.identity.load(order = std.atomic.LoadOrder.Relaxed) == 0
+    {
+        control.identity.store(THREAD_NOT_ATTACHED, order = std.atomic.StoreOrder.Release);
+        control.identity.notify_all();
+    }
+
+    control.state.store(state, order = std.atomic.StoreOrder.Release);
+    control.state.notify_all();
+}
+
+// Runs before the thread is attached, so it can tell the creating thread that the attachment failed.
+trusted internal func enter_native_thread(pos context: DataPointer<u8>)
+    uses(foreign_call, layout_reinterpret, raw_memory)
+{
+    let mut entry: NativeThreadEntry =
+    {
+        context = context,
+        attached = false
+    };
+
+    let attached_entry: AttachedThreadEntry = run_attached_native_thread;
+
+    trusted attached_entry(std.memory.address_of_mut<NativeThreadEntry>(&mut entry));
+
+    if !entry.attached
+    {
+        let dispatch: &NativeThreadDispatch = trusted internal transferred_shared_value<NativeThreadDispatch>(
+            trusted std.memory.reinterpret<NativeThreadDispatch, u8>(context)
+        );
+
+        internal publish_thread_state(
+            trusted internal transferred_shared_value<ThreadControl>(dispatch.control),
+            THREAD_REFUSED,
+        );
+    }
+}
+
+@abi(c)
+trusted internal func run_attached_native_thread(pos entry: DataPointer<NativeThreadEntry>)
+    uses(raw_memory)
+{
+    let state: &mut NativeThreadEntry = trusted internal transferred_value<NativeThreadEntry>(entry);
+
+    state.attached = true;
+
+    internal run_native_thread_start(state.context);
 }
 
 trusted internal func run_native_thread_start(pos context: DataPointer<u8>)
@@ -418,7 +487,9 @@ trusted internal func observe_thread<T>(
     {
         let control: &ThreadControl = internal thread_control<T>(thread.storage.address);
         let mut cancellation_sent: bool = request_cancellation;
-        let mut caller_cancelled: bool = std.run.cancellation_requested();
+
+        // A finalizer that waits for a thread keeps it running while cleanup is shielded.
+        let mut caller_cancelled: bool = internal std.run.cancellation_deliverable();
 
         if caller_cancelled
         {
@@ -436,7 +507,7 @@ trusted internal func observe_thread<T>(
         {
             state = internal wait_for_thread_state(control);
 
-            if !caller_cancelled && std.run.cancellation_requested()
+            if !caller_cancelled && internal std.run.cancellation_deliverable()
             {
                 caller_cancelled = true;
 

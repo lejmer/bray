@@ -66,7 +66,10 @@ fn enters_cancellation_locally(mir: &MirUnit) -> bool {
         MirOperationKind::Async(_) | MirOperationKind::Host(_) => true,
         MirOperationKind::Call(call) => matches!(
             call.target(),
-            MirCallTarget::Runtime(runtime) if runtime.role() == RuntimeAbiRole::CurrentRunCancellationObservation
+            MirCallTarget::Runtime(runtime) if matches!(
+                runtime.role(),
+                RuntimeAbiRole::CurrentRunCancellationObservation | RuntimeAbiRole::CurrentRunCancellationDelivery
+            )
         ),
         _ => false,
     });

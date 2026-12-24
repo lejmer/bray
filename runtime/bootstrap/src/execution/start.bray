@@ -73,111 +73,98 @@ trusted internal func root_execution(
         };
     }
 
-    let scope = trusted root_scope();
-    let mut ended: u32 = 0;
+    let mut nested = std.memory.uninit<Context>();
+    let scope = trusted root_scope(&mut nested);
 
-    let result = with entered = EntryRestoration
+    let result = if scope.status == 0
     {
-        scope = scope,
-        completion = &mut ended
-    }
-    {
-        let entered_scope = &entered.scope;
-
-        let entry_status = entered_scope.status;
-
-        let result = if entry_status == 0
+        // Admission uses the view already owned by this entry scope. Keep the
+        // native frame claim in its actual input slot until admission commits.
+        yield loop
         {
-            // Admission uses the view already owned by this entry scope. Keep the
-            // native frame claim in its actual input slot until admission commits.
-            yield loop
+            let selected = trusted entry_current(&scope);
+
+            if selected.status != 0
             {
-                let selected = trusted entry_current(entered_scope);
-
-                if selected.status != 0
+                break
                 {
-                    break
-                    {
-                        status = selected.status,
-                        task = 0
-                    };
-                }
-
-                let active = trusted context(selected);
-
-                if !trusted has_execution(selected)
-                {
-                    break
-                    {
-                        status = 1,
-                        task = 0
-                    };
-                }
-
-                if active.driver.placement != 3
-                {
-                    break
-                    {
-                        status = 3,
-                        task = 0
-                    };
-                }
-
-                // The async root runs on the Main lane for its entire continuation.
-                let lane: bray.runtime.bootstrap.scheduler.Lane =
-                {
-                    placement = 3,
-                    thread = active.thread
+                    status = selected.status,
+                    task = 0
                 };
+            }
 
-                let (reference, admission_status) = trusted admit_source_task(selected, true);
+            let active = trusted context(selected);
 
-                if reference matches none
-                {
-                    break
-                    {
-                        status = admission_status,
-                        task = 0
-                    };
-                }
-
-                let owner = trusted bray.runtime.bootstrap.task.take_retained(reference);
-                let token = trusted root_frame(&mut frame);
-                let status = trusted token.start_frame(selected, &owner, lane, outcome);
-                let admission = trusted publish_admission(&owner, status);
-
-                if status != 0
-                {
-                    if trusted destroy_reference(selected, &owner) != 0
-                    {
-                        trusted core.target.abort();
-                    }
-                }
-
-                trusted bray.runtime.bootstrap.task.dispose_reference(owner);
-
-                break admission;
-            };
-        }
-        else
-        {
-            yield Admission
+            if !trusted has_execution(selected)
             {
-                status = entry_status,
-                task = 0
-            };
-        };
+                break
+                {
+                    status = 1,
+                    task = 0
+                };
+            }
 
-        yield result;
+            if active.driver.placement != 3
+            {
+                break
+                {
+                    status = 3,
+                    task = 0
+                };
+            }
+
+            // The async root runs on the Main lane for its entire continuation.
+            let lane: bray.runtime.bootstrap.scheduler.Lane =
+            {
+                placement = 3,
+                thread = active.thread
+            };
+
+            let (reference, admission_status) = trusted admit_source_task(selected, true);
+
+            if reference matches none
+            {
+                break
+                {
+                    status = admission_status,
+                    task = 0
+                };
+            }
+
+            let owner = trusted bray.runtime.bootstrap.task.take_retained(reference);
+            let token = trusted root_frame(&mut frame);
+            let status = trusted token.start_frame(selected, &owner, lane, outcome);
+            let admission = trusted publish_admission(&owner, status);
+
+            if status != 0
+            {
+                if trusted destroy_reference(selected, &owner) != 0
+                {
+                    trusted core.target.abort();
+                }
+            }
+
+            trusted bray.runtime.bootstrap.task.dispose_reference(owner);
+
+            break admission;
+        };
+    }
+    else
+    {
+        yield Admission
+        {
+            status = scope.status,
+            task = 0
+        };
     };
 
-    // A successful transfer keeps its claim even if entry cleanup reports a
+    // A successful transfer keeps its claim even if ending the entry scope reports a
     // failure at once. The native host still resolves the returned handle.
-    _ = ended;
+    _ = trusted finish_entry_scope(scope);
 
     if result.status != 0
     {
-        // Entry restoration returned this thread to the caller's native entry.
+        // The finished scope returned this thread to the caller's native entry.
         let restored = trusted lambda()
             ensures(trusted bray.runtime.bootstrap.entry.native_entry())
             executes(pure, total) {};
@@ -231,95 +218,14 @@ impl bray.runtime.bootstrap.activation.Producer
 
         return match consume prepared
         {
-            case Ok(preparation)
+            case Ok(value)
             {
-                yield with mut owner = preparation
-                {
-                    let (lane, status) = trusted select_lane(&owner.execution.execution, 0, &owner.initial, driver);
+                let mut preparation = value;
+                let status = trusted commit_preparation(&mut preparation, driver, outcome);
 
-                    if status != 0
-                    {
-                        return status;
-                    }
+                trusted release_preparation(preparation);
 
-                    let registration = trusted register_task(
-                        &owner.execution.execution,
-                        owner.reference.handle,
-                        lane,
-                        driver
-                    );
-
-                    if registration == 0
-                    {
-                        return 4;
-                    }
-
-                    owner.registration = registration;
-
-                    let failure = trusted demand_lane(&owner.execution.execution, lane);
-
-                    if failure.stage != 0
-                    {
-                        trusted bray.runtime.bootstrap.host.product.publish_provider<
-                            bray.runtime.bootstrap.ReportOutcome
-                        >(outcome, bray.runtime.bootstrap.worker.failure_outcome(&failure));
-
-                        return 5;
-                    }
-
-                    let take = trusted lambda(
-                        pos token: &mut(bray.runtime.bootstrap.activation.Producer?)
-                    ) -> bray.runtime.bootstrap.activation.Producer
-                        requires(
-                            token matches ?_,
-                            trusted bray.runtime.bootstrap.activation.producer_owned(
-                                owner = &bray.runtime.bootstrap.activation.producer_reference(&token.*).acquisition
-                            )
-                        )
-                        ensures(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &result.acquisition))
-                        uses(intrinsic)
-                    {
-                        let taken = std.memory.take<bray.runtime.bootstrap.activation.Producer>(token);
-
-                        return match consume taken
-                        {
-                            case ?value { yield value; }
-                            case none { yield trusted core.target.abort(); }
-                        };
-                    };
-
-                    let token = trusted take(&mut owner.token);
-
-                    // Lane admission applies to this token and its inspected origin.
-                    let authorize = trusted lambda(
-                        pos token: &bray.runtime.bootstrap.activation.Producer,
-                        pos origin: u64
-                    )
-                        requires(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition))
-                        ensures(
-                            trusted bray.runtime.bootstrap.activation.entry_authorized(
-                                owner = &token.acquisition,
-                                origin = origin
-                            )
-                        )
-                        executes(pure, total) {};
-
-                    let initial = owner.initial;
-
-                    trusted authorize(&token, initial.origin);
-
-                    let committed = trusted commit_start(owner.reference, token, registration, initial);
-
-                    if committed == 0
-                    {
-                        // The task now owns the reservation, including if its wake fails.
-                        owner.registration = none;
-
-                        _ = trusted wake_reference(owner.reference, bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT);
-                    }
-
-                    yield committed;
-                };
+                yield status;
             }
             case Error(status) { yield status; }
         };

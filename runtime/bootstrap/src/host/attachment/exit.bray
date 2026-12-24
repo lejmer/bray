@@ -264,7 +264,6 @@ trusted internal func select_attachment_exit(
     )
     ensures(trusted host_access_live(owner = &lease.acquisition))
     executes(total)
-    uses(raw_memory)
 {
     if !lease.active
     {
@@ -289,7 +288,6 @@ trusted internal func select_attachment_exit(
     };
 
     let key = storage.key;
-    let cleanup_key = storage.cleanup_key;
     let attached = load_attachment_identity(key);
 
     if scope.identity == 0 || storage.active == 0 || attached != 0 && attached != scope.identity || !scope.native &&
@@ -297,9 +295,6 @@ trusted internal func select_attachment_exit(
     {
         return AttachmentExitSelection.Finished(4);
     }
-
-    // The search takes the storage, so the count is read while its bound is known.
-    let active = storage.active - 1;
 
     {
         let found = find_attachment(storage, scope.identity, 0);
@@ -318,21 +313,6 @@ trusted internal func select_attachment_exit(
                     entry.depth -= 1;
 
                     return AttachmentExitSelection.Finished(0);
-                }
-
-                if let ?mut domains = entry.domains
-                {
-                    let rows = trusted std.memory.initialized_slice_mut<
-                        bray.runtime.bootstrap.host.product.ThreadDomain
-                    >(&mut domains);
-
-                    for row in rows.*
-                    {
-                        if row.busy
-                        {
-                            return AttachmentExitSelection.Finished(4);
-                        }
-                    }
                 }
 
                 if !scope.native
@@ -357,31 +337,12 @@ trusted internal func select_attachment_exit(
 
                         return AttachmentExitSelection.Pending(selected);
                     }
-                    case none {}
+                    case none { return AttachmentExitSelection.Finished(4); }
                 }
-
-                _ = internal std.thread.platform_thread_storage_store(key, std.memory.null<u8>());
-                _ = internal std.thread.platform_thread_storage_store(cleanup_key, std.memory.null<u8>());
-
-                if bray.runtime.bootstrap.entry.bridge.store_control(synchronization, none) != 0
-                {
-                    return AttachmentExitSelection.Finished(4);
-                }
-
-                entry.identity = 0;
-                entry.depth = 0;
-                entry.context_bridge = none;
-                entry.report_observer = none;
             }
             case none { return AttachmentExitSelection.Finished(4); }
         }
     }
-
-    storage.active = active;
-
-    _ = core.atomic.compare_exchange<u64, 3, 1>(&synchronization.main, expected = scope.identity, desired = 0);
-
-    return AttachmentExitSelection.Finished(0);
 }
 
 trusted internal func finish_attachment(pos scope: &bray.runtime.bootstrap.thread.destruction.ExitScope) -> u32

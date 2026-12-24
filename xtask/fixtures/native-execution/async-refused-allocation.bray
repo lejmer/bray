@@ -1,0 +1,74 @@
+@link(name = "bray_allocation_probe")
+trusted module async_refused_allocation;
+
+using core.atomic;
+using std.task;
+
+static OPENED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static FINALIZED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+// The call also makes the linker take the allocator of the probe instead of the one of the C library.
+@abi(c)
+@symbol(name = "bray_allocation_probe_end")
+extern trusted func allocation_attempts(pos before: u32) -> u32
+    uses(foreign_call);
+
+// The program ends its statics after it has taken the outcome of `main`.
+struct Witness
+{
+    destruct()
+    {
+        assert(
+            core.atomic.load<usize, 1>(&OPENED) == core.atomic.load<usize, 1>(&FINALIZED),
+            "main ended before its cleanup"
+        );
+    }
+}
+
+static WITNESS: Witness = {};
+
+struct Session
+{
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        _ = core.atomic.fetch_add<usize, 3>(&FINALIZED, value = 1);
+    }
+}
+
+func open() -> Session
+{
+    let session: Session = {};
+
+    _ = core.atomic.fetch_add<usize, 3>(&OPENED, value = 1);
+
+    return session;
+}
+
+async func child(pos value: usize) -> usize
+{
+    let session = open();
+
+    await std.task.yield_now();
+
+    return value;
+}
+
+trusted async func main()
+    uses(foreign_call)
+{
+    let first = open();
+    let started = child(3).start();
+
+    await std.task.yield_now();
+
+    let value = try await started.join();
+    let attempts = trusted allocation_attempts(0);
+
+    assert(value == 3, "the child lost its value");
+    assert(attempts != 0, "the probe saw no allocation");
+
+    let second = open();
+}

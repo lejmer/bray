@@ -160,9 +160,12 @@ where
         | ImplementationHook::MainThreadExecution
         | ImplementationHook::SameThreadExecution
         | ImplementationHook::CurrentRunCancellationObservation
+        | ImplementationHook::CurrentRunCancellationDelivery
         | ImplementationHook::CurrentRunCancellationPropagation
         | ImplementationHook::BlockingAnnouncement
         | ImplementationHook::NativeThreadExecution
+        | ImplementationHook::NativeThreadEntry
+        | ImplementationHook::AttachedThreadEntry
         | ImplementationHook::NativeThreadStart
         | ImplementationHook::CurrentNativeThreadIdentity
         | ImplementationHook::MainNativeThreadIdentity

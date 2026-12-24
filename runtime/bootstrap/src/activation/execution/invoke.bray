@@ -31,7 +31,8 @@ trusted internal predicate completion_destination(
 );
 
 // Resume, cancellation, broadcast and resolution retain their frame. Retirement
-// consumes an already committed frame and never accesses it afterward.
+// consumes an already committed frame and never accesses it afterward. A producer
+// shields its own cleanup, which reaches the run that the producer belongs to.
 trusted internal func invoke(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
     pos callback: bray.runtime.bootstrap.activation.callback.Invoke,
@@ -125,7 +126,7 @@ trusted internal func invoke(
         &mut records
     );
 
-    trusted admit_and_enter_cleanup(&cursor.*, ready, &mut invocation, operation);
+    trusted bray.runtime.bootstrap.activation.callback.admit(&cursor.*, ready, &mut invocation);
 
     let status = invocation.admission;
 
@@ -149,6 +150,7 @@ trusted internal func invoke(
 
     let (outgoing, retired) = trusted prepare_outputs(
         cursor,
+        invocation.thread,
         invocation.operation matches bray.runtime.bootstrap.activation.callback.Operation.Destroy
     );
 
@@ -161,7 +163,6 @@ trusted internal func invoke(
             pos cursor: &bray.runtime.bootstrap.activation.run.Cursor,
             pos callback: bray.runtime.bootstrap.activation.callback.Invoke,
             pos invocation: bray.runtime.bootstrap.activation.callback.Invocation,
-            pos resolving: bool,
         ) -> (bray.runtime.bootstrap.activation.Progress, bray.runtime.bootstrap.ReportRecords)
             requires(
                 trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
@@ -175,24 +176,12 @@ trusted internal func invoke(
                 trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.0.report),
             )
         {
-            let (returned, remaining) = trusted bray.runtime.bootstrap.activation.callback.invoke(callback, invocation);
-
-            if resolving && !suspended(returned.kind)
-            {
-                trusted bray.runtime.bootstrap.entry.control.leave_cleanup();
-            }
-
-            return (returned, remaining);
+            return trusted bray.runtime.bootstrap.activation.callback.invoke(callback, invocation);
         };
 
         // Select the retaining contract before entry. The complete header is
         // resident during reentry, and a fresh read preserves callback changes.
-        let (progress, remaining) = trusted call(
-            &cursor.*,
-            callback,
-            invocation,
-            operation == 3 || operation == 0 && header.phase == bray.runtime.bootstrap.activation.RESOLVING
-        );
+        let (progress, remaining) = trusted call(&cursor.*, callback, invocation);
 
         let updated = trusted access(cursor);
 
@@ -391,37 +380,11 @@ trusted internal func execute(
     return bray.runtime.bootstrap.STATUS_SUCCESS;
 }
 
-trusted internal func admit_and_enter_cleanup(
-    pos cursor: &bray.runtime.bootstrap.activation.run.Cursor,
-    pos ready: bray.runtime.bootstrap.activation.callback.Ready,
-    pos invocation: &mut bray.runtime.bootstrap.activation.callback.Invocation,
-    pos operation: u32,
-)
-    requires(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &invocation.acquisition),
-        trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &invocation.acquisition),
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor),
-        trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &invocation.acquisition),
-        trusted bray.runtime.bootstrap.activation.callback.outputs_owned(owner = &invocation.acquisition)
-    )
-{
-    trusted bray.runtime.bootstrap.activation.callback.admit(cursor, ready, invocation);
-
-    if invocation.admission == bray.runtime.bootstrap.STATUS_SUCCESS && operation == 3
-    {
-        trusted bray.runtime.bootstrap.entry.control.enter_cleanup();
-    }
-}
-
 // Runs after the invocation passed readiness. Its output destinations remain
 // owned while frame records transfer into them.
 trusted internal func prepare_outputs(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
+    pos thread: u64,
     pos destroying: bool
 ) -> (bray.runtime.bootstrap.ReportRecords, bray.runtime.bootstrap.activation.Progress)
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
@@ -440,6 +403,11 @@ trusted internal func prepare_outputs(
     };
 
     let resident = trusted access(cursor);
+
+    // A frame that may move can wait next in a state that stays on its thread, such
+    // as cleanup. That state belongs to the thread that runs the frame now, not to
+    // the one that started it.
+    resident.origin = thread;
 
     let records = std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
         &mut resident.outgoing,

@@ -8,12 +8,8 @@ using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.report.incident;
 
-internal union StaticOwner
-{
-    Product(pos mut owner: AdmittedStatic);
-    ExactThread(pos identity: Identity, pos order: u64);
-}
-
+// Holds the secured cleanup of one static. A thread-local static becomes live when its thread first
+// accesses it. Until then there is nothing to finalize, and only the admission has to be released.
 internal struct AdmittedStatic
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
@@ -23,20 +19,29 @@ internal struct AdmittedStatic
     run_finalizer: Finalize;
     destroy: Destroy;
     detach: Transition;
+    mut live: bool;
     mut source: bool;
 
     trusted destruct()
-        uses(foreign_call)
     {
-        if self.source
-        {
-            let mut outcome = completed_outcome();
-            let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
+        trusted release_static_admission(&mut self);
+    }
+}
 
-            trusted self.admission(1, output);
+trusted internal func release_static_admission(pos owner: &mut AdmittedStatic)
+    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
+    uses(foreign_call)
+{
+    if owner.source
+    {
+        let mut outcome = completed_outcome();
+        let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
 
-            _ = trusted drain_outcome(output);
-        }
+        owner.source = false;
+
+        trusted owner.admission(1, output);
+
+        _ = trusted drain_outcome(output, reporting = 1);
     }
 }
 
@@ -52,7 +57,10 @@ trusted internal func completed_outcome() -> bray.runtime.bootstrap.ReportOutcom
     };
 }
 
-trusted internal func drain_outcome(pos output: DataPointer<bray.runtime.bootstrap.ReportOutcome>) -> usize
+trusted internal func drain_outcome(
+    pos output: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
+    reporting: u32,
+) -> usize
     requires(
         trusted bray.runtime.bootstrap.report.incident.returned(pointer = output),
         trusted bray.runtime.bootstrap.pool.protocol_access()
@@ -62,7 +70,7 @@ trusted internal func drain_outcome(pos output: DataPointer<bray.runtime.bootstr
     let value = trusted bray.runtime.bootstrap.report.incident.prepare(output);
     let failed: bool = value.state != bray.runtime.bootstrap.RUN_COMPLETED;
 
-    _ = trusted bray.runtime.bootstrap.consume_primary(value.primary, value.remaining, value.reserved, 1);
+    _ = trusted bray.runtime.bootstrap.consume_primary(value.primary, value.remaining, value.reserved, reporting);
 
     return if failed
     {
@@ -99,7 +107,7 @@ trusted internal func run_static_cleanup(
 
     trusted finalizer(finalized_output);
 
-    let mut incidents = trusted drain_outcome(finalized_output);
+    let mut incidents = trusted drain_outcome(finalized_output, reporting = 1);
 
     let mut outcome = completed_outcome();
     let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
@@ -115,7 +123,7 @@ trusted internal func run_static_cleanup(
 
     trusted destroy(abandoned, output);
 
-    incidents += trusted drain_outcome(output);
+    incidents += trusted drain_outcome(output, reporting = 1);
 
     trusted detach();
 

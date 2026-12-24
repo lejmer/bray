@@ -247,7 +247,7 @@ unsafe extern "C" {
     );
     safe fn bray_runtime_panic_reporting(report: &mut PanicReport) -> Status;
     safe fn bray_runtime_panic_report_destruction(report: &mut PanicReport) -> Status;
-    safe fn bray_runtime_entry_failure_reporting(cancelled: u32) -> Status;
+    safe fn bray_runtime_entry_failure_reporting(reason: u32) -> Status;
     safe fn bray_runtime_wake(task: TaskHandle) -> Status;
     safe fn bray_runtime_task_allocation() -> TaskAllocation;
     safe fn bray_runtime_task_start(

@@ -153,10 +153,14 @@ trusted internal func action_readiness(pos pointer: DataPointer<bray.runtime.boo
     let mut address = pointer;
     let owner = trusted bray.runtime.bootstrap.activation.callback.borrow_invocation(&mut address, pointer);
 
-    owner.admission = trusted readiness_status(&owner.*);
+    let (status, thread) = trusted readiness_status(&owner.*);
+
+    owner.admission = status;
+    owner.thread = thread;
 }
 
-trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activation.callback.Invocation) -> u32
+// Returns the admission status and the thread that it was decided for.
+trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activation.callback.Invocation) -> (u32, u64)
     requires(
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.activation.callback.authorized(owner = &owner.acquisition),
@@ -214,7 +218,11 @@ trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activa
 
     authorize(current_lane_pointer, requirements);
 
-    return if trusted bray.runtime.bootstrap.scheduler.compatibility(current_lane_pointer, requirements, thread) != 0
+    let status: u32 = if trusted bray.runtime.bootstrap.scheduler.compatibility(
+        current_lane_pointer,
+        requirements,
+        thread
+    ) != 0
     {
         yield 0;
     }
@@ -222,6 +230,8 @@ trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activa
     {
         yield 6;
     };
+
+    return (status, thread);
 }
 
 @abi(c)

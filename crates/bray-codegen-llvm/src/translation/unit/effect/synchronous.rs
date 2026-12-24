@@ -261,12 +261,26 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let exit =
             llvm(self.builder.build_load(context.i64_type(), continuation.status, "root.exit"))?.into_int_value();
 
-        let terminal = llvm(self.builder.build_int_z_extend(
-            terminal.into_int_value(),
-            context.i64_type(),
-            "root.entry.status",
+        // A failed entry ends the program with a failure, but keeps an exit status that already tells one.
+        let terminal = terminal.into_int_value();
+
+        let failed = llvm(self.builder.build_int_compare(
+            inkwell::IntPredicate::NE,
+            terminal,
+            terminal.get_type().const_zero(),
+            "root.entry.failed",
         ))?;
 
-        llvm(self.builder.build_or(exit, terminal, "root.terminal.status"))
+        let failed = llvm(self.builder.build_int_z_extend(failed, exit.get_type(), "root.entry.exit"))?;
+
+        let succeeded = llvm(self.builder.build_int_compare(
+            inkwell::IntPredicate::EQ,
+            exit,
+            exit.get_type().const_zero(),
+            "root.succeeded",
+        ))?;
+
+        llvm(self.builder.build_select(succeeded, failed, exit, "root.terminal.status"))
+            .map(|status| int_value(status).expect("exit statuses are integers"))
     }
 }

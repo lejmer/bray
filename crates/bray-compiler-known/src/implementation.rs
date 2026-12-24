@@ -208,12 +208,18 @@ define_catalog_enum! {
         SameStorageCondition => "SameStorageCondition",
         /// Observes whether cancellation is requested for the current run.
         CurrentRunCancellationObservation => "CurrentRunCancellationObservation",
+        /// Observes whether cancellation can take effect now in the current logical run.
+        CurrentRunCancellationDelivery => "CurrentRunCancellationDelivery",
         /// Propagates cancellation to the current run boundary.
         CurrentRunCancellationPropagation => "CurrentRunCancellationPropagation",
         /// Announces that the current thread starts or stops blocking.
         BlockingAnnouncement => "BlockingAnnouncement",
         /// Executes one Bray-owned native thread through its runtime boundary.
         NativeThreadExecution => "NativeThreadExecution",
+        /// Enters an operating-system thread before it is attached to the runtime.
+        NativeThreadEntry => "NativeThreadEntry",
+        /// Runs a new thread's code while the thread is attached to the runtime.
+        AttachedThreadEntry => "AttachedThreadEntry",
         /// Starts an operating-system thread and transfers its explicit state.
         NativeThreadStart => "NativeThreadStart",
         /// Reads the process-wide identity of the current native thread.
@@ -630,9 +636,12 @@ mod tests {
             ImplementationHook::DisposableCondition,
             ImplementationHook::SameStorageCondition,
             ImplementationHook::CurrentRunCancellationObservation,
+            ImplementationHook::CurrentRunCancellationDelivery,
             ImplementationHook::CurrentRunCancellationPropagation,
             ImplementationHook::BlockingAnnouncement,
             ImplementationHook::NativeThreadExecution,
+            ImplementationHook::NativeThreadEntry,
+            ImplementationHook::AttachedThreadEntry,
             ImplementationHook::NativeThreadStart,
             ImplementationHook::CurrentNativeThreadIdentity,
             ImplementationHook::MainNativeThreadIdentity,

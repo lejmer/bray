@@ -30,13 +30,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirOperationKind::ReportPanic { report, runtime } => {
                 let report = self.place(report)?;
 
-                crate::translation::panic::report_slot(
+                crate::translation::panic::consume_report_slot(
                     self.module,
                     self.types.context(),
                     &self.builder,
                     self.request.target(),
                     runtime.abi_version(),
                     report,
+                    crate::translation::panic::ReportConsumption::Report,
                 )?;
 
                 None

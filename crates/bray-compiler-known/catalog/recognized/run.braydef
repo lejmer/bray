@@ -8,6 +8,13 @@ scope StandardRun at std.run {
         surface { internal func observe_cancellation() -> bool; }
     }
 
+    declaration StandardRunCancellationDelivery {
+        identity name cancellation_deliverable;
+        implementation CurrentRunCancellationDelivery;
+
+        surface { internal func cancellation_deliverable() -> bool; }
+    }
+
     declaration StandardRunCancellationPropagation {
         identity name propagate_cancellation;
         implementation CurrentRunCancellationPropagation;
@@ -96,6 +103,34 @@ scope StandardThread at std.thread {
                 pos cancellation_context: usize,
                 pos panic_report: DataPointer<PanicReport>,
             ) -> u32;
+        }
+    }
+
+    declaration StandardUnixThreadEntry {
+        identity name unix_thread_entry;
+        implementation NativeThreadEntry;
+
+        surface {
+            trusted internal func unix_thread_entry(pos context: DataPointer<u8>) -> DataPointer<u8>;
+        }
+    }
+
+    declaration StandardWindowsThreadEntry {
+        identity name windows_thread_entry;
+        implementation NativeThreadEntry;
+
+        surface {
+            trusted internal func windows_thread_entry(pos context: DataPointer<u8>) -> u32;
+        }
+    }
+
+    declaration StandardAttachedThreadEntry {
+        identity name run_attached_native_thread;
+        implementation AttachedThreadEntry;
+
+        surface {
+            trusted internal func run_attached_native_thread(pos entry: DataPointer<NativeThreadEntry>)
+                uses(raw_memory);
         }
     }
 

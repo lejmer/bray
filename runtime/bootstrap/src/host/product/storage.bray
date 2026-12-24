@@ -16,8 +16,13 @@ internal struct Product
     mut descriptor: Descriptor?;
     mut state: State;
     mut callers: usize;
+
+    // Attaching threads that are securing their cleanup. They read the descriptor, so cleanup waits for them.
+    mut reservers: usize;
     mut failure: u32?;
-    mut statics: std.memory.RawBuffer<StaticOwner>?;
+    mut statics: std.memory.RawBuffer<AdmittedStatic>?;
+    mut thread_statics: usize;
+    mut reservations: std.memory.RawBuffer<ThreadReservation>?;
     mut execution: Execution?;
     mut provider: LoadedProvider?;
 }
@@ -76,8 +81,10 @@ trusted internal func reserve_product_locked(
     }
 
     let cleanup: bray.runtime.bootstrap.host.DomainCleanup = cleanup_domains;
+    let reservation: bray.runtime.bootstrap.host.DomainReservation = reserve_attachment;
 
     host.domain_cleanup = cleanup;
+    host.domain_reservation = reservation;
 
     if let ?mut products = host.products
     {
@@ -255,8 +262,11 @@ trusted internal func fresh_product(
             }
         },
         callers = 0,
+        reservers = 0,
         failure = none,
         statics = none,
+        thread_statics = 0,
+        reservations = none,
         execution = none,
         provider = std.memory.take<LoadedProvider>(provider)
     };

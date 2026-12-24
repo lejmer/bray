@@ -118,7 +118,7 @@ trusted internal func create_worker_context(
     // retirement path also owns rollback if native installation fails.
     let value = trusted worker_context(scope, trusted pin_binding(trusted pin(owner)));
 
-    let execution = trusted initialize_context(memory, value);
+    let execution = trusted initialize_context(memory.address, value, retire = retire_driver);
     let bound = bray.runtime.bootstrap.host.execution_context(execution.resource.address);
 
     match consume bound

@@ -251,6 +251,7 @@ mod tests {
 
             super::bray_runtime_activation_callback(&mut NativeActivationInvocation {
                 admission: 0,
+                thread: 0,
                 execution: &bray_runtime_abi::NativeActivationExecution::default(),
                 descriptor: &descriptor,
                 context: 17,
@@ -316,6 +317,7 @@ mod tests {
 
                 super::bray_runtime_activation_callback(&mut NativeActivationInvocation {
                     admission: 0,
+                    thread: 0,
                     execution: &execution,
                     descriptor: &descriptor,
                     context: 17,
@@ -379,6 +381,7 @@ mod tests {
 
             super::bray_runtime_activation_callback(&mut NativeActivationInvocation {
                 admission: 0,
+                thread: 0,
                 execution: &execution,
                 descriptor: &descriptor,
                 context: 17,

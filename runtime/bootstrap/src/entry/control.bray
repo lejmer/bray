@@ -11,7 +11,22 @@ using internal bray.runtime.bootstrap.pool;
 trusted internal func observe() -> u8
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    return if trusted control(0) != 0
+    return if trusted control(0) & 1 != 0
+    {
+        yield 1;
+    }
+    else
+    {
+        yield 0;
+    };
+}
+
+// Cleanup defers a request, so a request can be pending without being deliverable.
+@abi(c)
+trusted internal func deliverable() -> u8
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    return if trusted control(0) & 2 != 0
     {
         yield 1;
     }

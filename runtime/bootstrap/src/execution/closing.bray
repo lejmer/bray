@@ -186,16 +186,6 @@ trusted internal func finish_driver_attachment(pos owner: bray.runtime.bootstrap
     return 0;
 }
 
-trusted internal func disarm_driver_attachment(pos owner: bray.runtime.bootstrap.host.attachment.Owner?)
-    requires(trusted acquired_attachment_option(owner = &owner), trusted bray.runtime.bootstrap.host.execution_exit())
-    executes(pure, total)
-{
-    // The actual native exit consumes this epoch, including its outstanding
-    // acquisition. Transfer the retired carrier to inert storage so its
-    // ordinary destructor cannot request a second attachment exit.
-    _ = internal std.memory.store_without_cleanup<(bray.runtime.bootstrap.host.attachment.Owner?)>(owner);
-}
-
 @abi(c)
 trusted internal func driver_shutdown() -> u32
 {

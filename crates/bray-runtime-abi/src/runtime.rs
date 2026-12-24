@@ -50,6 +50,25 @@ impl NativeRuntimeStatus {
     }
 }
 
+/// Why an entry failed without a panic, as entry failure reporting receives it.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct NativeEntryFailure(u32);
+
+impl NativeEntryFailure {
+    /// The entry returned an error.
+    pub const ERROR: Self = Self(0);
+    /// The entry was cancelled.
+    pub const CANCELLED: Self = Self(1);
+    /// The runtime could not run the entry.
+    pub const NOT_RUN: Self = Self(2);
+
+    /// Returns the stable integer reason code.
+    pub const fn code(self) -> u32 {
+        self.0
+    }
+}
+
 /// Execution limits and the optional native callback provider retained by the host.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]

@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.host.product;
 
+using core.atomic;
 using core.target;
 using core.memory;
 using std.memory;
@@ -10,7 +11,8 @@ using internal bray.runtime.bootstrap.pool;
 
 internal struct PendingCleanup
 {
-    mut statics: std.memory.RawBuffer<StaticOwner>?;
+    mut statics: std.memory.RawBuffer<AdmittedStatic>?;
+    mut reservations: std.memory.RawBuffer<ThreadReservation>?;
     mut execution: Execution?;
     mut cleaned: usize;
     mut incidents: usize;
@@ -43,6 +45,7 @@ internal union Progress
     Detach;
     Cleanup;
     ObserveProvider;
+    AwaitReservations(pos finished: u32);
 }
 
 trusted internal func select_progress_locked(
@@ -86,6 +89,13 @@ trusted internal func select_progress_locked(
                 }
             }
 
+            if product.state.phase matches Closing && product.reservers != 0
+            {
+                let synchronization = trusted bray.runtime.bootstrap.host.lease_synchronization(lease);
+
+                return Progress.AwaitReservations(core.atomic.load<u32, 1>(&synchronization.reservations));
+            }
+
             let selected = product.state.select_cleanup();
 
             if let ?phase = selected
@@ -104,9 +114,14 @@ trusted internal func select_progress_locked(
                     return Progress.Detach;
                 }
 
-                internal std.memory.swap_values<(std.memory.RawBuffer<StaticOwner>?)>(
+                internal std.memory.swap_values<(std.memory.RawBuffer<AdmittedStatic>?)>(
                     &mut product.statics,
                     &mut cleanup.statics
+                );
+
+                internal std.memory.swap_values<(std.memory.RawBuffer<ThreadReservation>?)>(
+                    &mut product.reservations,
+                    &mut cleanup.reservations
                 );
 
                 internal std.memory.swap_values<(Execution?)>(&mut product.execution, &mut cleanup.execution);
@@ -174,9 +189,14 @@ trusted internal func finish_progress_locked(
                 }
                 else
                 {
-                    internal std.memory.swap_values<(std.memory.RawBuffer<StaticOwner>?)>(
+                    internal std.memory.swap_values<(std.memory.RawBuffer<AdmittedStatic>?)>(
                         &mut product.statics,
                         &mut cleanup.statics
+                    );
+
+                    internal std.memory.swap_values<(std.memory.RawBuffer<ThreadReservation>?)>(
+                        &mut product.reservations,
+                        &mut cleanup.reservations
                     );
 
                     internal std.memory.swap_values<(Execution?)>(&mut product.execution, &mut cleanup.execution);
@@ -223,25 +243,40 @@ trusted internal func clean_statics(pos cleanup: &mut PendingCleanup)
 {
     if let ?mut statics = cleanup.statics
     {
-        let entries = trusted std.memory.initialized_slice_mut<StaticOwner>(&mut statics);
-        let count: usize = entries.length();
+        let entries = trusted std.memory.initialized_slice_mut<AdmittedStatic>(&mut statics);
 
-        for index in 0..count
+        for owner in mut entries.*
         {
-            if let Product(mut owner) = entries[index]
+            if owner.source && owner.live
             {
-                if owner.source
+                let incidents = trusted clean_static(owner);
+
+                cleanup.cleaned = add_count(cleanup.cleaned, 1);
+                cleanup.incidents = add_count(cleanup.incidents, incidents);
+
+                if incidents != 0
                 {
-                    let identity = owner.identity;
-                    let incidents = trusted clean_static(&mut owner);
+                    cleanup.last_incident = owner.identity;
+                }
+            }
 
-                    cleanup.cleaned = add_count(cleanup.cleaned, 1);
-                    cleanup.incidents = add_count(cleanup.incidents, incidents);
+            trusted release_static_admission(owner);
+        }
+    }
 
-                    if incidents != 0
-                    {
-                        cleanup.last_incident = identity;
-                    }
+    if let ?mut reservations = cleanup.reservations
+    {
+        let rows = trusted std.memory.initialized_slice_mut<ThreadReservation>(&mut reservations);
+
+        for reservation in mut rows.*
+        {
+            if let ?mut statics = reservation.statics
+            {
+                let entries = trusted std.memory.initialized_slice_mut<AdmittedStatic>(&mut statics);
+
+                for owner in mut entries.*
+                {
+                    trusted release_static_admission(owner);
                 }
             }
         }
@@ -288,13 +323,14 @@ trusted internal func cleanup_continuation(pos context: usize) -> u32
 
 trusted internal func progress(pos key: usize, pos mut observation: Observation, pos attachment: u64 = 0) -> Observation
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(foreign_call, intrinsic)
+    uses(foreign_call, intrinsic, raw_memory, unchecked_alias)
 {
     while observation.state == 2
     {
         let mut cleanup: PendingCleanup =
         {
             statics = none,
+            reservations = none,
             execution = none,
             cleaned = 0,
             incidents = 0,
@@ -324,6 +360,14 @@ trusted internal func progress(pos key: usize, pos mut observation: Observation,
         match consume selected
         {
             case Idle { return observation; }
+            case AwaitReservations(finished)
+            {
+                let synchronization = trusted &bray.runtime.bootstrap.host.synchronization_pointer().*;
+
+                core.atomic.wait<u32, 1>(&synchronization.reservations, finished);
+
+                continue;
+            }
             case ObserveProvider
             {
                 if !trusted observe_provider(key, true)
@@ -386,6 +430,8 @@ trusted internal func progress(pos key: usize, pos mut observation: Observation,
             // Complete all consumer destruction before releasing dependency
             // roots. Keep their frozen handle metadata in the admitted binding.
             cleanup.statics = none;
+
+            cleanup.reservations = none;
 
             cleanup.execution = none;
             trusted release_provider_dependencies(key);

@@ -29,7 +29,7 @@ trusted internal func select_domain_exit_locked(
 
     if let ?domain = domain_in_host(host, identity, key)
     {
-        if domain.busy || domain.closing || explicit && domain.depth == 0 || !explicit && domain.depth != 0
+        if domain.closing || explicit && domain.depth == 0 || !explicit && domain.depth != 0
         {
             return 3;
         }
@@ -43,7 +43,7 @@ trusted internal func select_domain_exit_locked(
 
         domain.closing = true;
 
-        internal std.memory.swap_values<(std.memory.RawBuffer<StaticOwner>?)>(
+        internal std.memory.swap_values<(std.memory.RawBuffer<AdmittedStatic>?)>(
             &mut domain.statics,
             &mut cleanup.statics
         );
@@ -83,6 +83,7 @@ trusted internal func acknowledge_domain_locked(
 
         worker = domain.worker;
         domain.identity = 0;
+        domain.open = false;
         domain.depth = 0;
     }
     else
@@ -126,6 +127,7 @@ trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explic
     let mut cleanup: PendingCleanup =
     {
         statics = none,
+        reservations = none,
         execution = none,
         cleaned = 0,
         incidents = 0,
@@ -215,7 +217,7 @@ trusted internal func cleanup_domains(pos identity: u64)
                         {
                             if row.identity != 0
                             {
-                                if row.busy || row.closing
+                                if row.closing
                                 {
                                     trusted core.target.abort();
                                 }
@@ -228,6 +230,11 @@ trusted internal func cleanup_domains(pos identity: u64)
                         }
                     }
                 }
+            }
+
+            if selected == 0
+            {
+                vacate_reservations(&mut host.products, identity);
             }
 
             yield selected;
@@ -284,8 +291,10 @@ trusted internal func drain_detaching_domains(pos attachment: &bray.runtime.boot
 
                         for row in rows.*
                         {
-                            if row.identity != 0 && row.worker && row.depth == 0 && !row.busy && !row.closing &&
-                                detaching_product(&host.products, row.key)
+                            if row.identity != 0 && row.worker && row.depth == 0 && !row.closing && detaching_product(
+                                &host.products,
+                                row.key
+                            )
                             {
                                 selected = row.key;
 

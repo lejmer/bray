@@ -9,7 +9,7 @@ func cancellation_requested() -> bool
 
 func checkpoint()
 {
-    if observe_cancellation()
+    if cancellation_deliverable()
     {
         propagate_cancellation();
     }
@@ -47,6 +47,9 @@ struct Blocking
 }
 
 extern internal func observe_cancellation() -> bool;
+
+// Cleanup shields its run, so a pending request can be observed there but not yet delivered.
+extern internal func cancellation_deliverable() -> bool;
 
 extern internal func propagate_cancellation();
 

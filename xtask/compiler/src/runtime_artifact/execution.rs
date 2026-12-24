@@ -17,8 +17,38 @@ use super::command::{CommandError, Package};
 use super::smoke::{command_output, standard_library};
 
 // Each fixture is built in development and release modes and must exit with its code. It must write one report line
-// for each cleanup failure that no code receives or for its cancelled entry, and nothing else.
-const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 21] = [
+// for each cleanup failure that no code receives or for its failed entry, and nothing else.
+const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 28] = [
+    (
+        "async-panicked-entry",
+        include_str!("../../../fixtures/native-execution/async-panicked-entry.bray"),
+        1,
+        1,
+    ),
+    (
+        "async-refused-allocation",
+        include_str!("../../../fixtures/native-execution/async-refused-allocation.bray"),
+        0,
+        0,
+    ),
+    (
+        "async-refused-records",
+        include_str!("../../../fixtures/native-execution/async-refused-records.bray"),
+        0,
+        0,
+    ),
+    (
+        "thread-refused-allocation",
+        include_str!("../../../fixtures/native-execution/thread-refused-allocation.bray"),
+        0,
+        0,
+    ),
+    (
+        "nested-native-entry",
+        include_str!("../../../fixtures/native-execution/nested-native-entry.bray"),
+        0,
+        0,
+    ),
     (
         "async-cancelled-entry",
         include_str!("../../../fixtures/native-execution/async-cancelled-entry.bray"),
@@ -98,6 +128,18 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 21] = [
         0,
     ),
     (
+        "cleanup-thread",
+        include_str!("../../../fixtures/native-execution/cleanup-thread.bray"),
+        0,
+        0,
+    ),
+    (
+        "cleanup-checkpoint",
+        include_str!("../../../fixtures/native-execution/cleanup-checkpoint.bray"),
+        0,
+        0,
+    ),
+    (
         "task-observation-retained-error",
         include_str!("../../../fixtures/native-execution/task-observation-retained-error.bray"),
         0,
@@ -150,6 +192,13 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 21] = [
 pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
     let probe = allocation_probe(target, directory)?;
 
+    let caller = c_fixture_library(
+        "bray_native_entry_caller",
+        include_str!("../../../fixtures/native-entry-caller.c"),
+        target,
+        directory,
+    )?;
+
     let (bray_units, runtime_units) = super::provenance::load_runtime_provenance(runtime, target)?;
 
     for (name, source, expected, reports) in EXECUTION_FIXTURES {
@@ -173,19 +222,20 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 ProductKind::Executable,
                 SelectedTarget::for_native(target),
             )
-            .with_native_link_inputs(
-                matches!(
-                    name,
-                    "ordinary-finalization"
-                        | "scoped-cleanup"
-                        | "operation-cleanup"
-                        | "task-observation-retained-error"
-                        | "task-start-rejection"
-                        | "sync-retained-error-future"
-                        | "async-root-retained-error-future"
-                )
-                .then(|| probe.clone()),
-            ),
+            .with_native_link_inputs(match name {
+                "ordinary-finalization"
+                | "scoped-cleanup"
+                | "operation-cleanup"
+                | "task-observation-retained-error"
+                | "task-start-rejection"
+                | "sync-retained-error-future"
+                | "async-root-retained-error-future"
+                | "async-refused-allocation"
+                | "async-refused-records"
+                | "thread-refused-allocation" => Some(probe.clone()),
+                "nested-native-entry" => Some(caller.clone()),
+                _ => None,
+            }),
         )
         .with_standard_library_root(standard_library(target)?);
 
@@ -230,10 +280,13 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
 
             let build_seconds = building.elapsed().as_secs_f64();
 
-            super::provenance::audit_product_runtime(&native, &bray_units, &output)
-                .map_err(CommandError::EntrySmoke)?;
+            // `std.thread` still runs its entries through the Rust adapter.
+            if name != "thread-refused-allocation" {
+                super::provenance::audit_product_runtime(&native, &bray_units, &output)
+                    .map_err(CommandError::EntrySmoke)?;
 
-            super::provenance::audit_runtime_units(&runtime_units, &bray_units, target, &map)?;
+                super::provenance::audit_runtime_units(&runtime_units, &bray_units, target, &map)?;
+            }
 
             if name == "async-direct" {
                 let host = native.executable_host().expect("async executable retains its host");
@@ -255,7 +308,10 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 let symbols = fs::read_to_string(&map).map_err(|error| CommandError::read(&map, error))?;
 
                 // A wait of synchronous code forms its own execution, and a finalizer can sleep in it.
-                if !matches!(name, "sync-async-finalizers" | "async-failing-finalizers") {
+                if !matches!(
+                    name,
+                    "sync-async-finalizers" | "async-failing-finalizers" | "nested-native-entry"
+                ) {
                     super::smoke::audit_link_symbols(
                         &symbols,
                         &[],
@@ -297,10 +353,10 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
 
             let stderr = String::from_utf8_lossy(&result.stderr);
 
-            let report = if name == "async-cancelled-entry" {
-                "entry was cancelled"
-            } else {
-                "cleanup failed: error "
+            let report = match name {
+                "async-cancelled-entry" => "entry was cancelled",
+                "async-panicked-entry" => "main failed",
+                _ => "cleanup failed: error ",
             };
 
             let expected_stderr =
@@ -313,6 +369,16 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 )));
             }
 
+            if name == "async-refused-allocation" {
+                refuse_each_allocation(name, executable.path(), mode, 0)?;
+            }
+
+            if matches!(name, "async-refused-records" | "thread-refused-allocation") {
+                for held in 0..HELD_RECORD_COUNTS {
+                    refuse_each_allocation(name, executable.path(), mode, held)?;
+                }
+            }
+
             let bytes = fs::metadata(executable.path())
                 .map_err(|error| CommandError::read(executable.path(), error))?
                 .len();
@@ -322,6 +388,50 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             println!(
                 "asynchronous_product name={name} mode={mode} bytes={bytes} preparation_seconds={preparation_seconds:.6} build_seconds={build_seconds:.6} whole_build_seconds={whole_build_seconds:.6} startup_seconds={startup_seconds:.6} exit={expected}"
             );
+        }
+    }
+
+    Ok(())
+}
+
+/// The record pool doubles when its records run out. An admission that finds up to eight live records therefore has to
+/// allocate in one of as many runs, each of which holds one more record.
+const HELD_RECORD_COUNTS: usize = 8;
+
+/// Runs the program once for each of its allocations and refuses that one, then once more for each and refuses every
+/// later one too. The program must report the failure once, end with exit status 1 and release all its memory, which
+/// the probe checks. A report has one line for the failure and one for each failure of the cleanup that follows it.
+fn refuse_each_allocation(name: &str, executable: &Path, mode: &str, held: usize) -> Result<(), CommandError> {
+    // Startup alone makes more attempts than this, so a sweep that ends earlier has not reached the entry.
+    const STARTUP_ATTEMPTS: usize = 20;
+
+    const MAXIMUM_ATTEMPTS: usize = 1000;
+
+    // Without any more memory, each of these fails on its own: the entry, the finalizers of its two live sessions, and
+    // the static that misses them.
+    for (variable, reports) in [
+        ("BRAY_ALLOCATION_PROBE_REJECT_ONE", 1..=1),
+        ("BRAY_ALLOCATION_PROBE_REJECT", 1..=4),
+    ] {
+        for attempt in 1..=MAXIMUM_ATTEMPTS {
+            let command = Exec::cmd(executable)
+                .env(variable, attempt.to_string())
+                .env("BRAY_ALLOCATION_PROBE_HELD_RECORDS", held.to_string());
+
+            let result = command_output(command, "async execution with a refused allocation")?;
+            let lines = String::from_utf8_lossy(&result.stderr).lines().count();
+
+            // Past its last allocation, the program succeeds again.
+            if attempt > STARTUP_ATTEMPTS && result.status.code() == Some(0) && lines == 0 {
+                break;
+            }
+
+            if attempt == MAXIMUM_ATTEMPTS || result.status.code() != Some(1) || !reports.contains(&lines) {
+                return Err(CommandError::EntrySmoke(xtask::command::failure(
+                    &format!("{name} ({mode}, {variable}={attempt}, held records={held})"),
+                    &result,
+                )));
+            }
         }
     }
 

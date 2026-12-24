@@ -235,6 +235,19 @@ pub fn current_run_cancellation_requested() -> bool {
     requested || native_thread_cancellation_requested()
 }
 
+/// Returns whether requested cancellation can take effect now, which cleanup shielding defers.
+pub(crate) fn current_run_cancellation_deliverable() -> bool {
+    let thread_requested = native_thread_cancellation_requested();
+
+    CURRENT_RUN_CANCELLATION.with(|cell| {
+        let context = &*cell.borrow();
+
+        context
+            .as_ref()
+            .map_or(thread_requested, |context| context.delivers(thread_requested))
+    })
+}
+
 fn native_thread_cancellation_requested() -> bool {
     NATIVE_THREAD_CANCELLATION
         .get()
@@ -557,6 +570,30 @@ mod tests {
             assert!(!current_run_cancellation_observable());
             super::leave_current_run_cleanup_shield();
             assert!(current_run_cancellation_observable());
+        });
+    }
+
+    #[test]
+    fn cleanup_shields_defer_the_request_of_a_native_thread() {
+        extern "C" fn requested(_: usize) -> u32 {
+            1
+        }
+
+        let _isolation = crate::native::test_runtime_isolation();
+
+        super::with_native_thread_cancellation(requested, 0, || {
+            super::with_run_cancellation_context(CancellationContext::root(), || {
+                assert!(super::current_run_cancellation_deliverable());
+
+                super::enter_current_run_cleanup_shield();
+
+                assert!(current_run_cancellation_requested());
+                assert!(!super::current_run_cancellation_deliverable());
+
+                super::leave_current_run_cleanup_shield();
+
+                assert!(super::current_run_cancellation_deliverable());
+            });
         });
     }
 
