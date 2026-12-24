@@ -279,6 +279,10 @@ where
         bray_bound_tree::BoundUnitKind::EmbeddedConstant if !key.is_block_constant() => {
             ExpressionBinder::with_unresolved_name_diagnostics(path_context, error_type)
         }
+        // Target properties have no variants, so an unknown name can't become one later.
+        bray_bound_tree::BoundUnitKind::TargetGate => {
+            ExpressionBinder::with_unresolved_name_diagnostics(path_context, error_type)
+        }
         _ => ExpressionBinder::new(path_context, error_type),
     };
 

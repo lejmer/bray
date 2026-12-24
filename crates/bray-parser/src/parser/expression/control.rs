@@ -284,6 +284,33 @@ mod tests {
         }
     }
 
+    /// Each level once cost several times as much as the one inside it, so a few levels already took minutes.
+    #[test]
+    fn deeply_nested_blocks_are_read_without_deciding_about_their_braces_again() {
+        let deep = |start: &str, inner: &str, end: &str| format!("{}{inner}{}", start.repeat(40), end.repeat(40));
+
+        for source in [
+            deep("if ready { ", "stop();", " }"),
+            deep("while ready { ", "stop();", " }"),
+            deep("for item in items { ", "stop();", " }"),
+            deep("match input { case Ready { ", "stop();", " } }"),
+            deep("if ready { result = 1; ", "stop();", " }"),
+            deep("if Point { x = 1 } == point { ", "stop();", " }"),
+        ] {
+            let (expression, diagnostics) = parse_expression_to_eof_for_test(&source);
+
+            assert_eq!(expression.full_text(), source);
+            assert!(diagnostics.is_empty(), "{source}: {diagnostics:?}");
+        }
+
+        // Up to the last brace, every body could construct a struct.
+        let source = deep("if ready { result = ", "1", " }");
+
+        let (expression, _) = parse_expression_to_eof_for_test(&source);
+
+        assert_eq!(expression.full_text(), source);
+    }
+
     #[test]
     fn parser_parses_conditional_while_for_and_loop_expressions() {
         let cases = [

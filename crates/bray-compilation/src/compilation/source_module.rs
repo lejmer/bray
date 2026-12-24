@@ -1,5 +1,5 @@
 use bray_declarations::DeclarationRecord;
-use bray_symbols::{ModuleOwnerId, ModulePathKey, ModuleSymbol, SymbolGraph};
+use bray_symbols::{ModuleSymbol, SymbolGraph};
 
 use super::Compilation;
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
@@ -30,32 +30,14 @@ impl Compilation {
                 )
             })?;
 
-        let path = container.module_path().ok_or_else(|| {
-            ProductQueryFailure::missing(ProductQueryContext::Container(container_id), ProductDataKind::ModulePath)
-        })?;
-
-        let segments = path.segments().to_vec();
-
-        let path = ModulePathKey::try_new(segments.iter().map(String::as_str)).unwrap_or_else(|error| {
-            panic!(
-                "product InvalidModulePath construction failed: {error:?}, declaration={:?}, segments={:?}",
-                declaration.id(),
-                segments
-            )
-        });
-
-        let package = symbols.roots().packages().first().copied().ok_or_else(|| {
-            ProductQueryFailure::missing(
-                ProductQueryContext::Declaration(declaration.id()),
-                ProductDataKind::PackageRoot,
-            )
-        })?;
-
-        let owner = ModuleOwnerId::from(package);
-
-        symbols.module_by_path(owner, &path).ok_or_else(|| {
-            ProductQueryFailure::missing(ProductQueryContext::ModulePath { owner, path }, ProductDataKind::Module)
-                .into()
-        })
+        // A module without a name has no path, but every module symbol has a part.
+        container
+            .module_parts()
+            .first()
+            .and_then(|part| symbols.module_for_part(*part))
+            .ok_or_else(|| {
+                ProductQueryFailure::missing(ProductQueryContext::Container(container_id), ProductDataKind::Module)
+                    .into()
+            })
     }
 }

@@ -24,7 +24,7 @@ pub(super) struct Parser {
     syntax_nesting_limit_reported: bool,
     /// Whether the nesting limit had a part in what the parser has read since this was last cleared.
     met_syntax_nesting_limit: bool,
-    generic_lists: GenericLists,
+    lists: ListDecisions,
     /// Where an expression ended because it would chain operators such as `<` that can't be chained.
     chained_operator: Option<TextSize>,
 }
@@ -37,13 +37,14 @@ const GENERIC_LIST_SCAN_END: [SyntaxKind; 4] = [
     SyntaxKind::EndOfFileToken,
 ];
 
-/// What the parser has decided about each `<` in an expression, by position. Reading the arguments that would follow a
-/// `<` decides the same about every later one, so without this the work would double with each of them.
+/// What the parser has decided about each `<` and `{` in an expression that can start a list, by position. Reading the
+/// list that would follow decides the same about every later one, so without this the work would double with each of
+/// them.
 #[derive(Default)]
-struct GenericLists(HashMap<TextSize, GenericList>);
+struct ListDecisions(HashMap<TextSize, ListDecision>);
 
-struct GenericList {
-    /// The token after the list, if `<` starts one.
+struct ListDecision {
+    /// The token after the list, if there is one.
     follower: Option<SyntaxKind>,
     /// The nesting from which the decision applies. With less nesting, the parser could read further.
     least_depth: usize,
@@ -65,7 +66,7 @@ impl Parser {
             syntax_tree_depth: 0,
             syntax_nesting_limit_reported: false,
             met_syntax_nesting_limit: false,
-            generic_lists: GenericLists::default(),
+            lists: ListDecisions::default(),
             chained_operator: None,
         }
     }
@@ -99,7 +100,7 @@ impl Parser {
 
         let decision = scan(&mut fork);
 
-        self.generic_lists = fork.generic_lists;
+        self.lists = fork.lists;
         self.met_syntax_nesting_limit |= fork.met_syntax_nesting_limit;
         self.cursor.absorb_lexical_diagnostics_from(&fork.cursor);
 
@@ -115,7 +116,7 @@ impl Parser {
             syntax_tree_depth: self.syntax_tree_depth,
             syntax_nesting_limit_reported: self.syntax_nesting_limit_reported,
             met_syntax_nesting_limit: false,
-            generic_lists: std::mem::take(&mut self.generic_lists),
+            lists: std::mem::take(&mut self.lists),
             chained_operator: self.chained_operator,
         }
     }
@@ -152,7 +153,7 @@ impl Parser {
         &mut self,
         decide: impl Fn(&mut Self) -> Option<SyntaxKind>,
     ) -> Option<SyntaxKind> {
-        if let Some(known) = self.known_generic_list() {
+        if let Some(known) = self.known_list() {
             return known;
         }
 
@@ -173,20 +174,21 @@ impl Parser {
         });
 
         for checkpoint in later.iter().rev() {
-            self.scan_from(checkpoint, |scan| {
-                scan.known_generic_list()
-                    .unwrap_or_else(|| scan.add_generic_list(&decide))
-                    .is_some()
-            });
+            self.scan_from(checkpoint, |scan| scan.decide_list(&decide).is_some());
         }
 
-        self.add_generic_list(decide)
+        self.add_list(decide)
     }
 
-    /// Returns what is known about the `<` at the cursor.
-    fn known_generic_list(&mut self) -> Option<Option<SyntaxKind>> {
+    /// Decides whether the token at the cursor starts a list, unless that is known.
+    pub(super) fn decide_list(&mut self, decide: impl FnOnce(&mut Self) -> Option<SyntaxKind>) -> Option<SyntaxKind> {
+        self.known_list().unwrap_or_else(|| self.add_list(decide))
+    }
+
+    /// Returns what is known about the list that the token at the cursor can start.
+    fn known_list(&mut self) -> Option<Option<SyntaxKind>> {
         let start = self.peek().range().start();
-        let known = self.generic_lists.0.get(&start)?;
+        let known = self.lists.0.get(&start)?;
 
         if self.syntax_nesting_depth < known.least_depth {
             return None;
@@ -197,7 +199,7 @@ impl Parser {
         Some(known.follower)
     }
 
-    fn add_generic_list(&mut self, decide: impl FnOnce(&mut Self) -> Option<SyntaxKind>) -> Option<SyntaxKind> {
+    fn add_list(&mut self, decide: impl FnOnce(&mut Self) -> Option<SyntaxKind>) -> Option<SyntaxKind> {
         let start = self.peek().range().start();
         let depth = self.syntax_nesting_depth;
         let met_before = std::mem::take(&mut self.met_syntax_nesting_limit);
@@ -210,7 +212,7 @@ impl Parser {
         };
 
         self.met_syntax_nesting_limit |= met_before;
-        self.generic_lists.0.insert(start, GenericList { follower, least_depth });
+        self.lists.0.insert(start, ListDecision { follower, least_depth });
 
         follower
     }

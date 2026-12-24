@@ -46,6 +46,7 @@ pub fn bind_directive_template(
         if directive_argument_is_malformed(&argument) {
             diagnostics.add(malformed_directive_argument_diagnostic(
                 argument.source().span(argument.range()),
+                DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm,
             ));
         }
 
@@ -131,10 +132,10 @@ fn directive_argument_is_malformed(syntax: &DirectiveArgumentSyntax) -> bool {
     name_is_malformed || syntax.expression().is_recovered()
 }
 
-/// Creates the diagnostic for one malformed directive argument surface.
-pub fn malformed_directive_argument_diagnostic(span: SourceSpan) -> Diagnostic {
+/// Creates the diagnostic for one malformed directive argument surface, with a note that says what is expected.
+pub fn malformed_directive_argument_diagnostic(span: SourceSpan, note: DiagnosticNoteKind) -> Diagnostic {
     Diagnostic::new(DiagnosticKind::BindingMalformedDirectiveArgument, SeverityKind::Error)
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DirectiveArgument, span))
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm))
+        .with_note(DiagnosticNote::new(note))
 }
