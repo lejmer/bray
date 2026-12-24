@@ -313,7 +313,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             "a method of an occupancy always returns: {callable:?}"
         );
 
-        Ok(MirOperationKind::Call(call))
+        Ok(MirOperationKind::Call(Box::new(call)))
     }
 
     fn borrow_type(&self, kind: BorrowKind, target: TypeId) -> Result<TypeId, C::Error> {
