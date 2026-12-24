@@ -364,3 +364,50 @@ fn dependent_pattern_bindings_wait_for_numeric_context_before_defaulting() {
 
     assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
 }
+
+#[test]
+fn an_absent_value_matches_only_the_arms_with_a_nullable_parameter() {
+    let source = |first: &str, second: &str, call: &str| {
+        format!(
+            "
+            module app;
+
+            func first(pos value: {first}) {{}}
+            func second(pos value: {second}) {{}}
+            overload show = {{ first, second }}
+
+            func example(pos is_known: bool, pos known: i32)
+            {{
+                {call}
+            }}
+            "
+        )
+    };
+
+    for call in [
+        "show(none);",
+        "show({ yield none; });",
+        "show(if is_known { yield known; } else { yield none; });",
+    ] {
+        let compilation = compilation(&source("i32?", "string", call));
+
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{call}: {:?}",
+            compilation.check_diagnostics()
+        );
+    }
+
+    for (first, second, kind) in [
+        ("i32?", "r64?", DiagnosticKind::CheckingAmbiguousCandidate),
+        ("string", "bool", DiagnosticKind::CheckingIncompatibleCandidate),
+    ] {
+        let errors = source_errors(&source(first, second, "show(none);"));
+
+        assert_eq!(
+            errors.iter().map(|(kind, _)| *kind).collect::<Vec<_>>(),
+            [kind],
+            "{first}, {second}"
+        );
+    }
+}

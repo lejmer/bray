@@ -76,6 +76,12 @@ pub(super) fn constructed_condition(
         }));
     }
 
+    let element_type = |position| {
+        let aggregate = semantics.types().expression(expression)?;
+
+        values.type_data(aggregate.ty()).element(position)
+    };
+
     match bound {
         BoundExpression::Structured(operation)
             if matches!(
@@ -88,9 +94,9 @@ pub(super) fn constructed_condition(
                 .operands()
                 .iter()
                 .enumerate()
-                .map(|(index, operand)| {
+                .map(|(position, operand)| {
                     let index = bray_symbols::SymbolOrdinal::new(
-                        u32::try_from(index).expect("checked aggregate index must fit its bound unit"),
+                        u32::try_from(position).expect("checked aggregate index must fit its bound unit"),
                     );
 
                     let projection = if operation.kind() == bray_bound_tree::BoundStructuredExpressionKind::Tuple {
@@ -105,7 +111,9 @@ pub(super) fn constructed_condition(
                         .expect("checked aggregate element retains its value type")
                         .ty();
 
-                    (projection, value(*operand).coerce(values, ty, ty))
+                    let place = element_type(position).unwrap_or(ty);
+
+                    (projection, value(*operand).coerce(values, ty, place))
                 })
                 .collect::<Vec<_>>();
 
@@ -127,7 +135,9 @@ pub(super) fn constructed_condition(
                 .expect("checked repeated element retains its value type")
                 .ty();
 
-            Some(value(*operand).coerce(values, element, element).repeated())
+            let place = element_type(0).unwrap_or(element);
+
+            Some(value(*operand).coerce(values, element, place).repeated())
         }
         _ => None,
     }

@@ -7,6 +7,7 @@ mod lifecycle_instances;
 mod representation;
 mod represented;
 mod runtime_contracts;
+mod slots;
 mod targets;
 mod type_fixtures;
 

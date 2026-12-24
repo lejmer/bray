@@ -13,6 +13,7 @@ use bray_syntax::{
 use super::super::block::BlockBindingOperations;
 use super::super::{BindingError, BindingResult};
 use super::old::EntryScope;
+use super::precedence::covered_operation_warning;
 use super::support::{classify_assignment_operator, classify_operator};
 use crate::BindingQueryContext;
 use crate::binder::{Binder, ControlTarget, ControlTargetKind};
@@ -139,6 +140,13 @@ impl ExpressionBinder {
             BoundExpression::Assignment(BoundAssignmentExpression::new(origin, operator, operands, None, recovered))
         } else if operands.len() == 1 {
             let operator = classify_operator(operator_kind).ok_or(BindingError::UnsupportedSyntax)?;
+
+            if !recovered
+                && let Some(operand) = syntax.expressions().next()
+                && let Some(warning) = covered_operation_warning(syntax, &operand)
+            {
+                binder.add_diagnostic(warning);
+            }
 
             BoundExpression::Unary(BoundUnaryExpression::new(origin, operator, operands, None, recovered))
         } else {

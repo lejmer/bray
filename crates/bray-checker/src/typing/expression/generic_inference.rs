@@ -8,7 +8,7 @@ use bray_symbols::{
 };
 
 use crate::representation::representation_type;
-use crate::typing::inference::{is_absence, is_never, makes_present_value, possible_values, takes_callable_type};
+use crate::typing::inference::{is_absence, is_never, makes_present_value, possible_values};
 use crate::{CallableCandidate, CheckerRequestContext, CheckerUnitView};
 
 pub(super) fn infer_call_generic_arguments<C>(
@@ -114,7 +114,7 @@ where
             .filter(|(value, ty)| {
                 !ty.is_recovered()
                     && !is_never(request, *ty)
-                    && (!actual.is_recovered() || takes_callable_type(request, *value))
+                    && (!actual.is_recovered() || types.takes_callable_type(*value))
             })
             .map(|(_, ty)| ty.ty())
             .collect();
@@ -122,7 +122,10 @@ where
 
     let is_open = !is_final
         && values.into_iter().any(|(value, ty)| {
-            ty.is_recovered() && !is_absence(request, value) && !makes_present_value(request, value)
+            ty.is_recovered()
+                && !is_absence(request, value)
+                && !types.takes_callable_type(value)
+                && !makes_present_value(request, value)
         });
 
     if is_open {

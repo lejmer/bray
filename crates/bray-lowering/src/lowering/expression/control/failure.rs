@@ -367,7 +367,7 @@ impl Lowerer<'_> {
         outcome_kind: CallOutcome,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let call = match self.builder.last_operation(current).map(|operation| operation.kind()) {
-            Some(MirOperationKind::Call(call)) => Some(call),
+            Some(MirOperationKind::Call(call)) => Some(call.as_ref()),
             _ => None,
         };
 

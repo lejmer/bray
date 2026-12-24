@@ -14,11 +14,12 @@ use crate::{CheckerRequestContext, CheckerUnitView};
 
 use super::array::array_length;
 use super::box_view::box_views;
+use super::conflict::TypeConflicts;
 use super::constraints::{
     add_expectations, add_intrinsic_constraints, add_relationship_constraints, add_semantic_context_constraints,
-    contained_type, is_callable_name,
+    contained_type, is_lambda,
 };
-use super::context::{InferenceTypeId, SourcedType, TypeConflicts, TypeInferenceContext};
+use super::context::{InferenceTypeId, SourcedType, TypeInferenceContext};
 use super::dependencies::ExpressionTypeDependencies;
 use super::literal::{adapt_contextual_literals, apply_defaults, takes_default};
 use super::open_call::innermost_open_call_contents;
@@ -54,8 +55,8 @@ pub(super) struct FinishedExpressionTypes {
     pub(super) callable_result_type: Option<TypeId>,
     /// Each `none` with the type of its place, which has no `?`.
     pub(super) absences: Vec<(BoundExpressionId, TypeId)>,
-    /// The types that lambdas have by themselves, which can differ from their results.
-    pub(super) lambda_types: BTreeMap<BoundExpressionId, TypeId>,
+    /// The types that functions and lambdas have by themselves, which can differ from their results.
+    pub(super) own_types: BTreeMap<BoundExpressionId, TypeId>,
 }
 
 /// Mutable checker-local state shared with operation selection before publication.
@@ -286,7 +287,8 @@ where
         });
 
         let types = CheckedExpressionTypes::new(self.request.view().unit(), self.request.view().kind(), entries)
-            .with_box_views(views.iter().map(|(expression, (_, view))| (*expression, *view)));
+            .with_box_views(views.iter().map(|(expression, (_, view))| (*expression, *view)))
+            .with_flexible_callables(self.inference.own_types().keys().copied());
 
         match self.callable_result_type {
             Some(ty) => types.with_callable_result_type(ty),
@@ -398,11 +400,11 @@ where
     fn apply_own_lambda_types(&mut self) -> bool {
         let request = self.request;
 
-        self.apply_own_types(|expression| !is_callable_name(request, expression))
+        self.apply_own_types(|expression| is_lambda(request, expression))
     }
 
-    /// Gives each function name among the arguments of calls its own type when no parameter gave it one, so that an error
-    /// is about the call. Elsewhere a function name needs an expected type.
+    /// Gives each function among the arguments of calls its own type when no parameter gave it one, so that an error
+    /// is about the call. Elsewhere a function needs an expected type.
     fn apply_own_argument_types(&mut self) {
         let arguments = self
             .expressions
@@ -449,10 +451,7 @@ where
             .filter_map(|expression| self.variables.get(expression).copied().map(|variable| (*expression, variable)))
             .collect::<Vec<_>>();
 
-        // The check of a reference to a function compares the contract of the function.
-        let mut lambda_types = self.inference.take_own_types();
-
-        lambda_types.retain(|expression, _| !is_callable_name(self.request, *expression));
+        let own_types = self.inference.take_own_types();
 
         let views = box_views(self.request, &self.variables, &mut self.inference);
 
@@ -472,7 +471,7 @@ where
             unresolved,
             absences,
             callable_result_type: self.callable_result_type,
-            lambda_types,
+            own_types,
         })
     }
 

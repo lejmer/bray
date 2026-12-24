@@ -248,14 +248,23 @@ where
             CheckerOutcome::Complete(result) => {
                 let (selection, selection_diagnostics) = result.into_parts();
 
-                let is_explained = has_recovered_member(request, types, prepared_call)
-                    || has_reported_argument(
-                        request,
-                        types,
-                        &references.deferred,
-                        || type_diagnostics.errors().chain(references.diagnostics.errors()),
-                        prepared_call,
-                    );
+                let has_reported_argument = has_reported_argument(
+                    request,
+                    types,
+                    &references.deferred,
+                    || type_diagnostics.errors().chain(references.diagnostics.errors()),
+                    prepared_call,
+                );
+
+                let is_explained = has_reported_argument || has_recovered_member(request, types, prepared_call);
+
+                // The error about the argument also says why the call doesn't give its callee a type.
+                if has_reported_argument
+                    && !matches!(selection, CandidateSelection::Selected(_))
+                    && let Some(BoundExpression::Call(call)) = request.view().expression(prepared_call.expression)
+                {
+                    remove_missing_types(request, type_diagnostics, [call.callee()]);
+                }
 
                 // No candidate can take an argument without a fixed size. The argument has its own error.
                 let takes_unsized = call_arguments(request, prepared_call)
@@ -271,18 +280,18 @@ where
                         continue;
                     }
 
-                    match materialized.rejection_hint {
-                        Some(rejection) => {
-                            if is_rejected {
-                                remove_missing_argument_types(request, type_diagnostics, prepared_call);
-                            }
-
-                            diagnostics.add(explained(request, diagnostic, rejection)?);
-                        }
-                        // Nothing says what the call needs while its callee or an argument has no type.
-                        None if is_rejected && is_explained => {}
-                        None => diagnostics.add(diagnostic),
+                    // Nothing says what the call needs while its callee or an argument has no type.
+                    if materialized.rejection_hint.is_none() && is_rejected && is_explained {
+                        continue;
                     }
+
+                    // The call would have given its arguments their types.
+                    remove_missing_types(request, type_diagnostics, call_arguments(request, prepared_call));
+
+                    diagnostics.add(match materialized.rejection_hint {
+                        Some(rejection) => explained(request, diagnostic, rejection)?,
+                        None => diagnostic,
+                    });
                 }
 
                 if let CandidateSelection::Selected(selection) = selection {
@@ -304,22 +313,22 @@ where
     Ok(Some((entries, diagnostics)))
 }
 
-/// Removes the errors about arguments without a type from a call that was rejected for another reason. The call would
-/// have given those arguments their types.
-fn remove_missing_argument_types<C>(
+/// Removes the errors about some expressions of a call that have no type because the call selects no candidate.
+fn remove_missing_types<C>(
     request: CheckerUnitView<'_, C>,
     type_diagnostics: &mut DiagnosticBag,
-    prepared: &PreparedCall,
+    expressions: impl IntoIterator<Item = bray_bound_tree::BoundExpressionId>,
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    let arguments = call_arguments(request, prepared)
-        .map(|argument| Some(crate::diagnostic::expression_span(request, argument)))
+    let spans = expressions
+        .into_iter()
+        .map(|expression| Some(crate::diagnostic::expression_span(request, expression)))
         .collect::<Vec<_>>();
 
     let is_missing_type = |diagnostic: &Diagnostic| {
         diagnostic.kind() == DiagnosticKind::CheckingCannotInferExpressionType
-            && arguments.contains(&diagnostic.primary_span())
+            && spans.contains(&diagnostic.primary_span())
     };
 
     if type_diagnostics.iter().any(is_missing_type) {
@@ -374,16 +383,20 @@ where
     C: CheckerRequestContext + ?Sized,
     Errors: Iterator<Item = &'diagnostics Diagnostic>,
 {
-    call_arguments(request, prepared).any(|argument| {
-        let bound = request.view().expression(argument);
+    let is_recovered = |id| types.expression(id).is_none_or(|result| result.is_recovered());
 
-        // Name binding reports what it could not bind. A name that could be a variant is reported when no type is
-        // found that has the variant.
-        bound.is_some_and(BoundExpression::is_recovered)
-            || types.expression(argument).is_none_or(|result| result.is_recovered())
-                && (matches!(bound, Some(BoundExpression::UnqualifiedVariant(_)))
-                    || names_any(request, argument, untyped_names)
-                    || has_reported_part(request, argument, errors()))
+    // Name binding reports what it could not bind. A name that could be a variant is reported when no type is found
+    // that has the variant, and a member when nothing has it.
+    let has_reported_name = |id| match request.view().expression(id) {
+        Some(BoundExpression::UnqualifiedVariant(_) | BoundExpression::MemberAccess(_)) => is_recovered(id),
+        bound => bound.is_some_and(BoundExpression::is_recovered),
+    };
+
+    call_arguments(request, prepared).any(|argument| {
+        has_reported_name(argument)
+            || matches!(request.view().expression(argument), Some(BoundExpression::Call(call)) if has_reported_name(call.callee()))
+            || is_recovered(argument)
+                && (names_any(request, argument, untyped_names) || has_reported_part(request, argument, errors()))
     })
 }
 

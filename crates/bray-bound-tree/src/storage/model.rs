@@ -520,6 +520,11 @@ impl StorageAccess {
         &self.projections
     }
 
+    /// Returns the projections as the shared slice that the access keeps.
+    pub(super) const fn projections_shared(&self) -> &Arc<[StorageProjection]> {
+        &self.projections
+    }
+
     /// Returns the type reached after every projection.
     pub const fn reached_type(&self) -> TypeId {
         self.reached_type

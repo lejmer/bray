@@ -535,6 +535,8 @@ fn reuse_mapped_cells(
 
     reuse!(visible_bodies, |key| CompilationFactKey::VisibleBody(key.clone()));
 
+    reuse!(generic_needs, |key| CompilationFactKey::GenericNeeds(key.clone()));
+
     reuse!(constant_body_templates, |key| {
         CompilationFactKey::ConstantBodyTemplate(key.clone())
     });

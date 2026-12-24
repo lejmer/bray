@@ -61,7 +61,7 @@ where
     Ok(())
 }
 
-pub(super) fn array_length<C>(request: CheckerUnitView<'_, C>, length: usize) -> ConstantTermId
+pub(crate) fn array_length<C>(request: CheckerUnitView<'_, C>, length: usize) -> ConstantTermId
 where
     C: CheckerRequestContext + ?Sized,
 {

@@ -53,7 +53,7 @@ trusted func assert_balanced(pos map: &std.collection.OrderedMap<usize, u64>)
     let tree = &internal map.tree;
 
     let nodes: &[std.collection.OrderedTreeNode] = trusted std.memory.initialized_slice<std.collection.OrderedTreeNode>(
-        &internal tree.nodes
+        &internal tree.storage.occupancy.nodes
     );
 
     match internal tree.root

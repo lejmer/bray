@@ -41,6 +41,16 @@ impl ReferenceSite {
     }
 }
 
+/// Returns the generic arguments that are written after a path.
+fn written_arguments(path: &BoundExpression) -> Option<SyntaxAnchor> {
+    match path {
+        BoundExpression::Name(name) => name.generic_argument_list(),
+        BoundExpression::MemberAccess(member) => member.generic_argument_list(),
+        BoundExpression::TraitQualifiedMember(member) => member.generic_argument_list(),
+        _ => None,
+    }
+}
+
 /// Returns whether an expression names a function of a type or a trait as a value, instead of calling it.
 pub(super) fn is_member_callable_value(unit: &BoundUnit, entry: &SemanticSelectionEntry) -> bool {
     matches!(
@@ -73,9 +83,6 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<(Vec<SemanticSelectionEntry>, DiagnosticBag), FactQueryError> {
         let bound = unit.unit();
-        let key = bound.key();
-
-        let owner = declared_owner(binding_context, key)?;
 
         let mut entries = Vec::new();
         let mut diagnostics = DiagnosticBag::new();
@@ -85,28 +92,21 @@ impl Compilation {
 
             let node = bound.view().expression(expression).expect("a checked expression is committed");
 
-            let arguments = match node {
-                BoundExpression::Name(name) => name.generic_argument_list(),
-                BoundExpression::MemberAccess(member) => member.generic_argument_list(),
-                BoundExpression::TraitQualifiedMember(member) => member.generic_argument_list(),
-                _ => continue,
-            };
+            if !matches!(
+                node,
+                BoundExpression::Name(_) | BoundExpression::MemberAccess(_) | BoundExpression::TraitQualifiedMember(_)
+            ) {
+                continue;
+            }
 
             let site = ReferenceSite {
                 path: node.origin().source_anchor(),
-                arguments,
+                arguments: written_arguments(node),
                 is_callee: bound.view().is_callee(expression),
                 ty: types.expression(expression).filter(|ty| !ty.is_recovered()).map(|ty| ty.ty()),
             };
 
-            let mut selector = ReferenceSelector {
-                compilation: self,
-                unit,
-                binding_context,
-                owner,
-                cancellation,
-                diagnostics: DiagnosticBag::new(),
-            };
+            let mut selector = self.reference_selector(unit, binding_context, cancellation)?;
 
             let target = match node {
                 BoundExpression::Name(name) => match name.target() {
@@ -152,6 +152,55 @@ impl Compilation {
         Ok((entries, diagnostics))
     }
 
+    fn reference_selector<'check, 'context>(
+        &'check self,
+        unit: bray_checker::CheckerUnitView<'check, CompilationCheckerContext<'context>>,
+        binding_context: &'check CompilationBindingContext<'context>,
+        cancellation: &'check CancellationToken,
+    ) -> Result<ReferenceSelector<'check, 'context>, FactQueryError> {
+        Ok(ReferenceSelector {
+            compilation: self,
+            unit,
+            binding_context,
+            owner: declared_owner(binding_context, unit.unit().key())?,
+            cancellation,
+            diagnostics: DiagnosticBag::new(),
+        })
+    }
+
+    /// Returns the declared type of the function that a member path names as a value. A path with an error has none,
+    /// because the selection of the reference reports it.
+    pub(super) fn member_function_type(
+        &self,
+        unit: bray_checker::CheckerUnitView<'_, CompilationCheckerContext<'_>>,
+        binding_context: &CompilationBindingContext<'_>,
+        path: BoundExpressionId,
+        target: &MemberTarget,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<TypeId>, FactQueryError> {
+        let node = unit.view().expression(path).expect("a selected expression is committed");
+
+        let site = ReferenceSite {
+            path: node.origin().source_anchor(),
+            arguments: written_arguments(node),
+            is_callee: false,
+            ty: None,
+        };
+
+        let mut selector = self.reference_selector(unit, binding_context, cancellation)?;
+
+        let Some((reference, signature)) = selector.member_reference(site, target)? else {
+            return Ok(None);
+        };
+
+        if selector.diagnostics.has_errors() {
+            return Ok(None);
+        }
+
+        self.with_declared_clauses(binding_context, signature, reference.callable(), cancellation)
+            .map(|signature| Some(signature.callable_type()))
+    }
+
     /// Returns the declared type of each function that a unit names as a value. A name with an error has none, because the
     /// selection of the reference reports it.
     pub(super) fn function_value_types(
@@ -190,14 +239,7 @@ impl Compilation {
                 ty: None,
             };
 
-            let mut selector = ReferenceSelector {
-                compilation: self,
-                unit,
-                binding_context,
-                owner: declared_owner(binding_context, unit.unit().key())?,
-                cancellation,
-                diagnostics: DiagnosticBag::new(),
-            };
+            let mut selector = self.reference_selector(unit, binding_context, cancellation)?;
 
             let Some(substitution) = selector.written_substitution(definition.symbol(), site)? else {
                 continue;
@@ -390,6 +432,25 @@ impl ReferenceSelector<'_, '_> {
         site: ReferenceSite,
         target: &MemberTarget,
     ) -> Result<Option<SelectedCallableReference>, FactQueryError> {
+        let Some((reference, signature)) = self.member_reference(site, target)? else {
+            return Ok(None);
+        };
+
+        if !self.constraints_hold(site, reference)? {
+            return Ok(None);
+        }
+
+        self.check_type(site, reference, signature)?;
+
+        Ok(Some(reference))
+    }
+
+    /// Returns the function that a member path stands for and its signature, with the generic arguments of the path.
+    fn member_reference(
+        &mut self,
+        site: ReferenceSite,
+        target: &MemberTarget,
+    ) -> Result<Option<(SelectedCallableReference, CallableSignature)>, FactQueryError> {
         let values = self.binding_context.semantic_values();
         let instance = target.callable_instance().expect("only a member function is a value");
         let symbol = instance.definition().symbol();
@@ -401,10 +462,6 @@ impl ReferenceSelector<'_, '_> {
         let substitution = substitution_for_owner(values, symbol, [instance.substitution(), written])?;
         let reference = target.callable_reference(CallableInstanceData::new(instance.definition(), substitution));
 
-        if !self.constraints_hold(site, reference)? {
-            return Ok(None);
-        }
-
         let signature = target
             .callable_signature()
             .expect("a member function has its signature")
@@ -412,9 +469,7 @@ impl ReferenceSelector<'_, '_> {
             .try_map_types(|ty| values.substitute_type(ty, substitution))
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        self.check_type(site, reference, signature)?;
-
-        Ok(Some(reference))
+        Ok(Some((reference, signature)))
     }
 
     /// Checks that the generic arguments of a function that is used as a value meet the function's constraints.

@@ -153,7 +153,8 @@ where
         .map(|(expression, result)| ExpressionTypeEntry::new(*expression, *result));
 
     let checked_types = CheckedExpressionTypes::new(request.view().unit(), request.view().kind(), entries)
-        .with_box_views(finished.box_views);
+        .with_box_views(finished.box_views)
+        .with_flexible_callables(finished.own_types.into_keys());
 
     let checked_types = match finished.callable_result_type {
         Some(ty) => checked_types.with_callable_result_type(ty),

@@ -287,17 +287,17 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                     self.pattern_test(expression)
                 }
                 BoundStructuredExpressionKind::Tuple | BoundStructuredExpressionKind::Range => {
-                    Ok(CheckedTemplateOperation::tuple(self.expressions(expression.operands())?))
+                    Ok(CheckedTemplateOperation::tuple(self.elements(expression.operands(), ty)?))
                 }
                 BoundStructuredExpressionKind::Array => {
-                    Ok(CheckedTemplateOperation::array(self.expressions(expression.operands())?))
+                    Ok(CheckedTemplateOperation::array(self.elements(expression.operands(), ty)?))
                 }
                 BoundStructuredExpressionKind::RepeatedArray => {
                     let [value] = expression.runtime_operands() else {
                         panic!("checked repetition retains its element");
                     };
 
-                    Ok(CheckedTemplateOperation::RepeatedArray { value: self.expression(*value)? })
+                    Ok(CheckedTemplateOperation::RepeatedArray { value: self.element(*value, ty, 0)? })
                 }
                 BoundStructuredExpressionKind::Borrow => {
                     let [operand] = expression.operands() else {

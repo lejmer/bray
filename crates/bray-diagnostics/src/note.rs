@@ -105,6 +105,8 @@ define_diagnostic_categories! {
     YieldBelongsToRegion,
     /// Which loops a `break` or `continue` can reach.
     LoopControlBelongsToLoop,
+    /// How far `trusted`, `try`, `await` and `catch` reach.
+    KeywordCoversWholeExpression,
     /// Declare the cross-module path with using in the referencing module.
     ModuleDependencyRequiresUsing,
     /// Remove a dependency declaration that has no source references.
@@ -472,6 +474,7 @@ impl DiagnosticNoteKind {
             Self::SelfMemberBelongsToOld => "self_member_belongs_to_old",
             Self::YieldBelongsToRegion => "yield_belongs_to_region",
             Self::LoopControlBelongsToLoop => "loop_control_belongs_to_loop",
+            Self::KeywordCoversWholeExpression => "keyword_covers_whole_expression",
             Self::ModuleDependencyRequiresUsing => "module_dependency_requires_using",
             Self::RemoveUnusedUsing => "remove_unused_using",
             Self::GenericArgumentRequiresType => "generic_argument_requires_type",

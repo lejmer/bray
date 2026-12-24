@@ -126,7 +126,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 projection: self.pattern_projection()?,
                 operation: self.pattern_operation()?,
             }),
-            11 => Ok(MirOperationKind::Call(self.call()?)),
+            11 => Ok(MirOperationKind::Call(Box::new(self.call()?))),
             12 => Ok(MirOperationKind::Memory(Box::new(self.memory_operation()?))),
             13 => Ok(MirOperationKind::Text(self.text_operation()?)),
             14 => Ok(MirOperationKind::PanicReport(self.panic_cause()?)),

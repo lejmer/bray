@@ -55,6 +55,7 @@ mod contract_conditions;
 mod control_transfer_targets;
 mod copy_contracts;
 mod counted_iteration;
+mod covered_operations;
 mod default_borrows;
 mod destructor_borrows;
 mod edit_sequences;

@@ -395,7 +395,7 @@ impl Lowerer<'_> {
             .push_operation(
                 block,
                 Self::retained_source(source),
-                MirOperationKind::Call(predicate),
+                MirOperationKind::Call(Box::new(predicate)),
                 Some(boolean),
             )?
             .result()

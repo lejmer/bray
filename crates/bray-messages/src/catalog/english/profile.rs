@@ -616,6 +616,7 @@ const fn query_phrase(query: ProfileQueryKind) -> &'static str {
         ProfileQueryKind::StorageCleanup => "storage cleanup",
         ProfileQueryKind::MemoryOperations => "memory operations",
         ProfileQueryKind::VisibleBody => "visible body",
+        ProfileQueryKind::GenericNeeds => "needs of a generic body",
         ProfileQueryKind::CheckedBodyBehavior => "checked body behavior",
         ProfileQueryKind::LoweredUnit => "lowered unit",
         ProfileQueryKind::CodegenArtifact => "code generation artifact",

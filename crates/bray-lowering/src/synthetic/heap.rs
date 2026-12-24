@@ -237,12 +237,12 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .push_operation(
                 entry,
                 source.clone(),
-                MirOperationKind::Call(MirCall::protocol(
+                MirOperationKind::Call(Box::new(MirCall::protocol(
                     MirCallTarget::Direct(MirCallableReference::new(allocator, CallableAbi::Bray)),
                     BoundCallResult::Immediate(pointer_type),
                     layout,
                     [],
-                )),
+                ))),
                 Some(pointer_type),
             )
             .map_err(invalid)?

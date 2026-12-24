@@ -10,6 +10,7 @@ mod generator;
 mod literal;
 mod old;
 mod postfix;
+mod precedence;
 mod primary;
 mod selection;
 mod support;

@@ -12,6 +12,7 @@ mod deferred_completion;
 mod dependencies;
 mod discovery;
 mod fixtures;
+mod generic_needs;
 mod generics;
 mod guarantees;
 mod indexing;

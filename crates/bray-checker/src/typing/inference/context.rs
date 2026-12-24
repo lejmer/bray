@@ -3,6 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_bound_tree::{BoundBlockId, BoundExpressionId, ExpressionTypeResult, ExpressionTypeStatus};
 use bray_symbols::TypeId;
 
+use super::conflict::{PlaceConflict, TypeConflicts, ValueConflict};
+
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(super) struct InferenceTypeId(u32);
 
@@ -89,32 +91,6 @@ struct InferenceNode {
     is_borrowed: bool,
     /// The type of the box that became a box of a trait view, which is now the type of the variable.
     viewed_box: Option<TypeId>,
-}
-
-/// A value whose type differs from the type of the place that it goes to.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(super) struct PlaceConflict {
-    pub(super) value: SourcedType,
-    pub(super) expected: TypeId,
-}
-
-/// Two values with different types where one type is needed.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(super) struct ValueConflict {
-    pub(super) first: SourcedType,
-    pub(super) second: SourcedType,
-}
-
-impl ValueConflict {
-    fn new(left: SourcedType, right: SourcedType) -> Self {
-        Self { first: left.min(right), second: left.max(right) }
-    }
-}
-
-/// The mismatches that a unit reports.
-pub(super) struct TypeConflicts {
-    pub(super) places: Vec<PlaceConflict>,
-    pub(super) values: Vec<ValueConflict>,
 }
 
 pub(super) struct TypeInferenceContext {
@@ -284,6 +260,21 @@ impl TypeInferenceContext {
         }
     }
 
+    /// Forgets the type that an expression has because of its parts, so that the parts give it one again.
+    pub(super) fn forget_derived_evidence(&mut self, id: InferenceTypeId, expression: BoundExpressionId) {
+        let root = self.find(id);
+        let index = root.to_index().expect("an inference variable has a host index");
+        let node = &mut self.nodes[index];
+
+        if node
+            .evidence
+            .is_some_and(|current| current.site == TypeSite::Expression(expression))
+        {
+            node.evidence = None;
+            self.revision = self.revision.saturating_add(1);
+        }
+    }
+
     /// Adds an expected type and returns whether the variable didn't have it yet.
     pub(super) fn add_expectation(&mut self, id: InferenceTypeId, expected: ExpectedType) -> bool {
         let root = self.find(id);
@@ -359,6 +350,10 @@ impl TypeInferenceContext {
 
     pub(super) fn shown_own_type(&self, expression: BoundExpressionId) -> Option<TypeId> {
         self.own_type(expression).filter(|_| self.shows_own_types)
+    }
+
+    pub(super) const fn own_types(&self) -> &BTreeMap<BoundExpressionId, TypeId> {
+        &self.own_types
     }
 
     pub(super) fn take_own_types(&mut self) -> BTreeMap<BoundExpressionId, TypeId> {

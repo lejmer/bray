@@ -252,10 +252,10 @@ impl Lowerer<'_> {
                 BoundCallResult::Immediate(_) if call.target().abi() != bray_symbols::CallableAbi::Bray => {
                     return self.lower_foreign_call(expression, block, source, call, result_type);
                 }
-                BoundCallResult::Immediate(_) => MirOperationKind::Call(call),
+                BoundCallResult::Immediate(_) => MirOperationKind::Call(Box::new(call)),
                 BoundCallResult::LazyFuture(_) => MirOperationKind::Async(MirAsyncOperation::CreateFrame {
                     frame: MirFrameReference::Erased,
-                    initializer: MirFrameInitializer::Callable(call),
+                    initializer: MirFrameInitializer::Callable(Box::new(call)),
                 }),
             },
         };

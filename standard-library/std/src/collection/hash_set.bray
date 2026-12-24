@@ -211,28 +211,18 @@ impl HashSetReadCursorIterator = HashSetReadCursor<Value>(Iterator)
 
         self.left -= 1;
 
-        let bucket_count: usize = hash_table_buckets<SetItem<Value>>(&self.set.table);
+        let index: usize = hash_table_next<SetItem<Value>>(&self.set.table, from = self.index)?;
 
-        while self.index < bucket_count
-        {
-            let index: usize = self.index;
+        self.index = index + 1;
 
-            self.index += 1;
+        let item: &SetItem<Value> = hash_table_item<SetItem<Value>>(&self.set.table, index = index);
 
-            if hash_table_occupied<SetItem<Value>>(&self.set.table, index = index)
-            {
-                let item: &SetItem<Value> = hash_table_item<SetItem<Value>>(&self.set.table, index = index);
+        let value: &Value = &item.value;
+        let mut result: (&Value)? = none;
 
-                let value: &Value = &item.value;
-                let mut result: (&Value)? = none;
+        result = value;
 
-                result = value;
-
-                return result;
-            }
-        }
-
-        return none;
+        return result;
     }
 }
 
@@ -277,30 +267,19 @@ impl HashSetMoveCursorIterator = HashSetMoveCursor<Value>(Iterator)
 
         self.left -= 1;
 
-        let bucket_count: usize = hash_table_buckets<SetItem<Value>>(&self.set.table);
+        let index: usize = hash_table_next<SetItem<Value>>(&self.set.table, from = self.index)?;
 
-        while self.index < bucket_count
-        {
-            let index: usize = self.index;
-            let occupied: bool = hash_table_occupied<SetItem<Value>>(&self.set.table, index = index);
+        self.index = index + 1;
 
-            self.index += 1;
+        let item: SetItem<Value> = hash_table_take<SetItem<Value>>(&mut self.set.table, index = index);
 
-            if occupied
-            {
-                let item: SetItem<Value> = hash_table_take<SetItem<Value>>(&mut self.set.table, index = index);
+        self.set.table.count -= 1;
 
-                self.set.table.count -= 1;
+        let mut result: Value? = none;
 
-                let mut result: Value? = none;
+        result = item.value;
 
-                result = item.value;
-
-                return result;
-            }
-        }
-
-        return none;
+        return result;
     }
 }
 
