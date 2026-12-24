@@ -8,7 +8,7 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_syntax::{
     EnsuresClauseSyntax, ExecutesClauseSyntax, ExpressionSyntax, SourceSyntaxNode, SyntaxKind, SyntaxNodeView,
-    SyntaxWalkControl, SyntaxWalkEvent, walk_direct_child_nodes, walk_syntax_node,
+    SyntaxWalkControl, walk_direct_child_nodes,
 };
 
 use super::{DeclaredExecutionProperty, ExecutionDeclaration, ExecutionDomain, ExecutionProperty};
@@ -21,134 +21,141 @@ pub fn declared_execution_properties(
     declaration: SyntaxNodeView<'_>,
     static_groups: &BTreeSet<SyntaxAnchor>,
 ) -> DiagnosticResult<ExecutionDeclaration> {
-    let mut result = ExecutionDeclaration::default();
-    let mut diagnostics = DiagnosticBag::new();
-    let mut domains = vec![ExecutionDomain::default()];
-    let mut assertions = Vec::new();
-    let root = SyntaxAnchor::from_node(&declaration);
+    let mut reader = ClauseReader {
+        static_groups,
+        result: ExecutionDeclaration::default(),
+        assertions: Vec::new(),
+        diagnostics: DiagnosticBag::new(),
+    };
 
-    walk_syntax_node(&declaration, |event| match event {
-        SyntaxWalkEvent::EnterNode(node) => {
-            let anchor = SyntaxAnchor::from_node(&node);
+    reader.read_domain(declaration, ExecutionDomain::default());
+    reader.reject_assertions_under_total(declaration);
 
-            if anchor == root {
-                return SyntaxWalkControl::Continue;
-            }
+    DiagnosticResult::new(reader.result, reader.diagnostics)
+}
 
-            let Some(domain) = domains.last_mut() else {
-                return SyntaxWalkControl::Stop;
-            };
+/// An asserted postcondition, with the guards of the domain that states it.
+struct AssertedPostcondition {
+    static_guards: Vec<SyntaxAnchor>,
+    guards: Vec<SyntaxAnchor>,
+    assertion: SourceSpan,
+}
 
-            match node.kind() {
-                SyntaxKind::RequiresClause if domain.guards.is_empty() => result.requirements.push(anchor),
-                SyntaxKind::EnsuresClause => {
-                    domain.postconditions.push(anchor);
+struct ClauseReader<'groups> {
+    static_groups: &'groups BTreeSet<SyntaxAnchor>,
+    result: ExecutionDeclaration,
+    assertions: Vec<AssertedPostcondition>,
+    diagnostics: DiagnosticBag,
+}
 
-                    let is_guarded = !domain.guards.is_empty() || !domain.static_guards.is_empty();
-
-                    if let Some(isolation) = isolated_entries(node).next().filter(|_| is_guarded) {
-                        domain.access_clause.get_or_insert(isolation);
-                    }
-
-                    assertions.extend(
-                        asserted_entries(node)
-                            .map(|entry| ((domain.static_guards.clone(), domain.guards.clone()), entry)),
-                    );
-                }
-                SyntaxKind::ExecutesClause => {
-                    if domain.static_guards.is_empty() {
-                        result.clauses.push(anchor);
-                    }
-
-                    read_properties(node, &mut domain.properties, &mut diagnostics);
-                }
-                SyntaxKind::BorrowsClause | SyntaxKind::WritesClause
-                    if !domain.guards.is_empty() || !domain.static_guards.is_empty() =>
-                {
-                    let clause = node.source().span(node.range());
-
-                    domain.access_clause.get_or_insert(clause);
-
-                    if node.kind() == SyntaxKind::WritesClause {
-                        domain.write_set.get_or_insert(clause);
-                    }
-                }
-                // The signature or the callable type states these clauses.
-                SyntaxKind::WritesClause => {
-                    result.write_set.get_or_insert(node.source().span(node.range()));
-                }
-                // A static guard holds for some generic arguments, so its group's promises hold only for those.
-                SyntaxKind::WhenClause if static_groups.contains(&anchor) => {
-                    let mut static_guards = domain.static_guards.to_vec();
-
-                    static_guards.push(anchor);
-
-                    let guards = domain.guards.clone();
-
-                    domains.push(ExecutionDomain {
-                        guards,
-                        static_guards,
-                        ..ExecutionDomain::default()
-                    });
-
-                    return SyntaxWalkControl::Continue;
-                }
-                SyntaxKind::WhenClause => {
-                    result.clauses.push(anchor);
-
-                    let mut guards = domain.guards.to_vec();
-
-                    guards.push(anchor);
-
-                    let static_guards = domain.static_guards.clone();
-
-                    domains.push(ExecutionDomain {
-                        guards,
-                        static_guards,
-                        ..ExecutionDomain::default()
-                    });
-
-                    return SyntaxWalkControl::Continue;
-                }
-                _ => {}
-            }
+impl ClauseReader<'_> {
+    /// Reads the clauses that `owner`, a declaration or a `when(...)` group, states itself. The groups within it come
+    /// before it in the result.
+    fn read_domain(&mut self, owner: SyntaxNodeView<'_>, mut domain: ExecutionDomain) {
+        walk_direct_child_nodes(&owner, |clause| {
+            self.read_clause(clause, &mut domain);
 
             SyntaxWalkControl::SkipChildren
-        }
-        SyntaxWalkEvent::ExitNode(node)
-            if node.kind() == SyntaxKind::WhenClause || SyntaxAnchor::from_node(&node) == root =>
-        {
-            match domains.pop() {
-                Some(domain) if domain.static_guards.is_empty() => result.domains.push(domain),
-                Some(domain) => result.static_domains.push(domain),
-                None => {}
-            }
-
-            SyntaxWalkControl::Continue
-        }
-        _ => SyntaxWalkControl::Continue,
-    });
-
-    let constness = const_modifier(declaration);
-
-    for ((static_guards, guards), entry) in assertions {
-        let promise = constness.or_else(|| {
-            result
-                .domains
-                .iter()
-                .chain(&result.static_domains)
-                .filter(|domain| static_guards.starts_with(&domain.static_guards) && guards.starts_with(&domain.guards))
-                .flat_map(|domain| &domain.properties)
-                .find(|declared| declared.property == ExecutionProperty::Total)
-                .map(|declared| declared.source)
         });
 
-        if let Some(promise) = promise {
-            diagnostics.add(asserted_total_postcondition(entry, promise));
+        if domain.static_guards.is_empty() {
+            self.result.domains.push(domain);
+        } else {
+            self.result.static_domains.push(domain);
         }
     }
 
-    DiagnosticResult::new(result, diagnostics)
+    fn read_clause(&mut self, clause: SyntaxNodeView<'_>, domain: &mut ExecutionDomain) {
+        let is_guarded = !domain.guards.is_empty() || !domain.static_guards.is_empty();
+
+        match clause.kind() {
+            SyntaxKind::RequiresClause if domain.guards.is_empty() => {
+                self.result.requirements.push(SyntaxAnchor::from_node(&clause));
+            }
+            SyntaxKind::EnsuresClause => {
+                domain.postconditions.push(SyntaxAnchor::from_node(&clause));
+
+                if let Some(isolation) = isolated_entries(clause).next().filter(|_| is_guarded) {
+                    domain.access_clause.get_or_insert(isolation);
+                }
+
+                self.assertions
+                    .extend(asserted_entries(clause).map(|assertion| AssertedPostcondition {
+                        static_guards: domain.static_guards.to_vec(),
+                        guards: domain.guards.to_vec(),
+                        assertion,
+                    }));
+            }
+            SyntaxKind::ExecutesClause => {
+                if domain.static_guards.is_empty() {
+                    self.result.clauses.push(SyntaxAnchor::from_node(&clause));
+                }
+
+                read_properties(clause, &mut domain.properties, &mut self.diagnostics);
+            }
+            SyntaxKind::BorrowsClause | SyntaxKind::WritesClause if is_guarded => {
+                let span = clause.source().span(clause.range());
+
+                domain.access_clause.get_or_insert(span);
+
+                if clause.kind() == SyntaxKind::WritesClause {
+                    domain.write_set.get_or_insert(span);
+                }
+            }
+            // The signature or the callable type states these clauses.
+            SyntaxKind::WritesClause => {
+                self.result.write_set.get_or_insert(clause.source().span(clause.range()));
+            }
+            SyntaxKind::WhenClause => {
+                let anchor = SyntaxAnchor::from_node(&clause);
+
+                let mut group = ExecutionDomain {
+                    guards: domain.guards.to_vec(),
+                    static_guards: domain.static_guards.to_vec(),
+                    ..ExecutionDomain::default()
+                };
+
+                // A static guard holds for some generic arguments, so its group's promises hold only for those.
+                if self.static_groups.contains(&anchor) {
+                    group.static_guards.push(anchor);
+                } else {
+                    self.result.clauses.push(anchor);
+                    group.guards.push(anchor);
+                }
+
+                self.read_domain(clause, group);
+            }
+            _ => {}
+        }
+    }
+
+    fn reject_assertions_under_total(&mut self, declaration: SyntaxNodeView<'_>) {
+        if self.assertions.is_empty() {
+            return;
+        }
+
+        let constness = const_modifier(declaration);
+
+        for asserted in &self.assertions {
+            let promise = constness.or_else(|| {
+                self.result
+                    .domains
+                    .iter()
+                    .chain(&self.result.static_domains)
+                    .filter(|domain| {
+                        asserted.static_guards.starts_with(&domain.static_guards)
+                            && asserted.guards.starts_with(&domain.guards)
+                    })
+                    .flat_map(|domain| &domain.properties)
+                    .find(|declared| declared.property == ExecutionProperty::Total)
+                    .map(|declared| declared.source)
+            });
+
+            if let Some(promise) = promise {
+                self.diagnostics.add(asserted_total_postcondition(asserted.assertion, promise));
+            }
+        }
+    }
 }
 
 /// Returns where an `ensures(...)` clause states an entry that is an assertion as a whole.
