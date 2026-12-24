@@ -1033,7 +1033,7 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => 7001,
             Self::CheckingDifferentValueTypes => 7184,
             Self::CheckingMissingViewImplementation => 7195,
-            Self::CheckingUnmetViewRefinement => 7199,
+            Self::CheckingUnmetViewRefinement => 7221,
             Self::CheckingImplementationNotImported => 7200,
             Self::CheckingCallRequired => 7280,
             Self::CheckingCapacityExceeded => 7114,
