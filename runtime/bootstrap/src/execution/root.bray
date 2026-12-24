@@ -91,7 +91,8 @@ trusted internal func root_observation(pos handle: u64) -> bray.runtime.bootstra
         case Error(status) { return runtime_failure(status); }
     };
 
-    let scope = trusted root_scope();
+    let mut nested = std.memory.uninit<Context>();
+    let scope = trusted root_scope(&mut nested);
     let mut ended: u32 = 0;
 
     let result = with entered = EntryRestoration
@@ -298,7 +299,8 @@ trusted internal func root_completion(pos handle: u64) -> u32
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
 {
-    let scope = trusted root_scope();
+    let mut nested = std.memory.uninit<Context>();
+    let scope = trusted root_scope(&mut nested);
     let mut ended: u32 = 0;
 
     let result = with entered = EntryRestoration

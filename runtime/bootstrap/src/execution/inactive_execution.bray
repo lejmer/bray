@@ -33,9 +33,11 @@ trusted internal func inactive_execution(
         yield selected.status == 0 && trusted has_execution(&selected);
     };
 
+    let mut nested = std.memory.uninit<Context>();
+
     let scope = if executing
     {
-        yield trusted root_scope();
+        yield trusted root_scope(&mut nested);
     }
     else
     {

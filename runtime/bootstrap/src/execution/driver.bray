@@ -77,7 +77,7 @@ trusted internal func driver_startup() -> u32
         return 4;
     }
 
-    return trusted commit_driver(memory, trusted root_context(attachment));
+    return trusted commit_driver(memory.address, trusted root_context(attachment), retire = retire_driver);
 }
 
 // Return an inactive owner only after the scoped view used to withdraw it ends.
@@ -162,7 +162,7 @@ trusted internal func origin_driver_startup() -> u32
         return 4;
     }
 
-    return trusted commit_driver(memory, trusted origin_context(attachment));
+    return trusted commit_driver(memory.address, trusted origin_context(attachment), retire = retire_driver);
 }
 
 trusted internal func prepare_driver(pos attachment: &bray.runtime.bootstrap.host.attachment.Owner) -> u32

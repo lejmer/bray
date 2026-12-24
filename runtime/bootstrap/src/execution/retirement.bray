@@ -146,8 +146,39 @@ trusted internal func retire_driver_resources(
     return trusted finish_driver_attachment(attachment);
 }
 
+// A driver that outlives its creating call owns the memory of its context.
 @abi(c)
 trusted internal func retire_driver(pos owner: bray.runtime.bootstrap.host.ExecutionOwner, pos identity: u64) -> u32
+    requires(
+        trusted bray.runtime.bootstrap.host.execution_owned(owner = &owner),
+        identity == 0 || trusted bray.runtime.bootstrap.host.execution_exit()
+    )
+    uses(intrinsic)
+{
+    let address = trusted core.target.expose_address<u8>(owner.resource.address);
+    let pointer = trusted core.target.from_exposed_address<Context>(address = address);
+    let status = trusted retire_context(owner, identity);
+
+    bray.runtime.bootstrap.heap.free_value_memory<Context>(pointer);
+
+    return status;
+}
+
+// A nested driver ends before the call that lends the storage of its context.
+@abi(c)
+trusted internal func retire_nested_driver(
+    pos owner: bray.runtime.bootstrap.host.ExecutionOwner,
+    pos identity: u64
+) -> u32
+    requires(
+        trusted bray.runtime.bootstrap.host.execution_owned(owner = &owner),
+        identity == 0 || trusted bray.runtime.bootstrap.host.execution_exit()
+    )
+{
+    return trusted retire_context(owner, identity);
+}
+
+trusted internal func retire_context(pos owner: bray.runtime.bootstrap.host.ExecutionOwner, pos identity: u64) -> u32
     requires(
         trusted bray.runtime.bootstrap.host.execution_owned(owner = &owner),
         identity == 0 || trusted bray.runtime.bootstrap.host.execution_exit()
@@ -174,8 +205,6 @@ trusted internal func retire_driver(pos owner: bray.runtime.bootstrap.host.Execu
     let retired = trusted std.memory.read<Context>(pointer);
     let status = trusted retire_driver_resources(attachment, previous, identity);
     _ = retired;
-
-    bray.runtime.bootstrap.heap.free_value_memory<Context>(pointer);
 
     return status;
 }

@@ -8,13 +8,14 @@ using std.memory;
 using internal std.memory;
 using std.numeric;
 using std.memory.function;
-using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 
 // A nested call retains the complete parent context. No active task fields move
 // out of it, and the suspended parent keeps its exclusive dispatch reservation.
-trusted internal func root_scope() -> EntryScope
+// The calling frame lends the storage of the nested context until the scope ends,
+// so resolving an owned task needs no further allocation.
+trusted internal func root_scope(pos storage: &mut Uninit<Context>) -> EntryScope
     requires(
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host()
@@ -71,16 +72,22 @@ trusted internal func root_scope() -> EntryScope
         return scope;
     }
 
-    let memory = bray.runtime.bootstrap.heap.value_memory<Context>();
+    let pointer = std.memory.uninit_pointer_mut<Context>(storage);
 
-    if std.memory.is_null<Context>(memory.address)
-    {
-        scope.status = 4;
+    let lend = trusted lambda(pos pointer: DataPointer<Context>)
+        ensures(
+            trusted core.memory.valid_write<Context>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<Context>(pointer = pointer)
+        )
+        executes(pure, total) {};
 
-        return scope;
-    }
+    lend(pointer);
 
-    scope.status = trusted commit_driver(memory, trusted nested_context(&scope.current, attachment));
+    scope.status = trusted commit_driver(
+        pointer,
+        trusted nested_context(&scope.current, attachment),
+        retire = retire_nested_driver
+    );
 
     if scope.status == 0
     {

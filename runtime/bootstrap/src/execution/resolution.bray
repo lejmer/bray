@@ -28,7 +28,8 @@ trusted internal func task_resolution(
     )
 {
     let output = trusted bray.runtime.bootstrap.task.result.acquire_resolution(&handle, &destination, layout);
-    let scope = trusted root_scope();
+    let mut nested = std.memory.uninit<Context>();
+    let scope = trusted root_scope(&mut nested);
     let mut ended: u32 = 0;
 
     let result = with entered = EntryRestoration

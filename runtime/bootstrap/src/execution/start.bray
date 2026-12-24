@@ -73,7 +73,8 @@ trusted internal func root_execution(
         };
     }
 
-    let scope = trusted root_scope();
+    let mut nested = std.memory.uninit<Context>();
+    let scope = trusted root_scope(&mut nested);
     let mut ended: u32 = 0;
 
     let result = with entered = EntryRestoration
