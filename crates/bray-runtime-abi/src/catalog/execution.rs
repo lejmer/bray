@@ -1584,6 +1584,26 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: [DestroyPanicReport]
             }
+            WaitingAdmission {
+                "Reserve local outgoing records and a secured wait before accepting an owner whose end can wait.", "waiting_admission",
+                native: (WAITING_ADMISSION_SYMBOL = "bray_runtime_waiting_admission", [Pointer, Pointer] -> Void),
+                service: Execution,
+                call_hook: (),
+                compiler: C [Pointer, Pointer] -> Void,
+                owner: Bootstrap, availability: All, bootstrap: ("execution.waiting_admission"), host_control: false,
+                capabilities: [CooperativeExecution],
+                effects: [ConstructPanicReport]
+            }
+            WaitingDischarge {
+                "Discharge a consumed owner together with its secured wait.", "waiting_discharge",
+                native: (WAITING_DISCHARGE_SYMBOL = "bray_runtime_waiting_discharge", [Pointer] -> Void),
+                service: Execution,
+                call_hook: (),
+                compiler: C [Pointer] -> Void,
+                owner: Bootstrap, availability: All, bootstrap: ("execution.waiting_discharge"), host_control: false,
+                capabilities: [CooperativeExecution],
+                effects: [DestroyPanicReport]
+            }
             OutgoingActivation {
                 "Activate an admitted outgoing record before entering a local cleanup action.", "outgoing_activation",
                 native: (OUTGOING_ACTIVATION_SYMBOL = "bray_runtime_outgoing_activation", [Pointer, Pointer] -> Usize),

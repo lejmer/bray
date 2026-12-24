@@ -429,6 +429,40 @@ trusted internal func insert_attachment(
     return Ok(true);
 }
 
+// Ends the shared cleanup execution once no value whose end can wait is left.
+trusted internal func retire_cleanup_execution()
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+    uses(foreign_call)
+{
+    let retirement =
+    {
+        let lease = host_access();
+
+        if !lease.active
+        {
+            return;
+        }
+
+        let synchronization = trusted bray.runtime.bootstrap.host.lease_synchronization(&lease);
+
+        // A value that is still alive keeps the storage for its end, and the host open.
+        if core.atomic.load<usize, 1>(&synchronization.cleanup_waits) != 0
+        {
+            return;
+        }
+
+        let mut anchor = trusted host_anchor(&lease);
+        let host = trusted host_value(&lease, &mut anchor);
+
+        yield std.memory.replace<(CleanupRetirement?)>(&mut host.cleanup_retirement, none);
+    };
+
+    if let ?retire = retirement
+    {
+        trusted retire();
+    }
+}
+
 trusted internal func shutdown_host() -> u32
 {
     let retire_storage = trusted lambda() -> (u32, HostStorage?, Result<std.platform.PlatformStatus, PanicReport>)
@@ -478,7 +512,7 @@ trusted internal func shutdown_host() -> u32
                 {
                     // Independent bindings retire through epoch invalidation and
                     // resident release, including every outstanding callback pin.
-                    if row.provider matches ?_ || row.callers != 0 || !(row.state.phase matches Closed | Failed)
+                    if row.provider matches ?_ || !(row.state.phase matches Closed | Failed)
                     {
                         return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
                     }

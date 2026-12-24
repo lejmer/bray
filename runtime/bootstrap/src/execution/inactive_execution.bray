@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.execution;
 using core.memory;
 using core.target;
 using std.memory;
-using std.numeric;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.scheduler;
@@ -12,6 +11,7 @@ using internal bray.runtime.bootstrap.task;
 
 // Synchronous code has no continuation for a value whose end can wait. Its
 // thread drives the frame that ends the value and returns after its last action.
+// The value's admission secured everything that this needs.
 // A nonzero status leaves the frame with the caller.
 @abi(c)
 trusted internal func inactive_execution(
@@ -41,7 +41,7 @@ trusted internal func inactive_execution(
     }
     else
     {
-        yield trusted temporary_scope();
+        yield trusted shared_scope(&mut nested);
     };
 
     let status = if scope.status == 0
@@ -62,7 +62,7 @@ trusted internal func inactive_execution(
         return status;
     }
 
-    // The frame has ended, so only the temporary execution can have failed.
+    // The frame has ended, so only leaving the execution can have failed.
     if ended != 0
     {
         trusted core.target.abort();
@@ -106,7 +106,7 @@ trusted internal func inactive_execution_action(
         thread = active.thread
     };
 
-    let (reference, admission) = trusted admit_source_task(selected, true);
+    let (reference, admission) = trusted admit_source_task(selected, true, secured = true);
 
     if reference matches none
     {
@@ -115,7 +115,7 @@ trusted internal func inactive_execution_action(
 
     let owner = trusted bray.runtime.bootstrap.task.take_retained(reference);
     let token = trusted root_frame(frame);
-    let started = trusted token.start_frame(selected, &owner, lane, outcome);
+    let started = trusted token.start_frame(selected, &owner, lane, outcome, secured = true);
 
     if started == 0
     {
@@ -140,120 +140,4 @@ trusted internal func inactive_execution_action(
     trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 
     return started;
-}
-
-// A thread without an execution forms one for a single wait. Its scope restores
-// the thread afterwards and ends the services that the wait started.
-trusted internal func temporary_scope() -> EntryScope
-    requires(
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-    ensures(
-        trusted view_owned(owner = &result.current.acquisition),
-        trusted optional_current(owner = &result.operation),
-        result.previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(
-            owner = &result.previous
-        )
-    )
-{
-    let mut scope = entry_scope(true);
-
-    if scope.status == 0
-    {
-        // A refused report record leaves the displaced execution to the scope as well.
-        scope.status = match consume catch trusted temporary_startup()
-        {
-            case Ok(status) { yield status; }
-            case Error(_) { yield 4; }
-        };
-    }
-
-    if scope.status == 0
-    {
-        scope.operation = current();
-    }
-
-    return scope;
-}
-
-trusted internal func temporary_startup() -> u32
-    requires(
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-{
-    let status = if bray.runtime.bootstrap.host.on_main_thread()
-    {
-        // The established main thread keeps its lane for the temporary execution.
-        let establish = trusted lambda()
-            ensures(trusted bray.runtime.bootstrap.host.native_main_entry())
-            executes(pure, total) {};
-
-        establish();
-
-        yield trusted main_startup(temporary_configuration(capabilities = 15));
-    }
-    else
-    {
-        yield trusted startup(temporary_configuration(capabilities = 7));
-    };
-
-    if status != 0
-    {
-        return status;
-    }
-
-    let formed = trusted workers_startup();
-
-    if formed != 0
-    {
-        return formed;
-    }
-
-    return trusted deadlines_startup();
-}
-
-internal func temporary_configuration(capabilities: u32) -> Configuration
-    ensures(trusted native_configuration(owner = &result))
-{
-    // An execution of Bray code needs no hooks of a native host.
-    let absent = trusted lambda() -> core.memory.SharedPointer<u8>
-        executes(pure, total)
-    {
-        let address = std.memory.null<u8>();
-
-        let unshared = trusted lambda(pos address: DataPointer<u8>)
-            ensures(trusted core.memory.shared_access<u8>(pointer = address))
-            executes(pure, total) {};
-
-        unshared(address);
-
-        return
-        {
-            address = address
-        };
-    };
-
-    let acquire = trusted lambda() -> Acquisition
-        ensures(trusted configuration_owned(owner = &result))
-        executes(pure, total)
-    {
-        return {};
-    };
-
-    return
-    {
-        acquisition = acquire(),
-        tasks = std.numeric.USIZE_MAX,
-        timers = std.numeric.USIZE_MAX,
-        capabilities = capabilities,
-        invoke = absent(),
-        admit_context = absent(),
-        release_context = absent(),
-        scope_enter = 0,
-        scope_finish = 0
-    };
 }

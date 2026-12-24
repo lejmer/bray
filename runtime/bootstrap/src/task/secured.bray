@@ -1,0 +1,107 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.task;
+
+using core.target;
+using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.host;
+
+// Raises the number of cells that ordinary admission leaves to secured cleanups.
+trusted internal func secure_cells(pos directory: &ArenaReference, pos count: usize) -> bool
+    requires(
+        count != 0,
+        trusted arena_retained(owner = directory),
+        trusted bray.runtime.bootstrap.host.product.native_host()
+    )
+    ensures(trusted arena_retained(owner = directory))
+{
+    let mut prepared: Prepared =
+    {
+        slabs = none,
+        slots = none
+    };
+
+    while true
+    {
+        let request =
+        {
+            let lease = bray.runtime.bootstrap.host.host_access();
+
+            if !lease.active
+            {
+                return false;
+            }
+
+            let mut anchor = trusted arena_anchor(directory, &lease);
+            let entries = trusted arena_entries(&lease, &mut anchor);
+
+            if entries.reserved >= count
+            {
+                return true;
+            }
+
+            yield match consume grow(entries, &mut prepared, count - 1)
+            {
+                case Ok(ready)
+                {
+                    if ready
+                    {
+                        entries.reserved = count;
+                    }
+
+                    return ready;
+                }
+                case Error(request) { yield request; }
+            };
+        };
+
+        if !prepare_growth(&mut prepared, request)
+        {
+            return false;
+        }
+    }
+}
+
+// Takes a cell that the ended value's admission secured. Another thread can hold the last
+// reference to an ended cell for a moment, so an empty arena only means a short wait.
+trusted internal func admit_secured(pos directory: &ArenaReference) -> Reference?
+    requires(
+        trusted arena_retained(owner = directory),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(
+        trusted arena_retained(owner = directory),
+        trusted retained_option(owner = &result),
+        trusted resolution_owner_option(owner = &result)
+    )
+    uses(intrinsic)
+{
+    let failure_records = trusted bray.runtime.bootstrap.activate_secured_record();
+
+    while true
+    {
+        {
+            let lease = bray.runtime.bootstrap.host.host_access();
+
+            if !lease.active
+            {
+                trusted core.target.abort();
+            }
+
+            let mut anchor = trusted arena_anchor(directory, &lease);
+            let entries = trusted arena_entries(&lease, &mut anchor);
+
+            if entries.available != 0
+            {
+                let reference = trusted take_cell(entries, failure_records, directory);
+
+                if reference matches ?_
+                {
+                    return reference;
+                }
+            }
+        }
+
+        trusted core.target.spin_loop_hint();
+    }
+}

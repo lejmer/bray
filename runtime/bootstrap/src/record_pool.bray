@@ -205,6 +205,33 @@ trusted internal func activate_record(pos pool: &mut ReportPool) -> usize
     return head;
 }
 
+// Activates one record that an earlier admission already secured. Another thread can still
+// recycle the record of an ended owner, so an empty pool only means a short wait.
+trusted internal func activate_secured_record() -> ReportRecords
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+    uses(intrinsic)
+{
+    while true
+    {
+        {
+            let mut guard = trusted bray.runtime.bootstrap.pool.lock();
+            let pool = guard.get();
+
+            if pool.free != 0
+            {
+                let handle = activate_record(pool);
+                let mut records = empty_records();
+
+                append_record(pool, &mut records, handle);
+
+                return records;
+            }
+        }
+
+        trusted core.target.spin_loop_hint();
+    }
+}
+
 @abi(c)
 trusted internal func report_records_admit(pos count: usize, pos destination: DataPointer<ReportRecords>) -> u32
     requires(

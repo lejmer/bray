@@ -1,5 +1,6 @@
 use bray_binder::SymbolQueryProvider;
-use std::collections::BTreeSet;
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_codegen::{CodegenCleanupRequirement, CodegenTarget};
 use bray_compiler_known::RepresentationRole;
@@ -43,6 +44,47 @@ impl Compilation {
         }
 
         Ok(empty)
+    }
+
+    /// Returns the admissions and discharges of concrete owners whose end can wait in synchronous code.
+    pub(in crate::compilation::product) fn waiting_outgoing_operations(
+        &self,
+        owner: &ConcreteCodegenInstance,
+        unit: &bray_ir::MirUnit,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeSet<bray_ir::MirOperationId>, CodegenPreparationError> {
+        let mut waits = BTreeMap::new();
+        let mut waiting = BTreeSet::new();
+
+        for (id, operation) in unit.operations_with_ids() {
+            // A frame that is created or invoked here waits in its own caller.
+            let (MirOperationKind::AdmitOutgoing {
+                owner: bray_ir::MirOutgoingOwner::Value(ty),
+                ..
+            }
+            | MirOperationKind::DischargeOutgoing {
+                owner: bray_ir::MirOutgoingOwner::Value(ty),
+                ..
+            }) = operation.kind()
+            else {
+                continue;
+            };
+
+            let waits = match waits.entry(*ty) {
+                Entry::Occupied(entry) => *entry.get(),
+                Entry::Vacant(entry) => {
+                    let ty = self.concrete_codegen_type(*ty, owner.substitution(), Some(owner), cancellation)?;
+
+                    *entry.insert(self.synchronous_resolution_waits(ty, cancellation)?)
+                }
+            };
+
+            if waits {
+                waiting.insert(id);
+            }
+        }
+
+        Ok(waiting)
     }
 
     pub(super) fn operation_outgoing_requirements(

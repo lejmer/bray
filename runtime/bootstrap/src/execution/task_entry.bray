@@ -39,7 +39,7 @@ trusted internal func task_allocation() -> Admission
         };
     }
 
-    let (admitted, status) = trusted admit_source_task(&selected, false);
+    let (admitted, status) = trusted admit_source_task(&selected, false, secured = false);
 
     if admitted matches none
     {
@@ -88,7 +88,7 @@ trusted internal func task_start(
 
     let owner = trusted bray.runtime.bootstrap.task.retain_source_claim(&handle);
     let token = trusted root_frame(&mut frame);
-    let started = trusted token.start_frame(&selected, &owner, none, outcome);
+    let started = trusted token.start_frame(&selected, &owner, none, outcome, secured = false);
 
     trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 

@@ -37,7 +37,8 @@ trusted internal func initialize_domain(
     pos scheduler: bray.runtime.bootstrap.scheduler.Reference,
     pos arena: bray.runtime.bootstrap.task.ArenaReference,
     pos configuration: Configuration,
-    pos services: Services
+    pos services: Services,
+    shared: bool
 ) -> Owner
     requires(
         trusted core.memory.valid_write<Domain>(pointer = memory.address, count = 1),
@@ -73,6 +74,9 @@ trusted internal func initialize_domain(
             task_services = task_services(),
             owners = core.atomic.initialize<usize>(1),
             pins = core.atomic.initialize<usize>(1),
+            shared = shared,
+            next = core.atomic.initialize<usize>(0),
+            secured = core.atomic.initialize<usize>(0),
             completion = core.atomic.initialize<u32>(0),
             workers = services.workers,
             deadlines = services.deadlines,

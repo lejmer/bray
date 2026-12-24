@@ -66,7 +66,6 @@ trusted internal func try_admit(
 ) -> Result<u64, Growth>
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
-    uses(intrinsic)
 {
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
@@ -74,118 +73,149 @@ trusted internal func try_admit(
 
     while true
     {
-        while state.free == 0
+        let kept = state.reserved;
+
+        match consume grow(state, prepared, kept)
         {
-            let capacity = if let ?entries = state.entries
+            case Ok(ready)
             {
-                yield entries.capacity;
-            }
-            else
-            {
-                yield 0;
-            };
-
-            if capacity >= 0xffffffff
-            {
-                return Ok(0);
-            }
-
-            match consume bray.runtime.bootstrap.heap.reserve<Entry>(&mut state.entries, &mut prepared.entries)
-            {
-                case Error(required) { return Error(Growth.Entries(required)); }
-                case Ok(ready)
+                if !ready
                 {
-                    if !ready
-                    {
-                        return Ok(0);
-                    }
+                    return Ok(0);
                 }
             }
-
-            let entry_capacity = if let ?entries = state.entries
-            {
-                yield entries.capacity;
-            }
-            else
-            {
-                yield trusted core.target.abort();
-            };
-
-            match consume bray.runtime.bootstrap.heap.reserve<Queue>(&mut state.queues, &mut prepared.queues)
-            {
-                case Error(required) { return Error(Growth.Queues(required)); }
-                case Ok(ready)
-                {
-                    if !ready
-                    {
-                        return Ok(0);
-                    }
-                }
-            }
-
-            if let ?mut queues = state.queues
-            {
-                while queues.initialized < entry_capacity
-                {
-                    let next = state.free_queue;
-
-                    internal std.memory.initialize_spare<Queue>(&mut queues, empty_queue(next));
-                    state.free_queue = queues.initialized;
-                }
-            }
-
-            if let ?mut entries = state.entries
-            {
-                while entries.initialized < entries.capacity && entries.initialized < 0xffffffff
-                {
-                    let next = state.free;
-
-                    internal std.memory.initialize_spare<Entry>(&mut entries, empty_entry(next));
-                    state.free = entries.initialized;
-                }
-            }
+            case Error(request) { return Error(request); }
         }
 
-        let index = state.free;
+        let registration = take_entry(state, task, lane, driver);
 
-        let (next, previous_generation) =
+        if registration != 0
         {
-            let row = entry(state, index);
-
-            yield (row.next, row.generation);
-        };
-
-        if previous_generation == std.numeric.U32_MAX
-        {
-            state.free = next;
-
-            continue;
+            return Ok(registration);
         }
-
-        let generation =
-        {
-            let row = entry(state, index);
-
-            row.generation += 1;
-            row.phase = 0;
-            row.task = task;
-            row.lane = lane;
-            row.next = 0;
-            row.previous = 0;
-            row.pending = 0;
-            row.cause = 0;
-            row.wakes = 0;
-            row.slot = false;
-            row.driver = driver;
-            row.queued_at = 0;
-
-            yield row.generation;
-        };
-
-        state.free = next;
-
-        return Ok(std.numeric.truncate_to<u64, u32>(generation) << 32 | std.numeric.truncate_to<u64, usize>(index));
     }
+}
+
+// Leaves more than `kept` rows available, or requests the storage that it still needs.
+trusted internal func grow(pos state: &mut State, pos prepared: &mut Prepared, pos kept: usize) -> Result<bool, Growth>
+    uses(intrinsic)
+{
+    while state.available <= kept
+    {
+        let capacity = if let ?entries = state.entries
+        {
+            yield entries.capacity;
+        }
+        else
+        {
+            yield 0;
+        };
+
+        if capacity >= 0xffffffff
+        {
+            return Ok(false);
+        }
+
+        match consume bray.runtime.bootstrap.heap.reserve<Entry>(&mut state.entries, &mut prepared.entries)
+        {
+            case Error(required) { return Error(Growth.Entries(required)); }
+            case Ok(ready)
+            {
+                if !ready
+                {
+                    return Ok(false);
+                }
+            }
+        }
+
+        let entry_capacity = if let ?entries = state.entries
+        {
+            yield entries.capacity;
+        }
+        else
+        {
+            yield trusted core.target.abort();
+        };
+
+        match consume bray.runtime.bootstrap.heap.reserve<Queue>(&mut state.queues, &mut prepared.queues)
+        {
+            case Error(required) { return Error(Growth.Queues(required)); }
+            case Ok(ready)
+            {
+                if !ready
+                {
+                    return Ok(false);
+                }
+            }
+        }
+
+        if let ?mut queues = state.queues
+        {
+            while queues.initialized < entry_capacity
+            {
+                let next = state.free_queue;
+
+                internal std.memory.initialize_spare<Queue>(&mut queues, empty_queue(next));
+                state.free_queue = queues.initialized;
+            }
+        }
+
+        if let ?mut entries = state.entries
+        {
+            while entries.initialized < entries.capacity && entries.initialized < 0xffffffff
+            {
+                let next = state.free;
+
+                internal std.memory.initialize_spare<Entry>(&mut entries, empty_entry(next));
+                state.free = entries.initialized;
+                state.available += 1;
+            }
+        }
+    }
+
+    return Ok(true);
+}
+
+// Registers the task in the next available row. Zero means that the row had used up its generations.
+trusted internal func take_entry(pos state: &mut State, pos task: u64, pos lane: Lane, pos driver: Lane?) -> u64
+{
+    let index = state.free;
+    let row = entry(state, index);
+    let next = row.next;
+
+    let generation = if row.generation == std.numeric.U32_MAX
+    {
+        yield 0;
+    }
+    else
+    {
+        row.generation += 1;
+        row.phase = 0;
+        row.task = task;
+        row.lane = lane;
+        row.next = 0;
+        row.previous = 0;
+        row.pending = 0;
+        row.cause = 0;
+        row.wakes = 0;
+        row.slot = false;
+        row.driver = driver;
+        row.queued_at = 0;
+
+        yield row.generation;
+    };
+
+    state.free = next;
+    state.available -= 1;
+
+    return if generation == 0
+    {
+        yield 0;
+    }
+    else
+    {
+        yield std.numeric.truncate_to<u64, u32>(generation) << 32 | std.numeric.truncate_to<u64, usize>(index);
+    };
 }
 
 @abi(c)

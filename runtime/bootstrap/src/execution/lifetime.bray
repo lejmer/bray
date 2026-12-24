@@ -162,6 +162,8 @@ trusted internal func close_owner(pos selected: &Current, pos owner: Owner) -> R
 
     if previous == 1
     {
+        trusted withdraw_execution(&owner.execution);
+
         let service = trusted workers(&owner.execution);
         let deferred = selected.status == 0 && trusted must_defer_shutdown(selected) && service matches ?_;
 

@@ -80,6 +80,9 @@ internal struct State
     mut queues: std.memory.RawBuffer<Queue>?;
     mut free_queue: usize;
     mut free: usize;
+    mut available: usize;
+    // Rows that only a secured cleanup may take. Ordinary admission grows before it uses one of them.
+    mut reserved: usize;
     mut head: usize;
     mut tail: usize;
     mut running: usize;
@@ -90,7 +93,8 @@ internal struct Domain
 {
     references: core.atomic.Atomic<usize>;
     capabilities: u32;
-    main: u64;
+    // The main thread joins a shared execution after its formation.
+    main: core.atomic.Atomic<u64>;
     limit: usize;
     state: std.sync.SpinLock<State>;
     signals: [core.atomic.Atomic<u32>; 2];

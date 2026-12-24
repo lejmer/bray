@@ -228,9 +228,8 @@ trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRe
 
                             if cell.epoch == epoch && trusted provider_ready(&provider) && core.atomic.load<usize, 1>(
                                 &cell.callbacks
-                            ) == 0 && product.callers == 0 && product.state.phase matches Closed | Failed &&
-                                product.state.active_entries == 0 && product.state.external_roots == 0 &&
-                                product.state.attachments == 0
+                            ) == 0 && product.state.phase matches Closed | Failed && product.state.active_entries ==
+                                0 && product.state.external_roots == 0 && product.state.attachments == 0
                             {
                                 // Publish invalidation before returning final residency.
                                 let selected = trusted descriptor(key);

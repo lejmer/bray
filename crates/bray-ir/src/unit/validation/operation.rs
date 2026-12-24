@@ -45,14 +45,24 @@ pub(super) fn validate_operation(
                 validate_operand(unit, callee, block, Some(id))?;
             }
 
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::OutgoingAdmission, site)?;
+            let role = match runtime.role() {
+                RuntimeAbiRole::WaitingAdmission => RuntimeAbiRole::WaitingAdmission,
+                _ => RuntimeAbiRole::OutgoingAdmission,
+            };
+
+            validate_runtime_role(unit, *runtime, role, site)?;
         }
         MirOperationKind::DischargeOutgoing { owner, runtime } => {
             if let crate::MirOutgoingOwner::FrameFactory(callee) = owner {
                 validate_operand(unit, callee, block, Some(id))?;
             }
 
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::OutgoingDischarge, site)?;
+            let role = match runtime.role() {
+                RuntimeAbiRole::WaitingDischarge => RuntimeAbiRole::WaitingDischarge,
+                _ => RuntimeAbiRole::OutgoingDischarge,
+            };
+
+            validate_runtime_role(unit, *runtime, role, site)?;
         }
         MirOperationKind::AnonymousCallable(key) => {
             if matches!(

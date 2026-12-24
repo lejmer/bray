@@ -97,7 +97,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let bundle = crate::mapping::cleanup::bundle(&self.builder, descriptors, count, self.types)?;
 
-        if runtime.role() == RuntimeAbiRole::OutgoingAdmission {
+        if matches!(
+            runtime.role(),
+            RuntimeAbiRole::OutgoingAdmission | RuntimeAbiRole::WaitingAdmission
+        ) {
             let context = self.checked_call_panic_report_context()?;
 
             self.set_pending_call_context(context)?;

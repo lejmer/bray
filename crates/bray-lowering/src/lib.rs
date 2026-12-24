@@ -39,6 +39,7 @@ pub use predicate::{PredicateLoweringContext, PredicateViewEntry, lower_predicat
 pub use realization::{
     ConcreteMirContext, InlineSignature, InlineSitePolicy, InliningContext, inline_concrete_mir, join_moved_slots,
     resolve_empty_admissions, simplify_concrete_mir, synchronous_body, with_frame_execution_requirements,
+    with_waiting_owners,
 };
 pub use result::{CompileTimeUnit, LoweredUnit};
 pub use synthetic::{

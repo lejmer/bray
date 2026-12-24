@@ -306,6 +306,7 @@ trusted internal func withdraw_registration(pos owner: &Reference, pos registrat
         }
 
         state.free = index;
+        state.available += 1;
 
         yield prepare_signal(value, &state.*);
     };
