@@ -163,11 +163,7 @@ impl MirCaptureCleanup {
             "capture quiescence and destruction are distinct entries"
         );
 
-        Self {
-            quiescence,
-            destruction,
-            synchronous: None,
-        }
+        Self { quiescence, destruction, synchronous: None }
     }
 
     /// Adds the entries for quiescence and disposal by synchronous code, which can't suspend the frame.
@@ -195,9 +191,11 @@ impl MirCaptureCleanup {
     }
 
     fn entries(self) -> impl Iterator<Item = MirFrameStateId> {
-        [self.quiescence, self.destruction]
-            .into_iter()
-            .chain(self.synchronous.into_iter().flat_map(|(quiescence, disposal)| [quiescence, disposal]))
+        [self.quiescence, self.destruction].into_iter().chain(
+            self.synchronous
+                .into_iter()
+                .flat_map(|(quiescence, disposal)| [quiescence, disposal]),
+        )
     }
 }
 

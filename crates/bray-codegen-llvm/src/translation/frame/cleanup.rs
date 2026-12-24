@@ -50,13 +50,9 @@ fn translate_failure_cleanup<'context>(
         })
         .expect("protected-frame translation requires an established mapping or value");
 
-    let captures = super::support::capture_exits(
-        instance
-            .mir()
-            .frame_descriptor()
-            .expect("source frame has its descriptor"),
-    )
-    .collect::<Vec<_>>();
+    let captures =
+        super::support::capture_exits(instance.mir().frame_descriptor().expect("source frame has its descriptor"))
+            .collect::<Vec<_>>();
 
     if !captures.is_empty() {
         let ordinary = types.context().append_basic_block(resolve, "frame.failure.ordinary");

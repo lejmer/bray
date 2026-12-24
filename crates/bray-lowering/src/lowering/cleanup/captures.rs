@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use bray_bound_tree::StorageAccessId;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCaptureCleanup, MirCleanupPhase, MirFrameRetention, MirFrameState, MirFrameStateId, MirOperationKind, MirPlace,
-    MirSourceAnchor,
+    MirBlockId, MirBlockKind, MirCaptureCleanup, MirCleanupPhase, MirFrameRetention, MirFrameState, MirFrameStateId,
+    MirOperationKind, MirPlace, MirSourceAnchor,
 };
 
 use super::control::CleanupDestination;
@@ -54,7 +54,8 @@ impl Lowerer<'_> {
 
         let retention = Arc::new(self.initial_frame_retention());
 
-        let mut entry = |accesses: &[StorageAccessId], exit| self.capture_cleanup_entry(source, accesses, exit, &retention);
+        let mut entry =
+            |accesses: &[StorageAccessId], exit| self.capture_cleanup_entry(source, accesses, exit, &retention);
 
         let quiescence = entry(&quiescing, CaptureExit::Quiescence)?;
         let destruction = entry(&ending, CaptureExit::Destruction)?;

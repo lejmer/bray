@@ -262,9 +262,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 fn capture_cleanup_entries(entries: &[bray_ir::MirFrameStateId]) -> Option<bray_ir::MirCaptureCleanup> {
     let (&[quiescence, destruction], synchronous) = entries.split_first_chunk()?;
 
-    let synchronous = synchronous
-        .first_chunk()
-        .map(|&[quiescence, disposal]| (quiescence, disposal));
+    let synchronous = synchronous.first_chunk().map(|&[quiescence, disposal]| (quiescence, disposal));
 
     Some(bray_ir::MirCaptureCleanup::new(quiescence, destruction).with_synchronous(synchronous))
 }
