@@ -13,7 +13,7 @@ use bray_symbols::{
 
 use super::super::LoweringError;
 use super::super::lowerer::Lowerer;
-use crate::input::EntryCheck;
+use crate::input::{EntryCheck, TraitMemberCall};
 
 /// The implementation that a call reaches, which gives a condition of the called member its meaning.
 #[derive(Clone, Copy, Default)]
@@ -150,7 +150,15 @@ impl Lowerer<'_> {
             return Ok((block, call));
         };
 
-        let checks = self.declaration_requirement_checks(callable);
+        // An operator, a conversion or a loop follows a trait refinement like a call that names the member.
+        let restated = call.trait_dispatch().and_then(|dispatch| {
+            self.input
+                .restated_member(TraitMemberCall { dispatch, member: callable.instance() })
+        });
+
+        let checked = restated.map_or(callable, |restated| MirCallableReference::new(restated.member, callable.abi()));
+
+        let checks = self.declaration_requirement_checks(checked);
         let receiver = declaration.receiver();
 
         let call = match call.phase_behaviors() {
@@ -198,7 +206,7 @@ impl Lowerer<'_> {
             call.arguments(),
             receiver,
             CalledImplementation {
-                dispatch: call.trait_dispatch(),
+                dispatch: restated.map(|restated| restated.dispatch).or(call.trait_dispatch()),
                 witnesses: call.witnesses(),
             },
         )?;

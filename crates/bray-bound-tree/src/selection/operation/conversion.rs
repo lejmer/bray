@@ -51,6 +51,14 @@ impl ConversionTarget {
             | Self::Composite(_) => None,
         }
     }
+
+    /// Returns the type and the trait that select the implementation of a conversion for a generic type.
+    pub const fn constrained_requirement(&self) -> Option<ImplementationRequirementKey> {
+        match self {
+            Self::TraitConstraint { requirement, .. } => Some(*requirement),
+            _ => None,
+        }
+    }
 }
 
 /// One exact source-to-target conversion plan.

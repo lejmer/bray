@@ -1,8 +1,24 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_ir::MirPredicateReference;
-use bray_symbols::{CallableConstness, CallablePhaseBehaviors, ConstantValueId, ReceiverMode, SymbolOrdinal};
+use bray_symbols::{
+    CallableConstness, CallableInstanceData, CallablePhaseBehaviors, ConstantValueId, ImplementationRequirementKey,
+    ReceiverMode, SymbolOrdinal,
+};
+
+/// A call of a trait member for the type and the trait application that select its implementation.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct TraitMemberCall {
+    /// The type and the trait application.
+    pub dispatch: ImplementationRequirementKey,
+    /// The trait member.
+    pub member: CallableInstanceData,
+}
+
+/// The members of trait refinements that calls of trait members follow.
+pub type RestatedMembers = BTreeMap<TraitMemberCall, TraitMemberCall>;
 
 /// What the declaration of an invoked callable promises, and the requirements that its callers check.
 #[derive(Clone, Debug)]

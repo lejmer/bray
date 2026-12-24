@@ -1,0 +1,142 @@
+use bray_diagnostics::DiagnosticKind;
+
+use crate::support::fixtures::source_errors;
+
+/// Checks the errors of declarations, with the source that each one is about.
+#[track_caller]
+fn assert_errors(source: &str, expected: &[(DiagnosticKind, &str)]) {
+    let expected = expected
+        .iter()
+        .map(|(kind, text)| (*kind, (*text).to_owned()))
+        .collect::<Vec<_>>();
+
+    assert_eq!(source_errors(&format!("module app;\n{source}")), expected, "{source}");
+}
+
+#[test]
+fn a_condition_that_calls_a_trait_function_means_the_function_of_the_type() {
+    let implementation = |promise: &str| {
+        format!(
+            "trait Source
+            {{
+                const func low() -> i32 executes(total, pure);
+                func apply(pos n: i32) -> i32 requires(n > self.low());
+            }}
+
+            trait Raised = Source
+            {{
+                func apply(pos n: i32) -> i32 requires(n > self.low()) ensures(result > self.low());
+            }}
+
+            struct Value {{}}
+
+            impl Value(Source)
+            {{
+                const func low() -> i32 executes(total, pure) {{ return 2; }}
+                func apply(pos n: i32) -> i32 requires(n > self.low()) ensures({promise}) {{ return self.apply(n); }}
+            }}
+
+            struct Wrapper<X> {{ inner: X; }}
+
+            impl Wrapper<X>(Source) with(X: Source)
+            {{
+                const func low() -> i32 executes(total, pure) {{ return self.inner.low(); }}
+                func apply(pos n: i32) -> i32 requires(n > self.low()) ensures(result > self.low()) {{ return n; }}
+            }}
+
+            func raised<S>(pos source: &S) with(S: Raised) {{}}
+            func value(pos source: &Value) {{ raised(source); }}
+            func wrapped<X>(pos source: &Wrapper<X>) with(X: Source) {{ raised(source); }}"
+        )
+    };
+
+    assert_errors(&implementation("result > self.low()"), &[]);
+
+    assert_errors(
+        &implementation("result > 1"),
+        &[(DiagnosticKind::CheckingNoApplicableCandidate, "raised(source)")],
+    );
+}
+
+#[test]
+fn a_restated_member_can_assert_a_condition_and_keep_the_promises_of_the_trait_member() {
+    let refinement = |member: &str, restated: &str| {
+        format!(
+            "predicate open<S>(source: &S) = false;
+            trait Source {{ {member} }}
+            trait Asserting = Source {{ {restated} }}"
+        )
+    };
+
+    for (member, restated) in [
+        (
+            "mut func at(pos n: &i32) -> &i32 borrows(&mut self);",
+            "mut func at(pos n: &i32) -> &i32 requires(assert(open(&self)), assert(n > 0));",
+        ),
+        (
+            "func at(pos n: i32) -> i32 executes(total) ensures(result > n);",
+            "func at(pos n: i32) -> i32 requires(assert(n > 0)) executes(total) ensures(result > n);",
+        ),
+    ] {
+        assert_errors(&refinement(member, restated), &[]);
+    }
+
+    for (member, restated, kind) in [
+        (
+            "func at(pos n: i32) -> i32 executes(total);",
+            "func at(pos n: i32) -> i32 requires(assert(n > 0));",
+            DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+        ),
+        (
+            "func at(pos n: &i32, pos m: &i32) -> &i32 borrows(&n);",
+            "func at(pos n: &i32, pos m: &i32) -> &i32 requires(assert(n > 0)) borrows(&n, &m);",
+            DiagnosticKind::CheckingIncompatibleTraitFulfillment,
+        ),
+    ] {
+        assert_errors(&refinement(member, restated), &[(kind, restated)]);
+    }
+}
+
+#[test]
+fn a_type_that_asserts_more_than_a_refinement_does_not_meet_it() {
+    assert_errors(
+        "trait Source { func at(pos n: i32) -> i32; }
+        trait Positive = Source { func at(pos n: i32) -> i32 ensures(result > 0); }
+        struct Value {}
+        impl Value(Source) { func at(pos n: i32) -> i32 requires(assert(n > 0)) ensures(result > 0) { return n; } }
+        func positive<S>(pos source: &S) with(S: Positive) {}
+        func value(pos source: &Value) { positive(source); }",
+        &[(DiagnosticKind::CheckingNoApplicableCandidate, "positive(source)")],
+    );
+}
+
+#[test]
+fn a_caller_does_not_rely_on_a_refinement_whose_condition_the_call_leaves_unchecked() {
+    assert_errors(
+        "trait Source { func at(pos n: i32) -> i32; }
+        trait Positive = Source { func at(pos n: i32) -> i32 requires(assert(n > 0)) ensures(result > 0); }
+        trait Small = Source { func at(pos n: i32) -> i32 ensures(result < 100); }
+        func positive(pos n: i32) -> i32 requires(n > 0) { return n; }
+        func both<S>(pos source: &S, pos n: i32) -> i32 with(S: Positive, S: Small) { return positive(source.at(n)); }",
+        &[(DiagnosticKind::CheckingRequirementNotProven, "positive(source.at(n))")],
+    );
+}
+
+#[test]
+fn the_check_of_a_condition_stores_no_borrow_in_a_boxed_view() {
+    assert_errors(
+        "trait Source {}
+        struct Value {}
+        impl Value(Source) {}
+        struct Holder { size: i32; source: box view Source; }
+        func take(pos holder: &Holder, pos n: i32) -> i32 requires(assert(holder.size > n)) { return n; }
+
+        func run(pos n: i32) -> i32
+        {
+            let holder: Holder = { size = 4, source = box(Value {}) };
+
+            return take(&holder, n);
+        }",
+        &[],
+    );
+}

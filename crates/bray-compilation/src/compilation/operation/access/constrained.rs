@@ -7,12 +7,15 @@ use bray_symbols::{
 
 use bray_bound_tree::{BoundExpression, BoundExpressionId, MemberTarget, SelectedOperation};
 use bray_diagnostics::DiagnosticBag;
+use bray_lowering::TraitMemberCall;
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, visible_generic_parameters};
-use crate::compilation::implementation::presents_optional_trait_result;
+use crate::compilation::implementation::{callable_instance, presents_optional_trait_result};
 use crate::compilation::substitution::identity_substitution;
-use crate::compilation::trait_refinement::{applied_refined_trait_application, refined_trait_application};
+use crate::compilation::trait_refinement::{
+    applied_refined_trait_application, refined_trait_application, restated_trait_member,
+};
 use crate::compilation::{SemanticQueryViolation, SemanticSymbolCategory};
 use crate::fact::FactQueryError;
 
@@ -340,6 +343,53 @@ fn narrowest_match(
     }
 
     Ok(narrowest.map(|(_, selected)| selected))
+}
+
+/// Returns the member of a trait refinement that an operator, a conversion or a loop follows when it calls a trait member
+/// for a generic type, or nothing when no constraint states a refinement that restates the member. It is the member that a
+/// call by name selects.
+pub(in crate::compilation) fn restated_call(
+    context: &CompilationBindingContext<'_>,
+    constraints: &[bray_symbols::CheckedConstraint],
+    called: TraitMemberCall,
+) -> Result<Option<TraitMemberCall>, FactQueryError> {
+    let TraitMemberCall { dispatch, member } = called;
+
+    let CallableSymbolId::TraitMember(member) = member.definition().callable_symbol() else {
+        panic!("a generic type selects the implementation of a trait member: {member:?}");
+    };
+
+    let mut matches = Vec::new();
+
+    for constraint in constraints {
+        let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
+            continue;
+        };
+
+        if subject != dispatch.subject()
+            || applied_refined_trait_application(context, application).map_err(binding_query_error)?
+                != Some(dispatch.trait_application())
+        {
+            continue;
+        }
+
+        let refinement = context.semantic_values().trait_application_data(application).definition();
+
+        if let Some(restated) = restated_trait_member(context, refinement, member)? {
+            matches.push((application, restated.into()));
+        }
+    }
+
+    let Some((application, restated)) = narrowest_match(context, &matches)? else {
+        return Ok(None);
+    };
+
+    let arguments = context.semantic_values().trait_application_data(application).substitution();
+
+    Ok(Some(TraitMemberCall {
+        dispatch: ImplementationRequirementKey::new(dispatch.subject(), application),
+        member: callable_instance(context.semantic_values(), restated, [arguments])?,
+    }))
 }
 
 /// Whether a constraint states a requirement, so the generic arguments select its implementation.

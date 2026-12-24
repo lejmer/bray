@@ -16,7 +16,7 @@ use crate::compilation::substitution::identity_substitution;
 use crate::fact::FactQueryError;
 
 /// Returns the constraints in force in a unit: those of the declarations around it, and those that its place gives it.
-pub(super) fn unit_generic_constraints(
+pub(in crate::compilation) fn unit_generic_constraints(
     binding_context: &CompilationBindingContext<'_>,
     key: &BoundUnitKey,
     diagnostics: &mut DiagnosticBag,

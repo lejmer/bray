@@ -118,6 +118,7 @@ mod reborrowing;
 mod recursion;
 mod recursive_dependencies;
 mod reference_bindings;
+mod refined_conditions;
 mod refined_members;
 mod refined_views;
 mod refinement_headers;

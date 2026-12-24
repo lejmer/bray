@@ -197,7 +197,7 @@ impl Compilation {
         let observations = (!generators.is_empty()).then_some(&generators);
 
         let invoked_declarations =
-            self.lowering_invoked_declarations(expressions.result().value().selections(), cancellation)?;
+            self.lowering_invoked_declarations(key, expressions.result().value().selections(), cancellation)?;
 
         let memory = self.memory_operations_with_cancellation(key.clone(), cancellation)?;
 
@@ -255,7 +255,7 @@ impl Compilation {
             &constant_reference_operands,
             unit_kind,
             target,
-            invoked_declarations.value(),
+            &invoked_declarations.value().0,
         );
 
         let runtime_calls = self.runtime_lowering_calls(expressions.result().value().selections(), cancellation)?;
@@ -278,6 +278,7 @@ impl Compilation {
             .with_native_static_templates(&native_static_templates)
             .with_runtime_calls(&runtime_calls)
             .with_present_results(&present_result_calls, presents_result)
+            .with_restated_members(&invoked_declarations.value().1)
             .with_asserted_postconditions(asserted_postconditions.value().as_ref())
             .with_erased_requirement_reports(&erased_requirement_reports)
             .with_operator_checks(&operator_checks)

@@ -12,6 +12,7 @@ use bray_symbols::{AvailableCompilerKnownSymbols, SemanticValueStore};
 
 use crate::result::CompileTimeUnit;
 
+use super::requirements::{RestatedMembers, TraitMemberCall};
 use super::storage::temporary_storage_indices;
 
 /// A borrowed view of the checked HIR and direct lookup state required by lowering.
@@ -37,6 +38,7 @@ pub struct LoweringInput<'unit> {
     constant_reference_operands: &'unit [(BoundExpressionId, MirOperand)],
     runtime_calls: &'unit [(bray_symbols::CallableDefinitionId, bray_runtime_interface::RuntimeAbiRole)],
     present_result_calls: &'unit [bray_symbols::CallableDefinitionId],
+    restated_members: &'unit RestatedMembers,
     presents_result: bool,
     native_static_templates: &'unit [bray_symbols::StaticInstanceTemplateId],
     asserted_postconditions: Option<&'unit super::requirements::AssertedPostconditions>,
@@ -147,6 +149,7 @@ impl<'unit> LoweringInput<'unit> {
             constant_reference_operands,
             runtime_calls: &[],
             present_result_calls: &[],
+            restated_members: const { &RestatedMembers::new() },
             presents_result: false,
             asserted_postconditions: None,
             erased_requirement_reports: &super::requirements::NO_ERASED_REQUIREMENT_REPORTS,
@@ -288,6 +291,18 @@ impl<'unit> LoweringInput<'unit> {
         self.presents_result = body;
 
         self
+    }
+
+    /// Adds the members of trait refinements that operators, conversions and loops follow.
+    pub const fn with_restated_members(mut self, members: &'unit RestatedMembers) -> Self {
+        self.restated_members = members;
+
+        self
+    }
+
+    /// Returns the member of a trait refinement that a call of a trait member for a type follows.
+    pub(crate) fn restated_member(&self, called: TraitMemberCall) -> Option<TraitMemberCall> {
+        self.restated_members.get(&called).copied()
     }
 
     /// Whether a call of `declaration` returns the `T?` of a trait member where the declaration says `T`.

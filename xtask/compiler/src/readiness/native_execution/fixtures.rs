@@ -8,6 +8,7 @@ pub(super) const RANGE_FIXTURE: &str = "xtask/fixtures/native-execution/half-ope
 pub(super) const SEQUENCE_ITERATION_FIXTURE: &str = "xtask/fixtures/native-execution/sequence-iteration.bray";
 pub(super) const NULLABLE_STATE_FIXTURE: &str = "xtask/fixtures/native-execution/nullable-state.bray";
 pub(super) const REFINED_VIEWS_FIXTURE: &str = "xtask/fixtures/native-execution/refined-views.bray";
+pub(super) const REFINED_OPERATIONS_FIXTURE: &str = "xtask/fixtures/native-execution/refined-operations.bray";
 pub(super) const TRAIT_POSTCONDITIONS_FIXTURE: &str = "xtask/fixtures/native-execution/trait-postconditions.bray";
 pub(super) const TRAIT_REQUIREMENTS_FIXTURE: &str = "xtask/fixtures/native-execution/trait-requirements.bray";
 pub(super) const PATTERN_CONDITIONS_FIXTURE: &str = "xtask/fixtures/native-execution/pattern-conditions.bray";
