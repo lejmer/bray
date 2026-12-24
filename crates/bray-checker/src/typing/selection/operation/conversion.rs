@@ -279,52 +279,6 @@ mod tests {
     use super::{c_variadic_promotion_target, validate_conversion};
 
     #[test]
-    fn callable_contracts_preserve_all_three_predicate_domains() {
-        use bray_symbols::{CallablePhaseBehavior, PredicateDomain, PredicateSemanticSummary};
-
-        let values = crate::test_support::semantic_values();
-
-        let result = values
-            .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(
-                bray_symbols::SymbolOrdinal::new(0),
-            ))
-            .expect("fixture completion result term must be valid");
-
-        for condition in [None, Some(result)] {
-            for source in [
-                PredicateDomain::Value,
-                PredicateDomain::Trusted,
-                PredicateDomain::Execution,
-            ] {
-                for target in [
-                    PredicateDomain::Value,
-                    PredicateDomain::Trusted,
-                    PredicateDomain::Execution,
-                ] {
-                    for guarantee in [false, true] {
-                        let phase = |domain| {
-                            let condition = PredicateSemanticSummary::new().with_condition(condition, domain);
-
-                            let (requirements, guarantees) = if guarantee {
-                                (Vec::new(), vec![condition])
-                            } else {
-                                (vec![condition], Vec::new())
-                            };
-
-                            CallablePhaseBehavior::empty().with_predicates(requirements, guarantees)
-                        };
-
-                        assert_eq!(
-                            super::phase_contract_is_compatible(values, 0, &phase(source), &phase(target)),
-                            source == target
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
     fn c_variadic_arguments_use_the_default_scalar_promotions() {
         let placeholder = tuple_type([]);
         let unit = test_unit(BoundUnitId::new(87), placeholder);

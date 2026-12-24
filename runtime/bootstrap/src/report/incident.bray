@@ -6,6 +6,7 @@ using core.memory;
 using std.memory;
 using internal bray.runtime.bootstrap;
 
+@copy
 @layout(c)
 internal struct Record
 {
@@ -32,7 +33,10 @@ trusted internal func parts(
     pos pointer: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> (u32, bray.runtime.bootstrap.PanicReportData)
     requires(trusted returned(pointer = pointer))
-    ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.1))
+    ensures(
+        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.1),
+        !trusted returned(pointer = pointer),
+    )
     uses(raw_memory)
 {
     let readable = trusted lambda(
@@ -56,6 +60,7 @@ trusted internal func parts(
 
 trusted internal func prepare(pos pointer: DataPointer<bray.runtime.bootstrap.ReportOutcome>) -> StoredOutcome
     requires(trusted returned(pointer = pointer))
+    ensures(!trusted returned(pointer = pointer))
 {
     let (state, report) = trusted parts(pointer);
 

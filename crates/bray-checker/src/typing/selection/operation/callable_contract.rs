@@ -485,3 +485,52 @@ fn phase_guarantees_are_compatible(
             .settled_promises()
             .all(|promise| promise.properties().iter().all(|property| promised(promise.entry(), *property)))
 }
+
+#[cfg(test)]
+mod tests {
+    use bray_symbols::{CallablePhaseBehavior, PredicateDomain, PredicateSemanticSummary};
+
+    #[test]
+    fn callable_contracts_preserve_all_three_predicate_domains() {
+        let values = crate::test_support::semantic_values();
+
+        let result = values
+            .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(
+                bray_symbols::SymbolOrdinal::new(0),
+            ))
+            .expect("fixture completion result term must be valid");
+
+        for condition in [None, Some(result)] {
+            for source in [
+                PredicateDomain::Value,
+                PredicateDomain::Trusted,
+                PredicateDomain::Execution,
+            ] {
+                for target in [
+                    PredicateDomain::Value,
+                    PredicateDomain::Trusted,
+                    PredicateDomain::Execution,
+                ] {
+                    for guarantee in [false, true] {
+                        let phase = |domain| {
+                            let condition = PredicateSemanticSummary::new().with_condition(condition, domain);
+
+                            let (requirements, guarantees) = if guarantee {
+                                (Vec::new(), vec![condition])
+                            } else {
+                                (vec![condition], Vec::new())
+                            };
+
+                            CallablePhaseBehavior::empty().with_predicates(requirements, guarantees)
+                        };
+
+                        assert_eq!(
+                            super::phase_contract_is_compatible(values, 0, &phase(source), &phase(target)),
+                            source == target
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

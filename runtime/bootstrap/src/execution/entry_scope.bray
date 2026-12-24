@@ -107,7 +107,10 @@ trusted internal func native_scope_enter(
     pos isolate: u32
 ) -> u64
     requires(trusted native_scope_storage(owner = &storage, bytes = bytes, align = align))
-    ensures(trusted native_scope_initialized(owner = &storage))
+    ensures(
+        trusted native_scope_initialized(owner = &storage),
+        !trusted native_scope_storage(owner = &storage, bytes = bytes, align = align),
+    )
     uses(intrinsic)
 {
     validate_native_scope(bytes, align);
@@ -142,6 +145,7 @@ trusted internal func publish_native_scope(
         trusted native_scope_storage(owner = storage, bytes = bytes, align = align),
         trusted entry_scope_owned(owner = &scope)
     )
+    ensures(!trusted native_scope_storage(owner = storage, bytes = bytes, align = align))
     uses(raw_memory, unchecked_init, layout_reinterpret)
 {
     let address = trusted std.memory.read<DataPointer<u8>>(std.memory.address_of<DataPointer<u8>>(storage));
@@ -212,6 +216,7 @@ trusted internal func borrow_native_scope(pos input: &DataPointer<u8>) -> &Entry
 @abi(c)
 trusted internal func native_scope_finish(pos storage: DataPointer<u8>) -> u32
     requires(trusted native_scope_initialized(owner = &storage))
+    ensures(!trusted native_scope_initialized(owner = &storage))
     uses(raw_memory, layout_reinterpret)
 {
     let address = trusted std.memory.read<DataPointer<u8>>(std.memory.address_of<DataPointer<u8>>(&storage));
@@ -219,7 +224,10 @@ trusted internal func native_scope_finish(pos storage: DataPointer<u8>) -> u32
 
     let take = trusted lambda(pos storage: &DataPointer<u8>, pos pointer: DataPointer<EntryScope>) -> EntryScope
         requires(trusted native_scope_initialized(owner = storage))
-        ensures(trusted entry_scope_owned(owner = &result))
+        ensures(
+            trusted entry_scope_owned(owner = &result),
+            !trusted native_scope_initialized(owner = storage),
+        )
         uses(raw_memory)
     {
         let permit = trusted lambda(pos storage: &DataPointer<u8>, pos pointer: DataPointer<EntryScope>)

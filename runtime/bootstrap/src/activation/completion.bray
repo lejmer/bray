@@ -22,7 +22,10 @@ trusted internal func take(
         trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer),
         trusted destination(pointer = pointer, outcome = outcome)
     )
-    ensures(trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer))
+    ensures(
+        trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer),
+        !trusted destination(pointer = pointer, outcome = outcome),
+    )
     uses(intrinsic, raw_memory, unchecked_init)
 {
     let acquire = trusted lambda(

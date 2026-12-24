@@ -90,8 +90,9 @@ trusted internal func report_primary_value(pos report: PanicReportData) -> Repor
 }
 
 // The C producer guarantees typed optional callbacks and retains their providers.
-// Reading arbitrary initialized bytes cannot establish this protocol.
-trusted internal func read_primary(pos pointer: DataPointer<ReportPrimary>) -> ReportPrimary
+// Reading arbitrary initialized bytes cannot establish this protocol. The slot holds an empty primary afterwards, so a
+// failure before the caller fills it again leaves no second owner.
+trusted internal func take_primary(pos pointer: DataPointer<ReportPrimary>) -> ReportPrimary
     requires(
         trusted native_primary_slot_callbacks(pointer = pointer),
         trusted core.memory.valid_write<ReportPrimary>(pointer = pointer, count = 1),
@@ -103,10 +104,17 @@ trusted internal func read_primary(pos pointer: DataPointer<ReportPrimary>) -> R
         trusted native_primary_callbacks(primary = &result),
         trusted core.memory.valid_write<ReportPrimary>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<ReportPrimary>(pointer = pointer),
+        trusted native_primary_slot_callbacks(pointer = pointer),
+        trusted core.memory.initialized_as<ReportPrimary>(pointer = pointer),
     )
-    uses(raw_memory)
+    executes(total)
+    uses(raw_memory, unchecked_init)
 {
-    return trusted std.memory.read<ReportPrimary>(pointer);
+    let primary: ReportPrimary = trusted std.memory.read<ReportPrimary>(pointer);
+
+    trusted std.memory.write<ReportPrimary>(pointer, empty_primary());
+
+    return primary;
 }
 
 trusted internal func primary_callbacks(pos primary: &ReportPrimary) -> (PanicMessageCopy?, PanicMessageRelease?)

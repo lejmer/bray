@@ -83,7 +83,10 @@ trusted internal func begin_driver_close(pos owner: &Current) -> bool
 
 trusted internal func take_driver_attachment(pos owner: &Current) -> bray.runtime.bootstrap.host.attachment.Owner?
     requires(trusted view_owned(owner = &owner.acquisition), owner.status == 0, trusted driver_closing(owner = owner))
-    ensures(trusted view_owned(owner = &owner.acquisition), trusted acquired_attachment_option(owner = &result))
+    ensures(
+        trusted view_owned(owner = &owner.acquisition), trusted acquired_attachment_option(owner = &result),
+        trusted driver_closing(owner = owner),
+    )
     uses(raw_memory, unchecked_init)
 {
     let value = trusted context(owner);

@@ -34,7 +34,10 @@ trusted internal func dispatch(
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
     )
-    ensures(trusted owned(root = root))
+    ensures(
+        trusted owned(root = root),
+        trusted destinations(root = root, output = output, records = records),
+    )
     uses(layout_reinterpret, raw_memory, unchecked_init)
 {
     let invoke = trusted std.memory.callable_from_pointer<bray.runtime.bootstrap.activation.callback.Invoke>(callback);
@@ -113,7 +116,10 @@ trusted internal func snapshot(
     pos output: DataPointer<bray.runtime.bootstrap.activation.requirements.Execution>,
 )
     requires(trusted owned(root = root), trusted snapshot_destination(root = root, output = output))
-    ensures(trusted owned(root = root))
+    ensures(
+        trusted owned(root = root),
+        trusted snapshot_destination(root = root, output = output),
+    )
     uses(intrinsic, raw_memory, unchecked_init)
 {
     let acquire = trusted lambda(pos root: DataPointer<bray.runtime.bootstrap.activation.Header>) -> Cursor
