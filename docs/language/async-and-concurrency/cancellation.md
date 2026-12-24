@@ -23,8 +23,8 @@ func checkpoint();
 ```
 
 These declarations belong to `std.run`. `cancellation_requested()` reports the current run's logical request state.
-`checkpoint()` enters cancellation when a request is pending and otherwise returns normally. Neither declaration is
-built-in.
+Outside [shielded cleanup](#cleanup-shielding), `checkpoint()` enters cancellation when a request is pending. Otherwise
+it returns normally. Neither declaration is built-in.
 
 Each run domain adds its own observation operations:
 
