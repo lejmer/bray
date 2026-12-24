@@ -42,7 +42,7 @@ pub(super) const fn format_english_runtime_role(role: DiagnosticRuntimeRole) -> 
         Role::SynchronousRootExecution => "synchronous root execution",
         Role::UnattachedRootExecution => "unattached root execution",
         Role::ForeignCallbackExecution => "foreign callback execution",
-        Role::NativeThreadExecution => "native thread execution",
+        Role::NativeThreadControlRegistration => "native thread control registration",
         Role::ThreadAttachmentEnter => "thread attachment entry",
         Role::ThreadAttachmentLeave => "thread attachment exit",
         Role::ThreadAttachmentMarkMain => "main thread marking",

@@ -29,7 +29,9 @@ pub(super) fn runtime_import_role(
         .map_err(FactQueryError::from)?;
 
     Ok(match hook.filter(|hook| hook.is_available()).map(|hook| hook.hook()) {
-        Some(ImplementationHook::NativeThreadExecution) => Some(RuntimeAbiRole::NativeThreadExecution),
+        Some(ImplementationHook::NativeThreadControlRegistration) => {
+            Some(RuntimeAbiRole::NativeThreadControlRegistration)
+        }
         _ => None,
     })
 }

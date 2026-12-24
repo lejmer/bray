@@ -1,0 +1,54 @@
+module worker_static;
+
+using core.atomic;
+using std.task;
+
+static CLEANED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+struct Probe
+{
+    value: usize;
+
+    finalize()
+    {
+        _ = core.atomic.fetch_add<usize, 3>(&CLEANED, value = 1);
+    }
+}
+
+@thread_local
+static PROBE: Probe =
+{
+    value = 7
+};
+
+// The program can only end after its workers have cleaned their own statics.
+struct Order
+{
+    value: usize;
+
+    finalize()
+    {
+        assert(core.atomic.load<usize, 1>(&CLEANED) != 0, "the worker kept its static");
+    }
+}
+
+static ORDER: Order =
+{
+    value = 1
+};
+
+async func child() -> usize
+{
+    await std.task.yield_now();
+
+    return PROBE.value;
+}
+
+async func main()
+{
+    assert(ORDER.value == 1, "the product static is live");
+
+    let value = try await child().start().join();
+
+    assert(value == 7, "the worker reached another value");
+}

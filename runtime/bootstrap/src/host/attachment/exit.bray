@@ -110,7 +110,7 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
 
         let synchronization = trusted lease_synchronization(&lease);
 
-        if bray.runtime.bootstrap.entry.bridge.store_control(synchronization, none) != 0
+        if bray.runtime.bootstrap.entry.bridge.store_control(synchronization, 0) != 0
         {
             trusted core.target.abort();
         }

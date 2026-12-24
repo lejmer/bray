@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.entry.control;
 
+using core.target;
 using internal bray.runtime.bootstrap.entry.bridge;
 using internal bray.runtime.bootstrap.pool;
 
@@ -72,6 +73,14 @@ trusted internal func announce_blocking(pos blocking: u8)
 
         _ = trusted callback(operation);
     }
+}
+
+// A native thread answers for its own run until it registers no callback again.
+@abi(c)
+trusted internal func register(pos callback: DataPointer<u8>)
+    uses(intrinsic)
+{
+    bray.runtime.bootstrap.entry.bridge.replace_control(trusted core.target.expose_address<u8>(callback));
 }
 
 trusted internal func control(pos operation: u32) -> u32

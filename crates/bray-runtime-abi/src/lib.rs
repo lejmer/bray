@@ -49,8 +49,7 @@ pub use product::{
     NativeProductProviderRoot, NativeProductRetirement, NativeProviderDomain, NativeStaticAccessCallback,
     NativeStaticAdmissionCallback, NativeStaticCleanupCallback, NativeStaticDuration, NativeStaticFinalizeCallback,
     NativeStaticFinalizer, NativeStaticHostEntry, NativeStaticIdentity, NativeStaticTransitionCallback,
-    NativeThreadStaticCleanupRegistration, NativeTypeIdentity, PRODUCT_HOST_ABI_VERSION,
-    PROVIDER_HOST_SERVICES,
+    NativeThreadStaticCleanupRegistration, NativeTypeIdentity, PRODUCT_HOST_ABI_VERSION, PROVIDER_HOST_SERVICES,
 };
 pub use provider::{
     NativeProviderCallbacks, NativeProviderOwner, NativeProviderReference, NativeProviderReferences,
@@ -66,9 +65,8 @@ pub use runtime::{
     NativeFrameState, NativeFrameStateCallback, NativeInactiveFrame, NativeInactiveFrameTransfer,
     NativeLaneRequirements, NativeRootHandle, NativeRootStart, NativeRunOutcome, NativeRunState,
     NativeRuntimeConfiguration, NativeRuntimeEventCallback, NativeRuntimeStatus, NativeStringView,
-    NativeSynchronousRootCallback, NativeTaskAllocation, NativeTaskHandle, NativeThreadCancellationCallback,
-    NativeThreadOperationCallback, NativeValueCleanupCallback, NativeWakeCallback, PERFORMANCE_OBSERVATION_HEADER,
-    PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT,
+    NativeSynchronousRootCallback, NativeTaskAllocation, NativeTaskHandle, NativeValueCleanupCallback,
+    NativeWakeCallback, PERFORMANCE_OBSERVATION_HEADER, PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT,
 };
 pub use symbols::{
     MEMORY_ALLOCATION_OBSERVATION_SYMBOL, MEMORY_COPY_OBSERVATION_SYMBOL, MEMORY_OBSERVATION_BEGIN_SYMBOL,

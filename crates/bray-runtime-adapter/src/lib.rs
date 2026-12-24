@@ -2,11 +2,9 @@
 
 #![deny(unsafe_code)]
 
-#[cfg(any(feature = "callback", feature = "scheduler", feature = "event", feature = "test-host"))]
+#[cfg(any(feature = "scheduler", feature = "event", feature = "test-host"))]
 #[macro_use]
 mod export;
-#[cfg(feature = "callback")]
-mod callback;
 #[cfg(feature = "event")]
 mod event;
 #[cfg(feature = "scheduler")]

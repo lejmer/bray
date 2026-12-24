@@ -129,11 +129,6 @@ mod tests {
         }
 
         assert!(!include_str!("../../../../crates/bray-runtime/src/frame.rs").contains("consume_native_report"));
-
-        assert!(
-            !include_str!("../../../../crates/bray-runtime/src/native/callback.rs")
-                .contains("substrate_panic_report_initialization")
-        );
     }
 
     #[test]

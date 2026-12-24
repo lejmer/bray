@@ -18,7 +18,7 @@ use super::smoke::{command_output, standard_library};
 
 // Each fixture is built in development and release modes and must exit with its code. It must write one report line
 // for each cleanup failure that no code receives or for its failed entry, and nothing else.
-const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 28] = [
+const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 30] = [
     (
         "async-panicked-entry",
         include_str!("../../../fixtures/native-execution/async-panicked-entry.bray"),
@@ -130,6 +130,18 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 28] = [
     (
         "cleanup-thread",
         include_str!("../../../fixtures/native-execution/cleanup-thread.bray"),
+        0,
+        0,
+    ),
+    (
+        "worker-static",
+        include_str!("../../../fixtures/native-execution/worker-static.bray"),
+        0,
+        0,
+    ),
+    (
+        "thread-cancellation",
+        include_str!("../../../fixtures/native-execution/thread-cancellation.bray"),
         0,
         0,
     ),
@@ -280,13 +292,10 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
 
             let build_seconds = building.elapsed().as_secs_f64();
 
-            // `std.thread` still runs its entries through the Rust adapter.
-            if name != "thread-refused-allocation" {
-                super::provenance::audit_product_runtime(&native, &bray_units, &output)
-                    .map_err(CommandError::EntrySmoke)?;
+            super::provenance::audit_product_runtime(&native, &bray_units, &output)
+                .map_err(CommandError::EntrySmoke)?;
 
-                super::provenance::audit_runtime_units(&runtime_units, &bray_units, target, &map)?;
-            }
+            super::provenance::audit_runtime_units(&runtime_units, &bray_units, target, &map)?;
 
             if name == "async-direct" {
                 let host = native.executable_host().expect("async executable retains its host");

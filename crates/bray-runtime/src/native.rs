@@ -2,7 +2,6 @@
 mod macros;
 mod activation;
 pub(crate) mod bridge;
-mod callback;
 #[cfg(test)]
 mod entry;
 #[cfg(test)]

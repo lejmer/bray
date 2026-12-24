@@ -247,8 +247,8 @@ impl Compilation {
             Some(reachability)
         };
 
-        let (host, runtime_plan, host_statics, native_statics, callable_effects, runtime_dependencies) =
-            self.close_executable_host(
+        let (host, runtime_plan, host_statics, native_statics, callable_effects, runtime_dependencies) = self
+            .close_executable_host(
                 product,
                 kind,
                 final_image,

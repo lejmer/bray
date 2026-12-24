@@ -323,15 +323,15 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: [EstablishRootRun, ExecuteCallbackRoot]
             }
-            NativeThreadExecution {
-                "Execute one Bray-owned native-thread root behind its runtime boundary.", "native_thread_execution",
-                native: (NATIVE_THREAD_EXECUTION_SYMBOL = "bray_runtime_native_thread_execution", [Pointer, Usize, Pointer, Usize, PanicReportPointer] -> U32),
+            NativeThreadControlRegistration {
+                "Select the callback that controls the run of the current Bray-owned native thread.", "native_thread_control_registration",
+                native: (NATIVE_THREAD_CONTROL_REGISTRATION_SYMBOL = "bray_runtime_native_thread_control_registration", [Pointer] -> Void),
                 service: Host,
-                call_hook: (NativeThreadExecution),
-                compiler: C [Pointer, Usize, Pointer, Usize, Pointer] -> U32,
-                owner: Callback, availability: All, bootstrap: (), host_control: false,
+                call_hook: (NativeThreadControlRegistration),
+                compiler: C [Pointer] -> Void,
+                owner: Bootstrap, availability: All, bootstrap: ("entry.control.register"), host_control: false,
                 capabilities: [],
-                effects: [PublishTerminalState, ObserveCancellation, EstablishVisibility]
+                effects: [ObserveCancellation]
             }
             ThreadAttachmentEnter {
                 "Acquire primitive exact-thread attachment ownership.", "thread_attachment_enter",

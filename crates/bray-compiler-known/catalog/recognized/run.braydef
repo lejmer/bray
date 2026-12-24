@@ -91,18 +91,21 @@ scope StandardThread at std.thread {
         }
     }
 
-    declaration StandardNativeThreadExecution {
-        identity name execute_native_thread;
-        implementation NativeThreadExecution;
+    declaration StandardNativeThreadControlRegistration {
+        identity name register_native_thread_control;
+        implementation NativeThreadControlRegistration;
 
         surface {
-            trusted internal func execute_native_thread(
-                pos operation: ThreadOperation,
-                pos context: usize,
-                pos cancellation: DataPointer<u8>,
-                pos cancellation_context: usize,
-                pos panic_report: DataPointer<PanicReport>,
-            ) -> u32;
+            trusted internal func register_native_thread_control(pos callback: DataPointer<u8>);
+        }
+    }
+
+    declaration StandardNativeThreadControl {
+        identity name native_thread_control;
+        implementation NativeThreadEntry;
+
+        surface {
+            trusted internal func native_thread_control(pos operation: u32) -> u32;
         }
     }
 
