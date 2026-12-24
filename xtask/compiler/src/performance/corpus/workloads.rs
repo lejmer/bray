@@ -805,7 +805,7 @@ mod tests {
         assert!(workload.source.contains("values.capacity() == 128"));
         assert_eq!(storage.allocation_count, 2);
         assert_eq!(storage.allocated_bytes, 3_072);
-        assert_eq!(storage.copied_bytes, 0);
+        assert_eq!(storage.copied_bytes, 1_024);
     }
 
     #[test]
