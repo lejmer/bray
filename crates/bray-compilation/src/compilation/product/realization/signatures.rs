@@ -258,7 +258,7 @@ impl Compilation {
             })
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        let unit = self.codegen_mir_for_plan(instance.key(), bray_ir::MirUnitId::new(0), None, cancellation)?;
+        let unit = self.codegen_body_mir(instance.key(), cancellation)?;
 
         let context = unit
             .cleanup_continuation()
