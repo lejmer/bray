@@ -420,7 +420,7 @@ fn a_call_that_denies_a_trusted_predicate_ends_what_was_known() {
     let pass = |call: &str, ensures: &str| {
         format!(
             r#"{DOORS}
-                func pass<D>(pos door: &D)
+                trusted func pass<D>(pos door: &D)
                     with(D: Door)
                     requires(trusted D(Door).unlocked(door))
                     {ensures}
