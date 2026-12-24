@@ -4,7 +4,7 @@ using std.memory;
 
 func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut buffer: Buffer = try Buffer(capacity = 0);
+    let mut buffer: Buffer = Buffer();
 
     try buffer.reserve(additional = 3);
     try buffer.push(4);

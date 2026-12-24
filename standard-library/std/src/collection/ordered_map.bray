@@ -22,11 +22,20 @@ struct OrderedMap<Key, Value>
 {
     internal mut tree: OrderedTree<OrderedMapItem<Key, Value>>;
 
-    /// Creates an empty map able to retain at least `capacity` entries without growing.
-    trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
+    /// Creates an empty map without allocating memory.
+    const construct() -> Self
     {
-        let tree: OrderedTree<OrderedMapItem<Key, Value>> = try OrderedTree<OrderedMapItem<Key, Value>>(
-            capacity = capacity
+        return
+        {
+            tree = OrderedTree<OrderedMapItem<Key, Value>>(),
+        };
+    }
+
+    /// Creates an empty map able to retain at least `capacity` entries without growing.
+    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    {
+        let tree: OrderedTree<OrderedMapItem<Key, Value>> = try OrderedTree<OrderedMapItem<Key, Value>>.with_capacity(
+            capacity
         );
 
         return Ok(

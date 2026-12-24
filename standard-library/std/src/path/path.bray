@@ -92,8 +92,8 @@ struct Path
         let prefix_length: usize = path_prefix_length(source);
         let rooted: bool = path_has_root(source);
         let anchored: bool = path_is_anchored(source);
-        let mut output: std.bytes.Buffer = try allocate_buffer();
-        let mut segment_starts: std.collection.List<usize> = try empty_segment_starts();
+        let mut output: std.bytes.Buffer = std.bytes.Buffer();
+        let mut segment_starts: std.collection.List<usize> = std.collection.List<usize>();
         let mut output_length: usize = prefix_length;
         let mut index: usize = prefix_length;
 

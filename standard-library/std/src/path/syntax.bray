@@ -257,15 +257,6 @@ internal func append_segment(
     return Ok(next_length + end - start);
 }
 
-internal func empty_segment_starts() -> Result<std.collection.List<usize>, PathError>
-{
-    match std.collection.List<usize>(capacity = 0)
-    {
-        case Ok(list) { return Ok(list); }
-        case Error(_) { return Error(PathError.MemoryLayout); }
-    }
-}
-
 internal func push_segment_start(pos starts: &mut std.collection.List<usize>, value: usize) -> Result<unit, PathError>
 {
     match starts.push(value)

@@ -27,17 +27,11 @@ internal struct WaitQueue
     mut head: usize;
     mut next_ticket: usize;
 
-    trusted construct() -> Self
+    const construct() -> Self
     {
-        let entries: std.collection.List<WaiterEntry> = match std.collection.List<WaiterEntry>()
-        {
-            case Ok(list) { yield list; }
-            case Error(_) { panic("channel waiter storage cannot be allocated"); }
-        };
-
         return
         {
-            entries = entries,
+            entries = std.collection.List<WaiterEntry>(),
             head = 0,
             next_ticket = 0,
         };

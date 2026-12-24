@@ -146,7 +146,7 @@ func unsigned_words_encode_in_little_endian_order()
 @test
 func byte_buffer_mutation() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let empty: std.bytes.Buffer = try std.bytes.Buffer();
+    let empty: std.bytes.Buffer = std.bytes.Buffer();
     let initial: bytes = b"AB";
     let mut buffer: std.bytes.Buffer = try std.bytes.Buffer.from_slice(&initial[..]);
 
@@ -218,7 +218,7 @@ func byte_slice_comparison_boundaries()
 @test
 func byte_buffer_growth_and_exact_reservation() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut buffer: std.bytes.Buffer = try std.bytes.Buffer(capacity = 0);
+    let mut buffer: std.bytes.Buffer = std.bytes.Buffer();
 
     try buffer.push(1);
 
@@ -248,7 +248,7 @@ func byte_buffer_growth_and_exact_reservation() -> Result<unit, std.memory.Memor
 @test
 func byte_buffer_growth_reports_length_overflow() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut buffer: std.bytes.Buffer = try std.bytes.Buffer(capacity = 1);
+    let mut buffer: std.bytes.Buffer = try std.bytes.Buffer.with_capacity(1);
 
     try buffer.push(1);
 
@@ -265,7 +265,7 @@ func byte_buffer_growth_reports_length_overflow() -> Result<unit, std.memory.Mem
 @test
 func full_byte_buffer_push_relocates_before_initializing_spare_storage() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut buffer: std.bytes.Buffer = try std.bytes.Buffer(capacity = 24);
+    let mut buffer: std.bytes.Buffer = try std.bytes.Buffer.with_capacity(24);
 
     try buffer.resize(new_length = 24, fill = 7);
     try buffer.push(9);

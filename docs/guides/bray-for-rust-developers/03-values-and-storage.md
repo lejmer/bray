@@ -268,12 +268,12 @@ using std.collection.ListElementIndex;
 
 These named implementations provide the list's iteration and indexing operations. We'll explain how they are selected in part 4.
 
-Creating and growing a list can fail. To propagate those errors as we did in part 2, change the signature of `main` to `func main() -> Result<unit, std.memory.MemoryLayoutError>`. Add `return Ok(unit);` at the end of its body. Insert all remaining statements before that return.
+Reserving memory for a list and growing it can fail. To propagate those errors as we did in part 2, change the signature of `main` to `func main() -> Result<unit, std.memory.MemoryLayoutError>`. Add `return Ok(unit);` at the end of its body. Insert all remaining statements before that return.
 
 Add the list after the last use of `selected`:
 
 ```bray
-let mut delivery: std.collection.List<Item> = try std.collection.List<Item>(capacity = 2);
+let mut delivery: std.collection.List<Item> = try std.collection.List<Item>.with_capacity(2);
 
 try delivery.push(packed);
 try delivery.push(reserve);

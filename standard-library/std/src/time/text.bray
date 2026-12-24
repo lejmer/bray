@@ -128,9 +128,9 @@ trusted internal func temporal_text_buffer(pos required: u64) -> Result<std.memo
         return Error(TimeError.OutOfRange);
     }
 
-    let created: Result<std.memory.RawBuffer<u8>, std.memory.MemoryLayoutError> = std.memory.RawBuffer<u8>(
-        capacity = capacity,
-    );
+    let created: Result<std.memory.RawBuffer<u8>, std.memory.MemoryLayoutError> = std.memory.RawBuffer<
+        u8
+    >.with_capacity(capacity);
 
     match created
     {

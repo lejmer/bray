@@ -793,7 +793,6 @@ mod tests {
             "StandardRawAllocationPointer",
             "StandardRawBuffer",
             "StandardRawBufferCapacity",
-            "StandardRawBufferConstructor",
             "StandardRawBufferInitialized",
             "StandardRawBufferPointer",
             "StandardRoundTo",

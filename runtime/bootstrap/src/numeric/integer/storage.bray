@@ -31,7 +31,7 @@ trusted internal func zeroed(pos count: usize) -> Natural
         };
     }
 
-    match std.collection.List<u64>(capacity = count)
+    match std.collection.List<u64>.with_capacity(count)
     {
         case Ok(value)
         {

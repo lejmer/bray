@@ -96,7 +96,10 @@ struct RawBuffer<T>
     capacity: usize;
     initialized: usize;
 
-    trusted construct(capacity: usize) -> Result<Self, MemoryLayoutError>
+    const construct() -> Self
+        ensures(result.capacity == 0, result.initialized == 0);
+
+    trusted construct with_capacity(pos capacity: usize) -> Result<Self, MemoryLayoutError>
         uses(manual_alloc);
 }
 
@@ -137,16 +140,18 @@ trusted func set_initialized_count<T>(pos buffer: &mut RawBuffer<T>, count: usiz
 
 `RawBuffer<T>` is not copyable.
 
-`RawBuffer<T>(capacity = capacity)` computes `layout_of<T>(count = capacity)`.
+`RawBuffer<T>()` creates a buffer without memory. It allocates nothing and can run at compile time.
 
-If the layout cannot be represented for the selected target profile, the constructor returns the corresponding
+`RawBuffer<T>.with_capacity(capacity)` computes `layout_of<T>(count = capacity)`.
+
+If the layout cannot be represented for the selected target profile, `with_capacity` returns the corresponding
 `MemoryLayoutError`.
 
-When the constructor returns `Result.Error`, no allocation owner is created.
+When `with_capacity` returns `Result.Error`, no allocation owner is created.
 
-If allocation fails after the layout is valid, the constructor panics according to the allocation rules.
+If allocation fails after the layout is valid, `with_capacity` panics according to the allocation rules.
 
-When the constructor returns `Result.Ok(buffer)`, `buffer.capacity == capacity` and `buffer.initialized == 0`.
+When `with_capacity` returns `Result.Ok(buffer)`, `buffer.capacity == capacity` and `buffer.initialized == 0`.
 
 `RawBuffer<T>` owns its allocation and deallocates it when destroyed.
 

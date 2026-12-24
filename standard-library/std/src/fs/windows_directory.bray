@@ -394,7 +394,7 @@ trusted internal func allocate_windows_directory_pattern(
         trusted core.memory.initialized_range_as<u8>(pointer = address, count = count),
     )
 {
-    let mut buffer: std.memory.RawBuffer<u16> = match std.memory.RawBuffer<u16>(capacity = count / 2 + 3)
+    let mut buffer: std.memory.RawBuffer<u16> = match std.memory.RawBuffer<u16>.with_capacity(count / 2 + 3)
     {
         case Ok(value) { yield value; }
         case Error(_) { return Error(internal std.platform.invalid_input_status()); }

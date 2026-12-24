@@ -9,7 +9,17 @@ struct Deque<T>
 {
     internal mut storage: std.memory.SlotBuffer<T, std.collection.ring.Ring>;
 
-    trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
+    /// Creates an empty deque without allocating memory.
+    const construct() -> Self
+    {
+        return
+        {
+            storage = internal std.collection.ring.from_slots<T>(std.memory.RawBuffer<T>()),
+        };
+    }
+
+    /// Creates an empty deque with room for `capacity` elements.
+    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
     {
         return Ok(
             {

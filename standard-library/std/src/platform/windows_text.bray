@@ -20,7 +20,7 @@ trusted internal func zeroed_windows_text(pos units: usize) -> Result<std.memory
         return Error(exhausted_status());
     }
 
-    let mut buffer: std.memory.RawBuffer<u16> = match std.memory.RawBuffer<u16>(capacity = units)
+    let mut buffer: std.memory.RawBuffer<u16> = match std.memory.RawBuffer<u16>.with_capacity(units)
     {
         case Ok(value) { yield value; }
         case Error(_) { return Error(exhausted_status()); }
@@ -60,7 +60,7 @@ trusted internal func owned_windows_text(
         return Error(exhausted_status());
     }
 
-    let mut storage: std.memory.RawBuffer<u16> = match std.memory.RawBuffer<u16>(capacity = units + extra)
+    let mut storage: std.memory.RawBuffer<u16> = match std.memory.RawBuffer<u16>.with_capacity(units + extra)
     {
         case Ok(buffer) { yield buffer; }
         case Error(_) { return Error(exhausted_status()); }

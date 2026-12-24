@@ -22,10 +22,19 @@ struct HashSet<Value>
 {
     internal mut table: HashTable<SetItem<Value>>;
 
-    /// Creates an empty set able to retain at least `capacity` values without growing.
-    trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
+    /// Creates an empty set without allocating memory.
+    const construct() -> Self
     {
-        let table: HashTable<SetItem<Value>> = try HashTable<SetItem<Value>>(capacity = capacity);
+        return
+        {
+            table = HashTable<SetItem<Value>>(),
+        };
+    }
+
+    /// Creates an empty set able to retain at least `capacity` values without growing.
+    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    {
+        let table: HashTable<SetItem<Value>> = try HashTable<SetItem<Value>>.with_capacity(capacity);
 
         return Ok(
             {

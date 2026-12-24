@@ -36,7 +36,7 @@ using std.memory;
 
 func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut buffer: std.bytes.Buffer = try std.bytes.Buffer(capacity = 0);
+    let mut buffer: std.bytes.Buffer = std.bytes.Buffer();
     let mut index: usize = 0;
 
     while index < 64
@@ -72,7 +72,7 @@ using std.memory;
 
 func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut buffer: std.bytes.Buffer = try std.bytes.Buffer(capacity = 0);
+    let mut buffer: std.bytes.Buffer = std.bytes.Buffer();
     let mut index: usize = 0;
 
     while index < 4096

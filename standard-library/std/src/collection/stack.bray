@@ -6,10 +6,19 @@ struct Stack<T>
 {
     internal mut storage: Deque<T>;
 
-    /// Creates an empty stack with an optional reserved capacity.
-    trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
+    /// Creates an empty stack without allocating memory.
+    const construct() -> Self
     {
-        let storage: Deque<T> = try Deque<T>(capacity = capacity);
+        return
+        {
+            storage = Deque<T>(),
+        };
+    }
+
+    /// Creates an empty stack with room for `capacity` elements.
+    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    {
+        let storage: Deque<T> = try Deque<T>.with_capacity(capacity);
 
         return Ok(
             {

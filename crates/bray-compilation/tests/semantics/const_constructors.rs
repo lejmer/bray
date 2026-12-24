@@ -1,8 +1,9 @@
 //! Constructors that can run in constant evaluation, and the owners that `const` callables create.
 
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{Diagnostic, DiagnosticKind, SeverityKind};
 
 use super::support::fixtures::source_errors;
+use crate::raw_memory_refinements::std_memory_diagnostics;
 
 const DECLARATIONS: &str = r#"
     trusted module app;
@@ -245,6 +246,56 @@ fn constant_evaluation_does_not_drop_an_owner_in_a_default() {
     }
 
     assert_valid(&format!("{quiet} func build() -> Digit {{ return {{}}; }}"));
+}
+
+#[test]
+fn a_const_call_creates_an_owner_of_values_whose_type_is_a_parameter() {
+    let declarations = "module std.test;
+
+        using std.memory;
+
+        struct Loud { value: i32; destruct() { panic(\"cleanup\"); } }
+
+        const func empty<T>() -> std.memory.RawBuffer<T> { return std.memory.RawBuffer<T>(); }
+        const func numbers() -> std.memory.RawBuffer<u32> { return empty<u32>(); }
+
+        static NUMBERS: std.memory.RawBuffer<u32> = empty<u32>();
+        static LOUD: std.memory.RawBuffer<Loud> = empty<Loud>();
+        ";
+
+    for (function, is_total) in [
+        (
+            "func build() -> std.memory.RawBuffer<u32> executes(total) { return empty<u32>(); }",
+            true,
+        ),
+        (
+            "func build() -> std.memory.RawBuffer<u32> executes(total) { return numbers(); }",
+            true,
+        ),
+        // Each value in the buffer needs capacity to end, so a buffer of them secures some for itself.
+        (
+            "func build() -> std.memory.RawBuffer<Loud> executes(total) { return empty<Loud>(); }",
+            false,
+        ),
+        (
+            "func build<T>() -> std.memory.RawBuffer<T> executes(total) { return empty<T>(); }",
+            false,
+        ),
+    ] {
+        let kinds = std_memory_diagnostics(&format!("{declarations}{function}"))
+            .iter()
+            .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+            .map(Diagnostic::kind)
+            .collect::<Vec<_>>();
+
+        let expected = if is_total {
+            Vec::new()
+        } else {
+            vec![DiagnosticKind::CheckingExecutionGuaranteeNotProven]
+        };
+
+        assert_eq!(kinds, expected, "{function}");
+    }
 }
 
 #[test]

@@ -298,7 +298,7 @@ The recognized declarations under `std.memory` are:
 - `RawBuffer<T>` and its `pointer`, `capacity`, and `initialized` fields,
 - `Output<T>` and `InPlace<T>` protected output construction,
 - `AnchoredView<T, Owner>` and `AnchoredViewMut<T, Capability>` dependency-bearing views,
-- the `RawBuffer<T>(capacity)` primary constructor,
+- the `RawBuffer<T>()` primary constructor and `RawBuffer<T>.with_capacity(capacity)`,
 - `capacity<T>(buffer)`,
 - `initialized_count<T>(buffer)`,
 - `pointer<T>(buffer)`,

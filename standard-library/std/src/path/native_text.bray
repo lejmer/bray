@@ -31,7 +31,7 @@ struct NativeText
         }
 
         let capacity: usize = try utf16_byte_length(encoded);
-        let mut buffer: std.bytes.Buffer = try allocate_buffer(capacity = capacity);
+        let mut buffer: std.bytes.Buffer = try allocate_buffer(capacity);
 
         try append_utf16_encoded(&mut buffer, encoded);
 
@@ -162,9 +162,9 @@ internal func path_from_buffer(pos buffer: std.bytes.Buffer) -> Result<Path, Pat
     return Path.from_native(native);
 }
 
-internal func allocate_buffer(capacity: usize = 0) -> Result<std.bytes.Buffer, PathError>
+internal func allocate_buffer(pos capacity: usize) -> Result<std.bytes.Buffer, PathError>
 {
-    match std.bytes.Buffer(capacity = capacity)
+    match std.bytes.Buffer.with_capacity(capacity)
     {
         case Ok(buffer) { return Ok(buffer); }
         case Error(_) { return Error(PathError.MemoryLayout); }
@@ -352,7 +352,7 @@ internal func decode_utf16(pos bytes: &[u8]) -> Result<string, PathError>
         return Error(PathError.InvalidNativeValue);
     }
 
-    let mut utf8: std.bytes.Buffer = try allocate_buffer();
+    let mut utf8: std.bytes.Buffer = std.bytes.Buffer();
     let mut index: usize = 0;
 
     while index < bytes.length()

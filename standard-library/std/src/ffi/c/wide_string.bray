@@ -88,7 +88,7 @@ struct OwnedWideString
 
         let created: Result<std.collection.List<WideChar>, std.memory.MemoryLayoutError> = std.collection.List<
             WideChar
-        >(capacity = count);
+        >.with_capacity(count);
 
         let mut storage: std.collection.List<WideChar> = match consume created
         {

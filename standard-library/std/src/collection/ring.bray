@@ -93,19 +93,19 @@ trusted internal func allocate<T>(
     capacity: usize,
 ) -> Result<std.memory.SlotBuffer<T, Ring>, std.memory.MemoryLayoutError>
 {
-    return Ok(from_slots<T>(try std.memory.RawBuffer<T>(capacity = capacity)));
+    return Ok(from_slots<T>(try std.memory.RawBuffer<T>.with_capacity(capacity)));
 }
 
 /// Takes a ring with its memory out of `storage`, which gets one without values or memory.
 trusted internal func take_all<T>(pos storage: &mut std.memory.SlotBuffer<T, Ring>) -> std.memory.SlotBuffer<T, Ring>
 {
-    let empty: std.memory.SlotBuffer<T, Ring> = from_slots<T>(internal std.memory.empty_buffer<T>());
+    let empty: std.memory.SlotBuffer<T, Ring> = from_slots<T>(std.memory.RawBuffer<T>());
 
     return std.memory.replace<std.memory.SlotBuffer<T, Ring>>(storage, empty);
 }
 
 /// Returns a ring without values that uses empty slots.
-internal func from_slots<T>(pos slots: std.memory.RawBuffer<T>) -> std.memory.SlotBuffer<T, Ring>
+internal const func from_slots<T>(pos slots: std.memory.RawBuffer<T>) -> std.memory.SlotBuffer<T, Ring>
 {
     return
     {
@@ -189,7 +189,7 @@ trusted internal func reallocate<T>(
 ) -> Result<unit, std.memory.MemoryLayoutError>
     uses(manual_alloc)
 {
-    let mut replacement: std.memory.RawBuffer<T> = try std.memory.RawBuffer<T>(capacity = new_capacity);
+    let mut replacement: std.memory.RawBuffer<T> = try std.memory.RawBuffer<T>.with_capacity(new_capacity);
     let head: usize = storage.occupancy.head;
     let count: usize = storage.occupancy.count;
     let contiguous: usize = std.order.minimum<usize>(count, storage.slots.capacity - head);

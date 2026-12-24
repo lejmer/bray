@@ -57,7 +57,7 @@ func owned_ordered_value(pos identity: u64, pos byte: u8) -> Result<OwnedOrdered
 @test
 trusted func ordered_map_orders_lookup_updates_and_ranges() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut map: std.collection.OrderedMap<u64, u64> = try std.collection.OrderedMap<u64, u64>(capacity = 2);
+    let mut map: std.collection.OrderedMap<u64, u64> = try std.collection.OrderedMap<u64, u64>.with_capacity(2);
     let mut key: u64 = 64;
 
     while key > 0
@@ -174,7 +174,7 @@ trusted func ordered_map_orders_lookup_updates_and_ranges() -> Result<unit, std.
 @test
 trusted func ordered_set_orders_replaces_removes_and_ranges() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut set: std.collection.OrderedSet<u64> = try std.collection.OrderedSet<u64>();
+    let mut set: std.collection.OrderedSet<u64> = std.collection.OrderedSet<u64>();
 
     let member_count: u64 = 96;
 
@@ -249,7 +249,7 @@ trusted func assert_even_range(
     count: u64,
 ) -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut set: std.collection.OrderedSet<u64> = try std.collection.OrderedSet<u64>();
+    let mut set: std.collection.OrderedSet<u64> = std.collection.OrderedSet<u64>();
 
     let member_count: u64 = 10;
 
@@ -322,8 +322,8 @@ trusted func ordered_ranges_hold_what_lies_within_their_bounds() -> Result<unit,
 trusted func ordered_collections_preserve_membership_under_monotonic_updates(
 ) -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut ascending: std.collection.OrderedMap<u64, u64> = try std.collection.OrderedMap<u64, u64>();
-    let mut descending: std.collection.OrderedSet<u64> = try std.collection.OrderedSet<u64>();
+    let mut ascending: std.collection.OrderedMap<u64, u64> = std.collection.OrderedMap<u64, u64>();
+    let mut descending: std.collection.OrderedSet<u64> = std.collection.OrderedSet<u64>();
 
     let value_count: u64 = 1024;
 
@@ -376,7 +376,7 @@ trusted func ordered_collections_preserve_owning_values_through_cleanup() -> Res
     let mut map: std.collection.OrderedMap<OwnedOrderedValue, OwnedOrderedValue> = try std.collection.OrderedMap<
         OwnedOrderedValue,
         OwnedOrderedValue
-    >(capacity = 1);
+    >.with_capacity(1);
 
     let value_count: u64 = 48;
 
@@ -407,7 +407,7 @@ trusted func ordered_collections_preserve_owning_values_through_cleanup() -> Res
 
     {
         let mut partially_consumed: std.collection.OrderedMap<OwnedOrderedValue, OwnedOrderedValue> =
-            try std.collection.OrderedMap<OwnedOrderedValue, OwnedOrderedValue>();
+            std.collection.OrderedMap<OwnedOrderedValue, OwnedOrderedValue>();
 
         let partial_count: u64 = 12;
 
@@ -428,9 +428,9 @@ trusted func ordered_collections_preserve_owning_values_through_cleanup() -> Res
         assert(first.0.identity == 0);
     }
 
-    let mut set: std.collection.OrderedSet<OwnedOrderedValue> = try std.collection.OrderedSet<OwnedOrderedValue>(
-        capacity = 1
-    );
+    let mut set: std.collection.OrderedSet<OwnedOrderedValue> = try std.collection.OrderedSet<
+        OwnedOrderedValue
+    >.with_capacity(1);
 
     for identity in 0..value_count
     {
@@ -459,8 +459,8 @@ trusted func ordered_collections_preserve_owning_values_through_cleanup() -> Res
 trusted func ordered_collections_cover_empty_zero_sized_and_capacity_failure(
 ) -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let map: std.collection.OrderedMap<u64, unit> = try std.collection.OrderedMap<u64, unit>();
-    let set: std.collection.OrderedSet<unit> = try std.collection.OrderedSet<unit>();
+    let map: std.collection.OrderedMap<u64, unit> = std.collection.OrderedMap<u64, unit>();
+    let set: std.collection.OrderedSet<unit> = std.collection.OrderedSet<unit>();
 
     assert(map.is_empty());
     assert(set.is_empty());
@@ -470,8 +470,8 @@ trusted func ordered_collections_cover_empty_zero_sized_and_capacity_failure(
     std.testing.assert_absent(set.first());
     std.testing.assert_absent(set.last());
 
-    std.testing.assert_error<std.collection.OrderedMap<u64, u64>, std.memory.MemoryLayoutError>(
-        std.collection.OrderedMap<u64, u64>(capacity = ~0)
+    _ = std.testing.assert_error<std.collection.OrderedMap<u64, u64>, std.memory.MemoryLayoutError>(
+        std.collection.OrderedMap<u64, u64>.with_capacity(~0)
     );
 
     return Ok(unit);

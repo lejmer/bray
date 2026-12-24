@@ -71,9 +71,9 @@ trusted internal func copy_context_text(pos address: DataPointer<u8>, length: u6
 
 trusted internal func context_buffer(pos capacity: usize) -> std.memory.RawBuffer<u8>
 {
-    let created: Result<std.memory.RawBuffer<u8>, std.memory.MemoryLayoutError> = std.memory.RawBuffer<u8>(
-        capacity = capacity
-    );
+    let created: Result<std.memory.RawBuffer<u8>, std.memory.MemoryLayoutError> = std.memory.RawBuffer<
+        u8
+    >.with_capacity(capacity);
 
     match consume created
     {

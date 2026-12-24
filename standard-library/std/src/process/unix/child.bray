@@ -84,8 +84,8 @@ trusted internal func platform_child_spawn(
         }
     };
 
-    let mut actions: std.memory.RawBuffer<u64> = match std.memory.RawBuffer<u64>(
-        capacity = std.os.unix.SPAWN_FILE_ACTION_WORDS
+    let mut actions: std.memory.RawBuffer<u64> = match std.memory.RawBuffer<u64>.with_capacity(
+        std.os.unix.SPAWN_FILE_ACTION_WORDS
     )
     {
         case Ok(value) { yield value; }

@@ -19,12 +19,41 @@ struct RawBuffer<T>
     capacity: usize;
     initialized: usize;
 
-    trusted construct(capacity: usize) -> Result<Self, MemoryLayoutError>
+    /// Creates a buffer without memory.
+    trusted const construct() -> Self
+        ensures(result.capacity == 0, result.initialized == 0)
+    {
+        // No operation accesses memory through a buffer without slots.
+        let permit = trusted const lambda(pos pointer: DataPointer<T>)
+            ensures(
+                trusted core.memory.sole_ownership<T>(pointer),
+                trusted core.memory.valid_write<T>(pointer = pointer, count = 0),
+                trusted core.memory.initialized_range_as<T>(pointer = pointer, count = 0),
+            )
+            executes(pure, total) {};
+
+        let address = null<T>();
+
+        permit(address);
+
+        return
+        {
+            pointer =
+            {
+                address = address
+            },
+            capacity = 0,
+            initialized = 0,
+        };
+    }
+
+    /// Creates a buffer with memory for `capacity` elements.
+    trusted construct with_capacity(pos capacity: usize) -> Result<Self, MemoryLayoutError>
         uses(manual_alloc)
     {
         if capacity == 0
         {
-            return Ok(empty_buffer<T>());
+            return Ok(RawBuffer<T>());
         }
 
         _ = try layout_of<T>(count = capacity);
@@ -37,14 +66,6 @@ struct RawBuffer<T>
 
         return Ok(buffer);
     }
-}
-
-/// Returns a buffer without memory.
-trusted internal func empty_buffer<T>() -> RawBuffer<T>
-    ensures(result.capacity == 0, result.initialized == 0)
-    uses(manual_alloc)
-{
-    return trusted internal allocate_buffer<T>(capacity = 0, bytes = 0, align = align_of<T>());
 }
 
 trusted internal func initialize_spare<T>(pos buffer: &mut RawBuffer<T>, pos value: T) -> unit
