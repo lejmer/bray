@@ -118,22 +118,10 @@ internal struct NativeThreadDispatch
     control: DataPointer<ThreadControl>;
 }
 
-// A cancelled thread leaves its entry without setting another state.
-internal struct NativeThreadRun
-{
-    control: DataPointer<ThreadControl>;
-    mut state: u32;
-
-    finalize()
-    {
-        internal leave_native_thread_run(&self);
-    }
-}
-
 internal struct NativeThreadEntry
 {
     context: DataPointer<u8>;
-    mut attached: bool;
+    mut state: u32;
 }
 
 @layout(stable)

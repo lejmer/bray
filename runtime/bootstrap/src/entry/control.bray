@@ -75,7 +75,7 @@ trusted internal func announce_blocking(pos blocking: u8)
     }
 }
 
-// A native thread answers for its own run until it registers no callback again.
+// A native thread answers for its own run until it detaches.
 @abi(c)
 trusted internal func register(pos callback: DataPointer<u8>)
     uses(intrinsic)

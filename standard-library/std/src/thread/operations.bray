@@ -309,7 +309,8 @@ trusted internal func native_thread_control(pos operation: u32) -> u32
     return 0;
 }
 
-trusted internal func enter_native_thread_run(pos control_pointer: DataPointer<ThreadControl>) -> NativeThreadRun
+// The control answers until the thread has left the runtime, so that it also covers the cleanup of its statics.
+trusted internal func enter_native_thread_run(pos control_pointer: DataPointer<ThreadControl>)
     uses(intrinsic, layout_reinterpret, raw_memory)
 {
     let control: &ThreadControl = trusted internal transferred_shared_value<ThreadControl>(control_pointer);
@@ -329,26 +330,6 @@ trusted internal func enter_native_thread_run(pos control_pointer: DataPointer<T
             trusted std.memory.function_address<ThreadRunControl>(callback)
         )
     );
-
-    return
-    {
-        control = control_pointer,
-        state = THREAD_CANCELLED,
-    };
-}
-
-trusted internal func leave_native_thread_run(pos ended: &NativeThreadRun)
-    uses(raw_memory)
-{
-    let control: &ThreadControl = trusted internal transferred_shared_value<ThreadControl>(ended.control);
-
-    internal register_native_thread_control(std.memory.null<u8>());
-    internal publish_thread_state(control, ended.state);
-
-    if control.completion_event != 0
-    {
-        internal std.task.signal(control.completion_event);
-    }
 }
 
 internal func publish_thread_state(pos control: &ThreadControl, pos state: u32)
@@ -363,62 +344,63 @@ internal func publish_thread_state(pos control: &ThreadControl, pos state: u32)
     control.state.notify_all();
 }
 
-// Runs before the thread is attached, so it can tell the creating thread that the attachment failed.
+// Runs outside the attachment of the thread. The outcome becomes visible once the thread has left the runtime,
+// because the joining thread then releases the control.
 trusted internal func enter_native_thread(pos context: DataPointer<u8>)
     uses(foreign_call, layout_reinterpret, raw_memory)
 {
+    let dispatch: &NativeThreadDispatch = trusted internal transferred_shared_value<NativeThreadDispatch>(
+        trusted std.memory.reinterpret<NativeThreadDispatch, u8>(context)
+    );
+
+    let control: &ThreadControl = trusted internal transferred_shared_value<ThreadControl>(dispatch.control);
+
+    let completion_event = control.completion_event;
+
     let mut entry: NativeThreadEntry =
     {
         context = context,
-        attached = false
+        state = THREAD_REFUSED
     };
 
     let attached_entry: AttachedThreadEntry = run_attached_native_thread;
 
     trusted attached_entry(std.memory.address_of_mut<NativeThreadEntry>(&mut entry));
 
-    if !entry.attached
-    {
-        let dispatch: &NativeThreadDispatch = trusted internal transferred_shared_value<NativeThreadDispatch>(
-            trusted std.memory.reinterpret<NativeThreadDispatch, u8>(context)
-        );
+    internal publish_thread_state(control, entry.state);
 
-        internal publish_thread_state(
-            trusted internal transferred_shared_value<ThreadControl>(dispatch.control),
-            THREAD_REFUSED,
-        );
+    if completion_event != 0 && entry.state != THREAD_REFUSED
+    {
+        internal std.task.signal(completion_event);
     }
 }
 
 @abi(c)
 trusted internal func run_attached_native_thread(pos entry: DataPointer<NativeThreadEntry>)
-    uses(raw_memory)
-{
-    let state: &mut NativeThreadEntry = trusted internal transferred_value<NativeThreadEntry>(entry);
-
-    state.attached = true;
-
-    internal run_native_thread_start(state.context);
-}
-
-trusted internal func run_native_thread_start(pos context: DataPointer<u8>)
     uses(intrinsic, layout_reinterpret, raw_memory)
 {
-    let pointer: DataPointer<NativeThreadDispatch> = trusted std.memory.reinterpret<NativeThreadDispatch, u8>(context);
+    let state: &NativeThreadEntry = trusted internal transferred_shared_value<NativeThreadEntry>(entry);
 
-    let dispatch: &NativeThreadDispatch = trusted internal transferred_shared_value<NativeThreadDispatch>(pointer);
+    let dispatch: &NativeThreadDispatch = trusted internal transferred_shared_value<NativeThreadDispatch>(
+        trusted std.memory.reinterpret<NativeThreadDispatch, u8>(state.context)
+    );
 
     let dispatch_operation: ThreadOperation = dispatch.operation;
 
-    dispatch_operation(trusted core.target.expose_address<u8>(context));
+    dispatch_operation(trusted core.target.expose_address<NativeThreadEntry>(entry));
 }
 
 trusted internal func run_owned_native_thread_start<State, T>(pos context: usize)
-    uses(intrinsic, raw_memory, unchecked_init)
+    uses(intrinsic, layout_reinterpret, raw_memory, unchecked_init)
 {
-    let pointer: DataPointer<NativeThreadStart<State, T>> = trusted core.target.from_exposed_address<
-        NativeThreadStart<State, T>
-    >(address = context);
+    let entry: &mut NativeThreadEntry = trusted internal transferred_value<NativeThreadEntry>(
+        trusted core.target.from_exposed_address<NativeThreadEntry>(address = context)
+    );
+
+    let pointer: DataPointer<NativeThreadStart<State, T>> = trusted std.memory.reinterpret<
+        NativeThreadStart<State, T>,
+        u8
+    >(entry.context);
 
     // The borrow of the start value ends before the thread takes the value out of its memory.
     let storage: DataPointer<ThreadStorage<T>> =
@@ -430,10 +412,10 @@ trusted internal func run_owned_native_thread_start<State, T>(pos context: usize
         yield owner.storage;
     };
 
-    // Ends after everything that the thread owned, and then publishes the outcome.
-    let mut thread_run: NativeThreadRun = internal enter_native_thread_run(
-        internal thread_storage_control_pointer<T>(storage)
-    );
+    internal enter_native_thread_run(internal thread_storage_control_pointer<T>(storage));
+
+    // A cancelled thread leaves its entry without setting another state.
+    entry.state = THREAD_CANCELLED;
 
     let outcome: Result<unit, PanicReport> = catch internal execute_thread_entry<State, T>(
         internal take_transferred_value<NativeThreadStart<State, T>>(pointer)
@@ -441,14 +423,14 @@ trusted internal func run_owned_native_thread_start<State, T>(pos context: usize
 
     match consume outcome
     {
-        case Ok(_) { thread_run.state = THREAD_COMPLETED; }
+        case Ok(_) { entry.state = THREAD_COMPLETED; }
         case Error(incident)
         {
             let report: DataPointer<PanicReport> = internal thread_report_destination<T>(storage);
 
             trusted std.memory.write<PanicReport>(report, incident);
 
-            thread_run.state = THREAD_PANICKED;
+            entry.state = THREAD_PANICKED;
         }
     }
 }
