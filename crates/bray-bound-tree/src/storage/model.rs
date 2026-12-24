@@ -521,7 +521,7 @@ impl StorageAccess {
     }
 
     /// Returns the projections as the shared slice that the access keeps.
-    pub const fn projections_shared(&self) -> &Arc<[StorageProjection]> {
+    pub(super) const fn projections_shared(&self) -> &Arc<[StorageProjection]> {
         &self.projections
     }
 
