@@ -9,11 +9,12 @@ use bray_diagnostics::{
 use bray_symbols::{
     AnySymbolId, CallableContractTypeQuery, CallableInstanceData, CallableSignatureQuery, CallableSymbolId,
     ConstantDeclaredTypeQuery, GenericArgument, GenericArgumentTemplate, GenericConstParameterDeclaredTypeQuery,
-    GenericSubstitutionId, ImplementationInstanceId, InherentTypeMemberValueQuery, PredicateDefinitionSymbolId,
+    GenericSubstitutionId, ImplementationInstanceId, ImplementationSubjectQuery, ImplementationSymbolId,
+    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, PredicateDefinitionSymbolId,
     PredicateSignatureTemplateQuery, SemanticReference, SemanticValueStore, StructFieldTypeQuery, SymbolGraph,
-    SymbolKey, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
-    TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, TypeData, TypeExpressionTemplate, TypeId,
-    UnionPayloadFieldTypeQuery,
+    SymbolKey, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest, TraitApplicationTemplate,
+    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery,
+    TypeData, TypeExpressionTemplate, TypeId, UnionPayloadFieldTypeQuery,
 };
 
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
@@ -31,6 +32,10 @@ pub(super) fn validate_public_surface(
     let mut is_recovered = false;
 
     for symbol in public_symbols {
+        if belongs_to_internal_implementation(binder, *symbol, semantic_values, symbols, declarations)? {
+            continue;
+        }
+
         let exposes_internal = match *symbol {
             AnySymbolId::Constant(owner) => validate_type_template::<ConstantDeclaredTypeQuery>(
                 binder,
@@ -133,6 +138,44 @@ pub(super) fn validate_public_surface(
     }
 
     Ok(is_recovered)
+}
+
+/// Reports whether a symbol belongs to an implementation that other packages can't reach, because it is for an internal
+/// type or of a trait application that names an internal declaration.
+fn belongs_to_internal_implementation(
+    binder: &CompilationBindingContext<'_>,
+    symbol: AnySymbolId,
+    semantic_values: &SemanticValueStore,
+    symbols: &SymbolGraph,
+    declarations: &DeclarationTable,
+) -> Result<bool, FactQueryError> {
+    let implementation = std::iter::successors(Some(symbol), |symbol| symbols.containing_symbol(*symbol))
+        .find_map(ImplementationSymbolId::try_from_any);
+
+    let Some(implementation) = implementation else {
+        return Ok(false);
+    };
+
+    // The checks of the header itself report its diagnostics.
+    let subject = binder
+        .resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(implementation))
+        .map_err(binding_query_error)?;
+
+    if template_internal_dependency(subject.value().ty(), semantic_values, symbols, declarations)?.is_some() {
+        return Ok(true);
+    }
+
+    let application = binder
+        .resolve_symbol_query(SymbolQueryRequest::<ImplementedTraitApplicationQuery>::new(implementation))
+        .map_err(binding_query_error)?;
+
+    let Some(application) = application.value() else {
+        return Ok(false);
+    };
+
+    let internal = trait_application_internal_dependency(application, semantic_values, symbols, declarations)?;
+
+    Ok(internal.is_some())
 }
 
 fn validate_callable_signature(
@@ -319,20 +362,41 @@ fn template_internal_dependency(
                 pending.push(callable.result());
             }
             TypeExpressionTemplate::TraitView(application) => {
-                if source_symbol_is_not_publicly_reachable(application.definition().into(), declarations, symbols) {
-                    return Ok(Some(application.definition().into()));
-                }
+                let internal =
+                    trait_application_internal_dependency(application, semantic_values, symbols, declarations)?;
 
-                if let Some(internal) = template_arguments_internal_dependency(
-                    application.arguments(),
-                    &mut pending,
-                    semantic_values,
-                    symbols,
-                    declarations,
-                )? {
-                    return Ok(Some(internal));
+                if internal.is_some() {
+                    return Ok(internal);
                 }
             }
+        }
+    }
+
+    Ok(None)
+}
+
+fn trait_application_internal_dependency(
+    application: &TraitApplicationTemplate,
+    semantic_values: &SemanticValueStore,
+    symbols: &SymbolGraph,
+    declarations: &DeclarationTable,
+) -> Result<Option<AnySymbolId>, FactQueryError> {
+    if source_symbol_is_not_publicly_reachable(application.definition().into(), declarations, symbols) {
+        return Ok(Some(application.definition().into()));
+    }
+
+    for argument in application.arguments() {
+        let internal = match argument {
+            GenericArgumentTemplate::Type(ty) => {
+                template_internal_dependency(ty, semantic_values, symbols, declarations)?
+            }
+            GenericArgumentTemplate::Resolved(_) | GenericArgumentTemplate::Constant(_) => {
+                resolved_template_argument_internal_dependency(argument, semantic_values, symbols, declarations)?
+            }
+        };
+
+        if internal.is_some() {
+            return Ok(internal);
         }
     }
 

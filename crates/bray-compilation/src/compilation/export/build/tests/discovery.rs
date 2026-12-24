@@ -465,6 +465,95 @@ fn export_failures_carry_the_first_source_diagnostic() {
 }
 
 #[test]
+fn implementations_with_an_internal_header_can_name_internal_types() {
+    let compilation = compilation(
+        r#"
+            module app;
+
+            internal struct Hidden
+            {
+                number: u64;
+            }
+
+            impl HiddenEquatable = Hidden(Equatable<Hidden>)
+            {
+                func equals(pos rhs: &Hidden) -> bool
+                {
+                    return self.number == rhs.number;
+                }
+            }
+
+            impl Hidden
+            {
+                func same() -> &Hidden
+                {
+                    return &self;
+                }
+            }
+
+            struct Shown
+            {
+                number: u64;
+            }
+
+            trait Source<Value>
+            {
+                func value(pos value: Value) -> bool;
+            }
+
+            impl ShownSource = Shown(Source<Hidden>)
+            {
+                func value(pos value: Hidden) -> bool
+                {
+                    return value.number == self.number;
+                }
+            }
+        "#,
+    );
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+}
+
+#[test]
+fn a_public_implementation_cannot_expose_an_internal_type() {
+    let compilation = compilation(
+        r#"
+            module app;
+
+            internal struct Hidden
+            {
+            }
+
+            struct Shown
+            {
+            }
+
+            trait Source
+            {
+                type Value;
+            }
+
+            impl ShownSource = Shown(Source)
+            {
+                type Value = Hidden;
+            }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(
+        diagnostics.iter().any(|diagnostic| diagnostic.kind()
+            == bray_diagnostics::DiagnosticKind::CheckingExportDependsOnInternalDeclaration),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
 fn export_reports_an_implementation_of_a_missing_trait() {
     let compilation = compilation(
         r#"
