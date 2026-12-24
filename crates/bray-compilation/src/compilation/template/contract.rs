@@ -26,6 +26,8 @@ pub(in crate::compilation) struct AssertedPostconditionEntry {
     pub(in crate::compilation) predicate: bray_symbols::PredicateSemanticSummary,
     /// The guards of every group that encloses the entry.
     pub(in crate::compilation) guards: Vec<SymbolOrdinal>,
+    /// Whether the entry comes from the trait member that the callable fulfills.
+    pub(in crate::compilation) is_inherited: bool,
 }
 
 impl Compilation {
@@ -68,12 +70,25 @@ impl Compilation {
             return Ok(DiagnosticResult::new(Vec::new(), diagnostics));
         };
 
+        // The entries past the callable's own contract come from the trait member that it fulfills, which has no guards
+        // around them.
+        let first = crate::compilation::binder::own_entry_count(&binding, callable).map_err(binding_query_error)?;
+
         let entries = asserted
             .into_iter()
-            .map(|(ordinal, predicate)| AssertedPostconditionEntry {
-                ordinal,
-                predicate,
-                guards: template.enclosing_guards(ordinal),
+            .map(|(ordinal, predicate)| {
+                let is_inherited = ordinal.raw() >= first;
+
+                AssertedPostconditionEntry {
+                    ordinal,
+                    predicate,
+                    guards: if is_inherited {
+                        Vec::new()
+                    } else {
+                        template.enclosing_guards(ordinal)
+                    },
+                    is_inherited,
+                }
             })
             .collect();
 

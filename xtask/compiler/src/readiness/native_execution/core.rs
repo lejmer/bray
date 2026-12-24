@@ -16,7 +16,7 @@ use super::fixtures::{
     PATTERN_CONDITIONS_FIXTURE, PRODUCT_NAME, RANGE_FIXTURE, REFINED_VIEWS_FIXTURE, SEQUENCE_ITERATION_FIXTURE,
     STANDARD_MEMORY_SOURCE, STANDARD_POINTER_SOURCE, STANDARD_RUN_SOURCE, STANDARD_TASK_SOURCE,
     STANDARD_TESTING_SOURCE, STANDARD_TEXT_FIXTURE, STARTUP_FIXTURE, SYNC_CATCH_PROPAGATION_FIXTURE,
-    SYNC_PANIC_FIXTURE, TEXT_CURSOR_FIXTURE, VALUE_REPLACEMENT_FIXTURE,
+    SYNC_PANIC_FIXTURE, TEXT_CURSOR_FIXTURE, TRAIT_POSTCONDITIONS_FIXTURE, VALUE_REPLACEMENT_FIXTURE,
 };
 use super::hello::audit_standard_hello_world;
 use super::index_checks::audit_index_checks;
@@ -141,6 +141,17 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
             REFINED_VIEWS_FIXTURE,
             0,
             "views of trait refinements",
+            &[],
+        )
+    })?;
+
+    xtask::progress::run("Checking asserted postconditions of trait members", || {
+        audit_repeatable_fixture(
+            native,
+            "bray-native-trait-postconditions-",
+            TRAIT_POSTCONDITIONS_FIXTURE,
+            0,
+            "asserted postconditions of trait members",
             &[],
         )
     })?;

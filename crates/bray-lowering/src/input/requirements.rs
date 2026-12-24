@@ -123,6 +123,9 @@ pub struct AssertedPostcondition {
     pub entry: EntryCheck,
     /// The guard entries of every group that encloses the entry.
     pub guards: Arc<[EntryCheck]>,
+    /// Whether the entry comes from the trait member that the callable fulfills, so that its result is the trait
+    /// member's.
+    pub is_inherited: bool,
 }
 
 impl AssertedPostconditions {

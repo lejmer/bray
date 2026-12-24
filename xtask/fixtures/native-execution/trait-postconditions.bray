@@ -1,0 +1,105 @@
+module trait_postconditions;
+
+using core.atomic;
+
+static DESTROYED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+struct Part
+{
+    size: i32;
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 0>(&DESTROYED, value = 1);
+    }
+}
+
+trait Shape
+{
+    func sides(pos known: bool) -> i32?
+        ensures(assert(!known || result matches ?1));
+
+    func part(pos size: i32) -> Part?
+        ensures(assert(result matches ?_ && size < 5));
+}
+
+struct Line
+{
+    count: i32;
+}
+
+// Each member returns a value where the trait member returns an optional one.
+impl Line(Shape)
+{
+    func sides(pos known: bool) -> i32
+        ensures(assert(result < 9))
+    {
+        return self.count;
+    }
+
+    func part(pos size: i32) -> Part
+        ensures(assert(result.size > 0))
+    {
+        return Part
+        {
+            size = size
+        };
+    }
+}
+
+func sides_fail(pos count: i32, pos known: bool) -> bool
+{
+    let line = Line
+    {
+        count = count
+    };
+
+    let outcome: Result<i32, PanicReport> = catch
+    {
+        yield line.sides(known);
+    };
+
+    return outcome matches Error(_);
+}
+
+func part_fails(pos size: i32) -> bool
+{
+    let line = Line
+    {
+        count = 1
+    };
+
+    let outcome: Result<bool, PanicReport> = catch
+    {
+        yield line.part(size).size == size;
+    };
+
+    return outcome matches Error(_);
+}
+
+func main() -> i32
+{
+    if sides_fail(1, true) || sides_fail(2, false)
+    {
+        return 1;
+    }
+
+    // The trait member's condition fails, and then the implementation member's own.
+    if !sides_fail(2, true) || !sides_fail(9, false)
+    {
+        return 2;
+    }
+
+    if part_fails(4) || !part_fails(5) || !part_fails(0)
+    {
+        return 3;
+    }
+
+    // A failed check destroys the result once, as its owner does otherwise.
+    if core.atomic.load<usize, 1>(&DESTROYED) != 3
+    {
+        return 4;
+    }
+
+    return 0;
+}

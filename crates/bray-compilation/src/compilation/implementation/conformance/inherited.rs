@@ -8,7 +8,7 @@ use bray_symbols::{
     TraitApplicationData, TypeData, TypeId,
 };
 
-use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
+use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext, is_guarded_postcondition};
 use crate::compilation::implementation::is_nullable_template;
 
 /// The trait member that an implementation member fulfills, and what turns the trait member's view of its contract
@@ -168,7 +168,8 @@ impl FulfilledMember {
 
 /// Returns the contract clauses that an implementation member takes on from the trait member it fulfills, written for
 /// the implementation member and numbered as in the trait member. A trait member whose contract has errors gives none:
-/// they are reported at the trait member.
+/// they are reported at the trait member. An implementation member states the postconditions of a `when(...)` group
+/// itself, so those aren't among them.
 pub(in crate::compilation) fn inherited_contract_clauses(
     context: &CompilationBindingContext<'_>,
     fulfillment: CallableSymbolId,
@@ -188,9 +189,13 @@ pub(in crate::compilation) fn inherited_contract_clauses(
     required
         .value()
         .iter()
-        .map(|clause| {
-            let predicate = clause.predicate().expect("a predicate contract holds predicates");
-
+        .map(|clause| (clause, clause.predicate().expect("a predicate contract holds predicates")))
+        .filter(|(_, predicate)| {
+            !predicate
+                .condition()
+                .is_some_and(|condition| is_guarded_postcondition(context.semantic_values(), condition))
+        })
+        .map(|(clause, predicate)| {
             Ok(CallableContractClause::new(
                 clause.ordinal(),
                 clause.kind(),

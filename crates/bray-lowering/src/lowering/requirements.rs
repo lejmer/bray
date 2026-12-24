@@ -499,6 +499,13 @@ impl Lowerer<'_> {
             return Ok((block, value));
         };
 
+        // Entries of the trait member read its `T?`, and those of the declaration read the `T` in it.
+        let presents_result = self.presents_result()
+            && postconditions
+                .entries()
+                .iter()
+                .any(|entry| entry.is_inherited && entry.entry.reads_result);
+
         let retained = self.input_temporaries.len();
         let catches = std::mem::take(&mut self.catch_targets);
 
@@ -508,6 +515,11 @@ impl Lowerer<'_> {
             // The checks branch, so the result moves into a slot that owns it until the return.
             // The predicate helpers borrow it from there.
             let (value, result) = match value {
+                Some((value, ty)) if presents_result => {
+                    let (value, result) = self.materialize_present_result(block, source, value, ty)?;
+
+                    (Some((value, ty)), Some(result))
+                }
                 Some((value, ty)) => {
                     let value = self.materialize_owned_input(block, source, value, ty)?;
 
@@ -532,6 +544,11 @@ impl Lowerer<'_> {
             let mut block = block;
 
             for (index, entry) in postconditions.entries().iter().enumerate() {
+                let result = match &value {
+                    Some((value, _)) if !entry.is_inherited => Some(value),
+                    _ => result.as_ref(),
+                };
+
                 let guards = self.postcondition_guards[index].as_ref().map(Self::retained_place);
 
                 block = self.lower_postcondition_check(
@@ -540,7 +557,7 @@ impl Lowerer<'_> {
                     exit,
                     entry,
                     guards,
-                    result.as_ref().filter(|_| entry.entry.reads_result),
+                    result.filter(|_| entry.entry.reads_result),
                 )?;
             }
 

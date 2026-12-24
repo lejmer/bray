@@ -175,6 +175,25 @@ pub(in crate::compilation::binder::symbol) fn guarded_postcondition(
 
 /// Binds `ensures(...)` clauses that hold where the guards of their ordinary groups hold, outermost first. Each promise
 /// is the implication from those guards.
+/// Whether a postcondition holds only where the guard of its `when(...)` group did, as [`guarded_postcondition`] writes it.
+pub(in crate::compilation) fn is_guarded_postcondition(
+    values: &bray_symbols::SemanticValueStore,
+    condition: bray_symbols::ConstantTermId,
+) -> bool {
+    use bray_symbols::{ConstantBinaryOperation as Binary, ConstantTermData as Term, ConstantUnaryOperation as Unary};
+
+    if let Term::Binary { operation: Binary::LogicalOr, left, .. } = values.constant_term_data(condition)
+        && let Term::Unary { operation: Unary::LogicalNot, operand } = values.constant_term_data(*left)
+    {
+        matches!(
+            values.constant_term_data(*operand),
+            Term::Unary { operation: Unary::EntryCondition, .. }
+        )
+    } else {
+        false
+    }
+}
+
 fn bind_postcondition_groups(
     context: &CompilationBindingContext<'_>,
     owner: CallableSymbolId,

@@ -400,6 +400,31 @@ impl Lowerer<'_> {
         Ok(MirOperand::Move(place))
     }
 
+    /// Moves a completed result `value` of type `ty` into a slot of the trait member's `T?`. Returns the value in the slot
+    /// and the whole slot.
+    pub(super) fn materialize_present_result(
+        &mut self,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        value: MirOperand,
+        ty: TypeId,
+    ) -> Result<(MirOperand, MirOperand), LoweringError> {
+        let result = self
+            .returned_result_type()?
+            .expect("a body that presents a result has a result type");
+
+        let value = self.present_result(block, source, value)?;
+        let slot = self.materialize_synthetic_place(block, Self::retained_source(source), value, result)?;
+
+        // The value in the slot is always present, so its cleanup is that of a `T`.
+        let value = Self::retained_place(&slot).project(bray_ir::MirProjectionKind::NullableValue, ty);
+        let phases = self.input_cleanup_phases(ty);
+
+        self.track_input(source, Self::retained_place(&value), InputCleanup::Value(phases));
+
+        Ok((MirOperand::Move(value), MirOperand::Move(slot)))
+    }
+
     pub(super) fn track_array_input(
         &mut self,
         source: &MirSourceAnchor,

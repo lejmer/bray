@@ -238,6 +238,7 @@ impl Compilation {
             entries.push(AssertedPostcondition {
                 entry: EntryCheck { message, ..entry },
                 guards: guards.into(),
+                is_inherited: asserted.is_inherited,
             });
         }
 
@@ -381,6 +382,7 @@ impl Compilation {
                 entries.push(AssertedPostcondition {
                     entry: check(&entry.condition, entry.condition.observes_completion_result(), Some(message))?,
                     guards: Arc::clone(&guards),
+                    is_inherited: false,
                 });
             }
         }

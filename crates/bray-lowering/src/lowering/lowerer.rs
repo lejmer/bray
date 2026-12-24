@@ -215,7 +215,7 @@ impl<'unit> Lowerer<'unit> {
     }
 
     /// Whether this body returns the `T?` of a trait member where its declaration says `T`.
-    fn presents_result(&self) -> bool {
+    pub(super) fn presents_result(&self) -> bool {
         self.input.body_presents_result() && matches!(self.input.unit().root(), BoundUnitRoot::CallableBody { .. })
     }
 
