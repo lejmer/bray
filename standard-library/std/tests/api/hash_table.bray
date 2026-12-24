@@ -1,0 +1,101 @@
+trusted module bray.standard_library_tests.hash_table;
+
+using std.collection;
+using std.hash;
+using std.hash.StableHasherSink;
+using std.memory;
+using std.numeric;
+using std.testing;
+
+/// A key that shares its hash with every key of the same remainder.
+struct ClusteredKey
+{
+    value: usize;
+}
+
+impl ClusteredKeyEquatable = ClusteredKey(Equatable<ClusteredKey>)
+{
+    func equals(pos rhs: &ClusteredKey) -> bool
+    {
+        return self.value == rhs.value;
+    }
+}
+
+impl ClusteredKeyHashable = ClusteredKey(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        sink.write((self.value % 7) as u128);
+    }
+}
+
+func assert_same_contents(pos map: &std.collection.HashMap<ClusteredKey, usize>, pos expected: &[(usize?)])
+{
+    for value in 0..expected.length()
+    {
+        let key: ClusteredKey =
+        {
+            value = value,
+        };
+
+        match map.get(&key)
+        {
+            case ?found { assert(found == std.testing.assert_present(expected[value])); }
+            case none { assert(expected[value].is_absent()); }
+        }
+    }
+}
+
+@test
+trusted func a_map_keeps_its_contents_while_clusters_grow_and_shrink() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    // The clusters fill most of the 16 groups, so they overlap and continue in the first group after the last one.
+    let mut map: std.collection.HashMap<ClusteredKey, usize> = try std.collection.HashMap<ClusteredKey, usize>(
+        capacity = 96
+    );
+
+    let mut expected: [(usize?); 96] = [none; 96];
+    let steps: usize = 6000;
+    let mut random: u64 = 1;
+
+    for step in 0..steps
+    {
+        random = std.numeric.wrapping_add<u64>(
+            std.numeric.wrapping_multiply<u64>(random, 6364136223846793005),
+            1442695040888963407,
+        );
+
+        let value: usize = (random >> 33) as usize % 96;
+
+        // Long runs of insertions and removals fill the table and empty it again.
+        let insert: bool = (random >> 60 < 13) == (step / 500 % 2 == 0);
+
+        let key: ClusteredKey =
+        {
+            value = value,
+        };
+
+        if insert
+        {
+            assert((try map.insert(key, step)) == expected[value]);
+
+            expected[value] = step;
+        }
+        else
+        {
+            assert(map.remove(&key) == expected[value]);
+
+            expected[value] = none;
+        }
+
+        if step % 50 == 0
+        {
+            assert_same_contents(&map, &expected[..]);
+        }
+    }
+
+    assert(map.capacity() == 96);
+
+    return Ok(unit);
+}

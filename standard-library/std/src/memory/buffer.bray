@@ -62,6 +62,7 @@ trusted internal func uninit_buffer<T>(capacity: usize) -> Result<RawBuffer<Unin
 }
 
 trusted internal func nullable_buffer<T>(capacity: usize) -> Result<RawBuffer<(T?)>, MemoryLayoutError>
+    uses(raw_memory, unchecked_init)
 {
     let mut storage: RawBuffer<(T?)> = try RawBuffer<(T?)>(capacity = capacity);
 
@@ -69,7 +70,7 @@ trusted internal func nullable_buffer<T>(capacity: usize) -> Result<RawBuffer<(T
     {
         let empty: T? = none;
 
-        internal initialize_spare(&mut storage, empty);
+        trusted internal raw_buffer_push<(T?)>(&mut storage, empty);
     }
 
     return Ok(storage);

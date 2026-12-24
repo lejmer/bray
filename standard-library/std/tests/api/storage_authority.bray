@@ -29,25 +29,16 @@ trusted func hash_table_metadata_cannot_initialize_an_absent_payload()
     // The invalid owner stays inside the catch, so its destruction during unwinding is caught too.
     let caught: Result<unit, PanicReport> = catch
     {
-        let buckets = std.testing.assert_ok(
-            internal std.collection.hash_table_filled_buffer<usize>(8, internal std.collection.HASH_TABLE_OCCUPIED)
-        );
+        let mut table = std.testing.assert_ok(internal std.collection.HashTable<u32>(capacity = 1));
 
-        let items = std.testing.assert_ok(internal std.memory.nullable_buffer<u32>(capacity = 8));
-
-        let mut table: std.collection.HashTable<u32> =
-        {
-            buckets = buckets,
-            items = items,
-            count = 1
-        };
+        table.tags = std.testing.assert_ok(std.memory.RawBuffer<u64>(capacity = 1));
+        internal std.memory.initialize_spare<u64>(&mut table.tags, internal std.collection.HASH_TABLE_GROUP_OCCUPIED);
+        table.count = 1;
 
         _ = internal std.collection.hash_table_item(&table, index = 0);
 
         // Only the access may panic. Without its panic, the restored table destructs normally.
-        table.buckets = std.testing.assert_ok(
-            internal std.collection.hash_table_filled_buffer<usize>(8, internal std.collection.HASH_TABLE_EMPTY)
-        );
+        table.tags = std.testing.assert_ok(internal std.collection.hash_table_empty_tags(1));
 
         table.count = 0;
 
@@ -122,15 +113,16 @@ trusted func metadata_replacement_preserves_owned_sparse_payload_cleanup()
     {
         let mut table = std.testing.assert_ok(internal std.collection.HashTable<CleanupProbe>(capacity = 1));
 
-        _ = internal std.collection.hash_table_insert_available(
+        internal std.collection.hash_table_insert_at(
             &mut table,
             {
                 count = &hash_count
             },
-            hash = 0
+            hash = 0,
+            index = 0
         );
 
-        table.buckets = std.testing.assert_ok(internal std.collection.hash_table_filled_buffer<usize>(8, 0));
+        table.tags = std.testing.assert_ok(internal std.collection.hash_table_empty_tags(1));
         table.count = 0;
 
         let mut tree = std.testing.assert_ok(internal std.collection.OrderedTree<CleanupProbe>(capacity = 1));
@@ -173,21 +165,23 @@ trusted func hash_table_clear_panic_preserves_remaining_payload_cleanup()
     {
         let mut table = std.testing.assert_ok(internal std.collection.HashTable<CleanupProbe>(capacity = 2));
 
-        _ = internal std.collection.hash_table_insert_available(
+        internal std.collection.hash_table_insert_at(
             &mut table,
             {
                 count = &first,
                 fail = true
             },
-            hash = 0
+            hash = 0,
+            index = 0
         );
 
-        _ = internal std.collection.hash_table_insert_available(
+        internal std.collection.hash_table_insert_at(
             &mut table,
             {
                 count = &second
             },
-            hash = 1
+            hash = 1,
+            index = 1
         );
 
         let caught: Result<unit, PanicReport> = catch
@@ -310,12 +304,13 @@ trusted async func cancellation_retires_all_sparse_collection_owners()
     let ready = core.atomic.initialize<u32>(0);
     let mut table = std.testing.assert_ok(internal std.collection.HashTable<CleanupProbe>(capacity = 1));
 
-    _ = internal std.collection.hash_table_insert_available(
+    internal std.collection.hash_table_insert_at(
         &mut table,
         {
             count = &hash_count
         },
-        hash = 0
+        hash = 0,
+        index = 0
     );
 
     let mut tree = std.testing.assert_ok(internal std.collection.OrderedTree<CleanupProbe>(capacity = 1));
