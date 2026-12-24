@@ -228,7 +228,11 @@ fn smoke_test_bootstrap(package: &Package, target: NativeTarget, directory: &Pat
         directory,
         &package.native_links,
         if target.object_format() == bray_target::ObjectFormat::Elf {
-            &["-Wl,--wrap=pthread_create", "-Wl,--wrap=pthread_join"]
+            &[
+                "-Wl,--wrap=pthread_create",
+                "-Wl,--wrap=pthread_join",
+                "-Wl,--wrap=pthread_detach",
+            ]
         } else {
             &[]
         },

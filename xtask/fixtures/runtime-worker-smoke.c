@@ -33,7 +33,15 @@ static HANDLE WINAPI counted_create_thread(
 CreateThreadFunction __imp_CreateThread = counted_create_thread;
 #endif
 
-#if defined(__linux__)
+static void yield_thread(void)
+{
+#if defined(_WIN32)
+    SwitchToThread();
+#else
+    sched_yield();
+#endif
+}
+
 typedef struct
 {
     uintptr_t address;
@@ -67,11 +75,15 @@ extern uint32_t bray_runtime_worker_creation(
 extern uint32_t bray_runtime_worker_demand(const WorkerSmokeReference*, uint32_t, WorkerSmokeFailure*);
 extern void bray_runtime_worker_stop(const WorkerSmokeReference*);
 extern void bray_runtime_worker_destruction(const WorkerSmokeReference*);
+
+#if defined(__linux__)
 extern int __real_pthread_create(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*);
 extern int __real_pthread_join(pthread_t, void**);
+extern int __real_pthread_detach(pthread_t);
 
 static atomic_bool reject_worker_creation;
 static atomic_uint worker_joins;
+static atomic_uint worker_detaches;
 static atomic_uint worker_retains;
 static atomic_uint worker_releases;
 static atomic_uint worker_bound;
@@ -100,6 +112,15 @@ int __wrap_pthread_join(pthread_t thread, void** result)
 
     atomic_fetch_add(&worker_joins, 1);
     return __real_pthread_join(thread, result);
+}
+
+int __wrap_pthread_detach(pthread_t thread)
+{
+    if (!pthread_equal(thread, pthread_self()))
+        abort();
+
+    atomic_fetch_add(&worker_detaches, 1);
+    return __real_pthread_detach(thread);
 }
 
 static uint32_t worker_smoke_cleanup(uint64_t identity)
@@ -247,3 +268,112 @@ static int check_worker_runtime(void)
     return 0;
 }
 #endif
+
+static atomic_bool pool_stops;
+static atomic_bool pool_stopping;
+static atomic_bool pool_released;
+
+static uint32_t stopping_callback(
+    uintptr_t context,
+    uint32_t operation,
+    const WorkerSmokeReference* pool,
+    const WorkerSmokeReference* scope,
+    uint64_t argument,
+    RunOutcome* outcome
+)
+{
+    (void)context;
+    (void)scope;
+    (void)argument;
+    (void)outcome;
+
+    if (operation == 1)
+        atomic_store(&pool_released, 1);
+
+    if (operation == 3)
+    {
+        while (atomic_load(&pool_stops) == 0)
+            yield_thread();
+
+        // One worker stops the pool while the other one ends.
+        if (atomic_exchange(&pool_stopping, 1) == 0)
+            bray_runtime_worker_stop(pool);
+    }
+
+    return 0;
+}
+
+// A worker that stops its pool joins nobody, so every worker releases its own native thread.
+static int check_worker_self_stop(void)
+{
+    enum
+    {
+        POOLS = 500
+    };
+
+#if defined(__linux__)
+    unsigned joined = atomic_load(&worker_joins);
+    unsigned detached = atomic_load(&worker_detaches);
+#elif defined(_WIN32)
+    DWORD handles = 0;
+    DWORD remaining = 0;
+#endif
+
+    if (bray_runtime_initialization() != 0)
+        return 251;
+
+    for (unsigned index = 0; index < POOLS; ++index)
+    {
+        SchedulerReference scheduler = {0};
+        WorkerSmokeReference workers = {0};
+        WorkerSmokeCallback callback = {0, stopping_callback};
+        WorkerSmokeFailure failure = {0};
+
+        atomic_store(&pool_stops, 0);
+        atomic_store(&pool_stopping, 0);
+        atomic_store(&pool_released, 0);
+
+        if (bray_runtime_scheduler_creation(5, 0, 4, &scheduler) != 0 ||
+            bray_runtime_worker_creation(&scheduler, &callback, &workers) != 0)
+            return 251;
+
+        bray_runtime_scheduler_destruction(&scheduler);
+
+        // The second demand announces a blocked worker, so the pool starts another one.
+        if (bray_runtime_worker_demand(&workers, 0, &failure) != 0 ||
+            bray_runtime_worker_demand(&workers, 1, &failure) != 0)
+            return 251;
+
+        atomic_store(&pool_stops, 1);
+
+        while (atomic_load(&pool_released) == 0)
+            yield_thread();
+
+        bray_runtime_worker_stop(&workers);
+        bray_runtime_worker_destruction(&workers);
+
+#if defined(_WIN32)
+        // The first pools can create handles that the process keeps.
+        if (index == POOLS / 2 && !GetProcessHandleCount(GetCurrentProcess(), &handles))
+            return 251;
+#endif
+    }
+
+#if defined(__linux__)
+    while (atomic_load(&worker_detaches) != detached + 2 * POOLS)
+        yield_thread();
+
+    if (atomic_load(&worker_joins) != joined)
+        return 252;
+#elif defined(_WIN32)
+    // Unreleased threads would keep one handle for each worker.
+    if (!GetProcessHandleCount(GetCurrentProcess(), &remaining) || remaining > handles + POOLS / 4)
+        return 252;
+#endif
+
+    if (shutdown_product() != 0)
+        return 253;
+
+    fprintf(stdout, "worker self stop: pools=%u\n", POOLS);
+    return 0;
+}

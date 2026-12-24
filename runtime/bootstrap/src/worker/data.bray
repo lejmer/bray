@@ -99,6 +99,8 @@ internal struct Domain
 internal struct State
 {
     mut stopping: bool;
+    // The thread that stops the pool joins every worker that still has its handle. The other workers detach themselves.
+    mut joining: bool;
     mut entries: std.memory.RawBuffer<std.memory.RawBuffer<Worker>>?;
     // Workers that run or start. A row whose start failed stays until the pool stops.
     mut count: usize;

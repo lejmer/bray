@@ -59,6 +59,7 @@ static unsigned deallocation_reentry_status;
 static void reenter_pool_on_release(void);
 static int check_numeric_runtime(void);
 static int check_worker_runtime(void);
+static int check_worker_self_stop(void);
 static int check_event_runtime(void);
 static int check_deadline_runtime(void);
 static int check_event_cold_shutdown(void);
@@ -3034,6 +3035,11 @@ int main(void)
 
     if (worker_status != 0)
         return worker_status;
+
+    int self_stop_status = check_worker_self_stop();
+
+    if (self_stop_status != 0)
+        return self_stop_status;
 
     // Host formation is idempotent. Execution infrastructure starts with its first root.
     uint32_t initialized = bray_runtime_initialization();
