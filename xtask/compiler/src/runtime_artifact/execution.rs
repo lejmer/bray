@@ -371,6 +371,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             let report = match name {
                 "async-cancelled-entry" => "entry was cancelled",
                 "async-panicked-entry" => "main failed",
+                "closing-thread-cleanup" => "probe",
                 _ => "cleanup failed: error ",
             };
 

@@ -106,7 +106,6 @@ typedef struct
     uint8_t identity[32];
     static_host_lookup static_entry;
     size_t static_count;
-    void* execution;
     atomic_uintptr_t* activation;
     const provider_operations* provider;
 } product_host_descriptor;
