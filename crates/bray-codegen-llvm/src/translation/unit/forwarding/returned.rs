@@ -270,7 +270,7 @@ mod tests {
             );
 
             self.builder
-                .push_operation(block, self.source.clone(), MirOperationKind::Call(call), Some(ty))
+                .push_operation(block, self.source.clone(), MirOperationKind::Call(Box::new(call)), Some(ty))
                 .expect("fixture operation must fit its identity space")
                 .result()
                 .expect("the fixture call has a result")

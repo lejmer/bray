@@ -122,7 +122,7 @@ pub(super) fn lower(
         )
         .with_phase_behaviors(Arc::clone(&total));
 
-        let holds = push(builder, block, MirOperationKind::Call(call), boolean)?;
+        let holds = push(builder, block, MirOperationKind::Call(Box::new(call)), boolean)?;
 
         let success = builder
             .push_block(source.clone(), MirBlockKind::Ordinary)

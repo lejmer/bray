@@ -407,7 +407,7 @@ mod tests {
         );
 
         assert_eq!(
-            super::frame_creation_runtime_role(&bray_ir::MirFrameInitializer::Callable(call)),
+            super::frame_creation_runtime_role(&bray_ir::MirFrameInitializer::Callable(Box::new(call))),
             None,
         );
     }

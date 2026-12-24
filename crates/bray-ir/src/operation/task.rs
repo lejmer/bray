@@ -19,7 +19,7 @@ pub enum MirTaskTerminalState {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum MirFrameInitializer {
     /// Invoke an async callable when the frame is first driven.
-    Callable(MirCall),
+    Callable(Box<MirCall>),
     /// Observe a task terminal result, optionally requesting cancellation first.
     TaskObservation {
         /// Owned task whose terminal result is observed.

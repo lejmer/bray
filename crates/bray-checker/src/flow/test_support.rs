@@ -373,7 +373,7 @@ impl Body {
 
     fn push_call(&mut self, block: MirBlockId, call: bray_ir::MirCall, result: TypeId) -> MirValueId {
         self.builder
-            .push_operation(block, self.source.clone(), MirOperationKind::Call(call), Some(result))
+            .push_operation(block, self.source.clone(), MirOperationKind::Call(Box::new(call)), Some(result))
             .expect("test operation fits")
             .result()
             .expect("a call has a result")
