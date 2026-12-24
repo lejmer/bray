@@ -577,11 +577,8 @@ fn mutually_dependent_type_member_bindings_report_one_cycle() {
         .map(|(_, text)| text)
         .collect::<Vec<_>>();
 
-    // The reference that closes the cycle depends on which binding is evaluated first.
-    assert!(
-        matches!(references.as_slice(), [reference] if reference == "First" || reference == "Second"),
-        "{references:?}"
-    );
+    // `First` is evaluated first, so the reference to it closes the cycle.
+    assert_eq!(references, ["First"]);
 }
 
 #[test]

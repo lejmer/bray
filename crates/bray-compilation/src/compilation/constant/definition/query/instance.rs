@@ -1082,6 +1082,32 @@ mod tests {
     }
 
     #[test]
+    fn a_cycle_of_constants_is_reported_at_the_reference_to_the_first_one() {
+        let source = "module app;\nconst second: i32 = third;\nconst third: i32 = first;\nconst first: i32 = second;\n";
+
+        // Several threads check the constants, and none of them may change where the error is.
+        for _ in 0..16 {
+            let compilation = compilation(source);
+            let diagnostics = compilation.check_diagnostics();
+
+            assert_eq!(
+                crate::test_support::diagnostic_kinds(diagnostics),
+                [DiagnosticKind::CheckingCyclicConstantDefinition]
+            );
+
+            let reported = diagnostics
+                .iter()
+                .filter_map(bray_diagnostics::Diagnostic::primary_span)
+                .map(|span| compilation.text_span(span).start().bytes())
+                .collect::<Vec<_>>();
+
+            let closing = source.rfind("second").expect("the last constant names the first one");
+
+            assert_eq!(reported, [u32::try_from(closing).expect("the source is short")]);
+        }
+    }
+
+    #[test]
     fn generic_constant_callables_substitute_nested_calls() {
         let compilation = compilation(
             r#"module app;

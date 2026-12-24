@@ -1,16 +1,17 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bray_binder::SymbolQueryProvider;
+use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::BoundUnitKind;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    AnySymbolId, CallableContractSet, CallableContractsQuery, CallableDefinitionId, CallableSymbolId,
-    ImplementationSymbolId, ModuleSurfaceQuery, NamedTypeSymbolId, SymbolOrigin, SymbolQueryKind, SymbolQueryRequest,
+    AnyConstantDefinitionId, AnySymbolId, CallableContractSet, CallableContractsQuery, CallableDefinitionId, CallableSymbolId,
+    ConstantInstanceKey, ImplementationSymbolId, ModuleSurfaceQuery, NamedTypeSymbolId, SymbolOrigin, SymbolQueryKind, SymbolQueryRequest,
 };
 
 use super::unit::unit_order_key;
 use crate::compilation::Compilation;
+use crate::compilation::substitution::empty_substitution;
 use crate::fact::{
     BatchWork, CancellationToken, CompilationFactKey, DiagnosticPublicationOrder, FactQueryError,
     OrderedDiagnosticCollection, SymbolQueryKey, publish_diagnostics,
@@ -157,6 +158,8 @@ impl Compilation {
                 callable_contracts: BTreeMap::new(),
             });
         }
+
+        self.evaluate_definitions_in_order(cancellation)?;
 
         let source_graph = self.product_source_graph()?;
 
@@ -426,6 +429,43 @@ impl Compilation {
         }
 
         Ok(diagnostics)
+    }
+
+    /// Evaluates the definitions that can lead back to themselves, in source order.
+    ///
+    /// The reference that closes a cycle gets the error, so it depends on the definition that is evaluated first. The
+    /// checks that follow ask for definitions from several threads.
+    fn evaluate_definitions_in_order(&self, cancellation: &CancellationToken) -> Result<(), FactQueryError> {
+        let binder = self.binding_context(cancellation)?;
+        let symbols = self.symbol_graph()?;
+
+        for declaration in self.product_source_graph()?.declarations().declarations() {
+            cancellation.check()?;
+
+            let Some(symbol) = symbols.symbol_for_declaration(declaration.id()) else {
+                continue;
+            };
+
+            if let AnySymbolId::CallableContract(_)
+            | AnySymbolId::InherentTypeMember(_)
+            | AnySymbolId::TraitTypeFulfillment(_) = symbol
+            {
+                binder
+                    .type_definition_value(symbol)
+                    .map_err(crate::compilation::binder::binding_query_error)?;
+            }
+
+            if let Some(definition) = AnyConstantDefinitionId::try_from_any(symbol)
+                && self.constant_can_evaluate_without_context(definition)?
+            {
+                let substitution = empty_substitution(self.semantic_value_store()?, symbol)?;
+                let instance = ConstantInstanceKey::new(definition, substitution, None);
+
+                self.constant_instance_with_cancellation(instance, cancellation)?;
+            }
+        }
+
+        Ok(())
     }
 }
 
