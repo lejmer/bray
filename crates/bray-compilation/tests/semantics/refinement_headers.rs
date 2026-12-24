@@ -1,6 +1,8 @@
 use bray_diagnostics::DiagnosticKind;
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::support::fixtures::source_errors;
+use crate::test_support::compilation;
 
 const UNRESOLVED: DiagnosticKind = DiagnosticKind::BindingUnresolvedName;
 const UNMET: DiagnosticKind = DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied;
@@ -59,6 +61,35 @@ fn a_refinement_meets_the_constraints_of_the_trait_that_it_refines() {
             expected.as_slice(),
         );
     }
+}
+
+#[test]
+fn a_refinement_cannot_constrain_self() {
+    let constrains = DiagnosticKind::CheckingRefinementConstrainsSelf;
+
+    for (constraint, location) in [
+        ("Q: Known", None),
+        ("Self: Known", Some("with(Self: Known)")),
+        ("Self: Copyable", Some("with(Self: Copyable)")),
+        ("transferable<Self>()", Some("transferable<Self>()")),
+        (
+            "Q: Known, Self: Known, Self: Copyable",
+            Some("with(Q: Known, Self: Known, Self: Copyable)"),
+        ),
+    ] {
+        let expected = location.map(|location| (constrains, location));
+
+        assert_errors(
+            &format!("trait Known {{}} trait Sized {{}} trait Small<Q> with({constraint}) = Sized {{}}"),
+            expected.as_slice(),
+        );
+    }
+
+    assert_goal_state_diagnostic_kind(
+        compilation("module app; trait Known {} trait Sized {} trait Small with(Self: Known) = Sized {}")
+            .check_diagnostics(),
+        DiagnosticKind::CheckingRefinementConstrainsSelf,
+    );
 }
 
 #[test]

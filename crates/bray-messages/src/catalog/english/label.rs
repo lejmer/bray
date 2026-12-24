@@ -253,6 +253,17 @@ const EXTERNAL_STORAGE_RESULT: &[MessageTemplatePart] = &[MessageTemplatePart::T
     "this result leads outside the program",
 )];
 
+const REFINEMENT_SELF_CONSTRAINT: &[MessageTemplatePart] =
+    &[MessageTemplatePart::Text("this clause constrains `Self`")];
+
+const UNSATISFIED_TRAIT_CONSTRAINT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the implementing type doesn't meet a constraint of the trait",
+)];
+
+const UNSATISFIED_TYPE_CONSTRAINT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this type doesn't meet the with clause of its declaration",
+)];
+
 pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
     match kind {
         DiagnosticLabelKind::ContractConditionNotPortable => MessageTemplate::new(&[MessageTemplatePart::Text(
@@ -455,9 +466,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::InapplicableMember => MessageTemplate::new(&[MessageTemplatePart::Text(
             "the implementation that declares this member doesn't apply to the type",
         )]),
-        DiagnosticLabelKind::UnsatisfiedTypeConstraint => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this type doesn't meet the with clause of its declaration",
-        )]),
+        DiagnosticLabelKind::RefinementSelfConstraint => MessageTemplate::new(REFINEMENT_SELF_CONSTRAINT),
+        DiagnosticLabelKind::UnsatisfiedTraitConstraint => MessageTemplate::new(UNSATISFIED_TRAIT_CONSTRAINT),
+        DiagnosticLabelKind::UnsatisfiedTypeConstraint => MessageTemplate::new(UNSATISFIED_TYPE_CONSTRAINT),
         DiagnosticLabelKind::InvalidProductEntry => MessageTemplate::new(INVALID_PRODUCT_ENTRY),
         DiagnosticLabelKind::MissingEntrypoint => MessageTemplate::new(MISSING_ENTRYPOINT),
         DiagnosticLabelKind::DuplicateEntrypoint => MessageTemplate::new(DUPLICATE_ENTRYPOINT),

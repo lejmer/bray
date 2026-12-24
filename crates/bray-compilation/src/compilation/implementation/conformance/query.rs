@@ -113,7 +113,7 @@ impl Compilation {
             .into());
         };
 
-        diagnostics = diagnostics.merged(&self.implementation_condition_diagnostics(
+        diagnostics = diagnostics.merged(&self.implementing_type_diagnostics(
             implementation,
             coherence.value().subject(),
             trait_application,

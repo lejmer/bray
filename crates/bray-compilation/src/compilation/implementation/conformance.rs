@@ -1,4 +1,5 @@
 mod compatibility;
+mod constraint;
 mod diagnostic;
 mod inherited;
 mod member;

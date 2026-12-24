@@ -11,9 +11,8 @@ use bray_diagnostics::{
 };
 use bray_symbols::{
     AnySymbolId, CallableExecution, CheckedConstraintKind, GenericConstraintTemplate, GenericDeclarationTemplateQuery,
-    GenericOwnerId, GenericSubstitutionId, GenericTypeConstraintsQuery, ImplementationSymbolId, NamedTypeSymbolId,
-    ProofOutcome, SelfTypeContext, SymbolQueryRequest, TraitApplicationId, TypeAssociatedLifecycleSlot, TypeCondition,
-    TypeData, TypeId, TypeWalk,
+    GenericOwnerId, GenericSubstitutionId, GenericTypeConstraintsQuery, NamedTypeSymbolId, ProofOutcome,
+    SelfTypeContext, SymbolQueryRequest, TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId, TypeWalk,
 };
 
 use super::Compilation;
@@ -234,63 +233,6 @@ impl Compilation {
                 diagnostic
                     .with_primary_span(span)
                     .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span)),
-            );
-        }
-
-        Ok(diagnostics)
-    }
-
-    /// Checks that the subject of a trait implementation satisfies the type conditions that the trait states about
-    /// `Self`.
-    pub(in crate::compilation) fn implementation_condition_diagnostics(
-        &self,
-        implementation: ImplementationSymbolId,
-        subject: TypeId,
-        trait_application: TraitApplicationId,
-        cancellation: &CancellationToken,
-    ) -> Result<DiagnosticBag, FactQueryError> {
-        let context = self.binding_context(cancellation)?;
-        let values = self.semantic_value_store()?;
-        let definition = values.trait_application_data(trait_application).definition();
-
-        let stated_by = |owner: AnySymbolId| {
-            let owner = GenericOwnerId::try_new(owner).expect("traits and implementations own static constraints");
-
-            context
-                .resolve_symbol_query(SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(owner))
-                .map_err(binding_query_error)
-        };
-
-        let required = stated_by(definition.into())?;
-        let declared = stated_by(implementation.into_any())?;
-        let premises = stated_conditions(declared.value().constraints()).collect::<Vec<_>>();
-        let mut diagnostics = DiagnosticBag::new();
-
-        for (condition, stated) in stated_conditions(required.value().constraints()) {
-            let ty = values.substitute_contextual_self(stated, SelfTypeContext::Trait(definition), subject)?;
-
-            // A condition that doesn't speak of `Self` is the trait's own premise.
-            if ty == stated || self.type_condition_holds(condition, ty, &premises, cancellation)? {
-                continue;
-            }
-
-            let anchor = self
-                .symbol_graph()?
-                .declaration_syntax_anchor(implementation.into_any())
-                .expect("a source implementation keeps its declaration syntax");
-
-            let span = anchor.span();
-            let checker = self.checker_context(cancellation)?;
-
-            diagnostics.add(
-                Diagnostic::new(DiagnosticKind::CheckingTypeConditionNotSatisfied, SeverityKind::Error)
-                    .with_arg(DiagnosticArg::actual_type(
-                        bray_checker::diagnostic_type(&checker, ty).map_err(FactQueryError::from)?,
-                    ))
-                    .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&condition)))
-                    .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
-                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementForSatisfyingTypes)),
             );
         }
 

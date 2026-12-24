@@ -840,6 +840,25 @@ requirements to its subject type.
 
 Code that uses a value through a generic constraint or a trait view can rely on the trait's requirements.
 
+## Constraints on the implementing type
+
+A `with(...)` clause of a trait can constrain `Self`. Every type that implements the trait must meet the constraint, and
+the members of the trait can rely on it.
+
+```bray
+trait Labeled
+    with(Self: Numbered)
+{
+    func label() -> u32
+    {
+        return self.number();
+    }
+}
+```
+
+Code that names the trait doesn't have to prove the constraint. Generic code that needs the constraint for its own type
+parameter states it as well, as in `with(S: Labeled, S: Numbered)`.
+
 ## Trait refinements
 
 A **trait refinement** names a trait application together with stronger contracts for some of its callable members.
@@ -872,8 +891,8 @@ makes stronger, and each of them once.
 Inside the body, names mean what they mean inside the refined trait: `Self`, the trait's parameters, and its
 type-valued, constant-valued and predicate members.
 
-A refinement can be generic, and its `with(...)` clause can constrain its own parameters. Its visibility follows the
-rules for [trait visibility](#trait-visibility).
+A refinement can be generic, and its `with(...)` clause can constrain its own parameters, but not `Self`. Its visibility
+follows the rules for [trait visibility](#trait-visibility).
 
 A refinement has no implementations. An implementation that names a refinement is rejected.
 

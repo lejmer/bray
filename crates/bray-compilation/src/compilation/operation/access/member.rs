@@ -153,24 +153,8 @@ impl Compilation {
         ) {
             let previous_diagnostics = diagnostics.len();
 
-            let resolution = match data {
-                TypeData::ContextualSelf(SelfTypeContext::Trait(trait_definition)) => self
-                    .resolve_trait_default_body_member_operation(
-                        site,
-                        receiver_type,
-                        *trait_definition,
-                        name.as_str(),
-                        diagnostics,
-                    )?,
-                _ => self.resolve_constrained_member_operation(
-                    site,
-                    semantics,
-                    receiver,
-                    receiver_type,
-                    name,
-                    diagnostics,
-                )?,
-            };
+            let resolution =
+                self.resolve_abstract_member_operation(site, semantics, receiver, receiver_type, name, diagnostics)?;
 
             if resolution.is_none() && diagnostics.len() == previous_diagnostics {
                 report(DiagnosticKind::BindingUnresolvedName, diagnostics);

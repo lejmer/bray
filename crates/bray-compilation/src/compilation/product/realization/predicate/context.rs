@@ -6,8 +6,8 @@ use crate::compilation::trait_refinement::{refined_trait_member, viewed_trait};
 use crate::fact::FactQueryError;
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{CheckedTemplate, CheckedTemplateIndexCall};
-use bray_ir::{MirCall, MirCallTarget, MirCallableReference, MirOperand, MirPredicateReference};
-use bray_lowering::PredicateLoweringContext;
+use bray_ir::{MirCall, MirCallTarget, MirCallableReference, MirDefaultOwner, MirOperand, MirPredicateReference};
+use bray_lowering::{PredicateLoweringContext, PredicateViewEntry};
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignatureQuery, ConstantTermData, ConstantTermId,
     ConstantValueId, ExactSymbolId, GenericSubstitutionId, ImplementationInstanceId, PredicateDefinitionSymbolId,
@@ -310,11 +310,16 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
 
         Ok((call, parameters))
     }
-    fn predicate_view_method(
-        &self,
-        call: &MirCall,
-    ) -> Result<Option<(bray_symbols::SymbolOrdinal, TypeId)>, Self::Error> {
-        let (MirCallTarget::Direct(callable), Some(requirement)) = (call.target(), call.trait_dispatch()) else {
+    fn predicate_view_entry(&self, call: &MirCall) -> Result<Option<PredicateViewEntry>, Self::Error> {
+        let (callable, requirement, provider) = match call.target() {
+            MirCallTarget::Direct(callable) => (*callable, call.trait_dispatch(), None),
+            MirCallTarget::DefaultValue { owner: MirDefaultOwner::Callable(owner), provider } => {
+                (owner.reference(), owner.trait_dispatch(), Some(*provider))
+            }
+            _ => return Ok(None),
+        };
+
+        let Some(requirement) = requirement else {
             return Ok(None);
         };
 
@@ -331,20 +336,32 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
 
         let member = refined_trait_member(&binding, member)?;
 
-        let slot = viewed_trait(&binding, *application)?
+        let viewed = viewed_trait(&binding, *application)?;
+
+        let slot = viewed
             .methods
             .iter()
             .position(|method| method.member == member)
-            .and_then(|slot| u32::try_from(slot).ok())
             .expect("a view has a slot for each method of its trait");
+
+        if let Some(provider) = provider {
+            let (_, parameter) = self.default_parameter(provider)?;
+
+            return Ok(Some(PredicateViewEntry::Default {
+                slot: viewed.default_slot(&binding, slot, parameter)?,
+            }));
+        }
+
+        let slot = u32::try_from(slot).expect("a view has fewer than 2^32 methods");
 
         let implementation = Some(bray_symbols::CallImplementation::Required(requirement));
 
         let (signature, _) = self.predicate_callable_signature(callable.instance(), implementation, &[])?;
 
-        let method = self.predicate_type(signature.callable_type())?;
-
-        Ok(Some((bray_symbols::SymbolOrdinal::new(slot), method)))
+        Ok(Some(PredicateViewEntry::Method {
+            slot: bray_symbols::SymbolOrdinal::new(slot),
+            ty: self.predicate_type(signature.callable_type())?,
+        }))
     }
     fn predicate_index_bound_type(&self, selected: &CheckedTemplateIndexCall) -> Result<TypeId, Self::Error> {
         let definition =

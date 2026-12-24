@@ -317,15 +317,7 @@ impl Compilation {
             let result_type = signature.callable_type();
             let defaults = self.resolve_callable_defaults(context, &signature, diagnostics)?;
 
-            let mut default_base = viewed.methods.len();
-
-            for prior in &viewed.methods[..slot] {
-                default_base += view_member(context, prior.followed)?.parameters().len();
-            }
-
-            let default_base = bray_symbols::SymbolOrdinal::new(
-                u32::try_from(default_base).expect("view default ordinal fits its declaration table"),
-            );
+            let default_base = viewed.default_slot(context, slot, 0)?;
 
             let slot = bray_symbols::SymbolOrdinal::new(
                 u32::try_from(slot).expect("view member ordinal fits its declaration table"),

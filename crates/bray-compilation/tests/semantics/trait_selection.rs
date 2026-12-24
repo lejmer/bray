@@ -270,6 +270,13 @@ fn trait_method_conditions_are_checked_at_calls_without_generic_arguments() {
              func main() { let producer = Producer { marker = 0 }; producer.show(); }",
             Some(DiagnosticKind::CheckingNoApplicableCandidate),
         ),
+        // The body can call the members of the trait that the condition names.
+        (
+            "trait Other { func other() -> i32; } trait Source { func show() with(Self: Other) { _ = self.other(); } }
+             impl ProducerSource = Producer(Source) {} impl ProducerOther = Producer(Other) { func other() -> i32 { return 1; } }
+             func main() { let producer = Producer { marker = 0 }; producer.show(); }",
+            None,
+        ),
         // A condition on the trait's own type parameter reads the implemented trait's argument.
         (
             "trait Other {} struct Marked {} impl MarkedOther = Marked(Other) {}

@@ -919,6 +919,10 @@ impl DiagnosticKind {
             Self::CheckingRangeElementTypeMustBeInteger | Self::CheckingTypeNotConstructible => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }
+            Self::CheckingTraitConstraintUnsatisfied => Self::quality_source(
+                &[ActualType, ReferencedName],
+                note_components!(&[ActualType, ReferencedName], DiagnosticNoteKind::MeetTraitConstraints),
+            ),
             Self::CheckingTypeConditionNotSatisfied => Self::quality_source(
                 &[ActualType, DeclarationName],
                 note_components!(
@@ -985,6 +989,9 @@ impl DiagnosticKind {
             ),
             Self::CheckingRefinementImplemented => {
                 Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::ImplementRefinedTrait]))
+            }
+            Self::CheckingRefinementConstrainsSelf => {
+                Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::ConstrainRefinedTrait]))
             }
             Self::CheckingRefinementOfRefinement => {
                 Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::RefineTraitItself]))

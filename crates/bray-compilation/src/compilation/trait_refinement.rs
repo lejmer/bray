@@ -20,7 +20,7 @@ use crate::compilation::binder::{
 use crate::compilation::execution_guarantees::ContractComparison;
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::FulfilledMember;
-use crate::compilation::operation::trait_declaration;
+use crate::compilation::operation::{trait_declaration, view_member};
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// Returns the trait application that `refinement` refines, or nothing when it is an ordinary trait.
@@ -287,6 +287,30 @@ pub(in crate::compilation) struct ViewedTrait {
     pub(in crate::compilation) implemented: TraitApplicationId,
     /// The methods, by slot.
     pub(in crate::compilation) methods: Vec<ViewedMethod>,
+}
+
+impl ViewedTrait {
+    /// Returns the slot of the default value of a method's parameter. These slots follow those of the methods, with one for
+    /// each parameter in declaration order.
+    pub(in crate::compilation) fn default_slot(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        method: usize,
+        parameter: u32,
+    ) -> Result<bray_symbols::SymbolOrdinal, FactQueryError> {
+        let mut slot = self.methods.len();
+
+        for prior in &self.methods[..method] {
+            slot += view_member(context, prior.followed)?.parameters().len();
+        }
+
+        let slot = u32::try_from(slot)
+            .ok()
+            .and_then(|slot| slot.checked_add(parameter))
+            .expect("view default ordinal fits its declaration table");
+
+        Ok(bray_symbols::SymbolOrdinal::new(slot))
+    }
 }
 
 /// A method of a trait view.

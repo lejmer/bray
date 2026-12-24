@@ -88,8 +88,8 @@ pub use target::{
 };
 pub use typing::expression::{
     ExpressionCheckInput, NestedCallableEvidence, VariableOrder, VariableSource, VariableTypes,
-    active_constraint_evidence, call_result, check_generic_arguments, constraint_follows, declared_constraint_outcome,
-    generic_constraint_outcome,
+    active_constraint_evidence, call_result, check_generic_arguments, constrains_implementing_type, constraint_follows,
+    declared_constraint_outcome, generic_constraint_outcome,
 };
 pub use typing::generator::generator_observations;
 pub use typing::inference::{ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput};
