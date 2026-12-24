@@ -59,6 +59,7 @@ impl Compilation {
         let values = binding_context.semantic_values();
         let mut candidates = Vec::new();
         let mut inaccessible = DiagnosticBag::new();
+        let mut undetermined = None;
 
         for subject_type in [raw_receiver_type, receiver_type]
             .into_iter()
@@ -105,10 +106,6 @@ impl Compilation {
 
                 *diagnostics = diagnostics.merged(selected.diagnostics());
 
-                let ImplementationSelection::Selected(witness) = selected.value() else {
-                    continue;
-                };
-
                 if !bray_binder::check_member_access(
                     binding_context,
                     unit.view(),
@@ -121,6 +118,19 @@ impl Compilation {
                 {
                     continue;
                 }
+
+                let ImplementationSelection::Selected(witness) = selected.value() else {
+                    // A constraint on a parameter that nothing determines can't hold.
+                    if undetermined.is_none() {
+                        undetermined = self.undetermined_parameter_diagnostic(
+                            site,
+                            name,
+                            (header.implementation(), substitution),
+                        )?;
+                    }
+
+                    continue;
+                };
 
                 let candidate = (subject_type, application, member, requirement, *witness);
 
@@ -149,6 +159,7 @@ impl Compilation {
             }
 
             *diagnostics = diagnostics.merged(&inaccessible);
+            diagnostics.add_range(undetermined);
 
             return Ok(None);
         }
@@ -178,6 +189,15 @@ impl Compilation {
         }
 
         if let [(subject_type, application, member, requirement, witness)] = candidates.as_slice() {
+            let selected = values.implementation_instance_data(*witness);
+            let selected = (selected.definition(), selected.substitution());
+
+            if let Some(undetermined) = self.undetermined_parameter_diagnostic(site, name, selected)? {
+                diagnostics.add(undetermined);
+
+                return Ok(None);
+            }
+
             return self.resolve_selected_trait_member_operation(
                 site,
                 *subject_type,

@@ -1811,6 +1811,14 @@ const CHECKING_IMPLEMENTATION_NOT_IMPORTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" is not imported"),
 ];
 
+const CHECKING_UNDETERMINED_IMPLEMENTATION_PARAMETER: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("this use of "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+    MessageTemplatePart::Text(" doesn't determine "),
+    MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+    MessageTemplatePart::Text(", a parameter of the selected implementation"),
+];
+
 const CHECKING_INCOMPATIBLE_PATTERN: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("pattern is incompatible with "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -2213,6 +2221,10 @@ const NOTE_BLOCK_END_GIVES_UNIT: &[MessageTemplatePart] = &[MessageTemplatePart:
 
 const NOTE_IMPLEMENT_TRAIT_OF_VIEW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "implement the trait for this type, or use a value of a type that implements it. A named implementation of another package needs a `using` declaration for it here, and an implementation with a `with(...)` clause only applies where its conditions hold",
+)];
+
+const NOTE_GUARD_INTEGER_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Compare the operands with a bound first, for example in a requirement or an `if`, or use a checked, wrapping or saturating operation from `std.numeric`.",
 )];
 
 const NOTE_IMPORT_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2718,6 +2730,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::BlockEndGivesUnit
         | DiagnosticNoteKind::ImplementTraitOfView
         | DiagnosticNoteKind::ImportImplementation
+        | DiagnosticNoteKind::NameTraitArguments
         | DiagnosticNoteKind::BoxDisposableValueInView
         | DiagnosticNoteKind::ConsumeOwnedView
         | DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
@@ -2973,6 +2986,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingMissingViewImplementation => MessageTemplate::new(CHECKING_MISSING_VIEW_IMPLEMENTATION),
         DiagnosticKind::CheckingUnmetViewRefinement => MessageTemplate::new(CHECKING_UNMET_VIEW_REFINEMENT),
         DiagnosticKind::CheckingImplementationNotImported => MessageTemplate::new(CHECKING_IMPLEMENTATION_NOT_IMPORTED),
+        DiagnosticKind::CheckingUndeterminedImplementationParameter => {
+            MessageTemplate::new(CHECKING_UNDETERMINED_IMPLEMENTATION_PARAMETER)
+        }
         DiagnosticKind::CheckingCapacityExceeded => MessageTemplate::new(CHECKING_CAPACITY_EXCEEDED),
         DiagnosticKind::CheckingIncompatiblePattern => MessageTemplate::new(CHECKING_INCOMPATIBLE_PATTERN),
         DiagnosticKind::CheckingRefutablePattern => MessageTemplate::new(CHECKING_REFUTABLE_PATTERN),
@@ -3880,9 +3896,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::CompareWhatViewOrCallableGives
         | DiagnosticNoteKind::MeetTraitRefinement
         | DiagnosticNoteKind::RequirePresentTraitResult => comparison_note_template(kind),
-        DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Compare the operands with a bound first, for example in a requirement or an `if`, or use a checked, wrapping or saturating operation from `std.numeric`.",
-        )]),
+        DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(NOTE_GUARD_INTEGER_OPERATION),
         DiagnosticNoteKind::IntegerPolicyNeedsIntegerType => MessageTemplate::new(&[MessageTemplatePart::Text(
             "The checked, wrapping and saturating operations of `std.numeric` take integer types only.",
         )]),
@@ -3936,7 +3950,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ChangeFieldTypeOrStateCondition
         | DiagnosticNoteKind::MeetTypeConstraints
         | DiagnosticNoteKind::StoreRecursiveFieldIndirectly => type_note_template(kind),
-        DiagnosticNoteKind::ImplementForSatisfyingTypes
+        DiagnosticNoteKind::NameTraitArguments
+        | DiagnosticNoteKind::ImplementForSatisfyingTypes
         | DiagnosticNoteKind::MeetMemberImplementation
         | DiagnosticNoteKind::SeparateOverlappingImplementations
         | DiagnosticNoteKind::GroupImplementationOverloads
@@ -4069,6 +4084,9 @@ const fn comparison_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
 /// Returns the notes about traits and their implementations.
 const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     match kind {
+        DiagnosticNoteKind::NameTraitArguments => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "the type of the receiver doesn't determine a parameter that appears only in the implemented trait. Name the trait with its arguments, as in `value(Trait<Argument>).member()`. An unknown name in the header of an implementation also becomes a parameter, so check its spelling",
+        )]),
         DiagnosticNoteKind::ImplementForSatisfyingTypes => MessageTemplate::new(NOTE_IMPLEMENT_FOR_SATISFYING_TYPES),
         DiagnosticNoteKind::MeetMemberImplementation => MessageTemplate::new(NOTE_MEET_MEMBER_IMPLEMENTATION),
         DiagnosticNoteKind::SeparateOverlappingImplementations => {

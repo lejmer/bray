@@ -8,6 +8,8 @@ const API: &str = r#"
 
     trait Labels { func label() -> i32; }
     trait Converts<T> { func convert() -> T; }
+    trait Limited<const LIMIT: i32> { func limit() -> i32; }
+    trait Pairs<A, B> { func first() -> A?; }
     trait Fails { func failing() -> Result<i32, i32>; }
 
     struct Widget {}
@@ -15,6 +17,8 @@ const API: &str = r#"
     struct Wrapper<T> { value: T; }
 
     impl WidgetLabels = Widget(Labels) { func label() -> i32 { return 1; } }
+    impl WidgetLimited = Widget(Limited<N>) { func limit() -> i32 { return N; } }
+    impl WidgetPairs = Widget(Pairs<Z, A>) { func first() -> Z? { return none; } }
     impl WidgetFails = Widget(Fails) { func failing() -> Result<i32, i32> { return Ok(1); } }
     impl WidgetConvertsToNumber = Widget(Converts<i32>) { func convert() -> i32 { return 1; } }
     impl WidgetConvertsToTruth = Widget(Converts<bool>) { func convert() -> bool { return true; } }
@@ -175,5 +179,35 @@ fn an_implementation_that_is_not_imported_has_a_goal_state_diagnostic() {
     bray_testing::assert_goal_state_diagnostic_kind(
         consumer.check_diagnostics(),
         DiagnosticKind::CheckingImplementationNotImported,
+    );
+}
+
+#[test]
+fn a_parameter_of_an_imported_implementation_needs_an_argument() {
+    let using = "using internal example.package.api.WidgetLimited;";
+
+    assert_eq!(
+        errors(using, "_ = example.package.api.widget().limit();"),
+        [(
+            DiagnosticKind::CheckingUndeterminedImplementationParameter,
+            "this use of 'limit' doesn't determine 'N', a parameter of the selected implementation".to_owned()
+        )]
+    );
+
+    assert_eq!(
+        errors(
+            using,
+            "_ = example.package.api.widget()(example.package.api.Limited<3>).limit();"
+        ),
+        []
+    );
+
+    // The parameters keep their order, whatever their names are.
+    assert_eq!(
+        errors(
+            "using internal example.package.api.WidgetPairs;",
+            "let first: bool? = example.package.api.widget()(example.package.api.Pairs<bool, i32>).first();"
+        ),
+        []
     );
 }

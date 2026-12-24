@@ -444,3 +444,91 @@ fn a_method_cannot_consume_what_a_borrow_reaches() {
 
     assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingIncompatibleCandidate);
 }
+
+/// An implementation for every argument of the trait, which its subject doesn't mention.
+const LIMITED: &str = "module app;
+
+    trait Limited<const LIMIT: i32>
+    {
+        func limit() -> i32;
+        func twice() -> i32;
+        func other() -> i32 { return LIMIT; }
+        static func shared() -> i32;
+    }
+
+    trait Kind { func kind() -> i32; }
+    trait Sink<T> { func put(pos value: &T) -> i32; }
+    trait Sorted<T> { func sorted() -> i32; }
+
+    struct Line {}
+
+    impl Line(Limited<N>)
+    {
+        func limit() -> i32 { return N; }
+        func twice() -> i32 { return self.limit() + self.limit(); }
+        static func shared() -> i32 { return N; }
+    }
+
+    impl Line(Sink<V>) { func put(pos value: &V) -> i32 { return 1; } }
+    impl Line(Sorted<V>) with(V: Kind) { func sorted() -> i32 { return 1; } }";
+
+#[test]
+fn a_use_of_a_member_must_determine_every_parameter_of_its_implementation() {
+    for (declaration, name) in [
+        ("func f(pos line: Line) -> i32 { return line.limit(); }", "N"),
+        ("func f(pos line: &Line) -> i32 { return line.other(); }", "N"),
+        ("func f() -> i32 { return Line.shared(); }", "N"),
+        ("func f() -> i32 { let shared = Line.shared; return 1; }", "N"),
+        // An argument of the call says nothing about the trait that the caller means.
+        (
+            "func f(pos line: &Line, pos value: &i32) -> i32 { return line.put(value); }",
+            "V",
+        ),
+        // Nothing can meet a constraint on the open parameter either.
+        ("func f(pos line: &Line) -> i32 { return line.sorted(); }", "V"),
+        (
+            "trait Other<const LIMIT: i32> { func limit_of() -> i32; }
+            impl Line(Other<M>) { func limit_of() -> i32 { return self.limit(); } }",
+            "N",
+        ),
+    ] {
+        let compilation = compilation(&format!("{LIMITED} {declaration}"));
+        let diagnostics = compilation.check_diagnostics();
+
+        assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingUndeterminedImplementationParameter);
+
+        let reported = diagnostics
+            .by_kind(DiagnosticKind::CheckingUndeterminedImplementationParameter)
+            .next()
+            .expect("the open parameter is reported");
+
+        assert_eq!(
+            reported.args().iter().find_map(|argument| match argument.value() {
+                DiagnosticArgValue::DeclarationName(name) => Some(name.as_str()),
+                _ => None,
+            }),
+            Some(name),
+            "{declaration}"
+        );
+
+        // The implementation is in this source.
+        assert_eq!(reported.related_locations().len(), 1, "{declaration}");
+    }
+}
+
+#[test]
+fn a_named_trait_application_determines_the_parameters_of_its_implementation() {
+    for declaration in [
+        "func f(pos line: &Line) -> i32 { return line(Limited<3>).limit() + line(Limited<4>).twice(); }",
+        "func f() -> i32 { return Line(Limited<3>).shared(); }",
+        "func f(pos line: &Line, pos value: &i32) -> i32 { return line(Sink<i32>).put(value); }",
+        "func f(pos line: &Line) -> i32 with(Line: Limited<3>) { return line.limit(); }",
+        "func f<S>(pos value: &S) -> i32 with(S: Limited<3>) { return value.limit(); }
+        func g(pos line: &Line) -> i32 { return f<Line>(line); }",
+        "func f(pos line: &view Limited<3>) -> i32 { return line.limit(); }",
+    ] {
+        let compilation = compilation(&format!("{LIMITED} {declaration}"));
+
+        assert_goal_state_diagnostic_outcome(compilation.check_diagnostics(), None, declaration);
+    }
+}

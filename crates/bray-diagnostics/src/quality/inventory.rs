@@ -754,6 +754,10 @@ impl DiagnosticKind {
                 &[DeclarationName, ActualType],
                 primary_components!(&[DeclarationName, ActualType]),
             ),
+            Self::CheckingUndeterminedImplementationParameter => Self::quality_source(
+                &[ReferencedName, DeclarationName],
+                note_components!(&[ReferencedName, DeclarationName], DiagnosticNoteKind::NameTraitArguments),
+            ),
             Self::CheckingCallRequired => Self::quality_source(
                 &[ReferencedName],
                 note_components!(
