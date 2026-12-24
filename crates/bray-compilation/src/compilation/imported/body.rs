@@ -334,7 +334,6 @@ impl super::super::Compilation {
     pub(in crate::compilation) fn imported_executable_mir(
         &self,
         key: bray_ir::MirImportedExecutableKey,
-        unit: bray_ir::MirUnitId,
         target: bray_ir::MirTargetContract,
         cancellation: &CancellationToken,
     ) -> Result<Option<bray_ir::MirUnit>, crate::CodegenPreparationError> {
@@ -359,8 +358,6 @@ impl super::super::Compilation {
 
             return Ok(None);
         };
-
-        assert_eq!(template.unit(), unit, "imported template unit at {address:?}");
 
         assert_eq!(
             template.key(),

@@ -14,7 +14,7 @@ pub(in crate::compilation) use codegen::NativeLibraries;
 pub(crate) use codegen::{NativeDemand, NativeDemandReason};
 pub use codegen::{NativeProductPlan, NativeProductPlanningError};
 pub(in crate::compilation) use codegen::{
-    codegen_backend_failure_kind, codegen_preparation_failure_kind, mir_content_identity, native_producer_identity,
+    codegen_backend_failure_kind, codegen_preparation_failure_kind, native_producer_identity,
     native_product_preparation_diagnostic,
 };
 pub use error::ProductQueryError;

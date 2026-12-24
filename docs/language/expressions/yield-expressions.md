@@ -29,6 +29,9 @@ Nested yield-capable regions capture their own yields.
 
 An inner `yield` supplies the inner region.
 
+A `yield` without an enclosing yield-capable region is an error. The body of a function or a lambda is not such a
+region, and neither is the body of a loop.
+
 The yielded value must satisfy [value type acceptance](expression-context.md#value-type-acceptance) for the target
 region's expected result or element type.
 

@@ -166,7 +166,9 @@ fn encode_unit<C: ExecutableTemplateEncodeContext>(
 
         encoder.operation(operation.kind())?;
 
-        if matches!(operation.kind(), MirOperationKind::PanicReport(_)) {
+        // The mappings of a code generation unit hold the position of a report.
+        if purpose == EncodingPurpose::InterfaceTemplate && matches!(operation.kind(), MirOperationKind::PanicReport(_))
+        {
             let source = match operation.source() {
                 MirSourceAnchor::Source(origin) => {
                     let (span, version) = encoder.context.source_text(origin.source_anchor());

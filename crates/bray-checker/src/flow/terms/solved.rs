@@ -4,8 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use bray_ir::{
-    MirBlockId, MirOperand, MirOperation, MirOperationId, MirPlace, MirPredicateReference, MirSuccessor, MirUnit,
-    MirValueId,
+    MirBlockId, MirCallTarget, MirOperand, MirOperation, MirOperationId, MirPlace, MirSuccessor, MirUnit, MirValueId,
 };
 use bray_symbols::{SemanticValueStore, TypeData, TypeId};
 
@@ -61,7 +60,7 @@ impl<'body> BodyTerms<'body> {
         facts: &'body BodyFacts,
         constants: &'body SemanticValueStore,
         loans: &'body BodyLoans<'body>,
-        conditions: &'body dyn Fn(&MirPredicateReference) -> Option<PredicateCondition>,
+        conditions: &'body dyn Fn(&MirCallTarget) -> Option<PredicateCondition>,
     ) -> Self {
         Self {
             analysis: TermAnalysis::new(unit, facts, constants, loans, conditions),
@@ -93,8 +92,8 @@ impl<'body> BodyTerms<'body> {
     }
 
     /// Returns what a predicate evaluates, where a proof can read it.
-    pub(in crate::flow) fn condition_of(&self, reference: &MirPredicateReference) -> Option<PredicateCondition> {
-        self.analysis.condition_of(reference)
+    pub(in crate::flow) fn condition_of(&self, target: &MirCallTarget) -> Option<PredicateCondition> {
+        self.analysis.condition_of(target)
     }
 
     /// Returns the loans that the terms follow.

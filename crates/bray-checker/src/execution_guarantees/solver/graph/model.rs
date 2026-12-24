@@ -300,30 +300,61 @@ impl Graph {
         };
 
         if answer.is_none() && !self.contradiction && !self.is_alone(literal.node, None) {
-            answer = [true, false].into_iter().find(|value| {
-                let before = self.mark();
-
-                self.assumed = true;
-
-                self.establish(if *value {
-                    !literal
-                } else {
-                    literal
-                });
-
-                self.conclude();
-
-                let contradicts = self.contradiction;
-
-                self.undo(before);
-
-                contradicts
-            });
+            answer = [true, false]
+                .into_iter()
+                .find(|value| {
+                    self.refutes(&[if *value {
+                        !literal
+                    } else {
+                        literal
+                    }])
+                })
+                .or_else(|| self.decide_equal_booleans(literal));
         }
 
         self.undo(start);
 
         answer
+    }
+
+    /// Decides an equality of two booleans from its halves. Each half assumes one side, which leaves nothing to choose.
+    fn decide_equal_booleans(&mut self, literal: Literal) -> Option<bool> {
+        let Node::Equal(_, Some(part)) = &self.nodes.keys()[literal.node] else {
+            return None;
+        };
+
+        let Node::Same([left, right]) = self.nodes.keys()[part.node] else {
+            return None;
+        };
+
+        let equal = literal.holds == part.holds;
+
+        if self.refutes(&[left, !right]) && self.refutes(&[!left, right]) {
+            Some(equal)
+        } else if self.refutes(&[left, right]) && self.refutes(&[!left, !right]) {
+            Some(!equal)
+        } else {
+            None
+        }
+    }
+
+    /// Whether the facts contradict the assumptions.
+    fn refutes(&mut self, assumptions: &[Literal]) -> bool {
+        let before = self.mark();
+
+        self.assumed = true;
+
+        for assumption in assumptions {
+            self.establish(*assumption);
+        }
+
+        self.conclude();
+
+        let contradicts = self.contradiction;
+
+        self.undo(before);
+
+        contradicts
     }
 
     /// Whether no condition outside of `parent` depends on this one.

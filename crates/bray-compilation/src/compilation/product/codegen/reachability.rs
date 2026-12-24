@@ -154,7 +154,7 @@ impl Compilation {
             }
             _ => match realization.generated_lifecycle_reference() {
                 Some(reference) => self.codegen_generated_lifecycle_mir(key, reference, unit, cancellation),
-                None => self.codegen_mir_for_plan(key, unit, None, cancellation),
+                None => self.codegen_body_mir(key, cancellation),
             },
         }
     }

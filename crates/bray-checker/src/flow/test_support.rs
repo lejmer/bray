@@ -42,7 +42,7 @@ pub(super) const NO_CLAUSES: BodyClauses<'static> = BodyClauses {
 pub(super) static NO_CALLEES: std::sync::LazyLock<KnownCallees> = std::sync::LazyLock::new(KnownCallees::default);
 
 /// A body whose predicate calls say nothing to a proof.
-pub(super) const NO_CONDITIONS: &dyn Fn(&MirPredicateReference) -> Option<PredicateCondition> = &|_| None;
+pub(super) const NO_CONDITIONS: &dyn Fn(&bray_ir::MirCallTarget) -> Option<PredicateCondition> = &|_| None;
 
 pub(super) struct Body {
     pub(super) builder: MirUnitBuilder,

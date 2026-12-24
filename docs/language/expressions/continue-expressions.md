@@ -8,7 +8,8 @@ A **continue expression** starts the next iteration of the nearest loop or itera
 continue;
 ```
 
-`continue` targets the nearest enclosing region that permits `continue`.
+`continue` targets the nearest enclosing region that permits `continue`. Without such a region in the same function or
+lambda body, it is an error.
 
 `continue` carries no value.
 

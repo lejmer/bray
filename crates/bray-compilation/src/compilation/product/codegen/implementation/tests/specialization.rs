@@ -98,7 +98,7 @@ fn concrete_generic_instances_realize_signatures_and_layouts() {
         reachability.graph(),
         |instance| compatibility.get(instance.key()).cloned(),
         |mir| {
-            crate::compilation::product::mir_content_identity(&compilation, mir)
+            crate::compilation::product::codegen::mir_content_identity(&compilation, mir)
                 .unwrap_or_else(|error| panic!("test MIR identity must resolve: {error:?}"))
         },
     )

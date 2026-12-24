@@ -1030,6 +1030,14 @@ const NOTE_SELF_MEMBER_BELONGS_TO_OLD: &[MessageTemplatePart] = &[MessageTemplat
     "`old.self` is available only in `ensures(...)`, where it is what `self` was when the body started",
 )];
 
+const NOTE_YIELD_BELONGS_TO_REGION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a `yield` gives its value to a generator, a `match` arm or a block whose value is used, so use `return` to give a value to the caller",
+)];
+
+const NOTE_LOOP_CONTROL_BELONGS_TO_LOOP: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "it needs a loop in the same function or lambda body, so use `return` to leave the body",
+)];
+
 const NOTE_SELF_REQUIRES_ENCLOSING_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Self refers to the enclosing type, trait or implementation, so use it only inside one",
 )];
@@ -2733,6 +2741,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::WritePathFromOld
         | DiagnosticNoteKind::KeepEarlierValueInBody
         | DiagnosticNoteKind::SelfMemberBelongsToOld
+        | DiagnosticNoteKind::YieldBelongsToRegion
+        | DiagnosticNoteKind::LoopControlBelongsToLoop
         | DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult
         | DiagnosticNoteKind::TypeInferenceNeedsConstraint
         | DiagnosticNoteKind::BlockEndGivesUnit
@@ -3562,6 +3572,14 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::BindingSelfMemberOutsideOld => {
             MessageTemplate::new(&[MessageTemplatePart::Text("`self` isn't a member here")])
         }
+        DiagnosticKind::BindingYieldWithoutRegion => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "no expression around this `yield` takes its value",
+        )]),
+        DiagnosticKind::BindingLoopControlOutsideLoop => MessageTemplate::new(&[
+            MessageTemplatePart::Text("`"),
+            MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+            MessageTemplatePart::Text("` is used outside a loop"),
+        ]),
         DiagnosticKind::BindingGenericApplicationRequiresName => {
             MessageTemplate::new(BINDING_GENERIC_APPLICATION_REQUIRES_NAME)
         }
@@ -3776,9 +3794,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::KeepEarlierValueInBody => MessageTemplate::new(NOTE_KEEP_EARLIER_VALUE_IN_BODY),
         DiagnosticNoteKind::SelfMemberBelongsToOld => MessageTemplate::new(NOTE_SELF_MEMBER_BELONGS_TO_OLD),
         DiagnosticNoteKind::GenericArgumentRequiresType => MessageTemplate::new(NOTE_GENERIC_ARGUMENT_REQUIRES_TYPE),
-        DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "use `_ = expression;` to acknowledge an intentionally unused result",
-        )]),
+        DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult
+        | DiagnosticNoteKind::YieldBelongsToRegion
+        | DiagnosticNoteKind::LoopControlBelongsToLoop => value_flow_note_template(kind),
         DiagnosticNoteKind::TypeInferenceNeedsConstraint => MessageTemplate::new(NOTE_TYPE_INFERENCE_NEEDS_CONSTRAINT),
         DiagnosticNoteKind::BlockEndGivesUnit => MessageTemplate::new(NOTE_BLOCK_END_GIVES_UNIT),
         DiagnosticNoteKind::ImplementTraitOfView => MessageTemplate::new(NOTE_IMPLEMENT_TRAIT_OF_VIEW),
@@ -3975,6 +3993,18 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::RefineTraitItself
         | DiagnosticNoteKind::DeclareCopyDirective
         | DiagnosticNoteKind::UseBuiltInImplementation => implementation_note_template(kind),
+    }
+}
+
+/// Returns the notes about where the value of an expression goes.
+const fn value_flow_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "use `_ = expression;` to acknowledge an intentionally unused result",
+        )]),
+        DiagnosticNoteKind::YieldBelongsToRegion => MessageTemplate::new(NOTE_YIELD_BELONGS_TO_REGION),
+        DiagnosticNoteKind::LoopControlBelongsToLoop => MessageTemplate::new(NOTE_LOOP_CONTROL_BELONGS_TO_LOOP),
+        _ => panic!("only a note about where a value goes has a template here"),
     }
 }
 

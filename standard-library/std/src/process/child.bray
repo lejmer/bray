@@ -189,13 +189,8 @@ struct ChildProcess
         executes(pure, total)
         ensures(result == ChildProcess.complete(value = &self))
     {
-        if !(self.child.handle matches none) || !(self.standard_input.handle matches none) ||
-            !(self.standard_output.handle matches none)
-        {
-            return false;
-        }
-
-        return self.standard_error.handle matches none;
+        return self.child.handle matches none && self.standard_input.handle matches none &&
+            self.standard_output.handle matches none && self.standard_error.handle matches none;
     }
 
     trusted finalize() -> Result<unit, ChildError>

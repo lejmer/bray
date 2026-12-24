@@ -14,7 +14,8 @@ break value;
 break;
 ```
 
-`break` targets the nearest enclosing region that permits `break`.
+`break` targets the nearest enclosing region that permits `break`. Without such a region in the same function or lambda
+body, it is an error.
 
 The operand of `break value` is evaluated exactly once.
 

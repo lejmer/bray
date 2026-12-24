@@ -3,23 +3,23 @@ use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundExpression, BoundNodeOrigin, BoundUnitKey, BoundUnitKind};
-use bray_checker::contract_argument_names;
 use bray_checker::flow::{
     BodyClauses, EndedRequirement, Postcondition, PredicateCondition, TypeRequirement, TypeRequirements,
     UnprovenPostcondition, WriteSet, changed_input_diagnostic, ended_requirement_diagnostics,
     unfollowed_requirement_diagnostics, unproven_postcondition_diagnostics,
 };
+use bray_checker::{compares_nullable_values, contract_argument_names};
 use bray_compiler_known::ImplementationHook;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticName, DiagnosticOwnedInputChange};
-use bray_ir::{MirCallTarget, MirOperationKind, MirPredicateReference, MirUnit};
+use bray_ir::{MirCall, MirCallTarget, MirOperationKind, MirPredicateReference, MirUnit};
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableContractClause, CallableContractClauseKind, CallableContractTemplate,
-    CallableContractTemplateQuery, CallablePredicateContractsQuery, CallableSymbolId, ConstantTermData, ConstantTermId,
-    ConstantUnaryOperation, GenericOwnerId, PredicateDefinitionState, PredicateDefinitionSymbolId, PredicateDomain,
-    PredicateInstanceData, PredicateSemanticSummary, PredicateSymbolId, SymbolOrdinal, SymbolQueryRequest, TypeData,
-    TypeId,
+    CallableContractTemplateQuery, CallableInstanceData, CallablePredicateContractsQuery, CallableSymbolId,
+    ConstantBinaryOperation, ConstantTermData, ConstantTermId, ConstantUnaryOperation, GenericOwnerId,
+    PredicateDefinitionState, PredicateDefinitionSymbolId, PredicateDomain, PredicateInstanceData,
+    PredicateSemanticSummary, PredicateSymbolId, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -543,25 +543,69 @@ impl Compilation {
         ))
     }
 
-    /// Returns what each predicate that a body evaluates says to a proof.
+    /// Returns what each predicate and built-in comparison that a body evaluates says to a proof.
     pub(super) fn predicate_conditions(
         &self,
         mir: &MirUnit,
         cancellation: &CancellationToken,
-    ) -> Result<HashMap<MirPredicateReference, PredicateCondition>, FactQueryError> {
+    ) -> Result<HashMap<MirCallTarget, PredicateCondition>, FactQueryError> {
         let mut conditions = HashMap::new();
 
         for operation in mir.operations() {
             if let MirOperationKind::Call(call) = operation.kind()
-                && let MirCallTarget::Predicate(predicate) = call.target()
-                && !conditions.contains_key(predicate)
-                && let Some(condition) = self.predicate_condition(predicate, call.arguments().len(), cancellation)?
+                && !conditions.contains_key(call.target())
+                && let Some(condition) = match call.target() {
+                    MirCallTarget::Predicate(predicate) => {
+                        self.predicate_condition(predicate, call.arguments().len(), cancellation)?
+                    }
+                    MirCallTarget::Direct(callable) => self.nullable_equality(mir, callable.instance(), call)?,
+                    _ => None,
+                }
             {
-                conditions.insert(predicate.clone(), condition);
+                conditions.insert(call.target().clone(), condition);
             }
         }
 
         Ok(conditions)
+    }
+
+    /// Returns the condition of a call that compares two nullable values, when equal ones can replace each other.
+    fn nullable_equality(
+        &self,
+        mir: &MirUnit,
+        callable: CallableInstanceData,
+        call: &MirCall,
+    ) -> Result<Option<PredicateCondition>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let [left, _] = call.arguments() else {
+            return Ok(None);
+        };
+
+        let ty = mir
+            .operand_type(left.value())
+            .expect("the argument of a call belongs to its body");
+
+        let TypeData::Borrow { target, .. } = values.type_data(ty) else {
+            return Ok(None);
+        };
+
+        if !compares_nullable_values(self.available_compiler_known_symbols(), values, callable, *target) {
+            return Ok(None);
+        }
+
+        let intern = |data| values.intern_constant_term(data).map_err(FactQueryError::SemanticValueStore);
+
+        let condition = ConstantTermData::Binary {
+            operation: ConstantBinaryOperation::Equal,
+            left: intern(ConstantTermData::CallableArgument(SymbolOrdinal::new(0)))?,
+            right: intern(ConstantTermData::CallableArgument(SymbolOrdinal::new(1)))?,
+        };
+
+        Ok(Some(PredicateCondition {
+            condition: intern(condition)?,
+            inputs: Arc::new([Some(0), Some(1)]),
+        }))
     }
 
     /// Returns the condition that a predicate helper evaluates. A condition without a portable form, such as one that

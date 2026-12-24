@@ -36,7 +36,7 @@ impl BodyPremises<'_> {
 
             conditions.goals.extend(completions.goals(&conditions, &required)?);
 
-            conditions.vouched = completions.vouched(&conditions, self.clauses.vouched)?;
+            conditions.vouched = completions.vouched(&conditions, &owners, self.clauses.vouched)?;
         }
 
         let promised = conditions.goals.len();
