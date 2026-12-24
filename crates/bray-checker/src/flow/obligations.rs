@@ -575,7 +575,8 @@ mod tests {
 
     use bray_bound_tree::BoundOperator;
     use bray_ir::{
-        MirBinaryOperator, MirCallReportEdge, MirEdge, MirOperand, MirStorageKind, MirSwitchCase, MirTerminatorKind,
+        MirBinaryOperator, MirCallReportEdge, MirCallTarget, MirEdge, MirOperand, MirStorageKind, MirSwitchCase,
+        MirTerminatorKind,
     };
     use num_bigint::BigInt;
 
@@ -1006,8 +1007,8 @@ mod tests {
 
         let requires = requires(&constants, &zero);
 
-        let conditions = |_: &_| {
-            Some(PredicateCondition {
+        let conditions = |target: &MirCallTarget| {
+            matches!(target, MirCallTarget::Predicate(_)).then(|| PredicateCondition {
                 condition: requires[0],
                 inputs: [Some(0), None].into(),
             })

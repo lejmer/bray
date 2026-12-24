@@ -276,3 +276,56 @@ fn pattern_conditions_allow_initializers_that_terminate_execution() {
         assert!(lowered.value().is_some(), "{body}: {lowered:?}");
     }
 }
+
+#[test]
+fn a_function_can_promise_that_it_returns_a_condition_of_many_tests() {
+    let source = |condition: &str, returned: &str| {
+        format!(
+            "
+            module app;
+
+            struct Parts
+            {{
+                mut a: u64?; mut b: u64?; mut c: u64?; mut d: u64?;
+
+                predicate complete(value: &Parts) = {condition};
+
+                func is_complete() -> bool
+                    executes(pure, total)
+                    ensures(result == Parts.complete(value = &self))
+                {{
+                    return {returned};
+                }}
+            }}
+            "
+        )
+    };
+
+    let tests = ["a", "b", "c", "d"].map(|field| format!("value.{field} matches none"));
+
+    for operator in [" && ", " || "] {
+        for count in 2..=tests.len() {
+            let condition = tests[..count].join(operator);
+            let returned = condition.replace("value.", "self.");
+
+            let (first, rest) = returned.split_once(operator).expect("the condition has at least two tests");
+
+            for returned in [returned.clone(), format!("{first}{operator}({rest})")] {
+                let compilation = compilation(&source(&condition, &returned));
+
+                assert!(
+                    compilation.check_diagnostics().is_empty(),
+                    "{returned}: {:?}",
+                    compilation.check_diagnostics()
+                );
+            }
+
+            let compilation = compilation(&source(&condition, rest));
+
+            assert_goal_state_diagnostic_kind(
+                compilation.check_diagnostics(),
+                DiagnosticKind::CheckingPostconditionNotProven,
+            );
+        }
+    }
+}

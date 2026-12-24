@@ -97,6 +97,7 @@ mod mismatched_types;
 mod moved_values;
 mod never_arguments;
 mod nullable_and_union_patterns;
+mod nullable_equality;
 mod old_values;
 mod omitted_arguments;
 mod operators;
