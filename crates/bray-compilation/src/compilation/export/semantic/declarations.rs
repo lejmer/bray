@@ -11,8 +11,9 @@ use bray_package_interface::{
     InterfaceTypeRepresentation, InterfaceTypeRequirements,
 };
 use bray_symbols::{
-    AnySymbolId, CallableContractSet, CallableContractTemplate, CallableContractTemplateQuery, CallableContractsQuery,
-    CallableParameterDefaultTemplateQuery, CallableParameterDefaultValue, CallableSignatureQuery, CallableSymbolId,
+    AnySymbolId, CallableContractClauseKind, CallableContractSet, CallableContractTemplate,
+    CallableContractTemplateQuery, CallableContractsQuery, CallableDefinitionId, CallableParameterDefaultTemplateQuery,
+    CallableParameterDefaultValue, CallablePredicateContractsQuery, CallableSignatureQuery, CallableSymbolId,
     CheckedConstraintKind, DeclarationPredicateClauseKind, GenericConstraintsQuery, GenericDeclarationTemplateQuery,
     GenericOwnerId, NamedTypeSymbolId, RuntimeDefaultPresence, SelfTypeContext, StructFieldDefaultValue,
     SymbolQueryRequest, UnionPayloadDefaultValue,
@@ -21,7 +22,7 @@ use bray_symbols::{
 use super::super::PackageInterfaceExportError;
 use super::super::template::export_checked_source_template;
 use crate::compilation::Compilation;
-use crate::compilation::binder::CompilationBindingContext;
+use crate::compilation::binder::{CompilationBindingContext, own_entry_count};
 use crate::compilation::trait_refinement::refined_trait_application;
 
 use super::context::SemanticExporter;
@@ -163,6 +164,48 @@ pub(super) fn export_callable_semantics(
         )?;
 
         push_declaration_template(export, symbol, expression.ordinal(), checked, semantics)?;
+    }
+
+    export_inherited_templates(compilation, binder, callable, export, semantics)
+}
+
+/// Exports the checked entries that an implementation member takes on from the trait member it fulfills, numbered past
+/// those of its own contract.
+fn export_inherited_templates(
+    compilation: &Compilation,
+    binder: &CompilationBindingContext<'_>,
+    callable: CallableSymbolId,
+    export: &mut SemanticExporter<'_>,
+    semantics: &mut ExportedDeclarations,
+) -> Result<(), PackageInterfaceExportError> {
+    if !matches!(callable, CallableSymbolId::TraitFulfillment(_)) {
+        return Ok(());
+    }
+
+    let symbol = callable.into_any();
+    let definition = CallableDefinitionId::try_new(symbol).expect("an implementation member has a definition");
+    let first = own_entry_count(binder, callable).map_err(super::super::binding_query_export_error)?;
+
+    let clauses = binder
+        .resolve_symbol_query(SymbolQueryRequest::<CallablePredicateContractsQuery>::new(callable))
+        .map_err(super::super::binding_query_export_error)?;
+
+    for clause in clauses.value().iter().filter(|clause| clause.ordinal().raw() >= first) {
+        let is_asserted = clause.predicate().is_some_and(|predicate| predicate.assertion().is_some());
+
+        // Nothing evaluates a postcondition that the body proves.
+        if clause.kind() == CallableContractClauseKind::Ensures && !is_asserted {
+            continue;
+        }
+
+        let template = compilation
+            .declared_predicate_template(definition, clause.ordinal(), &compilation.state.cancellation)
+            .map_err(super::super::fact_query_export_error)?;
+
+        let template = template.value().as_ref().ok_or_else(|| incomplete(symbol))?;
+        let template = export.value(template)?;
+
+        push_declaration_template(export, symbol, clause.ordinal(), template, semantics)?;
     }
 
     Ok(())
