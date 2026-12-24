@@ -13,70 +13,47 @@ use crate::severity::SeverityKind;
 /// Callers that need global deterministic ordering should merge bags in stable
 /// source-and-stage order.
 ///
-/// Merge deduplication compares structured content: severity, kind, primary span,
-/// labels, notes, related locations, suggestions, and typed arguments. Localized
-/// rendered text and diagnostic IDs are excluded from the key.
+/// A bag yields each diagnostic once, however often it was added or merged. Two
+/// diagnostics are the same if their structured content is: severity, kind, primary
+/// span, labels, notes, related locations, suggestions, and typed arguments.
 ///
 /// Shared access is thread-safe. Mutation requires exclusive `&mut self` access
 /// or caller-owned synchronization.
 #[derive(Clone)]
 pub struct DiagnosticBag {
-    root: Arc<DiagnosticCollection>,
+    /// Most bags stay empty, and an empty bag has no collection.
+    root: Option<Arc<DiagnosticCollection>>,
 }
 
 #[derive(Debug)]
 struct DiagnosticCollection {
     sources: Box<[Arc<Self>]>,
     local: Vec<Diagnostic>,
-    has_diagnostics: bool,
 }
 
 impl DiagnosticBag {
     /// Creates an empty diagnostic bag.
-    pub fn new() -> Self {
-        Self {
-            root: Arc::new(DiagnosticCollection {
-                sources: Box::new([]),
-                local: Vec::new(),
-                has_diagnostics: false,
-            }),
-        }
-    }
-
-    /// Creates an empty diagnostic bag with space for at least `capacity` items.
-    pub fn with_capacity(capacity: usize) -> Self {
-        Self {
-            root: Arc::new(DiagnosticCollection {
-                sources: Box::new([]),
-                local: Vec::with_capacity(capacity),
-                has_diagnostics: false,
-            }),
-        }
+    pub const fn new() -> Self {
+        Self { root: None }
     }
 
     /// Creates a diagnostic bag containing one diagnostic.
     pub fn single(diagnostic: Diagnostic) -> Self {
-        let mut bag = Self::with_capacity(1);
-
-        bag.add(diagnostic);
-
-        bag
+        Self::from(vec![diagnostic])
     }
 
     /// Adds one diagnostic to the end of the bag.
     pub fn add(&mut self, diagnostic: Diagnostic) {
-        if let Some(root) = Arc::get_mut(&mut self.root) {
+        if let Some(root) = self.root.as_mut().and_then(Arc::get_mut) {
             root.local.push(diagnostic);
-            root.has_diagnostics = true;
 
             return;
         }
 
-        self.root = Arc::new(DiagnosticCollection {
-            sources: Box::new([Arc::clone(&self.root)]),
+        self.root = Some(Arc::new(DiagnosticCollection {
+            sources: self.root.take().into_iter().collect(),
             local: vec![diagnostic],
-            has_diagnostics: true,
-        });
+        }));
     }
 
     /// Adds diagnostics to the end of the bag, preserving iterator order.
@@ -103,30 +80,26 @@ impl DiagnosticBag {
 
         let sources = bags
             .into_iter()
-            .filter(|bag| !bag.is_empty())
-            .filter_map(|bag| {
-                let identity = Arc::as_ptr(&bag.root);
-
-                seen.insert(identity).then(|| Arc::clone(&bag.root))
-            })
+            .filter_map(|bag| bag.root.as_ref())
+            .filter(|root| seen.insert(Arc::as_ptr(root)))
+            .map(Arc::clone)
             .collect::<Vec<_>>();
 
         match sources.as_slice() {
             [] => Self::new(),
-            [source] => Self { root: Arc::clone(source) },
+            [source] => Self { root: Some(Arc::clone(source)) },
             [_, _, ..] => Self {
-                root: Arc::new(DiagnosticCollection {
+                root: Some(Arc::new(DiagnosticCollection {
                     sources: sources.into_boxed_slice(),
                     local: Vec::new(),
-                    has_diagnostics: true,
-                }),
+                })),
             },
         }
     }
 
     /// Returns an iterator over diagnostics in insertion order.
     pub fn iter(&self) -> DiagnosticIter<'_> {
-        DiagnosticIter::new(self.root.as_ref())
+        DiagnosticIter::new(self.root.as_deref())
     }
 
     /// Returns diagnostics with the requested stable category.
@@ -156,31 +129,23 @@ impl DiagnosticBag {
 
     /// Returns the number of diagnostics in the bag.
     pub fn len(&self) -> usize {
-        if self.root.sources.is_empty() {
-            return self.root.local.len();
-        }
-
         self.iter().count()
     }
 
     /// Returns whether the bag contains no diagnostics.
     pub fn is_empty(&self) -> bool {
-        !self.root.has_diagnostics
+        self.root.is_none()
     }
 
-    /// Converts the bag into its underlying ordered diagnostics.
+    /// Converts the bag into its ordered diagnostics.
     pub fn into_vec(self) -> Vec<Diagnostic> {
-        match Arc::try_unwrap(self.root) {
-            Ok(root) if root.sources.is_empty() => root.local,
-            Ok(root) => Self { root: Arc::new(root) }.iter().cloned().collect(),
-            Err(root) => Self { root }.iter().cloned().collect(),
-        }
+        // The collections can be shared with other bags, so their diagnostics can't move out.
+        self.iter().cloned().collect()
     }
 }
 
 /// Iterator over the unique diagnostics referenced by a bag.
 pub struct DiagnosticIter<'diagnostic> {
-    leaf: Option<std::slice::Iter<'diagnostic, Diagnostic>>,
     frames: Vec<DiagnosticFrame<'diagnostic>>,
     visited: HashSet<*const DiagnosticCollection>,
     yielded: HashSet<DiagnosticDuplicateKey<'diagnostic>>,
@@ -193,22 +158,13 @@ struct DiagnosticFrame<'diagnostic> {
 }
 
 impl<'diagnostic> DiagnosticIter<'diagnostic> {
-    fn new(root: &'diagnostic DiagnosticCollection) -> Self {
-        let identity = std::ptr::from_ref(root);
-
-        if root.sources.is_empty() {
-            return Self {
-                leaf: Some(root.local.iter()),
-                frames: Vec::new(),
-                visited: HashSet::new(),
-                yielded: HashSet::new(),
-            };
-        }
-
+    fn new(root: Option<&'diagnostic DiagnosticCollection>) -> Self {
         Self {
-            leaf: None,
-            frames: vec![DiagnosticFrame { collection: root, source: 0, local: 0 }],
-            visited: HashSet::from([identity]),
+            frames: root
+                .map(|root| DiagnosticFrame { collection: root, source: 0, local: 0 })
+                .into_iter()
+                .collect(),
+            visited: HashSet::new(),
             yielded: HashSet::new(),
         }
     }
@@ -218,10 +174,6 @@ impl<'diagnostic> Iterator for DiagnosticIter<'diagnostic> {
     type Item = &'diagnostic Diagnostic;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if let Some(leaf) = &mut self.leaf {
-            return leaf.next();
-        }
-
         loop {
             let frame = self.frames.last_mut()?;
 
@@ -290,14 +242,12 @@ impl From<Diagnostic> for DiagnosticBag {
 
 impl From<Vec<Diagnostic>> for DiagnosticBag {
     fn from(diagnostics: Vec<Diagnostic>) -> Self {
-        let has_diagnostics = !diagnostics.is_empty();
+        if diagnostics.is_empty() {
+            return Self::new();
+        }
 
         Self {
-            root: Arc::new(DiagnosticCollection {
-                sources: Box::new([]),
-                local: diagnostics,
-                has_diagnostics,
-            }),
+            root: Some(Arc::new(DiagnosticCollection { sources: Box::new([]), local: diagnostics })),
         }
     }
 }
@@ -394,9 +344,9 @@ mod tests {
         let cloned = first.clone();
         let merged = first.merged(&second);
 
-        assert!(Arc::ptr_eq(&first.root, &cloned.root));
-        assert!(Arc::ptr_eq(&first.root, &merged.root.sources[0]));
-        assert!(Arc::ptr_eq(&second.root, &merged.root.sources[1]));
+        assert!(Arc::ptr_eq(collection(&first), collection(&cloned)));
+        assert!(Arc::ptr_eq(collection(&first), &collection(&merged).sources[0]));
+        assert!(Arc::ptr_eq(collection(&second), &collection(&merged).sources[1]));
     }
 
     #[test]
@@ -407,7 +357,7 @@ mod tests {
 
         extended.add(diagnostic(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error));
 
-        assert!(Arc::ptr_eq(&original.root, &extended.root.sources[0]));
+        assert!(Arc::ptr_eq(collection(&original), &collection(&extended).sources[0]));
         assert_eq!(original.len(), 1);
         assert_eq!(extended.len(), 2);
     }
@@ -434,6 +384,40 @@ mod tests {
                 third
             ]
         );
+    }
+
+    #[test]
+    fn bags_yield_an_added_duplicate_once() {
+        let repeated = || diagnostic(DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error);
+
+        let mut bag = DiagnosticBag::new();
+
+        bag.add(repeated());
+        bag.add(repeated());
+
+        assert_eq!(bag.len(), 1);
+        assert_eq!(bag.iter().count(), 1);
+        assert_eq!(bag, DiagnosticBag::single(repeated()));
+        assert_eq!(bag.into_vec().len(), 1);
+    }
+
+    #[test]
+    fn bags_without_diagnostics_are_empty() {
+        let mut extended = DiagnosticBag::new();
+
+        extended.extend(Vec::new());
+
+        for bag in [
+            DiagnosticBag::new(),
+            DiagnosticBag::from(Vec::new()),
+            Vec::new().into_iter().collect(),
+            DiagnosticBag::merged_all([&extended, &DiagnosticBag::new()]),
+            extended,
+        ] {
+            assert!(bag.is_empty());
+            assert_eq!(bag.len(), 0);
+            assert!(!bag.has_errors());
+        }
     }
 
     #[test]
@@ -540,6 +524,12 @@ mod tests {
                 assert_eq!(bag.by_kind(DiagnosticKind::SourceInvalidUtf8).count(), 1);
             });
         });
+    }
+
+    fn collection(bag: &DiagnosticBag) -> &Arc<super::DiagnosticCollection> {
+        bag.root
+            .as_ref()
+            .unwrap_or_else(|| panic!("a bag with diagnostics must have a collection"))
     }
 
     fn diagnostic(kind: DiagnosticKind, severity: SeverityKind) -> Diagnostic {
