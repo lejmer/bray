@@ -11,38 +11,70 @@ use bray_diagnostics::DiagnosticName;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_ir::MirPredicateReference;
 use bray_lowering::{
-    AssertedPostcondition, AssertedPostconditions, ClauseCheck, EntryCheck, InvokedDeclaration, OperatorChecks,
+    AssertedPostcondition, BodyChecks, ClauseCheck, EntryCheck, InvokedDeclaration, InvokedDeclarations,
+    OperatorChecks, RestatedMembers, TraitMemberCall,
 };
 use bray_symbols::{
     CallableAbi, CallableConstness, CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery,
     CallableSignatureQuery, CallableSymbolId, ConstantTermId, ConstantValueId, GenericOwnerId,
-    PredicateSemanticSummary, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
+    ImplementationRequirementKey, PredicateSemanticSummary, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::generic_constraint::KnownConditions;
+use crate::compilation::implementation::entry_checked_requirements;
+use crate::compilation::operation::{restated_calls, unit_generic_constraints};
 use crate::compilation::template::{explicit_parameters, parameter_names};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    /// Returns what the declaration of every callable that a unit invokes promises and requires.
+    /// Returns what the declaration of every callable that a unit invokes promises and requires, and the members of trait
+    /// refinements that its calls follow.
     pub(super) fn lowering_invoked_declarations(
         &self,
+        key: &BoundUnitKey,
         selections: &CheckedSemanticSelections,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<BTreeMap<CallableInstanceData, InvokedDeclaration>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<(InvokedDeclarations, RestatedMembers)>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
         let mut declarations = BTreeMap::new();
         let mut diagnostics = DiagnosticBag::new();
         let mut invocations = Vec::new();
+        let mut restated = RestatedMembers::new();
+        let mut constraints = None;
 
         for entry in selections.entries() {
             invocations.clear();
 
             selected_invocations(entry.selection(), &mut invocations);
 
-            for callable in &invocations {
+            for index in 0..invocations.len() {
+                let SelectedInvocation { callable: member, constraint: Some(dispatch) } = invocations[index] else {
+                    continue;
+                };
+
+                let constraints = match &constraints {
+                    Some(constraints) => constraints,
+                    None => constraints.insert(unit_generic_constraints(&context, key, &mut diagnostics)?),
+                };
+
+                let called = TraitMemberCall { dispatch, member };
+
+                if restated.contains_key(&called) {
+                    continue;
+                }
+
+                let followed = restated_calls(&context, constraints, called)?;
+
+                if !followed.is_empty() {
+                    invocations.extend(followed.iter().map(|call| SelectedInvocation::direct(call.member)));
+
+                    restated.insert(called, followed);
+                }
+            }
+
+            for SelectedInvocation { callable, .. } in &invocations {
                 if declarations.contains_key(callable) {
                     continue;
                 }
@@ -141,7 +173,7 @@ impl Compilation {
             }
         }
 
-        Ok(DiagnosticResult::new(declarations, diagnostics))
+        Ok(DiagnosticResult::new((declarations, restated), diagnostics))
     }
 
     /// Returns the check of one contract entry of `callable` through its Bray clause helper,
@@ -175,13 +207,13 @@ impl Compilation {
         }))
     }
 
-    /// Returns the asserted postconditions of a callable body with the guards of their groups. The body
-    /// checks them at each normal return, until the flow checker proves them.
-    pub(super) fn lowering_asserted_postconditions(
+    /// Returns the contract entries that a callable body checks itself: what it asserts beyond the trait member that it
+    /// fulfills, and its asserted postconditions with the guards of their groups.
+    pub(super) fn lowering_body_checks(
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Option<AssertedPostconditions>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<BodyChecks>>, FactQueryError> {
         match key.kind() {
             bray_bound_tree::BoundUnitKind::CallableBody => {}
             bray_bound_tree::BoundUnitKind::AnonymousCallable => {
@@ -201,7 +233,9 @@ impl Compilation {
 
         let (asserted, mut diagnostics) = self.asserted_postcondition_entries(callable, cancellation)?.into_parts();
 
-        if asserted.is_empty() || diagnostics.has_errors() {
+        let checked = entry_checked_requirements(&context, callable).map_err(binding_query_error)?;
+
+        if (asserted.is_empty() && checked.is_empty()) || diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
@@ -216,7 +250,19 @@ impl Compilation {
         )?;
 
         let instance = CallableInstanceData::new(definition, substitution);
-        let mut entries = Vec::new();
+        let mut requirements = Vec::with_capacity(checked.len());
+
+        for (ordinal, predicate) in checked {
+            let Some(check) = self.clause_check(instance, ordinal, &mut diagnostics, cancellation)? else {
+                return Ok(DiagnosticResult::new(None, diagnostics));
+            };
+
+            let message = self.declared_assertion_report(callable, predicate, cancellation)?;
+
+            requirements.push(EntryCheck { message, ..check });
+        }
+
+        let mut postconditions = Vec::with_capacity(asserted.len());
 
         for asserted in asserted {
             let mut guards = Vec::with_capacity(asserted.guards.len());
@@ -235,14 +281,11 @@ impl Compilation {
 
             let message = self.declared_assertion_report(callable, asserted.predicate, cancellation)?;
 
-            entries.push(AssertedPostcondition {
+            postconditions.push(AssertedPostcondition {
                 entry: EntryCheck { message, ..entry },
                 guards: guards.into(),
+                is_inherited: asserted.is_inherited,
             });
-        }
-
-        if entries.is_empty() {
-            return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
         let signature = context
@@ -252,10 +295,11 @@ impl Compilation {
         diagnostics.add_range(signature.diagnostics().iter().cloned());
 
         Ok(DiagnosticResult::new(
-            Some(AssertedPostconditions::new(
-                entries,
-                signature.value().receiver().map(|receiver| receiver.mode()),
-            )),
+            Some(BodyChecks {
+                requirements: requirements.into(),
+                postconditions: postconditions.into(),
+                receiver: signature.value().receiver().map(|receiver| receiver.mode()),
+            }),
             diagnostics,
         ))
     }
@@ -267,7 +311,7 @@ impl Compilation {
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Option<AssertedPostconditions>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<BodyChecks>>, FactQueryError> {
         let declared = self.execution_unit_declaration(key, cancellation)?;
         let mut diagnostics = declared.diagnostics().clone();
 
@@ -381,6 +425,7 @@ impl Compilation {
                 entries.push(AssertedPostcondition {
                     entry: check(&entry.condition, entry.condition.observes_completion_result(), Some(message))?,
                     guards: Arc::clone(&guards),
+                    is_inherited: false,
                 });
             }
         }
@@ -390,13 +435,35 @@ impl Compilation {
         }
 
         Ok(DiagnosticResult::new(
-            Some(AssertedPostconditions::new(entries, None)),
+            Some(BodyChecks {
+                requirements: Arc::default(),
+                postconditions: entries.into(),
+                receiver: None,
+            }),
             diagnostics,
         ))
     }
 }
 
 impl Compilation {
+    /// Whether `selections` call a callable value or a method of a trait view with an asserted requirement that has an
+    /// error. The declaration of the requirement reports the error.
+    pub(super) fn calls_recovered_requirement(selections: &CheckedSemanticSelections) -> bool {
+        selections.entries().iter().any(|entry| {
+            let SemanticSelection::Call(call) = entry.selection() else {
+                return false;
+            };
+
+            !matches!(call.target(), BoundCallableTarget::Declaration(_))
+                && call
+                    .phase_behaviors()
+                    .invocation()
+                    .predicate_requirements()
+                    .iter()
+                    .any(|requirement| requirement.requires_runtime_check() && requirement.condition().is_none())
+        })
+    }
+
     /// Returns the reports of the asserted requirements without a message of the callable values
     /// that `selections` call, by the callable type and the condition. A declaration's
     /// requirements are checked through its own preconditions instead.
@@ -579,15 +646,32 @@ impl Compilation {
     }
 }
 
+/// A callable that a selection invokes.
+#[derive(Clone, Copy)]
+pub(in crate::compilation) struct SelectedInvocation {
+    pub(in crate::compilation) callable: CallableInstanceData,
+    /// The type and the trait that select the implementation when a trait member is called for a generic type.
+    constraint: Option<ImplementationRequirementKey>,
+}
+
+impl SelectedInvocation {
+    const fn direct(callable: CallableInstanceData) -> Self {
+        Self { callable, constraint: None }
+    }
+}
+
 /// Adds the callables that a checked expression runs.
 pub(in crate::compilation) fn selected_invocations(
     selection: &SemanticSelection,
-    result: &mut Vec<CallableInstanceData>,
+    result: &mut Vec<SelectedInvocation>,
 ) {
     match selection {
         SemanticSelection::Call(call) => {
             if let BoundCallableTarget::Declaration(callable) = call.target() {
-                result.push(callable);
+                result.push(SelectedInvocation {
+                    callable,
+                    constraint: call.resolution().trait_dispatch(),
+                });
             }
 
             for argument in call.arguments() {
@@ -600,7 +684,10 @@ pub(in crate::compilation) fn selected_invocations(
             if let SelectedOperation::Conversion(conversion) = operation {
                 conversion_invocations(conversion, result);
             } else if let Some(callable) = operation.invoked_callable() {
-                result.push(callable);
+                result.push(SelectedInvocation {
+                    callable,
+                    constraint: operation.constrained_requirement(),
+                });
             }
 
             if let SelectedOperation::Construction(construction) = operation {
@@ -612,9 +699,16 @@ pub(in crate::compilation) fn selected_invocations(
             }
         }
         SemanticSelection::ScopedUse(scoped) => {
-            result.extend([scoped.enter().0, scoped.exit().0]);
+            result.extend([scoped.enter().0, scoped.exit().0].map(SelectedInvocation::direct));
         }
-        SemanticSelection::Iteration(iteration) => result.extend([iteration.iterate(), iteration.next()]),
+        SemanticSelection::Iteration(iteration) => {
+            result.extend(
+                [iteration.iterable(), iteration.iterator()].map(|operation| SelectedInvocation {
+                    callable: operation.callable(),
+                    constraint: operation.witness().is_none().then(|| operation.requirement()),
+                }),
+            );
+        }
         SemanticSelection::Reference(_)
         | SemanticSelection::CallableReference(_)
         | SemanticSelection::StaticReference(_)
@@ -622,9 +716,12 @@ pub(in crate::compilation) fn selected_invocations(
     }
 }
 
-fn conversion_invocations(conversion: &SelectedConversion, result: &mut Vec<CallableInstanceData>) {
+fn conversion_invocations(conversion: &SelectedConversion, result: &mut Vec<SelectedInvocation>) {
     if let Some(callable) = conversion.target().invoked_callable() {
-        result.push(callable);
+        result.push(SelectedInvocation {
+            callable,
+            constraint: conversion.target().constrained_requirement(),
+        });
     }
 
     if let ConversionTarget::Composite(children) = conversion.target() {

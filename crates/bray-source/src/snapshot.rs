@@ -5,6 +5,7 @@ use bray_base::shared_str;
 
 use crate::id::SourceId;
 use crate::identity::SourceIdentity;
+use crate::line_index::LineIndex;
 use crate::origin::SourceOrigin;
 use crate::span::SourceSpan;
 use crate::stable::SourceLayout;
@@ -63,24 +64,38 @@ pub struct SourceSnapshot {
     checksum: SourceChecksum,
     text_len: TextSize,
     text: Arc<str>,
-    layout: SharedLayout,
+    line_index: SharedTable<LineIndex>,
+    layout: SharedTable<SourceLayout>,
 }
 
-/// The stable position table of a snapshot, which all clones share.
+/// A table that is built once from the text of a snapshot and that all clones share.
 ///
 /// The table follows from the text, so it takes no part in the identity of a snapshot.
-#[derive(Clone, Debug, Default)]
-struct SharedLayout(Arc<OnceLock<SourceLayout>>);
+#[derive(Debug)]
+struct SharedTable<T>(Arc<OnceLock<T>>);
 
-impl PartialEq for SharedLayout {
+impl<T> Default for SharedTable<T> {
+    fn default() -> Self {
+        Self(Arc::default())
+    }
+}
+
+impl<T> Clone for SharedTable<T> {
+    fn clone(&self) -> Self {
+        // Cloning the Arc shares the immutable table.
+        Self(Arc::clone(&self.0))
+    }
+}
+
+impl<T> PartialEq for SharedTable<T> {
     fn eq(&self, _other: &Self) -> bool {
         true
     }
 }
 
-impl Eq for SharedLayout {}
+impl<T> Eq for SharedTable<T> {}
 
-impl Hash for SharedLayout {
+impl<T> Hash for SharedTable<T> {
     fn hash<H: Hasher>(&self, _state: &mut H) {}
 }
 
@@ -105,8 +120,16 @@ impl SourceSnapshot {
             checksum,
             text_len,
             text,
-            layout: SharedLayout::default(),
+            line_index: SharedTable::default(),
+            layout: SharedTable::default(),
         })
+    }
+
+    /// Returns the index that maps text offsets to line-column and LSP positions.
+    pub fn line_index(&self) -> &LineIndex {
+        self.line_index
+            .0
+            .get_or_init(|| LineIndex::new(&self.text).expect("the text of a snapshot fits its offsets"))
     }
 
     /// Returns the table that maps between text offsets and stable positions.

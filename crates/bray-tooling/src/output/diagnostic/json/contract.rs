@@ -103,6 +103,7 @@ pub(super) enum ConditionJson {
     Boolean(bool),
     Result,
     Argument(u32),
+    GenericArgument(u32),
     Application {
         #[serde(skip_serializing_if = "Option::is_none")]
         subject: Option<DiagnosticTypeJson>,
@@ -149,6 +150,7 @@ impl ConditionJson {
             Condition::Boolean(value) => Self::Boolean(*value),
             Condition::Result => Self::Result,
             Condition::Argument(value) => Self::Argument(*value),
+            Condition::GenericArgument(value) => Self::GenericArgument(*value),
             Condition::Application { subject, path, types, arguments } => Self::Application {
                 subject: subject.as_ref().map(DiagnosticTypeJson::from_type),
                 path: path.iter().map(String::from).collect(),

@@ -318,7 +318,7 @@ fn a_callable_type_promises_isolation_for_some_types() {
 }
 
 #[test]
-fn a_restated_member_promises_isolation_to_calls_that_meet_what_it_requires_more() {
+fn a_restated_member_promises_isolation_to_calls_that_meet_what_the_trait_member_requires() {
     let traits = |promise: &str| {
         format!(
             r#"
@@ -354,11 +354,12 @@ fn a_restated_member_promises_isolation_to_calls_that_meet_what_it_requires_more
 
     assert_valid(&format!("{}{}", traits(promise), call("1")));
 
-    for (promise, count) in [(promise, "count"), ("", "1")] {
-        assert_rejected(
-            &format!("{}{}", traits(promise), call(count)),
-            DiagnosticKind::CheckingIsolationNotProven,
-        );
+    // `Plain` leaves out that the count is positive, which a call still has to establish.
+    for (promise, count, kind) in [
+        (promise, "count", DiagnosticKind::CheckingRequirementNotProven),
+        ("", "1", DiagnosticKind::CheckingIsolationNotProven),
+    ] {
+        assert_rejected(&format!("{}{}", traits(promise), call(count)), kind);
     }
 }
 

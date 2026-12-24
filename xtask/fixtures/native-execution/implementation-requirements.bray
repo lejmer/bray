@@ -1,0 +1,270 @@
+module implementation_requirements;
+
+using core.atomic;
+
+internal static ENDED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+struct Token
+{
+    n: i32;
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 0>(&ENDED, value = 1);
+    }
+}
+
+// The trait states no condition, so only the implementation knows what it asserts.
+trait Source
+{
+    func at(pos n: i32) -> i32;
+
+    mut func put(pos n: i32) -> i32;
+
+    consume func spend(pos token: Token, pos n: i32) -> i32;
+
+    async func later(pos token: Token, pos n: i32) -> i32;
+
+    static func plain(pos n: i32) -> i32;
+
+    func again(pos n: i32) -> i32
+    {
+        return self.at(n);
+    }
+}
+
+struct Table
+{
+    mut length: i32;
+}
+
+impl Table(Source)
+{
+    func at(pos n: i32) -> i32
+        requires(assert(n < self.length))
+        executes(total)
+    {
+        return n;
+    }
+
+    mut func put(pos n: i32) -> i32
+        requires(assert(n < self.length, "put"), assert(n != 1))
+    {
+        self.length = n;
+
+        return n;
+    }
+
+    consume func spend(pos token: Token, pos n: i32) -> i32
+        requires(assert(n < self.length))
+    {
+        return n + token.n;
+    }
+
+    async func later(pos token: Token, pos n: i32) -> i32
+        requires(assert(n < self.length))
+    {
+        return n + token.n;
+    }
+
+    static func plain(pos n: i32) -> i32
+        requires(assert(n < 3))
+    {
+        return n;
+    }
+}
+
+@copy
+struct Number
+{
+    value: i32;
+}
+
+impl Number(Add<i32>)
+{
+    type Output = i32;
+
+    func add(pos rhs: &i32) -> i32
+        requires(assert(rhs < 3))
+    {
+        return self.value;
+    }
+}
+
+func called<S>(pos source: &S, pos member: i32, pos n: i32) -> i32
+    with(S: Source)
+{
+    const HELD: func(pos n: i32) -> i32 = S.plain;
+
+    let plain: func(pos n: i32) -> i32 = S.plain;
+
+    return match member
+    {
+        case 0 { yield source.at(n); }
+        case 1 { yield source.again(n); }
+        case 2 { yield S.plain(n); }
+        case 3 { yield plain(n); }
+        case _ { yield HELD(n); }
+    };
+}
+
+func called_fails<S>(pos source: &S, pos member: i32, pos n: i32) -> bool
+    with(S: Source)
+{
+    let outcome: Result<i32, PanicReport> = catch
+    {
+        yield called(source, member, n);
+    };
+
+    return outcome matches Error(_);
+}
+
+func view_fails(pos source: &view Source, pos n: i32) -> bool
+{
+    let outcome: Result<i32, PanicReport> = catch
+    {
+        yield source.at(n);
+    };
+
+    return outcome matches Error(_);
+}
+
+func changing_view_fails(pos source: &mut view Source, pos n: i32) -> bool
+{
+    let outcome: Result<i32, PanicReport> = catch
+    {
+        yield source.put(n);
+    };
+
+    return outcome matches Error(_);
+}
+
+func boxed(pos length: i32) -> box view Source
+{
+    return box(
+        Table
+        {
+            length = length
+        }
+    );
+}
+
+func boxed_view_fails(pos n: i32) -> bool
+{
+    let outcome: Result<i32, PanicReport> = catch
+    {
+        yield boxed(3).spend(
+            Token
+            {
+                n = 1
+            },
+            n
+        );
+    };
+
+    return outcome matches Error(_);
+}
+
+func sum<S>(pos left: S, pos right: i32)
+    with(S: Add<i32>, S: Copyable, S(Add<i32>).Output: Copyable)
+{
+    _ = left + right;
+}
+
+func sum_fails(pos right: i32) -> bool
+{
+    let outcome: Result<unit, PanicReport> = catch
+    {
+        sum(
+            Number
+            {
+                value = 3
+            },
+            right
+        );
+    };
+
+    return outcome matches Error(_);
+}
+
+async func later<S>(pos source: &S, pos n: i32) -> i32
+    with(S: Source)
+{
+    return await source.later(
+        Token
+        {
+            n = 1
+        },
+        n
+    );
+}
+
+async func later_fails(pos n: i32) -> bool
+{
+    let table = Table
+    {
+        length = 3
+    };
+
+    let outcome: Result<i32, PanicReport> = catch
+    {
+        yield await later(&table, n);
+    };
+
+    return outcome matches Error(_);
+}
+
+async func main() -> i32
+{
+    let mut table = Table
+    {
+        length = 3
+    };
+
+    let mut member: i32 = 0;
+
+    while member < 5
+    {
+        if called_fails(&table, member, 2) || !called_fails(&table, member, 3)
+        {
+            return 1 + member;
+        }
+
+        member += 1;
+    }
+
+    if view_fails(&table, 2) || !view_fails(&table, 3)
+    {
+        return 6;
+    }
+
+    if sum_fails(2) || !sum_fails(3)
+    {
+        return 7;
+    }
+
+    // Each call ends its token once, whether or not its check holds.
+    if boxed_view_fails(2) || !boxed_view_fails(3) || core.atomic.load<usize, 1>(&ENDED) != 2
+    {
+        return 8;
+    }
+
+    if (await later_fails(2)) || !(await later_fails(3)) || core.atomic.load<usize, 1>(&ENDED) != 4
+    {
+        return 9;
+    }
+
+    // Both conditions are checked, and a failed check leaves the value as it was.
+    if !changing_view_fails(&mut table, 1) || !changing_view_fails(&mut table, 3) || changing_view_fails(&mut table, 2)
+    {
+        return 10;
+    }
+
+    // The table now has the length 2.
+    if !changing_view_fails(&mut table, 2)
+    {
+        return 11;
+    }
+
+    return 0;
+}

@@ -230,6 +230,14 @@ pub(crate) fn pattern_value(
     Some((operator, expected))
 }
 
+/// Returns the condition that a completed call produces a value, where `ty` is the `T?` that it returns.
+pub fn present_result_condition(values: &SemanticValueStore, ty: bray_symbols::TypeId) -> ExecutionCondition {
+    let (operator, absent) = pattern_value(values, ty, bray_bound_tree::PatternPredicate::NullablePresent)
+        .expect("the pattern for a present value compares with a value");
+
+    ExecutionCondition::operation(operator, vec![ExecutionCondition::result(), absent])
+}
+
 /// What a pattern states about the parts of its subject.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum PatternMeaning {

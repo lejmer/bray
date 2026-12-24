@@ -304,6 +304,13 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
 
                     Condition::Argument(parameter.ordinal())
                 }
+                (AnySymbolId::GenericConstParameter(parameter), None) => {
+                    let parameter = context
+                        .generic_const_parameter(*parameter)?
+                        .expect("a checked generic constant has a source or imported parameter record");
+
+                    Condition::GenericArgument(parameter.ordinal())
+                }
                 (_, None) => panic!("checked condition input {value:?} has no source/imported name"),
                 (symbol, Some(name)) => match symbol {
                     AnySymbolId::CallableParameter(_) | AnySymbolId::GenericConstParameter(_) => {

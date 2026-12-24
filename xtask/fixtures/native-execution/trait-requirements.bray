@@ -1,0 +1,424 @@
+module trait_requirements;
+
+// The conditions name what an implementation gives: a constant, a member of `self` and a predicate.
+trait Shelf
+{
+    const LIMIT: i32;
+
+    predicate fits(shelf: &Self, n: i32);
+
+    const func size() -> i32
+        executes(total, pure);
+
+    const func last(pos n: i32) -> i32?
+        executes(total, pure);
+
+    func below_limit(pos n: i32) -> i32
+        requires(assert(n < LIMIT));
+
+    func below_size(pos n: i32) -> i32
+        requires(assert(n < self.size()));
+
+    func fitting(pos n: i32) -> i32
+        requires(assert(fits(&self, n)));
+
+    func next(pos n: i32) -> i32
+        ensures(assert(result < self.size()))
+    {
+        return n + 1;
+    }
+
+    func repeated(pos n: i32) -> i32
+    {
+        return self.below_limit(n) + self.next(n);
+    }
+
+    func passed_on<S>(pos other: &S, pos n: i32) -> i32
+        with(S: Shelf)
+        ensures(assert(n < LIMIT))
+    {
+        if n > 9
+        {
+            return other.passed_on<Self>(&self, n - 10);
+        }
+
+        return n;
+    }
+
+    mut func changed(pos n: i32) -> i32
+        requires(assert(n < 5));
+}
+
+trait CheckedShelf = Shelf
+{
+    const func last(pos n: i32) -> i32
+        executes(total, pure);
+
+    func below_limit(pos n: i32) -> i32
+        requires(assert(n < self.size() + LIMIT), assert(self.last(n) < LIMIT));
+}
+
+struct Board
+{
+    mut length: i32;
+}
+
+impl Board(Shelf)
+{
+    const LIMIT: i32 = 4;
+
+    predicate fits(shelf: &Self, n: i32) = n < shelf.length;
+
+    const func size() -> i32
+        executes(total, pure)
+    {
+        return self.length;
+    }
+
+    const func last(pos n: i32) -> i32
+        executes(total, pure)
+    {
+        return n;
+    }
+
+    func below_limit(pos n: i32) -> i32
+    {
+        return n;
+    }
+
+    func below_size(pos n: i32) -> i32
+    {
+        return n;
+    }
+
+    func fitting(pos n: i32) -> i32
+    {
+        return n;
+    }
+
+    mut func changed(pos n: i32) -> i32
+    {
+        self.length = n;
+
+        return n;
+    }
+}
+
+struct Wide {}
+
+impl Wide(Shelf)
+{
+    const LIMIT: i32 = 20;
+
+    predicate fits(shelf: &Self, n: i32) = true;
+
+    const func size() -> i32
+        executes(total, pure)
+    {
+        return 20;
+    }
+
+    const func last(pos n: i32) -> i32?
+        executes(total, pure)
+    {
+        return n;
+    }
+
+    func below_limit(pos n: i32) -> i32
+    {
+        return n;
+    }
+
+    func below_size(pos n: i32) -> i32
+    {
+        return n;
+    }
+
+    func fitting(pos n: i32) -> i32
+    {
+        return n;
+    }
+
+    mut func changed(pos n: i32) -> i32
+    {
+        return n;
+    }
+}
+
+func checked<S>(pos shelf: &S, pos member: i32, pos n: i32) -> i32
+    with(S: Shelf)
+{
+    if member == 0
+    {
+        return shelf.below_limit(n);
+    }
+
+    if member == 1
+    {
+        return shelf.below_size(n);
+    }
+
+    if member == 2
+    {
+        return shelf.fitting(n);
+    }
+
+    if member == 3
+    {
+        return shelf.next(n);
+    }
+
+    return shelf.repeated(n);
+}
+
+// The first `n` whose call fails.
+func first_failure<S>(pos shelf: &S, pos member: i32) -> i32
+    with(S: Shelf)
+{
+    let mut n: i32 = 0;
+
+    while n < 50
+    {
+        let outcome: Result<i32, PanicReport> = catch
+        {
+            yield checked(shelf, member, n);
+        };
+
+        if outcome matches Error(_)
+        {
+            return n;
+        }
+
+        n += 1;
+    }
+
+    return n;
+}
+
+func refined_fails<S>(pos shelf: &S, pos n: i32) -> bool
+    with(S: CheckedShelf)
+{
+    let outcome: Result<i32, PanicReport> = catch
+    {
+        yield shelf.below_limit(n);
+    };
+
+    return outcome matches Error(_);
+}
+
+func passed_on_fails(pos n: i32) -> bool
+{
+    let board = Board
+    {
+        length = 6
+    };
+
+    let wide = Wide {};
+
+    let outcome: Result<i32, PanicReport> = catch
+    {
+        yield wide.passed_on<Board>(&board, n);
+    };
+
+    return outcome matches Error(_);
+}
+
+trait Counted
+{
+    const func count() -> i32
+        executes(total, pure);
+
+    const func same(pos n: i32) -> i32?
+        executes(total, pure);
+
+    func take(pos n: i32) -> i32
+        requires(assert(n < self.count()));
+
+    mut func put(pos n: i32) -> i32
+        requires(assert(n < 5));
+
+    consume func spend(pos n: i32) -> i32
+        requires(assert(n < self.count()));
+}
+
+trait CheckedCounted = Counted
+{
+    const func same(pos n: i32) -> i32
+        executes(total, pure);
+
+    func take(pos n: i32) -> i32
+        requires(assert(self.same(n) < self.count()));
+}
+
+impl Board(Counted)
+{
+    const func count() -> i32
+        executes(total, pure)
+    {
+        return self.length;
+    }
+
+    const func same(pos n: i32) -> i32
+        executes(total, pure)
+    {
+        return n;
+    }
+
+    func take(pos n: i32) -> i32
+    {
+        return n;
+    }
+
+    mut func put(pos n: i32) -> i32
+    {
+        return n;
+    }
+
+    consume func spend(pos n: i32) -> i32
+    {
+        return n;
+    }
+}
+
+struct Holder
+{
+    counted: box view Counted;
+}
+
+func below_boxed(pos counted: box view Counted, pos n: i32) -> i32
+    requires(assert(n < counted.count()))
+{
+    return n;
+}
+
+func below_held(pos holder: &Holder, pos n: i32) -> i32
+    requires(assert(n < holder.counted.count()))
+{
+    return n;
+}
+
+func boxed(pos length: i32) -> box view Counted
+{
+    return box(
+        Board
+        {
+            length = length
+        }
+    );
+}
+
+func boxed_view_fails(pos member: i32, pos n: i32) -> bool
+{
+    let holder: Holder =
+    {
+        counted = boxed(6)
+    };
+
+    let outcome: Result<i32, PanicReport> = catch
+    {
+        yield match member
+        {
+            case 0 { yield boxed(6).spend(n); }
+            case 1 { yield below_boxed(boxed(6), n); }
+            case _ { yield below_held(&holder, n); }
+        };
+    };
+
+    return outcome matches Error(_);
+}
+
+func view_fails(pos counted: &view Counted, pos n: i32) -> bool
+{
+    let outcome: Result<i32, PanicReport> = catch
+    {
+        yield counted.take(n);
+    };
+
+    return outcome matches Error(_);
+}
+
+func refined_view_fails(pos counted: &view CheckedCounted, pos n: i32) -> bool
+{
+    let outcome: Result<i32, PanicReport> = catch
+    {
+        yield counted.take(n);
+    };
+
+    return outcome matches Error(_);
+}
+
+func changing_view_fails(pos counted: &mut view Counted, pos n: i32) -> bool
+{
+    let outcome: Result<i32, PanicReport> = catch
+    {
+        yield counted.put(n);
+    };
+
+    return outcome matches Error(_);
+}
+
+func main() -> i32
+{
+    let mut board = Board
+    {
+        length = 6
+    };
+
+    if first_failure(&board, 0) != 4 || first_failure(&board, 1) != 6 || first_failure(&board, 2) != 6
+    {
+        return 1;
+    }
+
+    // `next` returns one more, and `repeated` calls both `below_limit` and `next`.
+    if first_failure(&board, 3) != 5 || first_failure(&board, 4) != 4
+    {
+        return 2;
+    }
+
+    let wide = Wide {};
+
+    if first_failure(&wide, 0) != 20 || first_failure(&wide, 2) != 50 || first_failure(&wide, 3) != 19
+    {
+        return 3;
+    }
+
+    if refined_fails(&board, 3) || !refined_fails(&board, 4)
+    {
+        return 4;
+    }
+
+    // Each call checks the constant of the type that it is for.
+    if passed_on_fails(13) || !passed_on_fails(14)
+    {
+        return 5;
+    }
+
+    if view_fails(&board, 5) || !view_fails(&board, 6)
+    {
+        return 6;
+    }
+
+    if refined_view_fails(&board, 5) || !refined_view_fails(&board, 6)
+    {
+        return 7;
+    }
+
+    if changing_view_fails(&mut board, 4) || !changing_view_fails(&mut board, 5)
+    {
+        return 8;
+    }
+
+    let mut member: i32 = 0;
+
+    while member < 3
+    {
+        if boxed_view_fails(member, 5) || !boxed_view_fails(member, 6)
+        {
+            return 9;
+        }
+
+        member += 1;
+    }
+
+    return 0;
+}

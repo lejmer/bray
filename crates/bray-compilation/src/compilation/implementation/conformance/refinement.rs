@@ -2,21 +2,46 @@
 
 use std::collections::BTreeMap;
 
-use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticRelatedLocationKind};
-use bray_symbols::{ExactSymbolId, SelfTypeContext, TraitCallableMemberSymbolId, TraitSymbolId, TypeData};
+use bray_diagnostics::{
+    Diagnostic, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticRelatedLocationKind, SeverityKind,
+};
+use bray_symbols::{
+    AccessClauses, ExactSymbolId, SelfTypeContext, TraitCallableMemberSymbolId, TraitSymbolId, TypeData,
+};
 
-use super::compatibility::{CompatibilityContext, callable_is_compatible};
+use super::compatibility::{
+    CallableContractMismatch, CompatibilityContext, TraitFulfillmentMismatch, callable_is_compatible,
+};
 use super::diagnostic::conformance_diagnostic;
 use super::inherited::FulfilledMember;
 use super::member::{MemberKind, member_slot};
 use crate::compilation::Compilation;
-use crate::compilation::binder::binding_query_error;
+use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::execution_guarantees::ContractComparison;
+use crate::compilation::trait_refinement::refined_trait_span;
 use crate::fact::{CancellationToken, FactQueryError};
 
+/// Reports a refinement that names another refinement as the trait that it refines.
+fn refined_refinement_diagnostic(
+    context: &CompilationBindingContext<'_>,
+    refinement: TraitSymbolId,
+) -> Result<Diagnostic, FactQueryError> {
+    let span = refined_trait_span(context, refinement)
+        .map_err(binding_query_error)?
+        .expect("a refinement names what it refines");
+
+    Ok(
+        Diagnostic::new(DiagnosticKind::CheckingRefinementOfRefinement, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NamedRefinement, span))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::RefineTraitItself)),
+    )
+}
+
 impl Compilation {
-    /// Checks that each member a trait refinement restates names a callable member of the refined trait, matches its
-    /// shape and promises at least as much.
+    /// Checks that a trait refinement refines a trait, and that each member it restates names a callable member of the
+    /// refined trait, matches its shape and promises at least as much.
     pub(in crate::compilation) fn restated_member_diagnostics(
         &self,
         refinement: TraitSymbolId,
@@ -34,6 +59,19 @@ impl Compilation {
 
         let symbols = self.symbol_graph()?;
         let values = self.semantic_value_store()?;
+        let refined_trait = values.trait_application_data(refined).definition();
+
+        let refines_refinement =
+            crate::compilation::trait_refinement::refined_trait_application(&binding_context, refined_trait)
+                .map_err(binding_query_error)?
+                .is_some();
+
+        // Nothing implements a refinement, so nothing could meet this one.
+        if refines_refinement {
+            diagnostics.add(refined_refinement_diagnostic(&binding_context, refinement)?);
+
+            return Ok(diagnostics);
+        }
 
         let subject = values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(refinement)))?;
         let type_bindings = BTreeMap::new();
@@ -41,7 +79,7 @@ impl Compilation {
 
         let compatibility = CompatibilityContext::new(
             symbols,
-            None,
+            binding_context.imported_symbols().map_err(binding_query_error)?,
             &binding_context,
             subject,
             refined,
@@ -49,7 +87,7 @@ impl Compilation {
             &constant_names,
         );
 
-        let refined_trait = values.trait_application_data(refined).definition();
+        let nothing_stated = AccessClauses::default();
 
         let restated_members = symbols
             .trait_symbol(refinement)
@@ -115,13 +153,32 @@ impl Compilation {
             )
             .map_err(binding_query_error)?;
 
+            // A restated member has no body to check against the trait member's contract. Its signature has the
+            // `borrows(...)` and `writes(...)` clauses that it leaves out, and it states everything else.
             let comparison = ContractComparison {
                 member: member_view.as_ref(),
+                stated: Some(&nothing_stated),
+                restated: true,
                 ..ContractComparison::default()
             };
 
             let execution =
                 self.execution_contract_conformance(member.into(), restated.into(), comparison, cancellation)?;
+
+            // Only a difference in the access clauses has no diagnostic of its own.
+            if !*execution.value() && !execution.diagnostics().has_errors() {
+                let mismatch =
+                    TraitFulfillmentMismatch::CallableContract(CallableContractMismatch::WeakerAccessClauses);
+
+                diagnostics.add(conformance_diagnostic(
+                    symbols,
+                    DiagnosticKind::CheckingIncompatibleTraitFulfillment,
+                    restated.into(),
+                    &slot,
+                    Some(self.diagnostic_trait_mismatch(refinement.into(), mismatch, cancellation)?),
+                    [(DiagnosticRelatedLocationKind::RequirementOrigin, member.into())],
+                )?);
+            }
 
             diagnostics.add_range(execution.into_parts().1);
         }

@@ -543,6 +543,7 @@ fn native_bindings(
             if instance.specialization() != &CodegenSpecialization::NonGeneric
                 || !instance.witnesses().is_empty()
                 || instance.contextual_self_witness().is_some()
+                || instance.runs_entry_checks()
             {
                 continue;
             }

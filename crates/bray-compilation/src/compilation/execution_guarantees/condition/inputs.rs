@@ -123,9 +123,7 @@ impl Compilation {
         self.constant_references(bound, semantics, cancellation, diagnostics, |place, value| {
             let condition = match value {
                 Some(value) => ExecutionCondition::from_constant(values, value.value()),
-                None => ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(
-                    bray_checker::ValueName::initial(&place.constant),
-                )),
+                None => place.named,
             };
 
             constants.insert(place.key, condition);
@@ -208,10 +206,7 @@ impl Compilation {
 
                 let place = bray_checker::ExecutionPlace::constant_reference(term);
 
-                each(
-                    ConstantPlace { key: place.clone(), constant: place },
-                    evaluated(resolution, diagnostics),
-                );
+                each(ConstantPlace::own(place), evaluated(resolution, diagnostics));
 
                 continue;
             }
@@ -227,7 +222,7 @@ impl Compilation {
                         if let Some(value) = evaluated(resolution, diagnostics) {
                             let key = bray_checker::ExecutionPlace::from(target);
 
-                            each(ConstantPlace { key: key.clone(), constant: key }, Some(value));
+                            each(ConstantPlace::own(key), Some(value));
                         }
 
                         continue;
@@ -243,13 +238,14 @@ impl Compilation {
 
             let key = bray_bound_tree::BoundReferenceTarget::Surface(symbol).into();
 
-            if matches!(symbol, bray_symbols::AnySymbolId::TraitConstantMember(_)) {
-                let term = self.constant_reference_term(symbol)?;
+            if let bray_symbols::AnySymbolId::GenericConstParameter(parameter) = symbol {
+                let term = self.const_parameter_term(bound.key(), parameter, cancellation)?;
 
+                // Inside a refinement, a parameter of the refined trait stands for its argument.
                 each(
                     ConstantPlace {
                         key,
-                        constant: bray_checker::ExecutionPlace::constant_reference(term),
+                        named: bray_checker::execution_condition_from_term(self.semantic_value_store()?, term, &[])?,
                     },
                     None,
                 );
@@ -257,12 +253,28 @@ impl Compilation {
                 continue;
             }
 
-            let Some((_, resolution)) = self.resolve_surface_constant(symbol, cancellation, diagnostics)? else {
+            if matches!(symbol, bray_symbols::AnySymbolId::TraitConstantMember(_)) {
+                let term = self.constant_reference_term(bound.key(), symbol, cancellation)?;
+
+                each(
+                    ConstantPlace {
+                        key,
+                        named: named_place(&bray_checker::ExecutionPlace::constant_reference(term)),
+                    },
+                    None,
+                );
+
+                continue;
+            }
+
+            let Some((_, resolution)) =
+                self.resolve_surface_constant((bound.key(), symbol), cancellation, diagnostics)?
+            else {
                 continue;
             };
 
             if let Some(value) = evaluated(resolution, diagnostics) {
-                each(ConstantPlace { key: key.clone(), constant: key }, Some(value));
+                each(ConstantPlace::own(key), Some(value));
             }
         }
 
@@ -337,10 +349,23 @@ impl Compilation {
     }
 }
 
-/// Where a constant's condition is stored, and the place its unknown value is named after.
+/// Where a constant's condition is stored, and what stands for it when it has no value of its own.
 struct ConstantPlace {
     key: bray_checker::ExecutionPlace,
-    constant: bray_checker::ExecutionPlace,
+    named: ExecutionCondition,
+}
+
+impl ConstantPlace {
+    /// Returns the place of a constant that is named after it.
+    fn own(key: bray_checker::ExecutionPlace) -> Self {
+        Self { named: named_place(&key), key }
+    }
+}
+
+fn named_place(place: &bray_checker::ExecutionPlace) -> ExecutionCondition {
+    ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(bray_checker::ValueName::initial(
+        place,
+    )))
 }
 
 /// The value of a resolved constant reference, with the target facts it read. Reports a constant that depends on what is

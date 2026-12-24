@@ -27,7 +27,7 @@ mod storages;
 mod stored;
 mod trusted;
 
-pub use calls::predicate_facts;
+pub use calls::named_facts;
 
 pub(super) use calls::CalleeBodies;
 pub(super) use cleanup::CleanupCalls;

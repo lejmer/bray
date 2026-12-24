@@ -1,6 +1,8 @@
 use super::super::synthetic::CompilationSyntheticLoweringContext;
 use crate::compilation::CodegenPreparationError;
 use crate::compilation::binder::binding_query_error;
+use crate::compilation::implementation::presents_optional_trait_result;
+use crate::compilation::trait_refinement::{refined_trait_member, viewed_trait};
 use crate::fact::FactQueryError;
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{CheckedTemplate, CheckedTemplateIndexCall};
@@ -8,8 +10,8 @@ use bray_ir::{MirCall, MirCallTarget, MirCallableReference, MirOperand, MirPredi
 use bray_lowering::PredicateLoweringContext;
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableSignatureQuery, ConstantTermData, ConstantTermId,
-    ConstantValueId, GenericSubstitutionId, ImplementationInstanceId, PredicateDefinitionSymbolId, SymbolQueryRequest,
-    TypeId,
+    ConstantValueId, ExactSymbolId, GenericSubstitutionId, ImplementationInstanceId, PredicateDefinitionSymbolId,
+    SymbolQueryRequest, TraitCallableMemberSymbolId, TypeId,
 };
 use std::sync::Arc;
 
@@ -264,6 +266,16 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
         };
 
         let result = self.predicate_type(signature.result())?;
+        let presents_result = presents_optional_trait_result(&binding, callable.definition().callable_symbol())?;
+
+        let result = if presents_result {
+            self.values
+                .intern_type(bray_symbols::TypeData::Nullable(result))
+                .map_err(FactQueryError::SemanticValueStore)?
+        } else {
+            result
+        };
+
         let target = MirCallTarget::Direct(MirCallableReference::new(callable, ty.abi()));
 
         let arguments = inputs.into_iter().enumerate().map(|(ordinal, value)| {
@@ -289,13 +301,50 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             None,
             [],
         )
-        .with_invocation(signature.invocation());
+        .with_invocation(signature.invocation())
+        .with_presented_result(presents_result);
 
         if let Some(requirement) = requirement {
             call = call.with_trait_dispatch(requirement);
         }
 
         Ok((call, parameters))
+    }
+    fn predicate_view_method(
+        &self,
+        call: &MirCall,
+    ) -> Result<Option<(bray_symbols::SymbolOrdinal, TypeId)>, Self::Error> {
+        let (MirCallTarget::Direct(callable), Some(requirement)) = (call.target(), call.trait_dispatch()) else {
+            return Ok(None);
+        };
+
+        let subject = self.predicate_type(requirement.subject())?;
+
+        let bray_symbols::TypeData::TraitView(application) = self.values.type_data(subject) else {
+            return Ok(None);
+        };
+
+        let binding = self.compilation.binding_context(self.cancellation)?;
+
+        let member = TraitCallableMemberSymbolId::try_from_any(callable.instance().definition().symbol())
+            .expect("a call through a trait names a member of the trait");
+
+        let member = refined_trait_member(&binding, member)?;
+
+        let slot = viewed_trait(&binding, *application)?
+            .methods
+            .iter()
+            .position(|method| method.member == member)
+            .and_then(|slot| u32::try_from(slot).ok())
+            .expect("a view has a slot for each method of its trait");
+
+        let implementation = Some(bray_symbols::CallImplementation::Required(requirement));
+
+        let (signature, _) = self.predicate_callable_signature(callable.instance(), implementation, &[])?;
+
+        let method = self.predicate_type(signature.callable_type())?;
+
+        Ok(Some((bray_symbols::SymbolOrdinal::new(slot), method)))
     }
     fn predicate_index_bound_type(&self, selected: &CheckedTemplateIndexCall) -> Result<TypeId, Self::Error> {
         let definition =

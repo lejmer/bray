@@ -170,6 +170,27 @@ impl SelectedOperation {
         }
     }
 
+    /// Returns the type and the trait that select the implementation of an operation for a generic type, excluding
+    /// composite children.
+    pub const fn constrained_requirement(&self) -> Option<ImplementationRequirementKey> {
+        match self {
+            Self::Operator {
+                target: OperatorTarget::TraitConstraint { requirement, .. },
+                ..
+            }
+            | Self::Index {
+                target: IndexTarget::TraitConstraint { requirement, .. },
+                ..
+            } => Some(*requirement),
+            Self::CompoundAssignment(assignment) => match assignment.target() {
+                OperatorTarget::TraitConstraint { requirement, .. } => Some(requirement),
+                OperatorTarget::Trait { .. } | OperatorTarget::BuiltIn(_) => None,
+            },
+            Self::Conversion(conversion) => conversion.target().constrained_requirement(),
+            _ => None,
+        }
+    }
+
     /// Returns this operation's closed selection category.
     pub const fn kind(&self) -> SelectionKind {
         match self {

@@ -87,6 +87,7 @@ impl Compilation {
             || key.specialization() != &CodegenSpecialization::NonGeneric
             || !key.witnesses().is_empty()
             || key.contextual_self_witness().is_some()
+            || key.runs_entry_checks()
         {
             return Ok(None);
         }

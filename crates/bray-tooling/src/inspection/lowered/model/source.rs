@@ -1,14 +1,15 @@
 use bray_ir::{MirHelperReference, MirSourceAnchor, MirSourceOrigin, MirUnitKey};
+use bray_source::SourceStore;
 use bray_symbols::SymbolGraph;
 
 use super::data::{InspectionMirSource, InspectionMirSynthesis, InspectionMirUnitKey, InspectionPredicateReference};
 use super::text::{digest_text, generated_lifecycle_role};
-use crate::inspection::{InspectionSources, InspectionSymbolIdentity, InspectionSyntaxAnchor};
+use crate::inspection::{InspectionSymbolIdentity, InspectionSyntaxAnchor};
 
 pub(super) fn inspection_unit_key(
     key: &MirUnitKey,
     symbols: &SymbolGraph,
-    sources: &InspectionSources<'_>,
+    sources: &SourceStore,
 ) -> InspectionMirUnitKey {
     match key {
         MirUnitKey::CompilerProvidedCallable(definition) => InspectionMirUnitKey::CompilerProvidedCallable {
@@ -56,7 +57,7 @@ pub(super) fn inspection_unit_key(
 pub(super) fn inspection_source_origin(
     source: &MirSourceOrigin,
     symbols: &SymbolGraph,
-    sources: &InspectionSources<'_>,
+    sources: &SourceStore,
 ) -> InspectionMirSource {
     match source {
         MirSourceOrigin::CompilerProvidedCallable(definition) => InspectionMirSource::CompilerProvidedCallable {
@@ -83,7 +84,7 @@ pub(super) fn inspection_source_origin(
 pub(super) fn inspection_source_anchor(
     source: &MirSourceAnchor,
     symbols: &SymbolGraph,
-    sources: &InspectionSources<'_>,
+    sources: &SourceStore,
 ) -> InspectionMirSource {
     match source {
         MirSourceAnchor::CompilerProvidedCallable(definition) => InspectionMirSource::CompilerProvidedCallable {

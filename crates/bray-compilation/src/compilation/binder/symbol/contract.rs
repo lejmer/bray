@@ -17,6 +17,6 @@ pub(in crate::compilation::binder::symbol) use guard::{type_guard_errors, with_e
 pub(in crate::compilation::binder::symbol) use predicate::guarded_postcondition;
 pub(in crate::compilation) use predicate::{
     ContractClauseSyntax, bind_declared_execution_requirements, compiler_known_type_requirements,
-    contract_entry_predicate, contract_target_inputs, direct_contract_clauses, own_entry_count,
-    static_group_predicate_clauses,
+    contract_entry_predicate, contract_target_inputs, direct_contract_clauses, is_guarded_postcondition,
+    own_entry_count, states_guarded_postcondition, static_group_predicate_clauses,
 };

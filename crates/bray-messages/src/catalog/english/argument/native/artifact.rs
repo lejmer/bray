@@ -371,7 +371,6 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
             Value::HostReport(report) => ("host report", super::super::source::format_english_foreign_text(report)),
             Value::ActualValue(value) => ("actual value", value.to_string()),
             Value::SupportedLimit(limit) => ("supported limit", limit.to_string()),
-            Value::SourceBytes(bytes) => ("source bytes", bytes.to_string()),
             Value::RequestedProduct(product) => ("requested product", product.to_string()),
             Value::LoadedPackage(package) => ("loaded package", package.to_string()),
             Value::LoadedProductKind(kind) => (

@@ -5,8 +5,8 @@ use bray_diagnostics::{
     DiagnosticLinkInputKind, DiagnosticLinkRequirement, DiagnosticType,
 };
 use bray_source::{
-    LineIndex, SourceId, SourceIdentity, SourceInputKind, SourceLocation, SourceOrigin, SourceSnapshot, SourceSpan,
-    SourceVersion, TextRange, TextSize,
+    SourceId, SourceIdentity, SourceInputKind, SourceLocation, SourceOrigin, SourceSnapshot, SourceSpan, SourceVersion,
+    TextRange, TextSize,
 };
 use bray_syntax::SyntaxKind;
 
@@ -108,14 +108,9 @@ fn source_locations_format_as_line_column_ranges() {
         Err(error) => panic!("test source should fit in TextSize: {error:?}"),
     };
 
-    let line_index = match LineIndex::new(snapshot.text()) {
-        Ok(line_index) => line_index,
-        Err(error) => panic!("test source should index: {error:?}"),
-    };
-
     let span = SourceSpan::from_text(snapshot.source_id(), TextRange::new(TextSize::new(3), TextSize::new(4)));
 
-    let location = match SourceLocation::resolve(&snapshot, &line_index, span) {
+    let location = match SourceLocation::resolve(&snapshot, span) {
         Some(location) => location,
         None => panic!("test span should resolve"),
     };

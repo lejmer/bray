@@ -15,6 +15,19 @@ pub(crate) fn lookup_unqualified_name(
     name: &str,
     access: NameAccess,
 ) -> NameLookupResult<ResolvedName> {
+    match lookup_declared_name(unit, symbols, scope, name) {
+        MemberLookupResult::NotFound => lookup_module_name(symbols, module, name, access),
+        declared => declared,
+    }
+}
+
+/// Looks up a name that the unit or a declaration around it declares, inside the module.
+pub(super) fn lookup_declared_name(
+    unit: &BoundUnitLocalBuilder,
+    symbols: &SymbolGraph,
+    scope: LocalScopeId,
+    name: &str,
+) -> NameLookupResult<ResolvedName> {
     let mut current = Some(scope);
 
     while let Some(scope) = current {
@@ -88,15 +101,19 @@ pub(crate) fn lookup_unqualified_name(
         current = unit.scope_parent(scope);
     }
 
-    let enclosing_lookup = symbols
+    symbols
         .symbol_for_key(unit.key().declared_owner())
         .map(|owner| lookup_enclosing_declaration(symbols, owner, name))
-        .unwrap_or(MemberLookupResult::NotFound);
+        .unwrap_or(MemberLookupResult::NotFound)
+}
 
-    if !matches!(enclosing_lookup, MemberLookupResult::NotFound) {
-        return enclosing_lookup;
-    }
-
+/// Looks up a name that the module or the language declares.
+pub(super) fn lookup_module_name(
+    symbols: &SymbolGraph,
+    module: Option<ModuleSymbolId>,
+    name: &str,
+    access: NameAccess,
+) -> NameLookupResult<ResolvedName> {
     let module_lookup = module
         .map(|module| lookup_surface_name(symbols, module.into(), name, access))
         .unwrap_or(MemberLookupResult::NotFound);
@@ -104,6 +121,23 @@ pub(crate) fn lookup_unqualified_name(
     let ambient_lookup = lookup_surface_name(symbols, symbols.compiler_known_environment().id().into(), name, access);
 
     combine_name_lookups(module_lookup, ambient_lookup)
+}
+
+/// Keeps the names that the members of a declaration can use alone: its generic parameters and, when it has members of
+/// its own, its constants.
+pub(super) fn enclosing_value_name(
+    lookup: NameLookupResult<ResolvedName>,
+    associated_scope: bool,
+) -> NameLookupResult<ResolvedName> {
+    lookup.classify(|candidate| match candidate {
+        ResolvedName::Surface(AnySymbolId::GenericTypeParameter(_) | AnySymbolId::GenericConstParameter(_)) => {
+            Some(candidate)
+        }
+        ResolvedName::Surface(
+            AnySymbolId::Constant(_) | AnySymbolId::TraitConstantMember(_) | AnySymbolId::TraitConstantFulfillment(_),
+        ) if associated_scope => Some(candidate),
+        ResolvedName::Local(_) | ResolvedName::Surface(_) => None,
+    })
 }
 
 fn lookup_enclosing_declaration(
@@ -124,18 +158,10 @@ fn lookup_enclosing_declaration(
                 | AnySymbolId::UnnamedTraitImplementation(_)
         );
 
-        let lookup =
-            lookup_surface_name(symbols, owner, name, NameAccess::Internal).classify(|candidate| match candidate {
-                ResolvedName::Surface(AnySymbolId::GenericTypeParameter(_) | AnySymbolId::GenericConstParameter(_)) => {
-                    Some(candidate)
-                }
-                ResolvedName::Surface(
-                    AnySymbolId::Constant(_)
-                    | AnySymbolId::TraitConstantMember(_)
-                    | AnySymbolId::TraitConstantFulfillment(_),
-                ) if associated_scope => Some(candidate),
-                ResolvedName::Local(_) | ResolvedName::Surface(_) => None,
-            });
+        let lookup = enclosing_value_name(
+            lookup_surface_name(symbols, owner, name, NameAccess::Internal),
+            associated_scope,
+        );
 
         match lookup {
             MemberLookupResult::NotFound | MemberLookupResult::WrongKind(_) => {}

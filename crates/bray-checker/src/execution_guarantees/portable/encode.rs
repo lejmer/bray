@@ -5,7 +5,7 @@ use bray_bound_tree::BoundReferenceTarget;
 use bray_symbols::{
     ConstantBinaryOperation, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId,
     ConstantUnaryOperation, ConstantValueData, ConstantValueKind, SemanticValueStore, SemanticValueStoreError,
-    SymbolOrdinal, TypeId,
+    SymbolOrdinal, TargetSizedIntegerType, TypeData, TypeId,
 };
 
 use crate::constant::operator::{binary_term_operation, unary_term_operation};
@@ -240,6 +240,20 @@ impl<'a> ConditionEncoder<'a> {
                 self.boolean_type,
                 ConstantValueKind::Boolean(*value),
             ))?),
+            // The exact integer of a target-sized literal, which keeps its integer apart from the target's width.
+            K::Literal(value)
+                if let TypeData::ExactInteger { signed, .. } = values.type_data(value.ty())
+                    && let ConstantValueKind::Integer(integer) = value.kind() =>
+            {
+                ConstantTermData::IntegerLiteral {
+                    ty: if *signed {
+                        TargetSizedIntegerType::Isize
+                    } else {
+                        TargetSizedIntegerType::Usize
+                    },
+                    value: integer.clone(),
+                }
+            }
             K::Literal(value) => {
                 // The semantic store owns the immutable literal independently of this condition.
                 ConstantTermData::Value(values.intern_constant_value(value.as_ref().clone())?)

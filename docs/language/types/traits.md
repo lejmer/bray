@@ -819,10 +819,12 @@ promises that every normal completion produces a value, as `ensures(result match
 implementation member produces a `T`. A call through the trait member produces the same value in the present state of
 a `T?`.
 
-Whether an implementation member asserts a condition doesn't affect whether it satisfies the trait member. A call
-through the trait member follows the trait member's
-[contract assertions](../contracts-and-trust/preconditions-and-postconditions.md#asserted-conditions). A call to a known
-implementation member follows that member's.
+An implementation member can assert a requirement that the trait member's requirements don't establish, unless the
+trait member promises [`total`](../contracts-and-trust/execution-guarantees.md#total-execution) execution. A call
+through the trait member checks the trait member's
+[contract assertions](../contracts-and-trust/preconditions-and-postconditions.md#asserted-conditions). The
+implementation member then checks those asserted requirements of its own before its body runs. A false condition
+panics. A call to a known implementation member follows that member's contract assertions.
 
 An implementation member can have stricter internal implementation requirements only when they do not add caller
 obligations, weaken guarantees, exceed the trusted capability envelope, or change public behavior.

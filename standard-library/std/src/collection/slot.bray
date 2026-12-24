@@ -1,6 +1,7 @@
 trusted module std.collection.slot;
 
 using std.memory;
+using std.numeric;
 
 trusted internal func is_present<T>(pos storage: &std.memory.RawBuffer<(T?)>, index: usize) -> bool
     uses(raw_memory)
@@ -52,4 +53,65 @@ trusted internal func take<T>(pos storage: &mut std.memory.RawBuffer<(T?)>, inde
         case ?value { yield value; }
         case none { panic("collection slot is empty"); }
     };
+}
+
+/// Moves `count` slots with their payloads to empty places, which may overlap the old ones, and leaves empty slots.
+trusted internal func shift<T>(pos storage: &mut std.memory.RawBuffer<(T?)>, from: usize, to: usize, count: usize)
+    uses(raw_memory, unchecked_init)
+{
+    let slots: &mut [(T?)] = trusted std.memory.initialized_slice_mut<(T?)>(storage);
+    let length: usize = slots.length();
+
+    assert(count <= length && from <= length - count && to <= length - count, "collection slots are out of bounds");
+
+    if from == to
+    {
+        return unit;
+    }
+
+    let distance: usize = if from < to
+    {
+        yield to - from;
+    }
+    else
+    {
+        yield from - to;
+    };
+
+    let changed: usize = if count < distance
+    {
+        yield count;
+    }
+    else
+    {
+        yield distance;
+    };
+
+    let (filled, left) = if from < to
+    {
+        yield (to + count - changed, from);
+    }
+    else
+    {
+        yield (to, from + count - changed);
+    };
+
+    for step in 0..changed
+    {
+        assert(slots[filled + step].is_absent(), "collection slot is occupied");
+    }
+
+    let first: DataPointer<(T?)> = internal std.memory.slice_pointer_mut<(T?)>(slots, count = length);
+
+    trusted std.memory.copy_overlapping<(T?)>(
+        std.memory.offset<(T?)>(first, elements = std.numeric.truncate_to<isize>(from)),
+        std.memory.offset<(T?)>(first, elements = std.numeric.truncate_to<isize>(to)),
+        count = count,
+    );
+
+    // The payloads live in their new places now, so nothing may clean up the old ones.
+    for step in 0..changed
+    {
+        trusted std.memory.write<(T?)>(std.memory.address_of_mut<(T?)>(&mut slots[left + step]), none);
+    }
 }

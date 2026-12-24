@@ -9,20 +9,21 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirCall, MirCallTarget, MirOperationId, MirUnit};
 use bray_symbols::{
-    AnySymbolId, CallableExecutionPromise, CallableInstanceData, CallablePhaseBehavior, CallablePhaseBehaviors,
+    CallableExecutionPromise, CallableInstanceData, CallablePhaseBehavior, CallablePhaseBehaviors,
     CallableSignatureQuery, CallableSymbolId, CheckedConstraintKind, ConstantBinaryOperation, ConstantTermData,
-    ConstantValueData, ConstantValueKind, ImplementationRequirementKey, MemberLookupResult, PredicateDomain,
-    PredicateSemanticSummary, SelfTypeContext, SymbolOrdinal, SymbolQueryRequest, TraitCallableMemberSymbolId,
-    TypeData, TypeId,
+    ConstantValueData, ConstantValueKind, ImplementationRequirementKey, PredicateDomain, PredicateSemanticSummary,
+    SelfTypeContext, SymbolOrdinal, SymbolQueryRequest, TraitCallableMemberSymbolId, TypeData,
 };
 
 use super::super::Compilation;
 use super::callees::called;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::generic_constraint::KnownConditions;
-use crate::compilation::implementation::{callable_instance, instantiate_implementation_member, is_nullable_template};
+use crate::compilation::implementation::{
+    callable_instance, instantiate_implementation_member, presents_optional_trait_result,
+};
 use crate::compilation::operation::substitute_callable_self;
-use crate::compilation::trait_refinement::{applied_refined_trait_application, trait_member_name};
+use crate::compilation::trait_refinement::{applied_refined_trait_application, restated_trait_member};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -37,6 +38,9 @@ impl Compilation {
         if refinable_calls(&mir).next().is_none() {
             return Ok(mir);
         }
+
+        // The body checks what the refinements assert that its declarations state, but not what those of a guard do.
+        let checks_assertions = known.guards().is_empty();
 
         let context = self.binding_context(cancellation)?;
         let mut refinements = Vec::new();
@@ -66,13 +70,6 @@ impl Compilation {
                 .map_err(binding_query_error)?
                 .unwrap_or(dispatch.trait_application());
 
-            let result = mir.operation(id).and_then(|operation| operation.result());
-
-            let seen = result
-                .and_then(|result| mir.value(result))
-                .expect("a call has a result in its body")
-                .ty();
-
             let mut behaviors = None;
 
             for (condition, refined) in &refinements {
@@ -84,9 +81,7 @@ impl Compilation {
                     continue;
                 }
 
-                let Some(restated) =
-                    self.restated_behaviors(&context, *condition, callee, seen, known, cancellation)?
-                else {
+                let Some(restated) = self.restated_behaviors(&context, *condition, callee, known, cancellation)? else {
                     continue;
                 };
 
@@ -95,7 +90,7 @@ impl Compilation {
                     None => self.selected_behaviors(&context, call, callee)?,
                 };
 
-                behaviors = Some(following(followed, restated.body()));
+                behaviors = Some(following(followed, restated.body(), checks_assertions));
             }
 
             refined_calls.extend(behaviors.map(|behaviors| (id, Arc::new(behaviors))));
@@ -126,14 +121,13 @@ impl Compilation {
         Ok(behaviors.clone().with_clauses(declared.value().clauses().clone()))
     }
 
-    /// Returns what the trait refinement of a condition promises for a call of `callee` whose result has the type `seen`.
+    /// Returns what the trait refinement of a condition promises for a call of `callee`.
     /// There is nothing when it doesn't restate the member, or when the member has errors, which its own check reports.
     fn restated_behaviors(
         &self,
         context: &CompilationBindingContext<'_>,
         condition: ImplementationRequirementKey,
         callee: CallableInstanceData,
-        seen: TypeId,
         known: &KnownConditions,
         cancellation: &CancellationToken,
     ) -> Result<Option<CallablePhaseBehaviors>, FactQueryError> {
@@ -143,12 +137,8 @@ impl Compilation {
 
         let values = context.semantic_values();
         let refinement = values.trait_application_data(condition.trait_application());
-        let name = trait_member_name(context, member)?;
 
-        let MemberLookupResult::Found(AnySymbolId::TraitCallableMember(restated)) = context
-            .lookup_member(refinement.definition().into(), name.as_str())
-            .map_err(binding_query_error)?
-        else {
+        let Some(restated) = restated_trait_member(context, refinement.definition(), member)? else {
             return Ok(None);
         };
 
@@ -205,17 +195,19 @@ impl Compilation {
 
         let behaviors = self.settled_behaviors(&behaviors, known, cancellation)?;
 
-        let is_narrowed = is_nullable_template(values, declared(member)?.value().result())
-            && !is_nullable_template(values, declared_restated.value().result())
-            && matches!(values.type_data(seen), TypeData::Nullable(_));
+        let presents = |callable: CallableInstanceData| {
+            presents_optional_trait_result(context, callable.definition().callable_symbol())
+        };
 
-        if !is_narrowed {
+        // Only a restated result `T` where the member returns `T?` says more than the restated contract.
+        if !presents(instance)? || presents(callee)? {
             return Ok(Some(behaviors));
         }
 
         // The result follows the receiver and the parameters.
         let inputs = usize::from(signature.receiver().is_some()) + callable.parameters().len();
         let result = SymbolOrdinal::new(u32::try_from(inputs).expect("the inputs of a callable fit in u32"));
+        let seen = values.intern_type(TypeData::Nullable(callable.result()))?;
         let absent = values.intern_constant_value(ConstantValueData::new(seen, ConstantValueKind::NullableAbsent))?;
 
         let present = values.intern_constant_term(ConstantTermData::Binary {
@@ -260,9 +252,14 @@ fn refinable_calls(mir: &MirUnit) -> impl Iterator<Item = (MirOperationId, &MirC
 }
 
 /// Returns the behaviors of a call that also follows a `restated` member. The call only has to meet the requirements of
-/// the member that it selects. Where the restated member requires more, its execution promises and its clauses hold for
-/// the calls that meet that too, and its postconditions are left out.
-fn following(behaviors: CallablePhaseBehaviors, restated: &CallablePhaseBehavior) -> CallablePhaseBehaviors {
+/// the member that it selects, and the assertions of both when it `checks_assertions`. Where the restated member requires
+/// more, its execution promises and its clauses hold for the calls that meet that too, and its postconditions are left
+/// out.
+fn following(
+    behaviors: CallablePhaseBehaviors,
+    restated: &CallablePhaseBehavior,
+    checks_assertions: bool,
+) -> CallablePhaseBehaviors {
     let selected = behaviors.body();
     let clauses = restated.clauses();
 
@@ -274,7 +271,7 @@ fn following(behaviors: CallablePhaseBehaviors, restated: &CallablePhaseBehavior
         return behaviors;
     }
 
-    let more = restated
+    let (asserted, more) = restated
         .predicate_requirements()
         .iter()
         .filter(|requirement| {
@@ -284,7 +281,9 @@ fn following(behaviors: CallablePhaseBehaviors, restated: &CallablePhaseBehavior
                 .all(|met| met.condition() != requirement.condition())
         })
         .copied()
-        .collect::<Vec<_>>();
+        .partition::<Vec<_>, _>(|requirement| checks_assertions && requirement.requires_runtime_check());
+
+    let requirements = [selected.predicate_requirements(), &asserted].concat();
 
     let conditional = restated.settled_promises().map(|promise| {
         CallableExecutionPromise::new(
@@ -307,7 +306,11 @@ fn following(behaviors: CallablePhaseBehaviors, restated: &CallablePhaseBehavior
                 .with_clauses(clauses.clone()),
         );
 
-        return behaviors.with_execution_promises(promises);
+        let guarantees = selected.predicate_guarantees().to_vec();
+
+        return behaviors
+            .with_predicates(requirements, guarantees)
+            .with_execution_promises(promises);
     }
 
     let properties = [selected, restated]
@@ -320,7 +323,6 @@ fn following(behaviors: CallablePhaseBehaviors, restated: &CallablePhaseBehavior
         .flat_map(|body| body.predicate_guarantees().iter().copied())
         .collect::<Vec<_>>();
 
-    let requirements = selected.predicate_requirements().to_vec();
     let clauses = selected.clauses().joined_with(clauses);
 
     behaviors

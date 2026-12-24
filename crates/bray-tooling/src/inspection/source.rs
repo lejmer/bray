@@ -1,5 +1,5 @@
 use bray_compilation::Compilation;
-use bray_source::{LineIndex, SourceNewlinePolicy, SourceSnapshot, TextSizeOverflow};
+use bray_source::{LineIndex, SourceNewlinePolicy, SourceSnapshot};
 use serde::Serialize;
 
 use crate::OutputFormat;
@@ -12,7 +12,6 @@ pub(crate) enum SourceInspectionRenderError {
         resource: bray_diagnostics::DiagnosticInspectionResource,
         actual: usize,
     },
-    SourceIndexOverflow(TextSizeOverflow),
     Json(serde_json::Error),
 }
 
@@ -69,7 +68,7 @@ struct SourceInspection<'source> {
 
 impl<'source> SourceInspection<'source> {
     fn from_snapshot(snapshot: &'source SourceSnapshot) -> Result<Self, SourceInspectionRenderError> {
-        let line_index = LineIndex::new(snapshot.text()).map_err(SourceInspectionRenderError::SourceIndexOverflow)?;
+        let line_index = snapshot.line_index();
 
         Ok(Self {
             source_id: snapshot.source_id().raw(),
@@ -79,7 +78,7 @@ impl<'source> SourceInspection<'source> {
             checksum: snapshot.checksum().raw(),
             byte_len: snapshot.text_len().bytes(),
             line_count: line_index.line_count(),
-            line_starts: line_start_offsets(&line_index)?,
+            line_starts: line_start_offsets(line_index)?,
             newline_policy: SourceNewlinePolicy::DEFAULT.as_str(),
             text: snapshot.text(),
         })

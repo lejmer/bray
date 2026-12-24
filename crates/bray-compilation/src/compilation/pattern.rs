@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundPatternId, BoundPatternTarget, BoundUnit,
+    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundPatternId, BoundPatternTarget, BoundUnit, BoundUnitKey,
     BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes, CheckedSemanticSelections,
     walk_bound_unit_view,
 };
@@ -38,7 +38,7 @@ impl Compilation {
 
             let constant = match target {
                 BoundPatternTarget::Surface(symbol) => {
-                    self.surface_pattern_constant(symbol, cancellation, &mut diagnostics)?
+                    self.surface_pattern_constant((request.unit().key(), symbol), cancellation, &mut diagnostics)?
                 }
                 BoundPatternTarget::Local(AnyLocalSymbolId::Constant(constant)) => {
                     self.block_pattern_constant(request.unit(), constant, cancellation, &mut diagnostics)?
@@ -72,11 +72,11 @@ impl Compilation {
 
     fn surface_pattern_constant(
         &self,
-        symbol: AnySymbolId,
+        reference: (&BoundUnitKey, AnySymbolId),
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<(TypeId, ConstantTermId)>, FactQueryError> {
-        let Some((ty, resolution)) = self.resolve_surface_constant(symbol, cancellation, diagnostics)? else {
+        let Some((ty, resolution)) = self.resolve_surface_constant(reference, cancellation, diagnostics)? else {
             return Ok(None);
         };
 

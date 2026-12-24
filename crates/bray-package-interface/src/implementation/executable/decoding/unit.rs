@@ -187,6 +187,7 @@ pub fn decode_executable_template(
 
     let frame = decoder.frame_descriptor()?;
     let cleanup_continuation = decoder.cleanup_continuation()?;
+    let entry_checks = decoder.slots(ExecutableTemplateField::EntryCheck)?;
 
     let mut seen_parameters = decoder.derived_items(values.len())?;
 
@@ -213,6 +214,17 @@ pub fn decode_executable_template(
         validate_block_record(record)?;
 
         builder.set_terminator(block, source.clone(), terminator);
+    }
+
+    for slot in entry_checks {
+        let field = ExecutableTemplateField::EntryCheck;
+        let block = item(&blocks, field, slot)?;
+
+        if !builder.ends_in_branch(block) {
+            return Err(malformed(InterfaceMalformedCause::Unsupported { field: field.into() }));
+        }
+
+        builder.mark_entry_check(block);
     }
 
     if let Some(frame) = frame {
@@ -1237,6 +1249,8 @@ mod tests {
         /// Result value slot of each operation.
         operations: Vec<Option<u32>>,
         frame: Option<FramePayload>,
+        /// Block that ends in each entry check.
+        entry_checks: Vec<u32>,
     }
 
     /// A frame descriptor whose states each enter and broadcast to the block of the same slot.
@@ -1257,6 +1271,7 @@ mod tests {
                 values: vec![(1, 0)],
                 operations: vec![Some(0)],
                 frame: None,
+                entry_checks: Vec::new(),
             }
         }
 
@@ -1378,6 +1393,12 @@ mod tests {
             // No cleanup continuation.
             wire.write_u32(0);
 
+            wire.write_u32(slot_count(self.entry_checks.len()));
+
+            for block in &self.entry_checks {
+                wire.write_u32(*block);
+            }
+
             wire.into_bytes()
         }
 
@@ -1451,6 +1472,22 @@ mod tests {
                 payload.decode().map(|_| ()),
                 Err(template_error(InterfaceMalformedCause::Unsupported { field: field.into() }))
             );
+        }
+    }
+
+    #[test]
+    fn an_entry_check_must_be_the_branch_of_a_block() {
+        let field = ExecutableTemplateField::EntryCheck.into();
+
+        let cases = [
+            (0, InterfaceMalformedCause::Unsupported { field }),
+            (7, InterfaceMalformedCause::InvalidReference { field, index: 7, available: 1 }),
+        ];
+
+        for (block, cause) in cases {
+            let payload = Payload::valid().with(|payload| payload.entry_checks = vec![block]);
+
+            assert_eq!(payload.decode().map(|_| ()), Err(template_error(cause)));
         }
     }
 

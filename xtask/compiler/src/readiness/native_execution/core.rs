@@ -12,11 +12,12 @@ use super::determinism::audit_deterministic_test_product;
 use super::fixtures::{
     ASYNC_ERROR_FIXTURE, ASYNC_I32_FIXTURE, ASYNC_TASK_PANIC_SHUTDOWN_FIXTURE, ASYNC_TASKS_FIXTURE, ASYNC_UNIT_FIXTURE,
     ATOMIC_FIXTURE, CALL_REBORROWS_FIXTURE, ENTRY_RESULT_FIXTURE, GUARDED_PART_CLEANUP_FIXTURE,
-    GUARDED_ROOT_CLEANUP_FIXTURE, HEAP_STORAGE_FIXTURE, MEMORY_FIXTURE, MEMORY_LAYOUT_FIXTURE,
-    PATTERN_CONDITIONS_FIXTURE, PRODUCT_NAME, RANGE_FIXTURE, SEQUENCE_ITERATION_FIXTURE, STANDARD_MEMORY_SOURCE,
-    STANDARD_POINTER_SOURCE, STANDARD_RUN_SOURCE, STANDARD_TASK_SOURCE, STANDARD_TESTING_SOURCE, STANDARD_TEXT_FIXTURE,
-    STARTUP_FIXTURE, SYNC_CATCH_PROPAGATION_FIXTURE, SYNC_PANIC_FIXTURE, TEXT_CURSOR_FIXTURE,
-    VALUE_REPLACEMENT_FIXTURE,
+    GUARDED_ROOT_CLEANUP_FIXTURE, HEAP_STORAGE_FIXTURE, IMPLEMENTATION_REQUIREMENTS_FIXTURE, MEMORY_FIXTURE,
+    MEMORY_LAYOUT_FIXTURE, PATTERN_CONDITIONS_FIXTURE, PRODUCT_NAME, RANGE_FIXTURE, REFINED_OPERATIONS_FIXTURE,
+    REFINED_VIEWS_FIXTURE, SEQUENCE_ITERATION_FIXTURE, STANDARD_MEMORY_SOURCE, STANDARD_POINTER_SOURCE,
+    STANDARD_RUN_SOURCE, STANDARD_TASK_SOURCE, STANDARD_TESTING_SOURCE, STANDARD_TEXT_FIXTURE, STARTUP_FIXTURE,
+    SYNC_CATCH_PROPAGATION_FIXTURE, SYNC_PANIC_FIXTURE, TEXT_CURSOR_FIXTURE, TRAIT_POSTCONDITIONS_FIXTURE,
+    TRAIT_REQUIREMENTS_FIXTURE, VALUE_REPLACEMENT_FIXTURE,
 };
 use super::hello::audit_standard_hello_world;
 use super::index_checks::audit_index_checks;
@@ -130,6 +131,61 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
             PATTERN_CONDITIONS_FIXTURE,
             0,
             "pattern conditions",
+            &[],
+        )
+    })?;
+
+    xtask::progress::run("Checking views of trait refinements", || {
+        audit_repeatable_fixture(
+            native,
+            "bray-native-refined-views-",
+            REFINED_VIEWS_FIXTURE,
+            0,
+            "views of trait refinements",
+            &[],
+        )
+    })?;
+
+    xtask::progress::run("Checking asserted postconditions of trait members", || {
+        audit_repeatable_fixture(
+            native,
+            "bray-native-trait-postconditions-",
+            TRAIT_POSTCONDITIONS_FIXTURE,
+            0,
+            "asserted postconditions of trait members",
+            &[],
+        )
+    })?;
+
+    xtask::progress::run("Checking asserted requirements of trait members", || {
+        audit_repeatable_fixture(
+            native,
+            "bray-native-trait-requirements-",
+            TRAIT_REQUIREMENTS_FIXTURE,
+            0,
+            "asserted requirements of trait members",
+            &[],
+        )
+    })?;
+
+    xtask::progress::run("Checking what implementations assert beyond their traits", || {
+        audit_repeatable_fixture(
+            native,
+            "bray-native-implementation-requirements-",
+            IMPLEMENTATION_REQUIREMENTS_FIXTURE,
+            0,
+            "asserted requirements of implementation members",
+            &[],
+        )
+    })?;
+
+    xtask::progress::run("Checking operations that follow a trait refinement", || {
+        audit_repeatable_fixture(
+            native,
+            "bray-native-refined-operations-",
+            REFINED_OPERATIONS_FIXTURE,
+            0,
+            "operations that follow a trait refinement",
             &[],
         )
     })?;

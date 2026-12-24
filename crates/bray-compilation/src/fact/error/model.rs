@@ -65,7 +65,10 @@ fn canonical_cycle(facts: Box<[CompilationFactKey]>) -> Box<[CompilationFactKey]
 mod tests {
     use bray_diagnostics::{DiagnosticFailureValue, DiagnosticSemanticValueFailure};
     use bray_source::SourceId;
-    use bray_symbols::{SemanticValueKind, SemanticValueStoreCreateError, SemanticValueStoreError};
+    use bray_symbols::{
+        PackageIdentity, ProductIdentity, ProductKind, SemanticValueKind, SemanticValueStoreCreateError,
+        SemanticValueStoreError,
+    };
 
     use super::{CompilationFactKey, FactCycle, FactQueryError, ImportedQueryFailure};
     use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryError, ProductQueryFailure};
@@ -137,9 +140,16 @@ mod tests {
 
     #[test]
     fn product_query_errors_box_and_retain_exact_private_causes() {
-        let cause = ProductQueryFailure::SourceIndex {
-            source: SourceId::new(7),
-            cause: bray_source::TextSizeOverflow::new(usize::MAX),
+        let package =
+            PackageIdentity::try_new("example").unwrap_or_else(|| panic!("test package identity must be valid"));
+
+        let requested = ProductIdentity::try_new(package.clone(), "application")
+            .unwrap_or_else(|| panic!("test product identity must be valid"));
+
+        let cause = ProductQueryFailure::TestProductMismatch {
+            requested,
+            compilation_package: package,
+            compilation_kind: ProductKind::Library,
         };
 
         let error = ProductQueryError::from(cause.clone());

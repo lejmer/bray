@@ -195,12 +195,14 @@ fn keep_marks(
         .filter_map(|id| Some((mappings.operation(*id)?, exit(unit.cleanup_exit(*id)))))
         .collect::<BTreeMap<_, _>>();
 
-    let checks = unit
-        .asserted_checks()
-        .iter()
-        .filter(|block| !terminators.contains_key(block))
-        .filter_map(|block| mappings.block(*block))
-        .collect::<BTreeSet<_>>();
+    let checks = |blocks: &[MirBlockId]| {
+        let kept = blocks.iter().filter(|block| !terminators.contains_key(block));
+
+        kept.filter_map(|block| mappings.block(*block))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    };
 
     let proof = |proof: &MirRequiredProof| match proof {
         MirRequiredProof::SourceFillsArray { cursor, source, array } => MirRequiredProof::SourceFillsArray {
@@ -243,7 +245,8 @@ fn keep_marks(
 
     reconstructed.cleanup_candidates = candidates.keys().copied().collect();
     reconstructed.cleanup_exits = candidates.into_values().collect();
-    reconstructed.asserted_checks = checks.into_iter().collect();
+    reconstructed.asserted_checks = checks(unit.asserted_checks());
+    reconstructed.entry_checks = checks(unit.entry_checks());
     reconstructed.required_proofs = required_proofs.into_iter().collect();
     reconstructed.scope_ends = unit.scope_ends.iter().filter_map(scope_end).collect();
 }

@@ -3,8 +3,6 @@ use crate::DiagnosticEmissionEvaluationFailure;
 /// Quantity whose supported limit an inspection report exceeded.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticInspectionResource {
-    /// Size of the inspected source text.
-    SourceTextBytes,
     /// Number of lines in the inspected source.
     SourceLineCount,
     /// Nesting depth of an inspected type.
@@ -17,7 +15,6 @@ impl DiagnosticInspectionResource {
     /// Returns the stable machine key for this resource.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::SourceTextBytes => "source_text_bytes",
             Self::SourceLineCount => "source_line_count",
             Self::TypeDepth => "type_depth",
             Self::StorageAlternativeCount => "inspection_storage_alternative_count",

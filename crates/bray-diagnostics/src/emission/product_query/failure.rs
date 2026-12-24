@@ -3,8 +3,6 @@
 pub enum DiagnosticProductQueryReason {
     /// A storage address cannot determine a generic specialization identity.
     UnsupportedConstantValue,
-    /// A source exceeds the supported text size.
-    SourceIndex,
     /// An exported declaration cannot receive an external symbol identity.
     ExternalSymbolIdentity,
     /// Test discovery requested a package or product the compilation did not select.
@@ -22,7 +20,6 @@ impl DiagnosticProductQueryReason {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::UnsupportedConstantValue => "product_query_unsupported_constant_value",
-            Self::SourceIndex => "product_query_source_index",
             Self::ExternalSymbolIdentity => "product_query_external_symbol_identity",
             Self::TestProductMismatch => "product_query_test_product_mismatch",
             Self::CodegenBackendSelection => "product_query_codegen_backend_selection",

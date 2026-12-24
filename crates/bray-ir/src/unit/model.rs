@@ -236,6 +236,7 @@ pub struct MirUnit {
     /// How control leaves at each cleanup candidate, in the order of the candidates.
     pub(super) cleanup_exits: Arc<[crate::MirCleanupExit]>,
     pub(super) asserted_checks: Arc<[MirBlockId]>,
+    pub(super) entry_checks: Arc<[MirBlockId]>,
     pub(super) required_proofs: Arc<[(MirBlockId, crate::MirRequiredProof)]>,
     pub(super) scope_ends: Arc<[MirScopeEnd]>,
     pub(super) entry: MirBlockId,
@@ -315,6 +316,22 @@ impl MirUnit {
     /// Returns the blocks that end in an asserted check the flow checker has not decided yet, in block order.
     pub fn asserted_checks(&self) -> &[MirBlockId] {
         &self.asserted_checks
+    }
+
+    /// Returns the blocks that end in a check of what the declaration asserts beyond the trait member that it fulfills, in
+    /// block order. Only a call through the trait runs them, because any other caller checks the conditions itself.
+    pub fn entry_checks(&self) -> &[MirBlockId] {
+        &self.entry_checks
+    }
+
+    /// Returns the block behind the entry check that ends `block`, if one does.
+    pub fn after_entry_check(&self, block: MirBlockId) -> Option<&crate::MirEdge> {
+        self.entry_checks.binary_search(&block).ok()?;
+
+        match self.block(block)?.terminator().kind() {
+            MirTerminatorKind::Branch { then_edge, .. } => Some(then_edge),
+            terminator => panic!("the entry check of {block:?} is a branch: {terminator:?}"),
+        }
     }
 
     /// Returns what the flow checker has to prove at the end of some blocks, in block order. Only a body that the body

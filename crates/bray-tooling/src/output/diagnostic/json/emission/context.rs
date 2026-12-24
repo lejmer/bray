@@ -271,7 +271,7 @@ pub(in crate::output::diagnostic::json) fn diagnostic_presented_values(
                 Value::HostReport(report) | Value::BackendReport(report) => {
                     DiagnosticEmissionFieldValueJson::Foreign(report.into())
                 }
-                Value::ActualValue(value) | Value::SupportedLimit(value) | Value::SourceBytes(value) => {
+                Value::ActualValue(value) | Value::SupportedLimit(value) => {
                     DiagnosticEmissionFieldValueJson::Natural(value.to_string())
                 }
                 Value::RequestedProduct(name) | Value::LoadedPackage(name) => {
@@ -516,7 +516,6 @@ mod tests {
             Value::HostReport(DiagnosticForeignText::of(&std::io::Error::other("disk full"))),
             Value::ActualValue(70_000),
             Value::SupportedLimit(65_535),
-            Value::SourceBytes(12),
             Value::RequestedProduct(bray_testing::diagnostic_name("example.app")),
             Value::LoadedPackage(bray_testing::diagnostic_name("example")),
             Value::LoadedProductKind(DiagnosticProductKind::Library),
@@ -560,7 +559,6 @@ mod tests {
             {"name": "report", "value": {"kind": "foreign", "value": "disk full"}},
             {"name": "actual", "value": {"kind": "natural", "value": "70000"}},
             {"name": "maximum", "value": {"kind": "natural", "value": "65535"}},
-            {"name": "source_byte_count", "value": {"kind": "natural", "value": "12"}},
             {"name": "requested_product", "value": {"kind": "text", "value": "example.app"}},
             {"name": "compilation_package", "value": {"kind": "text", "value": "example"}},
             {"name": "compilation_product_kind", "value": {"kind": "text", "value": "library"}},

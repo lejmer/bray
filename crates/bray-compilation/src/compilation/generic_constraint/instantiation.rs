@@ -15,9 +15,9 @@ use bray_symbols::{
     DeclaredStorageShape, GenericArgument, GenericConstraintTemplate, GenericConstraintsQuery,
     GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationCoherenceQuery, ImplementationSubjectQuery,
     ImplementationSymbolId, ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, NamedTypeSymbolId,
-    StaticDeclaredTypeQuery, SymbolQueryContract, SymbolQueryRequest, TraitApplicationId,
-    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery,
-    TypeData, TypeExpressionTemplate, TypeId,
+    RefinedTraitApplicationQuery, StaticDeclaredTypeQuery, SymbolQueryContract, SymbolQueryRequest, TraitApplicationId,
+    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TraitSymbolId,
+    TraitTypeFulfillmentValueQuery, TypeData, TypeExpressionTemplate, TypeId,
 };
 use bray_syntax::{CallableResultClauseSyntax, TypeExpressionSyntax, TypedIdentifierSyntax};
 
@@ -26,6 +26,7 @@ use super::failed_uses::FailedUseSearch;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::state::Compilation;
+use crate::compilation::trait_refinement::{refined_trait_application, refined_trait_span};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -157,7 +158,7 @@ impl Compilation {
         Ok(diagnostics)
     }
 
-    /// Checks the types that a constant, a static, a type member or an implementation header writes. Any other
+    /// Checks the types that a constant, a static, a type member, a refinement or an implementation header writes. Any other
     /// declaration has nothing to check here.
     pub(in crate::compilation) fn declared_type_diagnostics(
         &self,
@@ -184,6 +185,7 @@ impl Compilation {
             }
             AnySymbolId::TraitTypeFulfillment(id) => self
                 .written_type_diagnostics(SymbolQueryRequest::<TraitTypeFulfillmentValueQuery>::new(id), cancellation),
+            AnySymbolId::Trait(id) => self.refinement_header_diagnostics(id, cancellation),
             _ => match ImplementationSymbolId::try_from_any(declaration) {
                 Some(implementation) => self.implementation_header_diagnostics(implementation, cancellation),
                 None => Ok(DiagnosticBag::new()),
@@ -285,6 +287,54 @@ impl Compilation {
         }
 
         FailedUseSearch::new(self, cancellation)?.report_types(types, span, &mut diagnostics)?;
+
+        Ok(diagnostics)
+    }
+
+    /// Checks the trait application that a refinement refines.
+    fn refinement_header_diagnostics(
+        &self,
+        refinement: TraitSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
+        let Some(span) = refined_trait_span(&context, refinement).map_err(binding_query_error)? else {
+            return Ok(DiagnosticBag::new());
+        };
+
+        let template = context
+            .resolve_symbol_query(SymbolQueryRequest::<RefinedTraitApplicationQuery>::new(refinement))
+            .map_err(binding_query_error)?;
+
+        let mut diagnostics = template.diagnostics().clone();
+
+        self.report_constant_values(
+            template
+                .value()
+                .iter()
+                .flat_map(|application| application.constant_expressions()),
+            cancellation,
+            &mut diagnostics,
+        )?;
+
+        if diagnostics.has_errors() {
+            return Ok(diagnostics);
+        }
+
+        if let Some(refined) = refined_trait_application(&context, refinement).map_err(binding_query_error)? {
+            let refined = self.applied_trait(refined)?;
+
+            self.report_type_applications(
+                TypePlace::Declaration(refinement.into()),
+                [refined],
+                span,
+                cancellation,
+                &mut diagnostics,
+            )?;
+
+            FailedUseSearch::new(self, cancellation)?.report_types([refined], span, &mut diagnostics)?;
+        }
 
         Ok(diagnostics)
     }

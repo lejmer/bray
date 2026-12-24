@@ -1,11 +1,11 @@
 use bray_bound_tree::{CheckedTemplateNodeId, CheckedTemplateShortCircuitKind};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCall, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPlace,
-    MirRuntimeReference, MirStorageKind, MirTerminatorKind,
+    MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirEdge, MirImmediateValue, MirOperand, MirOperationKind,
+    MirPlace, MirRuntimeReference, MirStorageKind, MirTerminatorKind, PatternOperation, PatternProjection,
 };
 use bray_runtime_interface::RuntimeAbiRole;
-use bray_symbols::TypeId;
+use bray_symbols::{BorrowKind, SymbolOrdinal, TypeData, TypeId};
 
 use super::core::{PredicateLowerer, PredicateLoweringContext, capacity};
 
@@ -325,7 +325,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
     pub(super) fn call(
         &mut self,
-        block: MirBlockId,
+        mut block: MirBlockId,
         (call, parameters): (MirCall, Vec<TypeId>),
     ) -> Result<(MirBlockId, MirOperand), C::Error> {
         let ty = call.result().ty();
@@ -351,13 +351,41 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             )
         })?;
 
-        let fallible = call.may_propagate_panic();
-        let value = self.value(block, MirOperationKind::Call(call), ty)?;
+        let call = match self.context.predicate_view_method(&call)? {
+            Some((slot, method)) => self.view_method_call(block, call, slot, method)?,
+            None => call,
+        };
 
-        if !fallible {
-            return Ok((block, value));
+        let presents_result = call.presents_result();
+        let fallible = call.may_propagate_panic();
+        let mut value = self.value(block, MirOperationKind::Call(call), ty)?;
+
+        if fallible {
+            (block, value) = self.returned_value(block, value)?;
         }
 
+        // The declaration says `T` where the function returns the present state of a `T?`.
+        if presents_result {
+            let TypeData::Nullable(present) = *self.context.semantic_values().type_data(ty) else {
+                panic!("a presented result is nullable: {ty:?}");
+            };
+
+            value = self.value(
+                block,
+                MirOperationKind::PatternProjection {
+                    subject: value,
+                    projection: PatternProjection::NullableValue,
+                    operation: PatternOperation::Consume,
+                },
+                present,
+            )?;
+        }
+
+        Ok((block, value))
+    }
+
+    /// Continues with the value of a call that can also end by a panic or a cancellation.
+    fn returned_value(&mut self, block: MirBlockId, value: MirOperand) -> Result<(MirBlockId, MirOperand), C::Error> {
         let report_type = self.context.representation_type(RepresentationRole::PanicReport)?;
 
         let storage = self
@@ -413,5 +441,61 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         }
 
         Ok((continued, value))
+    }
+
+    /// Reads the function that a trait view holds for the method of `call`, and calls it with the value of the view.
+    fn view_method_call(
+        &mut self,
+        block: MirBlockId,
+        call: MirCall,
+        slot: SymbolOrdinal,
+        method: TypeId,
+    ) -> Result<MirCall, C::Error> {
+        let values = self.context.semantic_values();
+        let intern = |data| values.intern_type(data).map_err(crate::SyntheticLoweringError::SemanticValue);
+
+        let TypeData::Callable(callable) = values.type_data(method) else {
+            panic!("a view method retains its callable type: {method:?}");
+        };
+
+        let byte = self.context.representation_type(RepresentationRole::ScalarU8)?;
+        let pointer = intern(TypeData::Borrow { kind: BorrowKind::Shared, target: byte })?;
+
+        let function = intern(TypeData::Callable(crate::lowering::expression::trait_view::view_method_type(
+            callable,
+            pointer,
+            call.result().ty(),
+        )))?;
+
+        let pair = intern(TypeData::tuple([function, pointer]))?;
+
+        let view = call
+            .arguments()
+            .first()
+            .expect("a view calls only methods, which have a receiver")
+            .value()
+            .clone();
+
+        let pair = self.value(block, MirOperationKind::TraitViewMethod { operand: view, slot }, pair)?;
+
+        let mut part = |ordinal, operation, ty| {
+            self.value(
+                block,
+                MirOperationKind::PatternProjection {
+                    subject: pair.clone(),
+                    projection: PatternProjection::TupleElement(SymbolOrdinal::new(ordinal)),
+                    operation,
+                },
+                ty,
+            )
+        };
+
+        let callee = part(0, PatternOperation::Copy, function)?;
+        let mut receiver = Some(part(1, PatternOperation::Consume, pointer)?);
+
+        let abi = call.target().abi();
+        let call = call.try_map_inputs(|value| Ok(receiver.take().unwrap_or_else(|| value.clone())))?;
+
+        Ok(call.with_view_method(MirCallTarget::Indirect { callee, abi }))
     }
 }

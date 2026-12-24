@@ -5,7 +5,7 @@ use bray_base::lowercase_hex;
 use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 use bray_declarations::{DeclarationKind, DeclarationName, SyntaxAnchor};
 use bray_project::ProjectProduct;
-use bray_source::{LineIndex, SourceSpan};
+use bray_source::SourceSpan;
 use bray_symbols::{CallableExecution, ModulePathKey, ProductIdentity, SymbolName, TestExecutionConstraint};
 use bray_syntax::{SyntaxKind, TestDirectiveSyntax};
 use bray_target::NativeTarget;
@@ -38,8 +38,8 @@ fn declaration_location(compilation: &Compilation, workspace: &Path, span: Sourc
         .strip_prefix(workspace)
         .expect("product sources lie beneath the workspace");
 
-    let start = LineIndex::new(source.text())
-        .expect("loaded source must fit text offsets")
+    let start = source
+        .line_index()
         .line_column(span.resolve(source).start())
         .expect("declaration span must lie inside its source");
 

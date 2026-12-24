@@ -65,6 +65,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticCallableContractMismatchJ
         component: &'static str,
     },
     DeferredExecutionPresence,
+    WeakerAccessClauses,
 }
 
 impl DiagnosticCallableContractMismatchJson {
@@ -81,6 +82,7 @@ impl DiagnosticCallableContractMismatchJson {
                 component: callable_behavior_component_key(*component),
             },
             Mismatch::DeferredExecutionPresence => Self::DeferredExecutionPresence,
+            Mismatch::WeakerAccessClauses => Self::WeakerAccessClauses,
         }
     }
 }

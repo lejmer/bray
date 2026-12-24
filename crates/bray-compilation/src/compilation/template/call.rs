@@ -94,7 +94,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             }
         };
 
-        let dispatch = self.dispatch(call.resolution().trait_dispatch(), call.dispatch_implementation());
+        let dispatch = self.dispatch(
+            call.implementation().and_then(bray_symbols::CallImplementation::required),
+            call.dispatch_implementation(),
+        );
 
         let witnesses = call
             .resolution()

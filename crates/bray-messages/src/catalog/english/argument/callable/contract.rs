@@ -264,6 +264,10 @@ fn format_english_callable_contract_mismatch(mismatch: &DiagnosticCallableContra
         DiagnosticCallableContractMismatch::DeferredExecutionPresence => {
             "the callable and trait member disagree about deferred execution behavior".to_owned()
         }
+        DiagnosticCallableContractMismatch::WeakerAccessClauses => {
+            "its `borrows(...)`, `writes(...)` or `isolated(...)` clauses promise less than those of the trait member"
+                .to_owned()
+        }
     }
 }
 

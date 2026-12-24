@@ -24,6 +24,21 @@ use super::Compilation;
 use crate::fact::{CancellationToken, CodegenArtifactQueryKey, CompilationFactKey, FactQueryError};
 
 impl Compilation {
+    /// Fails with the errors of the package when it has any. Code generation reaches a declaration before its own check
+    /// has reported what is wrong with it.
+    pub(super) fn reject_package_errors(
+        &self,
+        cancellation: &CancellationToken,
+    ) -> Result<(), CodegenPreparationError> {
+        let package = self.check_diagnostics_with_cancellation(cancellation)?;
+
+        if package.has_errors() {
+            return Err(CodegenPreparationError::Diagnostics(package.clone()));
+        }
+
+        Ok(())
+    }
+
     pub(super) fn codegen_units_for_plan(
         &self,
         requests: &[BackendArtifactRequest],
@@ -105,7 +120,7 @@ impl Compilation {
         executable_host: Option<&ExecutableHostContract>,
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, CodegenPreparationError> {
-        match instance.template() {
+        let mir = match instance.template() {
             MirUnitKey::Bound(key) => {
                 let output = self.source_output_unit(key.clone(), cancellation)?;
 
@@ -123,11 +138,14 @@ impl Compilation {
                         return Err(CodegenPreparationError::Diagnostics(lowered.diagnostics().clone()));
                     }
 
+                    // A body that uses a declaration with an error leaves the error to that declaration.
+                    self.reject_package_errors(cancellation)?;
+
                     panic!("checked native MirUnavailable contract failed: {:?}", key);
                 };
 
                 // The reconstructed unit owns the immutable MIR independently of the query borrow.
-                Ok(mir.clone())
+                mir.clone()
             }
             MirUnitKey::ExecutableHost(product) => {
                 let host = executable_host
@@ -176,25 +194,31 @@ impl Compilation {
                     }
                 };
 
-                bray_lowering::lower_executable_host(bray_lowering::ExecutableHostLoweringInput::new(
+                return bray_lowering::lower_executable_host(bray_lowering::ExecutableHostLoweringInput::new(
                     mir_unit,
                     roots,
                     // Generated MIR owns host and target properties after this request.
                     host.clone(),
                     instance.target().clone(),
                 ))
-                .map_err(CodegenPreparationError::MirCapacity)
+                .map_err(CodegenPreparationError::MirCapacity);
             }
             MirUnitKey::GeneratedLifecycle(_) | MirUnitKey::CompilerProvidedCallable(_) => {
                 panic!("checked native MirUnavailable contract failed: {:?}", instance.template())
             }
             MirUnitKey::ImportedExecutable(key) => self
                 .imported_executable_mir(*key, mir_unit, instance.target().clone(), cancellation)?
-                .ok_or_else(|| panic!("checked native MirUnavailable contract failed: {:?}", instance.template())),
+                .unwrap_or_else(|| panic!("checked native MirUnavailable contract failed: {:?}", instance.template())),
             MirUnitKey::Predicate(_) | MirUnitKey::ExternalCallable(_) | MirUnitKey::ExternalRuntimeDefault(_) => {
                 panic!("checked native MirUnavailable contract failed: {:?}", instance.template())
             }
+        };
+
+        if instance.runs_entry_checks() {
+            return Ok(mir);
         }
+
+        bray_lowering::enter_directly(mir).map_err(CodegenPreparationError::MirCapacity)
     }
 
     /// Returns the lazily generated outcome for one exact code generation contribution.

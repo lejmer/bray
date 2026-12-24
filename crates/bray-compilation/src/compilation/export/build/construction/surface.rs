@@ -362,21 +362,26 @@ fn external_declaration_key(
     owner_key: ExternalSymbolKey,
     symbol: AnySymbolId,
 ) -> Option<ExternalSymbolKey> {
-    let use_ordinal = matches!(
+    let is_generic_parameter = matches!(
         symbol.kind(),
-        SymbolKind::InherentImplementation | SymbolKind::UnnamedTraitImplementation
-    ) || matches!(
-        symbol.kind(),
-        SymbolKind::GenericTypeParameter
-            | SymbolKind::GenericConstParameter
-            | SymbolKind::CallableParameter
-            | SymbolKind::PredicateParameter
-            | SymbolKind::Finalizer
-            | SymbolKind::Destructor
-            | SymbolKind::ScopeEnter
-            | SymbolKind::ScopeExit
-            | SymbolKind::ImplementationOverload
-    ) || matches!(owner.kind(), SymbolKind::CallableOverload | SymbolKind::ImplementationOverload);
+        SymbolKind::GenericTypeParameter | SymbolKind::GenericConstParameter
+    );
+
+    // A refinement in another package can name the parameters of the trait that it refines.
+    let use_ordinal = (is_generic_parameter && owner.kind() != SymbolKind::Trait)
+        || matches!(
+            symbol.kind(),
+            SymbolKind::InherentImplementation
+                | SymbolKind::UnnamedTraitImplementation
+                | SymbolKind::CallableParameter
+                | SymbolKind::PredicateParameter
+                | SymbolKind::Finalizer
+                | SymbolKind::Destructor
+                | SymbolKind::ScopeEnter
+                | SymbolKind::ScopeExit
+                | SymbolKind::ImplementationOverload
+        )
+        || matches!(owner.kind(), SymbolKind::CallableOverload | SymbolKind::ImplementationOverload);
 
     if !use_ordinal && let Some(name) = graph.member_name(symbol) {
         return ExternalSymbolKey::named(owner_key, symbol.kind(), name.clone());

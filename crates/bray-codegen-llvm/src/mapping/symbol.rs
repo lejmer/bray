@@ -371,8 +371,10 @@ fn apply_signature_attributes(
     }
 
     if signature.has_panic_report_context() {
-        // The caller owns this hidden destination independently of semantic arguments/results.
+        // The caller owns this hidden destination independently of semantic arguments/results. The callee keeps no
+        // pointer to it, so stores to other memory leave it unchanged.
         apply_enum_attribute(function, AttributeLoc::Param(parameter_index), "noalias", 0, types)?;
+        apply_enum_attribute(function, AttributeLoc::Param(parameter_index), "captures", 0, types)?;
     }
 
     Ok(())
@@ -461,6 +463,7 @@ pub(crate) fn apply_signature_call_attributes(
 
     if signature.has_panic_report_context() {
         apply_call_enum_attribute(call, AttributeLoc::Param(parameter_index), "noalias", 0, types)?;
+        apply_call_enum_attribute(call, AttributeLoc::Param(parameter_index), "captures", 0, types)?;
     }
 
     Ok(())
@@ -1198,13 +1201,14 @@ mod tests {
         let function = super::declare_symbol(&module, &protected, request.target(), false, &mut types)
             .expect("fixture `super::declare_symbol` call must succeed");
 
-        let noalias = inkwell::attributes::Attribute::get_named_enum_kind_id("noalias");
-
         assert_eq!(function.count_params(), 4);
 
-        assert!(function.get_enum_attribute(AttributeLoc::Param(3), noalias).is_some());
+        let exclusive = ["noalias", "captures"].map(inkwell::attributes::Attribute::get_named_enum_kind_id);
 
-        assert!(function.get_enum_attribute(AttributeLoc::Param(2), noalias).is_none());
+        for attribute in exclusive {
+            assert!(function.get_enum_attribute(AttributeLoc::Param(3), attribute).is_some());
+            assert!(function.get_enum_attribute(AttributeLoc::Param(2), attribute).is_none());
+        }
 
         let caller = module.add_function("caller", function.get_type(), None);
         let builder = context.create_builder();
@@ -1220,7 +1224,9 @@ mod tests {
         super::apply_signature_call_attributes(call, protected.signature(), &mut types)
             .expect("fixture `super::apply_signature_call_attributes` call must succeed");
 
-        assert!(call.get_enum_attribute(AttributeLoc::Param(3), noalias).is_some());
+        for attribute in exclusive {
+            assert!(call.get_enum_attribute(AttributeLoc::Param(3), attribute).is_some());
+        }
 
         builder.build_return(None).expect("fixture `build_return` call must succeed");
 

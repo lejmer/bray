@@ -80,6 +80,7 @@ impl Lowerer<'_> {
 
         let result = (|| {
             if self.active_scopes.len() == 1 {
+                current = self.lower_entry_checks(current, &source, id.into())?;
                 current = self.lower_postcondition_guards(current, &source)?;
             }
 

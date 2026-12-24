@@ -1,18 +1,22 @@
-use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+use bray_binder::BindingQueryContext;
 use bray_symbols::{
-    AnySymbolId, CallableContractClauseKind, CallablePredicateContractsQuery, CallableSignatureQuery, CallableSymbolId,
-    CheckedConstraintKind, ExactSymbolId, GenericOwnerId, ImplementationRequirementKey, MemberLookupResult,
-    SelfTypeContext, SymbolName, SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId, TypeId,
+    AnySymbolId, CallableSymbolId, CheckedConstraintKind, ExactSymbolId, GenericOwnerId, ImplementationRequirementKey,
+    MemberLookupResult, SelfTypeContext, SymbolName, TraitApplicationId, TraitCallableMemberSymbolId, TypeId,
 };
 
 use bray_bound_tree::{BoundExpression, BoundExpressionId, MemberTarget, SelectedOperation};
 use bray_diagnostics::DiagnosticBag;
+use bray_lowering::TraitMemberCall;
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, visible_generic_parameters};
-use crate::compilation::implementation::is_nullable_template;
+use crate::compilation::implementation::{
+    callable_instance, instantiate_implementation_member, presents_optional_trait_result,
+};
 use crate::compilation::substitution::identity_substitution;
-use crate::compilation::trait_refinement::applied_refined_trait_application;
+use crate::compilation::trait_refinement::{
+    applied_refined_trait_application, refined_trait_application, refined_trait_member, restated_trait_member,
+};
 use crate::compilation::{SemanticQueryViolation, SemanticSymbolCategory};
 use crate::fact::FactQueryError;
 
@@ -36,26 +40,6 @@ impl Compilation {
         let unit = site.unit;
         let expression = site.expression;
 
-        let MemberLookupResult::Found(member) = binding_context
-            .lookup_member(trait_definition.into(), name)
-            .map_err(binding_query_error)?
-        else {
-            return Ok(None);
-        };
-
-        if !bray_binder::check_member_access(
-            binding_context,
-            unit.view(),
-            expression.into(),
-            trait_definition.into(),
-            member,
-            diagnostics,
-        )
-        .map_err(binding_query_error)?
-        {
-            return Ok(None);
-        }
-
         let owner = GenericOwnerId::try_new(trait_definition.into()).ok_or_else(|| {
             symbol_contract_failure(
                 trait_definition.into(),
@@ -75,6 +59,49 @@ impl Compilation {
             .intern_trait_application(bray_symbols::TraitApplicationData::new(trait_definition, substitution))
             .map_err(FactQueryError::SemanticValueStore)?;
 
+        let own = binding_context
+            .lookup_member(trait_definition.into(), name)
+            .map_err(binding_query_error)?;
+
+        // Inside a refinement, a name that it doesn't restate means what it means in the refined trait.
+        let (application, found) = match own {
+            MemberLookupResult::NotFound => {
+                let Some(refined) =
+                    refined_trait_application(binding_context, trait_definition).map_err(binding_query_error)?
+                else {
+                    return Ok(None);
+                };
+
+                let definition = binding_context.semantic_values().trait_application_data(refined).definition();
+
+                let member = binding_context
+                    .lookup_member(definition.into(), name)
+                    .map_err(binding_query_error)?;
+
+                (refined, member)
+            }
+            own => (application, own),
+        };
+
+        let MemberLookupResult::Found(member) = found else {
+            return Ok(None);
+        };
+
+        let application_data = binding_context.semantic_values().trait_application_data(application);
+
+        if !bray_binder::check_member_access(
+            binding_context,
+            unit.view(),
+            expression.into(),
+            application_data.definition().into(),
+            member,
+            diagnostics,
+        )
+        .map_err(binding_query_error)?
+        {
+            return Ok(None);
+        }
+
         if let AnySymbolId::TraitConstantMember(member) = member {
             let Some(BoundExpression::MemberAccess(access)) = unit.view().expression(expression) else {
                 unreachable!("default member lookup receives a member access");
@@ -84,8 +111,12 @@ impl Compilation {
                 return Ok(None);
             }
 
-            let Some(target) =
-                self.resolve_constant_member(binding_context, member.into(), substitution, diagnostics)?
+            let Some(target) = self.resolve_constant_member(
+                binding_context,
+                member.into(),
+                application_data.substitution(),
+                diagnostics,
+            )?
             else {
                 return Ok(None);
             };
@@ -269,8 +300,8 @@ impl Compilation {
 /// or nothing when they belong to different traits.
 ///
 /// A trait refinement restates the member of the application that it refines. The call follows all of the refinements, so
-/// it selects the member whose result is present, when there is one, and then the one that requires the least. The check
-/// of the body adds what the others promise.
+/// it selects the member whose result is present, when there is one, and then one that a refinement restates. The check of
+/// the body adds what the others promise.
 fn narrowest_match(
     context: &CompilationBindingContext<'_>,
     matches: &[(TraitApplicationId, AnySymbolId)],
@@ -287,28 +318,8 @@ fn narrowest_match(
         }
 
         let rank = match CallableSymbolId::try_from_any(member).filter(|_| matches.len() > 1) {
-            Some(callable) => {
-                let signature = context
-                    .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
-                    .map_err(binding_query_error)?;
-
-                let contract = context
-                    .resolve_symbol_query(SymbolQueryRequest::<CallablePredicateContractsQuery>::new(callable))
-                    .map_err(binding_query_error)?;
-
-                let requirements = contract
-                    .value()
-                    .iter()
-                    .filter(|clause| clause.kind() == CallableContractClauseKind::Requires)
-                    .count();
-
-                (
-                    is_nullable_template(context.semantic_values(), signature.value().result()),
-                    refinement.is_none(),
-                    requirements,
-                )
-            }
-            None => (false, false, 0),
+            Some(callable) => (!presents_optional_trait_result(context, callable)?, refinement.is_none()),
+            None => (false, false),
         };
 
         if narrowest.as_ref().is_none_or(|(least, _)| rank < *least) {
@@ -317,6 +328,60 @@ fn narrowest_match(
     }
 
     Ok(narrowest.map(|(_, selected)| selected))
+}
+
+/// Returns the members of trait refinements that a call of a trait member for a generic type follows: what each refinement
+/// restates that a constraint states. There are none when no refinement restates the member.
+pub(in crate::compilation) fn restated_calls(
+    context: &CompilationBindingContext<'_>,
+    constraints: &[bray_symbols::CheckedConstraint],
+    called: TraitMemberCall,
+) -> Result<Vec<TraitMemberCall>, FactQueryError> {
+    let TraitMemberCall { dispatch, member } = called;
+
+    let CallableSymbolId::TraitMember(declaration) = member.definition().callable_symbol() else {
+        panic!("a generic type selects the implementation of a trait member: {member:?}");
+    };
+
+    // A call by name can select the member of a refinement itself.
+    let declaration = refined_trait_member(context, declaration)?;
+
+    let refined = applied_refined_trait_application(context, dispatch.trait_application())
+        .map_err(binding_query_error)?
+        .unwrap_or(dispatch.trait_application());
+
+    let mut followed = Vec::new();
+
+    for constraint in constraints {
+        let CheckedConstraintKind::TraitSatisfaction { subject, application } = constraint.kind() else {
+            continue;
+        };
+
+        if subject != dispatch.subject()
+            || applied_refined_trait_application(context, application).map_err(binding_query_error)? != Some(refined)
+        {
+            continue;
+        }
+
+        let refinement = context.semantic_values().trait_application_data(application);
+
+        let Some(restated) = restated_trait_member(context, refinement.definition(), declaration)? else {
+            continue;
+        };
+
+        let restated = callable_instance(context.semantic_values(), restated.into(), [refinement.substitution()])?;
+
+        let call = TraitMemberCall {
+            dispatch: ImplementationRequirementKey::new(subject, application),
+            member: instantiate_implementation_member(context, restated, member)?,
+        };
+
+        if !followed.contains(&call) {
+            followed.push(call);
+        }
+    }
+
+    Ok(followed)
 }
 
 /// Whether a constraint states a requirement, so the generic arguments select its implementation.

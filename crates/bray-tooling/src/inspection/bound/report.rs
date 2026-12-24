@@ -6,12 +6,13 @@ use bray_bound_tree::{
 };
 use bray_compilation::{Compilation, FactQueryError};
 use bray_diagnostics::DiagnosticBag;
+use bray_source::SourceStore;
 use bray_symbols::{SemanticValueStore, SymbolGraph};
 use serde::Serialize;
 
 use crate::inspection::unit::{UnitInspectionSelectionError, select_units};
 use crate::inspection::{
-    InspectionOutput, InspectionSources, InspectionSymbolIdentity, InspectionSyntaxAnchor, InspectionType, TreeWriter,
+    InspectionOutput, InspectionSymbolIdentity, InspectionSyntaxAnchor, InspectionType, TreeWriter,
     TypeInspectionError, push_text_diagnostic, render_pretty_json,
 };
 use crate::output::{DiagnosticJson, diagnostic_jsons};
@@ -26,18 +27,11 @@ pub(crate) enum BoundInspectionRenderError {
     Evaluation(FactQueryError),
     Json(serde_json::Error),
     Source,
-    SourceIndexOverflow(bray_source::TextSizeOverflow),
     Type(TypeInspectionError),
     Capacity {
         resource: bray_diagnostics::DiagnosticInspectionResource,
         actual: usize,
     },
-}
-
-impl From<bray_source::TextSizeOverflow> for BoundInspectionRenderError {
-    fn from(error: bray_source::TextSizeOverflow) -> Self {
-        Self::SourceIndexOverflow(error)
-    }
 }
 
 impl From<TypeInspectionError> for BoundInspectionRenderError {
@@ -60,7 +54,6 @@ impl From<UnitInspectionSelectionError> for BoundInspectionRenderError {
         match error {
             UnitInspectionSelectionError::Evaluation(error) => Self::Evaluation(error),
             UnitInspectionSelectionError::Source => Self::Source,
-            UnitInspectionSelectionError::SourceOverflow(error) => Self::SourceIndexOverflow(error),
         }
     }
 }
@@ -86,7 +79,7 @@ pub(crate) fn render_bound_inspection(
         .semantic_value_store()
         .map_err(BoundInspectionRenderError::Evaluation)?;
 
-    let sources = InspectionSources::new(compilation.sources())?;
+    let sources = compilation.sources();
 
     let mut diagnostics = source_diagnostics;
     let mut units = Vec::with_capacity(bounds.len());
@@ -120,7 +113,7 @@ pub(crate) fn render_bound_inspection(
             storage.value(),
             symbols,
             semantic_values,
-            &sources,
+            sources,
         )?);
     }
 
@@ -191,7 +184,7 @@ impl InspectionBoundUnit {
         storage: &StoragePlan,
         symbols: &SymbolGraph,
         semantic_values: &SemanticValueStore,
-        sources: &InspectionSources<'_>,
+        sources: &SourceStore,
     ) -> Result<Self, BoundInspectionRenderError> {
         let source = InspectionSyntaxAnchor::from_anchor(sources, unit.key().source());
 
@@ -276,7 +269,7 @@ fn build_tree(
     storage: &StoragePlan,
     symbols: &SymbolGraph,
     semantic_values: &SemanticValueStore,
-    sources: &InspectionSources<'_>,
+    sources: &SourceStore,
 ) -> Result<InspectionBoundNode, BoundInspectionRenderError> {
     let mut stack = Vec::<InspectionBoundNode>::new();
     let mut root = None;
@@ -340,7 +333,7 @@ fn inspection_node(
     storage: &StoragePlan,
     symbols: &SymbolGraph,
     semantic_values: &SemanticValueStore,
-    sources: &InspectionSources<'_>,
+    sources: &SourceStore,
 ) -> Result<InspectionBoundNode, BoundInspectionRenderError> {
     let (semantic_kind, origin, recovered, checked_type, selection) = match id {
         AnyBoundNodeId::Expression(expression_id) => {

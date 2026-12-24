@@ -21,6 +21,7 @@ use super::binder::binding_query_error;
 use super::lifecycle::finalizer_has_nothing_to_do;
 use super::stated_conditions::stated_conditions;
 use super::substitution::open_named_type;
+use super::trait_refinement::applied_refined_trait_application;
 use super::type_parts::TypePart;
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -460,7 +461,13 @@ impl<'compilation> ConditionSearch<'compilation> {
                 Ok(vec![vec![*target]])
             }
             TypeData::TraitView(application) => {
-                let definition = values.trait_application_data(*application).definition();
+                let context = self.compilation.binding_context(self.cancellation)?;
+
+                let implemented = applied_refined_trait_application(&context, *application)
+                    .map_err(binding_query_error)?
+                    .unwrap_or(*application);
+
+                let definition = values.trait_application_data(implemented).definition();
                 let subject = values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(definition)))?;
 
                 self.trait_states(definition.into(), condition, subject).map(holds_alone)

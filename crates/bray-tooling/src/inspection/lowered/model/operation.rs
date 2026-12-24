@@ -1,5 +1,6 @@
 use bray_bound_tree::{CheckedMemoryOperationKind, MemoryLayoutQueryKind, PatternProjection};
 use bray_ir::{MirOperand, MirOperation, MirOperationKind, MirPanicCause, MirPlace, MirRuntimeReference};
+use bray_source::SourceStore;
 use bray_symbols::{AnySymbolId, SemanticValueStore, SymbolGraph, TypeId};
 
 use super::data::{
@@ -18,7 +19,7 @@ use super::text::{
     aggregate_kind, binary_operator, borrow_kind, cleanup_phase, compact_id, pattern_operation, store_kind,
     unary_operator,
 };
-use crate::inspection::{InspectionSources, InspectionSymbolIdentity, InspectionType};
+use crate::inspection::{InspectionSymbolIdentity, InspectionType};
 
 pub(super) struct OperationParts {
     attributes: Vec<InspectionMirAttribute>,
@@ -130,7 +131,7 @@ pub(super) fn inspection_operation(
     operation: &MirOperation,
     symbols: &SymbolGraph,
     semantic_values: &SemanticValueStore,
-    sources: &InspectionSources<'_>,
+    sources: &SourceStore,
 ) -> Result<InspectionMirOperation, MirInspectionModelError> {
     let context = MirInspectionContext { symbols, semantic_values };
 

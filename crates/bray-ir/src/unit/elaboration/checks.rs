@@ -186,69 +186,74 @@ mod tests {
     use crate::test_support::{test_constant_term, test_target, test_type};
     use crate::unit::elaboration::prune::prune_cleanup;
     use crate::{
-        MirBlockKind, MirCall, MirCallTarget, MirEdge, MirOperand, MirOperationKind, MirPlace, MirPredicateReference,
-        MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnitBuilder, MirUnitKind,
+        MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirEdge, MirOperand, MirOperationKind, MirPlace,
+        MirPredicateReference, MirSourceAnchor, MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder,
+        MirUnitKind, enter_directly,
     };
+
+    /// Builds a body that returns where a predicate of its parameter holds, and marks that check.
+    fn checked_unit(mark: impl FnOnce(&mut MirUnitBuilder, MirBlockId)) -> (MirUnit, MirBlockId) {
+        let bound = bray_testing::test_bound_unit(53);
+        let source = MirSourceAnchor::from(bound.key().source());
+        let ty = test_type();
+
+        let mut builder = MirUnitBuilder::for_bound(
+            MirConstructionCapability::obtain(),
+            bound.identity(),
+            MirUnitKind::Synchronous,
+            test_target(),
+        );
+
+        let storage = builder
+            .push_storage(source.clone(), MirStorageKind::Parameter(0), ty)
+            .expect("storage fits");
+
+        let [entry, done, failed] =
+            std::array::from_fn(|_| builder.push_block(source.clone(), MirBlockKind::Ordinary).expect("block fits"));
+
+        let place = MirPlace::new(storage, [], ty);
+        let borrow = MirOperationKind::Borrow { kind: BorrowKind::Shared, place };
+
+        let mut push = |kind| {
+            let operation = builder
+                .push_operation(entry, source.clone(), kind, Some(ty))
+                .expect("operation fits");
+
+            MirOperand::Value(operation.result().expect("the operation has a result"))
+        };
+
+        let observed = push(borrow);
+        let predicate = MirPredicateReference::condition(test_constant_term(), [ty]);
+
+        let call = MirCall::protocol(
+            MirCallTarget::Predicate(predicate),
+            BoundCallResult::Immediate(ty),
+            [observed],
+            [],
+        );
+
+        let condition = push(MirOperationKind::Call(call));
+
+        let check = MirTerminatorKind::Branch {
+            condition,
+            then_edge: MirEdge::new(done, []),
+            else_edge: MirEdge::new(failed, []),
+        };
+
+        builder.set_terminator(entry, source.clone(), check);
+        mark(&mut builder, entry);
+
+        builder.set_terminator(done, source.clone(), MirTerminatorKind::Return { value: None });
+
+        builder.set_terminator(failed, source, MirTerminatorKind::Unreachable);
+
+        (builder.finish(entry), entry)
+    }
 
     #[test]
     fn a_proven_check_goes_with_its_borrow_and_its_failure_code() {
         for proven in [true, false] {
-            let bound = bray_testing::test_bound_unit(53);
-            let source = MirSourceAnchor::from(bound.key().source());
-            let ty = test_type();
-
-            let mut builder = MirUnitBuilder::for_bound(
-                MirConstructionCapability::obtain(),
-                bound.identity(),
-                MirUnitKind::Synchronous,
-                test_target(),
-            );
-
-            let storage = builder
-                .push_storage(source.clone(), MirStorageKind::Parameter(0), ty)
-                .expect("storage fits");
-
-            let [entry, done, failed] = std::array::from_fn(|_| {
-                builder.push_block(source.clone(), MirBlockKind::Ordinary).expect("block fits")
-            });
-
-            let place = MirPlace::new(storage, [], ty);
-            let borrow = MirOperationKind::Borrow { kind: BorrowKind::Shared, place };
-
-            let mut push = |kind| {
-                let operation = builder
-                    .push_operation(entry, source.clone(), kind, Some(ty))
-                    .expect("operation fits");
-
-                MirOperand::Value(operation.result().expect("the operation has a result"))
-            };
-
-            let observed = push(borrow);
-            let predicate = MirPredicateReference::condition(test_constant_term(), [ty]);
-
-            let call = MirCall::protocol(
-                MirCallTarget::Predicate(predicate),
-                BoundCallResult::Immediate(ty),
-                [observed],
-                [],
-            );
-
-            let condition = push(MirOperationKind::Call(call));
-
-            let check = MirTerminatorKind::Branch {
-                condition,
-                then_edge: MirEdge::new(done, []),
-                else_edge: MirEdge::new(failed, []),
-            };
-
-            builder.set_terminator(entry, source.clone(), check);
-            builder.mark_asserted_check(entry);
-
-            builder.set_terminator(done, source.clone(), MirTerminatorKind::Return { value: None });
-
-            builder.set_terminator(failed, source, MirTerminatorKind::Unreachable);
-
-            let unit = builder.finish(entry);
+            let (unit, entry) = checked_unit(MirUnitBuilder::mark_asserted_check);
 
             assert_eq!(unit.asserted_checks(), [entry]);
 
@@ -270,5 +275,24 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn only_a_call_through_a_trait_enters_with_the_entry_checks() {
+        let (unit, entry) = checked_unit(MirUnitBuilder::mark_entry_check);
+
+        assert_eq!(unit.entry_checks(), [entry]);
+
+        // Nothing decides an entry check, so it stays for the calls that need it.
+        let decided = unit.with_decided_checks(MirConstructionCapability::obtain(), &BTreeMap::new());
+
+        assert_eq!(decided.entry_checks(), [entry]);
+
+        let direct = enter_directly(MirConstructionCapability::obtain(), decided).expect("the body fits");
+
+        assert_eq!(
+            (direct.operations().len(), direct.blocks().len(), direct.entry_checks()),
+            (0, 1, &[][..])
+        );
     }
 }

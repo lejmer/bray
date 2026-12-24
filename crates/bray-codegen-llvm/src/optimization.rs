@@ -1,16 +1,19 @@
-use bray_codegen::{CodegenFailure, CodegenOptions, OptimizationLevel, SizePreference};
+use bray_codegen::{CodegenFailure, CodegenOptions, CodegenRequest, OptimizationLevel, SizePreference};
 use inkwell::module::Module;
 
 use crate::machine::LlvmTargetMachine;
+use crate::translation::assume_empty_entry_outcomes;
 
 pub(crate) fn optimize_module(
     module: &Module<'_>,
     machine: &LlvmTargetMachine,
-    options: CodegenOptions,
+    request: CodegenRequest<'_>,
 ) -> Result<(), CodegenFailure> {
-    let Some(pipeline) = optimization_pipeline(options) else {
+    let Some(pipeline) = optimization_pipeline(*request.options()) else {
         return Ok(());
     };
+
+    assume_empty_entry_outcomes(module, request.mappings())?;
 
     machine.run_passes(module, pipeline)
 }

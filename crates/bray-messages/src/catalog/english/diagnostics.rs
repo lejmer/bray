@@ -1795,6 +1795,14 @@ const CHECKING_MISSING_VIEW_IMPLEMENTATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(", because the type does not implement the trait"),
 ];
 
+const CHECKING_UNMET_VIEW_REFINEMENT: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("a value of type "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+    MessageTemplatePart::Text(" cannot be used as "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
+    MessageTemplatePart::Text(", because the type does not meet the trait refinement"),
+];
+
 const CHECKING_IMPLEMENTATION_NOT_IMPORTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("the implementation "),
     MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
@@ -2239,7 +2247,7 @@ const NOTE_CALL_PROMISING_DECLARATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("Call only functions that promise "),
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
     MessageTemplatePart::Text(
-        " here, cleanup included, or add the promise to the `executes(...)` clause of the called function.",
+        " here, cleanup included, or add the promise to the `executes(...)` clause of the called function. For a member of a trait, a trait refinement that promises it can be required in the `with(...)` clause instead.",
     ),
 ];
 
@@ -2487,6 +2495,9 @@ const NOTE_IMPLEMENT_FINITE_ITERATOR: &[MessageTemplatePart] = &[MessageTemplate
 const NOTE_NEED_TRAIT_FOR_SMALLER_TYPES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Change the `with(...)` clause of the implementation so that it needs the trait only for parts of the implementing type, such as its type parameters, and not for a larger type.",
 )];
+const NOTE_REFINE_TRAIT_ITSELF: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Name the trait that this refinement refines, and restate its stronger contracts here as well.",
+)];
 const NOTE_IMPLEMENT_REFINED_TRAIT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Implement the trait that the refinement refines. A type meets the refinement when the declarations of that implementation promise what the refinement states.",
 )];
@@ -2585,6 +2596,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ComparePresentValue
         | DiagnosticNoteKind::CompareWhatViewOrCallableGives
         | DiagnosticNoteKind::MeetTraitRefinement
+        | DiagnosticNoteKind::RequirePresentTraitResult
         | DiagnosticNoteKind::GuardIntegerOperation
         | DiagnosticNoteKind::IntegerPolicyNeedsIntegerType
         | DiagnosticNoteKind::ShrinkRecursiveArgument
@@ -2654,6 +2666,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ImplementFiniteIterator
         | DiagnosticNoteKind::NeedTraitForSmallerTypes
         | DiagnosticNoteKind::ImplementRefinedTrait
+        | DiagnosticNoteKind::RefineTraitItself
         | DiagnosticNoteKind::DeclareCopyDirective
         | DiagnosticNoteKind::MarkTrustedPredicate => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
@@ -2947,6 +2960,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::CheckingDifferentValueTypes => MessageTemplate::new(CHECKING_DIFFERENT_VALUE_TYPES),
         DiagnosticKind::CheckingMissingViewImplementation => MessageTemplate::new(CHECKING_MISSING_VIEW_IMPLEMENTATION),
+        DiagnosticKind::CheckingUnmetViewRefinement => MessageTemplate::new(CHECKING_UNMET_VIEW_REFINEMENT),
         DiagnosticKind::CheckingImplementationNotImported => MessageTemplate::new(CHECKING_IMPLEMENTATION_NOT_IMPORTED),
         DiagnosticKind::CheckingCapacityExceeded => MessageTemplate::new(CHECKING_CAPACITY_EXCEEDED),
         DiagnosticKind::CheckingIncompatiblePattern => MessageTemplate::new(CHECKING_INCOMPATIBLE_PATTERN),
@@ -3058,6 +3072,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         ]),
         DiagnosticKind::CheckingRefinementImplemented => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a trait refinement can't be implemented",
+        )]),
+        DiagnosticKind::CheckingRefinementOfRefinement => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a trait refinement can only refine a trait, not another refinement",
         )]),
         DiagnosticKind::CheckingCopyContractImplemented => {
             MessageTemplate::new(&[MessageTemplatePart::Text("`Copyable` can't be implemented")])
@@ -3852,7 +3869,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ParenthesizeComparison
         | DiagnosticNoteKind::ComparePresentValue
         | DiagnosticNoteKind::CompareWhatViewOrCallableGives
-        | DiagnosticNoteKind::MeetTraitRefinement => comparison_note_template(kind),
+        | DiagnosticNoteKind::MeetTraitRefinement
+        | DiagnosticNoteKind::RequirePresentTraitResult => comparison_note_template(kind),
         DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Compare the operands with a bound first, for example in a requirement or an `if`, or use a checked, wrapping or saturating operation from `std.numeric`.",
         )]),
@@ -3919,6 +3937,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ImplementFiniteIterator
         | DiagnosticNoteKind::NeedTraitForSmallerTypes
         | DiagnosticNoteKind::ImplementRefinedTrait
+        | DiagnosticNoteKind::RefineTraitItself
         | DiagnosticNoteKind::DeclareCopyDirective
         | DiagnosticNoteKind::UseBuiltInImplementation => implementation_note_template(kind),
     }
@@ -4014,7 +4033,10 @@ const fn comparison_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             "Trait views and callables have no equality or order. Compare a value that they give access to instead, such as the result of a method or a call.",
         )]),
         DiagnosticNoteKind::MeetTraitRefinement => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "The type implements the trait that the refinement refines, but the declarations of that implementation don't promise what the refinement states. For example, `TotalOrder` asks for a `compare` that returns `Ordering` rather than `Ordering?`. Use a type whose implementation promises it.",
+            "The type implements the trait that the refinement refines, but nothing here promises what the refinement states. For example, `TotalOrder` asks for a `compare` that returns `Ordering` rather than `Ordering?`. Use a type whose implementation promises it. For a type parameter, require the refinement in the `with(...)` clause.",
+        )]),
+        DiagnosticNoteKind::RequirePresentTraitResult => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "The trait lets this member return no value. Handle that case, or ask for a trait refinement that promises a value, in the `with(...)` clause or in the type of the view. For example, `TotalOrder` promises that `compare` returns `Ordering`.",
         )]),
         _ => panic!("only a note about comparisons has a template here"),
     }
@@ -4035,6 +4057,7 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         DiagnosticNoteKind::ImplementFiniteIterator => MessageTemplate::new(NOTE_IMPLEMENT_FINITE_ITERATOR),
         DiagnosticNoteKind::NeedTraitForSmallerTypes => MessageTemplate::new(NOTE_NEED_TRAIT_FOR_SMALLER_TYPES),
         DiagnosticNoteKind::ImplementRefinedTrait => MessageTemplate::new(NOTE_IMPLEMENT_REFINED_TRAIT),
+        DiagnosticNoteKind::RefineTraitItself => MessageTemplate::new(NOTE_REFINE_TRAIT_ITSELF),
         DiagnosticNoteKind::DeclareCopyDirective => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Write `@copy` above the declaration of the struct or union instead. It can be copied when all of its parts can.",
         )]),

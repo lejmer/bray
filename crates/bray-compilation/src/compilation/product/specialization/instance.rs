@@ -217,6 +217,11 @@ impl ConcreteCodegenInstance {
         &self.key
     }
 
+    /// Selects the definition that calls enter through a trait.
+    pub(in crate::compilation::product) fn with_entry_checks(self) -> Self {
+        Self { key: self.key.with_entry_checks(), ..self }
+    }
+
     pub(in crate::compilation::product) fn callable_instance(&self) -> Option<CallableInstanceData> {
         self.callable
     }

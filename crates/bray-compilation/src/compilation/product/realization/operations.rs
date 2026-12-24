@@ -282,6 +282,11 @@ impl Compilation {
                 );
 
                 match self.concrete_codegen_callee(owner, &demand, default, target, cancellation)? {
+                    super::super::specialization::ConcreteCodegenCallee::Instance(instance)
+                        if matches!(concrete_reference, MirHelperReference::TraitViewEntry(_)) =>
+                    {
+                        self.entered_through_trait(instance, cancellation)?
+                    }
                     super::super::specialization::ConcreteCodegenCallee::Instance(instance) => instance,
                     super::super::specialization::ConcreteCodegenCallee::Conversion(_) => {
                         panic!("a function's address belongs to a function: {selection:?}")
@@ -289,7 +294,7 @@ impl Compilation {
                 }
             }
             MirHelperReference::Predicate(reference) => {
-                self.concrete_codegen_predicate(owner, reference, target, cancellation)?
+                self.concrete_codegen_predicate(owner, operation, reference, target, cancellation)?
             }
             MirHelperReference::DefaultValue(provider) => {
                 self.concrete_codegen_default_value(owner, operation_id, operation, *provider, target, cancellation)?

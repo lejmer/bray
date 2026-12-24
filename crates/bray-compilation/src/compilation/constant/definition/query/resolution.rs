@@ -1,15 +1,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::BindingQueryContext;
+use bray_bound_tree::BoundUnitKey;
 use bray_checker::ConstantReferenceResolution;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     AnyConstantDefinitionId, AnySymbolId, ConstantDefinitionState, ConstantInstanceKey, ConstantTermData,
-    ConstantTermId, SemanticReference, SemanticValue,
+    ConstantTermId, GenericConstParameterSymbolId, SemanticReference, SemanticValue,
 };
 
 use crate::compilation::Compilation;
-use crate::compilation::binder::has_visible_generic_parameters;
+use crate::compilation::binder::{binding_query_error, has_visible_generic_parameters};
+use crate::compilation::trait_predicate::own_requirement;
+use crate::compilation::trait_refinement::{naming_refinement, type_inside_refinement};
 use crate::fact::{CancellationToken, FactQueryError};
 
 use super::instance::target_constant;
@@ -341,7 +344,7 @@ impl Compilation {
 
     pub(in crate::compilation) fn resolve_surface_constant(
         &self,
-        symbol: AnySymbolId,
+        (unit, symbol): (&BoundUnitKey, AnySymbolId),
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<(bray_symbols::TypeId, ConstantReferenceResolution)>, FactQueryError> {
@@ -370,13 +373,19 @@ impl Compilation {
             return Ok(None);
         };
 
-        let ty = definition_data.ty();
+        let context = self.binding_context(cancellation)?;
+
+        let ty = match naming_refinement(&context, unit).map_err(binding_query_error)? {
+            Some(refinement) => type_inside_refinement(context.semantic_values(), refinement, definition_data.ty())?,
+            None => definition_data.ty(),
+        };
+
         let term = definition_data.term();
 
         if !self.constant_can_evaluate_without_context(definition)? {
             return Ok(Some((
                 ty,
-                ConstantReferenceResolution::Term(self.constant_reference_term(symbol)?),
+                ConstantReferenceResolution::Term(self.constant_reference_term(unit, symbol, cancellation)?),
             )));
         }
 
@@ -423,14 +432,54 @@ impl Compilation {
             && !has_visible_generic_parameters(symbols, definition.into_any()))
     }
 
+    /// Returns the constant that a const parameter stands for where `unit` names it. A parameter of a refined trait
+    /// stands for its argument in the application that the refinement refines.
+    pub(in crate::compilation) fn const_parameter_term(
+        &self,
+        unit: &BoundUnitKey,
+        parameter: GenericConstParameterSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<ConstantTermId, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+        let values = context.semantic_values();
+        let term = values.intern_constant_term(ConstantTermData::Parameter(parameter))?;
+
+        match naming_refinement(&context, unit).map_err(binding_query_error)? {
+            Some((_, refined)) => {
+                Ok(values.substitute_constant_term(term, values.trait_application_data(refined).substitution())?)
+            }
+            None => Ok(term),
+        }
+    }
+
+    /// Returns the term of the constant `symbol` where `unit` names it. A member of a refinement names the constants of
+    /// the trait that the refinement refines.
     pub(in crate::compilation) fn constant_reference_term(
         &self,
+        unit: &BoundUnitKey,
         symbol: AnySymbolId,
+        cancellation: &CancellationToken,
     ) -> Result<ConstantTermId, FactQueryError> {
         let values = self.semantic_value_store()?;
 
         let definition =
             AnyConstantDefinitionId::try_from_any(symbol).expect("constant reference retains its definition");
+
+        if let AnyConstantDefinitionId::TraitMember(member) = definition {
+            let context = self.binding_context(cancellation)?;
+
+            let declaring = match naming_refinement(&context, unit).map_err(binding_query_error)? {
+                Some((refinement, _)) => refinement,
+                None => match context.symbols().containing_symbol(symbol) {
+                    Some(AnySymbolId::Trait(declaring)) => declaring,
+                    declaring => panic!("a trait constant belongs to a trait: {declaring:?}"),
+                },
+            };
+
+            let requirement = own_requirement(&context, declaring)?;
+
+            return Ok(values.intern_constant_term(ConstantTermData::TraitConstant { requirement, member })?);
+        }
 
         let symbols = self.symbol_graph()?;
         let parameters = crate::compilation::binder::visible_generic_parameters(symbols, symbol);
@@ -441,33 +490,7 @@ impl Compilation {
             &parameters,
         )?;
 
-        let data = if let AnyConstantDefinitionId::TraitMember(member) = definition {
-            let owner = symbols.containing_symbol(symbol).expect("trait constant has a declaring trait");
-
-            let AnySymbolId::Trait(owner) = owner else {
-                panic!("trait constant owner must be a trait");
-            };
-
-            let application_substitution =
-                crate::compilation::substitution::substitution_for_owner(values, owner.into(), [substitution])?;
-
-            let application = values
-                .intern_trait_application(bray_symbols::TraitApplicationData::new(owner, application_substitution))
-                .map_err(FactQueryError::SemanticValueStore)?;
-
-            let subject = values
-                .intern_type(bray_symbols::TypeData::ContextualSelf(bray_symbols::SelfTypeContext::Trait(
-                    owner,
-                )))
-                .map_err(FactQueryError::SemanticValueStore)?;
-
-            ConstantTermData::TraitConstant {
-                requirement: bray_symbols::ImplementationRequirementKey::new(subject, application),
-                member,
-            }
-        } else {
-            ConstantTermData::from(ConstantInstanceKey::new(definition, substitution, None))
-        };
+        let data = ConstantTermData::from(ConstantInstanceKey::new(definition, substitution, None));
 
         values.intern_constant_term(data).map_err(FactQueryError::SemanticValueStore)
     }
