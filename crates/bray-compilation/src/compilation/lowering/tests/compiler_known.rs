@@ -422,7 +422,7 @@ fn standard_run_utilities_lower_to_current_run_operations() {
     assert_eq!(
         implementation_hooks(&compilation, "checkpoint"),
         [
-            ImplementationHook::CurrentRunCancellationObservation,
+            ImplementationHook::CurrentRunCancellationDelivery,
             ImplementationHook::CurrentRunCancellationPropagation,
         ]
     );

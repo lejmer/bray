@@ -800,6 +800,7 @@ mod tests {
             "StandardRoundingRuleVariant3TowardPositiveInfinity",
             "StandardRoundingRuleVariant4AwayFromZero",
             "StandardRunBlockingAnnouncement",
+            "StandardRunCancellationDelivery",
             "StandardRunCancellationObservation",
             "StandardRunCancellationPropagation",
             "StandardRuntimeCharacterFromScalarValue",

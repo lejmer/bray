@@ -1,0 +1,89 @@
+module cleanup_checkpoint;
+
+using core.atomic;
+using std.channel;
+using std.run;
+using std.task;
+
+static BEGUN: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static FINALIZED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+async func send_later(pos sender: std.channel.Sender<i32>)
+{
+    let mut endpoint = sender;
+
+    await std.task.yield_now();
+    await std.task.yield_now();
+
+    match consume await trusted endpoint.send(7)
+    {
+        case Ok(_) {}
+        case Error(_) { panic("the finalizer dropped its receiver"); }
+    }
+}
+
+struct Session
+{
+    async finalize()
+    {
+        assert(std.run.cancellation_requested(), "cleanup lost the request");
+
+        std.run.checkpoint();
+
+        match consume std.channel.bounded<i32>(capacity = 1)
+        {
+            case Ok(endpoints)
+            {
+                let (sender, mut receiver) = endpoints;
+                let sending = send_later(sender).start();
+
+                // The wait of the channel reaches a checkpoint of its own.
+                match consume await trusted receiver.receive()
+                {
+                    case .Received(value) { assert(value == 7, "the channel lost its value"); }
+                    case _ { panic("the channel closed too early"); }
+                }
+
+                try await sending.join();
+            }
+            case Error(_) { panic("the channel was not created"); }
+        }
+
+        await std.task.checkpoint();
+
+        _ = core.atomic.fetch_add<usize, 3>(&FINALIZED, value = 1);
+    }
+}
+
+async func wait_for_cancellation()
+{
+    let session: Session = {};
+
+    _ = core.atomic.fetch_add<usize, 3>(&BEGUN, value = 1);
+
+    loop
+    {
+        std.run.checkpoint();
+        await std.task.yield_now();
+    }
+}
+
+async func main()
+{
+    let waiting = wait_for_cancellation().start();
+
+    // A task that is cancelled before it begins has nothing to clean up.
+    while core.atomic.load<usize, 1>(&BEGUN) == 0
+    {
+        await std.task.yield_now();
+    }
+
+    match consume await waiting.cancel()
+    {
+        case RunResult.Cancelled {}
+        case _ { panic("the task was not cancelled"); }
+    }
+
+    assert(core.atomic.load<usize, 1>(&FINALIZED) == 1, "a checkpoint ended the finalizer halfway");
+}

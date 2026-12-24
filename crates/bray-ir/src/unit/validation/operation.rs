@@ -570,7 +570,13 @@ fn validate_async_operation(
             }
         }
         MirAsyncOperation::ObserveCurrentRunCancellation { runtime } => {
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::CurrentRunCancellationObservation, site)?;
+            let role = if runtime.role() == RuntimeAbiRole::CurrentRunCancellationDelivery {
+                RuntimeAbiRole::CurrentRunCancellationDelivery
+            } else {
+                RuntimeAbiRole::CurrentRunCancellationObservation
+            };
+
+            validate_runtime_role(unit, *runtime, role, site)?;
         }
         MirAsyncOperation::ResolveTask { task, runtime, .. } => {
             validate_place(unit, task, block, Some(operation_id))?;

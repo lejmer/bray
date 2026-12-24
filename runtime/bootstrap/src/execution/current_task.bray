@@ -171,8 +171,9 @@ trusted internal func dispatch_task(
 }
 
 // Apply an execution control operation to the current Bray task, if any. Observation
-// reports a request even while shielded. Leaving the outer shield wakes the task
-// when that releases an observable request. No Bray task selects a native host.
+// reports a request in bit zero even while shielded, and in bit one when it can take
+// effect now. Leaving the outer shield wakes the task when that releases an observable
+// request. No Bray task selects a native host.
 // Operations 4 and 5 start and end an announced blocking operation of the thread.
 @abi(c)
 trusted internal func task_control(pos operation: u32) -> u32
@@ -207,7 +208,7 @@ trusted internal func task_control(pos operation: u32) -> u32
 
     if operation == 0
     {
-        return trusted bray.runtime.bootstrap.task.cancellation_change(reference, 0) & 1;
+        return trusted bray.runtime.bootstrap.task.cancellation_change(reference, 0);
     }
 
     if operation == 1

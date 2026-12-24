@@ -418,7 +418,9 @@ trusted internal func observe_thread<T>(
     {
         let control: &ThreadControl = internal thread_control<T>(thread.storage.address);
         let mut cancellation_sent: bool = request_cancellation;
-        let mut caller_cancelled: bool = std.run.cancellation_requested();
+
+        // A finalizer that waits for a thread keeps it running while cleanup is shielded.
+        let mut caller_cancelled: bool = internal std.run.cancellation_deliverable();
 
         if caller_cancelled
         {
@@ -436,7 +438,7 @@ trusted internal func observe_thread<T>(
         {
             state = internal wait_for_thread_state(control);
 
-            if !caller_cancelled && std.run.cancellation_requested()
+            if !caller_cancelled && internal std.run.cancellation_deliverable()
             {
                 caller_cancelled = true;
 

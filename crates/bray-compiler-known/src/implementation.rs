@@ -208,6 +208,8 @@ define_catalog_enum! {
         SameStorageCondition => "SameStorageCondition",
         /// Observes whether cancellation is requested for the current run.
         CurrentRunCancellationObservation => "CurrentRunCancellationObservation",
+        /// Observes whether cancellation can take effect now in the current logical run.
+        CurrentRunCancellationDelivery => "CurrentRunCancellationDelivery",
         /// Propagates cancellation to the current run boundary.
         CurrentRunCancellationPropagation => "CurrentRunCancellationPropagation",
         /// Announces that the current thread starts or stops blocking.
@@ -630,6 +632,7 @@ mod tests {
             ImplementationHook::DisposableCondition,
             ImplementationHook::SameStorageCondition,
             ImplementationHook::CurrentRunCancellationObservation,
+            ImplementationHook::CurrentRunCancellationDelivery,
             ImplementationHook::CurrentRunCancellationPropagation,
             ImplementationHook::BlockingAnnouncement,
             ImplementationHook::NativeThreadExecution,

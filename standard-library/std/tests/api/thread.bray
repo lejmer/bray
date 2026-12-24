@@ -272,6 +272,56 @@ func native_thread_finalization_accepts_cooperative_cancellation()
     assert(core.atomic.load<u32, 1>(&STARTED_THREAD_CLEANUPS<1>) == 1);
 }
 
+internal struct CheckpointedCleanup
+{
+    finalize()
+    {
+        assert(std.thread.cancellation_requested());
+
+        std.thread.checkpoint();
+
+        let thread = std.testing.assert_ok<std.thread.Thread<i32>, std.thread.ThreadError>(
+            std.thread.start<i32, i32>(return_value, 5)
+        );
+
+        let mut waiting = thread;
+
+        assert(std.testing.assert_completed<i32>(waiting.join()) == 5);
+
+        _ = core.atomic.fetch_add<u32, 3>(&STARTED_THREAD_CLEANUPS<2>, 1);
+    }
+
+    destruct() {}
+}
+
+internal func clean_up_with_checkpoints(pos state: unit)
+{
+    let cleanup: CheckpointedCleanup = {};
+
+    core.atomic.store<u32, 2>(&STARTED_THREADS<2>, 1);
+    core.atomic.notify_all<u32>(&STARTED_THREADS<2>);
+    wait_for_cancellation(unit);
+}
+
+@test
+func cancelled_native_thread_completes_a_finalizer_that_reaches_checkpoints()
+{
+    core.atomic.store<u32, 2>(&STARTED_THREADS<2>, 0);
+    core.atomic.store<u32, 2>(&STARTED_THREAD_CLEANUPS<2>, 0);
+
+    let mut thread: std.thread.Thread<unit> = std.testing.assert_ok<std.thread.Thread<unit>, std.thread.ThreadError>(
+        std.thread.start<unit, unit>(clean_up_with_checkpoints, unit)
+    );
+
+    while core.atomic.load<u32, 1>(&STARTED_THREADS<2>) == 0
+    {
+        core.atomic.wait<u32, 1>(&STARTED_THREADS<2>, 0);
+    }
+
+    std.testing.assert_cancelled<unit>(thread.cancel());
+    assert(core.atomic.load<u32, 1>(&STARTED_THREAD_CLEANUPS<2>) == 1);
+}
+
 @test
 async func cancelling_native_thread_run_cancels_the_owned_thread()
 {

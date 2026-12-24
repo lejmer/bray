@@ -160,6 +160,7 @@ where
         | ImplementationHook::MainThreadExecution
         | ImplementationHook::SameThreadExecution
         | ImplementationHook::CurrentRunCancellationObservation
+        | ImplementationHook::CurrentRunCancellationDelivery
         | ImplementationHook::CurrentRunCancellationPropagation
         | ImplementationHook::BlockingAnnouncement
         | ImplementationHook::NativeThreadExecution

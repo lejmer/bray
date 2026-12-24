@@ -42,13 +42,22 @@ impl Lowerer<'_> {
         selection: &SelectedCall,
     ) -> Result<Option<LoweredExpression>, LoweringError> {
         match selection.implementation_hook() {
-            Some(ImplementationHook::CurrentRunCancellationObservation) => {
+            Some(
+                hook @ (ImplementationHook::CurrentRunCancellationObservation
+                | ImplementationHook::CurrentRunCancellationDelivery),
+            ) => {
+                let role = if hook == ImplementationHook::CurrentRunCancellationDelivery {
+                    RuntimeAbiRole::CurrentRunCancellationDelivery
+                } else {
+                    RuntimeAbiRole::CurrentRunCancellationObservation
+                };
+
                 let value = self.push_value_operation(
                     expression,
                     current,
                     Self::retained_source(&source),
                     MirOperationKind::Async(MirAsyncOperation::ObserveCurrentRunCancellation {
-                        runtime: self.runtime_reference(RuntimeAbiRole::CurrentRunCancellationObservation),
+                        runtime: self.runtime_reference(role),
                     }),
                 )?;
 

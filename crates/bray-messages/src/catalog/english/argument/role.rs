@@ -145,6 +145,7 @@ pub(super) const fn format_english_runtime_role(role: DiagnosticRuntimeRole) -> 
         Role::Wake => "task wake-up",
         Role::TaskCancellationRequest => "task cancellation request",
         Role::CurrentRunCancellationObservation => "current run cancellation observation",
+        Role::CurrentRunCancellationDelivery => "current run cancellation delivery",
         Role::CleanupShieldEnter => "cleanup shield entry",
         Role::CleanupShieldLeave => "cleanup shield exit",
         Role::BlockingAnnouncement => "blocking announcement",

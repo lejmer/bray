@@ -8,6 +8,13 @@ scope StandardRun at std.run {
         surface { internal func observe_cancellation() -> bool; }
     }
 
+    declaration StandardRunCancellationDelivery {
+        identity name cancellation_deliverable;
+        implementation CurrentRunCancellationDelivery;
+
+        surface { internal func cancellation_deliverable() -> bool; }
+    }
+
     declaration StandardRunCancellationPropagation {
         identity name propagate_cancellation;
         implementation CurrentRunCancellationPropagation;
