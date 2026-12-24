@@ -61,19 +61,25 @@ trusted internal func uninit_buffer<T>(capacity: usize) -> Result<RawBuffer<Unin
     return Ok(storage);
 }
 
-trusted internal func nullable_buffer<T>(capacity: usize) -> Result<RawBuffer<(T?)>, MemoryLayoutError>
-    uses(raw_memory, unchecked_init)
+internal func nullable_buffer<T>(capacity: usize) -> Result<RawBuffer<(T?)>, MemoryLayoutError>
 {
     let mut storage: RawBuffer<(T?)> = try RawBuffer<(T?)>(capacity = capacity);
 
+    fill_spare_slots<T>(&mut storage);
+
+    return Ok(storage);
+}
+
+/// Makes every uninitialized slot of a sparse collection hold `none`.
+trusted internal func fill_spare_slots<T>(pos storage: &mut RawBuffer<(T?)>)
+    uses(raw_memory, unchecked_init)
+{
     while storage.initialized < storage.capacity
     {
         let empty: T? = none;
 
-        trusted internal raw_buffer_push<(T?)>(&mut storage, empty);
+        trusted internal raw_buffer_push<(T?)>(&mut storage.*, empty);
     }
-
-    return Ok(storage);
 }
 
 trusted internal func initialize_spare<T>(pos buffer: &mut RawBuffer<T>, pos value: T) -> unit

@@ -1,0 +1,174 @@
+module bray.standard_library_tests.deque;
+
+using std.collection;
+using std.collection.DequeElementIndex;
+using std.collection.DequeReadCursorFinite;
+using std.collection.DequeReadCursorIterator;
+using std.collection.DequeReadIterable;
+using std.collection.DequeWriteCursorFinite;
+using std.collection.DequeWriteCursorIterator;
+using std.collection.DequeWriteIterable;
+using std.memory;
+using std.numeric;
+using std.testing;
+
+/// Checks every access path of a deque that holds the numbers from `first` up to `end` in order.
+func assert_holds_run(pos values: &std.collection.Deque<usize>, first: usize, end: usize)
+{
+    assert(values.length() == end - first);
+    assert(values.length() <= values.capacity());
+
+    for position in 0..values.length()
+    {
+        assert(values[position] == first + position);
+    }
+
+    let mut cursor: std.collection.DequeReadCursor<usize> = values(Iterable).iterate();
+    let mut expected: usize = first;
+
+    while true
+    {
+        match cursor.next()
+        {
+            case ?value
+            {
+                assert(value.* == expected);
+                expected += 1;
+            }
+            case none { break; }
+        }
+    }
+
+    assert(expected == end);
+
+    match values.front()
+    {
+        case ?value { assert(value.* == first); }
+        case none { assert(first == end); }
+    }
+
+    match values.back()
+    {
+        case ?value { assert(value.* == end - 1); }
+        case none { assert(first == end); }
+    }
+}
+
+func increment_all(pos values: &mut std.collection.Deque<usize>)
+{
+    let mut cursor: std.collection.DequeWriteCursor<usize> = values(Iterable).iterate();
+
+    while true
+    {
+        match cursor.next()
+        {
+            case ?value { value.* += 1; }
+            case none { break; }
+        }
+    }
+}
+
+@test
+func a_deque_keeps_its_order_while_its_storage_wraps_and_changes_size() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    // Pushes continue a run of numbers at both ends, so the two ends describe the whole content.
+    let mut values: std.collection.Deque<usize> = try std.collection.Deque<usize>(capacity = 0);
+
+    let mut first: usize = 1000000;
+    let mut end: usize = first;
+    let steps: usize = 4000;
+    let mut random: u64 = 1;
+
+    for step in 0..steps
+    {
+        random = std.numeric.wrapping_add<u64>(
+            std.numeric.wrapping_multiply<u64>(random, 6364136223846793005),
+            1442695040888963407,
+        );
+
+        let choice: u64 = random >> 60;
+
+        // Long runs of pushes and pops fill the deque and empty it again.
+        let push: bool = (choice < 11) == (step / 100 % 2 == 0);
+
+        let at_back: bool = random >> 59 & 1 == 0;
+
+        if choice == 15
+        {
+            let room: usize = values.capacity() - values.length();
+
+            try values.reserve_exact(additional = room + 1);
+        }
+        else if choice == 14
+        {
+            try values.shrink_to_fit();
+
+            assert(values.capacity() == values.length());
+        }
+        else if choice == 13
+        {
+            increment_all(&mut values);
+            first += 1;
+            end += 1;
+        }
+        else if push && at_back
+        {
+            try values.push_back(end);
+            end += 1;
+        }
+        else if push
+        {
+            first -= 1;
+            try values.push_front(first);
+        }
+        else if first == end
+        {
+            std.testing.assert_absent<usize>(values.pop_front());
+            std.testing.assert_absent<usize>(values.pop_back());
+        }
+        else if at_back
+        {
+            end -= 1;
+            assert(std.testing.assert_present<usize>(values.pop_back()) == end);
+        }
+        else
+        {
+            assert(std.testing.assert_present<usize>(values.pop_front()) == first);
+            first += 1;
+        }
+
+        assert_holds_run(&values, first = first, end = end);
+    }
+
+    return Ok(unit);
+}
+
+@test
+func a_full_wrapped_deque_grows_by_one_slot() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.Deque<usize> = try std.collection.Deque<usize>(capacity = 5);
+    let size: usize = 5;
+
+    for value in 0..size
+    {
+        try values.push_back(value);
+    }
+
+    // The storage now starts at its second slot, so four values move and their old and new slots overlap.
+    assert(std.testing.assert_present<usize>(values.pop_front()) == 0);
+
+    try values.push_back(size);
+    try values.reserve_exact(additional = 1);
+
+    assert(values.capacity() == 6);
+
+    assert_holds_run(&values, first = 1, end = 6);
+
+    try values.push_front(0);
+
+    assert(values.capacity() == 6);
+
+    assert_holds_run(&values, first = 0, end = 6);
+
+    return Ok(unit);
+}

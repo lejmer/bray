@@ -1,13 +1,31 @@
 internal module std.collection.ring;
 
+using std.numeric;
+
+/// Returns the slot of the value at `logical_index`. The head lies within the storage, so no step can overflow.
 internal func index(head: usize, storage_capacity: usize, logical_index: usize) -> usize
 {
-    let contiguous: usize = storage_capacity - head;
+    let contiguous: usize = std.numeric.wrapping_subtract<usize>(storage_capacity, head);
 
     if logical_index < contiguous
     {
-        return head + logical_index;
+        return std.numeric.wrapping_add<usize>(head, logical_index);
     }
 
-    return logical_index - contiguous;
+    return std.numeric.wrapping_subtract<usize>(logical_index, contiguous);
+}
+
+/// Returns the slot after `index`, which must identify a slot of the storage.
+internal func following(index: usize, storage_capacity: usize) -> usize
+{
+    let next: usize = std.numeric.wrapping_add<usize>(index, 1);
+
+    return if next == storage_capacity
+    {
+        yield 0;
+    }
+    else
+    {
+        yield next;
+    };
 }

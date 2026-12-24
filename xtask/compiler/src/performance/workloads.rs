@@ -119,7 +119,8 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     storage: Some(StorageExpectation {
         allocation_count: 2,
         allocated_bytes: 3_072,
-        copied_bytes: 0,
+        // Growth moves the 64 slots of the first storage, 16 bytes each.
+        copied_bytes: 1_024,
     }),
 };
 
