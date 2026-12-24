@@ -1,0 +1,95 @@
+module threads_async_finalizers;
+
+using core.atomic;
+using std.task;
+using std.thread.IdEquatable;
+using std.thread;
+
+static FINISHED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static DESTROYED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+const ROUNDS: usize = 100;
+
+const VALUES: usize = 9;
+
+// Threads without an execution share one while their values end. Each value still ends on its own thread.
+struct Session
+{
+    owner: std.thread.Id;
+
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        assert(std.thread.current_id() == self.owner, "a finalizer ran on another thread");
+
+        _ = core.atomic.fetch_add<usize, 3>(&FINISHED, value = 1);
+    }
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 3>(&DESTROYED, value = 1);
+    }
+}
+
+// Every level secures one more wait, so the threads also raise the shared storage at the same time.
+func hold(pos values: usize)
+{
+    let session: Session =
+    {
+        owner = std.thread.current_id()
+    };
+
+    if values > 1
+    {
+        hold(values - 1);
+    }
+
+    panic("");
+}
+
+func work(pos state: usize) -> usize
+{
+    let mut round: usize = 0;
+
+    while round < state
+    {
+        _ = catch
+        {
+            hold(VALUES);
+
+            yield unit;
+        };
+
+        round += 1;
+    }
+
+    return round;
+}
+
+func start() -> std.thread.Thread<usize>
+{
+    return match consume std.thread.start<usize, usize>(work, ROUNDS)
+    {
+        case Ok(thread) { yield thread; }
+        case Error(_) { panic("the thread was refused"); }
+    };
+}
+
+func main()
+{
+    let mut first = start();
+    let mut second = start();
+    let mut third = start();
+
+    assert(work(ROUNDS) == ROUNDS, "the main thread skipped a round");
+    assert(first.join() matches Completed(_), "the first thread failed");
+    assert(second.join() matches Completed(_), "the second thread failed");
+    assert(third.join() matches Completed(_), "the third thread failed");
+
+    let expected = 4 * ROUNDS * VALUES;
+
+    assert(core.atomic.load<usize, 1>(&FINISHED) == expected, "a finalizer did not finish once");
+    assert(core.atomic.load<usize, 1>(&DESTROYED) == expected, "a value was not destroyed once");
+}
