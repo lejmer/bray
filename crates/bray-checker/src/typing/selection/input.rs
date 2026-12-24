@@ -197,9 +197,9 @@ where
             || formed_views.contains(&(value, ty))
     };
 
-    if has_type(expected) || empty_braces_accept_type(request, value, expected) {
-        Some(ConversionTarget::Identity)
-    } else if is_absence(request, value) && matches!(values.type_data(expected), TypeData::Nullable(_)) {
+    let accepts_absence = is_absence(request, value) && matches!(values.type_data(expected), TypeData::Nullable(_));
+
+    if has_type(expected) || accepts_absence || empty_braces_accept_type(request, value, expected) {
         Some(ConversionTarget::Identity)
     } else if is_never(request, actual) {
         // The call never gets such a value.
