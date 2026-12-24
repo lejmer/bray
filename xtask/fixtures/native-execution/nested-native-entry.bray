@@ -1,0 +1,100 @@
+@link(name = "bray_native_entry_caller")
+trusted module nested_native_entry;
+
+using core.atomic;
+using std.task;
+using std.thread;
+
+static ENTERED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static FINALIZED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static CHILD: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+callable Callback =
+    @abi(c)
+    func();
+
+// C calls back from its own frame, so each call enters Bray again on the same thread.
+@abi(c)
+@symbol(name = "bray_native_entry_call")
+extern trusted func call_from_c(pos callback: Callback)
+    uses(foreign_call);
+
+struct Session
+{
+    async finalize()
+    {
+        assert(std.thread.is_main(), "a finalizer started off the main thread");
+
+        await std.task.yield_now();
+
+        assert(std.thread.is_main(), "a finalizer continued off the main thread");
+
+        _ = core.atomic.fetch_add<usize, 3>(&FINALIZED, value = 1);
+    }
+}
+
+func fail_with_session()
+{
+    let session: Session = {};
+
+    panic("nested");
+}
+
+@abi(c)
+func nested()
+{
+    assert(std.thread.is_main(), "the nested entry left the main thread");
+
+    _ = core.atomic.fetch_add<usize, 3>(&ENTERED, value = 1);
+
+    // Synchronous code waits here for the finalizer on top of the suspended main task.
+    let failed = catch
+    {
+        fail_with_session();
+
+        yield unit;
+    };
+
+    assert(failed matches Error(_), "the nested failure was lost");
+}
+
+async func child()
+{
+    await std.task.yield_now();
+
+    _ = core.atomic.fetch_add<usize, 3>(&CHILD, value = 1);
+}
+
+trusted func enter_again()
+    uses(foreign_call)
+{
+    let callback: Callback = nested;
+
+    trusted call_from_c(callback);
+}
+
+async func main()
+    requires(main_thread_execution())
+{
+    let session: Session = {};
+    let started = child().start();
+
+    for round in 0..3
+    {
+        enter_again();
+
+        assert(std.thread.is_main(), "main left its thread after a nested entry");
+
+        await std.task.yield_now();
+
+        assert(std.thread.is_main(), "main left its thread after a wait");
+    }
+
+    try await started.join();
+
+    assert(core.atomic.load<usize, 1>(&ENTERED) == 3, "a nested entry did not run once");
+    assert(core.atomic.load<usize, 1>(&FINALIZED) == 3, "a nested finalizer did not run once");
+    assert(core.atomic.load<usize, 1>(&CHILD) == 1, "the child did not run once");
+}

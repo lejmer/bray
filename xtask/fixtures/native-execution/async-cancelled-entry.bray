@@ -1,10 +1,41 @@
 module async_cancelled_entry;
 
+using core.atomic;
 using std.run;
 using std.task;
 
+static BEGUN: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static FINALIZED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+// The program ends its statics after it has taken the outcome of `main`. A finalizer that ended later or never ran
+// adds a second report.
+struct Witness
+{
+    destruct()
+    {
+        assert(core.atomic.load<usize, 1>(&FINALIZED) == 2, "main ended before its cleanup");
+    }
+}
+
+static WITNESS: Witness = {};
+
+struct Session
+{
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        _ = core.atomic.fetch_add<usize, 3>(&FINALIZED, value = 1);
+    }
+}
+
 async func wait_for_cancellation()
 {
+    let inner: Session = {};
+
+    _ = core.atomic.fetch_add<usize, 3>(&BEGUN, value = 1);
+
     loop
     {
         std.run.checkpoint();
@@ -14,6 +45,16 @@ async func wait_for_cancellation()
 
 async func main()
 {
+    let outer: Session = {};
+
+    let waiting = wait_for_cancellation().start();
+
+    // A task that is cancelled before it begins has nothing to clean up.
+    while core.atomic.load<usize, 1>(&BEGUN) == 0
+    {
+        await std.task.yield_now();
+    }
+
     // Forwards the cancellation of the task to the root run.
-    try await wait_for_cancellation().start().cancel();
+    try await waiting.cancel();
 }

@@ -1,0 +1,47 @@
+module async_panicked_entry;
+
+using core.atomic;
+using std.task;
+using std.thread;
+
+static FINALIZED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+// The program ends its statics after it has taken the outcome of `main`. A finalizer that ended later or never ran
+// adds a second report.
+struct Witness
+{
+    destruct()
+    {
+        assert(core.atomic.load<usize, 1>(&FINALIZED) == 2, "main ended before its cleanup");
+    }
+}
+
+static WITNESS: Witness = {};
+
+struct Session
+{
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        assert(std.thread.is_main(), "cleanup left the main thread");
+
+        _ = core.atomic.fetch_add<usize, 3>(&FINALIZED, value = 1);
+    }
+}
+
+async func fail()
+{
+    let inner: Session = {};
+
+    await std.task.yield_now();
+
+    panic("main failed");
+}
+
+async func main()
+{
+    let outer: Session = {};
+
+    await fail();
+}
