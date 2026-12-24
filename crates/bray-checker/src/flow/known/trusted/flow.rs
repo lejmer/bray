@@ -379,6 +379,11 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
 
         self.cross(standing, block, target);
 
+        // Nothing is broken where no execution gets.
+        if self.conditions.untaken.contains(&(block, target)) {
+            standing.broken.clear();
+        }
+
         // What an earlier round of a loop established says nothing about the values of the next one.
         let mentioned = &self.mentioned[block_index(target)];
 

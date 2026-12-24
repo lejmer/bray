@@ -7,7 +7,7 @@ use bray_diagnostics::{
 use bray_syntax::SyntaxKind;
 
 use super::diagnostic::completion_span;
-use super::unproven::{TypeRequirementPoint, UnprovenValue};
+use super::unproven::{RequirementPoint, UnprovenValue};
 use crate::portable_condition::portable_condition;
 use crate::{CheckerQueryResult, CheckerRequestContext};
 
@@ -88,8 +88,8 @@ fn unproven_type_requirements<C: CheckerRequestContext + ?Sized>(
             ));
 
         let required_at = required_at.map(|required_at| match required_at {
-            TypeRequirementPoint::Use(source) => (DiagnosticRelatedLocationKind::TypeRequirementUse, source),
-            TypeRequirementPoint::Failure(source) => (DiagnosticRelatedLocationKind::TypeRequirementFailure, source),
+            RequirementPoint::Use(source) => (DiagnosticRelatedLocationKind::TypeRequirementUse, source),
+            RequirementPoint::Failure(source) => (DiagnosticRelatedLocationKind::TypeRequirementFailure, source),
         });
 
         if let Some((kind, source)) = required_at {

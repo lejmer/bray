@@ -13,7 +13,7 @@ use crate::flow::accesses::{locations, source};
 use crate::flow::completion::completion_at;
 use crate::flow::dataflow::{BodyLocation, body_block};
 use crate::flow::terms::TermsAt;
-use crate::flow::unproven::{TypeRequirementPoint, UnprovenValue};
+use crate::flow::unproven::{RequirementPoint, UnprovenValue};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// A condition that the type of a changed value requires, where a body has to prove it and doesn't.
@@ -72,19 +72,7 @@ impl BodyPremises<'_> {
             goal.at
         };
 
-        let block = self.facts.block(at);
-
-        let required_at = if follows_failure(self.unit, block) {
-            // A cleanup that only runs after a failure can also be what changes the value.
-            let failure = failure_between(self.unit, self.facts.block(change), block).unwrap_or(at);
-
-            source(self.unit, failure).map(TypeRequirementPoint::Failure)
-        } else if can_fail(self.unit, at) {
-            source(self.unit, at).map(TypeRequirementPoint::Failure)
-        } else {
-            source(self.unit, at).map(TypeRequirementPoint::Use)
-        };
-
+        let required_at = self.requirement_point(change, at);
         let change = source(self.unit, change);
 
         Ok(UnprovenValue {
@@ -96,6 +84,26 @@ impl BodyPremises<'_> {
             trusted,
             is_only_reached: false,
         })
+    }
+
+    /// Returns where a condition has to hold again after a change: at `at`, or at the failure that leads there.
+    pub(in crate::flow::known) fn requirement_point(
+        &self,
+        change: BodyLocation,
+        at: BodyLocation,
+    ) -> Option<RequirementPoint> {
+        let block = self.facts.block(at);
+
+        if follows_failure(self.unit, block) {
+            // A cleanup that only runs after a failure can also be what changes the value.
+            let failure = failure_between(self.unit, self.facts.block(change), block).unwrap_or(at);
+
+            source(self.unit, failure).map(RequirementPoint::Failure)
+        } else if can_fail(self.unit, at) {
+            source(self.unit, at).map(RequirementPoint::Failure)
+        } else {
+            source(self.unit, at).map(RequirementPoint::Use)
+        }
     }
 
     /// Returns the position in the source where a location starts, to tell which of several comes last.

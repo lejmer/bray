@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bray_bound_tree::BoundOperator;
 use bray_ir::{MirAsyncOperation, MirBlockId, MirOperation, MirOperationId, MirOperationKind};
@@ -62,6 +62,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             edges: HashMap::new(),
             held: HeldValues::default(),
             frames: HashMap::new(),
+            untaken: HashSet::new(),
         };
 
         conditions.add_entry(owners)?;

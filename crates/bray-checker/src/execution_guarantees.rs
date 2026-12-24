@@ -8,6 +8,7 @@ pub(crate) mod parts;
 mod place;
 mod portable;
 mod solver;
+mod statements;
 
 pub use bray_symbols::ExecutionProperty;
 pub use condition::{
@@ -31,6 +32,8 @@ pub(crate) use portable::{
 pub use portable::{execution_condition_from_term, execution_condition_from_type_term, execution_condition_term};
 
 pub use clause::ExecutionClauseId;
+pub(crate) use statements::Statement;
+pub use statements::hidden_end;
 #[cfg(test)]
 pub(crate) use solver::ScalarType;
 pub(crate) use solver::{

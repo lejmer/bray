@@ -40,6 +40,9 @@ const TYPE_REQUIREMENT_USE: &[MessageTemplatePart] = &[MessageTemplatePart::Text
 const TYPE_REQUIREMENT_FAILURE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "the value also has to satisfy the requirement if this panics or is cancelled",
 )];
+const REQUIREMENT_FAILURE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the condition also has to hold if this panics or is cancelled",
+)];
 const CONFLICTING_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "conflicting dependency selected here",
 )];
@@ -79,6 +82,7 @@ pub(crate) const fn template(kind: DiagnosticRelatedLocationKind) -> MessageTemp
         DiagnosticRelatedLocationKind::MovedValueNeeded => MOVED_VALUE_NEEDED,
         DiagnosticRelatedLocationKind::TrustedEvidenceEnd => TRUSTED_EVIDENCE_END,
         DiagnosticRelatedLocationKind::TypeRequirementUse => TYPE_REQUIREMENT_USE,
+        DiagnosticRelatedLocationKind::RequirementFailure => REQUIREMENT_FAILURE,
         DiagnosticRelatedLocationKind::TypeRequirementFailure => TYPE_REQUIREMENT_FAILURE,
         DiagnosticRelatedLocationKind::ConflictingDependency => CONFLICTING_DEPENDENCY,
         DiagnosticRelatedLocationKind::RepresentationMember => REPRESENTATION_MEMBER,

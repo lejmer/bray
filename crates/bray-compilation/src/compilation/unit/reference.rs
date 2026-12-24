@@ -504,8 +504,7 @@ impl ReferenceSelector<'_, '_> {
 
         let span = site.span();
 
-        self.diagnostics.add(
-            bray_diagnostics::Diagnostic::new(
+        let diagnostic = bray_diagnostics::Diagnostic::new(
                 bray_diagnostics::DiagnosticKind::CheckingIncompatibleExpressionType,
                 bray_diagnostics::SeverityKind::Error,
             )
@@ -521,7 +520,16 @@ impl ReferenceSelector<'_, '_> {
             .with_arg(bray_diagnostics::DiagnosticArg::actual_type(bray_checker::diagnostic_type(
                 checker_context,
                 actual.callable_type(),
-            )?)),
+            )?));
+
+        self.diagnostics.add(
+            if bray_checker::conversion_hides_end(checker_context, actual.callable_type(), expected) {
+                diagnostic.with_note(bray_diagnostics::DiagnosticNote::new(
+                    bray_diagnostics::DiagnosticNoteKind::StateEndInCallableType,
+                ))
+            } else {
+                diagnostic
+            },
         );
 
         Ok(())

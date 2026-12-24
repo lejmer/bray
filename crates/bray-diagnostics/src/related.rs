@@ -81,6 +81,8 @@ define_diagnostic_categories! {
     TypeRequirementUse,
     /// The place where a panic or a cancellation would leave a changed value without what its type requires.
     TypeRequirementFailure,
+    /// A place that can panic or be cancelled while callers still rely on a condition.
+    RequirementFailure,
     /// The earlier dependency selection that conflicts with the primary selection.
     ConflictingDependency,
     /// A stored member that participates in the rejected representation layout.
@@ -117,6 +119,7 @@ impl DiagnosticRelatedLocationKind {
             Self::MovedValueNeeded => "moved_value_needed",
             Self::TrustedEvidenceEnd => "trusted_evidence_end",
             Self::TypeRequirementUse => "type_requirement_use",
+            Self::RequirementFailure => "requirement_failure",
             Self::TypeRequirementFailure => "type_requirement_failure",
             Self::ConflictingDependency => "conflicting_dependency",
             Self::RepresentationMember => "representation_member",

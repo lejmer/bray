@@ -1,25 +1,13 @@
-use bray_bound_tree::BoundOperator;
 use bray_ir::MirOperationId;
-use bray_symbols::PredicateDefinitionSymbolId;
 
 use super::copies::{as_value, is_borrowed, is_field};
 use super::flow::EvidenceFlow;
 use super::model::{AssumptionId, HeldValue, Standing, TrustedConditions};
-use crate::execution_guarantees::Reach;
+use crate::execution_guarantees::Statement;
 use crate::execution_guarantees::parts::part_within;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::dense::DenseIndex;
-use crate::{ExecutionCondition, ExecutionConditionKind};
-
-/// What a condition says about one application of a trusted predicate.
-struct Statement<'condition> {
-    predicate: PredicateDefinitionSymbolId,
-    arguments: &'condition [ExecutionCondition],
-    /// Whether the condition may say that the predicate is true of the arguments.
-    affirms: bool,
-    /// Whether the condition may say that the predicate is false of the arguments.
-    denies: bool,
-}
+use crate::ExecutionCondition;
 
 impl EvidenceFlow<'_, '_> {
     /// Ends the evidence that a call may contradict with what it says about the time after it, and breaks what types
@@ -38,9 +26,7 @@ impl EvidenceFlow<'_, '_> {
         }
 
         for later in &step.completed {
-            let mut said = Vec::new();
-
-            add_statements(&self.conditions.evidence[later.index()].condition, true, false, &mut said);
+            let said = Statement::of(&self.conditions.evidence[later.index()].condition);
 
             if said.is_empty() {
                 continue;
@@ -51,9 +37,7 @@ impl EvidenceFlow<'_, '_> {
                     continue;
                 }
 
-                let mut earlier = Vec::new();
-
-                add_statements(&self.conditions.evidence[id.index()].condition, true, false, &mut earlier);
+                let earlier = Statement::of(&self.conditions.evidence[id.index()].condition);
 
                 // The arguments of evidence are only the names of its values while it still has those names.
                 let has_names = self.names_as_established(*id, names);
@@ -67,9 +51,7 @@ impl EvidenceFlow<'_, '_> {
             }
 
             for (id, assumption) in (0..).map(AssumptionId).zip(&self.conditions.assumptions) {
-                let mut earlier = Vec::new();
-
-                add_statements(&assumption.condition, true, false, &mut earlier);
+                let earlier = Statement::of(&assumption.condition);
 
                 if earlier.iter().any(|earlier| {
                     said.iter()
@@ -86,9 +68,7 @@ impl TrustedConditions<'_, '_> {
     /// Whether some evidence may say that a trusted predicate is false, so that it can contradict other evidence.
     pub(super) fn deny_predicates(&self) -> bool {
         self.evidence.iter().any(|evidence| {
-            let mut said = Vec::new();
-
-            add_statements(&evidence.condition, true, false, &mut said);
+            let said = Statement::of(&evidence.condition);
 
             said.iter().any(|statement| statement.denies)
         })
@@ -96,10 +76,6 @@ impl TrustedConditions<'_, '_> {
 
     /// Whether some call of the body may say the opposite of a condition.
     pub(super) fn may_be_denied(&self, condition: &ExecutionCondition) -> bool {
-        let mut earlier = Vec::new();
-
-        add_statements(condition, true, false, &mut earlier);
-
         let said = self
             .steps
             .iter()
@@ -107,14 +83,20 @@ impl TrustedConditions<'_, '_> {
             .flat_map(|(_, step)| &step.completed);
 
         said.into_iter().any(|later| {
-            let mut said = Vec::new();
+            let said = Statement::of(&self.evidence[later.index()].condition);
 
-            add_statements(&self.evidence[later.index()].condition, true, false, &mut said);
-
-            earlier
-                .iter()
-                .any(|earlier| said.iter().any(|later| self.are_opposed(earlier, later)))
+            self.is_denied_by(condition, &said)
         })
+    }
+
+    /// Whether one of some statements may say the opposite of a condition.
+    pub(super) fn is_denied_by(&self, condition: &ExecutionCondition, said: &[Statement<'_>]) -> bool {
+        let types = self.premises.groups.types();
+        let earlier = Statement::of(condition);
+
+        earlier
+            .iter()
+            .any(|earlier| said.iter().any(|later| earlier.is_opposed_by(later, &types)))
     }
 
     /// Whether a location only asks whether a predicate holds, which changes nothing.
@@ -125,12 +107,6 @@ impl TrustedConditions<'_, '_> {
         }
     }
 
-    /// Whether two statements may say opposite things about the same predicate.
-    fn are_opposed(&self, earlier: &Statement<'_>, later: &Statement<'_>) -> bool {
-        (earlier.affirms && later.denies || earlier.denies && later.affirms)
-            && self.claim(earlier.predicate) == self.claim(later.predicate)
-    }
-
     fn may_contradict(
         &self,
         call: MirOperationId,
@@ -138,18 +114,14 @@ impl TrustedConditions<'_, '_> {
         later: &Statement<'_>,
         has_names: bool,
     ) -> bool {
-        if !self.are_opposed(earlier, later) {
+        let types = self.premises.groups.types();
+
+        if !earlier.is_opposed_by(later, &types) {
             return false;
         }
 
         // Different pointers and counts can speak of the same memory.
-        if self
-            .premises
-            .groups
-            .types()
-            .memory_predicate(self.claim(earlier.predicate))
-            .is_some()
-        {
+        if types.memory_predicate(earlier.predicate).is_some() {
             return true;
         }
 
@@ -161,17 +133,6 @@ impl TrustedConditions<'_, '_> {
             .zip(later.arguments)
             .any(|(earlier, later)| has_names && self.are_different_owners(held, earlier, later))
             && !self.are_different_values(call, earlier.arguments, later.arguments)
-    }
-
-    /// Returns the predicate that says of a number of values what a predicate says of one, or else the predicate itself.
-    fn claim(&self, predicate: PredicateDefinitionSymbolId) -> PredicateDefinitionSymbolId {
-        match self.premises.groups.types().memory_predicate(predicate) {
-            Some(known) => match known.reach {
-                Reach::One { counted: Some(counted) } => counted,
-                _ => predicate,
-            },
-            None => predicate,
-        }
     }
 
     /// Whether two arguments are different values that the body owns, so that a condition about one says nothing about
@@ -246,32 +207,5 @@ impl TrustedConditions<'_, '_> {
 
             self.premises.decide(&mut facts, &same) == Some(false)
         })
-    }
-}
-
-/// Adds what a condition says about trusted predicates. `affirms` and `denies` tell whether it may hold because the
-/// condition is true or because it is false.
-fn add_statements<'condition>(
-    condition: &'condition ExecutionCondition,
-    affirms: bool,
-    denies: bool,
-    into: &mut Vec<Statement<'condition>>,
-) {
-    match condition.kind() {
-        ExecutionConditionKind::Trusted(claimed) => add_statements(claimed, affirms, denies, into),
-        ExecutionConditionKind::Predicate(predicate, arguments) => into.push(Statement {
-            predicate: predicate.definition(),
-            arguments,
-            affirms,
-            denies,
-        }),
-        ExecutionConditionKind::Operation(BoundOperator::LogicalAnd | BoundOperator::LogicalOr, parts) => {
-            parts.iter().for_each(|part| add_statements(part, affirms, denies, into));
-        }
-        ExecutionConditionKind::Operation(BoundOperator::LogicalNot, parts) => {
-            parts.iter().for_each(|part| add_statements(part, denies, affirms, into));
-        }
-        // Another operation, such as a comparison with a result, may say either.
-        _ => condition.children().for_each(|part| add_statements(part, true, true, into)),
     }
 }

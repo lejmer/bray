@@ -682,7 +682,7 @@ impl BodyPremises<'_> {
     }
 
     /// Whether the body ends at a location.
-    fn ends_at(&self, location: BodyLocation) -> bool {
+    pub(in crate::flow::known) fn ends_at(&self, location: BodyLocation) -> bool {
         let BodyLocation::Terminator(block) = location else {
             return false;
         };

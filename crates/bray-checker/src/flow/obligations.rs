@@ -359,8 +359,12 @@ impl<'body> Obligations<'body> {
             unproven.values = self.premises.unproven_values(known)?;
         }
 
-        let transfers_witnesses = transfers_values(unit)
-            && (calls_with_trusted_guarantees(unit) || clauses.state_trusted_entry(self.premises.constants)?);
+        let gets_evidence = calls_with_trusted_guarantees(unit);
+        let has_trusted_entry = clauses.state_trusted_entry(self.premises.constants)?;
+        let transfers_witnesses = transfers_values(unit) && (gets_evidence || has_trusted_entry);
+
+        // A call can promise that a condition from the body's own declaration doesn't hold any more.
+        let may_end_requirement = gets_evidence && has_trusted_entry;
 
         let storage = self.premises.unproven_storage_clauses(|| self.known())?;
 
@@ -374,12 +378,14 @@ impl<'body> Obligations<'body> {
             || clauses.promise_evident_conditions()
             || clauses.require_trusted_of_values()
             || transfers_witnesses
+            || may_end_requirement
         {
             let trusted = self.premises.unproven_trusted_clauses(self.known()?)?;
 
             unproven.requirements.extend(trusted.requirements);
             unproven.postconditions.extend(trusted.postconditions);
             unproven.values.extend(trusted.values);
+            unproven.ended_requirements = trusted.ended_requirements;
             unproven.transferred_witnesses = trusted.transferred_witnesses;
         }
 

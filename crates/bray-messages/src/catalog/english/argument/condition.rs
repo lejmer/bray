@@ -21,6 +21,7 @@ pub(super) fn format_obligation(obligation: &DiagnosticContractObligation) -> St
     let role = match obligation.kind {
         DiagnosticContractObligationKind::CallRequirement => "call requirement",
         DiagnosticContractObligationKind::CleanupRequirement => "cleanup requirement",
+        DiagnosticContractObligationKind::OwnRequirement => "requirement",
         DiagnosticContractObligationKind::Postcondition => "postcondition",
         DiagnosticContractObligationKind::TypeRequirement => "type requirement",
         DiagnosticContractObligationKind::ExecutionRequirement => "execution-context requirement",

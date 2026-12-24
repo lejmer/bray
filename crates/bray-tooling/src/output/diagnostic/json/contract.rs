@@ -39,6 +39,7 @@ impl ContractObligationJson {
             boundary: match value.kind {
                 DiagnosticContractObligationKind::CallRequirement => "call_requirement",
                 DiagnosticContractObligationKind::CleanupRequirement => "cleanup_requirement",
+                DiagnosticContractObligationKind::OwnRequirement => "own_requirement",
                 DiagnosticContractObligationKind::Postcondition => "postcondition",
                 DiagnosticContractObligationKind::TypeRequirement => "type_requirement",
                 DiagnosticContractObligationKind::ExecutionRequirement => "execution_requirement",

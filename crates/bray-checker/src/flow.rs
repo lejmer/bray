@@ -15,6 +15,7 @@ mod diagnostic;
 mod domains;
 mod elaboration;
 mod element_diagnostic;
+mod ended_diagnostic;
 mod emptied;
 mod escapes;
 mod facts;
@@ -101,8 +102,9 @@ pub use terminal::{TerminalBreach, TerminalTypes, terminal_breaches, written_val
 pub use terms::{BodyTerms, BodyValueName, PredicateCondition, TermAnalysis, TermState};
 pub use types::{BodyTypes, ContainedParts};
 pub use unproven::{
-    MissingProof, TypeRequirementPoint, UnprovenClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue,
+    EndedRequirement, MissingProof, RequirementPoint, UnprovenClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue,
 };
+pub use ended_diagnostic::ended_requirement_diagnostics;
 pub use value_diagnostic::{unproven_subject_diagnostics, unproven_value_diagnostics};
 pub use values::{TypeRequirement, TypeRequirements, changed_types};
 pub use writes::WriteSet;

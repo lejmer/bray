@@ -38,6 +38,7 @@ trusted internal func platform_directory_open(
         trusted core.memory.valid_write<u64>(pointer = opened, count = 1),
         trusted core.memory.aligned_for<u64>(pointer = opened),
     )
+    ensures(trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize))
     uses(raw_memory, unchecked_init)
 {
     match consume trusted prepare_directory_open(path, opened)

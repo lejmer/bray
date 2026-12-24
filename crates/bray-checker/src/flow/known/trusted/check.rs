@@ -5,7 +5,7 @@ use super::model::{Assumptions, TrustedConditions};
 use crate::flow::accesses::source;
 use crate::flow::known::find::{BodyPremises, KnownFacts};
 use crate::flow::known::requirements::EarlierValue;
-use crate::flow::unproven::{UnprovenClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
+use crate::flow::unproven::{EndedRequirement, UnprovenClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
 
 impl BodyPremises<'_> {
     /// Returns the trusted requirements of the body's calls, the trusted promises of its own declaration and the trusted
@@ -28,21 +28,20 @@ impl BodyPremises<'_> {
             .filter(|(_, promise)| promise.domain == PredicateDomain::Trusted)
             .collect::<Vec<_>>();
 
-        let promised_values = !self.clauses.vouched.is_empty() && self.clauses.require_trusted_of_values();
-
-        if !promises.is_empty() || promised_values {
+        if !promises.is_empty() || !self.clauses.vouched.is_empty() {
             let completions = Completions::of(self, &owners);
             let required = promises.iter().map(|(_, promise)| promise.condition).collect::<Vec<_>>();
 
             conditions.goals.extend(completions.goals(&conditions, &required)?);
 
-            if promised_values {
-                conditions.vouched = completions.vouched(&conditions, self.clauses.vouched)?;
-            }
+            conditions.vouched = completions.vouched(&conditions, self.clauses.vouched)?;
         }
 
         let promised = conditions.goals.len();
         let values = conditions.add_value_goals(&owners)?;
+
+        let before_kept = conditions.goals.len();
+        let kept = conditions.add_kept_goals(&owners)?;
 
         conditions.rely_on_types()?;
 
@@ -77,6 +76,18 @@ impl BodyPremises<'_> {
             let goal = &conditions.goals[number];
 
             let ends = flow.evidence_ends(&found, goal, &owners);
+
+            if let Some(position) = number.checked_sub(before_kept).map(|kept_goal| kept[kept_goal]) {
+                let last = ends.last().copied().unwrap_or(goal.location);
+
+                clauses.ended_requirements.push(EndedRequirement {
+                    clause: position,
+                    at: self.requirement_point(last, goal.location),
+                    evidence_ends: ends.into_iter().filter_map(|location| source(self.unit, location)).collect(),
+                });
+
+                continue;
+            }
 
             if let Some(value) = number.checked_sub(promised).map(|value| &values[value]) {
                 // The first change that breaks what a value has to satisfy says all there is to say, and so does one of
@@ -123,7 +134,7 @@ impl BodyPremises<'_> {
         }
 
         // What says nothing new can still name a better place where a value has to satisfy its type.
-        for (number, goal) in conditions.numbered(&unproven) {
+        for (number, goal) in conditions.numbered(&unproven).filter(|(number, _)| *number < before_kept) {
             if let Some(value) = number.checked_sub(promised).map(|value| &values[value]) {
                 let ends = flow.evidence_ends(&found, goal, &owners);
 
