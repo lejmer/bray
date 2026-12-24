@@ -1,19 +1,22 @@
 //! Trait refinements: named trait applications with stronger contracts for some of their callable members.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_bound_tree::BoundUnitKey;
+use bray_source::SourceSpan;
 use bray_symbols::{
     AccessClauses, AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraint, CheckedConstraintKind,
     ImplementationInstanceId, RefinedTraitApplicationQuery, SelfTypeContext, SemanticValueStore,
     SemanticValueStoreError, SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId, TraitSymbolId,
     TypeData, TypeId,
 };
+use bray_syntax::{SourceSyntaxNode, TraitDeclarationSyntax};
 
 use super::Compilation;
-use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext, binder_error, binding_query_error};
+use crate::compilation::binder::{
+    BindingQueryResult, CompilationBindingContext, binder_error, binding_query_error, with_declaration_root,
+};
 use crate::compilation::execution_guarantees::ContractComparison;
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::FulfilledMember;
@@ -31,25 +34,29 @@ pub(in crate::compilation) fn refined_trait_application(
         return Ok(None);
     };
 
-    let mut terms = BTreeMap::new();
-
-    for occurrence in template.constant_expressions() {
-        let result = context
-            .compilation()
-            .embedded_constant_term_with_cancellation(occurrence, context.cancellation())
-            .map_err(BindingQueryError::Upstream)?;
-
-        terms.insert(occurrence.key(), *result.value());
-    }
-
-    let constants = bray_checker::CheckedConstantTerms::try_from_terms(terms)
-        .unwrap_or_else(|cause| panic!("checked constant terms must have unique occurrences: {cause:?}"));
+    let constants = context
+        .compilation()
+        .checked_constant_terms_for_occurrences(template.constant_expressions(), context.cancellation())
+        .map_err(BindingQueryError::Upstream)?;
 
     Ok(bray_checker::resolve_trait_application_template(
         context.semantic_values(),
         template,
-        &constants,
+        constants.value(),
     ))
+}
+
+/// Returns where a trait of this package names the trait that it refines, or nothing when it is an ordinary trait.
+pub(in crate::compilation) fn refined_trait_span(
+    context: &CompilationBindingContext<'_>,
+    refinement: TraitSymbolId,
+) -> BindingQueryResult<Option<SourceSpan>> {
+    with_declaration_root(context, refinement.into(), |root| {
+        Ok(root
+            .cast::<TraitDeclarationSyntax>()
+            .and_then(|declaration| declaration.refined_trait_application())
+            .map(|application| application.source().span(application.range())))
+    })
 }
 
 /// Returns the refined application of an applied trait refinement, or nothing when `application` names an ordinary
@@ -431,33 +438,16 @@ impl Compilation {
 
         let values = self.semantic_value_store()?;
 
-        // A restated result `T` where the trait member returns `T?` promises a value at every normal completion.
         let implemented = values.trait_application_data(
             crate::compilation::implementation::implementation_instance_requirement(&binding_context, implementation)?
                 .trait_application(),
         );
 
-        let instance = values.implementation_instance_data(implementation);
-        let definition = instance.definition();
+        let presents =
+            |callable| crate::compilation::implementation::presents_optional_trait_result(&binding_context, callable);
 
-        let optionality = |callable, arguments| {
-            crate::compilation::implementation::result_optionality(
-                &binding_context,
-                callable,
-                Some(arguments),
-                Some(definition),
-            )
-        };
-
-        let promised = optionality(restated, values.trait_application_data(refinement).substitution())?;
-
-        let declared = if declaration == member {
-            optionality(member, implemented.substitution())?
-        } else {
-            optionality(declaration, instance.substitution())?
-        };
-
-        let needs_present_result = promised < declared;
+        // A restated result `T` where the trait member returns `T?` promises a value at every normal completion.
+        let needs_present_result = presents(restated)? && !presents(declaration)?;
 
         // The clauses of a built-in declaration have no units, so its conditions can't be compared.
         let is_built_in = matches!(
@@ -476,17 +466,13 @@ impl Compilation {
             &binding_context,
             restated,
             declaration,
-            (subject, values.trait_application_data(refinement), Some(definition)),
+            (subject, values.trait_application_data(refinement)),
         )
         .map_err(binding_query_error)?;
 
-        let implemented_member = FulfilledMember::of_application(
-            &binding_context,
-            member,
-            declaration,
-            (subject, implemented, Some(definition)),
-        )
-        .map_err(binding_query_error)?;
+        let implemented_member =
+            FulfilledMember::of_application(&binding_context, member, declaration, (subject, implemented))
+                .map_err(binding_query_error)?;
 
         let stated = match &implemented_member {
             Some(implemented) => implemented

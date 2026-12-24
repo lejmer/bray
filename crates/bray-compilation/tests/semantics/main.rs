@@ -120,6 +120,7 @@ mod recursive_dependencies;
 mod reference_bindings;
 mod refined_members;
 mod refined_views;
+mod refinement_headers;
 mod replacement;
 mod requirement_errors;
 mod returned_assignments;

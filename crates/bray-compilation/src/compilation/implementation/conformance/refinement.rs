@@ -9,7 +9,6 @@ use bray_diagnostics::{
 use bray_symbols::{
     AccessClauses, ExactSymbolId, SelfTypeContext, TraitCallableMemberSymbolId, TraitSymbolId, TypeData,
 };
-use bray_syntax::{SourceSyntaxNode, TraitDeclarationSyntax};
 
 use super::compatibility::{
     CallableContractMismatch, CompatibilityContext, TraitFulfillmentMismatch, callable_is_compatible,
@@ -18,8 +17,9 @@ use super::diagnostic::conformance_diagnostic;
 use super::inherited::FulfilledMember;
 use super::member::{MemberKind, member_slot};
 use crate::compilation::Compilation;
-use crate::compilation::binder::{CompilationBindingContext, binding_query_error, with_declaration_root};
+use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::execution_guarantees::ContractComparison;
+use crate::compilation::trait_refinement::refined_trait_span;
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// Reports a refinement that names another refinement as the trait that it refines.
@@ -27,15 +27,9 @@ fn refined_refinement_diagnostic(
     context: &CompilationBindingContext<'_>,
     refinement: TraitSymbolId,
 ) -> Result<Diagnostic, FactQueryError> {
-    let span = with_declaration_root(context, refinement.into(), |root| {
-        let application = root
-            .cast::<TraitDeclarationSyntax>()
-            .and_then(|declaration| declaration.refined_trait_application())
-            .expect("a refinement names what it refines");
-
-        Ok(application.source().span(application.range()))
-    })
-    .map_err(binding_query_error)?;
+    let span = refined_trait_span(context, refinement)
+        .map_err(binding_query_error)?
+        .expect("a refinement names what it refines");
 
     Ok(
         Diagnostic::new(DiagnosticKind::CheckingRefinementOfRefinement, SeverityKind::Error)
@@ -155,7 +149,7 @@ impl Compilation {
                 &binding_context,
                 member.into(),
                 restated.into(),
-                (subject, values.trait_application_data(refined), None),
+                (subject, values.trait_application_data(refined)),
             )
             .map_err(binding_query_error)?;
 

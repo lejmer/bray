@@ -11,7 +11,7 @@ use bray_symbols::{
 use crate::compilation::binder::{
     BindingQueryResult, CompilationBindingContext, binder_error, is_guarded_postcondition,
 };
-use crate::compilation::implementation::result_optionality;
+use crate::compilation::implementation::presents_optional_trait_result;
 
 /// The trait member that an implementation member fulfills, and what turns the trait member's view of its contract
 /// into the implementation member's: the implementation's `Self`, the trait's arguments and the member's own generic
@@ -85,22 +85,21 @@ impl FulfilledMember {
             .intern_type(TypeData::ContextualSelf(own_self))
             .map_err(BindingQueryError::SemanticValue)?;
 
-        Self::of_application(context, requirement, fulfillment, (own_self, application, Some(implementation)))
+        Self::of_application(context, requirement, fulfillment, (own_self, application))
     }
 
     /// Relates a member of a trait to the declaration that stands for it where a type meets an application of the trait.
-    /// The implementation gives the type members of the trait their types, when the comparison is about one.
     pub(in crate::compilation) fn of_application(
         context: &CompilationBindingContext<'_>,
         requirement: CallableSymbolId,
         fulfillment: CallableSymbolId,
-        (own_self, application, implementation): (TypeId, &TraitApplicationData, Option<ImplementationSymbolId>),
+        (own_self, application): (TypeId, &TraitApplicationData),
     ) -> BindingQueryResult<Option<Self>> {
         let Some(related) = Self::of_inputs(context, requirement, fulfillment, (own_self, application))? else {
             return Ok(None);
         };
 
-        let result = result_substitution(context, requirement, fulfillment, (application, implementation))?;
+        let result = result_substitution(context, requirement, fulfillment)?;
 
         Ok(Some(Self { result, ..related }))
     }
@@ -225,20 +224,17 @@ pub(in crate::compilation) fn inherited_contract_clauses(
         .collect()
 }
 
-/// Returns the result of a trait member, and what it is in terms of the result of the declaration that stands for the
-/// member. There is nothing to replace when both of them return the same type.
+/// Returns the result of a member of a trait or a refinement, and what it is in terms of the result of the declaration
+/// that stands for the member. There is nothing to replace when both of them return the same type.
 fn result_substitution(
     context: &CompilationBindingContext<'_>,
     requirement: CallableSymbolId,
     fulfillment: CallableSymbolId,
-    (application, implementation): (&TraitApplicationData, Option<ImplementationSymbolId>),
 ) -> BindingQueryResult<Option<(ConstantTermId, ConstantTermId)>> {
     let values = context.semantic_values();
+    let presents = |callable| presents_optional_trait_result(context, callable).map_err(binder_error);
 
-    let required = result_optionality(context, requirement, Some(application.substitution()), implementation)
-        .map_err(binder_error)?;
-
-    let provided = result_optionality(context, fulfillment, None, implementation).map_err(binder_error)?;
+    let (required, provided) = (presents(requirement)?, presents(fulfillment)?);
 
     if required == provided {
         return Ok(None);
@@ -252,7 +248,7 @@ fn result_substitution(
     let intern = |term| values.intern_constant_term(term).map_err(BindingQueryError::SemanticValue);
     let result = intern(ConstantTermData::CallableArgument(result))?;
 
-    let stands_for = if required > provided {
+    let stands_for = if provided {
         ConstantTermData::NullablePresent(result)
     } else {
         ConstantTermData::Projection(ConstantProjection::new(result, ConstantProjectionKind::NullableValue))

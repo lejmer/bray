@@ -27,5 +27,5 @@ pub(super) use fulfillment::{
 pub(super) use imported::NeededTrait;
 pub(super) use index::ImplementationHeader;
 pub(in crate::compilation) use index::ImplementationHeaderIndex;
-pub(in crate::compilation) use optionality::{presents_optional_trait_result, result_optionality};
+pub(in crate::compilation) use optionality::presents_optional_trait_result;
 pub(super) use requirements::ConstraintRequirement;

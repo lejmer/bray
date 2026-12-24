@@ -19,7 +19,9 @@ use super::super::Compilation;
 use super::callees::called;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::generic_constraint::KnownConditions;
-use crate::compilation::implementation::{callable_instance, instantiate_implementation_member, result_optionality};
+use crate::compilation::implementation::{
+    callable_instance, instantiate_implementation_member, presents_optional_trait_result,
+};
 use crate::compilation::operation::substitute_callable_self;
 use crate::compilation::trait_refinement::{applied_refined_trait_application, restated_trait_member};
 use crate::fact::{CancellationToken, FactQueryError};
@@ -190,17 +192,12 @@ impl Compilation {
 
         let behaviors = self.settled_behaviors(&behaviors, known, cancellation)?;
 
-        let optionality = |callable: CallableInstanceData| {
-            result_optionality(
-                context,
-                callable.definition().callable_symbol(),
-                Some(callable.substitution()),
-                None,
-            )
+        let presents = |callable: CallableInstanceData| {
+            presents_optional_trait_result(context, callable.definition().callable_symbol())
         };
 
         // Only a restated result `T` where the member returns `T?` says more than the restated contract.
-        if optionality(callee)? <= optionality(instance)? {
+        if !presents(instance)? || presents(callee)? {
             return Ok(Some(behaviors));
         }
 

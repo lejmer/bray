@@ -10,9 +10,9 @@ use bray_diagnostics::DiagnosticBag;
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, visible_generic_parameters};
-use crate::compilation::implementation::result_optionality;
+use crate::compilation::implementation::presents_optional_trait_result;
 use crate::compilation::substitution::identity_substitution;
-use crate::compilation::trait_refinement::applied_refined_trait_application;
+use crate::compilation::trait_refinement::{applied_refined_trait_application, refined_trait_application};
 use crate::compilation::{SemanticQueryViolation, SemanticSymbolCategory};
 use crate::fact::FactQueryError;
 
@@ -36,26 +36,6 @@ impl Compilation {
         let unit = site.unit;
         let expression = site.expression;
 
-        let MemberLookupResult::Found(member) = binding_context
-            .lookup_member(trait_definition.into(), name)
-            .map_err(binding_query_error)?
-        else {
-            return Ok(None);
-        };
-
-        if !bray_binder::check_member_access(
-            binding_context,
-            unit.view(),
-            expression.into(),
-            trait_definition.into(),
-            member,
-            diagnostics,
-        )
-        .map_err(binding_query_error)?
-        {
-            return Ok(None);
-        }
-
         let owner = GenericOwnerId::try_new(trait_definition.into()).ok_or_else(|| {
             symbol_contract_failure(
                 trait_definition.into(),
@@ -75,6 +55,49 @@ impl Compilation {
             .intern_trait_application(bray_symbols::TraitApplicationData::new(trait_definition, substitution))
             .map_err(FactQueryError::SemanticValueStore)?;
 
+        let own = binding_context
+            .lookup_member(trait_definition.into(), name)
+            .map_err(binding_query_error)?;
+
+        // Inside a refinement, a name that it doesn't restate means what it means in the refined trait.
+        let (application, found) = match own {
+            MemberLookupResult::NotFound => {
+                let Some(refined) =
+                    refined_trait_application(binding_context, trait_definition).map_err(binding_query_error)?
+                else {
+                    return Ok(None);
+                };
+
+                let definition = binding_context.semantic_values().trait_application_data(refined).definition();
+
+                let member = binding_context
+                    .lookup_member(definition.into(), name)
+                    .map_err(binding_query_error)?;
+
+                (refined, member)
+            }
+            own => (application, own),
+        };
+
+        let MemberLookupResult::Found(member) = found else {
+            return Ok(None);
+        };
+
+        let application_data = binding_context.semantic_values().trait_application_data(application);
+
+        if !bray_binder::check_member_access(
+            binding_context,
+            unit.view(),
+            expression.into(),
+            application_data.definition().into(),
+            member,
+            diagnostics,
+        )
+        .map_err(binding_query_error)?
+        {
+            return Ok(None);
+        }
+
         if let AnySymbolId::TraitConstantMember(member) = member {
             let Some(BoundExpression::MemberAccess(access)) = unit.view().expression(expression) else {
                 unreachable!("default member lookup receives a member access");
@@ -84,8 +107,12 @@ impl Compilation {
                 return Ok(None);
             }
 
-            let Some(target) =
-                self.resolve_constant_member(binding_context, member.into(), substitution, diagnostics)?
+            let Some(target) = self.resolve_constant_member(
+                binding_context,
+                member.into(),
+                application_data.substitution(),
+                diagnostics,
+            )?
             else {
                 return Ok(None);
             };
@@ -288,8 +315,6 @@ fn narrowest_match(
 
         let rank = match CallableSymbolId::try_from_any(member).filter(|_| matches.len() > 1) {
             Some(callable) => {
-                let arguments = context.semantic_values().trait_application_data(application).substitution();
-
                 let contract = context
                     .resolve_symbol_query(SymbolQueryRequest::<CallablePredicateContractsQuery>::new(callable))
                     .map_err(binding_query_error)?;
@@ -301,12 +326,12 @@ fn narrowest_match(
                     .count();
 
                 (
-                    result_optionality(context, callable, Some(arguments), None)?,
+                    !presents_optional_trait_result(context, callable)?,
                     refinement.is_none(),
                     requirements,
                 )
             }
-            None => (0, false, 0),
+            None => (false, false, 0),
         };
 
         if narrowest.as_ref().is_none_or(|(least, _)| rank < *least) {
