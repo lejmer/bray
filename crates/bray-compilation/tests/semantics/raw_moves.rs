@@ -39,6 +39,7 @@ trusted func take(pos pointer: DataPointer<Node>) -> Node
         trusted core.memory.aligned_for<Node>(pointer = pointer),
         trusted core.memory.initialized_as<Node>(pointer = pointer),
     )
+    ensures(!trusted core.memory.initialized_as<Node>(pointer = pointer))
     uses(raw_memory)
 {
     return trusted core.memory.read<Node>(pointer);

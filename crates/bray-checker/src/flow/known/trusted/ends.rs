@@ -80,7 +80,11 @@ impl EvidenceFlow<'_, '_> {
             })
         };
 
+        // What a declaration requires holds until the body breaks it, whatever becomes of the evidence at its start.
+        let is_kept = goal.assumed.is_some() && goal.value.is_none();
+
         let matching = (0..evidence.len())
+            .filter(|_| !is_kept)
             .map(EvidenceId::from_index)
             .flat_map(|id| {
                 trusted_parts(&evidence[id.index()].condition)

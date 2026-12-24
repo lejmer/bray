@@ -38,6 +38,28 @@ trusted func read_wrapper(pos pointer: DataPointer<u8>) -> u8
 
 A wrapper is also valid when it proves or establishes the required conditions before calling the trusted operation.
 
+A body that ends a trusted condition from its own `requires(...)`, such as by moving the value out of the memory, must
+state in `ensures(...)` that the condition doesn't hold afterwards. The same goes for a trait member whose
+implementation ends the condition, and for a callable type that such a callable is converted to.
+
+```bray
+using core.memory;
+
+trusted func take<T>(pos pointer: DataPointer<T>) -> T
+    requires(
+        trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
+        trusted core.memory.aligned_for<T>(pointer = pointer),
+        trusted core.memory.initialized_as<T>(pointer = pointer),
+    )
+    ensures(!trusted core.memory.initialized_as<T>(pointer = pointer))
+    uses(raw_memory)
+{
+    return trusted core.memory.read<T>(pointer);
+}
+```
+
+A condition about a value that the body takes over needs no such statement, because no caller has the value afterwards.
+
 Trusted obligations must propagate through:
 
 - wrappers,

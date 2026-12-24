@@ -76,6 +76,7 @@ trusted internal func native_timeout_registration(
         trusted bray.runtime.bootstrap.event.callback_slot(pointer = callback),
         trusted bray.runtime.bootstrap.host.product.native_host()
     )
+    ensures(result != 0 || !trusted bray.runtime.bootstrap.event.callback_slot(pointer = callback))
 {
     let owner = trusted borrow_native_owner(&input);
 

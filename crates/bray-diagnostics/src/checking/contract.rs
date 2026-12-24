@@ -27,6 +27,8 @@ pub enum DiagnosticContractObligationKind {
     CallRequirement,
     /// An implicitly selected lifecycle entry requirement.
     CleanupRequirement,
+    /// A requirement of the declaration that is checked.
+    OwnRequirement,
     /// A promise at normal completion.
     Postcondition,
     /// A condition that a type requires of every value.

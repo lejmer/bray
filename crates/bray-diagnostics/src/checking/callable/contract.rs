@@ -138,6 +138,12 @@ pub enum DiagnosticCallableContractMismatch {
         /// Index of the first requirement that the trait member doesn't state.
         index: u64,
     },
+    /// The implementation member ends a trusted condition that it requires, and the trait member doesn't say so. The promise
+    /// at this zero-based index ends it.
+    HiddenEnd {
+        /// Index of the first promise that ends such a condition.
+        index: u64,
+    },
     /// One behavior component differs during one callable phase.
     Behavior {
         /// Callable phase containing the mismatch.

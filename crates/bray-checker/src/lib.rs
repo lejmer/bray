@@ -67,7 +67,7 @@ pub use execution_guarantees::{
     ExecutionClauseId, ExecutionCondition, ExecutionConditionKind, ExecutionDeclaration, ExecutionDomain,
     ExecutionObligation, ExecutionPlace, ExecutionProperty, ExecutionVerificationFailure, PredicateEntry, ValueName,
     ValueOrigin, declared_execution_properties, execution_condition_follows, execution_condition_from_term,
-    execution_condition_from_type_term, execution_condition_is_implied, execution_condition_term,
+    execution_condition_from_type_term, execution_condition_is_implied, execution_condition_term, hidden_end,
     predicate_conditions_with_inputs, remap_execution_condition_inputs,
 };
 pub use lifecycle::{
@@ -110,7 +110,7 @@ pub use typing::selection::{
     OperationSelectionRequest, ReceiverCapability, SelectionFailure, built_in_conversion_plan,
     built_in_conversion_plan_for_context, built_in_operator_supported, callable_contract_conversion_is_valid,
     compiler_known_operation_role, composite_conversion_children, construction_input_expectations,
-    integer_input_limits, integer_operator_requirements, is_built_in_conversion,
+    conversion_hides_end, integer_input_limits, integer_operator_requirements, is_built_in_conversion,
 };
 pub(crate) use unit::CheckerUnitRoot;
 pub use unit::CheckerUnitView;

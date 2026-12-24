@@ -197,6 +197,7 @@ trusted internal predicate native_export(pointer: DataPointer<View>);
 @abi(c)
 trusted internal func domain_access(pos output: DataPointer<View>) -> u32
     requires(trusted native_export(pointer = output), trusted bray.runtime.bootstrap.host.product.native_host())
+    ensures(trusted native_export(pointer = output))
     uses(raw_memory, unchecked_init)
 {
     let destination = trusted export_slot(output);

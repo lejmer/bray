@@ -1130,6 +1130,14 @@ fn byte_address_preserves_only_the_supplied_allocation_authority() {
                         ),
                         trusted core.memory.cleanup_resolved(pointer = core.memory.byte_address<u16>(pointer), count = 4),
                     )
+                    ensures(
+                        !trusted core.memory.owned_allocation(
+                            pointer = core.memory.byte_address<u16>(pointer),
+                            bytes = 4,
+                            align = 2,
+                        ),
+                        !trusted core.memory.cleanup_resolved(pointer = core.memory.byte_address<u16>(pointer), count = 4),
+                    )
                     uses(manual_alloc)
                 {{
                     let address = core.memory.byte_address<u16>({argument});

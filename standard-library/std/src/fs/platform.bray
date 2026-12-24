@@ -9,6 +9,7 @@ using std.memory;
 using std.numeric;
 using std.time;
 
+@copy
 @layout(c)
 internal struct PlatformPath
 {
@@ -182,6 +183,7 @@ trusted internal func platform_path_metadata(
         trusted core.memory.valid_write<PlatformFileMetadata>(pointer = metadata, count = 1),
         trusted core.memory.aligned_for<PlatformFileMetadata>(pointer = metadata),
     )
+    ensures(trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize))
     uses(raw_memory, unchecked_init)
 {
     match consume trusted prepare_path_metadata(path, metadata)
@@ -385,6 +387,7 @@ trusted internal func platform_file_open(
         trusted core.memory.valid_write<u64>(pointer = opened, count = 1),
         trusted core.memory.aligned_for<u64>(pointer = opened),
     )
+    ensures(trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize))
     uses(raw_memory, unchecked_init)
 {
     let prepared: Result<u64, std.platform.PlatformStatus> = trusted internal prepare_file_open(path, options, opened);

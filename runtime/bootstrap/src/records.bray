@@ -430,7 +430,7 @@ trusted internal func report_record_exchange(pos handle: usize, pos primary: Dat
     ensures(trusted native_primary_slot_callbacks(pointer = primary))
     uses(raw_memory, unchecked_init)
 {
-    let value: ReportPrimary = trusted read_primary(primary);
+    let value: ReportPrimary = trusted take_primary(primary);
     let old: ReportPrimary = trusted exchange_record_value(handle, value, primary);
 
     trusted std.memory.write<ReportPrimary>(primary, old);

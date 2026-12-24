@@ -57,6 +57,7 @@ trusted internal func drain_outcome(pos output: DataPointer<bray.runtime.bootstr
         trusted bray.runtime.bootstrap.report.incident.returned(pointer = output),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
+    ensures(!trusted bray.runtime.bootstrap.report.incident.returned(pointer = output))
 {
     let value = trusted bray.runtime.bootstrap.report.incident.prepare(output);
     let failed: bool = value.state != bray.runtime.bootstrap.RUN_COMPLETED;

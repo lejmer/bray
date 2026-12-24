@@ -93,7 +93,11 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
                 trusted core.memory.initialized_as<Packet>(pointer = pointer),
                 trusted core.memory.aligned_for<Packet>(pointer = pointer),
             )
-            ensures(trusted core.memory.uninit_initialized<Layer>(storage = &result.payload))
+            ensures(
+                trusted core.memory.uninit_initialized<Layer>(storage = &result.payload),
+                !trusted readable(pointer),
+                !trusted core.memory.initialized_as<Packet>(pointer = pointer),
+            )
             uses(raw_memory)
         {
             return trusted core.memory.read<Packet>(pointer);
@@ -105,6 +109,10 @@ fn disposing_a_nested_buffer_invalidates_only_its_backing() {
                 trusted core.memory.valid_read<Packet>(pointer = pointer, count = 1),
                 trusted core.memory.initialized_as<Packet>(pointer = pointer),
                 trusted core.memory.aligned_for<Packet>(pointer = pointer),
+            )
+            ensures(
+                !trusted readable(pointer),
+                !trusted core.memory.initialized_as<Packet>(pointer = pointer),
             )
             uses(unchecked_init)
         {
@@ -3355,6 +3363,13 @@ fn empty_raw_copies_preserve_deallocation_authority() {
                     trusted core.memory.owned_allocation(pointer = destination, bytes = 1, align = 1),
                     trusted core.memory.cleanup_resolved(pointer = destination, count = 1),
                     trusted core.memory.non_overlapping<u8>(left = source, left_count = {extent}, right = destination, right_count = {extent}),
+                )
+                ensures(
+                    trusted core.memory.valid_read<u8>(pointer = source, count = {extent}),
+                    trusted core.memory.initialized_range_as<u8>(pointer = source, count = {extent}),
+                    !trusted core.memory.valid_write<u8>(pointer = destination, count = {extent}),
+                    !trusted core.memory.owned_allocation(pointer = destination, bytes = 1, align = 1),
+                    !trusted core.memory.cleanup_resolved(pointer = destination, count = 1),
                 )
                 uses(manual_alloc, raw_memory, unchecked_init) {{
                 trusted std.memory.{operation}<u8>(source, destination, count = {extent});

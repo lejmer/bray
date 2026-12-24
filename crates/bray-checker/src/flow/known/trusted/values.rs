@@ -252,7 +252,7 @@ impl TrustedConditions<'_, '_> {
 
     /// Returns the changes that the body makes to raw memory itself, which can break what the types of values require.
     /// Code that can't replace a value keeps it.
-    fn memory_changes(&self) -> Vec<&MemoryChange> {
+    pub(super) fn memory_changes(&self) -> Vec<&MemoryChange> {
         self.steps
             .values()
             .flat_map(|step| &step.changes)
@@ -367,27 +367,39 @@ impl TrustedConditions<'_, '_> {
 
     /// Adds what the type of a value requires of it as an assumption, unless the body has it already.
     fn assume(&mut self, value: &ExecutionCondition, condition: ExecutionCondition) -> AssumptionId {
-        let known = self.assumptions.iter().position(|assumption| assumption.condition == condition);
+        if let Some(known) = self.known_assumption(&condition) {
+            return known;
+        }
 
-        AssumptionId(known.unwrap_or_else(|| {
-            let claims = self.requirement_claims(value, &condition);
+        let claims = self.requirement_claims(value, &condition);
 
-            let named_at = value_name(&value.without_owners()).and_then(|name| match name {
-                BodyValueName::Value(value) => {
-                    let value = self.premises.unit.value(value).expect("a named value belongs to its body");
+        let named_at = value_name(&value.without_owners()).and_then(|name| match name {
+            BodyValueName::Value(value) => {
+                let value = self.premises.unit.value(value).expect("a named value belongs to its body");
 
-                    Some(match value.origin() {
-                        MirValueOrigin::BlockParameter(block) => NamePoint::Meeting(block),
-                        MirValueOrigin::Operation(id) => NamePoint::After(BodyLocation::Operation(id)),
-                    })
-                }
-                _ => NamePoint::of(name),
-            });
+                Some(match value.origin() {
+                    MirValueOrigin::BlockParameter(block) => NamePoint::Meeting(block),
+                    MirValueOrigin::Operation(id) => NamePoint::After(BodyLocation::Operation(id)),
+                })
+            }
+            _ => NamePoint::of(name),
+        });
 
-            self.assumptions.push(Assumption { condition, claims, named_at });
+        self.add_assumption(Assumption { condition, claims, named_at })
+    }
 
-            self.assumptions.len() - 1
-        }))
+    /// Returns the assumption that states a condition, when the body has one.
+    pub(super) fn known_assumption(&self, condition: &ExecutionCondition) -> Option<AssumptionId> {
+        self.assumptions
+            .iter()
+            .position(|assumption| assumption.condition == *condition)
+            .map(AssumptionId)
+    }
+
+    pub(super) fn add_assumption(&mut self, assumption: Assumption) -> AssumptionId {
+        self.assumptions.push(assumption);
+
+        AssumptionId(self.assumptions.len() - 1)
     }
 
     /// Finds what each goal may assume of the values that it names: what their types require of them with a trusted part.

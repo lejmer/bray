@@ -45,6 +45,18 @@ pub struct UnprovenPostcondition {
     pub evidence_ends: Vec<SyntaxAnchor>,
 }
 
+/// A trusted condition that a body's own declaration requires and that the body ends, although the declaration doesn't
+/// say so.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EndedRequirement {
+    /// The position of the condition in [`BodyClauses::requires`](super::obligations::BodyClauses::requires).
+    pub clause: usize,
+    /// Where the condition has to hold again, in a body that has source.
+    pub at: Option<RequirementPoint>,
+    /// The source of the operations that ended it.
+    pub evidence_ends: Vec<SyntaxAnchor>,
+}
+
 /// Something that a body must prove at the end of a block and doesn't.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MissingProof {
@@ -56,16 +68,16 @@ pub struct MissingProof {
     pub elements: SourceElements,
 }
 
-/// Where a value that a body changed has to satisfy what its type requires again.
+/// Where a condition that a body may have broken has to hold again.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum TypeRequirementPoint {
+pub enum RequirementPoint {
     /// The body uses the whole value or completes.
     Use(SyntaxAnchor),
-    /// The body can panic or be cancelled while something can still use the value afterwards.
+    /// The body can panic or be cancelled while something can still rely on the condition afterwards.
     Failure(SyntaxAnchor),
 }
 
-impl TypeRequirementPoint {
+impl RequirementPoint {
     pub(super) const fn source(self) -> SyntaxAnchor {
         match self {
             Self::Use(source) | Self::Failure(source) => source,
@@ -79,7 +91,7 @@ impl TypeRequirementPoint {
 pub struct UnprovenValue {
     /// The last change of the value that it depends on, in a body that has source.
     pub change: Option<SyntaxAnchor>,
-    pub required_at: Option<TypeRequirementPoint>,
+    pub required_at: Option<RequirementPoint>,
     /// The declaration of the type.
     pub declaration: AnySymbolId,
     /// The condition over the value. `None` when it has no form that a body can read, so nothing proves it.
@@ -103,10 +115,9 @@ impl UnprovenValue {
         };
 
         // Of two uses or two failures, the first stays.
-        let is_use = matches!(self.required_at, Some(TypeRequirementPoint::Use(_)));
+        let is_use = matches!(self.required_at, Some(RequirementPoint::Use(_)));
 
-        if other.required_at.is_none() || is_use && matches!(other.required_at, Some(TypeRequirementPoint::Failure(_)))
-        {
+        if other.required_at.is_none() || is_use && matches!(other.required_at, Some(RequirementPoint::Failure(_))) {
             other.required_at = self.required_at;
         }
 
@@ -121,6 +132,9 @@ pub struct UnprovenClauses {
     pub requirements: Vec<UnprovenRequirement>,
     /// What the body's own declaration promises, once for each completion that lacks it.
     pub postconditions: Vec<UnprovenPostcondition>,
+    /// The trusted requirements of the body's own declaration that the body ends without saying so, once for each end of
+    /// the body.
+    pub ended_requirements: Vec<EndedRequirement>,
     /// What the types of the values that the body creates or changes require.
     pub values: Vec<UnprovenValue>,
     /// The `isolated(...)` conditions that the body's calls require.

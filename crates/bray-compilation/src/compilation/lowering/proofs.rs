@@ -163,6 +163,12 @@ impl Compilation {
             _ => types,
         };
 
+        let types = if own_clauses.vouched.is_empty() {
+            types
+        } else {
+            types.with_reporting_ends(self.reporting_ends(analysis, key, cancellation)?)
+        };
+
         let clauses = own_clauses.as_body_clauses(compile_time);
 
         check(&BodyProofs {

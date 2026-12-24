@@ -55,6 +55,9 @@ pub(super) struct TrustedTypes {
     /// Whether each argument of a trusted predicate says whose value it is. An argument that is copied into the
     /// predicate only says what it contains.
     pub(super) owned_arguments: BTreeMap<PredicateInstanceData, Box<[bool]>>,
+    /// The operations that end a value whose end can fail. Only a body whose declaration vouches for a trusted condition
+    /// needs them.
+    pub(super) reporting_ends: BTreeSet<MirOperationId>,
 }
 
 impl BodyTypes {
@@ -260,9 +263,17 @@ impl BodyTypes {
                 storage,
                 plain,
                 owned_arguments,
+                reporting_ends: BTreeSet::new(),
             },
             ..self
         })
+    }
+
+    /// Adds the operations that end a value whose end can fail.
+    pub fn with_reporting_ends(mut self, reporting_ends: BTreeSet<MirOperationId>) -> Self {
+        self.trusted.reporting_ends = reporting_ends;
+
+        self
     }
 
     /// Returns the types of the values that the body and its conditions speak of.

@@ -126,6 +126,11 @@ fn activation_retirement_requires_retained_native_destinations() {
                     trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = records),
                 )
                 {requirement}
+                ensures(
+                    result != 0 || !trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer),
+                    result != 0 || !trusted bray.runtime.bootstrap.activation.execution.retiring(pointer = pointer),
+                    result != 0 || !trusted bray.runtime.bootstrap.activation.execution.observed(pointer = pointer),
+                )
             {{
                 return bray.runtime.bootstrap.activation.execution.execute(pointer, callback, ready, 5, 0, output, records);
             }}

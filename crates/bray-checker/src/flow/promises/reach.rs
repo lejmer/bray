@@ -1,17 +1,36 @@
 //! Where control goes while a body keeps a property.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_base::strongly_connected_components;
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirCall, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection,
-    MirStorageId, MirTaskTerminalState, MirTerminatorKind, MirUnit, MirValueId,
+    MirAsyncOperation, MirBlockId, MirCall, MirCleanupReport, MirOperand, MirOperationId, MirOperationKind, MirPlace,
+    MirProjection, MirStorageId, MirTaskTerminalState, MirTerminatorKind, MirUnit, MirValueId, possible_routes,
 };
 use bray_symbols::BorrowKind;
 
 use super::model::{Cycle, PromisedEffect};
 use super::scan::PromiseScan;
+use crate::flow::terms::BodyTerms;
 use crate::flow::writes::WriteSet;
+
+/// Returns the terminators that lose a route because only some ends of values can fail, which `reporting_ends` names. An
+/// end of a place that holds no value there does nothing.
+pub(in crate::flow) fn taken_routes(
+    unit: &MirUnit,
+    terms: &BodyTerms<'_>,
+    reporting_ends: &BTreeSet<MirOperationId>,
+) -> BTreeMap<MirBlockId, MirTerminatorKind> {
+    possible_routes(unit, &|id, kind| {
+        let reports = reporting_ends.contains(&id) && !terms.is_idle(id);
+
+        if kind.ended_type().is_some() && !reports {
+            MirCleanupReport::Nothing
+        } else {
+            MirCleanupReport::Failure
+        }
+    })
+}
 
 impl PromiseScan<'_> {
     /// Returns the blocks where an execution that keeps a limit so far can be, in the order in which they are found.

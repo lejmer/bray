@@ -223,8 +223,9 @@ from source completion guarantees in that domain, under the rules in
 do not prove an entry-state guard.
 
 The source must establish every target execution-property promise on the target's promised input domain. The source
-can have stronger guarantees and fewer preconditions. It cannot add a possible unwind when the target forbids unwind.
-Body capabilities do not become caller obligations through conversion.
+can have stronger guarantees and fewer preconditions, but the target must also state which required trusted conditions
+[the source ends](../contracts-and-trust/obligation-propagation.md). It cannot add a possible unwind when the target
+forbids unwind. Body capabilities do not become caller obligations through conversion.
 
 The source's result dependencies and write set must stay within the target's. Each target `borrows(...)` or
 `writes(...)` clause must cover what the source's applicable clauses, or their defaults, allow in the same domain. A

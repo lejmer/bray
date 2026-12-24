@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use bray_bound_tree::StorageProjection;
@@ -171,6 +171,9 @@ pub(super) struct TrustedConditions<'find, 'body> {
     /// The calls that the body makes frames for, by the operation that makes each frame. Each completes where the
     /// body awaits its frame.
     pub(super) frames: HashMap<MirOperationId, StartedCall>,
+    /// The edges that no execution takes, because nothing that ends a value before them can fail. Only found where the
+    /// declaration vouches for a trusted condition, which it does for a normal completion alone.
+    pub(super) untaken: HashSet<(MirBlockId, MirBlockId)>,
 }
 
 /// The values with one owner that the body has at each of its points.

@@ -375,6 +375,7 @@ fn cleanup_registration_requires_the_prepared_owner_and_exact_slot_lease() {
                     trusted attachment_exit_inactive(owner = &owner),
                     trusted prepared_attachment_exit(owner = &owner, slot = &selected.slot, lease = lease)
                 )
+                ensures(!selected.pending || !trusted vacant_attachment_exit(slot = &selected.slot, lease = lease))
             {{
                 {body}
             }}

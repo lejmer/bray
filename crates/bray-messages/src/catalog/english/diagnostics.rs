@@ -2578,6 +2578,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         DiagnosticNoteKind::ReturnRequiredResult
         | DiagnosticNoteKind::AddElseBody
         | DiagnosticNoteKind::FollowTraitRequirement
+        | DiagnosticNoteKind::StateEndInTrait
         | DiagnosticNoteKind::SeparateStarFromTargetSelection
         | DiagnosticNoteKind::TargetSelectionNeedsIndirection
         | DiagnosticNoteKind::ParenthesizeComparison
@@ -2714,6 +2715,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper
         | DiagnosticNoteKind::TrustedObligationEvidenceRequired
         | DiagnosticNoteKind::ReachedValueRequirement
+        | DiagnosticNoteKind::StateEndOfRequirement
         | DiagnosticNoteKind::RequirementEvidenceRequired
         | DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
         | DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
@@ -2749,6 +2751,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::StoreCopyOrOwnStorage
         | DiagnosticNoteKind::LimitCallableWrites
         | DiagnosticNoteKind::ConvertCallableContract
+        | DiagnosticNoteKind::StateEndInCallableType
         | DiagnosticNoteKind::WriteMovedValueBack
         | DiagnosticNoteKind::KeepIsolatedStorageUnreached
         | DiagnosticNoteKind::VouchInTrustedPostcondition
@@ -3457,6 +3460,11 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingPostconditionNotProven => MessageTemplate::new(&[MessageTemplatePart::Text(
             "cannot verify this postcondition",
         )]),
+        DiagnosticKind::CheckingEndedRequirementNotStated => MessageTemplate::new(&[
+            MessageTemplatePart::Text("the body ends its "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ContractObligation),
+            MessageTemplatePart::Text(", and `ensures(...)` doesn't say so"),
+        ]),
         DiagnosticKind::CheckingTrustedObligationNotProven | DiagnosticKind::CheckingRequirementNotProven => {
             MessageTemplate::new(&[
                 MessageTemplatePart::Text("cannot establish "),
@@ -3749,6 +3757,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::StoreCopyOrOwnStorage
         | DiagnosticNoteKind::LimitCallableWrites
         | DiagnosticNoteKind::ConvertCallableContract
+        | DiagnosticNoteKind::StateEndInCallableType
         | DiagnosticNoteKind::WriteMovedValueBack
         | DiagnosticNoteKind::KeepIsolatedStorageUnreached
         | DiagnosticNoteKind::VouchInTrustedPostcondition
@@ -3772,12 +3781,14 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::StorageEvidenceRequired
         | DiagnosticNoteKind::TrustedObligationEvidenceRequired
         | DiagnosticNoteKind::ReachedValueRequirement
+        | DiagnosticNoteKind::StateEndOfRequirement
         | DiagnosticNoteKind::LifecycleRequirementFromType
         | DiagnosticNoteKind::RequireConditionOfSubjectType
         | DiagnosticNoteKind::RequirementEvidenceRequired
         | DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
         | DiagnosticNoteKind::TrustedWitnessTransferRequired
         | DiagnosticNoteKind::FollowTraitRequirement
+        | DiagnosticNoteKind::StateEndInTrait
         | DiagnosticNoteKind::FalseAssertedCondition => requirement_note_template(kind),
         DiagnosticNoteKind::SelectionMustBeDisambiguated => MessageTemplate::new(NOTE_SELECTION_MUST_BE_DISAMBIGUATED),
         DiagnosticNoteKind::PropagationBoundaryMustMatch => MessageTemplate::new(NOTE_PROPAGATION_BOUNDARY_MUST_MATCH),
@@ -4092,7 +4103,10 @@ const fn requirement_note_template(kind: DiagnosticNoteKind) -> MessageTemplate 
             "establish the condition with a live trusted producer, or expose the matching requirement in the enclosing declaration",
         )]),
         DiagnosticNoteKind::ReachedValueRequirement => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Memory that a value of this type leads to may have changed through a pointer. Establish the condition again afterwards, or make the change in a function that gets only the pointer.",
+            "Memory that a value of this type leads to may have changed through a pointer. Establish the condition again before anything uses the value.",
+        )]),
+        DiagnosticNoteKind::StateEndOfRequirement => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Callers rely on the condition after the call. State in `ensures(...)` that it doesn't hold, with `!` before `trusted`, or establish it again before the body ends.",
         )]),
         DiagnosticNoteKind::LifecycleRequirementFromType => MessageTemplate::new(&[MessageTemplatePart::Text(
             "A finalizer or destructor can require only what its type requires of every value, so that a value can end wherever it exists. State this condition in the `requires(...)` of the type, or remove it.",
@@ -4110,6 +4124,9 @@ const fn requirement_note_template(kind: DiagnosticNoteKind) -> MessageTemplate 
         }
         DiagnosticNoteKind::TrustedWitnessTransferRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
             "borrow the value, or move its complete owner together with its dependencies",
+        )]),
+        DiagnosticNoteKind::StateEndInTrait => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A call through the trait member relies on the condition afterwards. State the same in the `ensures(...)` of the trait member, or keep the condition.",
         )]),
         DiagnosticNoteKind::FollowTraitRequirement => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Remove the requirement, assert it with `requires(assert(...))`, or make it follow from the trait member's requirements.",
@@ -4146,6 +4163,9 @@ const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         }
         DiagnosticNoteKind::StoreCopyOrOwnStorage => MessageTemplate::new(NOTE_STORE_COPY_OR_OWN_STORAGE),
         DiagnosticNoteKind::LimitCallableWrites => MessageTemplate::new(NOTE_LIMIT_CALLABLE_WRITES),
+        DiagnosticNoteKind::StateEndInCallableType => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "The callable ends a condition from its `requires(...)`, and callers through this type would still rely on it. State the same in the `ensures(...)` of the callable type.",
+        )]),
         DiagnosticNoteKind::ConvertCallableContract => MessageTemplate::new(NOTE_CONVERT_CALLABLE_CONTRACT),
         DiagnosticNoteKind::WriteMovedValueBack => MessageTemplate::new(NOTE_WRITE_MOVED_VALUE_BACK),
         DiagnosticNoteKind::PassIsolatedStorage => MessageTemplate::new(NOTE_PASS_ISOLATED_STORAGE),

@@ -844,6 +844,10 @@ fn an_input_pointer_may_lead_to_the_memory_of_another() {
                     trusted core.memory.initialized_as<Node>(pointer = second),
                     {requirement}
                 )
+                ensures(
+                    !trusted core.memory.initialized_as<Node>(pointer = first),
+                    !trusted core.memory.initialized_as<Node>(pointer = second),
+                )
                 uses(raw_memory)
             {{
                 let one = trusted core.memory.read<Node>(first);

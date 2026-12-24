@@ -92,7 +92,10 @@ trusted internal func handle_write(
         trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
         trusted core.memory.aligned_for<u64>(pointer = transferred),
     )
-    ensures(trusted core.memory.initialized_as<u64>(pointer = transferred))
+    ensures(
+        trusted core.memory.initialized_as<u64>(pointer = transferred),
+        length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length as usize),
+    )
     uses(raw_memory, unchecked_init)
 {
     let observed: (PlatformStatus, u64) = trusted internal prepare_handle_write(
