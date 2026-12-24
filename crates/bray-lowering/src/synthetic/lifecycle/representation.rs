@@ -172,6 +172,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             LifecycleAction::Array { element, length } => {
                 self.push_array_lifecycle(builder, block, source, role, place, element, length)
             }
+            LifecycleAction::SlotBuffer(slots) => {
+                self.push_slot_buffer_lifecycle(builder, block, source, role, &place, &slots)
+            }
             LifecycleAction::Owned { storage, target, borrow, release } => self
                 .push_owned_indirection_lifecycle_operations(
                     builder, block, source, role, place, storage, target, borrow, release,

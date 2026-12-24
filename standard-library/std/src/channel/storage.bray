@@ -12,107 +12,12 @@ using internal std.collection.ring;
 internal struct ChannelState<T>
 {
     instance: std.channel.owner.Marker;
-    mut storage: std.memory.RawBuffer<Uninit<T>>;
+    mut storage: std.memory.SlotBuffer<T, std.collection.ring.Ring>;
     capacity: usize;
-    mut head: usize;
-    mut length: usize;
     mut receiver_open: bool;
     mut rendezvous_ticket: usize?;
     mut send_waiters: WaitQueue;
     mut receive_waiters: WaitQueue;
-
-    // Transfer the complete live ring to ordinary buffer cleanup before invoking user code.
-    trusted mut func take_storage() -> std.memory.RawBuffer<T>
-        requires(trusted std.channel.owner.valid(&self.instance))
-        ensures(trusted std.channel.owner.valid(&self.instance))
-        borrows(self.storage)
-        uses(raw_memory, unchecked_init, layout_reinterpret)
-    {
-        let storage = internal std.memory.take_buffer<Uninit<T>>(&mut self.storage);
-
-        let mut values: std.collection.List<Uninit<T>> =
-        {
-            storage = storage
-        };
-
-        let length = self.length;
-        let head = self.head;
-        let capacity = std.memory.capacity<Uninit<T>>(&values.storage);
-
-        self.length = 0;
-        self.head = 0;
-
-        if length > 0
-        {
-            let suffix = capacity - head;
-
-            if length <= suffix
-            {
-                for index in 0..length
-                {
-                    internal std.collection.swap_at<Uninit<T>>(&mut values, left = index, right = head + index);
-                }
-            }
-            else
-            {
-                let prefix = length - suffix;
-
-                if capacity - length >= suffix
-                {
-                    for index in 0..suffix
-                    {
-                        internal std.collection.swap_at<Uninit<T>>(
-                            &mut values,
-                            left = prefix + index,
-                            right = head + index
-                        );
-                    }
-
-                    internal std.collection.reverse_values<Uninit<T>>(&mut values.as_slice_mut()[0..prefix]);
-                    internal std.collection.reverse_values<Uninit<T>>(&mut values.as_slice_mut()[0..length]);
-                    internal std.collection.reverse_values<Uninit<T>>(&mut values.as_slice_mut()[0..suffix]);
-                }
-                else
-                {
-                    // The gap is smaller than the live suffix, so capacity < 2 * length.
-                    internal std.collection.reverse_values<Uninit<T>>(&mut values.as_slice_mut()[0..head]);
-
-                    internal std.collection.reverse_values<Uninit<T>>(&mut values.as_slice_mut()[0..capacity]);
-                    internal std.collection.reverse_values<Uninit<T>>(&mut values.as_slice_mut()[0..suffix]);
-                }
-            }
-        }
-
-        let authorize_prefix = trusted lambda(pos buffer: &std.memory.RawBuffer<Uninit<T>>, pos count: usize)
-            requires(assert(count <= buffer.capacity))
-            ensures(
-                trusted core.memory.initialized_range_as<Uninit<T>>(pointer = buffer.pointer.address, count = count)
-            )
-            executes(pure, total) {};
-
-        authorize_prefix(&values.storage, length);
-        trusted std.memory.set_initialized_count<Uninit<T>>(&mut values.storage, count = length);
-
-        let transferred = internal std.memory.store_without_cleanup<std.memory.RawBuffer<Uninit<T>>>(values.storage);
-
-        let pointer = trusted std.memory.reinterpret<std.memory.RawBuffer<T>, std.memory.RawBuffer<Uninit<T>>>(
-            std.memory.uninit_pointer<std.memory.RawBuffer<Uninit<T>>>(&transferred),
-        );
-
-        // RawBuffer's pointer/count representation is identical, and Uninit<T> has T's layout.
-        // The live prefix and its allocation move together. The old wrapper has no cleanup.
-        let authorize = trusted lambda(pos pointer: DataPointer<std.memory.RawBuffer<T>>)
-            ensures(
-                trusted core.memory.valid_read<std.memory.RawBuffer<T>>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<std.memory.RawBuffer<T>>(pointer = pointer),
-                trusted core.memory.initialized_as<std.memory.RawBuffer<T>>(pointer = pointer),
-            )
-            executes(pure, total) {};
-
-        authorize(pointer);
-
-        return trusted std.memory.read<std.memory.RawBuffer<T>>(pointer);
-    }
 
     // Wakes every waiting send and receive, so that each one checks the channel again.
     trusted mut func wake_waiters()
@@ -125,10 +30,10 @@ internal struct ChannelState<T>
     {
         if self.capacity == 0
         {
-            return self.length == 0 && !self.receive_waiters.is_empty();
+            return self.storage.occupancy.count == 0 && !self.receive_waiters.is_empty();
         }
 
-        return self.length < self.capacity;
+        return self.storage.occupancy.count < self.capacity;
     }
 
     func rendezvous_belongs_to(pos ticket: usize) -> bool
@@ -159,64 +64,25 @@ internal struct ChannelState<T>
         requires(trusted std.channel.owner.valid(&self.instance))
         ensures(trusted std.channel.owner.valid(&self.instance))
         ensures(pending.storage matches none)
-        uses(raw_memory)
     {
-        let storage_capacity: usize = std.memory.capacity<Uninit<T>>(&self.storage);
-
-        if self.length >= storage_capacity
+        if self.storage.occupancy.count >= self.storage.slots.capacity
         {
             panic("channel message storage is full");
         }
 
-        let index = internal std.collection.ring.index(
-            head = self.head,
-            storage_capacity = storage_capacity,
-            logical_index = self.length,
-        );
-
-        let slots: &mut [Uninit<T>] = trusted std.memory.initialized_slice_mut<Uninit<T>>(&mut self.storage);
-        let slot: &mut Uninit<T> = &mut slots[index];
-
-        self.length += 1;
-
-        slot.* = internal std.memory.store_without_cleanup<T>(pending.take());
+        internal std.collection.ring.store_back<T>(&mut self.storage, pending.take());
     }
 
     trusted mut func take_message() -> T
         requires(trusted std.channel.owner.valid(&self.instance))
         ensures(trusted std.channel.owner.valid(&self.instance))
-        uses(raw_memory)
     {
-        let storage_capacity: usize = std.memory.capacity<Uninit<T>>(&self.storage);
-
-        if self.length == 0
+        if self.storage.occupancy.count == 0
         {
             panic("channel has no message to take");
         }
 
-        let slots: &mut [Uninit<T>] = trusted std.memory.initialized_slice_mut<Uninit<T>>(&mut self.storage);
-        let pointer: DataPointer<T> = std.memory.uninit_pointer_mut<T>(&mut slots[self.head]);
-
-        self.length -= 1;
-        self.head += 1;
-
-        if self.head == storage_capacity
-        {
-            self.head = 0;
-        }
-
-        // The live head slot remains initialized while only the ring header changes.
-        let authorize = trusted lambda(pos pointer: DataPointer<T>)
-            ensures(
-                trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
-                trusted core.memory.aligned_for<T>(pointer = pointer),
-                trusted core.memory.initialized_as<T>(pointer = pointer),
-            )
-            executes(pure, total) {};
-
-        authorize(pointer);
-
-        return trusted std.memory.read<T>(pointer);
+        return internal std.collection.ring.take_front<T>(&mut self.storage);
     }
 
     trusted mut func take_received_message() -> T

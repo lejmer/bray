@@ -177,13 +177,14 @@ impl Compilation {
         Ok(empty)
     }
 
-    /// Whether a value of `ty` keeps its contents in memory that it owns, as a generator, a raw buffer and owned
-    /// storage do.
+    /// Whether a value of `ty` keeps its contents in memory that it owns, as a generator, a raw buffer, a slot buffer and
+    /// owned storage do.
     fn holds_contents_apart(&self, ty: TypeId, cancellation: &CancellationToken) -> Result<bool, FactQueryError> {
         Ok(match self.semantic_value_store()?.type_data(ty) {
             TypeData::Generator(_) | TypeData::OwnedIndirection { .. } => true,
             TypeData::Named { definition, substitution } => {
                 self.raw_buffer_element(*definition, *substitution, cancellation)?.is_some()
+                    || self.is_slot_buffer(*definition, cancellation)?
             }
             _ => false,
         })

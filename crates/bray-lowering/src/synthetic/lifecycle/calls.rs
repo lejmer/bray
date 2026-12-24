@@ -11,8 +11,13 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         source: &MirSourceAnchor,
         operation: MirOperationKind,
     ) -> Result<(), C::Error> {
+        let result = match &operation {
+            MirOperationKind::Call(call) => Some(call.result().ty()),
+            _ => None,
+        };
+
         builder
-            .push_operation(block, source.clone(), operation, None)
+            .push_operation(block, source.clone(), operation, result)
             .map_err(|cause| self.capacity_error(cause))?;
 
         Ok(())

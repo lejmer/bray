@@ -404,33 +404,23 @@ impl HashMapReadCursorIterator = HashMapReadCursor<Key, Value>(Iterator)
 
         self.left -= 1;
 
-        let bucket_count: usize = hash_table_buckets<MapItem<Key, Value>>(&self.map.table);
+        let index: usize = hash_table_next<MapItem<Key, Value>>(&self.map.table, from = self.index)?;
 
-        while self.index < bucket_count
+        self.index = index + 1;
+
+        let item: &MapItem<Key, Value> = hash_table_item<MapItem<Key, Value>>(&self.map.table, index = index);
+
+        let reference: HashMapReference<Key, Value> =
         {
-            let index: usize = self.index;
+            key = &item.key,
+            value = &item.value,
+        };
 
-            self.index += 1;
+        let mut result: HashMapReference<Key, Value>? = none;
 
-            if hash_table_occupied<MapItem<Key, Value>>(&self.map.table, index = index)
-            {
-                let item: &MapItem<Key, Value> = hash_table_item<MapItem<Key, Value>>(&self.map.table, index = index);
+        result = reference;
 
-                let reference: HashMapReference<Key, Value> =
-                {
-                    key = &item.key,
-                    value = &item.value,
-                };
-
-                let mut result: HashMapReference<Key, Value>? = none;
-
-                result = reference;
-
-                return result;
-            }
-        }
-
-        return none;
+        return result;
     }
 }
 
@@ -481,36 +471,26 @@ impl HashMapWriteCursorIterator = HashMapWriteCursor<Key, Value>(Iterator)
 
         self.left -= 1;
 
-        let bucket_count: usize = hash_table_buckets<MapItem<Key, Value>>(&self.map.table);
+        let index: usize = hash_table_next<MapItem<Key, Value>>(&self.map.table, from = self.index)?;
 
-        while self.index < bucket_count
+        self.index = index + 1;
+
+        let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
+            &mut self.map.table,
+            index = index,
+        );
+
+        let reference: HashMapReferenceMut<Key, Value> =
         {
-            let index: usize = self.index;
+            key = &item.key,
+            value = &mut item.value,
+        };
 
-            self.index += 1;
+        let mut result: HashMapReferenceMut<Key, Value>? = none;
 
-            if hash_table_occupied<MapItem<Key, Value>>(&self.map.table, index = index)
-            {
-                let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
-                    &mut self.map.table,
-                    index = index,
-                );
+        result = reference;
 
-                let reference: HashMapReferenceMut<Key, Value> =
-                {
-                    key = &item.key,
-                    value = &mut item.value,
-                };
-
-                let mut result: HashMapReferenceMut<Key, Value>? = none;
-
-                result = reference;
-
-                return result;
-            }
-        }
-
-        return none;
+        return result;
     }
 }
 
@@ -555,33 +535,19 @@ impl HashMapMoveCursorIterator = HashMapMoveCursor<Key, Value>(Iterator)
 
         self.left -= 1;
 
-        let bucket_count: usize = hash_table_buckets<MapItem<Key, Value>>(&self.map.table);
+        let index: usize = hash_table_next<MapItem<Key, Value>>(&self.map.table, from = self.index)?;
 
-        while self.index < bucket_count
-        {
-            let index: usize = self.index;
-            let occupied: bool = hash_table_occupied<MapItem<Key, Value>>(&self.map.table, index = index);
+        self.index = index + 1;
 
-            self.index += 1;
+        let item: MapItem<Key, Value> = hash_table_take<MapItem<Key, Value>>(&mut self.map.table, index = index);
 
-            if occupied
-            {
-                let item: MapItem<Key, Value> = hash_table_take<MapItem<Key, Value>>(
-                    &mut self.map.table,
-                    index = index,
-                );
+        self.map.table.count -= 1;
 
-                self.map.table.count -= 1;
+        let mut result: (Key, Value)? = none;
 
-                let mut result: (Key, Value)? = none;
+        result = (item.key, item.value);
 
-                result = (item.key, item.value);
-
-                return result;
-            }
-        }
-
-        return none;
+        return result;
     }
 }
 

@@ -963,7 +963,7 @@ trusted func deque_owned_zero_sized_and_overflow_edges() -> Result<unit, std.mem
     let ring_capacity: usize = ~0;
 
     assert(
-        internal std.collection.ring.index(
+        internal std.collection.ring.index_of(
             head = ring_capacity - 2,
             storage_capacity = ring_capacity,
             logical_index = 1
@@ -971,7 +971,7 @@ trusted func deque_owned_zero_sized_and_overflow_edges() -> Result<unit, std.mem
     );
 
     assert(
-        internal std.collection.ring.index(
+        internal std.collection.ring.index_of(
             head = ring_capacity - 2,
             storage_capacity = ring_capacity,
             logical_index = 2
@@ -979,7 +979,7 @@ trusted func deque_owned_zero_sized_and_overflow_edges() -> Result<unit, std.mem
     );
 
     assert(
-        internal std.collection.ring.index(
+        internal std.collection.ring.index_of(
             head = ring_capacity - 2,
             storage_capacity = ring_capacity,
             logical_index = ring_capacity - 1

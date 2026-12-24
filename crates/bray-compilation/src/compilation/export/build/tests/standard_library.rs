@@ -1071,7 +1071,7 @@ fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
 #[test]
 fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed() {
     let sources = [
-        include_str!("../../../../../../../standard-library/std/src/collection/slot.bray"),
+        include_str!("../../../../../../../standard-library/std/src/memory/slot_buffer.bray"),
         include_str!("../../../../../../../standard-library/std/src/collection/hash_table.bray"),
     ];
 

@@ -2,7 +2,6 @@ trusted module std.collection;
 
 using std.memory;
 using std.order;
-using internal std.collection.slot;
 
 /// Makes room for `additional` items, whatever the order of their insertion.
 trusted internal func ordered_tree_reserve<Item>(
@@ -31,9 +30,10 @@ trusted internal func ordered_tree_reserve_nodes<Item>(
     pos tree: &mut OrderedTree<Item>,
     additional: usize
 ) -> Result<unit, std.memory.MemoryLayoutError>
+    uses(manual_alloc)
 {
     let used: usize = tree.used;
-    let previous: usize = std.memory.capacity<OrderedTreeNode>(&tree.nodes);
+    let previous: usize = std.memory.capacity<OrderedTreeNode>(&tree.storage.occupancy.nodes);
 
     if additional <= previous - used
     {
@@ -68,21 +68,27 @@ trusted internal func ordered_tree_reserve_nodes<Item>(
     }
 
     // The capacity follows from the nodes. When their allocation fails, larger item storage changes nothing.
-    let initialized_items: usize = std.memory.initialized_count<(Item?)>(&tree.items);
-
-    try internal std.memory.reserve_raw_buffer<(Item?)>(
-        &mut tree.items,
-        additional = replacement * ORDERED_TREE_NODE_CAPACITY - initialized_items,
-        growth = internal std.memory.CapacityGrowth.Exact,
+    let mut items: std.memory.RawBuffer<Item> = try std.memory.RawBuffer<Item>(
+        capacity = replacement * ORDERED_TREE_NODE_CAPACITY,
     );
 
-    let initialized_nodes: usize = std.memory.initialized_count<OrderedTreeNode>(&tree.nodes);
+    let initialized_nodes: usize = std.memory.initialized_count<OrderedTreeNode>(&tree.storage.occupancy.nodes);
 
     try internal std.memory.reserve_raw_buffer<OrderedTreeNode>(
-        &mut tree.nodes,
+        &mut tree.storage.occupancy.nodes,
         additional = replacement - initialized_nodes,
         growth = internal std.memory.CapacityGrowth.Exact,
     );
+
+    internal std.memory.move_slots<Item>(
+        &mut tree.storage.slots,
+        &mut items,
+        from = 0,
+        to = 0,
+        count = initialized_nodes * ORDERED_TREE_NODE_CAPACITY,
+    );
+
+    trusted internal std.memory.raw_buffer_replace<Item>(destination = &mut tree.storage.slots, source = items);
 
     return Ok(unit);
 }
@@ -95,6 +101,7 @@ trusted internal func ordered_tree_take_node<Item>(pos tree: &mut OrderedTree<It
     {
         parent = none,
         position = 0,
+        first = 0,
         length = 0,
         level = level,
         children = [0; ORDERED_TREE_NODE_CHILDREN],
@@ -109,7 +116,7 @@ trusted internal func ordered_tree_take_node<Item>(pos tree: &mut OrderedTree<It
         case ?index
         {
             let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(
-                &mut tree.nodes
+                &mut tree.storage.occupancy.nodes
             );
 
             tree.free = nodes[index].parent;
@@ -120,14 +127,9 @@ trusted internal func ordered_tree_take_node<Item>(pos tree: &mut OrderedTree<It
         case none {}
     }
 
-    let index: usize = std.memory.initialized_count<OrderedTreeNode>(&tree.nodes);
+    let index: usize = std.memory.initialized_count<OrderedTreeNode>(&tree.storage.occupancy.nodes);
 
-    internal std.memory.initialize_spare<OrderedTreeNode>(&mut tree.nodes, node);
-
-    for _ in 0..ORDERED_TREE_NODE_CAPACITY
-    {
-        internal std.memory.initialize_spare<(Item?)>(&mut tree.items, none);
-    }
+    internal std.memory.initialize_spare<OrderedTreeNode>(&mut tree.storage.occupancy.nodes, node);
 
     return index;
 }
@@ -135,7 +137,9 @@ trusted internal func ordered_tree_take_node<Item>(pos tree: &mut OrderedTree<It
 trusted internal func ordered_tree_free_node<Item>(pos tree: &mut OrderedTree<Item>, node: usize)
     uses(raw_memory)
 {
-    let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(&mut tree.nodes);
+    let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(
+        &mut tree.storage.occupancy.nodes
+    );
 
     nodes[node].parent = tree.free;
     nodes[node].length = 0;
@@ -155,12 +159,19 @@ trusted internal func ordered_tree_take_for_iteration<Item>(
     pos tree: &mut OrderedTree<Item>,
     place: OrderedTreePlace
 ) -> Item
+    uses(raw_memory)
 {
-    let item: Item = internal std.collection.slot.take<Item>(
-        &mut tree.items,
+    let item: Item = internal std.memory.take_slot<Item>(
+        &mut tree.storage.slots,
         index = ordered_tree_slot(place.node, place.position)
     );
 
+    // The items before this one are gone already.
+    let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(
+        &mut tree.storage.occupancy.nodes
+    );
+
+    nodes[place.node].first = place.position + 1;
     tree.count -= 1;
 
     return item;
@@ -170,16 +181,31 @@ trusted internal func ordered_tree_clear<Item>(pos tree: &mut OrderedTree<Item>)
     with(disposable<Item>())
     uses(unchecked_init)
 {
-    trusted std.memory.set_initialized_count<OrderedTreeNode>(&mut tree.nodes, count = 0);
-
     tree.root = none;
-    tree.free = none;
-    tree.used = 0;
     tree.count = 0;
 
-    // The cleanup of an item can panic. The storage has given up that item by then and still owns the others.
-    while std.memory.initialized_count<(Item?)>(&tree.items) > 0
+    let capacity: usize = std.memory.capacity<Item>(&tree.storage.slots);
+    let mut end: usize = tree.storage.occupancy.next_slot(capacity, capacity = capacity);
+
+    // The cleanup of an item can panic. The tree has given up that item by then, and a node with its last one.
+    while end != 0
     {
-        _ = internal std.memory.take_last<(Item?)>(&mut tree.items);
+        let index: usize = end - 1;
+        let item: Item = internal std.memory.take_slot<Item>(&mut tree.storage.slots, index = index);
+
+        tree.storage.occupancy.vacate(index);
+
+        if index % ORDERED_TREE_NODE_CAPACITY == 0
+        {
+            ordered_tree_free_node<Item>(&mut tree.*, node = index / ORDERED_TREE_NODE_CAPACITY);
+        }
+
+        _ = item;
+
+        end = tree.storage.occupancy.next_slot(index, capacity = capacity);
     }
+
+    tree.free = none;
+
+    trusted std.memory.set_initialized_count<OrderedTreeNode>(&mut tree.storage.occupancy.nodes, count = 0);
 }
