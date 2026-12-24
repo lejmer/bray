@@ -446,36 +446,35 @@ mod tests {
         let mut line = 0;
         let mut line_start = 0;
 
-        for (offset, character) in text.char_indices() {
-            let start = TextSize::try_from(offset).unwrap_or_else(|error| panic!("test offset must fit: {error:?}"));
-            let before = &text[line_start..offset];
-            let is_second_break_byte = character == '\n' && text[..offset].ends_with('\r');
+        for offset in 0..=text.len() + 1 {
+            let position = TextSize::try_from(offset).unwrap_or_else(|error| panic!("test offset must fit: {error:?}"));
 
-            let expected = LspPosition::new(line, before.chars().map(|character| character.len_utf16() as u32).sum());
+            let is_inside_line_break =
+                text.get(..offset).is_some_and(|before| before.ends_with('\r')) && text[offset..].starts_with('\n');
 
-            if is_second_break_byte {
-                assert_eq!(index.lsp_position(start), None);
-            } else {
-                assert_eq!(index.lsp_position(start), Some(expected));
-                assert_eq!(index.offset_for_lsp_position(expected), Some(start));
+            if !text.is_char_boundary(offset) || is_inside_line_break {
+                assert_eq!(index.lsp_position(position), None, "offset {offset}");
+                assert_eq!(index.line_column(position), None, "offset {offset}");
 
-                assert_eq!(
-                    index.line_column(start),
-                    Some(LineColumn::new(line + 1, before.chars().count() as u32 + 1))
-                );
+                continue;
             }
 
-            let ends_line = character == '\n' || (character == '\r' && !text[offset + 1..].starts_with('\n'));
-
-            if ends_line {
-                assert_eq!(
-                    index.offset_for_lsp_position(LspPosition::new(line, expected.character() + 1)),
-                    None
-                );
-
+            if offset > 0 && matches!(text.as_bytes()[offset - 1], b'\r' | b'\n') {
                 line += 1;
-                line_start = offset + 1;
+                line_start = offset;
             }
+
+            let before = &text[line_start..offset];
+            let expected = LspPosition::new(line, before.encode_utf16().count() as u32);
+
+            assert_eq!(index.lsp_position(position), Some(expected), "offset {offset}");
+            assert_eq!(index.offset_for_lsp_position(expected), Some(position), "offset {offset}");
+
+            assert_eq!(
+                index.line_column(position),
+                Some(LineColumn::new(line + 1, before.chars().count() as u32 + 1)),
+                "offset {offset}"
+            );
         }
     }
 

@@ -136,8 +136,7 @@ impl TokenInspectionToken {
             text: text.to_owned(),
             escaped_text: escaped_text(text),
             span: TextRangeOutput::from_range(token.range()),
-            location: location_for_range(snapshot, token.range())
-                .expect("retained token.rs relationships must provide SourceIndex"),
+            location: location_for_range(snapshot, token.range()).expect("lexed token must have a source location"),
             leading_trivia: trivia_entries(snapshot, token.leading_trivia()),
             trailing_trivia: trivia_entries(snapshot, token.trailing_trivia()),
         }

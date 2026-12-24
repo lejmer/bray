@@ -3,7 +3,6 @@ use crate::DiagnosticEmissionEvaluationFailure;
 /// Quantity whose supported limit an inspection report exceeded.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticInspectionResource {
-    /// Size of the inspected source text.
     /// Number of lines in the inspected source.
     SourceLineCount,
     /// Nesting depth of an inspected type.

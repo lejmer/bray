@@ -145,7 +145,7 @@ impl SyntaxInspectionElement {
             .expect("retained syntax.rs relationships must provide TokenText");
 
         let location =
-            location_for_range(snapshot, token.range()).expect("retained syntax node must have a source location");
+            location_for_range(snapshot, token.range()).expect("retained syntax token must have a source location");
 
         Self::Token {
             kind: token.kind().as_str(),

@@ -9,7 +9,7 @@ use std::path::Path;
 
 use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 use bray_declarations::{DeclarationId, DeclarationKind, DeclarationName, SyntaxAnchor};
-use bray_source::{LineIndex, SourceInput};
+use bray_source::SourceInput;
 use bray_symbols::{PackageIdentity, ProductKind};
 use bray_syntax::{SyntaxKind, SyntaxToken, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
 use bray_target::NativeTarget;
@@ -370,8 +370,8 @@ fn location(root: &Path, view: &TargetView, contract: &Contract) -> String {
         .source(contract.anchor.source_id())
         .expect("a declaring source is loaded");
 
-    let start = LineIndex::new(source.text())
-        .expect("a loaded source fits text offsets")
+    let start = source
+        .line_index()
         .line_column(contract.anchor.text_range(source).start())
         .expect("a declaration is inside its source");
 
