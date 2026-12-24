@@ -18,7 +18,7 @@ use super::smoke::{command_output, standard_library};
 
 // Each fixture is built in development and release modes and must exit with its code. It must write one report line
 // for each cleanup failure that no code receives or for its failed entry, and nothing else.
-const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 31] = [
+const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 32] = [
     (
         "async-panicked-entry",
         include_str!("../../../fixtures/native-execution/async-panicked-entry.bray"),
@@ -52,6 +52,12 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 31] = [
     (
         "nested-native-entry",
         include_str!("../../../fixtures/native-execution/nested-native-entry.bray"),
+        0,
+        0,
+    ),
+    (
+        "foreign-owners",
+        include_str!("../../../fixtures/native-execution/foreign-owners.bray"),
         0,
         0,
     ),
@@ -217,6 +223,13 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
         directory,
     )?;
 
+    let owners = c_fixture_library(
+        "bray_foreign_owners",
+        include_str!("../../../fixtures/foreign-owners.c"),
+        target,
+        directory,
+    )?;
+
     let (bray_units, runtime_units) = super::provenance::load_runtime_provenance(runtime, target)?;
 
     for (name, source, expected, reports) in EXECUTION_FIXTURES {
@@ -250,9 +263,12 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 | "async-root-retained-error-future"
                 | "async-refused-allocation"
                 | "async-refused-records"
-                | "thread-refused-allocation" => Some(probe.clone()),
-                "nested-native-entry" => Some(caller.clone()),
-                _ => None,
+                | "thread-refused-allocation"
+                | "sync-async-finalizers"
+                | "async-failing-finalizers" => vec![probe.clone()],
+                "foreign-owners" => vec![owners.clone(), probe.clone()],
+                "nested-native-entry" => vec![caller.clone()],
+                _ => Vec::new(),
             }),
         )
         .with_standard_library_root(standard_library(target)?);
@@ -327,6 +343,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                     name,
                     "sync-async-finalizers"
                         | "async-failing-finalizers"
+                        | "foreign-owners"
                         | "nested-native-entry"
                         | "closing-thread-cleanup"
                 ) {
@@ -388,13 +405,16 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 )));
             }
 
-            if name == "async-refused-allocation" {
-                refuse_each_allocation(name, executable.path(), mode, 0)?;
+            if matches!(
+                name,
+                "async-refused-allocation" | "sync-async-finalizers" | "async-failing-finalizers" | "foreign-owners"
+            ) {
+                refuse_each_allocation(name, executable.path(), mode, 0, reports)?;
             }
 
             if matches!(name, "async-refused-records" | "thread-refused-allocation") {
                 for held in 0..HELD_RECORD_COUNTS {
-                    refuse_each_allocation(name, executable.path(), mode, held)?;
+                    refuse_each_allocation(name, executable.path(), mode, held, reports)?;
                 }
             }
 
@@ -417,22 +437,31 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
 /// allocate in one of as many runs, each of which holds one more record.
 const HELD_RECORD_COUNTS: usize = 8;
 
-/// Runs the program once for each of its allocations and refuses that one, then once more for each and refuses every
-/// later one too. The program must report the failure once, end with exit status 1 and release all its memory, which
-/// the probe checks. A report has one line for the failure and one for each failure of the cleanup that follows it.
-fn refuse_each_allocation(name: &str, executable: &Path, mode: &str, held: usize) -> Result<(), CommandError> {
-    // Startup alone makes more attempts than this, so a sweep that ends earlier has not reached the entry.
+/// Runs the program once for each of its allocations and refuses that one and every later one, then once more for each
+/// and refuses only that one. A program that needs the memory must report the failure once, end with exit status 1 and
+/// release all its memory, which the probe checks. A program that can do without it must complete. A report has one line
+/// for the failure and one for each failure of the cleanup that follows it, next to the `reports` of a complete run.
+fn refuse_each_allocation(
+    name: &str,
+    executable: &Path,
+    mode: &str,
+    held: usize,
+    reports: usize,
+) -> Result<(), CommandError> {
+    // A sweep that ends earlier than this has not reached the entry of any of these programs.
     const STARTUP_ATTEMPTS: usize = 20;
 
     const MAXIMUM_ATTEMPTS: usize = 1000;
 
+    let mut attempts = MAXIMUM_ATTEMPTS;
+
     // Without any more memory, each of these fails on its own: the entry, its child task, the finalizers of their two
     // live sessions, and the static that misses them.
-    for (variable, reports) in [
-        ("BRAY_ALLOCATION_PROBE_REJECT_ONE", 1..=1),
-        ("BRAY_ALLOCATION_PROBE_REJECT", 1..=5),
+    for (variable, refuses_later, failures) in [
+        ("BRAY_ALLOCATION_PROBE_REJECT", true, 5),
+        ("BRAY_ALLOCATION_PROBE_REJECT_ONE", false, 1),
     ] {
-        for attempt in 1..=MAXIMUM_ATTEMPTS {
+        for attempt in 1..=attempts {
             let command = Exec::cmd(executable)
                 .env(variable, attempt.to_string())
                 .env("BRAY_ALLOCATION_PROBE_HELD_RECORDS", held.to_string());
@@ -440,16 +469,21 @@ fn refuse_each_allocation(name: &str, executable: &Path, mode: &str, held: usize
             let result = command_output(command, "async execution with a refused allocation")?;
             let lines = String::from_utf8_lossy(&result.stderr).lines().count();
 
-            // Past its last allocation, the program succeeds again.
-            if attempt > STARTUP_ATTEMPTS && result.status.code() == Some(0) && lines == 0 {
-                break;
-            }
+            let completed = attempt > STARTUP_ATTEMPTS && result.status.code() == Some(0) && lines == reports;
+            let failed = result.status.code() == Some(1) && (1..=failures + reports).contains(&lines);
 
-            if attempt == MAXIMUM_ATTEMPTS || result.status.code() != Some(1) || !reports.contains(&lines) {
+            if attempt == MAXIMUM_ATTEMPTS || !completed && !failed {
                 return Err(CommandError::EntrySmoke(xtask::command::failure(
                     &format!("{name} ({mode}, {variable}={attempt}, held records={held})"),
                     &result,
                 )));
+            }
+
+            // Nothing that the program needs is left to refuse.
+            if completed && refuses_later {
+                attempts = attempt;
+
+                break;
             }
         }
     }

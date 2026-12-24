@@ -3,6 +3,8 @@ module async_failing_finalizers;
 using core.atomic;
 using std.task;
 
+internal static STARTED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
 internal static FINISHED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
 internal static DESTROYED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
@@ -16,6 +18,8 @@ struct Session
 {
     async finalize()
     {
+        _ = core.atomic.fetch_add<usize, 0>(&STARTED, value = 1);
+
         await std.task.yield_now();
 
         _ = core.atomic.fetch_add<usize, 0>(&FINISHED, value = 1);
@@ -31,6 +35,8 @@ struct Panicking
 {
     async finalize()
     {
+        _ = core.atomic.fetch_add<usize, 0>(&STARTED, value = 1);
+
         await std.task.yield_now();
 
         _ = core.atomic.fetch_add<usize, 0>(&FINISHED, value = 1);
@@ -75,9 +81,10 @@ func verify()
 {
     let opened = core.atomic.exchange<usize, 0>(&OPENED, value = 0);
 
-    assert(core.atomic.exchange<usize, 0>(&FINISHED, value = 0) == opened, "finalizer did not run to its end once");
-    assert(core.atomic.exchange<usize, 0>(&DESTROYED, value = 0) == opened, "value was not destroyed once");
+    assert(core.atomic.exchange<usize, 0>(&STARTED, value = 0) == opened, "a finalizer did not start once");
+    assert(core.atomic.exchange<usize, 0>(&DESTROYED, value = 0) == opened, "a value was not destroyed once");
     assert(core.atomic.exchange<usize, 0>(&FAILED, value = 0) == 1, "a value was refused");
+    assert(core.atomic.exchange<usize, 0>(&FINISHED, value = 0) == opened, "a finalizer was refused");
     assert(opened == 1, "a value is missing");
 }
 

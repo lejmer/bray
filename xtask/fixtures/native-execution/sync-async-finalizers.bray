@@ -67,6 +67,8 @@ struct Rejecting
 {
     async finalize() -> Result<unit, i32>
     {
+        _ = core.atomic.fetch_add<usize, 0>(&STARTED, value = 1);
+
         await std.task.yield_now();
 
         _ = core.atomic.fetch_add<usize, 0>(&FINISHED, value = 1);
@@ -84,6 +86,8 @@ struct Panicking
 {
     async finalize()
     {
+        _ = core.atomic.fetch_add<usize, 0>(&STARTED, value = 1);
+
         await std.task.yield_now();
 
         _ = core.atomic.fetch_add<usize, 0>(&FINISHED, value = 1);
@@ -144,9 +148,10 @@ func verify(ended: usize, failed: usize = 1)
 {
     let opened = core.atomic.exchange<usize, 0>(&OPENED, value = 0);
 
-    assert(core.atomic.exchange<usize, 0>(&FINISHED, value = 0) == opened, "finalizer did not run to its end once");
-    assert(core.atomic.exchange<usize, 0>(&DESTROYED, value = 0) == opened, "value was not destroyed once");
+    assert(core.atomic.exchange<usize, 0>(&STARTED, value = 0) == opened, "a finalizer did not start once");
+    assert(core.atomic.exchange<usize, 0>(&DESTROYED, value = 0) == opened, "a value was not destroyed once");
     assert(core.atomic.exchange<usize, 0>(&FAILED, value = 0) == failed, "a value was refused");
+    assert(core.atomic.exchange<usize, 0>(&FINISHED, value = 0) == opened, "a finalizer was refused");
     assert(opened == ended, "a value is missing");
 }
 

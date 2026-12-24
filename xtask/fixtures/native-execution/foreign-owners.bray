@@ -4,6 +4,13 @@ trusted module foreign_owners;
 using core.atomic;
 using std.task;
 
+// Each value that Bray owns, and each case that then failed with its values.
+static OPENED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static FAILED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static STARTED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
 static FINISHED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
 static DESTROYED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
@@ -15,6 +22,8 @@ struct Session
 
     async finalize()
     {
+        _ = core.atomic.fetch_add<usize, 0>(&STARTED, value = 1);
+
         await std.task.yield_now();
 
         _ = core.atomic.fetch_add<usize, 0>(&FINISHED, value = 1);
@@ -81,119 +90,222 @@ extern trusted func pass_choice(pos choice: Choice) -> Choice
 extern trusted func call(pos callback: Callback, pos session: Session) -> Session
     uses(foreign_call);
 
+func open<T>(pos value: T) -> T
+{
+    _ = core.atomic.fetch_add<usize, 0>(&OPENED, value = 1);
+
+    return value;
+}
+
+func fail<T>(pos value: T)
+{
+    _ = core.atomic.fetch_add<usize, 0>(&FAILED, value = 1);
+
+    panic("");
+}
+
+// Every value that Bray owned ended once. A refused allocation keeps a case from failing with all of its values.
+func verify(ended: usize)
+{
+    let opened = core.atomic.exchange<usize, 0>(&OPENED, value = 0);
+
+    assert(core.atomic.exchange<usize, 0>(&STARTED, value = 0) == opened, "a finalizer did not start once");
+    assert(core.atomic.exchange<usize, 0>(&DESTROYED, value = 0) == opened, "a value was not destroyed once");
+    assert(core.atomic.exchange<usize, 0>(&FAILED, value = 0) == 1, "a value was refused");
+    assert(core.atomic.exchange<usize, 0>(&FINISHED, value = 0) == opened, "a finalizer was refused");
+    assert(opened == ended, "a value is missing");
+}
+
 @abi(c)
 func pass(pos session: Session) -> Session
 {
     return session;
 }
 
-// The caller's value ends here, and it gets another one.
+// The value that it got ends here, on a failing exit that it catches.
 @abi(c)
 func replace(pos session: Session) -> Session
 {
-    return { value = session.value + 1 };
+    let value = session.value + 1;
+
+    _ = catch
+    {
+        end(session);
+
+        yield unit;
+    };
+
+    return open(
+        Session
+        {
+            value = value
+        }
+    );
 }
 
-func fail<T>(pos value: T)
+func end(pos session: Session)
 {
     panic("");
-}
-
-func verify(ended: usize)
-{
-    assert(core.atomic.exchange<usize, 0>(&FINISHED, value = 0) == ended, "finalizer did not run to its end once");
-    assert(core.atomic.exchange<usize, 0>(&DESTROYED, value = 0) == ended, "value was not destroyed once");
-}
-
-// A kept value belongs to C, so nothing ends it here.
-trusted func create_and_keep()
-    uses(foreign_call)
-{
-    {
-        let made = trusted make(1);
-    }
-
-    verify(ended = 1);
-
-    trusted keep(trusted make(2));
-    verify(ended = 0);
-
-    {
-        let released = trusted release();
-
-        assert(released.value == 2, "C returned another value");
-    }
-
-    verify(ended = 1);
-}
-
-trusted func pass_through()
-    uses(foreign_call)
-{
-    {
-        let pair = trusted swap(Pair { first = { value = 1 }, second = { value = 2 } });
-
-        assert(pair.first.value == 2, "the pair was not swapped");
-    }
-
-    verify(ended = 2);
-
-    {
-        let held = trusted pass_choice(trusted make_choice(1, 3));
-        let empty = trusted pass_choice(trusted make_choice(0, 3));
-
-        assert(held matches Choice.Held(_), "the variant changed");
-        assert(empty matches Choice.Empty, "the variant changed");
-    }
-
-    verify(ended = 1);
-}
-
-trusted func call_back()
-    uses(foreign_call)
-{
-    let passing: Callback = pass;
-    let replacing: Callback = replace;
-
-    {
-        let passed = trusted call(passing, { value = 1 });
-    }
-
-    verify(ended = 1);
-
-    {
-        let replaced = trusted call(replacing, { value = 1 });
-
-        assert(replaced.value == 2, "the callback returned another value");
-    }
-
-    verify(ended = 2);
-
-    // Without C in between, the same function keeps the same agreement.
-    {
-        let replaced = replace(pass({ value = 1 }));
-    }
-
-    verify(ended = 2);
 }
 
 trusted func fail_with_made()
     uses(foreign_call)
 {
-    let choice = trusted make_choice(1, 1);
+    fail(open(trusted make(1)));
+}
 
-    fail(trusted make(2));
+// A kept value belongs to C, so nothing ends it here.
+trusted func fail_with_released()
+    uses(foreign_call)
+{
+    trusted keep(
+        open(
+            Session
+            {
+                value = 2
+            }
+        )
+    );
+
+    _ = core.atomic.fetch_sub<usize, 0>(&OPENED, value = 1);
+
+    let released = open(trusted release());
+
+    assert(released.value == 2, "C returned another value");
+    fail(released);
+}
+
+trusted func fail_with_pair()
+    uses(foreign_call)
+{
+    let pair = trusted swap(
+        Pair
+        {
+            first = open(
+                Session
+                {
+                    value = 1
+                }
+            ),
+            second = open(
+                Session
+                {
+                    value = 2
+                }
+            )
+        }
+    );
+
+    assert(pair.first.value == 2, "the pair was not swapped");
+    fail(pair);
+}
+
+trusted func fail_with_choices()
+    uses(foreign_call)
+{
+    let choices = [
+        trusted pass_choice(open(trusted make_choice(1, 3))),
+        trusted pass_choice(trusted make_choice(0, 3))
+    ];
+
+    assert(choices[0] matches Choice.Held(session = _), "the variant changed");
+    assert(choices[1] matches Choice.Empty, "the variant changed");
+    fail(choices);
+}
+
+trusted func fail_after_callback(pos callback: Callback, value: i32)
+    uses(foreign_call)
+{
+    let result = trusted call(
+        callback,
+        open(
+            Session
+            {
+                value = 1
+            }
+        )
+    );
+
+    assert(result.value == value, "the callback returned another value");
+    fail(result);
+}
+
+// Without C in between, the same functions keep the same agreement.
+func fail_after_direct_calls()
+{
+    fail(
+        replace(
+            pass(
+                open(
+                    Session
+                    {
+                        value = 1
+                    }
+                )
+            )
+        )
+    );
 }
 
 func main()
 {
-    create_and_keep();
-    pass_through();
-    call_back();
-
-    let failed = catch
+    _ = catch
     {
         fail_with_made();
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    _ = catch
+    {
+        fail_with_released();
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    _ = catch
+    {
+        fail_with_pair();
+
+        yield unit;
+    };
+
+    verify(ended = 2);
+
+    _ = catch
+    {
+        fail_with_choices();
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    _ = catch
+    {
+        fail_after_callback(pass, value = 1);
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    _ = catch
+    {
+        fail_after_callback(replace, value = 2);
+
+        yield unit;
+    };
+
+    verify(ended = 2);
+
+    _ = catch
+    {
+        fail_after_direct_calls();
 
         yield unit;
     };
