@@ -529,3 +529,88 @@ fn an_implementation_without_an_optional_result_meets_the_contract_about_it() {
         assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), expected, &source);
     }
 }
+
+const FRAMES: &str = r#"
+    module app;
+
+    trait Shape
+    {
+        func sides() -> usize?;
+        func corners() -> usize;
+    }
+
+    trait KnownShape = Shape
+    {
+        func sides() -> usize;
+    }
+
+    trait SmallShape = Shape
+    {
+        func corners() -> usize
+            ensures(result < 3);
+    }
+
+    struct Frame<S>
+    {
+        inner: S;
+    }
+
+    impl Frame<S>(Shape)
+        with(S: Shape)
+    {
+        func sides() -> usize?
+            when(S: KnownShape)
+            {
+                ensures(result matches ?_)
+            }
+        {
+            return self.inner.sides();
+        }
+
+        func corners() -> usize
+            when(S: SmallShape)
+            {
+                ensures(result < 3)
+            }
+        {
+            return self.inner.corners();
+        }
+    }
+
+    func known<S>(pos shape: &S)
+        with(S: KnownShape)
+    {
+    }
+
+    func small<S>(pos shape: &S)
+        with(S: SmallShape)
+    {
+    }
+"#;
+
+#[test]
+fn a_generic_caller_uses_its_constraints_to_meet_a_refinement() {
+    const NOT_MET: Option<DiagnosticKind> = Some(DiagnosticKind::CheckingNoApplicableCandidate);
+    const NOT_VIEWED: Option<DiagnosticKind> = Some(DiagnosticKind::CheckingUnmetViewRefinement);
+
+    for (constraint, body, expected) in [
+        ("KnownShape", "known(&frame.*);", None),
+        ("KnownShape", "known(&frame.inner);", None),
+        ("SmallShape", "small(&frame.*);", None),
+        ("KnownShape", "small(&frame.*);", NOT_MET),
+        ("Shape", "known(&frame.*);", NOT_MET),
+        ("KnownShape", "let shape: &view KnownShape = &frame.*;", None),
+        ("SmallShape", "let shape: &view KnownShape = &frame.*;", NOT_VIEWED),
+    ] {
+        let source = format!(
+            "{FRAMES}
+            func use_frame<S>(pos frame: &Frame<Frame<S>>)
+                with(S: {constraint})
+            {{
+                {body}
+            }}"
+        );
+
+        assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), expected, &source);
+    }
+}

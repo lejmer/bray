@@ -5,9 +5,10 @@ use std::collections::BTreeMap;
 use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
 use bray_bound_tree::BoundUnitKey;
 use bray_symbols::{
-    AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraint, ImplementationInstanceId,
-    RefinedTraitApplicationQuery, SelfTypeContext, SemanticValueStore, SemanticValueStoreError, SymbolQueryRequest,
-    TraitApplicationId, TraitCallableMemberSymbolId, TraitSymbolId, TypeData, TypeId,
+    AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraint, CheckedConstraintKind,
+    ImplementationInstanceId, RefinedTraitApplicationQuery, SelfTypeContext, SemanticValueStore,
+    SemanticValueStoreError, SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId, TraitSymbolId,
+    TypeData, TypeId,
 };
 
 use super::Compilation;
@@ -134,9 +135,12 @@ impl Compilation {
         &self,
         declaration: CallableSymbolId,
         implementation: ImplementationInstanceId,
+        known: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         let binding_context = self.binding_context(cancellation)?;
+
+        let known = KnownConditions::default().with_guards(known.iter().copied());
 
         let groups = crate::compilation::binder::present_result_guards(&binding_context, declaration.into_any())
             .map_err(binding_query_error)?;
@@ -150,13 +154,7 @@ impl Compilation {
 
             for (_, condition) in &group {
                 for substitution in &substitutions {
-                    holds = holds
-                        && self.static_condition_holds(
-                            *condition,
-                            *substitution,
-                            &KnownConditions::default(),
-                            cancellation,
-                        )?;
+                    holds = holds && self.static_condition_holds(*condition, *substitution, &known, cancellation)?;
                 }
             }
 
@@ -292,6 +290,7 @@ impl Compilation {
         &self,
         (subject, refinement): (TypeId, TraitApplicationId),
         implementation: ImplementationInstanceId,
+        known: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         let symbols = self.symbol_graph()?;
@@ -345,7 +344,13 @@ impl Compilation {
 
             let restated = (subject, refinement, restated.into());
 
-            if !self.declaration_promises_restated(restated, member.into(), declaration, instance, cancellation)? {
+            if !self.declaration_promises_restated(
+                restated,
+                (member.into(), declaration),
+                instance,
+                known,
+                cancellation,
+            )? {
                 return Ok(false);
             }
         }
@@ -358,9 +363,9 @@ impl Compilation {
     fn declaration_promises_restated(
         &self,
         (subject, refinement, restated): (TypeId, TraitApplicationId, CallableSymbolId),
-        member: CallableSymbolId,
-        declaration: AnySymbolId,
+        (member, declaration): (CallableSymbolId, AnySymbolId),
         implementation: ImplementationInstanceId,
+        known: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         let declaration =
@@ -395,7 +400,7 @@ impl Compilation {
 
         if needs_present_result
             && is_built_in
-            && !self.guards_promise_present_result(declaration, implementation, cancellation)?
+            && !self.guards_promise_present_result(declaration, implementation, known, cancellation)?
         {
             return Ok(false);
         }
@@ -434,6 +439,7 @@ impl Compilation {
         let comparison = ContractComparison {
             member: fulfilled.as_ref(),
             instance: provided.as_ref(),
+            known,
             stated: Some(member_signature.value().clauses()),
             needs_present_result: needs_present_result && !is_built_in,
         };

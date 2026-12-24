@@ -101,7 +101,12 @@ impl Compilation {
             return Ok(None);
         };
 
-        if self.implementation_meets_refinement((cursor, counted.trait_application()), implementation, cancellation)? {
+        if self.implementation_meets_refinement(
+            (cursor, counted.trait_application()),
+            implementation,
+            evidence,
+            cancellation,
+        )? {
             self.remaining_function(implementation, cancellation)
         } else {
             Ok(None)

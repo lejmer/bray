@@ -461,6 +461,17 @@ pub trait CheckerRequestContext: Sync {
         Ok(None)
     }
 
+    /// Whether `subject` meets the trait refinement `application` through `implementation`, which implements the
+    /// application that the refinement refines, where the `known` conditions hold.
+    fn implementation_meets_refinement(
+        &self,
+        (_subject, _application): (TypeId, TraitApplicationId),
+        _implementation: bray_symbols::ImplementationInstanceId,
+        _known: &[bray_symbols::CheckedConstraintKind],
+    ) -> CheckerQueryResult<bool, Self::UpstreamError> {
+        Ok(false)
+    }
+
     /// Resolves one selected type-valued member projection when its witness is available.
     fn selected_type_valued_member(
         &self,

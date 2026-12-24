@@ -143,6 +143,7 @@ impl Compilation {
                         ImplementationSelection::Selected(implementation) => self.implementation_meets_refinement(
                             (subject, *application),
                             *implementation,
+                            &constraint_evidence(&constraints),
                             context.cancellation(),
                         )?,
                         _ => false,

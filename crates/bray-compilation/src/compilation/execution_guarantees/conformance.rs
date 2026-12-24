@@ -26,6 +26,8 @@ pub(in crate::compilation) struct ContractComparison<'a> {
     /// What writes the conditions of the declaration for one instance of the implementation that has it, when the
     /// comparison is about one.
     pub(in crate::compilation) instance: Option<&'a FulfilledMember>,
+    /// The conditions that hold where the comparison is made, which can be about the arguments of `instance`.
+    pub(in crate::compilation) known: &'a [CheckedConstraintKind],
     /// What a call can keep and change when the declaration doesn't say so. Without it, the check of the body holds the
     /// declaration to the `borrows(...)` and `writes(...)` clauses of the trait member.
     pub(in crate::compilation) stated: Option<&'a AccessClauses>,
@@ -264,6 +266,8 @@ impl Compilation {
 
             given.push(condition);
         }
+
+        given.extend_from_slice(comparison.known);
 
         Ok(Some(KnownConditions::default().with_guards(given)))
     }

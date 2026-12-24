@@ -492,14 +492,23 @@ where
                 return crate::storage::type_is_copyable_with(context, &copyable, subject, diagnostics);
             }
 
+            let known = known.iter().copied().collect::<Vec<_>>();
+            let refined = context.refined_trait_application(application)?;
+
             let selection = context.implementation_selection_with_constraint_evidence(
-                ImplementationRequirementKey::new(subject, application),
-                &known.iter().copied().collect::<Vec<_>>(),
+                ImplementationRequirementKey::new(subject, refined.unwrap_or(application)),
+                &known,
             )?;
 
             diagnostics.extend(selection.diagnostics().iter().cloned());
 
-            Ok(matches!(selection.value(), ImplementationSelection::Selected(_)))
+            match (selection.value(), refined) {
+                (ImplementationSelection::Selected(implementation), Some(_)) => {
+                    context.implementation_meets_refinement((subject, application), *implementation, &known)
+                }
+                (ImplementationSelection::Selected(_), None) => Ok(true),
+                _ => Ok(false),
+            }
         }
     }
 }
