@@ -48,9 +48,11 @@ pub(super) fn map_arguments(
     for (source_ordinal, (argument, parameter_index)) in arguments.iter().zip(parameter_indices).enumerate() {
         let actual = expression_type(types, argument.expression());
 
-        recovered |= argument.is_recovered() || actual.is_recovered();
+        recovered |= argument.is_recovered();
 
         let Some(parameter_index) = parameter_index else {
+            recovered |= actual.is_recovered();
+
             let conversion = variadic_argument_conversion(request, actual.ty());
 
             let ordinal = super::super::capacity::selection_ordinal_u32(source_ordinal);

@@ -284,6 +284,21 @@ impl TypeInferenceContext {
         }
     }
 
+    /// Forgets the type that an expression has because of its parts, so that the parts give it one again.
+    pub(super) fn forget_derived_evidence(&mut self, id: InferenceTypeId, expression: BoundExpressionId) {
+        let root = self.find(id);
+        let index = root.to_index().expect("an inference variable has a host index");
+        let node = &mut self.nodes[index];
+
+        if node
+            .evidence
+            .is_some_and(|current| current.site == TypeSite::Expression(expression))
+        {
+            node.evidence = None;
+            self.revision = self.revision.saturating_add(1);
+        }
+    }
+
     /// Adds an expected type and returns whether the variable didn't have it yet.
     pub(super) fn add_expectation(&mut self, id: InferenceTypeId, expected: ExpectedType) -> bool {
         let root = self.find(id);

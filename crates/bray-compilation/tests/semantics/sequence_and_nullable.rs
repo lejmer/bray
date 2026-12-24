@@ -1,7 +1,10 @@
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_bound_tree::{CheckedMemoryOperationKind, SemanticSelection};
 use bray_compiler_known::ImplementationHook;
+use bray_diagnostics::DiagnosticKind;
 use bray_ir::{MirBinaryOperator, MirNullableQueryKind, MirOperationKind};
+
+use super::support::fixtures::source_errors;
 
 #[test]
 fn sequence_methods_need_a_call() {
@@ -198,4 +201,77 @@ func inspect(pos value: i32) -> bool
 
     assert!(lowered.value().is_none());
     assert!(lowered.diagnostics().has_errors());
+}
+
+#[test]
+fn nullable_elements_accept_present_values_and_none() {
+    let program = |body: &str| {
+        format!(
+            "
+            module app;
+
+            struct Pair
+            {{
+                left: [i32?; 2];
+                right: (i32?, string);
+            }}
+
+            const SLOTS: [i32?; 3] = [1, none, 3];
+
+            const FILLED: [i32?; 2] = [7; 2];
+
+            const MIXED: (i32?, i32) = (5, 6);
+
+            func take(pos slots: [i32?; 2]) {{}}
+
+            func take_text(pos slots: [string?; 2]) {{}}
+
+            overload pick = {{ take, take_text }}
+
+            func example(known: i32, absent: i32?, is_known: bool)
+            {{
+                {body}
+            }}
+            "
+        )
+    };
+
+    for body in [
+        "let slots: [i32?; 2] = [known, absent];",
+        "let slots: [i32?; 2] = [absent, known];",
+        "let slots: [i32?; 2] = [known, none];",
+        "let slots: [i32?; 2] = [1, none];",
+        "let slots: [i32?; 2] = [known; 2];",
+        "let slots: [i32?; 2] = [each value in 0..2 { yield value; }];",
+        "let slots: [i32?; 2] = [if is_known { yield known; } else { yield none; }, known];",
+        "let pair: (i32?, i32) = (known, 1);",
+        "let nested: ([i32?; 1], (i32?, i32)) = ([known], (none, 2));",
+        "let rows: [[i32?; 2]; 2] = [[known, none], [2; 2]];",
+        "let slots: [i32?; 2]? = [known, none];",
+        "let pair: Pair = { left = [known, 2], right = (known, \"\") };",
+        "take([known, none]);",
+        "take([known, 2]);",
+        "pick([known, none]);",
+        "pick([known, known]);",
+        "pick([known; 2]);",
+        "pick([none, known]);",
+        "take([each value in 0..2 { yield value; }]);",
+        "take(if is_known { yield [known, known]; } else { yield [none, 1]; });",
+        "let slots: [i32?; 2] = if is_known { yield [known, known]; } else { yield [none, 1]; };",
+        "pick(if is_known { yield [known, known]; } else { yield [none, 1]; });",
+    ] {
+        assert_eq!(source_errors(&program(body)), [], "{body}");
+    }
+
+    for (body, text) in [
+        ("let slots: [i32?; 2] = [known, \"\"];", "\"\""),
+        ("let pair: (i32?, i32) = (known, absent);", "absent"),
+        ("let slots: [i32??; 1] = [known];", "known"),
+    ] {
+        assert_eq!(
+            source_errors(&program(body)),
+            [(DiagnosticKind::CheckingIncompatibleExpressionType, text.to_owned())],
+            "{body}"
+        );
+    }
 }

@@ -86,6 +86,7 @@ After argument mapping, an explicitly supplied argument matches its parameter ty
 
 - The argument has the parameter's type.
 - The argument has type `T` and the parameter has type `T?`. The call constructs a present nullable value.
+- The argument is `none` and the parameter type is nullable.
 - The argument is a numeric literal that admits the parameter's numeric type under
   [literal adaptation](literal-expressions.md#literal-adaptation).
 - The argument is a function name or a lambda, and the parameter type is a callable type `F` or `F?`. The function or
@@ -93,6 +94,8 @@ After argument mapping, an explicitly supplied argument matches its parameter ty
 - The argument has type `never`. Such an argument doesn't rule out any overload.
 - The argument gets its value from `yield` or `break` expressions, as an `if` can, and each value that they supply
   matches the parameter type. A value of type `never` is not compared.
+- The argument is a tuple expression or an array expression, the parameter type is a tuple or array type with as many
+  elements, or its nullable type, and each element matches its element type.
 - The argument can form the [trait view](method-call-expressions.md#method-selection-and-call-checking) that the
   parameter type names.
 

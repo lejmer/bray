@@ -58,8 +58,48 @@ func broken_value() -> i32?
     };
 }
 
+const SLOTS: [i32?; 3] = [1, none, 3];
+
+const FILLED: [i32?; 2] = [7; 2];
+
+func has_value(pos slot: i32?, value: i32) -> bool
+{
+    return slot matches ?found && found == value;
+}
+
+func has_nullable_elements(known: i32, absent: i32?) -> bool
+{
+    let slots: [i32?; 3] = [known, absent, 9];
+    let filled: [i32?; 2] = [known; 2];
+
+    let made: [i32?; 2] = [
+        each value in known..known + 2
+        {
+            yield value;
+        }
+    ];
+
+    let (first, (second, third)): (i32?, (i32, i32?)) = (known, (3, none));
+
+    return has_value(slots[0], value = known) && slots[1].is_absent() && has_value(slots[2], value = 9) && has_value(
+        filled[1],
+        value = known
+    ) && has_value(made[0], value = known) && has_value(made[1], value = known + 1) && has_value(
+        first,
+        value = known
+    ) && second == 3 && third.is_absent() && has_value(SLOTS[0], value = 1) && SLOTS[1].is_absent() && has_value(
+        SLOTS[2],
+        value = 3
+    ) && has_value(FILLED[1], value = 7);
+}
+
 func main() -> i32
 {
+    if !has_nullable_elements(known = 5, absent = none)
+    {
+        return 11;
+    }
+
     let mut generic: GenericCounter<i32> =
     {
         calls = 0,
