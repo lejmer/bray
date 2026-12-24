@@ -1,8 +1,14 @@
-module thread_refused_allocation;
+@link(name = "bray_allocation_probe")
+trusted module thread_refused_allocation;
 
 using core.atomic;
 using std.task;
 using std.thread;
+
+@abi(c)
+@symbol(name = "bray_allocation_probe_held_records")
+extern trusted func held_records() -> u32
+    uses(foreign_call);
 
 static FINALIZED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
@@ -27,9 +33,50 @@ static LOCAL: Local =
     value = 5
 };
 
-func read(pos state: unit) -> usize
+// Its destructor can panic, so each live value holds one report record.
+struct Held
 {
-    return LOCAL.value;
+    value: usize;
+
+    destruct()
+    {
+        assert(self.value != 0, "a held value was lost");
+    }
+}
+
+func read(pos state: Held) -> usize
+{
+    return LOCAL.value + state.value;
+}
+
+// Each count leaves a different number of free records, so every admission of the thread start has to
+// grow the pool in one of the runs.
+func start_thread(pos held_count: usize)
+{
+    let held: Held =
+    {
+        value = 1
+    };
+
+    if held_count != 0
+    {
+        start_thread(held_count - 1);
+
+        return;
+    }
+
+    match consume std.thread.start<Held, usize>(read, held)
+    {
+        case Ok(started)
+        {
+            let mut thread = started;
+            let result = try thread.join();
+
+            assert(result == 6, "the thread lost its value");
+            assert(core.atomic.load<usize, 1>(&FINALIZED) == 1, "the thread kept its value");
+        }
+        case Error(_) { panic("the thread was refused"); }
+    }
 }
 
 async func child() -> usize
@@ -41,7 +88,8 @@ async func child() -> usize
 
 // The main thread, a worker and a separate thread each secure the cleanup of their own value before
 // their code runs, so an access to the value cannot fail.
-async func main()
+trusted async func main()
+    uses(foreign_call)
 {
     assert(LOCAL.value == 5, "the main thread lost its value");
 
@@ -49,16 +97,5 @@ async func main()
 
     assert(value == 3, "the child lost its value");
 
-    match consume std.thread.start<unit, usize>(read, unit)
-    {
-        case Ok(started)
-        {
-            let mut thread = started;
-            let result = try thread.join();
-
-            assert(result == 5, "the thread lost its value");
-            assert(core.atomic.load<usize, 1>(&FINALIZED) == 1, "the thread kept its value");
-        }
-        case Error(_) { panic("the thread was refused"); }
-    }
+    start_thread(trusted held_records() as usize);
 }

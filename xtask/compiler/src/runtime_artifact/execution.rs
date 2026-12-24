@@ -369,11 +369,11 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 )));
             }
 
-            if matches!(name, "async-refused-allocation" | "thread-refused-allocation") {
+            if name == "async-refused-allocation" {
                 refuse_each_allocation(name, executable.path(), mode, 0)?;
             }
 
-            if name == "async-refused-records" {
+            if matches!(name, "async-refused-records" | "thread-refused-allocation") {
                 for held in 0..HELD_RECORD_COUNTS {
                     refuse_each_allocation(name, executable.path(), mode, held)?;
                 }

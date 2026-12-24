@@ -173,10 +173,10 @@ internal struct ThreadConstruction<State, T>
 
 struct Thread<T>
 {
-    internal owner: u64;
+    internal mut owner: u64;
     // The handle releases the storage, and the running thread puts its outcome into it.
     internal storage: core.memory.SharedOwner<ThreadStorage<T>>;
-    internal identity: Id;
+    internal mut identity: Id;
     internal mut active: bool;
 
     func id() -> Id
