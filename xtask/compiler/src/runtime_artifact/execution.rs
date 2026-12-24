@@ -416,11 +416,11 @@ fn refuse_each_allocation(name: &str, executable: &Path, mode: &str, held: usize
 
     const MAXIMUM_ATTEMPTS: usize = 1000;
 
-    // Without any more memory, each of these fails on its own: the entry, the finalizers of its two live sessions, and
-    // the static that misses them.
+    // Without any more memory, each of these fails on its own: the entry, its child task, the finalizers of their two
+    // live sessions, and the static that misses them.
     for (variable, reports) in [
         ("BRAY_ALLOCATION_PROBE_REJECT_ONE", 1..=1),
-        ("BRAY_ALLOCATION_PROBE_REJECT", 1..=4),
+        ("BRAY_ALLOCATION_PROBE_REJECT", 1..=5),
     ] {
         for attempt in 1..=MAXIMUM_ATTEMPTS {
             let command = Exec::cmd(executable)
