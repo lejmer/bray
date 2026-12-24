@@ -219,6 +219,13 @@ trusted func through_a_choice(pos left: DataPointer<u8>, pos right: DataPointer<
         trusted core.memory.valid_write<u8>(pointer = left, count = 1),
         trusted core.memory.aligned_for<u8>(pointer = left),
     )
+    ensures(
+        !condition || !trusted core.memory.owned_allocation(pointer = left, bytes = 8, align = 8),
+        !condition || !trusted core.memory.cleanup_resolved(pointer = left, count = 8),
+        !condition || !trusted core.memory.valid_write<u8>(pointer = left, count = 1),
+        condition || !trusted core.memory.owned_allocation(pointer = right, bytes = 8, align = 8),
+        condition || !trusted core.memory.cleanup_resolved(pointer = right, count = 8),
+    )
     uses(manual_alloc, raw_memory, unchecked_init)
 {
     let pointer = if condition { yield left; } else { yield right; };
@@ -290,7 +297,10 @@ trusted predicate filled(holder: &Holder);
 
 func needs(pos holder: &Holder) requires(trusted filled(holder = holder)) {}
 
-trusted func overwrites(pos holder: &Holder) requires(trusted filled(holder = holder)) uses(raw_memory, unchecked_init)
+trusted func overwrites(pos holder: &Holder)
+    requires(trusted filled(holder = holder))
+    ensures(!trusted filled(holder = holder))
+    uses(raw_memory, unchecked_init)
 {
     writable(holder.pointer);
     trusted core.memory.write<Payload>(holder.pointer, { value = 2 });
@@ -299,7 +309,9 @@ trusted func overwrites(pos holder: &Holder) requires(trusted filled(holder = ho
 
 extern trusted func scribble(pos pointer: DataPointer<Payload>);
 
-trusted func hands_over(pos holder: &Holder) requires(trusted filled(holder = holder))
+trusted func hands_over(pos holder: &Holder)
+    requires(trusted filled(holder = holder))
+    ensures(!trusted filled(holder = holder))
 {
     scribble(holder.pointer);
     trusted needs(holder);
@@ -463,6 +475,14 @@ trusted func release<T>(pos pointer: DataPointer<T>, pos bytes: usize)
         ),
         trusted core.memory.cleanup_resolved(pointer = core.memory.byte_address<T>(pointer), count = bytes),
     )
+    ensures(
+        !trusted core.memory.owned_allocation(
+            pointer = core.memory.byte_address<T>(pointer),
+            bytes = bytes,
+            align = 8,
+        ),
+        !trusted core.memory.cleanup_resolved(pointer = core.memory.byte_address<T>(pointer), count = bytes),
+    )
     uses(manual_alloc)
 {
     trusted core.memory.deallocate(core.memory.byte_address<T>(pointer), bytes = bytes, align = 8);
@@ -476,6 +496,14 @@ trusted func release_twice<T>(pos pointer: DataPointer<T>)
             align = 8,
         ),
         trusted core.memory.cleanup_resolved(pointer = core.memory.byte_address<T>(pointer), count = 64),
+    )
+    ensures(
+        !trusted core.memory.owned_allocation(
+            pointer = core.memory.byte_address<T>(pointer),
+            bytes = 64,
+            align = 8,
+        ),
+        !trusted core.memory.cleanup_resolved(pointer = core.memory.byte_address<T>(pointer), count = 64),
     )
 {
     trusted release<T>(pointer, 64);
