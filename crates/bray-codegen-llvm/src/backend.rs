@@ -26,7 +26,7 @@ use crate::mapping::{LlvmTypeMappings, create_debug_metadata, declare_symbols};
 use crate::optimization::optimize_module;
 use crate::serialization::serialize_artifact;
 use crate::session::LlvmBackendSession;
-use crate::translation::{TranslationError, translate_instances};
+use crate::translation::{TranslationError, assume_empty_entry_outcomes, translate_instances};
 
 const BACKEND_NAME: &str = "llvm";
 const BACKEND_REVISION: &str = "1";
@@ -196,7 +196,7 @@ impl LlvmCodeGenerator {
             return Ok(CodegenOutcome::cancelled(DiagnosticBag::new()));
         }
 
-        optimize_module(&module, &machine, *request.options())?;
+        optimize_module(&module, &machine, request)?;
 
         if request.cancellation().is_cancelled() {
             return Ok(CodegenOutcome::cancelled(DiagnosticBag::new()));
@@ -292,7 +292,12 @@ impl LlvmCodeGenerator {
         let content = if kind == BackendArtifactKind::BackendBitcode
             && request.artifacts().serialization().bitcode_semantics() == bray_codegen::BackendBitcodeSemantics::ThinLto
         {
-            match self.thin_lto_bitcode(request.target(), machine, module, request.cancellation())? {
+            // Only link-time optimization needs the statements again, so other artifacts of the module stay as they were.
+            let module = module.clone();
+
+            assume_empty_entry_outcomes(&module, request.mappings())?;
+
+            match self.thin_lto_bitcode(request.target(), machine, &module, request.cancellation())? {
                 BackendBitcodeOptimizationOutcome::Complete(content) => content,
                 BackendBitcodeOptimizationOutcome::Cancelled => return Ok(None),
             }

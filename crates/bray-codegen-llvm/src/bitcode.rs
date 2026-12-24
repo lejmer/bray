@@ -52,8 +52,8 @@ pub(crate) fn merge_modules<'context>(
 
 /// Serializes a module with the summary and hash that thin link-time optimization needs.
 ///
-/// LLVM's C interface writes a summary only through its embedding pass, which supports ELF and COFF. The host optimizer
-/// covers Mach-O.
+/// LLVM's C interface writes a summary only through its embedding pass, which supports ELF and COFF and adds a global to
+/// the module. The host optimizer covers Mach-O.
 pub(crate) fn thin_lto_bitcode(
     machine: &LlvmTargetMachine,
     module: &Module<'_>,
@@ -62,13 +62,10 @@ pub(crate) fn thin_lto_bitcode(
     cancellation: &dyn Cancellation,
 ) -> Result<BackendBitcodeOptimizationOutcome, CodegenFailure> {
     if matches!(object_format, ObjectFormat::Elf | ObjectFormat::Coff) {
-        // The pass adds a global, so it runs on a copy and other artifacts of the module stay as they were.
-        let embedding = module.clone();
-
         // The summary refers to symbols by identities that a separate pass assigns.
-        machine.run_passes(&embedding, "assign-guid,embed-bitcode<thinlto>")?;
+        machine.run_passes(module, "assign-guid,embed-bitcode<thinlto>")?;
 
-        let initializer = embedding
+        let initializer = module
             .get_global(EMBEDDED_BITCODE_GLOBAL)
             .and_then(|global| global.get_initializer())
             .expect("LLVM's embedding pass must define the embedded bitcode")

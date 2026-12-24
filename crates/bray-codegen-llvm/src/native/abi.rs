@@ -62,6 +62,9 @@ pub(crate) fn runtime_attributes(
 
     if let Some(result) = runtime_indirect_result_type(context, target, role) {
         attributes.push((AttributeLoc::Param(0), indirect_result_attribute(context, result)?));
+
+        // The runtime keeps no pointer to the storage of its result, so later stores to other memory leave it unchanged.
+        attributes.push((AttributeLoc::Param(0), crate::mapping::enum_attribute("captures", 0, context)?));
     }
 
     if target.machine().architecture() == TargetArchitecture::X86_64 && !uses_microsoft_x64_abi(target) {
