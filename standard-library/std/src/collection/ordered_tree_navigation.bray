@@ -1,220 +1,282 @@
 trusted module std.collection;
 
-internal func ordered_tree_search<Item, Key>(pos tree: &OrderedTree<Item>, pos key: &Key) -> OrderedTreeSearch
+using std.memory;
+using internal std.collection.slot;
+
+/// Returns the position of the first item in a node whose key isn't less than `key`, and whether its key is equal.
+trusted internal func ordered_tree_search_node<Item, Key>(
+    pos tree: &OrderedTree<Item>,
+    pos key: &Key,
+    node: usize,
+    length: usize
+) -> (usize, bool)
     with(Item: OrderedTreeItem<Key>)
+    uses(raw_memory)
 {
-    let mut current: usize? = tree.root;
-    let mut parent: usize? = none;
-    let mut side: OrderedTreeSide = OrderedTreeSide.Root;
+    let first: usize = ordered_tree_slot(node, 0);
+    let end: usize = ordered_tree_slot(node, length);
+    let slots: &[(Item?)] = &trusted std.memory.initialized_slice<(Item?)>(&tree.items)[first..end];
+
+    for position in 0..slots.length()
+    {
+        match slots[position]
+        {
+            case ?item
+            {
+                let ordering: Ordering = item.compare_key(key);
+
+                // Most items are less. A separate test for them compiles to one comparison for keys such as numbers.
+                if !(ordering matches Ordering.Less)
+                {
+                    return (position, ordering matches Ordering.Equal);
+                }
+            }
+            case none { panic("ordered-tree node requires an item in each place it uses"); }
+        }
+    }
+
+    return (length, false);
+}
+
+trusted internal func ordered_tree_search<Item, Key>(pos tree: &OrderedTree<Item>, pos key: &Key) -> OrderedTreeSearch
+    with(Item: OrderedTreeItem<Key>)
+    uses(raw_memory)
+{
+    let mut node: usize = match tree.root
+    {
+        case ?root { yield root; }
+        case none
+        {
+            return
+            {
+                is_found = false,
+                place =
+                {
+                    node = 0,
+                    position = 0,
+                },
+            };
+        }
+    };
+
+    let nodes: &[OrderedTreeNode] = trusted std.memory.initialized_slice<OrderedTreeNode>(&tree.nodes);
 
     while true
     {
-        let index: usize = match current
+        let (position, is_equal) = ordered_tree_search_node<Item, Key>(
+            tree,
+            key,
+            node = node,
+            length = nodes[node].length,
+        );
+
+        if is_equal || nodes[node].level == 0
         {
-            case ?index { yield index; }
-            case none { break; }
+            return
+            {
+                is_found = is_equal,
+                place =
+                {
+                    node = node,
+                    position = position,
+                },
+            };
+        }
+
+        node = nodes[node].children[position];
+    }
+}
+
+internal func ordered_tree_find<Item, Key>(pos tree: &OrderedTree<Item>, pos key: &Key) -> OrderedTreePlace?
+    with(Item: OrderedTreeItem<Key>)
+{
+    let search: OrderedTreeSearch = ordered_tree_search<Item, Key>(tree, key);
+
+    if search.is_found
+    {
+        return search.place;
+    }
+
+    return none;
+}
+
+/// Returns the first item whose key is greater than `key`, or also equal to it when `inclusive` is set.
+trusted internal func ordered_tree_bound<Item, Key>(
+    pos tree: &OrderedTree<Item>,
+    pos key: &Key,
+    inclusive: bool
+) -> OrderedTreePlace?
+    with(Item: OrderedTreeItem<Key>)
+    uses(raw_memory)
+{
+    let mut node: usize = tree.root?;
+    let mut candidate: OrderedTreePlace? = none;
+    let nodes: &[OrderedTreeNode] = trusted std.memory.initialized_slice<OrderedTreeNode>(&tree.nodes);
+
+    while true
+    {
+        let length: usize = nodes[node].length;
+        let (first, is_equal) = ordered_tree_search_node<Item, Key>(tree, key, node = node, length = length);
+
+        let position: usize = if is_equal && !inclusive
+        {
+            yield first + 1;
+        }
+        else
+        {
+            yield first;
         };
 
-        let item: &Item = ordered_tree_item<Item>(tree, index = index);
-
-        parent = current;
-
-        match item.compare_key(key)
+        if position < length
         {
-            case Ordering.Less
+            candidate = OrderedTreePlace
             {
-                current = ordered_tree_node<Item>(tree, index = index).right;
-                side = OrderedTreeSide.Right;
-            }
-            case Ordering.Equal
-            {
-                return
-                {
-                    found = current,
-                    parent = parent,
-                    side = side,
-                };
-            }
-            case Ordering.Greater
-            {
-                current = ordered_tree_node<Item>(tree, index = index).left;
-                side = OrderedTreeSide.Left;
-            }
+                node = node,
+                position = position,
+            };
         }
+
+        if nodes[node].level == 0 || is_equal && inclusive
+        {
+            return candidate;
+        }
+
+        node = nodes[node].children[position];
+    }
+}
+
+/// Returns the first item in the leftmost leaf at or below a node.
+internal func ordered_tree_first_below(pos nodes: &[OrderedTreeNode], pos start: usize) -> OrderedTreePlace
+{
+    let mut node: usize = start;
+
+    while nodes[node].level > 0
+    {
+        node = nodes[node].children[0];
     }
 
     return
     {
-        found = none,
-        parent = parent,
-        side = side,
+        node = node,
+        position = 0,
     };
 }
 
-internal func ordered_tree_bound<Item, Key>(pos tree: &OrderedTree<Item>, pos key: &Key, inclusive: bool) -> usize?
-    with(Item: OrderedTreeItem<Key>)
+/// Returns the last item in the rightmost leaf at or below a node.
+internal func ordered_tree_last_below(pos nodes: &[OrderedTreeNode], pos start: usize) -> OrderedTreePlace
 {
-    let mut current: usize? = tree.root;
-    let mut candidate: usize? = none;
+    let mut node: usize = start;
+
+    while nodes[node].level > 0
+    {
+        node = nodes[node].children[nodes[node].length];
+    }
+
+    return
+    {
+        node = node,
+        position = nodes[node].length - 1,
+    };
+}
+
+trusted internal func ordered_tree_minimum<Item>(pos tree: &OrderedTree<Item>) -> OrderedTreePlace?
+    uses(raw_memory)
+{
+    let root: usize = tree.root?;
+
+    return ordered_tree_first_below(trusted std.memory.initialized_slice<OrderedTreeNode>(&tree.nodes), root);
+}
+
+trusted internal func ordered_tree_maximum<Item>(pos tree: &OrderedTree<Item>) -> OrderedTreePlace?
+    uses(raw_memory)
+{
+    let root: usize = tree.root?;
+
+    return ordered_tree_last_below(trusted std.memory.initialized_slice<OrderedTreeNode>(&tree.nodes), root);
+}
+
+/// Returns the place of the item after `place`. Most successors are in the same leaf.
+trusted internal func ordered_tree_successor<Item>(
+    pos tree: &OrderedTree<Item>,
+    place: OrderedTreePlace
+) -> OrderedTreePlace?
+    uses(raw_memory)
+{
+    let nodes: &[OrderedTreeNode] = trusted std.memory.initialized_slice<OrderedTreeNode>(&tree.nodes);
+    let node: &OrderedTreeNode = &nodes[place.node];
+    let position: usize = place.position + 1;
+
+    if node.level > 0
+    {
+        return ordered_tree_first_below(nodes, node.children[position]);
+    }
+
+    if position < node.length
+    {
+        return OrderedTreePlace
+        {
+            node = place.node,
+            position = position,
+        };
+    }
+
+    return ordered_tree_first_after(nodes, node);
+}
+
+/// Returns the place of the item after all items in and below a node.
+internal func ordered_tree_first_after(pos nodes: &[OrderedTreeNode], pos start: &OrderedTreeNode) -> OrderedTreePlace?
+{
+    let mut node: &OrderedTreeNode = start;
 
     while true
     {
-        let index: usize = match current
+        let parent: usize = node.parent?;
+        let position: usize = node.position;
+
+        node = &nodes[parent];
+
+        if position < node.length
         {
-            case ?index { yield index; }
-            case none { break; }
-        };
+            return OrderedTreePlace
+            {
+                node = parent,
+                position = position,
+            };
+        }
+    }
+}
 
-        let item: &Item = ordered_tree_item<Item>(tree, index = index);
+/// Returns the place of the item after `place`, unless it is `past`.
+internal func ordered_tree_successor_before<Item>(
+    pos tree: &OrderedTree<Item>,
+    place: OrderedTreePlace,
+    past: OrderedTreePlace?
+) -> OrderedTreePlace?
+{
+    let next: OrderedTreePlace = ordered_tree_successor<Item>(tree, place = place)?;
 
-        match item.compare_key(key)
+    if let ?end = past
+    {
+        if next.node == end.node && next.position == end.position
         {
-            case Ordering.Less { current = ordered_tree_node<Item>(tree, index = index).right; }
-            case Ordering.Equal
-            {
-                if inclusive
-                {
-                    return current;
-                }
-
-                current = ordered_tree_node<Item>(tree, index = index).right;
-            }
-            case Ordering.Greater
-            {
-                candidate = current;
-                current = ordered_tree_node<Item>(tree, index = index).left;
-            }
+            return none;
         }
     }
 
-    return candidate;
+    return next;
 }
 
-internal func ordered_tree_minimum<Item>(pos tree: &OrderedTree<Item>, pos start: usize?) -> usize?
-{
-    let mut current: usize? = start;
-    let mut minimum: usize? = none;
-
-    while true
-    {
-        let index: usize = match current
-        {
-            case ?index { yield index; }
-            case none { break; }
-        };
-
-        minimum = current;
-        current = ordered_tree_node<Item>(tree, index = index).left;
-    }
-
-    return minimum;
-}
-
-internal func ordered_tree_maximum<Item>(pos tree: &OrderedTree<Item>, pos start: usize?) -> usize?
-{
-    let mut current: usize? = start;
-    let mut maximum: usize? = none;
-
-    while true
-    {
-        let index: usize = match current
-        {
-            case ?index { yield index; }
-            case none { break; }
-        };
-
-        maximum = current;
-        current = ordered_tree_node<Item>(tree, index = index).right;
-    }
-
-    return maximum;
-}
-
-internal func ordered_tree_successor<Item>(pos tree: &OrderedTree<Item>, index: usize) -> usize?
-{
-    let node: OrderedTreeNode = ordered_tree_node<Item>(tree, index = index);
-
-    match node.right
-    {
-        case ?right { return ordered_tree_minimum<Item>(tree, right); }
-        case none {}
-    }
-
-    let mut current: usize = index;
-    let mut parent: usize? = node.parent;
-
-    while true
-    {
-        let parent_index: usize = parent?;
-        let parent_node: OrderedTreeNode = ordered_tree_node<Item>(tree, index = parent_index);
-
-        match parent_node.left
-        {
-            case ?left
-            {
-                if left == current
-                {
-                    return parent;
-                }
-            }
-            case none {}
-        }
-
-        current = parent_index;
-        parent = parent_node.parent;
-    }
-
-    return none;
-}
-
-internal func ordered_tree_predecessor<Item>(pos tree: &OrderedTree<Item>, index: usize) -> usize?
-{
-    let node: OrderedTreeNode = ordered_tree_node<Item>(tree, index = index);
-
-    match node.left
-    {
-        case ?left { return ordered_tree_maximum<Item>(tree, left); }
-        case none {}
-    }
-
-    let mut current: usize = index;
-    let mut parent: usize? = node.parent;
-
-    while true
-    {
-        let parent_index: usize = parent?;
-        let parent_node: OrderedTreeNode = ordered_tree_node<Item>(tree, index = parent_index);
-
-        match parent_node.right
-        {
-            case ?right
-            {
-                if right == current
-                {
-                    return parent;
-                }
-            }
-            case none {}
-        }
-
-        current = parent_index;
-        parent = parent_node.parent;
-    }
-
-    return none;
-}
-
-/// Returns the node of the first item within the bounds, and the node of the first item after them.
+/// Returns the first item within the bounds, and the first item after them.
 internal func ordered_range<Item, Key>(
     pos tree: &OrderedTree<Item>,
     pos start: Bound<Key>,
     pos end: Bound<Key>,
-) -> (usize?, usize?)
+) -> (OrderedTreePlace?, OrderedTreePlace?)
     with(Item: OrderedTreeItem<Key>)
 {
-    let first: usize? = match start
+    let first: OrderedTreePlace? = match start
     {
-        case Bound.Unbounded { yield ordered_tree_minimum<Item>(tree, tree.root); }
+        case Bound.Unbounded { yield ordered_tree_minimum<Item>(tree); }
         case Bound.Included(value) { yield ordered_tree_bound<Item, Key>(tree, value, inclusive = true); }
         case Bound.Excluded(value) { yield ordered_tree_bound<Item, Key>(tree, value, inclusive = false); }
     };
@@ -226,14 +288,14 @@ internal func ordered_range<Item, Key>(
         case Bound.Excluded(value) { yield (value, false); }
     };
 
-    let index: usize = match first
+    let place: OrderedTreePlace = match first
     {
-        case ?index { yield index; }
+        case ?place { yield place; }
         case none { return (none, none); }
     };
 
     // The start can lie after the end.
-    let is_within: bool = match ordered_tree_item<Item>(tree, index = index).compare_key(key)
+    let is_within: bool = match ordered_tree_item<Item>(tree, place = place).compare_key(key)
     {
         case Ordering.Less { yield true; }
         case Ordering.Equal { yield inclusive; }

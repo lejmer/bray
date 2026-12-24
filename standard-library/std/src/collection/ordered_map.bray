@@ -64,51 +64,39 @@ struct OrderedMap<Key, Value>
     func get(pos key: &Key) -> (&Value)?
         with(Key: TotalOrder<Key>)
     {
-        let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(&self.tree, key);
-
-        let index: usize = search.found?;
+        let place: OrderedTreePlace = ordered_tree_find<OrderedMapItem<Key, Value>, Key>(&self.tree, key)?;
 
         let item: &OrderedMapItem<Key, Value> = ordered_tree_item<OrderedMapItem<Key, Value>>(
             &self.tree,
-            index = index,
+            place = place,
         );
 
         let value: &Value = &item.value;
-        let mut result: (&Value)? = none;
 
-        result = value;
-
-        return result;
+        return value;
     }
 
     /// Mutably borrows the value associated with `key`.
     mut func get_mut(pos key: &Key) -> (&mut Value)?
         with(Key: TotalOrder<Key>)
     {
-        let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(&self.tree, key);
-
-        let index: usize = search.found?;
+        let place: OrderedTreePlace = ordered_tree_find<OrderedMapItem<Key, Value>, Key>(&self.tree, key)?;
 
         let item: &mut OrderedMapItem<Key, Value> = ordered_tree_item_mut<OrderedMapItem<Key, Value>>(
             &mut self.tree,
-            index = index,
+            place = place,
         );
 
         let value: &mut Value = &mut item.value;
-        let mut result: (&mut Value)? = none;
 
-        result = value;
-
-        return result;
+        return value;
     }
 
     /// Reports whether `key` belongs to the map.
     func contains_key(pos key: &Key) -> bool
         with(Key: TotalOrder<Key>)
     {
-        let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(&self.tree, key);
-
-        return search.found.is_present();
+        return ordered_tree_search<OrderedMapItem<Key, Value>, Key>(&self.tree, key).is_found;
     }
 
     /// Inserts an entry and returns the replaced value when the key was already present.
@@ -117,27 +105,17 @@ struct OrderedMap<Key, Value>
     {
         let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(&self.tree, &key);
 
-        match search.found
+        if search.is_found
         {
-            case ?index
-            {
-                let item: &mut OrderedMapItem<Key, Value> = ordered_tree_item_mut<OrderedMapItem<Key, Value>>(
-                    &mut self.tree,
-                    index = index,
-                );
+            let item: &mut OrderedMapItem<Key, Value> = ordered_tree_item_mut<OrderedMapItem<Key, Value>>(
+                &mut self.tree,
+                place = search.place,
+            );
 
-                let previous: Value = std.memory.replace<Value>(&mut item.value, value);
+            let previous: Value = std.memory.replace<Value>(&mut item.value, value);
 
-                let mut replaced: Value? = none;
-
-                replaced = previous;
-
-                return Ok(replaced);
-            }
-            case none {}
+            return Ok(previous);
         }
-
-        try self.reserve(additional = 1);
 
         let item: OrderedMapItem<Key, Value> =
         {
@@ -145,7 +123,7 @@ struct OrderedMap<Key, Value>
             value = value,
         };
 
-        _ = ordered_tree_insert_at<OrderedMapItem<Key, Value>>(&mut self.tree, item, search = search);
+        try ordered_tree_insert<OrderedMapItem<Key, Value>>(&mut self.tree, item, at = search.place);
 
         return Ok(none);
     }
@@ -156,65 +134,64 @@ struct OrderedMap<Key, Value>
     {
         let entry: (Key, Value) = self.remove_entry(key)?;
         let (_, value) = entry;
-        let mut result: Value? = none;
 
-        result = value;
-
-        return result;
+        return value;
     }
 
     /// Removes `key` and returns its owned key and value when present.
     trusted mut func remove_entry(pos key: &Key) -> (Key, Value)?
         with(Key: TotalOrder<Key>)
     {
-        let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(&self.tree, key);
-
-        let index: usize = search.found?;
+        let place: OrderedTreePlace = ordered_tree_find<OrderedMapItem<Key, Value>, Key>(&self.tree, key)?;
 
         let item: OrderedMapItem<Key, Value> = ordered_tree_remove_at<OrderedMapItem<Key, Value>>(
             &mut self.tree,
-            index = index,
+            place = place,
         );
 
-        let mut result: (Key, Value)? = none;
-
-        result = (item.key, item.value);
-
-        return result;
+        return (item.key, item.value);
     }
 
     /// Borrows the first entry whose key is greater than or equal to `key`.
     func lower_bound(pos key: &Key) -> OrderedMapReference<Key, Value>?
         with(Key: TotalOrder<Key>)
     {
-        let index: usize = ordered_tree_bound<OrderedMapItem<Key, Value>, Key>(&self.tree, key, inclusive = true)?;
+        let place: OrderedTreePlace = ordered_tree_bound<OrderedMapItem<Key, Value>, Key>(
+            &self.tree,
+            key,
+            inclusive = true
+        )?;
 
-        return ordered_map_reference_at<Key, Value>(&self, index = index);
+        return ordered_map_reference_at<Key, Value>(&self, place = place);
     }
 
     /// Borrows the first entry whose key is greater than `key`.
     func upper_bound(pos key: &Key) -> OrderedMapReference<Key, Value>?
         with(Key: TotalOrder<Key>)
     {
-        let index: usize = ordered_tree_bound<OrderedMapItem<Key, Value>, Key>(&self.tree, key, inclusive = false)?;
+        let place: OrderedTreePlace = ordered_tree_bound<OrderedMapItem<Key, Value>, Key>(
+            &self.tree,
+            key,
+            inclusive = false
+        )?;
 
-        return ordered_map_reference_at<Key, Value>(&self, index = index);
+        return ordered_map_reference_at<Key, Value>(&self, place = place);
     }
 
     /// Borrows the least entry.
     func first() -> OrderedMapReference<Key, Value>?
     {
-        let index: usize = ordered_tree_minimum<OrderedMapItem<Key, Value>>(&self.tree, self.tree.root)?;
+        let place: OrderedTreePlace = ordered_tree_minimum<OrderedMapItem<Key, Value>>(&self.tree)?;
 
-        return ordered_map_reference_at<Key, Value>(&self, index = index);
+        return ordered_map_reference_at<Key, Value>(&self, place = place);
     }
 
     /// Borrows the greatest entry.
     func last() -> OrderedMapReference<Key, Value>?
     {
-        let index: usize = ordered_tree_maximum<OrderedMapItem<Key, Value>>(&self.tree, self.tree.root)?;
+        let place: OrderedTreePlace = ordered_tree_maximum<OrderedMapItem<Key, Value>>(&self.tree)?;
 
-        return ordered_map_reference_at<Key, Value>(&self, index = index);
+        return ordered_map_reference_at<Key, Value>(&self, place = place);
     }
 
     /// Iterates entries in ascending key order within the explicit bounds.
@@ -251,22 +228,16 @@ struct OrderedMapReference<Key, Value>
 
 internal func ordered_map_reference_at<Key, Value>(
     pos map: &OrderedMap<Key, Value>,
-    index: usize
+    place: OrderedTreePlace
 ) -> OrderedMapReference<Key, Value>?
 {
-    let item: &OrderedMapItem<Key, Value> = ordered_tree_item<OrderedMapItem<Key, Value>>(&map.tree, index = index);
+    let item: &OrderedMapItem<Key, Value> = ordered_tree_item<OrderedMapItem<Key, Value>>(&map.tree, place = place);
 
-    let reference: OrderedMapReference<Key, Value> =
+    return OrderedMapReference<Key, Value>
     {
         key = &item.key,
         value = &item.value,
     };
-
-    let mut result: OrderedMapReference<Key, Value>? = none;
-
-    result = reference;
-
-    return result;
 }
 
 /// A mutable ordered-map entry produced during iteration. Keys remain shared so their ordering cannot be invalidated.
@@ -280,7 +251,7 @@ struct OrderedMapReferenceMut<Key, Value>
 struct OrderedMapReadCursor<Key, Value>
 {
     internal map: &OrderedMap<Key, Value>;
-    internal mut current: usize?;
+    internal mut current: OrderedTreePlace?;
     internal mut left: usize;
 }
 
@@ -298,11 +269,11 @@ impl OrderedMapReadCursorIterator = OrderedMapReadCursor<Key, Value>(Iterator)
 
         self.left -= 1;
 
-        let index: usize = self.current?;
+        let place: OrderedTreePlace = self.current?;
 
-        self.current = ordered_tree_successor<OrderedMapItem<Key, Value>>(&self.map.tree, index = index);
+        self.current = ordered_tree_successor<OrderedMapItem<Key, Value>>(&self.map.tree, place = place);
 
-        return ordered_map_reference_at<Key, Value>(self.map, index = index);
+        return ordered_map_reference_at<Key, Value>(self.map, place = place);
     }
 }
 
@@ -321,7 +292,7 @@ impl OrderedMapReadIterable = &OrderedMap<Key, Value>(Iterable)
         {
             map = self,
             left = left,
-            current = ordered_tree_minimum<OrderedMapItem<Key, Value>>(&self.tree, self.tree.root),
+            current = ordered_tree_minimum<OrderedMapItem<Key, Value>>(&self.tree),
         };
     }
 }
@@ -330,7 +301,7 @@ impl OrderedMapReadIterable = &OrderedMap<Key, Value>(Iterable)
 struct OrderedMapWriteCursor<Key, Value>
 {
     internal mut map: &mut OrderedMap<Key, Value>;
-    internal mut current: usize?;
+    internal mut current: OrderedTreePlace?;
     internal mut left: usize;
 }
 
@@ -347,26 +318,20 @@ impl OrderedMapWriteCursorIterator = OrderedMapWriteCursor<Key, Value>(Iterator)
 
         self.left -= 1;
 
-        let index: usize = self.current?;
+        let place: OrderedTreePlace = self.current?;
 
-        self.current = ordered_tree_successor<OrderedMapItem<Key, Value>>(&self.map.tree, index = index);
+        self.current = ordered_tree_successor<OrderedMapItem<Key, Value>>(&self.map.tree, place = place);
 
         let item: &mut OrderedMapItem<Key, Value> = ordered_tree_item_mut<OrderedMapItem<Key, Value>>(
             &mut self.map.tree,
-            index = index,
+            place = place,
         );
 
-        let reference: OrderedMapReferenceMut<Key, Value> =
+        return OrderedMapReferenceMut<Key, Value>
         {
             key = &item.key,
             value = &mut item.value,
         };
-
-        let mut result: OrderedMapReferenceMut<Key, Value>? = none;
-
-        result = reference;
-
-        return result;
     }
 }
 
@@ -379,7 +344,7 @@ impl OrderedMapWriteIterable = &mut OrderedMap<Key, Value>(Iterable)
 
     consume func iterate() -> OrderedMapWriteCursor<Key, Value>
     {
-        let first: usize? = ordered_tree_minimum<OrderedMapItem<Key, Value>>(&self.tree, self.tree.root);
+        let first: OrderedTreePlace? = ordered_tree_minimum<OrderedMapItem<Key, Value>>(&self.tree);
 
         let left: usize = self.length();
 
@@ -396,7 +361,7 @@ impl OrderedMapWriteIterable = &mut OrderedMap<Key, Value>(Iterable)
 struct OrderedMapMoveCursor<Key, Value>
 {
     internal mut map: OrderedMap<Key, Value>;
-    internal mut current: usize?;
+    internal mut current: OrderedTreePlace?;
     internal mut left: usize;
 }
 
@@ -414,20 +379,16 @@ impl OrderedMapMoveCursorIterator = OrderedMapMoveCursor<Key, Value>(Iterator)
 
         self.left -= 1;
 
-        let index: usize = self.current?;
+        let place: OrderedTreePlace = self.current?;
 
-        self.current = ordered_tree_successor<OrderedMapItem<Key, Value>>(&self.map.tree, index = index);
+        self.current = ordered_tree_successor<OrderedMapItem<Key, Value>>(&self.map.tree, place = place);
 
         let item: OrderedMapItem<Key, Value> = ordered_tree_take_for_iteration<OrderedMapItem<Key, Value>>(
             &mut self.map.tree,
-            index = index,
+            place = place,
         );
 
-        let mut result: (Key, Value)? = none;
-
-        result = (item.key, item.value);
-
-        return result;
+        return (item.key, item.value);
     }
 }
 
@@ -440,7 +401,7 @@ impl OrderedMapMoveIterable = OrderedMap<Key, Value>(Iterable)
 
     consume func iterate() -> OrderedMapMoveCursor<Key, Value>
     {
-        let first: usize? = ordered_tree_minimum<OrderedMapItem<Key, Value>>(&self.tree, self.tree.root);
+        let first: OrderedTreePlace? = ordered_tree_minimum<OrderedMapItem<Key, Value>>(&self.tree);
 
         let left: usize = self.length();
 
@@ -457,8 +418,8 @@ impl OrderedMapMoveIterable = OrderedMap<Key, Value>(Iterable)
 struct OrderedMapRangeCursor<Key, Value>
 {
     internal map: &OrderedMap<Key, Value>;
-    internal mut current: usize?;
-    internal past: usize?;
+    internal mut current: OrderedTreePlace?;
+    internal past: OrderedTreePlace?;
     internal mut left: usize;
 }
 
@@ -476,16 +437,15 @@ impl OrderedMapRangeCursorIterator = OrderedMapRangeCursor<Key, Value>(Iterator)
 
         self.left -= 1;
 
-        let index: usize = self.current?;
+        let place: OrderedTreePlace = self.current?;
 
-        self.current = ordered_tree_successor<OrderedMapItem<Key, Value>>(&self.map.tree, index = index);
+        self.current = ordered_tree_successor_before<OrderedMapItem<Key, Value>>(
+            &self.map.tree,
+            place = place,
+            past = self.past,
+        );
 
-        if self.current == self.past
-        {
-            self.current = none;
-        }
-
-        return ordered_map_reference_at<Key, Value>(self.map, index = index);
+        return ordered_map_reference_at<Key, Value>(self.map, place = place);
     }
 }
 

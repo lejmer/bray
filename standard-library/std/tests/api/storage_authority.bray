@@ -51,25 +51,23 @@ trusted func hash_table_metadata_cannot_initialize_an_absent_payload()
 @test
 trusted func ordered_tree_links_cannot_initialize_an_absent_payload()
 {
-    let nodes = std.testing.assert_ok(internal std.collection.ordered_tree_nodes(1));
-    let items = std.testing.assert_ok(internal std.memory.nullable_buffer<u32>(capacity = 1));
+    let mut tree = std.testing.assert_ok(internal std.collection.OrderedTree<u32>(capacity = 1));
 
-    let mut tree: std.collection.OrderedTree<u32> =
-    {
-        nodes = nodes,
-        items = items,
-        root = none,
-        free = none,
-        count = 1,
-    };
+    let node: usize = internal std.collection.ordered_tree_take_node(&mut tree, level = 0);
 
-    let index: usize = 0;
-
-    tree.root = index;
+    tree.root = node;
+    tree.count = 1;
 
     let caught: Result<unit, PanicReport> = catch
     {
-        _ = internal std.collection.ordered_tree_item(&tree, index = index);
+        _ = internal std.collection.ordered_tree_item(
+            &tree,
+            place =
+            {
+                node = node,
+                position = 0,
+            },
+        );
 
         yield unit;
     };
@@ -127,12 +125,18 @@ trusted func metadata_replacement_preserves_owned_sparse_payload_cleanup()
 
         let mut tree = std.testing.assert_ok(internal std.collection.OrderedTree<CleanupProbe>(capacity = 1));
 
-        internal std.collection.slot.write(
-            &mut tree.items,
-            {
-                count = &tree_count
-            },
-            index = 0
+        std.testing.assert_ok(
+            internal std.collection.ordered_tree_insert(
+                &mut tree,
+                {
+                    count = &tree_count
+                },
+                at =
+                {
+                    node = 0,
+                    position = 0,
+                },
+            )
         );
 
         tree.root = none;
@@ -209,21 +213,33 @@ trusted func ordered_tree_clear_panic_preserves_remaining_payload_cleanup()
     {
         let mut tree = std.testing.assert_ok(internal std.collection.OrderedTree<CleanupProbe>(capacity = 2));
 
-        internal std.collection.slot.write(
-            &mut tree.items,
-            {
-                count = &second
-            },
-            index = 0
+        std.testing.assert_ok(
+            internal std.collection.ordered_tree_insert(
+                &mut tree,
+                {
+                    count = &second
+                },
+                at =
+                {
+                    node = 0,
+                    position = 0,
+                },
+            )
         );
 
-        internal std.collection.slot.write(
-            &mut tree.items,
-            {
-                count = &first,
-                fail = true
-            },
-            index = 1
+        std.testing.assert_ok(
+            internal std.collection.ordered_tree_insert(
+                &mut tree,
+                {
+                    count = &first,
+                    fail = true,
+                },
+                at =
+                {
+                    node = 0,
+                    position = 1,
+                },
+            )
         );
 
         let caught: Result<unit, PanicReport> = catch
@@ -315,12 +331,18 @@ trusted async func cancellation_retires_all_sparse_collection_owners()
 
     let mut tree = std.testing.assert_ok(internal std.collection.OrderedTree<CleanupProbe>(capacity = 1));
 
-    internal std.collection.slot.write(
-        &mut tree.items,
-        {
-            count = &tree_count
-        },
-        index = 0
+    std.testing.assert_ok(
+        internal std.collection.ordered_tree_insert(
+            &mut tree,
+            {
+                count = &tree_count
+            },
+            at =
+            {
+                node = 0,
+                position = 0,
+            },
+        )
     );
 
     let mut deque = std.testing.assert_ok(std.collection.Deque<CleanupProbe>(capacity = 1));
