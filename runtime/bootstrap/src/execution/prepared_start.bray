@@ -10,7 +10,7 @@ using internal bray.runtime.bootstrap.scheduler;
 
 // A service owner reserves admission against domain closure. The native input
 // still owns the inactive frame until commit accepts it. Rollback withdraws the
-// exact scheduler reservation before releasing services, including on unwind.
+// exact scheduler reservation before releasing services.
 internal struct PreparedStart
 {
     selected: &Current;
@@ -19,32 +19,112 @@ internal struct PreparedStart
     mut execution: Owner;
     initial: bray.runtime.bootstrap.activation.requirements.Execution;
     mut registration: u64?;
+}
 
-    trusted consume enter() -> Self
-        requires(trusted inactive_start(owner = &self))
-        ensures(trusted inactive_start(owner = &result))
-        executes(pure, total)
+// Rolls back what the preparation still holds, or ends it after a commit. It resolves the
+// registration and service obligations before the represented parts are destroyed.
+trusted internal func release_preparation(pos owner: PreparedStart)
+    requires(
+        trusted prepared_start(owner = &owner),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+{
+    if let ?registration = owner.registration
     {
-        return self;
+        trusted withdraw_registration(&owner.execution.execution, registration);
     }
 
-    // Rollback is graceful scope exit. The same owner resolves registration
-    // and service obligations before its represented parts are destroyed.
-    trusted exit(pos mut owner: Self)
+    trusted release_pin(trusted close_owner(owner.selected, owner.execution));
+}
+
+// Hands the frame to the scheduler. On a failure the preparation keeps what its release has to undo.
+trusted internal func commit_preparation(
+    pos owner: &mut PreparedStart,
+    pos driver: bray.runtime.bootstrap.scheduler.Lane?,
+    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+) -> u32
+    requires(
+        trusted inactive_start(owner = &owner.*),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted prepared_start(owner = &owner.*))
+{
+    let (lane, status) = trusted select_lane(&owner.execution.execution, 0, &owner.initial, driver);
+
+    if status != 0
+    {
+        return status;
+    }
+
+    let registration = trusted register_task(&owner.execution.execution, owner.reference.handle, lane, driver);
+
+    if registration == 0
+    {
+        return 4;
+    }
+
+    owner.registration = registration;
+
+    let failure = trusted demand_lane(&owner.execution.execution, lane);
+
+    if failure.stage != 0
+    {
+        trusted bray.runtime.bootstrap.host.product.publish_provider<bray.runtime.bootstrap.ReportOutcome>(
+            outcome,
+            bray.runtime.bootstrap.worker.failure_outcome(&failure)
+        );
+
+        return 5;
+    }
+
+    let take = trusted lambda(
+        pos token: &mut(bray.runtime.bootstrap.activation.Producer?)
+    ) -> bray.runtime.bootstrap.activation.Producer
         requires(
-            trusted prepared_start(owner = &owner),
-            trusted bray.runtime.bootstrap.entry.native_entry(),
-            trusted bray.runtime.bootstrap.host.product.native_host(),
-            trusted bray.runtime.bootstrap.pool.protocol_access()
+            token matches ?_,
+            trusted bray.runtime.bootstrap.activation.producer_owned(
+                owner = &bray.runtime.bootstrap.activation.producer_reference(&token.*).acquisition
+            )
         )
+        ensures(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &result.acquisition))
+        uses(intrinsic)
     {
-        if let ?registration = owner.registration
-        {
-            trusted withdraw_registration(&owner.execution.execution, registration);
-        }
+        let taken = std.memory.take<bray.runtime.bootstrap.activation.Producer>(token);
 
-        trusted release_pin(trusted close_owner(owner.selected, owner.execution));
+        return match consume taken
+        {
+            case ?value { yield value; }
+            case none { yield trusted core.target.abort(); }
+        };
+    };
+
+    let token = trusted take(&mut owner.token);
+
+    // Lane admission applies to this token and its inspected origin.
+    let authorize = trusted lambda(pos token: &bray.runtime.bootstrap.activation.Producer, pos origin: u64)
+        requires(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition))
+        ensures(trusted bray.runtime.bootstrap.activation.entry_authorized(owner = &token.acquisition, origin = origin))
+        executes(pure, total) {};
+
+    let initial = owner.initial;
+
+    trusted authorize(&token, initial.origin);
+
+    let committed = trusted commit_start(owner.reference, token, registration, initial);
+
+    if committed == 0
+    {
+        // The task now owns the reservation, including if its wake fails.
+        owner.registration = none;
+
+        _ = trusted wake_reference(owner.reference, bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT);
     }
+
+    return committed;
 }
 
 internal predicate prepared_start(owner: &PreparedStart) = view_owned(owner = &owner.selected.acquisition) &&

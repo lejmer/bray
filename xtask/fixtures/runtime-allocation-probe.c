@@ -71,6 +71,14 @@ uint32_t bray_allocation_probe_end(uint32_t before)
     return atomic_load(&allocation_attempts) - before;
 }
 
+// Tells a program how many report records to hold before it starts its child.
+uint32_t bray_allocation_probe_held_records(void)
+{
+    const char* records = getenv("BRAY_ALLOCATION_PROBE_HELD_RECORDS");
+
+    return records != NULL ? (uint32_t)strtoul(records, NULL, 10) : 0;
+}
+
 void bray_allocation_probe_snapshot(unsigned* attempts, unsigned* live, size_t* bytes, size_t* retained)
 {
     *attempts = atomic_load(&allocation_attempts);

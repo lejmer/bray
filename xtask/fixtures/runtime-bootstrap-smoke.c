@@ -810,8 +810,16 @@ static int check_primitive_attachment(void)
         atomic_load(&live_keys) != 0)
         return 33;
 
-    // Failed acquisition returns every reservation. Free pool capacity remains
-    // reusable until shutdown, which must reclaim it without allocating.
+    CleanupBundle reserved = {1, NULL, 0};
+    RunOutcome admitted = {0};
+    bray_runtime_outgoing_admission(&reserved, &admitted);
+
+    if (admitted.state != 0)
+        return 33;
+
+    bray_runtime_outgoing_discharge(&reserved);
+
+    // Free pool capacity remains reusable until shutdown, which must reclaim it without allocating.
     unsigned rollback_allocations = atomic_load(&allocation_attempts);
     atomic_store(&reject_allocations, 1);
     atomic_store(&reenter_deallocation, 1);
@@ -845,8 +853,7 @@ static int check_primitive_attachment(void)
 
     atomic_store(&reject_allocations, 1);
 
-    // The entry has already reported the panic of its refused allocation.
-    if (bray_runtime_thread_attachment_enter() != 5 || bray_runtime_current_native_thread_identity() != 0)
+    if (bray_runtime_thread_attachment_enter() != 4 || bray_runtime_current_native_thread_identity() != 0)
         return 23;
 
     atomic_store(&reject_allocations, 0);
@@ -870,6 +877,10 @@ static int check_primitive_attachment(void)
     if (atomic_load(&recursive_key_status) != 4)
         return 34;
 #endif
+
+    // The only allocation of the first attachment belongs to the host that is still forming.
+    if (atomic_load(&recursive_attachment_status) != 4)
+        return 34;
 
     unsigned empty_exit_allocations = atomic_load(&allocation_attempts);
     atomic_store(&reject_allocations, 1);
@@ -905,6 +916,17 @@ static int check_primitive_attachment(void)
     }
 
     atomic_store(&reject_allocations, 0);
+    atomic_store(&reenter_allocation, 1);
+
+    // An allocation can attach its thread once the host has formed.
+    CleanupBundle growth = {1024, NULL, 0};
+    RunOutcome grown = {0};
+    bray_runtime_outgoing_admission(&growth, &grown);
+
+    if (grown.state != 0 || atomic_load(&reenter_allocation) != 0)
+        return 34;
+
+    bray_runtime_outgoing_discharge(&growth);
 
     int status = attach_with_cleanup();
 

@@ -83,11 +83,33 @@ struct Owner
     }
 }
 
+struct Spare
+{
+    destruct()
+    {
+        assert(core.atomic.load<usize, 1>(&OWNERS) == 0, "spare capacity ended after the owner");
+    }
+}
+
+// Each call holds one more record, and the pool keeps all of them for later values.
+func grow_records(pos count: usize)
+{
+    let spare: Spare = {};
+
+    if count > 1
+    {
+        grow_records(count - 1);
+    }
+}
+
 // Synchronous panic cleanup quiesces the error inside the async root's resumed task. The owner
-// and its prepared future secure their cleanup capacity before allocation is denied.
+// and its prepared future secure their cleanup capacity before allocation is denied. The body of
+// the finalizer is ordinary code, so the values that it moves need spare records of their own.
 trusted func fail()
     uses(foreign_call)
 {
+    grow_records(16);
+
     let owner = Owner
     {
         pending = inactive(Capture {})

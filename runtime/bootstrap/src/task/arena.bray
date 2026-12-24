@@ -53,45 +53,16 @@ trusted internal func create_arena() -> ArenaReference?
         return none;
     }
 
-    return with mut arena_admission = ArenaAdmission
+    let memory = bray.runtime.bootstrap.heap.value_memory<Arena>();
+
+    if std.memory.is_null<Arena>(memory.address)
     {
-        active = true
-    }
-    {
-        let memory = bray.runtime.bootstrap.heap.value_memory<Arena>();
+        bray.runtime.bootstrap.host.release_execution_domain();
 
-        if std.memory.is_null<Arena>(memory.address)
-        {
-            return none;
-        }
-
-        let retained_arena = trusted initialize_arena(memory, identity);
-
-        arena_admission.active = false;
-
-        yield retained_arena;
-    };
-}
-
-// Admission retains the execution domain during formation and final arena cleanup.
-// Failed formation and unwinding release the same acquisition.
-internal struct ArenaAdmission
-{
-    mut active: bool;
-
-    consume enter() -> Self
-        executes(pure, total)
-    {
-        return self;
+        return none;
     }
 
-    trusted exit(pos owner: Self)
-    {
-        if owner.active
-        {
-            bray.runtime.bootstrap.host.release_execution_domain();
-        }
-    }
+    return trusted initialize_arena(memory, identity);
 }
 
 trusted internal func initialize_arena(pos memory: core.memory.OwnedPointer<Arena>, pos identity: u64) -> ArenaReference
@@ -293,37 +264,33 @@ trusted internal func release_arena(pos owner: ArenaReference)
 
     let pointer = owner.pointer.address;
 
-    // Keep the domain acquisition until the arena's physical cleanup has finished.
-    with arena_admission = ArenaAdmission
     {
-        active = true
-    }
-    {
+        // No slot or other owner can remain when the last arena reference ends.
+        // The resident lease also waits for every scoped intrusive-link access.
+        let retired =
         {
-            // No slot or other owner can remain when the last arena reference ends.
-            // The resident lease also waits for every scoped intrusive-link access.
-            let retired =
-            {
-                let lease = bray.runtime.bootstrap.host.host_access();
+            let lease = bray.runtime.bootstrap.host.host_access();
 
-                if !lease.active
-                {
-                    trusted core.target.abort();
-                }
-
-                yield trusted take_retired_arena(owner, &lease);
-            };
-
-            let entries = trusted std.memory.assume_initialized<Entries>(retired.entries);
-
-            if entries.active != 0
+            if !lease.active
             {
                 trusted core.target.abort();
             }
-        }
 
-        bray.runtime.bootstrap.heap.free_value_memory<Arena>(pointer);
+            yield trusted take_retired_arena(owner, &lease);
+        };
+
+        let entries = trusted std.memory.assume_initialized<Entries>(retired.entries);
+
+        if entries.active != 0
+        {
+            trusted core.target.abort();
+        }
     }
+
+    bray.runtime.bootstrap.heap.free_value_memory<Arena>(pointer);
+
+    // The domain acquisition ends after the arena's physical cleanup.
+    bray.runtime.bootstrap.host.release_execution_domain();
 }
 
 trusted internal func take_retired_arena(

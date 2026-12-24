@@ -126,7 +126,8 @@ trusted internal func retire_driver_resources(
 {
     if identity != 0
     {
-        trusted disarm_driver_attachment(attachment);
+        // The native exit consumes this epoch, including the outstanding acquisition.
+        _ = attachment;
 
         if previous matches ?_
         {

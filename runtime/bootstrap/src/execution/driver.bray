@@ -60,6 +60,8 @@ trusted internal func driver_startup() -> u32
 
     if marked != 0
     {
+        _ = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
+
         return marked;
     }
 
@@ -67,6 +69,8 @@ trusted internal func driver_startup() -> u32
 
     if prepared != 0
     {
+        _ = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
+
         return prepared;
     }
 
@@ -74,6 +78,8 @@ trusted internal func driver_startup() -> u32
 
     if std.memory.is_null<Context>(memory.address)
     {
+        _ = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
+
         return 4;
     }
 
@@ -152,6 +158,8 @@ trusted internal func origin_driver_startup() -> u32
 
     if prepared != 0
     {
+        _ = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
+
         return prepared;
     }
 
@@ -159,6 +167,8 @@ trusted internal func origin_driver_startup() -> u32
 
     if std.memory.is_null<Context>(memory.address)
     {
+        _ = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
+
         return 4;
     }
 

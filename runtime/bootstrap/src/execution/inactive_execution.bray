@@ -44,27 +44,16 @@ trusted internal func inactive_execution(
         yield trusted temporary_scope();
     };
 
-    let mut ended: u32 = 0;
-
-    let status = with entered = EntryRestoration
+    let status = if scope.status == 0
     {
-        scope = scope,
-        completion = &mut ended
+        yield trusted inactive_execution_action(trusted entry_current(&scope), &mut frame, outcome);
     }
+    else
     {
-        let entered_scope = &entered.scope;
-
-        let status = if entered_scope.status == 0
-        {
-            yield trusted inactive_execution_action(trusted entry_current(entered_scope), &mut frame, outcome);
-        }
-        else
-        {
-            yield entered_scope.status;
-        };
-
-        yield status;
+        yield scope.status;
     };
+
+    let ended = trusted finish_entry_scope(scope);
 
     if status != 0
     {
@@ -173,7 +162,12 @@ trusted internal func temporary_scope() -> EntryScope
 
     if scope.status == 0
     {
-        scope.status = trusted temporary_startup();
+        // A refused report record leaves the displaced execution to the scope as well.
+        scope.status = match consume catch trusted temporary_startup()
+        {
+            case Ok(status) { yield status; }
+            case Error(_) { yield 4; }
+        };
     }
 
     if scope.status == 0

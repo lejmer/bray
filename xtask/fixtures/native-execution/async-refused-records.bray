@@ -1,0 +1,110 @@
+@link(name = "bray_allocation_probe")
+trusted module async_refused_records;
+
+using std.task;
+
+// The program has no static, because the cleanup of a static grows the record pool before the root starts.
+@abi(c)
+@symbol(name = "bray_allocation_probe_held_records")
+extern trusted func held_records() -> u32
+    uses(foreign_call);
+
+// Its destructor can panic, so each live value holds one report record.
+struct Held
+{
+    value: usize;
+
+    destruct()
+    {
+        assert(self.value != 0, "a held value was lost");
+    }
+}
+
+func hold() -> Held
+{
+    return
+    {
+        value = 1
+    };
+}
+
+async func child(pos value: usize) -> usize
+{
+    await std.task.yield_now();
+
+    return value;
+}
+
+async func hold_none()
+{
+    let value = try await child(3).start().join();
+
+    assert(value == 3, "the child lost its value");
+}
+
+async func hold_one()
+{
+    let held = hold();
+
+    await hold_none();
+}
+
+async func hold_two()
+{
+    let held = hold();
+
+    await hold_one();
+}
+
+async func hold_three()
+{
+    let held = hold();
+
+    await hold_two();
+}
+
+async func hold_four()
+{
+    let held = hold();
+
+    await hold_three();
+}
+
+async func hold_five()
+{
+    let held = hold();
+
+    await hold_four();
+}
+
+async func hold_six()
+{
+    let held = hold();
+
+    await hold_five();
+}
+
+async func hold_seven()
+{
+    let held = hold();
+
+    await hold_six();
+}
+
+// Each count leaves a different number of free records, so every admission of the start has to
+// grow the pool in one of the runs.
+trusted async func main()
+    uses(foreign_call)
+{
+    match trusted held_records()
+    {
+        case 0 { await hold_none(); }
+        case 1 { await hold_one(); }
+        case 2 { await hold_two(); }
+        case 3 { await hold_three(); }
+        case 4 { await hold_four(); }
+        case 5 { await hold_five(); }
+        case 6 { await hold_six(); }
+        case _ { await hold_seven(); }
+    }
+}

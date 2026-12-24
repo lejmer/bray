@@ -62,6 +62,10 @@ native adapters and ordinary emitted products. Synchronous executable cases cove
 errors, product and thread statics, numeric arithmetic at all four IEEE widths, and cleanup with allocation denied through process shutdown. Development and release
 cases exercise source and native standard-library reuse.
 
+Asynchronous executable cases cover the main lane, workers, cleanup that waits, a panicked and a cancelled entry, and a
+foreign call back into Bray. One of them runs once for each allocation of the program and refuses that allocation. Every
+run must report the failure once and release everything that it had acquired.
+
 The synchronous product audit checks the ordinary emitter's selected runtime units and their inclusion reasons against
 authenticated native units from the Bray implementation artifacts, then checks the actual linker map. An opaque Rust
 archive fails even when its member and symbol names do not identify Rust. Hosted products have a `.runtime-units`

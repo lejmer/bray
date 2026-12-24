@@ -28,15 +28,15 @@ impl Once<T>
         return trusted self.value();
     }
 
-    internal trusted consume mut func into_inner() -> T?
+    /// Moves the value out and leaves the cell empty. The caller excludes every other use of the cell.
+    internal trusted func take() -> T?
         uses(intrinsic)
-        with(disposable<T>())
     {
         if !self.initialized()
         {
             if core.atomic.load<u32, 1>(&self.state.phase) != std.sync.once.EMPTY
             {
-                // Unique ownership excludes a live initialization attempt.
+                // The caller excludes a live initialization attempt.
                 trusted core.target.abort();
             }
 
