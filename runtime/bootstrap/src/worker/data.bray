@@ -46,7 +46,14 @@ internal callable Operation =
             trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
             trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
             trusted callback_returned(outcome = outcome),
-            !trusted callback_authorized(context = context, operation = operation, pool = &pool, scope = scope, argument = argument, outcome = outcome),
+            !trusted callback_authorized(
+                context = context,
+                operation = operation,
+                pool = &pool,
+                scope = scope,
+                argument = argument,
+                outcome = outcome
+            ),
         );
 
 trusted internal predicate callback_authorized(

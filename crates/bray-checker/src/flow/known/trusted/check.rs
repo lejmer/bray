@@ -5,7 +5,9 @@ use super::model::{Assumptions, TrustedConditions};
 use crate::flow::accesses::source;
 use crate::flow::known::find::{BodyPremises, KnownFacts};
 use crate::flow::known::requirements::EarlierValue;
-use crate::flow::unproven::{EndedRequirement, UnprovenClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue};
+use crate::flow::unproven::{
+    EndedRequirement, UnprovenClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue,
+};
 
 impl BodyPremises<'_> {
     /// Returns the trusted requirements of the body's calls, the trusted promises of its own declaration and the trusted

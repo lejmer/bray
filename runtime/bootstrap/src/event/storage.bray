@@ -127,7 +127,8 @@ trusted internal func take_optional_reference(pos owner: Reference?) -> Referenc
 trusted internal func read_owned_reference(pos input: &DataPointer<Reference>) -> Reference
     requires(trusted reference_slot(owner = input), trusted release_entry(pointer = input))
     ensures(
-        trusted retained(owner = &result), trusted owned_reference(owner = &result),
+        trusted retained(owner = &result),
+        trusted owned_reference(owner = &result),
         !trusted reference_slot(owner = input),
         !trusted release_entry(pointer = input),
     )

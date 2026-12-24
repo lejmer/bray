@@ -29,7 +29,11 @@ trusted internal func activation(
             bray.runtime.bootstrap.storage.Lease
         >(pointer = destination),
     )
-    ensures(std.memory.is_null<bray.runtime.bootstrap.storage.Descriptor>(descriptor) || trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Descriptor>(pointer = descriptor))
+    ensures(
+        std.memory.is_null<bray.runtime.bootstrap.storage.Descriptor>(descriptor) || trusted core.memory.initialized_as<
+            bray.runtime.bootstrap.storage.Descriptor
+        >(pointer = descriptor)
+    )
     uses(raw_memory, unchecked_init)
 {
     if std.memory.is_null<bray.runtime.bootstrap.storage.Descriptor>(descriptor)

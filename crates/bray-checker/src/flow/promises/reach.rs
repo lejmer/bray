@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_base::strongly_connected_components;
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirCall, MirCleanupReport, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection,
-    MirStorageId, MirTaskTerminalState, MirTerminatorKind, MirUnit, MirValueId, possible_routes,
+    MirAsyncOperation, MirBlockId, MirCall, MirCleanupReport, MirOperand, MirOperationId, MirOperationKind, MirPlace,
+    MirProjection, MirStorageId, MirTaskTerminalState, MirTerminatorKind, MirUnit, MirValueId, possible_routes,
 };
 use bray_symbols::BorrowKind;
 

@@ -117,8 +117,7 @@ impl UnprovenValue {
         // Of two uses or two failures, the first stays.
         let is_use = matches!(self.required_at, Some(RequirementPoint::Use(_)));
 
-        if other.required_at.is_none() || is_use && matches!(other.required_at, Some(RequirementPoint::Failure(_)))
-        {
+        if other.required_at.is_none() || is_use && matches!(other.required_at, Some(RequirementPoint::Failure(_))) {
             other.required_at = self.required_at;
         }
 

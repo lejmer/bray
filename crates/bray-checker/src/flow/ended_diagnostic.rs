@@ -26,6 +26,7 @@ pub fn ended_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
 
     for EndedRequirement { clause, at, evidence_ends } in ended {
         let at = at.expect("only a body that has source states requirements");
+
         let (ends, first) = found.entry(*clause).or_insert_with(|| (BTreeSet::new(), at));
 
         ends.extend(evidence_ends.iter().copied());
@@ -40,6 +41,7 @@ pub fn ended_requirement_diagnostics<C: CheckerRequestContext + ?Sized>(
 
     for (clause, (mut ends, at)) in found {
         let (condition, stated) = clauses[clause];
+
         let condition = portable_condition(request.context(), condition, inputs)?;
         let span = completion_span(request.context(), ends.pop_first().unwrap_or(at.source()));
 

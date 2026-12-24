@@ -5,12 +5,12 @@ use bray_symbols::{SemanticValueStoreError, TypeData};
 
 use super::kept::body_name;
 use super::model::{Assumption, Goal, TrustedConditions};
-use crate::{ExecutionCondition, ExecutionConditionKind};
 use crate::execution_guarantees::Statement;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::known::inputs::BodyInput;
 use crate::flow::promises::taken_routes;
 use crate::flow::terms::{BodyTerms, BodyValueName};
+use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl TrustedConditions<'_, '_> {
     /// Adds a goal at each end of the body for each trusted condition that the body's own declaration requires, unless the
@@ -177,6 +177,7 @@ impl TrustedConditions<'_, '_> {
 
         // Which predicates a promise denies doesn't depend on the result, which comes last.
         let with_result = |inputs: &[ExecutionCondition]| [inputs, &[ExecutionCondition::unknown()]].concat();
+
         let (current, owner) = (with_result(current), with_result(owner));
 
         let mut stated = Vec::new();

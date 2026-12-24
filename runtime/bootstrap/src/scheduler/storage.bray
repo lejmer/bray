@@ -173,7 +173,8 @@ trusted internal func destruction(pos pointer: DataPointer<Reference>)
     let retire = trusted lambda(pos slot: DataPointer<Reference>) -> Reference
         requires(trusted reference_slot(pointer = slot), trusted retirement_entry(pointer = slot))
         ensures(
-            trusted retained(owner = &result), trusted owned_reference(owner = &result),
+            trusted retained(owner = &result),
+            trusted owned_reference(owner = &result),
             !trusted reference_slot(pointer = slot),
             !trusted retirement_entry(pointer = slot),
         )

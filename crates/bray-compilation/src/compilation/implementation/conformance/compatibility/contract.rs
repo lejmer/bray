@@ -176,7 +176,10 @@ fn hidden_end(
             .collect::<Result<Vec<_>, _>>()
     };
 
-    let checker = context.binding_context.compilation().checker_context(context.binding_context.cancellation())?;
+    let checker = context
+        .binding_context
+        .compilation()
+        .checker_context(context.binding_context.cancellation())?;
 
     Ok(bray_checker::hidden_end(
         &checker,

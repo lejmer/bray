@@ -9,7 +9,10 @@ use bray_source::SourceSpan;
 use bray_symbols::TypeId;
 
 use crate::diagnostic::{block_span, expression_span};
-use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView, callable_contract_conversion_is_valid, conversion_hides_end};
+use crate::{
+    CheckerQueryError, CheckerRequestContext, CheckerUnitView, callable_contract_conversion_is_valid,
+    conversion_hides_end,
+};
 
 use super::check::diagnostic_type;
 use super::context::{PlaceConflict, SourcedType, TypeConflicts, TypeSite};

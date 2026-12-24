@@ -35,7 +35,14 @@ trusted internal func worker_callback(
         trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
         trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
         trusted bray.runtime.bootstrap.worker.callback_returned(outcome = outcome),
-        !trusted bray.runtime.bootstrap.worker.callback_authorized(context = context, operation = operation, pool = &pool, scope = scope, argument = argument, outcome = outcome),
+        !trusted bray.runtime.bootstrap.worker.callback_authorized(
+            context = context,
+            operation = operation,
+            pool = &pool,
+            scope = scope,
+            argument = argument,
+            outcome = outcome
+        ),
     )
     uses(intrinsic)
 {

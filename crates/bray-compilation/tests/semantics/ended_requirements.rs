@@ -274,6 +274,7 @@ fn ending_through_a_call_has_to_be_stated() {
     };
 
     assert_ended(&through("", ""), &["release(lock)"]);
+
     assert_ended(
         "trusted func through(pos lock: &u32) requires(trusted held(lock = lock)) { reset(lock); }",
         &["reset(lock)"],

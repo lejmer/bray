@@ -279,7 +279,12 @@ trusted internal func execute(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted destinations(pointer = pointer, output = output, records = records),
     )
-    ensures(operation != 5 || result != 0 || !trusted owned(pointer = pointer), operation != 5 || result != 0 || !trusted retiring(pointer = pointer), operation != 5 || result != 0 || !trusted observed(pointer = pointer), trusted destinations(pointer = pointer, output = output, records = records))
+    ensures(
+        operation != 5 || result != 0 || !trusted owned(pointer = pointer),
+        operation != 5 || result != 0 || !trusted retiring(pointer = pointer),
+        operation != 5 || result != 0 || !trusted observed(pointer = pointer),
+        trusted destinations(pointer = pointer, output = output, records = records)
+    )
     uses(intrinsic, layout_reinterpret, raw_memory, unchecked_init)
 {
     let selected = trusted std.memory.callable_from_pointer<bray.runtime.bootstrap.activation.callback.Invoke>(

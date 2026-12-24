@@ -101,9 +101,7 @@ pub fn hidden_end<C: CheckerRequestContext + ?Sized>(
         .flat_map(Statement::of)
         .filter(|required| !seen.iter().any(|said| required.is_opposed_by(said, &types)))
         .find_map(|required| {
-            let (position, _) = promised
-                .iter()
-                .find(|(_, said)| required.is_opposed_by(said, &types))?;
+            let (position, _) = promised.iter().find(|(_, said)| required.is_opposed_by(said, &types))?;
 
             Some(*position)
         })

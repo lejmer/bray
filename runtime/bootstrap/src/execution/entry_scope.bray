@@ -224,10 +224,7 @@ trusted internal func native_scope_finish(pos storage: DataPointer<u8>) -> u32
 
     let take = trusted lambda(pos storage: &DataPointer<u8>, pos pointer: DataPointer<EntryScope>) -> EntryScope
         requires(trusted native_scope_initialized(owner = storage))
-        ensures(
-            trusted entry_scope_owned(owner = &result),
-            !trusted native_scope_initialized(owner = storage),
-        )
+        ensures(trusted entry_scope_owned(owner = &result), !trusted native_scope_initialized(owner = storage))
         uses(raw_memory)
     {
         let permit = trusted lambda(pos storage: &DataPointer<u8>, pos pointer: DataPointer<EntryScope>)

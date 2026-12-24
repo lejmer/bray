@@ -29,7 +29,8 @@ pub use model::{
 pub use operation::{
     built_in_conversion_plan, built_in_conversion_plan_for_context, built_in_operator_supported,
     callable_contract_conversion_is_valid, compiler_known_operation_role, composite_conversion_children,
-    construction_input_expectations, conversion_hides_end, integer_input_limits, integer_operator_requirements, is_built_in_conversion,
+    construction_input_expectations, conversion_hides_end, integer_input_limits, integer_operator_requirements,
+    is_built_in_conversion,
 };
 pub(crate) use operation::{callable_shapes_match, representation_supports_operator};
 pub(crate) use propagation::select_propagations;

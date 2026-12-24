@@ -32,10 +32,10 @@ pub(crate) use portable::{
 pub use portable::{execution_condition_from_term, execution_condition_from_type_term, execution_condition_term};
 
 pub use clause::ExecutionClauseId;
-pub(crate) use statements::Statement;
-pub use statements::hidden_end;
 #[cfg(test)]
 pub(crate) use solver::ScalarType;
 pub(crate) use solver::{
     Dependence, FactGroups, Facts, Range, Reach, ValueTypes, is_arithmetic, literal_integer, only_type_argument,
 };
+pub(crate) use statements::Statement;
+pub use statements::hidden_end;

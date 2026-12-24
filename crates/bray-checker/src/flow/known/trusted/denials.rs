@@ -3,11 +3,11 @@ use bray_ir::MirOperationId;
 use super::copies::{as_value, is_borrowed, is_field};
 use super::flow::EvidenceFlow;
 use super::model::{AssumptionId, HeldValue, Standing, TrustedConditions};
+use crate::ExecutionCondition;
 use crate::execution_guarantees::Statement;
 use crate::execution_guarantees::parts::part_within;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::dense::DenseIndex;
-use crate::ExecutionCondition;
 
 impl EvidenceFlow<'_, '_> {
     /// Ends the evidence that a call may contradict with what it says about the time after it, and breaks what types

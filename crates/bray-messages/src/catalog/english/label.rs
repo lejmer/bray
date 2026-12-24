@@ -221,6 +221,10 @@ const UNCOVERED_TRUSTED_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePar
     "this operation has to be marked with `trusted`",
 )];
 
+const REQUIREMENT_END: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the condition may not hold after this",
+)];
+
 const UNESTABLISHED_CONDITION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "the required condition is not established here",
 )];
@@ -350,9 +354,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::CompilerCapacityExceeded => MessageTemplate::new(COMPILER_CAPACITY_EXCEEDED),
         DiagnosticLabelKind::MemoryOperationFailure => MessageTemplate::new(MEMORY_OPERATION_FAILURE),
         DiagnosticLabelKind::TargetControlContractBreak => MessageTemplate::new(TARGET_CONTROL_CONTRACT_BREAK),
-        DiagnosticLabelKind::RequirementEnd => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "the condition may not hold after this",
-        )]),
+        DiagnosticLabelKind::RequirementEnd => MessageTemplate::new(REQUIREMENT_END),
         DiagnosticLabelKind::UnestablishedCondition => MessageTemplate::new(UNESTABLISHED_CONDITION),
         DiagnosticLabelKind::UnprovenTypeRequirement => MessageTemplate::new(UNPROVEN_TYPE_REQUIREMENT),
         DiagnosticLabelKind::TrustedCallable => MessageTemplate::new(&[

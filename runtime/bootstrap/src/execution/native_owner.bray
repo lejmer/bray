@@ -110,7 +110,8 @@ trusted internal func native_owner_current(pos output: DataPointer<Owner>) -> u3
 trusted internal func native_owner_clone(pos input: DataPointer<Owner>, pos output: DataPointer<Owner>)
     requires(trusted native_owner_slot(owner = &input), trusted native_owner_output(pointer = output))
     ensures(
-        trusted native_owner_slot(owner = &input), trusted native_owner_slot(owner = &output),
+        trusted native_owner_slot(owner = &input),
+        trusted native_owner_slot(owner = &output),
         !trusted native_owner_output(pointer = output),
     )
 {
@@ -169,10 +170,7 @@ trusted internal func native_owner_release(pos input: DataPointer<Owner>, pos sc
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
-    ensures(
-        trusted native_scope_initialized(owner = &scope),
-        !trusted native_owner_slot(owner = &input),
-    )
+    ensures(trusted native_scope_initialized(owner = &scope), !trusted native_owner_slot(owner = &input))
 {
     let take = trusted lambda(pos input: &DataPointer<Owner>) -> Owner
         requires(trusted native_owner_slot(owner = input))
@@ -289,7 +287,8 @@ trusted internal func native_owner_scope_enter(
         trusted bray.runtime.bootstrap.entry.native_entry()
     )
     ensures(
-        trusted native_scope_initialized(owner = &storage), trusted native_owner_slot(owner = &owner),
+        trusted native_scope_initialized(owner = &storage),
+        trusted native_owner_slot(owner = &owner),
         !trusted native_scope_storage(owner = &storage, bytes = bytes, align = align),
     )
 {

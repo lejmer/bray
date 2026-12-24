@@ -12,7 +12,11 @@ fn copied_pointer_bounds_survive_contents_writes() {
             };
 
             // Only the caller of a borrowed owner still has it afterwards.
-            let kept = if borrowed { "ensures(trusted owns(owner))" } else { "" };
+            let kept = if borrowed {
+                "ensures(trusted owns(owner))"
+            } else {
+                ""
+            };
 
             let record = "trusted core.memory.write<Record>(record, { value = owner.counter });";
             let active = "trusted core.memory.write<usize>(active, 0);";
