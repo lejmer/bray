@@ -35,7 +35,7 @@ unsafe extern "C" {
     ) -> bray_runtime_abi::NativeRuntimeStatus;
 }
 
-pub(in crate::native) fn initialize(
+pub(crate) fn initialize(
     configuration: bray_runtime_abi::NativeRuntimeConfiguration,
 ) -> bray_runtime_abi::NativeRuntimeStatus {
     bray_runtime_execution_startup(super::native_configuration(configuration))

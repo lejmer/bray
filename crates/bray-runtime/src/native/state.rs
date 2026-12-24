@@ -14,6 +14,6 @@ pub(super) use owner::native_configuration;
 pub(crate) use owner::retain_current_runtime;
 pub(crate) use owner::{RetainedRuntime, retain_runtime, with_cleanup_runtime};
 #[cfg(test)]
-pub(super) use testing::initialize;
+pub(crate) use testing::initialize;
 #[cfg(test)]
 pub(crate) use testing::test_runtime_isolation;

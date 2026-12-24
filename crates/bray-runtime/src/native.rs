@@ -29,6 +29,6 @@ mod task;
 #[cfg(test)]
 mod workers_tests;
 
-#[cfg(test)]
-pub(crate) use state::retain_current_runtime;
 pub(crate) use state::{RetainedRuntime, retain_runtime, with_cleanup_runtime};
+#[cfg(test)]
+pub(crate) use state::{initialize, retain_current_runtime};

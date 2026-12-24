@@ -87,8 +87,16 @@ trusted internal func replace_execution_owner(
     return std.memory.replace<(ExecutionOwner?)>(&mut attachment.execution, execution);
 }
 
-trusted internal func take_attachment_execution(pos owner: &AttachmentExit) -> ExecutionOwner?
-    requires(trusted attachment_exit_selected(owner = owner))
+// Exchanges the execution of a closing attachment by its identity, which stays valid when the thread has already
+// cleared its native slots.
+trusted internal func exchange_closing_execution(
+    pos owner: &AttachmentExit,
+    pos execution: ExecutionOwner?
+) -> ExecutionOwner?
+    requires(
+        trusted attachment_exit_selected(owner = owner),
+        execution matches none || trusted execution_option_owned(owner = &execution)
+    )
     ensures(
         trusted attachment_exit_selected(owner = owner),
         result matches none || trusted execution_option_owned(owner = &result)
@@ -116,7 +124,7 @@ trusted internal func take_attachment_execution(pos owner: &AttachmentExit) -> E
                 trusted core.target.abort();
             }
 
-            return std.memory.replace<(ExecutionOwner?)>(&mut entry.execution, none);
+            return trusted replace_execution_owner(entry, execution);
         }
     }
 
