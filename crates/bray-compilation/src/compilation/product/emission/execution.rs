@@ -758,18 +758,6 @@ mod tests {
 
         assert_goal_state_diagnostic_kind(create.diagnostics(), DiagnosticKind::EmissionArtifactIoFailed);
 
-        let read = ProductEmissionError::new(
-            ProductEmissionErrorKind::Staging(LinkStagingError::Read {
-                artifact: artifact.clone(),
-                kind: std::io::ErrorKind::NotFound,
-            }),
-            DiagnosticBag::new(),
-            &product,
-            target,
-        );
-
-        assert_goal_state_diagnostic_kind(read.diagnostics(), DiagnosticKind::EmissionArtifactIoFailed);
-
         let write = ProductEmissionError::new(
             ProductEmissionErrorKind::Staging(LinkStagingError::Write {
                 artifact: artifact.clone(),

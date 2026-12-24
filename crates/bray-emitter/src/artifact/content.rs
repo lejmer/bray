@@ -8,8 +8,6 @@ use sha2::{Digest as _, Sha256};
 
 const COPY_BUFFER_LEN: usize = 64 * 1024;
 
-pub(crate) use bray_codegen::ArtifactContentReader as ContentReader;
-
 #[derive(Debug)]
 pub(crate) enum ContentCopyError {
     Cancelled,
@@ -45,16 +43,6 @@ pub(crate) fn copy_reader(
     }
 }
 
-pub(crate) fn open_content(content: &ArtifactContent) -> Result<ContentReader<'_>, io::ErrorKind> {
-    content
-        .open_reader()
-        .map_err(|error| error.source().map_or(io::ErrorKind::Other, io::Error::kind))
-}
-
-pub(crate) fn open_linked_staging(path: &Path) -> Result<ContentReader<'static>, io::ErrorKind> {
-    File::open(path).map(ContentReader::CompilerSpool).map_err(|error| error.kind())
-}
-
 pub(crate) fn validate_content(
     content: &ArtifactContent,
     expected: Option<&ArtifactDigest>,
@@ -64,9 +52,7 @@ pub(crate) fn validate_content(
         return Err(ContentValidationError::Cancelled);
     }
 
-    let reader = open_content(content).map_err(ContentValidationError::Read)?;
-
-    validate_reader(reader, content.byte_len(), expected, cancellation)
+    validate_reader(content.bytes(), content.byte_len(), expected, cancellation)
 }
 
 pub(crate) fn validate_staged_content(
@@ -211,7 +197,7 @@ mod tests {
     fn validation_accepts_sha256_and_records_canonical_blake3() {
         let bytes = b"artifact content";
 
-        let Ok(content) = ArtifactContent::try_memory(bytes.as_slice()) else {
+        let Ok(content) = ArtifactContent::try_new(bytes.as_slice()) else {
             panic!("test artifact content must be valid");
         };
 

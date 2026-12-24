@@ -403,7 +403,6 @@ impl DiagnosticNativeProductFailureJson {
             | NativeFailureKind::CodegenBackendInvalidConfigurationDetail(detail)
             | NativeFailureKind::CodegenBackendLibraryFailure(detail)
             | NativeFailureKind::CodegenBackendToolFailure(detail)
-            | NativeFailureKind::CodegenBackendArtifactRead(detail)
             | NativeFailureKind::CodegenBackendArtifactConstruction(detail)
             | NativeFailureKind::CodegenBackendResourceLimit(detail)
             | NativeFailureKind::CodegenBackendArtifactContentLimit(detail)

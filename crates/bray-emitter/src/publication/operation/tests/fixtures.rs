@@ -19,7 +19,7 @@ pub(super) fn contribution_for(
         panic!("test plan must publish the requested artifact kind");
     };
 
-    let Ok(content) = ArtifactContent::try_memory(bytes.to_vec()) else {
+    let Ok(content) = ArtifactContent::try_new(bytes.to_vec()) else {
         panic!("test artifact content must be valid");
     };
 

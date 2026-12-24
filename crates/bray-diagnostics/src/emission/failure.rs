@@ -126,10 +126,6 @@ pub enum DiagnosticPackageInterfaceFailure {
 pub enum DiagnosticEmissionCodegenFailure {
     Request(DiagnosticArtifactDigest),
     Generation(DiagnosticArtifactDigest),
-    MergeReadFailed {
-        artifact: DiagnosticEmissionArtifact,
-        error: DiagnosticIoErrorKind,
-    },
     MergeLengthMismatch {
         artifact: DiagnosticEmissionArtifact,
         expected: u64,
@@ -517,7 +513,6 @@ impl DiagnosticEmissionCodegenFailure {
         match self {
             Self::Request(_) => "request",
             Self::Generation(_) => "generation",
-            Self::MergeReadFailed { .. } => "merge_read_failed",
             Self::MergeLengthMismatch { .. } => "merge_length_mismatch",
             Self::MergeDigestMismatch { .. } => "merge_digest_mismatch",
             Self::MergeInvalidContent(_) => "merge_invalid_content",

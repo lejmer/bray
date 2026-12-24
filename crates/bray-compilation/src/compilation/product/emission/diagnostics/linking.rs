@@ -212,15 +212,6 @@ pub(super) fn staging_failure_diagnostics(
                 target,
             );
         }
-        LinkStagingError::Read { artifact, kind } => {
-            return staging_io_failure_diagnostics(
-                artifact,
-                *kind,
-                DiagnosticEmissionArtifactOperation::ReadContribution,
-                product,
-                target,
-            );
-        }
         LinkStagingError::Write { artifact, kind } => {
             return staging_io_failure_diagnostics(
                 artifact,
