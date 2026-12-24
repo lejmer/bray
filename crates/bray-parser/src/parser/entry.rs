@@ -356,7 +356,10 @@ pub fn parse_type_expression_fragment(snapshot: &SourceSnapshot) -> TypeExpressi
 mod tests {
     use bray_diagnostics::DiagnosticKind;
     use bray_source::{SourceId, StableRange, TextRange, TextSize};
-    use bray_syntax::{SourceSyntaxNode, SyntaxKind, SyntaxText, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit};
+    use bray_syntax::{
+        SourceSyntaxNode, SyntaxKind, SyntaxText, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit,
+        walk_syntax_tree,
+    };
     use bray_testing::{test_source_at, test_source_store as source_store};
 
     use super::{parse_compilation_unit, parse_source_unit};
@@ -450,6 +453,34 @@ mod tests {
 
             SyntaxWalkControl::Continue
         });
+    }
+
+    #[test]
+    fn a_tree_finds_and_numbers_the_nodes_of_every_source_in_order() {
+        let sources = source_store([
+            LAYOUT_SOURCE,
+            "module app;\nfunc first( {\n    let = 3\n",
+            LAYOUT_SOURCE,
+        ]);
+
+        let result = parse_compilation_unit(&sources);
+        let tree = result.syntax_tree();
+        let mut ordinals = Vec::new();
+
+        walk_syntax_tree(tree, |event| {
+            if let SyntaxWalkEvent::EnterNode(node) = event {
+                let source_id = node.source().source_id();
+                let full_range = node.source().layout().stable_full_range(node.full_range());
+                let found = tree.find_node(source_id, node.kind(), full_range, node.is_recovered());
+
+                assert_eq!(found, Some(node));
+                ordinals.extend(tree.node_ordinal(source_id, node.kind(), full_range, node.is_recovered()));
+            }
+
+            SyntaxWalkControl::Continue
+        });
+
+        assert_eq!(ordinals, (0..ordinals.len()).collect::<Vec<_>>());
     }
 
     #[test]

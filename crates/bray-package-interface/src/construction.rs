@@ -332,7 +332,7 @@ fn lookup_target_key(
                 });
             };
 
-            if defining.surface().symbol_by_external_key(key).is_none() {
+            if defining.surface().symbols().symbol_by_external_key(key).is_none() {
                 return Err(ImportedSymbolConstructionError::MissingDependencySymbol {
                     importing: loaded.interface(),
                     package: reference.package().clone(),

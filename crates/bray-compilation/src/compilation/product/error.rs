@@ -1,12 +1,12 @@
 use bray_codegen::{BackendSelectionError, CodegenInstanceKey, CodegenUnitKey};
 use bray_compiler_known::CompilerKnownDeclarationKey;
-use bray_declarations::{ContainerId, DeclarationId};
+use bray_declarations::ContainerId;
 use bray_ir::MirOperationId;
 use bray_source::{SourceId, TextSize};
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, ConstantValueId, ConstantValueKind, FunctionSymbolId,
-    GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey, ModuleOwnerId, ModulePathKey,
-    PackageIdentity, ProductIdentity, ProductKind, StaticReferenceSelection, SymbolKey, TypeId,
+    GenericSubstitutionId, ImplementationInstanceId, ImplementationRequirementKey, PackageIdentity, ProductIdentity,
+    ProductKind, StaticReferenceSelection, SymbolKey, TypeId,
 };
 
 /// Exact product-specialization or realization query failure.
@@ -46,15 +46,7 @@ pub(crate) enum ProductQueryContext {
     Function(FunctionSymbolId),
     /// Product construction for one semantic symbol.
     Symbol(AnySymbolId),
-    Declaration(DeclarationId),
     Container(ContainerId),
-    /// Product construction for one exact module lookup.
-    ModulePath {
-        /// The package or module owning the path.
-        owner: ModuleOwnerId,
-        /// The exact canonical module path.
-        path: ModulePathKey,
-    },
     /// Product construction for one stable symbol key.
     SymbolKey(SymbolKey),
     /// Product construction for one source snapshot.
@@ -151,10 +143,6 @@ pub(crate) enum ProductDataKind {
     DeclarationChunk,
     /// The container owning one discovered declaration.
     DeclarationContainer,
-    /// A declaration container's module path.
-    ModulePath,
-    /// The package root of the product symbol graph.
-    PackageRoot,
     /// A module selected by canonical path.
     Module,
     /// One demanded reachability realization.

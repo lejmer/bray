@@ -1137,6 +1137,27 @@ extern trusted func native_read() -> i32
     }
 
     #[test]
+    fn foreign_functions_report_a_type_of_several_parameters_once() {
+        let compilation = compilation(
+            r#"
+            module app;
+
+            @symbol(name = "two_texts")
+            @abi(c)
+            func two_texts(first: string, second: string) {}
+        "#,
+        );
+
+        let count = compilation
+            .check_diagnostics()
+            .iter()
+            .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingForeignAbiTypeUnsupported)
+            .count();
+
+        assert_eq!(count, 1);
+    }
+
+    #[test]
     fn foreign_imports_report_missing_boundary_requirements() {
         let compilation = compilation(
             r#"module app;

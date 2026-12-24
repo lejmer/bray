@@ -2515,6 +2515,15 @@ const NOTE_CONSTANT_DEFAULT_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[Messag
      default and pass the value at each call.",
 )];
 
+const NOTE_USE_TARGET_PROPERTIES_IN_GATE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "The condition of a module decides what the package declares. Use only literals, properties under `target`, \
+     comparisons, `!`, `&&` and `||` here.",
+)];
+
+const NOTE_WRITE_ONE_CONDITION_IN_GATE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Write one condition without a name in `@target(...)`. Combine several conditions with `&&` or `||`.",
+)];
+
 const NOTE_CONSTANT_EVALUATION_MUST_FIT_LIMITS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "reduce the compile-time work or select larger constant-evaluation limits",
 )];
@@ -2714,6 +2723,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
         | DiagnosticNoteKind::ConstantReadsOnlyConstants
         | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
+        | DiagnosticNoteKind::UseTargetPropertiesInGate
+        | DiagnosticNoteKind::WriteOneConditionInGate
         | DiagnosticNoteKind::ConstantEvaluationMustFitLimits
         | DiagnosticNoteKind::MoveConditionToType
         | DiagnosticNoteKind::AddTrustedToModule
@@ -3720,9 +3731,10 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::EscapeMustBeKnown
         | DiagnosticNoteKind::UnicodeEscapeMustBeScalar
         | DiagnosticNoteKind::BlockCommentNeedsTerminator => lexical_note_template(kind),
-        DiagnosticNoteKind::CallableAbiDirectiveMustNameSupportedAbi => {
-            MessageTemplate::new(NOTE_CALLABLE_ABI_DIRECTIVE_MUST_NAME_SUPPORTED_ABI)
-        }
+        DiagnosticNoteKind::CallableAbiDirectiveMustNameSupportedAbi
+        | DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm
+        | DiagnosticNoteKind::UseTargetPropertiesInGate
+        | DiagnosticNoteKind::WriteOneConditionInGate => directive_note_template(kind),
         DiagnosticNoteKind::ModuleDependencyRequiresUsing
         | DiagnosticNoteKind::RemoveUnusedUsing
         | DiagnosticNoteKind::ImportImplementation
@@ -3739,9 +3751,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::KeepEarlierValueInBody => MessageTemplate::new(NOTE_KEEP_EARLIER_VALUE_IN_BODY),
         DiagnosticNoteKind::SelfMemberBelongsToOld => MessageTemplate::new(NOTE_SELF_MEMBER_BELONGS_TO_OLD),
         DiagnosticNoteKind::GenericArgumentRequiresType => MessageTemplate::new(NOTE_GENERIC_ARGUMENT_REQUIRES_TYPE),
-        DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm => {
-            MessageTemplate::new(NOTE_DIRECTIVE_ARGUMENT_MUST_HAVE_COMPLETE_FORM)
-        }
         DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult => MessageTemplate::new(&[MessageTemplatePart::Text(
             "use `_ = expression;` to acknowledge an intentionally unused result",
         )]),
@@ -3940,6 +3949,21 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::RefineTraitItself
         | DiagnosticNoteKind::DeclareCopyDirective
         | DiagnosticNoteKind::UseBuiltInImplementation => implementation_note_template(kind),
+    }
+}
+
+/// Returns the notes about what a directive can contain.
+const fn directive_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::CallableAbiDirectiveMustNameSupportedAbi => {
+            MessageTemplate::new(NOTE_CALLABLE_ABI_DIRECTIVE_MUST_NAME_SUPPORTED_ABI)
+        }
+        DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm => {
+            MessageTemplate::new(NOTE_DIRECTIVE_ARGUMENT_MUST_HAVE_COMPLETE_FORM)
+        }
+        DiagnosticNoteKind::UseTargetPropertiesInGate => MessageTemplate::new(NOTE_USE_TARGET_PROPERTIES_IN_GATE),
+        DiagnosticNoteKind::WriteOneConditionInGate => MessageTemplate::new(NOTE_WRITE_ONE_CONDITION_IN_GATE),
+        _ => panic!("only a note about directives has a template here"),
     }
 }
 

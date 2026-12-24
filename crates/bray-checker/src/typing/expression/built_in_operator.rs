@@ -126,7 +126,7 @@ pub(super) fn apply_evidence<C>(
             }
         }
 
-        if is_logical_operator(operation.operator) {
+        if operation.operator.is_logical() {
             for operand in expression.child_expressions() {
                 session.add_expectation(operand, boolean);
             }
@@ -208,7 +208,7 @@ fn add_type_form_operand_expectation<C>(
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    if !is_comparison_operator(operator) || types.expression(right).is_some_and(|result| !result.is_recovered()) {
+    if !operator.is_comparison() || types.expression(right).is_some_and(|result| !result.is_recovered()) {
         return;
     }
 
@@ -352,7 +352,7 @@ where
         );
     }
 
-    if is_logical_operator(operation.operator) {
+    if operation.operator.is_logical() {
         for operand in &operands {
             let result = types.expression(*operand).filter(|result| !result.is_recovered())?;
 
@@ -482,24 +482,5 @@ where
 }
 
 pub(crate) const fn is_boolean_result_operator(operator: BoundOperator) -> bool {
-    is_logical_operator(operator) || is_comparison_operator(operator)
-}
-
-const fn is_logical_operator(operator: BoundOperator) -> bool {
-    matches!(
-        operator,
-        BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr
-    )
-}
-
-const fn is_comparison_operator(operator: BoundOperator) -> bool {
-    matches!(
-        operator,
-        BoundOperator::Equal
-            | BoundOperator::NotEqual
-            | BoundOperator::Less
-            | BoundOperator::LessEqual
-            | BoundOperator::Greater
-            | BoundOperator::GreaterEqual
-    )
+    operator.is_logical() || operator.is_comparison()
 }

@@ -574,7 +574,7 @@ fn native_bindings(
                 _ => continue,
             };
 
-            let Some(owner) = bundle.surface().symbol_by_external_key(&external) else {
+            let Some(owner) = bundle.surface().symbols().symbol_by_external_key(&external) else {
                 continue;
             };
 

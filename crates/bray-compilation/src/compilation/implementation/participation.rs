@@ -370,6 +370,23 @@ impl First
     }
 
     #[test]
+    fn usings_of_a_module_without_a_name_do_not_stop_the_check() {
+        for source in [
+            "module; using b;",
+            "module; using b(;",
+            "module app; module { using b; }",
+        ] {
+            let compilation = compilation(source);
+
+            compilation
+                .implementation_participation(domain())
+                .unwrap_or_else(|error| panic!("{source}: participation result must publish: {error:?}"));
+
+            assert!(compilation.check_diagnostics().has_errors(), "{source}");
+        }
+    }
+
+    #[test]
     fn participation_rejects_an_unselected_coherence_domain() {
         let compilation = compilation(IMPLEMENTATIONS);
 

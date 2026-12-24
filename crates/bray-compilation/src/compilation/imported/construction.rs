@@ -155,7 +155,7 @@ fn imported_symbol_diagnostic(
             None,
         ),
         ImportedSymbolConstructionError::Symbols(error) => {
-            let (primary, related) = interface_symbol_graph_context(&error);
+            let primary = interface_symbol_graph_interface(&error);
 
             (
                 DiagnosticKind::InterfaceSymbolGraphInvalid,
@@ -163,7 +163,7 @@ fn imported_symbol_diagnostic(
                     interface_symbol_graph_problem(error),
                 )],
                 primary,
-                related,
+                None,
             )
         }
     };
@@ -175,17 +175,16 @@ fn imported_symbol_diagnostic(
     (diagnostic, primary, related)
 }
 
-fn interface_symbol_graph_context(
+fn interface_symbol_graph_interface(
     error: &bray_symbols::ImportedSymbolSkeletonBuildError,
-) -> (Option<ImportedInterfaceId>, Option<ImportedInterfaceId>) {
+) -> Option<ImportedInterfaceId> {
     use bray_symbols::ImportedSymbolSkeletonBuildError as Error;
 
     match error {
         Error::DuplicateInterface(interface)
         | Error::RelationshipSymbolOutOfBounds { interface, .. }
-        | Error::LookupOwnerOutOfBounds { interface, .. } => (Some(*interface), None),
-        Error::DuplicateExternalKey { first, duplicate, .. } => (Some(*duplicate), Some(*first)),
-        _ => (None, None),
+        | Error::LookupOwnerOutOfBounds { interface, .. } => Some(*interface),
+        _ => None,
     }
 }
 
@@ -203,9 +202,6 @@ fn interface_symbol_graph_problem(
         }
         Error::SymbolCapacityExceeded { actual, maximum } => {
             DiagnosticInterfaceSymbolGraphProblem::SymbolCapacityExceeded { actual, maximum }
-        }
-        Error::DuplicateExternalKey { key, .. } => {
-            DiagnosticInterfaceSymbolGraphProblem::DuplicateExternalIdentity(diagnostic_external_symbol_identity(&key))
         }
         Error::RelationshipSymbolOutOfBounds { interface, symbol } => {
             DiagnosticInterfaceSymbolGraphProblem::RelationshipSymbolOutOfBounds {
@@ -531,7 +527,7 @@ mod tests {
             ImportedSymbolConstructionError::MissingDependencySymbol {
                 importing: first,
                 package: package("example.missing"),
-                key: external.clone(),
+                key: external,
             },
         );
 
@@ -558,16 +554,10 @@ mod tests {
 
         let invalid_graph = super::dependency_graph_diagnostics(
             &compilation,
-            ImportedSymbolConstructionError::Symbols(ImportedSymbolSkeletonBuildError::DuplicateExternalKey {
-                key: external,
-                first,
-                duplicate,
-            }),
+            ImportedSymbolConstructionError::Symbols(ImportedSymbolSkeletonBuildError::DuplicateInterface(duplicate)),
         );
 
         bray_testing::assert_goal_state_diagnostic_kind(&invalid_graph, DiagnosticKind::InterfaceSymbolGraphInvalid);
-
-        assert_eq!(bray_testing::single_diagnostic(&invalid_graph).related_locations().len(), 1);
     }
 
     #[test]

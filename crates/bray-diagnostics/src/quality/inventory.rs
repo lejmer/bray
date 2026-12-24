@@ -736,7 +736,13 @@ impl DiagnosticKind {
             ),
             Self::BindingMalformedDirectiveArgument => Self::quality_source(
                 &[],
-                note_components!(&[], DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm),
+                note_components!(
+                    &[],
+                    [
+                        DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm,
+                        DiagnosticNoteKind::WriteOneConditionInGate,
+                    ]
+                ),
             ),
             Self::CheckingIncompatibleExpressionType => {
                 Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
@@ -1015,6 +1021,7 @@ impl DiagnosticKind {
                     [
                         DiagnosticNoteKind::ConstantExpressionMustBeEvaluable,
                         DiagnosticNoteKind::ConstantDefaultMustBeEvaluable,
+                        DiagnosticNoteKind::UseTargetPropertiesInGate,
                     ]
                 ),
             ),

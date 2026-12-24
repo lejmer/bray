@@ -27,11 +27,11 @@ samples for a useful value. The controlled CPU time covers the whole process, in
 Progress goes to standard error. The only standard output line is the `candidate.json` path.
 
 The runner builds `brayc` with its own Cargo profile, so `cargo xtask performance` measures a compiler built in the
-incremental `tooling` profile. That compiler is a few percent slower than a release build. Run
-`cargo run --release --bin xtask -- performance` for release compiler timings. CI runs
-the corpus with the `ci` profile to avoid a second compiler build, so its compiler timings come from a less optimized
-compiler. Executable sizes do not depend on that profile. See [compiler tools follow the task
-profile](xtask.md#compiler-tools-follow-the-task-profile).
+incremental `tooling` profile. Use that to compare two versions of the compiler. To compare the compiler with `rustc` or
+`clang++`, run `cargo run --profile dist --bin xtask -- performance`, which measures the compiler [as users get
+it](xtask.md#build-the-compiler-for-distribution). CI runs the corpus with the `ci` profile to avoid a second compiler
+build, so its compiler timings come from a less optimized compiler. Executable sizes do not depend on that profile. See
+[compiler tools follow the task profile](xtask.md#compiler-tools-follow-the-task-profile).
 
 The first run prepares a target-specific toolchain under Cargo's target directory. Later runs reuse it when the
 compiler producer, Cargo lockfile, runtime, temporal provider, standard library, target, and resolved native tools are

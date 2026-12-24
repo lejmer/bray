@@ -105,7 +105,11 @@ impl ConstantDiagnostic {
         };
 
         if let Self::InvalidExpression(Some(category)) = self {
-            return Ok(invalid_expression_diagnostic(span, category, false));
+            return Ok(invalid_expression_diagnostic(
+                span,
+                category,
+                bray_diagnostics::DiagnosticNoteKind::ConstantExpressionMustBeEvaluable,
+            ));
         }
 
         let mut diagnostic = Diagnostic::new(self.kind(), SeverityKind::Error);
@@ -278,15 +282,8 @@ pub fn constant_cycle_diagnostic(span: SourceSpan) -> Diagnostic {
 fn invalid_expression_diagnostic(
     span: Option<SourceSpan>,
     category: bray_diagnostics::DiagnosticExpressionCategory,
-    in_default: bool,
+    hint: bray_diagnostics::DiagnosticNoteKind,
 ) -> Diagnostic {
-    // A default can also be dropped, so that each call passes the value.
-    let hint = if in_default {
-        bray_diagnostics::DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
-    } else {
-        bray_diagnostics::DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
-    };
-
     let mut diagnostic = Diagnostic::new(
         DiagnosticKind::CheckingInvalidConstantExpression,
         bray_diagnostics::SeverityKind::Error,
@@ -337,8 +334,16 @@ pub fn constant_eligibility_diagnostic(unit: &bray_bound_tree::BoundUnit, cause:
         |(_, category)| (cause, category),
     );
 
-    let in_default = unit.key().kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault;
-    let mut diagnostic = invalid_expression_diagnostic(Some(span), category, in_default);
+    let hint = match unit.key().kind() {
+        // A default can also be dropped, so that each call passes the value.
+        bray_bound_tree::BoundUnitKind::RuntimeDefault => {
+            bray_diagnostics::DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
+        }
+        bray_bound_tree::BoundUnitKind::TargetGate => bray_diagnostics::DiagnosticNoteKind::UseTargetPropertiesInGate,
+        _ => bray_diagnostics::DiagnosticNoteKind::ConstantExpressionMustBeEvaluable,
+    };
+
+    let mut diagnostic = invalid_expression_diagnostic(Some(span), category, hint);
 
     if span != cause {
         diagnostic = diagnostic.with_label(bray_diagnostics::DiagnosticLabel::secondary(

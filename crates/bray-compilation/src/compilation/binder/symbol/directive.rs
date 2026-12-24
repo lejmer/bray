@@ -272,8 +272,15 @@ fn bind_directive_argument_diagnostics(
     })?;
 
     for directive in directives {
-        // Target-gate units own target argument binding and diagnostics.
-        if directive.kind() == DirectiveKind::Target {
+        // The gate of a module reports the arguments of these directives. Binding them here would need the declarations
+        // that the gate selects.
+        let belongs_to_gate = match directive.kind() {
+            DirectiveKind::Target => true,
+            DirectiveKind::Test => matches!(directive.attachment(), DirectiveAttachment::ModulePart(_)),
+            _ => false,
+        };
+
+        if belongs_to_gate {
             continue;
         }
 

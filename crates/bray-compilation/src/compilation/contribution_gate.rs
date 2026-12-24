@@ -1,10 +1,13 @@
 use std::sync::Arc;
 
 use bray_binder::malformed_directive_argument_diagnostic;
-use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey, BoundUnitKind};
+use bray_bound_tree::{
+    AnyBoundNodeId, BoundExpression, BoundOperator, BoundReferenceTarget, BoundUnit, BoundUnitKey, BoundUnitKind,
+    BoundWalkControl, BoundWalkEvent, walk_bound_unit_view,
+};
 use bray_checker::{
-    ConstantChecker, ConstantForm, ConstantTermInput, DefaultConstantChecker, evaluate_constant_term,
-    semantic_unit_context,
+    ConstantChecker, ConstantForm, ConstantTermInput, DefaultConstantChecker, constant_eligibility_diagnostic,
+    evaluate_constant_term, semantic_unit_context,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::ModulePartId;
@@ -13,11 +16,12 @@ use bray_diagnostics::{
     DiagnosticLayoutMeasure, DiagnosticName, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
     DiagnosticRelatedLocationKind, DiagnosticResult, DiagnosticTargetDependency, DiagnosticTargetValue, SeverityKind,
 };
+use bray_source::SourceSpan;
 use bray_symbols::{
     AnyConstantDefinitionId, AnySymbolId, ConstantInstanceKey, ConstantValueData, ConstantValueId, ConstantValueKind,
-    DirectiveArgumentTemplate, DirectiveKind, DirectiveSurface, DirectiveTemplate, IntegerConstant, IntegerSign,
-    ModuleContributionGate, ModuleSymbol, NamedTypeSymbolId, ProductKind, StructSymbolId, TargetDependency,
-    TargetInput, TargetLayoutDependency, TargetPropertyDependency, TargetTrailingLayout, TypeId,
+    DirectiveArgumentName, DirectiveArgumentTemplate, DirectiveKind, DirectiveSurface, DirectiveTemplate,
+    IntegerConstant, IntegerSign, ModuleContributionGate, ModuleSymbol, NamedTypeSymbolId, ProductKind, StructSymbolId,
+    TargetDependency, TargetInput, TargetLayoutDependency, TargetPropertyDependency, TargetTrailingLayout, TypeId,
 };
 use bray_target::{TargetPropertyKind, TargetPropertyValue};
 
@@ -295,16 +299,24 @@ impl Compilation {
         let test_enabled = test_directive.is_none_or(|_| self.product_kind() == ProductKind::Test);
 
         let target_gate = match first_directive(&directives, DirectiveKind::Target) {
-            Some(directive) => match directive.arguments().first() {
-                Some(argument) => {
+            Some(directive) => match directive.arguments() {
+                [argument] if *argument.name() == DirectiveArgumentName::Positional => {
                     let key = self.module_contribution_gate_key(module, argument)?;
 
                     self.evaluate_module_target_gate(key, cancellation)?
                 }
-                None => {
-                    let syntax = directive.syntax();
+                arguments => {
+                    // Binding the directive already reports an argument with broken syntax.
+                    if !diagnostics.has_errors() {
+                        let syntax = arguments
+                            .last()
+                            .map_or(directive.syntax(), |argument| argument.expression().syntax());
 
-                    diagnostics.add(malformed_directive_argument_diagnostic(syntax.span()));
+                        diagnostics.add(malformed_directive_argument_diagnostic(
+                            syntax.span(),
+                            DiagnosticNoteKind::WriteOneConditionInGate,
+                        ));
+                    }
 
                     DiagnosticResult::without_diagnostics(ModuleContributionGate::new(false, []))
                 }
@@ -341,6 +353,21 @@ impl Compilation {
 
         // Independently cached semantic results retain the same Arc-backed unit identity.
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
+
+        // The published gate owns its diagnostics.
+        let mut diagnostics = bound.result().diagnostics().clone();
+
+        // Checking any other expression could need the declarations that this gate selects.
+        if !diagnostics.has_errors()
+            && let Some(source) = self.expression_outside_target_gate(bound.result().value())
+        {
+            diagnostics.add(constant_eligibility_diagnostic(bound.result().value(), source));
+        }
+
+        if diagnostics.has_errors() {
+            return Ok(DiagnosticResult::new(ModuleContributionGate::new(false, []), diagnostics));
+        }
+
         let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
         let context = self.checker_context_for(&key, cancellation)?;
@@ -377,7 +404,8 @@ impl Compilation {
         let unit = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
         let term = checker_result(DefaultConstantChecker.check_constant_term(unit, &input))?;
 
-        let mut diagnostics = DiagnosticBag::merged_all([
+        diagnostics = DiagnosticBag::merged_all([
+            &diagnostics,
             semantics.result().diagnostics(),
             patterns.result().diagnostics(),
             term.diagnostics(),
@@ -422,6 +450,46 @@ impl Compilation {
             ModuleContributionGate::new(enabled, dependencies),
             diagnostics,
         ))
+    }
+
+    /// Finds the first expression that a target gate can't contain.
+    fn expression_outside_target_gate(&self, unit: &BoundUnit) -> Option<SourceSpan> {
+        let provider = self.available_compiler_known_symbols().provider();
+        let mut outside = None;
+
+        let _outcome = walk_bound_unit_view(unit.view(), unit.root(), |event| {
+            let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(id)) = event else {
+                return BoundWalkControl::Continue;
+            };
+
+            let expression = unit.view().expression(id).expect("walked gate expression exists");
+
+            let is_permitted = match expression {
+                BoundExpression::Literal(_) | BoundExpression::UnresolvedReference(_) | BoundExpression::Error(_) => {
+                    true
+                }
+                BoundExpression::Name(name) => matches!(
+                    name.target(),
+                    BoundReferenceTarget::Surface(AnySymbolId::Constant(symbol))
+                        if provider.symbol_target_property(symbol).is_some()
+                ),
+                BoundExpression::Unary(operation) => operation.operator() == BoundOperator::LogicalNot,
+                BoundExpression::Binary(operation) => {
+                    operation.operator().is_logical() || operation.operator().is_comparison()
+                }
+                _ => false,
+            };
+
+            if is_permitted {
+                return BoundWalkControl::Continue;
+            }
+
+            outside = Some(expression.origin().source_anchor().span());
+
+            BoundWalkControl::Stop
+        });
+
+        outside
     }
 
     fn target_gate_reference(
@@ -554,7 +622,7 @@ fn unsigned_integer(value: u64) -> IntegerConstant {
 mod tests {
     use std::sync::Arc;
 
-    use bray_diagnostics::{DiagnosticArg, DiagnosticKind};
+    use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticNoteKind};
     use bray_symbols::{
         AnyConstantDefinitionId, ConstantInstanceKey, ConstantValueKind, SymbolOrigin, TargetPropertyDependency,
     };
@@ -562,7 +630,9 @@ mod tests {
 
     use crate::test_support::{
         compilation, compilation_with_sources_and_target_profile, compilation_with_target_profile,
+        encoded_semantic_dependency, package_identity, source_input,
     };
+    use crate::{Compilation, CompilationRequest};
 
     #[test]
     fn target_gates_publish_exact_dependencies_and_selected_results() {
@@ -773,6 +843,151 @@ mod tests {
         };
 
         assert_dependency(&compilation, dependency, TargetPropertyKind::PointerBits);
+    }
+
+    #[test]
+    fn target_gates_reject_expressions_that_need_declarations() {
+        for gate in [
+            "available()",
+            "available",
+            "AVAILABLE",
+            "app.AVAILABLE",
+            "Point { x = 1 }.x == 1",
+            "target.identity.SYSTEM.missing",
+            "target.identity.SYSTEM.length() == 5",
+            "target.identity.SYSTEM[0] == 1",
+            "\"a\" + \"b\" == \"ab\"",
+            "[true; 2][0]",
+            "(true, false).0",
+            "all([true])",
+            "lambda() -> bool { return true; }()",
+        ] {
+            let compilation = compilation(&format!(
+                "@target({gate}) module app; const AVAILABLE: bool = true; struct Point {{ x: i32; }} \
+                 func available() -> bool {{ return true; }}"
+            ));
+
+            let result = module_gate(&compilation);
+
+            assert!(
+                result
+                    .diagnostics()
+                    .iter()
+                    .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingInvalidConstantExpression)
+                    .any(|diagnostic| {
+                        diagnostic
+                            .notes()
+                            .iter()
+                            .any(|note| note.kind() == DiagnosticNoteKind::UseTargetPropertiesInGate)
+                    }),
+                "{gate}: {:?}",
+                result.diagnostics()
+            );
+
+            assert!(!result.value().is_enabled(), "{gate}");
+            assert!(compilation.check_diagnostics().has_errors(), "{gate}");
+        }
+    }
+
+    #[test]
+    fn target_gates_have_only_built_in_operators() {
+        const OPERANDS: [&str; 9] = [
+            "target.identity.SYSTEM",
+            "target.pointer.BITS",
+            "target.atomic.U64",
+            "1",
+            "2i",
+            "1.5",
+            "'a'",
+            "\"a\"",
+            "b\"a\"",
+        ];
+
+        for left in OPERANDS {
+            for right in OPERANDS {
+                for operator in ["==", "!=", "<", ">=", "&&", "||"] {
+                    let compilation = compilation(&format!("@target({left} {operator} {right}) module app;"));
+
+                    // Every combination gives a value or an error.
+                    let gate = module_gate(&compilation);
+
+                    assert!(
+                        !gate.value().is_enabled() || !gate.diagnostics().has_errors(),
+                        "{left} {operator} {right}"
+                    );
+                }
+            }
+        }
+
+        let ordered = compilation("@target(target.identity.SYSTEM < \"windows\") module app;");
+
+        assert!(module_gate(&ordered).diagnostics().has_errors());
+    }
+
+    #[test]
+    fn target_gates_have_one_positional_condition() {
+        for arguments in ["", "true, false", "true, true", "x = true"] {
+            let compilation = compilation(&format!("@target({arguments}) module app;"));
+            let gate = module_gate(&compilation);
+
+            assert!(!gate.value().is_enabled(), "{arguments}");
+
+            let kinds = gate
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.kind())
+                .collect::<Vec<_>>();
+
+            assert_eq!(kinds, [DiagnosticKind::BindingMalformedDirectiveArgument], "{arguments}");
+        }
+    }
+
+    #[test]
+    fn test_modules_have_no_arguments() {
+        for argument in ["1", "true", "\"a\"", "x = 1", "missing", "call()"] {
+            for source in [
+                format!("@test({argument}) module app;"),
+                format!("module app; @test({argument}) module inner {{}}"),
+            ] {
+                let kinds = compilation(&source)
+                    .check_diagnostics()
+                    .iter()
+                    .map(|diagnostic| diagnostic.kind())
+                    .collect::<Vec<_>>();
+
+                assert_eq!(kinds, [DiagnosticKind::CheckingInvalidTestModuleDirective], "{source}");
+            }
+        }
+    }
+
+    #[test]
+    fn target_gates_report_unknown_names() {
+        for gate in ["targt.identity.SYSTEM == \"linux\"", "missing", "!missing"] {
+            let compilation = compilation(&format!("@target({gate}) module app;"));
+            let result = module_gate(&compilation);
+
+            let kinds = result
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.kind())
+                .collect::<Vec<_>>();
+
+            assert_eq!(kinds, [DiagnosticKind::BindingUnresolvedName], "{gate}");
+        }
+    }
+
+    #[test]
+    fn target_gates_cannot_name_dependencies() {
+        let fixture = bray_package_interface::test_support::encoded_semantic_test_interface();
+        let source = format!("@target({}.AVAILABLE) module app;", fixture.package.as_str());
+
+        let compilation = Compilation::load(
+            CompilationRequest::new(package_identity(), vec![source_input(&source, 0)])
+                .with_dependency_interfaces([encoded_semantic_dependency(&fixture)]),
+        );
+
+        assert!(module_gate(&compilation).diagnostics().has_errors());
+        assert!(compilation.check_diagnostics().has_errors());
     }
 
     #[test]
