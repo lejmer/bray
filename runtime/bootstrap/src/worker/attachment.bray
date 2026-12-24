@@ -7,6 +7,31 @@ using core.target;
 using internal std.memory;
 using internal bray.runtime.bootstrap.host;
 
+// The attachment retires the scope, and with it the worker record, after it has left every product.
+trusted internal func worker_attachment(pos owner: &Scope) -> bray.runtime.bootstrap.host.AttachedWorker
+    requires(trusted scope_owned(owner = &owner.marker))
+    ensures(
+        trusted scope_owned(owner = &owner.marker),
+        trusted bray.runtime.bootstrap.host.attached_worker(context = result.context)
+    )
+    executes(pure, total)
+{
+    let borrowed = trusted lambda(pos owner: &Scope)
+        requires(trusted scope_owned(owner = &owner.marker))
+        ensures(trusted scope_live(owner = &owner.marker))
+        executes(pure, total) {};
+
+    trusted borrowed(owner);
+
+    return
+    {
+        context = trusted std.memory.shared_pointer<u8>(
+            std.memory.byte_address<Worker>(std.memory.address_of<Worker>(trusted worker(owner)))
+        ),
+        detach = detach
+    };
+}
+
 // The attachment owns retirement. Rejection returns that actual unpublished
 // owner so startup can acknowledge failure before retiring its descriptor.
 trusted internal func publish_scope(pos owner: &mut Scope) -> (u32, bray.runtime.bootstrap.host.ExecutionOwner?)
@@ -41,6 +66,11 @@ trusted internal func publish_scope(pos owner: &mut Scope) -> (u32, bray.runtime
     if status == 0 && installed matches ?_
     {
         trusted core.target.abort();
+    }
+
+    if status == 0
+    {
+        trusted bray.runtime.bootstrap.host.attach_worker(trusted worker_attachment(&owner.*));
     }
 
     return (status, installed);

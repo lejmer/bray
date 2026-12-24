@@ -34,7 +34,6 @@ trusted internal func commit_formation(
     pos key: usize,
     pos statics: &mut(std.memory.RawBuffer<AdmittedStatic>?),
     pos thread_statics: usize,
-    pos execution: &mut(Execution?),
     pos initialized: usize,
     pos failure: u32?
 ) -> Observation
@@ -50,8 +49,6 @@ trusted internal func commit_formation(
             }
 
             internal std.memory.swap_values<(std.memory.RawBuffer<AdmittedStatic>?)>(&mut product.statics, statics);
-
-            internal std.memory.swap_values<(Execution?)>(&mut product.execution, execution);
 
             product.thread_statics = thread_statics;
             product.state.initialized = initialized;
@@ -170,7 +167,6 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
     }
 
     let mut failure: u32? = none;
-    let mut execution: Execution? = none;
     let mut statics: std.memory.RawBuffer<AdmittedStatic>? = none;
     let mut accepted: usize = 0;
     let mut thread_statics: usize = 0;
@@ -225,13 +221,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
 
     let formation: Result<unit, PanicReport> = catch
     {
-        match consume trusted acquire_execution(&selected)
-        {
-            case Ok(service) { execution = service; }
-            case Error(status) { failure = status; }
-        }
-
-        if failure matches none && selected.static_count != 0
+        if selected.static_count != 0
         {
             statics = internal bray.runtime.bootstrap.heap.try_buffer<AdmittedStatic>(selected.static_count);
 
@@ -331,7 +321,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
             }
             else
             {
-                yield Ok(commit_formation(host, key, &mut statics, thread_statics, &mut execution, accepted, failure));
+                yield Ok(commit_formation(host, key, &mut statics, thread_statics, accepted, failure));
             };
         };
 

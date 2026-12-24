@@ -39,9 +39,6 @@ impl Compilation {
             return Err(NativeProductPlanningError::MissingRuntime);
         }
 
-        let worker_cleanup = roles.contains(&RuntimeAbiRole::ThreadStaticCleanupRegistration)
-            && capabilities.contains(&RuntimeCapability::CooperativeExecution);
-
         // The scheduler must offer every lane that a reachable task can select.
         let lanes = if capabilities.contains(&RuntimeCapability::CooperativeExecution) {
             reachable_lanes(reachability)
@@ -55,10 +52,7 @@ impl Compilation {
             runtime.map(|runtime| runtime.frame_abi()),
             target.identity().clone(),
             target.panic_abi().clone(),
-            roles
-                .iter()
-                .copied()
-                .chain(worker_cleanup.then_some(RuntimeAbiRole::ProductExecutionProvider)),
+            roles.iter().copied(),
             capabilities,
             lanes,
         ))

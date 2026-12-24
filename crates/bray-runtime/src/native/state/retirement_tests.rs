@@ -60,16 +60,14 @@ fn callback_isolation_allows_nested_runtime_creation() {
 
 #[test]
 fn independent_entry_restores_the_complete_source_context_after_unwind() {
-    extern "C" fn requested(_: usize) -> u32 {
-        1
-    }
-
     extern "C-unwind" fn resume(output: &mut NativeFrameProgress, _: usize) {
         let owner = crate::current_task_execution_context().expect("Source installs the actual admitted context");
 
         let lane = crate::context::current_task_execution_lane().expect("Source retains its selected lane");
 
-        crate::context::with_native_thread_cancellation(requested, 0, || {
+        owner.cancellation().request();
+
+        {
             let result = catch_unwind(AssertUnwindSafe(|| {
                 crate::context::with_independent_execution_context(|| {
                     assert!(crate::current_task_execution_context().is_none());
@@ -91,7 +89,7 @@ fn independent_entry_restores_the_complete_source_context_after_unwind() {
             assert_eq!(restored.state(), owner.state());
             assert_eq!(crate::context::current_task_execution_lane(), Some(lane));
             assert!(crate::current_run_cancellation_requested());
-        });
+        }
 
         *output = NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 0);
     }

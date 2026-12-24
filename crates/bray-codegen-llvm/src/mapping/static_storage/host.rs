@@ -257,19 +257,6 @@ pub(super) fn declare_product_host<'context>(
         types.target().machine().object_format(),
     )?;
 
-    let execution = if product_host.execution() {
-        crate::native::declare_runtime_function(
-            module,
-            context,
-            types.target(),
-            bray_runtime_interface::RuntimeAbiRole::ProductExecutionProvider,
-        )?
-        .as_global_value()
-        .as_pointer_value()
-    } else {
-        pointer.const_null()
-    };
-
     let descriptor_initializer = descriptor_type.const_named_struct(&[
         context
             .i32_type()
@@ -284,7 +271,6 @@ pub(super) fn declare_product_host<'context>(
                 false,
             )
             .into(),
-        execution.into(),
         if product_host.is_independent() {
             let activation = module.add_global(usize, None, "__bray_provider_activation");
 
@@ -515,7 +501,6 @@ fn product_host_descriptor_type<'context>(
             product_identity_type(context).into(),
             pointer.into(),
             usize.into(),
-            pointer.into(),
             pointer.into(),
             pointer.into(),
         ],

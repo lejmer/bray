@@ -5,7 +5,6 @@ use bray_bound_tree::{
     ExpressionTypeResult, SelectedArgument, SemanticSelection,
 };
 use bray_checker::{TargetAbiValue, TargetCallableAbiRequirement, TargetValidityRequest, TargetValidityRequirement};
-use bray_compiler_known::ImplementationHook;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionEvaluationFailure, DiagnosticEmissionFailure,
     DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
@@ -331,12 +330,6 @@ impl Compilation {
                 .into_iter()
                 .map(|value| value.unwrap_or(TargetAbiValue::Unsupported))
                 .collect::<Vec<_>>();
-
-            if call.implementation_hook() == Some(ImplementationHook::NativeThreadExecution)
-                && let Some(operation) = parameters.first_mut()
-            {
-                *operation = TargetAbiValue::RawPointer;
-            }
 
             for argument in call.arguments() {
                 let SelectedArgument::Explicit { ordinal, conversion, .. } = argument else {

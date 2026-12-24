@@ -181,7 +181,6 @@ pub(super) fn runtime_source_contract_matches(
             | RuntimeAbiRole::ThreadStaticCleanupRegistration
             | RuntimeAbiRole::ProductHostControl
             | RuntimeAbiRole::UnattachedStaticControl
-            | RuntimeAbiRole::ProductCleanupContinuation
     ) {
         return Ok(true);
     }
@@ -819,13 +818,6 @@ mod tests {
                     layout.size(),
                     layout.alignment().get()
                 );
-
-                if name == "NativeExecution" {
-                    assert_eq!(
-                        layout.size(),
-                        std::mem::size_of::<bray_runtime_abi::NativeProductExecution>() as u64
-                    );
-                }
             }
         }
     }

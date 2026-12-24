@@ -7,11 +7,11 @@ use bray_native_artifact::{
     scan_object_archive_summary,
 };
 use bray_runtime_interface::RuntimeArtifactPurpose;
-use bray_symbols::{NativeLinkKind, NativeLinkRequirement};
+use bray_symbols::NativeLinkRequirement;
 use bray_target::{NativeTarget, TargetOutputKind};
 use sha2::{Digest, Sha256};
 
-use super::command::{BuiltComponent, BuiltSupportComponent, CommandError, RuntimeArchiveKind, runtime_role_archive};
+use super::command::{BuiltComponent, CommandError, RuntimeArchiveKind};
 
 #[derive(Debug)]
 pub(super) struct PublishedNativeIndex {
@@ -25,7 +25,7 @@ pub(super) fn publish(
     output: &Path,
     producer: NativeContentDigest,
     components: &[BuiltComponent],
-    support: &[BuiltSupportComponent],
+    test_host_support: &Path,
 ) -> Result<[PublishedNativeIndex; 2], CommandError> {
     let payloads = output.join("native");
 
@@ -37,34 +37,11 @@ pub(super) fn publish(
             let mut units = BTreeMap::new();
             let mut groups = BTreeSet::new();
 
+            let has_test_host = purpose == RuntimeArtifactPurpose::TestRunner;
+
             let components = components
                 .iter()
-                .filter(|component| {
-                    component.kind != RuntimeArchiveKind::TestHost || purpose == RuntimeArtifactPurpose::TestRunner
-                })
-                .filter(|component| {
-                    purpose != RuntimeArtifactPurpose::TestRunner
-                        || matches!(
-                            component.kind,
-                            RuntimeArchiveKind::Bootstrap
-                                | RuntimeArchiveKind::Observation
-                                | RuntimeArchiveKind::TestHost
-                        )
-                })
-                .collect::<Vec<_>>();
-
-            let bundled_libraries = components
-                .iter()
-                .flat_map(|component| {
-                    // A combined component supplies every archive owner advertised by its roles.
-                    component
-                        .kind
-                        .runtime_roles()
-                        .filter_map(runtime_role_archive)
-                        .chain([component.kind])
-                })
-                .map(RuntimeArchiveKind::archive_stem)
-                .collect::<BTreeSet<_>>();
+                .filter(|component| component.kind != RuntimeArchiveKind::TestHost || has_test_host);
 
             for component in components {
                 let native_links =
@@ -80,7 +57,6 @@ pub(super) fn publish(
                             .as_path(),
                         target,
                         &native_links,
-                        &bundled_libraries,
                         &payloads,
                         &mut units,
                         &mut groups,
@@ -90,11 +66,8 @@ pub(super) fn publish(
                 }
             }
 
-            for component in support.iter().filter(|component| {
-                component.owners.contains(&RuntimeArchiveKind::TestHost)
-                    == (purpose == RuntimeArtifactPurpose::TestRunner)
-            }) {
-                collect_archive(target, &component.archive, &[], &payloads, &mut units)?;
+            if has_test_host {
+                collect_archive(target, test_host_support, &[], &payloads, &mut units)?;
             }
 
             let index = NativeArtifactIndex::try_new(target, producer, units.into_values(), groups)
@@ -122,7 +95,6 @@ fn collect_package(
     path: &Path,
     target: NativeTarget,
     native_links: &[NativeLinkRequirement],
-    bundled_libraries: &BTreeSet<&str>,
     payloads: &Path,
     units: &mut BTreeMap<NativeContentDigest, NativeUnit>,
     groups: &mut BTreeSet<NativeCoRetentionGroup>,
@@ -156,15 +128,7 @@ fn collect_package(
             unit.digest(),
             unit.kind(),
             unit.summary().clone(),
-            unit.native_links()
-                .iter()
-                .chain(native_links)
-                .filter(|link| {
-                    // This bundle supplies its component archives directly.
-                    !matches!(link.kind(), NativeLinkKind::Static | NativeLinkKind::System)
-                        || !bundled_libraries.contains(link.name())
-                })
-                .cloned(),
+            unit.native_links().iter().chain(native_links).cloned(),
         )
         .with_statics(unit.statics().iter().cloned());
 

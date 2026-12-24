@@ -231,7 +231,7 @@ trusted internal func begin_helper(pos owner: &mut Invocation) -> bray.runtime.b
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
-    uses(foreign_call, intrinsic)
+    uses(intrinsic)
 {
     let quiescence = (trusted read_state(&owner.*)).disposition == 4;
 
@@ -283,7 +283,24 @@ trusted internal func begin_helper(pos owner: &mut Invocation) -> bray.runtime.b
         trusted outcome_pointer(&owner.*, true)
     );
 
-    trusted native_compose(token, 1, destination, 0);
+    // Nothing has used the new token, and its outcome slot outlives the frame that writes it.
+    let authorize = trusted lambda(pos token: &bray.runtime.bootstrap.activation.Inactive, pos destination: usize)
+        requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+        ensures(
+            trusted bray.runtime.bootstrap.activation.producer(token = token),
+            trusted bray.runtime.bootstrap.activation.requirements.inactive_owner(token = token),
+            trusted bray.runtime.bootstrap.execution.composition_frame_input(
+                owner = token,
+                state = 1,
+                destination = destination,
+                disposition = 0
+            ),
+            trusted bray.runtime.bootstrap.entry.native_entry()
+        )
+        executes(pure, total) {};
+
+    trusted authorize(&token, destination);
+    trusted bray.runtime.bootstrap.execution.awaited_composition(token, 1, destination, 0);
 
     return progress(0, state = 1);
 }

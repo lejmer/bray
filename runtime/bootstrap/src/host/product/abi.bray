@@ -187,7 +187,6 @@ internal struct Descriptor
     identity: Identity;
     static_entry: StaticEntry;
     static_count: usize;
-    execution: core.memory.SharedPointer<u8>;
     activation: core.memory.SharedPointer<core.atomic.Atomic<usize>>;
     provider: core.memory.SharedPointer<ProviderOperations>;
 }

@@ -217,7 +217,7 @@ fn admit(descriptor: &ActivationDescriptor) -> InactiveFrame {
     let mut records = Records::default();
 
     assert_eq!(
-        bray_runtime_activation_callback_admission(4, &mut records),
+        bray_runtime_report_records_admit(4, &mut records),
         0
     );
 

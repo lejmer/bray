@@ -18,7 +18,7 @@ use super::smoke::{command_output, standard_library};
 
 // Each fixture is built in development and release modes and must exit with its code. It must write one report line
 // for each cleanup failure that no code receives or for its failed entry, and nothing else.
-const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 28] = [
+const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 31] = [
     (
         "async-panicked-entry",
         include_str!("../../../fixtures/native-execution/async-panicked-entry.bray"),
@@ -42,6 +42,12 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 28] = [
         include_str!("../../../fixtures/native-execution/thread-refused-allocation.bray"),
         0,
         0,
+    ),
+    (
+        "closing-thread-cleanup",
+        include_str!("../../../fixtures/native-execution/closing-thread-cleanup.bray"),
+        1,
+        2,
     ),
     (
         "nested-native-entry",
@@ -130,6 +136,18 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 28] = [
     (
         "cleanup-thread",
         include_str!("../../../fixtures/native-execution/cleanup-thread.bray"),
+        0,
+        0,
+    ),
+    (
+        "worker-static",
+        include_str!("../../../fixtures/native-execution/worker-static.bray"),
+        0,
+        0,
+    ),
+    (
+        "thread-cancellation",
+        include_str!("../../../fixtures/native-execution/thread-cancellation.bray"),
         0,
         0,
     ),
@@ -280,13 +298,10 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
 
             let build_seconds = building.elapsed().as_secs_f64();
 
-            // `std.thread` still runs its entries through the Rust adapter.
-            if name != "thread-refused-allocation" {
-                super::provenance::audit_product_runtime(&native, &bray_units, &output)
-                    .map_err(CommandError::EntrySmoke)?;
+            super::provenance::audit_product_runtime(&native, &bray_units, &output)
+                .map_err(CommandError::EntrySmoke)?;
 
-                super::provenance::audit_runtime_units(&runtime_units, &bray_units, target, &map)?;
-            }
+            super::provenance::audit_runtime_units(&runtime_units, &bray_units, target, &map)?;
 
             if name == "async-direct" {
                 let host = native.executable_host().expect("async executable retains its host");
@@ -310,7 +325,10 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 // A wait of synchronous code forms its own execution, and a finalizer can sleep in it.
                 if !matches!(
                     name,
-                    "sync-async-finalizers" | "async-failing-finalizers" | "nested-native-entry"
+                    "sync-async-finalizers"
+                        | "async-failing-finalizers"
+                        | "nested-native-entry"
+                        | "closing-thread-cleanup"
                 ) {
                     super::smoke::audit_link_symbols(
                         &symbols,
@@ -356,6 +374,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             let report = match name {
                 "async-cancelled-entry" => "entry was cancelled",
                 "async-panicked-entry" => "main failed",
+                "closing-thread-cleanup" => "probe",
                 _ => "cleanup failed: error ",
             };
 
@@ -407,11 +426,11 @@ fn refuse_each_allocation(name: &str, executable: &Path, mode: &str, held: usize
 
     const MAXIMUM_ATTEMPTS: usize = 1000;
 
-    // Without any more memory, each of these fails on its own: the entry, the finalizers of its two live sessions, and
-    // the static that misses them.
+    // Without any more memory, each of these fails on its own: the entry, its child task, the finalizers of their two
+    // live sessions, and the static that misses them.
     for (variable, reports) in [
         ("BRAY_ALLOCATION_PROBE_REJECT_ONE", 1..=1),
-        ("BRAY_ALLOCATION_PROBE_REJECT", 1..=4),
+        ("BRAY_ALLOCATION_PROBE_REJECT", 1..=5),
     ] {
         for attempt in 1..=MAXIMUM_ATTEMPTS {
             let command = Exec::cmd(executable)

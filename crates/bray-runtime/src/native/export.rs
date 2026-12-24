@@ -1,9 +1,7 @@
-use std::panic::{AssertUnwindSafe, catch_unwind};
-
 use bray_runtime_abi::{
-    NativeActivationInvocation, NativeFrameProgress, NativeInactiveFrame, NativeProductExecution, NativeRootHandle,
-    NativeRootStart, NativeRunOutcome, NativeRunResultLayout, NativeRuntimeConfiguration, NativeRuntimeEventCallback,
-    NativeRuntimeStatus, NativeTaskAllocation, NativeTaskHandle,
+    NativeActivationInvocation, NativeFrameProgress, NativeInactiveFrame, NativeRootHandle, NativeRootStart,
+    NativeRunOutcome, NativeRunResultLayout, NativeRuntimeConfiguration, NativeRuntimeStatus, NativeTaskAllocation,
+    NativeTaskHandle,
 };
 
 // These entries borrow native slots and invoke Source's sole execution engine.
@@ -82,24 +80,6 @@ static bray_linked_product_host: bray_runtime_abi::NativeProductHostDescriptor =
 #[cfg(any(feature = "bundled-bootstrap", feature = "prebuilt-bootstrap", test))]
 extern "C" fn no_host_statics(_: usize) -> bray_runtime_abi::NativeStaticHostEntry {
     panic!("the Rust native host has no compiler-generated statics")
-}
-
-native_export! {
-    pub extern "C" fn bray_runtime_product_execution_provider(
-        output: &mut std::mem::MaybeUninit<NativeProductExecution>,
-    ) -> NativeRuntimeStatus {
-        contain_status(|| crate::product::acquire_execution(output))
-    }
-}
-
-native_export! {
-    pub extern "C" fn bray_runtime_event(callback: NativeRuntimeEventCallback, context: usize) -> NativeRuntimeStatus {
-        contain_status(|| callback(context))
-    }
-}
-
-fn contain_status(callback: impl FnOnce() -> NativeRuntimeStatus) -> NativeRuntimeStatus {
-    catch_unwind(AssertUnwindSafe(callback)).unwrap_or(NativeRuntimeStatus::PANICKED)
 }
 
 #[cfg(test)]

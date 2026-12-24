@@ -122,7 +122,22 @@ trusted internal func dispatch(
         return trusted active_bridge(address, callback, context, main, outcome);
     }
 
-    return trusted invoke(callback, context, main, outcome);
+    // The entered code starts its own run, so it doesn't observe the run of the thread that called it.
+    let displaced = bray.runtime.bootstrap.entry.bridge.selected_control();
+
+    if displaced != 0
+    {
+        bray.runtime.bootstrap.entry.bridge.replace_control(0);
+    }
+
+    let status = trusted invoke(callback, context, main, outcome);
+
+    if displaced != 0
+    {
+        bray.runtime.bootstrap.entry.bridge.replace_control(displaced);
+    }
+
+    return status;
 }
 
 @abi(c)

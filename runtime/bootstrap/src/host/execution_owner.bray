@@ -9,7 +9,8 @@ using internal std.memory;
 using internal bray.runtime.bootstrap;
 
 // Exchange whole, thread-bound execution owners on the actual current
-// attachment. Their acquisition or OS-entry scope keeps that attachment live.
+// attachment. Their acquisition or OS-entry scope keeps that attachment live. The cleanup of a closing
+// attachment can still need a temporary execution, which it withdraws before the attachment retires.
 trusted internal func exchange_attachment_execution(pos execution: ExecutionOwner?) -> (u32, ExecutionOwner?)
     requires(execution matches none || trusted execution_option_owned(owner = &execution))
     ensures(result.1 matches none || trusted execution_option_owned(owner = &result.1))
@@ -35,11 +36,6 @@ trusted internal func exchange_attachment_execution(pos execution: ExecutionOwne
 
         if let ?entry = selected
         {
-            if entry.closing
-            {
-                return (4, execution);
-            }
-
             let previous = trusted replace_execution_owner(entry, execution);
 
             return (0, previous);
@@ -47,6 +43,35 @@ trusted internal func exchange_attachment_execution(pos execution: ExecutionOwne
     }
 
     return (4, execution);
+}
+
+// Marks the thread of the current attachment as a worker of the execution that the attachment owns.
+trusted internal func attach_worker(pos worker: AttachedWorker)
+    requires(trusted attached_worker(context = worker.context))
+    uses(intrinsic)
+{
+    let lease = host_access();
+
+    if !lease.active
+    {
+        trusted core.target.abort();
+    }
+
+    let identity = trusted current_attachment_locked(&lease);
+    let mut anchor = trusted host_anchor(&lease);
+    let host = trusted host_value(&lease, &mut anchor);
+
+    if let ?mut storage = host.storage
+    {
+        if let ?entry = find_attachment(&mut storage, identity, 0)
+        {
+            entry.worker = worker;
+
+            return;
+        }
+    }
+
+    trusted core.target.abort();
 }
 
 // The actual attachment row owns its installed execution record. Replacement
@@ -62,8 +87,16 @@ trusted internal func replace_execution_owner(
     return std.memory.replace<(ExecutionOwner?)>(&mut attachment.execution, execution);
 }
 
-trusted internal func take_attachment_execution(pos owner: &AttachmentExit) -> ExecutionOwner?
-    requires(trusted attachment_exit_selected(owner = owner))
+// Exchanges the execution of a closing attachment by its identity, which stays valid when the thread has already
+// cleared its native slots.
+trusted internal func exchange_closing_execution(
+    pos owner: &AttachmentExit,
+    pos execution: ExecutionOwner?
+) -> ExecutionOwner?
+    requires(
+        trusted attachment_exit_selected(owner = owner),
+        execution matches none || trusted execution_option_owned(owner = &execution)
+    )
     ensures(
         trusted attachment_exit_selected(owner = owner),
         result matches none || trusted execution_option_owned(owner = &result)
@@ -91,7 +124,7 @@ trusted internal func take_attachment_execution(pos owner: &AttachmentExit) -> E
                 trusted core.target.abort();
             }
 
-            return std.memory.replace<(ExecutionOwner?)>(&mut entry.execution, none);
+            return trusted replace_execution_owner(entry, execution);
         }
     }
 

@@ -15,10 +15,8 @@ internal const THREAD_PANICKED: u32 = 2;
 
 internal const THREAD_CANCELLED: u32 = 3;
 
-internal const THREAD_FAILED: u32 = 4;
-
 // The thread could not be attached, so the creating thread still owns the start value.
-internal const THREAD_REFUSED: u32 = 5;
+internal const THREAD_REFUSED: u32 = 4;
 
 // The runtime never gives this identity to a thread.
 internal const THREAD_NOT_ATTACHED: u64 = std.numeric.U64_MAX;
@@ -36,9 +34,9 @@ internal callable AttachedThreadEntry =
     @abi(c)
     trusted func(pos entry: DataPointer<NativeThreadEntry>);
 
-internal callable ThreadCancellationObservation =
+internal callable ThreadRunControl =
     @abi(c)
-    trusted func(pos context: usize) -> u32;
+    trusted func(pos operation: u32) -> u32;
 
 @copy
 struct Id
@@ -91,6 +89,8 @@ internal struct ThreadControl
 {
     state: std.atomic.Atomic<u32>;
     cancellation: std.atomic.Atomic<u32>;
+    // How many nested cleanups of the thread defer its cancellation. Only the thread itself changes it.
+    shield: std.atomic.Atomic<u32>;
     identity: std.atomic.Atomic<u64>;
     park_token: std.atomic.Atomic<u32>;
     completion_event: usize;
@@ -121,7 +121,7 @@ internal struct NativeThreadDispatch
 internal struct NativeThreadEntry
 {
     context: DataPointer<u8>;
-    mut attached: bool;
+    mut state: u32;
 }
 
 @layout(stable)

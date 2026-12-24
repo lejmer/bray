@@ -38,7 +38,7 @@ typedef struct provider_report
 } provider_report;
 
 _Static_assert(sizeof(provider_report) == 168, "provider report native layout");
-_Static_assert(sizeof(product_host_descriptor) == 80, "provider descriptor native layout");
+_Static_assert(sizeof(product_host_descriptor) == 72, "provider descriptor native layout");
 _Static_assert(sizeof(provider_domain) == 64, "resident domain native layout");
 
 typedef void (*produce_report)(provider_report*);
@@ -292,7 +292,6 @@ static int check_report(
     state_address state = (state_address)provider_host_symbol(library, state_symbol);
 
     assert(descriptor != NULL && produce != NULL && state != NULL);
-    assert(descriptor->execution == NULL);
     assert(descriptor->provider != NULL && descriptor->activation != NULL);
 
     provider_host_owner owner = {library, ATOMIC_VAR_INIT(1), (uintptr_t)descriptor, 0};

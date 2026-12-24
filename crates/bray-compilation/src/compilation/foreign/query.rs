@@ -163,16 +163,7 @@ impl Compilation {
             return Ok(Arc::new(DiagnosticResult::new(None, diagnostics)));
         }
 
-        validate_callable_surface(
-            self,
-            function,
-            anchor,
-            &syntax,
-            &callable,
-            runtime_role,
-            cancellation,
-            &mut diagnostics,
-        )?;
+        validate_callable_surface(self, function, anchor, &syntax, &callable, cancellation, &mut diagnostics)?;
 
         if let Some(role) = platform_role {
             validate_platform_service_surface(self, role, anchor, &callable, cancellation, &mut diagnostics)?;

@@ -36,12 +36,11 @@ trusted internal func load_control(pos key: u64) -> Result<usize, u32>
 
 trusted internal func store_control(
     pos synchronization: &bray.runtime.bootstrap.host.Synchronization,
-    pos selected: Control?
+    pos address: usize
 ) -> u32
     executes(total)
     uses(intrinsic)
 {
-    let address = bray.runtime.bootstrap.entry.bridge.address.control(selected);
     let key = core.atomic.load<u64, 1>(&synchronization.control_key);
 
     if key == 0
@@ -76,4 +75,43 @@ trusted internal func store_control(
     {
         yield 4;
     };
+}
+
+// The control that a native provider or the run of a native thread has selected on this thread, or zero.
+trusted internal func selected_control() -> usize
+    uses(raw_memory, unchecked_alias, intrinsic)
+{
+    let synchronization = trusted &bray.runtime.bootstrap.host.synchronization_pointer().*;
+
+    // Ordinary synchronous entries have never installed a control provider. The
+    // monotonic domain flag avoids TLS and key-retirement traffic in that case.
+    if core.atomic.load<u64, 4>(&synchronization.control_used) == 0
+    {
+        return 0;
+    }
+
+    _ = core.atomic.fetch_add<u64, 4>(&synchronization.control_readers, 1);
+
+    let key = core.atomic.load<u64, 4>(&synchronization.control_key);
+    let selected = load_control(key);
+
+    _ = core.atomic.fetch_sub<u64, 4>(&synchronization.control_readers, 1);
+
+    return match consume selected
+    {
+        case Ok(value) { yield value; }
+        case Error(_) { yield trusted core.target.abort(); }
+    };
+}
+
+// The caller keeps its thread attached, which retains the key.
+trusted internal func replace_control(pos address: usize)
+    uses(raw_memory, unchecked_alias, intrinsic)
+{
+    let synchronization = trusted &bray.runtime.bootstrap.host.synchronization_pointer().*;
+
+    if store_control(synchronization, address) != 0
+    {
+        trusted core.target.abort();
+    }
 }

@@ -1,18 +1,10 @@
-//! Stable native entry adapters for semantic reference-runtime components.
+//! Native entries of the test host, whose code is not written in Bray.
 
 #![deny(unsafe_code)]
 
-#[cfg(any(feature = "callback", feature = "host", feature = "scheduler", feature = "event", feature = "test-host"))]
+#[cfg(feature = "test-host")]
 #[macro_use]
 mod export;
-#[cfg(feature = "callback")]
-mod callback;
-#[cfg(feature = "event")]
-mod event;
-#[cfg(feature = "host")]
-mod host;
-#[cfg(feature = "scheduler")]
-mod scheduler;
 #[cfg(feature = "test-host")]
 mod test_entry;
 #[cfg(feature = "test-host")]

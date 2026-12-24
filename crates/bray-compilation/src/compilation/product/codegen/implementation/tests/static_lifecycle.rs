@@ -11,7 +11,6 @@ use crate::compilation::product::codegen::NativeProductPlanningError;
 use crate::{CancellationToken, CompilationOptions, SelectedTarget, WorkerBudget};
 use bray_codegen::CodegenLinkage;
 use bray_ir::MirUnitKey;
-use bray_runtime_interface::RuntimeCapability;
 use bray_symbols::{ProductKind, StaticStorageDuration};
 use bray_testing::TemporaryFile;
 use std::collections::BTreeSet;
@@ -189,73 +188,7 @@ fn shared_library_runtime_roles_do_not_require_static_storage() {
 
     assert!(host.is_independent());
     assert!(host.statics().is_empty());
-    assert!(!host.execution());
     assert!(plan.link().is_some());
-}
-
-#[test]
-#[ignore = "tier:native"]
-fn shared_library_tls_retains_only_demanded_worker_execution() {
-    let trivial = r#"
-        module app;
-
-        @thread_local
-        internal static VALUE: i32 = 42;
-
-        @abi(c)
-        @symbol(name = "read_tls")
-        func read() -> i32 { return VALUE; }
-    "#;
-
-    let cleaned = r#"
-        module app;
-
-        struct Counter
-        {
-            value: i32;
-
-            destruct() {}
-        }
-
-        @thread_local
-        internal static VALUE: Counter = Counter { value = 42 };
-
-        @abi(c)
-        @symbol(name = "read_tls")
-        func read() -> i32 { return VALUE.value; }
-    "#;
-
-    // Exact-thread storage without cleanup never enrolls with its attachment, so
-    // worker execution is needed only for storage that has cleanup.
-    for (source, cooperative, execution) in [
-        (trivial, false, false),
-        (trivial, true, false),
-        (cleaned, false, false),
-        (cleaned, true, true),
-    ] {
-        let (_, compilation) = codegen_compilation(source_request_with_runtime(
-            &[source],
-            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
-        ));
-
-        let archive = TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
-        let runtime = runtime_artifact(&compilation, archive.path());
-        let linker = test_linker();
-
-        let plan = compilation
-            .native_product_plan(
-                test_product_identity(),
-                crate::BuildConfiguration::Development,
-                Some(runtime),
-                cooperative.then_some(RuntimeCapability::CooperativeExecution),
-                Some((&linker, bray_linker::LinkedProductKind::SharedLibrary)),
-            )
-            .expect("TLS library must preserve its selected execution requirements");
-
-        assert!(plan.executable_host().is_none());
-
-        assert_eq!(plan.product_host().expect("TLS retains a product host").execution(), execution,);
-    }
 }
 
 #[test]

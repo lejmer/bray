@@ -41,7 +41,7 @@ extern "C" fn control(operation: u32) -> u32 {
         // Bit zero reports a request. Bit one reports that it can take effect now.
         0 => {
             u32::from(crate::current_run_cancellation_requested())
-                | u32::from(crate::context::current_run_cancellation_deliverable()) << 1
+                | u32::from(crate::context::current_run_cancellation_observable()) << 1
         }
         1 => {
             crate::context::enter_current_run_cleanup_shield();

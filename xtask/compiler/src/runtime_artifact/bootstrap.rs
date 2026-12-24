@@ -232,11 +232,6 @@ fn complete_rust_host_archive(
 
     fs::write(destination, bytes).map_err(|error| format!("could not publish bootstrap archive: {error}"))?;
 
-    // The Rust runtime supplies these roles itself, rather than linking separate host archives.
-    let supplied = bootstrap_runtime_dependencies();
-
-    links.retain(|link| !supplied.contains(link));
-
     Ok(links)
 }
 
@@ -360,12 +355,8 @@ fn build_component(
 
     let selected = bray_compilation::SelectedTarget::for_native(target);
 
-    let mut native_links = crate::standard_library::native_links(selected.profile().identity())
+    let native_links = crate::standard_library::native_links(selected.profile().identity())
         .map_err(|error| format!("could not load runtime native link inputs: {error}"))?;
-
-    if matches!(component, BrayRuntimeComponent::Bootstrap) {
-        native_links.extend(bootstrap_runtime_dependencies());
-    }
 
     let compilation = DriverCompilationConfiguration::new(
         product.identity().clone(),
@@ -452,19 +443,6 @@ fn selected_product(
     });
 
     selected.ok_or_else(|| format!("runtime project has no {} root product", component.product()))
-}
-
-fn bootstrap_runtime_dependencies() -> [NativeLinkRequirement; 2] {
-    [
-        super::command::RuntimeArchiveKind::Host,
-        super::command::RuntimeArchiveKind::Callback,
-    ]
-    .map(|kind| {
-        NativeLinkRequirement::new(
-            NonEmptySharedStr::try_new(kind.archive_stem()).expect("runtime archive names must be non-empty"),
-            NativeLinkKind::System,
-        )
-    })
 }
 
 fn runtime_bindings(component: BrayRuntimeComponent) -> Vec<RuntimeRoleSourceBinding> {

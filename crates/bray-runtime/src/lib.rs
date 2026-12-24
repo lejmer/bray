@@ -50,6 +50,7 @@ pub use observation::{
     TaskWakeCause,
 };
 pub use outcome::{RunOutcome, RunOutcomeKind};
+#[cfg(test)]
 pub(crate) use root::execute_synchronous_root;
 pub use root::{RootCancellationHandle, RootCancellationSource};
 pub use scheduler::{

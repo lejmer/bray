@@ -1,16 +1,12 @@
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::error::CommandError;
 use super::metadata::metadata;
-use super::package::{
-    BuiltComponent, BuiltSupportComponent, METADATA_FILE_NAME, Package, RuntimeArchiveKind, archive_file_name, package,
-};
+use super::package::{BuiltComponent, METADATA_FILE_NAME, Package, RuntimeArchiveKind, archive_file_name, package};
 use crate::bundle::DirectoryPublication;
 use bray_driver::DriverInspectionArtifact;
 use bray_runtime_interface::RuntimeNativeIndexMetadata;
-use bray_symbols::NativeLinkRequirement;
 use bray_target::NativeTarget;
 use xtask::workspace;
 
@@ -123,42 +119,16 @@ fn build_contents(
         super::super::contract::validate(&root).map_err(CommandError::RoleContract)
     })?;
 
-    let mut partitioner = super::super::partition::RuntimeArchivePartitioner::new(target)?;
-    let mut native_links = BTreeMap::<RuntimeArchiveKind, Vec<NativeLinkRequirement>>::new();
     let metadata_path = output.join(METADATA_FILE_NAME);
 
-    let archive_count = RuntimeArchiveKind::OWNING.len();
+    let test_host = xtask::progress::run("Building the test host archive", || {
+        crate::native_archive::build_rust_static_library(&root, target, "bray-runtime-adapter", profile, &["test-host"])
+            .map_err(CommandError::NativeArchive)
+    })?;
 
-    for (index, kind) in RuntimeArchiveKind::OWNING.into_iter().enumerate() {
-        xtask::progress::item(
-            index.saturating_add(1),
-            archive_count,
-            &format!("Building the {kind:?} runtime archive"),
-        );
-
-        let (crate_name, features, member_prefix) = match kind {
-            RuntimeArchiveKind::Host => ("bray-runtime-adapter", &["host"][..], "bray_runtime_adapter-"),
-            RuntimeArchiveKind::Callback => ("bray-runtime-adapter", &["callback"][..], "bray_runtime_adapter-"),
-            RuntimeArchiveKind::Scheduler => ("bray-runtime-adapter", &["scheduler"][..], "bray_runtime_adapter-"),
-            RuntimeArchiveKind::Cancellation => {
-                ("bray-runtime-adapter", &["cancellation"][..], "bray_runtime_adapter-")
-            }
-            RuntimeArchiveKind::Event => ("bray-runtime-adapter", &["event"][..], "bray_runtime_adapter-"),
-            RuntimeArchiveKind::TestHost => ("bray-runtime-adapter", &["test-host"][..], "bray_runtime_adapter-"),
-            RuntimeArchiveKind::Observation | RuntimeArchiveKind::Bootstrap => {
-                unreachable!("support archives are derived from component owners")
-            }
-        };
-
-        let built = crate::native_archive::build_rust_static_library(&root, target, crate_name, profile, features)
-            .map_err(CommandError::NativeArchive)?;
-
-        partitioner.add(kind, built.archive(), member_prefix, kind == RuntimeArchiveKind::TestHost)?;
-
-        native_links.insert(kind, built.native_links().to_vec());
-    }
-
-    let support = xtask::progress::run("Partitioning runtime archives", || partitioner.write(target, output))?;
+    let support = xtask::progress::run("Partitioning the test host archive", || {
+        super::super::partition::partition_test_host(target, test_host.archive(), output)
+    })?;
 
     xtask::progress::run("Building the trusted Bray runtime archives", || {
         super::super::bootstrap::build_runtime_components(
@@ -171,27 +141,19 @@ fn build_contents(
         .map_err(CommandError::Bootstrap)
     })?;
 
-    native_links.insert(
-        RuntimeArchiveKind::Bootstrap,
-        crate::standard_library::native_links(&target.identity()).map_err(CommandError::Bootstrap)?,
-    );
+    let bootstrap_links = crate::standard_library::native_links(&target.identity()).map_err(CommandError::Bootstrap)?;
 
     let components = RuntimeArchiveKind::ALL
         .into_iter()
-        .map(|kind| {
-            let archive = output.join(archive_file_name(target, kind));
-
-            BuiltComponent {
-                kind,
-                native_links: native_links.remove(&kind).unwrap_or_default(),
-                archive,
-            }
+        .map(|kind| BuiltComponent {
+            kind,
+            archive: output.join(archive_file_name(target, kind)),
+            native_links: match kind {
+                RuntimeArchiveKind::Observation => Vec::new(),
+                RuntimeArchiveKind::Bootstrap => bootstrap_links.clone(),
+                RuntimeArchiveKind::TestHost => test_host.native_links().to_vec(),
+            },
         })
-        .collect::<Vec<_>>();
-
-    let support = support
-        .into_iter()
-        .map(|support| BuiltSupportComponent { owners: support.owners, archive: support.archive })
         .collect::<Vec<_>>();
 
     xtask::progress::run("Validating runtime archive exports", || {

@@ -90,16 +90,15 @@ tests that depend on timing. The controller does not simulate memory reordering.
 
 ## Understand component packaging
 
-The catalog separates the Bray bootstrap and observation implementations from the remaining host, callback, scheduler,
-cancellation, event and test-host adapters. Ordinary synchronous products select Bray host, entry, reporting and cleanup
+The catalog separates the Bray bootstrap, the Bray observation support and the test-host adapter. Only the adapter is
+written in Rust, and only test products select it. Ordinary synchronous products select Bray host, entry, reporting and cleanup
 units through normal native demand resolution. Common host shutdown releases report and host storage. Products with
 execution demand, including nonempty test hosts, explicitly retire their selected execution services before common
 host shutdown.
 
 Generic cancellation observation and cleanup shielding use the scoped entry provider. An ordinary synchronous entry has
 no selected execution provider. Async and test providers retain and restore their control callbacks with the existing
-exact-thread entry scope. The remaining Rust archives serve unfinished execution and test consumers, which stay outside
-the proved synchronous host closure. Selected-precision real and complex arithmetic uses the Bray numeric runtime
+exact-thread entry scope. Selected-precision real and complex arithmetic uses the Bray numeric runtime
 implementation and shares the synchronous provenance audit. Native thread operations that retain task-event or
 atomic-wait services also retain their execution requirements. An ordinary synchronous entry does not remove reachable
 service demand.

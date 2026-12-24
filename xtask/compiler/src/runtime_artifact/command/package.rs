@@ -2,8 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::error::CommandError;
-use super::metadata::runtime_role_archive;
-use bray_runtime_interface::{PlatformServiceRole, RuntimeAbiRole};
+use bray_runtime_interface::{PlatformServiceRole, RuntimeAbiRole, RuntimeRoleArtifact};
 use bray_symbols::NativeLinkRequirement;
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 
@@ -73,85 +72,32 @@ pub(in crate::runtime_artifact) struct BuiltComponent {
     pub(in crate::runtime_artifact) native_links: Vec<NativeLinkRequirement>,
 }
 
-pub(in crate::runtime_artifact) struct BuiltSupportComponent {
-    pub(in crate::runtime_artifact) owners: std::collections::BTreeSet<RuntimeArchiveKind>,
-    pub(in crate::runtime_artifact) archive: PathBuf,
-}
-
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(in crate::runtime_artifact) enum RuntimeArchiveKind {
     Observation,
     Bootstrap,
-    Host,
-    Callback,
-    Scheduler,
-    Cancellation,
-    Event,
     TestHost,
 }
 
 impl RuntimeArchiveKind {
-    pub(in crate::runtime_artifact) const ALL: [Self; 8] = [
-        Self::Observation,
-        Self::Bootstrap,
-        Self::Host,
-        Self::Callback,
-        Self::Scheduler,
-        Self::Cancellation,
-        Self::Event,
-        Self::TestHost,
-    ];
-
-    pub(super) const OWNING: [Self; 6] = [
-        Self::Host,
-        Self::Callback,
-        Self::Scheduler,
-        Self::Cancellation,
-        Self::Event,
-        Self::TestHost,
-    ];
+    pub(in crate::runtime_artifact) const ALL: [Self; 3] = [Self::Observation, Self::Bootstrap, Self::TestHost];
 
     pub(in crate::runtime_artifact) const fn archive_stem(self) -> &'static str {
         match self {
             Self::Observation => "bray_runtime_observation",
             Self::Bootstrap => "bray_runtime_bootstrap",
-            Self::Host => "bray_runtime_host",
-            Self::Callback => "bray_runtime_callback",
-            Self::Scheduler => "bray_runtime_scheduler",
-            Self::Cancellation => "bray_runtime_cancellation",
-            Self::Event => "bray_runtime_event",
             Self::TestHost => "bray_runtime_test_host",
-        }
-    }
-
-    pub(in crate::runtime_artifact) const fn component_name(self) -> &'static str {
-        match self {
-            Self::Observation => "observation",
-            Self::Bootstrap => "bootstrap",
-            Self::Host => "host",
-            Self::Callback => "callback",
-            Self::Scheduler => "scheduler",
-            Self::Cancellation => "cancellation",
-            Self::Event => "event",
-            Self::TestHost => "test_host",
         }
     }
 
     pub(in crate::runtime_artifact) fn runtime_roles(self) -> impl Iterator<Item = RuntimeAbiRole> {
         RuntimeAbiRole::ALL.into_iter().filter(move |role| {
-            if role.native_symbol().is_none() {
-                return false;
-            }
-
-            if let Some(source) = role.source_artifact() {
-                return match source {
-                    bray_runtime_interface::RuntimeRoleArtifact::Bootstrap => self == Self::Bootstrap,
-                    bray_runtime_interface::RuntimeRoleArtifact::Observation => self == Self::Observation,
-                    _ => unreachable!("runtime source role has a non-source artifact"),
-                };
-            }
-
-            self == Self::TestHost || runtime_role_archive(*role) == Some(self)
+            matches!(
+                (role.artifact_owner(), self),
+                (RuntimeRoleArtifact::Bootstrap, Self::Bootstrap)
+                    | (RuntimeRoleArtifact::Observation, Self::Observation)
+                    | (RuntimeRoleArtifact::TestHost, Self::TestHost)
+            )
         })
     }
 
@@ -159,9 +105,7 @@ impl RuntimeArchiveKind {
         PlatformServiceRole::ALL.iter().copied().filter(move |role| match self {
             Self::TestHost => role.family() == bray_runtime_interface::PlatformServiceFamily::StandardStreams,
             Self::Bootstrap => role.bootstrap_declaration().is_some(),
-            Self::Observation | Self::Host | Self::Callback | Self::Scheduler | Self::Cancellation | Self::Event => {
-                false
-            }
+            Self::Observation => false,
         })
     }
 }
@@ -185,13 +129,8 @@ mod tests {
         );
 
         assert_eq!(
-            archive_file_name(NativeTarget::X86_64LinuxGnu, RuntimeArchiveKind::Host),
-            "libbray_runtime_host.a"
-        );
-
-        assert_eq!(
-            archive_file_name(NativeTarget::Aarch64LinuxGnu, RuntimeArchiveKind::Callback),
-            "libbray_runtime_callback.a"
+            archive_file_name(NativeTarget::X86_64LinuxGnu, RuntimeArchiveKind::Bootstrap),
+            "libbray_runtime_bootstrap.a"
         );
 
         assert_eq!(
@@ -200,8 +139,8 @@ mod tests {
         );
 
         assert_eq!(
-            archive_file_name(NativeTarget::X86_64MacOs, RuntimeArchiveKind::Scheduler),
-            "libbray_runtime_scheduler.a"
+            archive_file_name(NativeTarget::X86_64MacOs, RuntimeArchiveKind::Bootstrap),
+            "libbray_runtime_bootstrap.a"
         );
 
         assert_eq!(

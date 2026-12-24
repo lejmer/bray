@@ -1,0 +1,89 @@
+module thread_cancellation;
+
+using core.atomic;
+using std.run;
+using std.thread;
+
+static FINALIZED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+// A cancelled thread still completes its cleanup, which sees the request but is not interrupted by it.
+struct Shielded
+{
+    value: usize;
+
+    finalize()
+    {
+        std.run.checkpoint();
+
+        assert(std.run.cancellation_requested(), "cleanup lost the request");
+
+        _ = core.atomic.fetch_add<usize, 3>(&FINALIZED, value = self.value);
+    }
+}
+
+// The run of the thread has ended when its statics are cleaned, so nothing cancels their cleanup.
+struct Local
+{
+    value: usize;
+
+    finalize()
+    {
+        std.run.checkpoint();
+
+        assert(!std.run.cancellation_requested(), "the ended run still reports its request");
+
+        _ = core.atomic.fetch_add<usize, 3>(&FINALIZED, value = self.value);
+    }
+}
+
+@thread_local
+static LOCAL: Local =
+{
+    value = 10
+};
+
+func wait_for_cancellation(pos state: usize) -> usize
+{
+    let shielded: Shielded =
+    {
+        value = state
+    };
+
+    assert(LOCAL.value == 10, "the thread reached another static");
+
+    while true
+    {
+        std.run.checkpoint();
+    }
+
+    return 0;
+}
+
+func fail(pos state: usize) -> usize
+{
+    assert(state == 0, "the thread fails");
+
+    return state;
+}
+
+func start(pos entry: std.thread.Entry<usize, usize>) -> std.thread.Thread<usize>
+{
+    return match consume std.thread.start<usize, usize>(entry, 1)
+    {
+        case Ok(thread) { yield thread; }
+        case Error(_) { panic("the thread was refused"); }
+    };
+}
+
+func main()
+{
+    let mut waiting = start(wait_for_cancellation);
+
+    assert(waiting.cancel() matches Cancelled, "the thread was not cancelled");
+    assert(core.atomic.load<usize, 1>(&FINALIZED) == 11, "the thread skipped its cleanup");
+    assert(!std.run.cancellation_requested(), "the request reached the caller");
+
+    let mut failing = start(fail);
+
+    assert(failing.join() matches Panicked(_), "the thread did not fail");
+}

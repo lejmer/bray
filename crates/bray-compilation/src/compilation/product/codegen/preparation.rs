@@ -24,7 +24,6 @@ type ExecutableHostClosure = (
     Vec<bray_native_artifact::NativeStatic>,
     super::super::realization::NativeCallableEffects,
     BTreeMap<bray_runtime_abi::NativeStaticIdentity, Vec<bray_runtime_abi::NativeStaticIdentity>>,
-    bool,
 );
 
 pub(super) struct NativeCodegenPreparation {
@@ -38,8 +37,6 @@ pub(super) struct NativeCodegenPreparation {
     pub(super) native_lanes: BTreeMap<CodegenInstanceKey, &'static [bray_runtime_interface::ExecutionLaneRequirement]>,
     pub(super) runtime_dependencies:
         BTreeMap<bray_runtime_abi::NativeStaticIdentity, Vec<bray_runtime_abi::NativeStaticIdentity>>,
-    /// Whether exact-thread cleanup on worker threads requires a product execution service.
-    pub(super) execution: bool,
 }
 
 impl Compilation {
@@ -122,10 +119,6 @@ impl Compilation {
                 None => None,
             };
 
-            let execution = requirements.is_some_and(|requirements| {
-                requirements.requires_role(bray_runtime_interface::RuntimeAbiRole::ProductExecutionProvider)
-            });
-
             let runtime_plan = if let Some(requirements) =
                 requirements.filter(|requirements| requirements.requires_implementation())
             {
@@ -147,7 +140,6 @@ impl Compilation {
                     native_statics,
                     BTreeMap::new(),
                     BTreeMap::new(),
-                    execution,
                 ));
             };
 
@@ -206,7 +198,6 @@ impl Compilation {
                     native_statics,
                     callable_effects,
                     runtime_dependencies,
-                    execution,
                 ));
             }
         }
@@ -241,7 +232,6 @@ impl Compilation {
                 native_statics: Vec::new(),
                 native_lanes: BTreeMap::new(),
                 runtime_dependencies: BTreeMap::new(),
-                execution: false,
             });
         }
 
@@ -257,8 +247,8 @@ impl Compilation {
             Some(reachability)
         };
 
-        let (host, runtime_plan, host_statics, native_statics, callable_effects, runtime_dependencies, execution) =
-            self.close_executable_host(
+        let (host, runtime_plan, host_statics, native_statics, callable_effects, runtime_dependencies) = self
+            .close_executable_host(
                 product,
                 kind,
                 final_image,
@@ -386,7 +376,6 @@ impl Compilation {
             native_statics,
             native_lanes,
             runtime_dependencies,
-            execution,
         })
     }
 

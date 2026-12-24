@@ -6,23 +6,6 @@ using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.pool;
 
-internal func admission_failure(pos status: u32) -> u32
-    executes(pure, total)
-{
-    return if status == 8
-    {
-        yield 6;
-    }
-    else if status == 9
-    {
-        yield 7;
-    }
-    else
-    {
-        yield 5;
-    };
-}
-
 trusted internal func admit_static(pos entry: &Static, pos live: bool) -> AdmittedStatic?
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
@@ -70,45 +53,4 @@ trusted internal func reserve_static_cleanup(pos admission: Admission, pos repor
     trusted admission(0, output);
 
     return (trusted drain_outcome(output, reporting = reporting)) == 0;
-}
-
-trusted internal func acquire_execution(pos descriptor: &Descriptor) -> Result<(Execution?), u32>
-    requires(trusted native_host())
-    uses(foreign_call, raw_memory)
-{
-    let factory: ExecutionFactory = match consume trusted execution_factory(descriptor)
-    {
-        case ?factory { yield factory; }
-        case none { return Ok(none); }
-    };
-
-    // Construct the owner before the native factory can publish a resource.
-    let mut owner: Execution =
-    {
-        value = none
-    };
-
-    let output = trusted lambda(pos storage: &mut Uninit<NativeExecution>) -> DataPointer<NativeExecution>
-        ensures(
-            trusted core.memory.valid_write<NativeExecution>(pointer = result, count = 1),
-            trusted core.memory.aligned_for<NativeExecution>(pointer = result)
-        )
-        executes(pure, total)
-    {
-        return std.memory.uninit_pointer_mut<NativeExecution>(storage);
-    };
-
-    let mut storage = std.memory.uninit<NativeExecution>();
-    let destination = output(&mut storage);
-
-    let status = trusted factory(destination);
-
-    if status != 0
-    {
-        return Error(admission_failure(status));
-    }
-
-    owner.value = trusted std.memory.read<NativeExecution>(destination);
-
-    return Ok(owner);
 }
