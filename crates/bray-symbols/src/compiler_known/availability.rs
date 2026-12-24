@@ -110,6 +110,17 @@ impl AvailableCompilerKnownSymbols {
         I::try_from_any(symbol)
     }
 
+    /// Returns the stable key of an available declaration.
+    pub fn declaration_key(&self, symbol: impl Into<AnySymbolId>) -> Option<&'static CompilerKnownDeclarationKey> {
+        let symbol = symbol.into();
+
+        if !self.contains(symbol) {
+            return None;
+        }
+
+        self.provider.declaration_key(symbol)
+    }
+
     /// Returns an available exact symbol carrying a representation role.
     pub fn representation_symbol<I: ExactSymbolId>(&self, role: RepresentationRole) -> Option<I> {
         let RepresentationTarget::Symbol(symbol) = self.representation_target(role)? else {
@@ -496,6 +507,19 @@ mod tests {
             view.declaration_symbol::<StructSymbolId>(&declaration_key("TargetComplex256")),
             None
         );
+    }
+
+    #[test]
+    fn declaration_keys_are_known_for_available_symbols_only() {
+        let provider = Arc::new(build_provider());
+        let view = Arc::clone(&provider).available_symbols(|rule| rule == AvailabilityRule::Always);
+
+        for (key, symbol) in provider.declaration_symbols() {
+            let expected = view.contains(*symbol).then_some(key);
+
+            assert_eq!(provider.declaration_key(*symbol), Some(key));
+            assert_eq!(view.declaration_key(*symbol), expected);
+        }
     }
 
     #[test]
