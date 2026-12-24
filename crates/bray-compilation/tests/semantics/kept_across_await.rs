@@ -315,10 +315,7 @@ fn a_kept_loop_cursor_is_named_by_its_type() {
 
     let application = compilation(source);
 
-    assert_goal_state_diagnostic_kind(
-        application.check_diagnostics(),
-        DiagnosticKind::CheckingValueKeptAcrossAwait,
-    );
+    assert_goal_state_diagnostic_kind(application.check_diagnostics(), DiagnosticKind::CheckingValueKeptAcrossAwait);
 
     let messages = application
         .check_diagnostics()
