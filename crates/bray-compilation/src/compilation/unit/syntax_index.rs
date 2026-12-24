@@ -174,17 +174,18 @@ impl SemanticSyntaxIndex {
                 active.push((entry, depth));
             }
 
-            // The length in an array type isn't the value of what has the type.
             if node.kind() == SyntaxKind::Expression
                 && let Some((active_anchor, active_depth)) = active.last()
-                && !parents[*active_depth..]
-                    .iter()
-                    .any(|parent| parent.node.kind() == SyntaxKind::TypeExpression)
             {
                 let expression_depth = depth - active_depth;
                 let entry = entries.get_mut(active_anchor).expect("the active node has an entry");
 
-                if entry.surface_expression_depth.is_none_or(|current| expression_depth < current) {
+                // The length in an array type isn't the value of what has the type.
+                if entry.surface_expression_depth.is_none_or(|current| expression_depth < current)
+                    && !parents[*active_depth..]
+                        .iter()
+                        .any(|parent| parent.node.kind() == SyntaxKind::TypeExpression)
+                {
                     entry.surface_expression = Some(SyntaxAnchor::from_node(&node));
                     entry.surface_expression_depth = Some(expression_depth);
                 }
