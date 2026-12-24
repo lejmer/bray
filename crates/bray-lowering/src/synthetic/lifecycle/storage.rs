@@ -8,6 +8,7 @@ use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
 use super::super::{SyntheticLowerer, SyntheticLoweringContext, SyntheticLoweringError};
+use super::aggregate::StoredElements;
 
 impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     pub(super) fn storage_target_place(
@@ -145,6 +146,15 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             },
         )?;
 
+        let elements = if matches!(
+            role,
+            bray_ir::MirGeneratedLifecycleRole::Destroy(_) | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer
+        ) {
+            StoredElements::Counted(MirOperand::Copy(buffer_place))
+        } else {
+            StoredElements::All
+        };
+
         self.push_sequence_lifecycle(
             builder,
             block,
@@ -153,12 +163,44 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             prefix_place.project(MirProjectionKind::Dereference, slice),
             element,
             MirOperand::Value(length),
-            matches!(
-                role,
-                bray_ir::MirGeneratedLifecycleRole::Destroy(_) | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer
-            )
-            .then(|| MirOperand::Copy(buffer_place)),
+            elements,
         )
+    }
+
+    /// Releases the memory of a raw buffer whose elements have ended.
+    pub(super) fn push_buffer_release(
+        &self,
+        builder: &mut MirUnitBuilder,
+        block: bray_ir::MirBlockId,
+        source: &MirSourceAnchor,
+        place: &MirPlace,
+        element: TypeId,
+    ) -> Result<(), C::Error> {
+        let borrowed = self
+            .context
+            .semantic_values()
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: place.ty() })
+            .map_err(SyntheticLoweringError::SemanticValue)?;
+
+        let buffer = builder
+            .push_operation(
+                block,
+                source.clone(),
+                MirOperationKind::Borrow { kind: BorrowKind::Mutable, place: place.clone() },
+                Some(borrowed),
+            )
+            .map_err(|cause| self.capacity_error(cause))?;
+
+        let buffer = buffer.result().expect("value-producing MIR operation must publish a result");
+
+        let release = MirMemoryOperation::new(
+            bray_bound_tree::CheckedMemoryOperationKind::RawBufferRelease { element },
+            [MirOperand::Value(buffer)],
+            [borrowed],
+            None,
+        );
+
+        self.push_lifecycle_operation(builder, block, source, MirOperationKind::Memory(Box::new(release)))
     }
 
     #[expect(
@@ -194,31 +236,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             | bray_bound_tree::LifecycleAction::Generator(element) => {
                 let block = self.push_buffer_prefix_lifecycle(builder, block, source, role, place, element)?;
 
-                let values = self.context.semantic_values();
-
-                let borrowed = values
-                    .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: ty })
-                    .map_err(SyntheticLoweringError::SemanticValue)?;
-
-                let buffer = builder
-                    .push_operation(
-                        block,
-                        source.clone(),
-                        MirOperationKind::Borrow { kind: BorrowKind::Mutable, place: place.clone() },
-                        Some(borrowed),
-                    )
-                    .map_err(|cause| self.capacity_error(cause))?;
-
-                let buffer = buffer.result().expect("value-producing MIR operation must publish a result");
-
-                let release = MirMemoryOperation::new(
-                    bray_bound_tree::CheckedMemoryOperationKind::RawBufferRelease { element },
-                    [MirOperand::Value(buffer)],
-                    [borrowed],
-                    None,
-                );
-
-                self.push_lifecycle_operation(builder, block, source, MirOperationKind::Memory(Box::new(release)))?;
+                self.push_buffer_release(builder, block, source, place, element)?;
 
                 // Releasing memory never fails.
                 return Ok(block);

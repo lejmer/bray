@@ -540,6 +540,27 @@ scope StandardMemory at std.memory {
         }
     }
 
+    declaration StandardSlotBuffer {
+        identity name SlotBuffer;
+        availability Allocation;
+
+        surface { internal struct SlotBuffer<T, Occupancy> {} }
+    }
+
+    declaration StandardSlotBufferSlots {
+        owner StandardSlotBuffer;
+        identity name slots;
+
+        surface { slots: RawBuffer<T>; }
+    }
+
+    declaration StandardSlotBufferOccupancy {
+        owner StandardSlotBuffer;
+        identity name occupancy;
+
+        surface { occupancy: Occupancy; }
+    }
+
     declaration StandardMemoryRawBufferPush {
         identity name raw_buffer_push;
         availability Allocation;

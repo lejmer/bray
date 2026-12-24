@@ -228,6 +228,15 @@ impl bray_checker::LifecycleSelectionContext for CompilationSyntheticLoweringCon
             .map_err(Into::into)
     }
 
+    fn slot_buffer(
+        &self,
+        definition: NamedTypeSymbolId,
+        substitution: GenericSubstitutionId,
+    ) -> Result<Option<bray_bound_tree::SlotBufferLifecycle>, Self::Error> {
+        self.compilation
+            .slot_buffer_lifecycle(definition, substitution, self.cancellation)
+    }
+
     fn representation_role(&self, definition: NamedTypeSymbolId) -> Option<RepresentationRole> {
         crate::compilation::foreign::compiler_known_representation(self.compilation, definition)
     }

@@ -1,7 +1,6 @@
 trusted module std.collection;
 
 using std.memory;
-using internal std.collection.slot;
 
 internal struct OrderedSetItem<Value>
 {

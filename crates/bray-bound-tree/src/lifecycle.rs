@@ -58,6 +58,21 @@ impl LifecycleCallable {
     }
 }
 
+/// The parts of a recognized slot buffer and the methods of its occupancy that say which of its slots hold an element.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SlotBufferLifecycle {
+    /// Type of the raw buffer that owns the memory of the slots, whose own prefix stays empty.
+    pub buffer: TypeId,
+    /// Type of an element.
+    pub element: TypeId,
+    /// Type of the value that records which slots hold an element.
+    pub occupancy: TypeId,
+    /// Returns the end of the next slot to visit, or zero after the last one.
+    pub next: LifecycleCallable,
+    /// Records that a slot holds no element any more.
+    pub vacate: LifecycleCallable,
+}
+
 /// The selected local action for one type and lifecycle phase.
 /// Child types retain separate ownership identities and are selected on demand.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -98,6 +113,8 @@ pub enum LifecycleAction {
     Generator(TypeId),
     /// Visit a raw buffer's initialized prefix or release its recognized representation.
     RawBuffer(TypeId),
+    /// Visit the slots of a buffer that hold an element, or end them with the memory and the occupancy.
+    SlotBuffer(SlotBufferLifecycle),
     /// Release retained string bytes.
     ReleaseString,
     /// Destroy an owned panic report.
@@ -109,7 +126,12 @@ pub enum LifecycleAction {
 }
 
 impl LifecycleAction {
-    /// Returns local invocations in execution order, preserving repeated calls.
+    /// Returns whether the action works on elements in memory that the value owns.
+    pub const fn visits_buffer(&self) -> bool {
+        matches!(self, Self::RawBuffer(_) | Self::Generator(_) | Self::SlotBuffer(_))
+    }
+
+    /// Returns local invocations that can fail or wait, in execution order, preserving repeated calls.
     /// Structural children retain their own selected actions and cleanup allowances.
     pub fn local_calls(&self) -> impl Iterator<Item = LifecycleCallable> {
         let calls = match self {
@@ -124,6 +146,7 @@ impl LifecycleAction {
             | Self::Hidden
             | Self::Generator(_)
             | Self::RawBuffer(_)
+            | Self::SlotBuffer(_)
             | Self::ReleaseString
             | Self::DestroyReport
             | Self::Task

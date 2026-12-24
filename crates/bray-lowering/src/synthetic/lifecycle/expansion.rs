@@ -137,22 +137,17 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let action = self.context.lifecycle_action(place.ty(), role.phase())?;
 
-        let indirect = matches!(
-            action,
-            bray_bound_tree::LifecycleAction::RawBuffer(_)
-                | bray_bound_tree::LifecycleAction::Generator(_)
-                | bray_bound_tree::LifecycleAction::Owned { .. }
-                | bray_bound_tree::LifecycleAction::Hidden
-        );
+        let buffer = action.visits_buffer();
+
+        let indirect = buffer
+            || matches!(
+                action,
+                bray_bound_tree::LifecycleAction::Owned { .. } | bray_bound_tree::LifecycleAction::Hidden
+            );
 
         if indirect && !self.context.lifecycle_requires_frame(place.ty(), role)? {
             return Ok(false);
         }
-
-        let buffer = matches!(
-            action,
-            bray_bound_tree::LifecycleAction::RawBuffer(_) | bray_bound_tree::LifecycleAction::Generator(_)
-        );
 
         let discharge = matches!(role, MirGeneratedLifecycleRole::Destroy(_)) && (!indirect || buffer);
 
@@ -238,18 +233,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             builder.set_terminator(end, source.clone(), MirTerminatorKind::Goto(bray_ir::MirEdge::new(finish, [])));
 
             builder
-                .push_operation(
-                    finish,
-                    source.clone(),
-                    MirOperationKind::DischargeOutgoing {
-                        owner: bray_ir::MirOutgoingOwner::Value(place.ty()),
-                        runtime: bray_ir::MirRuntimeReference::new(
-                            bray_runtime_interface::RuntimeAbiRole::OutgoingDischarge,
-                            abi,
-                        ),
-                    },
-                    None,
-                )
+                .push_operation(finish, source.clone(), super::outgoing::discharge(abi, place.ty()), None)
                 .map_err(|cause| self.capacity_error(cause))?;
         }
 

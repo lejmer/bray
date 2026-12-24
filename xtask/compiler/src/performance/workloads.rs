@@ -118,9 +118,9 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     retention: NO_RETENTION_CONTRACT,
     storage: Some(StorageExpectation {
         allocation_count: 2,
-        allocated_bytes: 3_072,
+        allocated_bytes: 1_536,
         // Growth moves the 64 slots of the first storage, 16 bytes each.
-        copied_bytes: 1_024,
+        copied_bytes: 512,
     }),
 };
 
@@ -173,8 +173,8 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     retention: NO_RETENTION_CONTRACT,
     storage: Some(StorageExpectation {
         allocation_count: 22,
-        // Each of the 16,376 buckets takes 32 bytes and a tag of one byte.
-        allocated_bytes: 540_408,
+        // Each of the 16,376 buckets takes 24 bytes and a tag of one byte.
+        allocated_bytes: 409_400,
         copied_bytes: 0,
     }),
 };
@@ -259,7 +259,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     retention: NO_RETENTION_CONTRACT,
     storage: Some(StorageExpectation {
         allocation_count: 2,
-        allocated_bytes: 2_112,
+        allocated_bytes: 1_600,
         copied_bytes: 0,
     }),
 };

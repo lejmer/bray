@@ -1,0 +1,499 @@
+module bray.standard_library_tests.collection_lifecycle;
+
+using core.atomic;
+using std.channel;
+using std.collection;
+using std.task;
+using std.testing;
+
+/// Which elements were finalized and destroyed, with one bit for each element.
+struct Ends
+{
+    finalized: core.atomic.Atomic<u64>;
+    destroyed: core.atomic.Atomic<u64>;
+}
+
+func no_ends() -> Ends
+{
+    return
+    {
+        finalized = core.atomic.initialize<u64>(0),
+        destroyed = core.atomic.initialize<u64>(0),
+    };
+}
+
+/// Adds an element to the ends, which must not have it yet.
+func record(pos ends: &core.atomic.Atomic<u64>, id: u64)
+{
+    let previous: u64 = core.atomic.fetch_add<u64, 3>(ends, 1 << id);
+
+    assert(previous & 1 << id == 0, "an element ended twice");
+}
+
+func assert_all_ended(pos ends: &Ends, count: u64)
+{
+    let every: u64 = (1 << count) - 1;
+
+    assert(core.atomic.load<u64, 1>(&ends.finalized) == every);
+    assert(core.atomic.load<u64, 1>(&ends.destroyed) == every);
+}
+
+struct Element
+{
+    ends: &Ends;
+    id: u64;
+    fail: bool;
+
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        record(&self.ends.finalized, id = self.id);
+
+        if self.fail
+        {
+            panic("element finalizer");
+        }
+    }
+
+    destruct()
+    {
+        record(&self.ends.destroyed, id = self.id);
+    }
+}
+
+/// Returns an element whose finalizer panics when it is the one in the middle of the first three.
+func element(pos ends: &Ends, pos id: u64) -> Element
+{
+    return
+    {
+        ends = ends,
+        id = id,
+        fail = id == 1,
+    };
+}
+
+/// Returns a deque with the elements from zero to `count`, which continue at the first slot after the last one.
+func wrapped_deque(pos ends: &Ends, count: u64) -> std.collection.Deque<Element>
+{
+    let mut deque: std.collection.Deque<Element> = std.testing.assert_ok(
+        std.collection.Deque<Element>(capacity = count as usize)
+    );
+
+    for id in count / 2..count
+    {
+        std.testing.assert_ok(deque.push_back(element(ends, id)));
+    }
+
+    for step in 0..count / 2
+    {
+        std.testing.assert_ok(deque.push_front(element(ends, count / 2 - 1 - step)));
+    }
+
+    return deque;
+}
+
+func hash_map(pos ends: &Ends, count: u64) -> std.collection.HashMap<u64, Element>
+{
+    let mut map: std.collection.HashMap<u64, Element> = std.testing.assert_ok(std.collection.HashMap<u64, Element>());
+
+    for id in 0..count
+    {
+        std.testing.assert_absent(std.testing.assert_ok(map.insert(id, element(ends, id))));
+    }
+
+    return map;
+}
+
+func ordered_map(pos ends: &Ends, count: u64) -> std.collection.OrderedMap<u64, Element>
+{
+    let mut map: std.collection.OrderedMap<u64, Element> = std.testing.assert_ok(
+        std.collection.OrderedMap<u64, Element>()
+    );
+
+    for id in 0..count
+    {
+        std.testing.assert_absent(std.testing.assert_ok(map.insert(id, element(ends, id))));
+    }
+
+    return map;
+}
+
+@test
+async func a_wrapped_deque_ends_each_element_once_when_a_finalizer_panics()
+{
+    let ends = no_ends();
+
+    let caught: Result<unit, PanicReport> = catch
+    {
+        let deque = wrapped_deque(&ends, count = 5);
+
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(caught);
+
+    assert_all_ended(&ends, count = 5);
+}
+
+@test
+async func a_hash_map_ends_each_element_once_when_a_finalizer_panics()
+{
+    let ends = no_ends();
+
+    let caught: Result<unit, PanicReport> = catch
+    {
+        let map = hash_map(&ends, count = 40);
+
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(caught);
+
+    assert_all_ended(&ends, count = 40);
+}
+
+@test
+async func an_ordered_map_ends_each_element_once_when_a_finalizer_panics()
+{
+    let ends = no_ends();
+
+    let caught: Result<unit, PanicReport> = catch
+    {
+        let map = ordered_map(&ends, count = 40);
+
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(caught);
+
+    assert_all_ended(&ends, count = 40);
+}
+
+@test
+async func a_partly_consumed_deque_ends_each_element_once()
+{
+    let ends = no_ends();
+
+    let caught: Result<unit, PanicReport> = catch
+    {
+        for _ in wrapped_deque(&ends, count = 7) {}
+
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(caught);
+
+    assert_all_ended(&ends, count = 7);
+}
+
+@test
+async func a_partly_consumed_hash_map_ends_each_element_once()
+{
+    let ends = no_ends();
+
+    let caught: Result<unit, PanicReport> = catch
+    {
+        for _ in hash_map(&ends, count = 40) {}
+
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(caught);
+
+    assert_all_ended(&ends, count = 40);
+}
+
+@test
+async func a_partly_consumed_ordered_map_ends_each_element_once()
+{
+    let ends = no_ends();
+
+    let caught: Result<unit, PanicReport> = catch
+    {
+        for _ in ordered_map(&ends, count = 40) {}
+
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(caught);
+
+    assert_all_ended(&ends, count = 40);
+}
+
+async func hold_collections(
+    pos deque: std.collection.Deque<Element>,
+    pos hash_map: std.collection.HashMap<u64, Element>,
+    pos ordered_map: std.collection.OrderedMap<u64, Element>,
+    pos ready: &core.atomic.Atomic<u64>
+)
+{
+    core.atomic.store<u64, 2>(ready, 1);
+
+    while true
+    {
+        await std.task.yield_now();
+    }
+}
+
+@test
+async func a_cancelled_task_ends_each_element_of_its_collections_once()
+{
+    let deque_ends = no_ends();
+    let hash_ends = no_ends();
+    let ordered_ends = no_ends();
+    let ready = core.atomic.initialize<u64>(0);
+
+    let task = hold_collections(
+        wrapped_deque(&deque_ends, count = 1),
+        hash_map(&hash_ends, count = 1),
+        ordered_map(&ordered_ends, count = 1),
+        &ready,
+    ).start();
+
+    while core.atomic.load<u64, 1>(&ready) == 0
+    {
+        await std.task.yield_now();
+    }
+
+    std.testing.assert_cancelled<unit>(await task.cancel());
+
+    assert_all_ended(&deque_ends, count = 1);
+    assert_all_ended(&hash_ends, count = 1);
+    assert_all_ended(&ordered_ends, count = 1);
+}
+
+/// An element whose task runs until the cancel request. Its finalizer waits until the tasks of all elements ended.
+struct Waiting
+{
+    task: Task<unit>;
+    ended: &core.atomic.Atomic<u64>;
+    count: u64;
+
+    async finalize()
+    {
+        while core.atomic.load<u64, 1>(self.ended) < self.count
+        {
+            await std.task.yield_now();
+        }
+    }
+}
+
+struct TaskEnd
+{
+    ended: &core.atomic.Atomic<u64>;
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<u64, 3>(self.ended, 1);
+    }
+}
+
+async func run_until_cancelled(pos end: TaskEnd)
+{
+    while true
+    {
+        await std.task.yield_now();
+    }
+}
+
+/// Starts the task of an element, which reports its end in `ended`.
+async func waiting(pos ended: &core.atomic.Atomic<u64>, count: u64) -> Waiting
+{
+    return
+    {
+        task = run_until_cancelled(
+            {
+                ended = ended,
+            }
+        ).start(),
+        ended = ended,
+        count = count,
+    };
+}
+
+@test
+async func a_wrapped_deque_cancels_all_tasks_before_an_element_ends()
+{
+    let ended = core.atomic.initialize<u64>(0);
+
+    {
+        let mut deque: std.collection.Deque<Waiting> = std.testing.assert_ok(std.collection.Deque<Waiting>());
+
+        std.testing.assert_ok(deque.push_back(await waiting(&ended, count = 3)));
+        std.testing.assert_ok(deque.push_front(await waiting(&ended, count = 3)));
+        std.testing.assert_ok(deque.push_front(await waiting(&ended, count = 3)));
+    }
+
+    assert(core.atomic.load<u64, 1>(&ended) == 3);
+}
+
+@test
+async func a_hash_map_cancels_all_tasks_before_an_element_ends()
+{
+    let ended = core.atomic.initialize<u64>(0);
+    let count: u64 = 20;
+
+    {
+        let mut map: std.collection.HashMap<u64, Waiting> = std.testing.assert_ok(
+            std.collection.HashMap<u64, Waiting>()
+        );
+
+        for key in 0..count
+        {
+            std.testing.assert_absent(std.testing.assert_ok(map.insert(key, await waiting(&ended, count = count))));
+        }
+    }
+
+    assert(core.atomic.load<u64, 1>(&ended) == count);
+}
+
+@test
+async func an_ordered_map_cancels_all_tasks_before_an_element_ends()
+{
+    let ended = core.atomic.initialize<u64>(0);
+    let count: u64 = 20;
+
+    {
+        let mut map: std.collection.OrderedMap<u64, Waiting> = std.testing.assert_ok(
+            std.collection.OrderedMap<u64, Waiting>()
+        );
+
+        for key in 0..count
+        {
+            std.testing.assert_absent(std.testing.assert_ok(map.insert(key, await waiting(&ended, count = count))));
+        }
+    }
+
+    assert(core.atomic.load<u64, 1>(&ended) == count);
+}
+
+/// A value whose destructor panics when it says so.
+struct Fragile
+{
+    ended: &core.atomic.Atomic<u64>;
+    id: u64;
+    fail: bool;
+
+    destruct()
+    {
+        record(self.ended, id = self.id);
+
+        if self.fail
+        {
+            panic("fragile destructor");
+        }
+    }
+}
+
+func fragile(pos ended: &core.atomic.Atomic<u64>, pos id: u64) -> Fragile
+{
+    return
+    {
+        ended = ended,
+        id = id,
+        fail = id == 1,
+    };
+}
+
+@test
+func a_deque_keeps_its_other_elements_when_one_panics_during_clear()
+{
+    let ended = core.atomic.initialize<u64>(0);
+    let count: u64 = 3;
+
+    {
+        let mut deque: std.collection.Deque<Fragile> = std.testing.assert_ok(std.collection.Deque<Fragile>());
+
+        for id in 0..count
+        {
+            std.testing.assert_ok(deque.push_back(fragile(&ended, id)));
+        }
+
+        let caught: Result<unit, PanicReport> = catch
+        {
+            deque.clear();
+
+            yield unit;
+        };
+
+        _ = std.testing.assert_error<unit, PanicReport>(caught);
+
+        assert(deque.length() == 1);
+
+        std.testing.assert_ok(deque.push_back(fragile(&ended, count)));
+    }
+
+    assert(core.atomic.load<u64, 1>(&ended) == 15);
+}
+
+@test
+func a_hash_map_stays_usable_when_an_element_panics_during_clear()
+{
+    let ended = core.atomic.initialize<u64>(0);
+    let cleared: u64 = 6;
+    let count: u64 = 40;
+
+    {
+        let mut map: std.collection.HashMap<u64, Fragile> = std.testing.assert_ok(
+            std.collection.HashMap<u64, Fragile>()
+        );
+
+        for id in 0..cleared
+        {
+            std.testing.assert_absent(std.testing.assert_ok(map.insert(id, fragile(&ended, id))));
+        }
+
+        let caught: Result<unit, PanicReport> = catch
+        {
+            map.clear();
+
+            yield unit;
+        };
+
+        _ = std.testing.assert_error<unit, PanicReport>(caught);
+
+        // The keys are new, so the search for each of them has to reach an empty bucket.
+        for id in cleared..count
+        {
+            std.testing.assert_absent(std.testing.assert_ok(map.insert(id, fragile(&ended, id))));
+        }
+    }
+
+    assert(core.atomic.load<u64, 1>(&ended) == (1 << count) - 1);
+}
+
+@test
+func an_ordered_map_stays_usable_when_an_element_panics_during_clear()
+{
+    let ended = core.atomic.initialize<u64>(0);
+    let cleared: u64 = 20;
+    let count: u64 = 40;
+
+    {
+        let mut map: std.collection.OrderedMap<u64, Fragile> = std.testing.assert_ok(
+            std.collection.OrderedMap<u64, Fragile>()
+        );
+
+        for id in 0..cleared
+        {
+            std.testing.assert_absent(std.testing.assert_ok(map.insert(id, fragile(&ended, id))));
+        }
+
+        let caught: Result<unit, PanicReport> = catch
+        {
+            map.clear();
+
+            yield unit;
+        };
+
+        _ = std.testing.assert_error<unit, PanicReport>(caught);
+
+        for id in cleared..count
+        {
+            std.testing.assert_absent(std.testing.assert_ok(map.insert(id, fragile(&ended, id))));
+        }
+    }
+
+    assert(core.atomic.load<u64, 1>(&ended) == (1 << count) - 1);
+}
