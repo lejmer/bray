@@ -264,14 +264,14 @@ fn with_named_facts(
 
     known.push(condition.clone());
 
-    let TypeData::ContextualSelf(SelfTypeContext::Implementation(implementation)) = context.values.type_data(own_self)
-    else {
-        panic!("an implementation member has the `Self` of its implementation: {own_self:?}");
+    // A trait refinement compares its own members with those of the refined trait.
+    let TypeData::ContextualSelf(owner) = context.values.type_data(own_self) else {
+        panic!("a compared member has the `Self` of its implementation or refinement: {own_self:?}");
     };
 
-    // The declaration of the implementation reports the errors in its constraints.
+    // The declaration around the member reports the errors in its constraints.
     let constraints =
-        enclosing_generic_constraints(context.binding_context, implementation.into_any(), &mut DiagnosticBag::new())?
+        enclosing_generic_constraints(context.binding_context, owner.symbol(), &mut DiagnosticBag::new())?
             .iter()
             .map(|constraint| constraint.kind())
             .collect::<Vec<_>>();

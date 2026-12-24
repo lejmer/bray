@@ -1,8 +1,7 @@
-use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+use bray_binder::BindingQueryContext;
 use bray_symbols::{
     AnySymbolId, CallableSymbolId, CheckedConstraintKind, ExactSymbolId, GenericOwnerId, ImplementationRequirementKey,
-    MemberLookupResult, SelfTypeContext, SymbolName, SymbolQueryRequest, TraitApplicationId,
-    TraitCallableMemberSymbolId, TypeId,
+    MemberLookupResult, SelfTypeContext, SymbolName, TraitApplicationId, TraitCallableMemberSymbolId, TypeId,
 };
 
 use bray_bound_tree::{BoundExpression, BoundExpressionId, MemberTarget, SelectedOperation};

@@ -137,6 +137,71 @@ fn a_restated_member_requires_what_the_trait_member_does() {
 }
 
 #[test]
+fn a_restated_member_can_not_add_a_requirement() {
+    for requirement in ["", "requires(n > 0)", "requires(assert(n > 5))"] {
+        assert_errors(
+            &format!(
+                "trait Source {{ func at(pos n: i32) -> i32 {requirement}; }}
+                trait Limited = Source {{ func at(pos n: i32) -> i32 requires(n > 5); }}"
+            ),
+            &[(
+                DiagnosticKind::CheckingIncompatibleTraitFulfillment,
+                "func at(pos n: i32) -> i32 requires(n > 5);",
+            )],
+        );
+    }
+}
+
+#[test]
+fn a_member_without_the_inputs_of_the_trait_member_takes_on_none_of_its_requirements() {
+    let source = |declarations: &str| {
+        format!(
+            "trait Source {{ func at(pos n: i32, pos k: i32) -> i32 requires(assert(n > k)); }}
+            {declarations}"
+        )
+    };
+
+    for member in [
+        "func at(pos n: i32) -> i32",
+        "static func at(pos n: i32, pos k: i32) -> i32",
+        "func at(pos n: i32, pos k: bool) -> i32",
+    ] {
+        let arguments = if member.contains("bool") {
+            "1, true"
+        } else {
+            "1"
+        };
+
+        let restated = format!("{member};");
+
+        assert_eq!(
+            source_errors(&format!(
+                "module app;\n{}",
+                source(&format!(
+                    "trait Restated = Source {{ {restated} }}
+                    func through<S>(pos source: &S) with(S: Restated) {{ _ = source.at({arguments}); }}"
+                ))
+            ))[0],
+            (DiagnosticKind::CheckingIncompatibleTraitFulfillment, restated)
+        );
+
+        let fulfilled = format!("{member} {{ return 1; }}");
+
+        assert_eq!(
+            source_errors(&format!(
+                "module app;\n{}",
+                source(&format!(
+                    "struct Value {{}}
+                    impl Value(Source) {{ {fulfilled} }}
+                    func direct(pos value: &Value) {{ _ = value.at({arguments}); }}"
+                ))
+            ))[0],
+            (DiagnosticKind::CheckingIncompatibleTraitFulfillment, fulfilled)
+        );
+    }
+}
+
+#[test]
 fn a_type_that_asserts_more_than_a_refinement_does_not_meet_it() {
     assert_errors(
         "trait Source { func at(pos n: i32) -> i32; }

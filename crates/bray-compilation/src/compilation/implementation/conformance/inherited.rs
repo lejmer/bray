@@ -214,7 +214,7 @@ pub(in crate::compilation) fn inherited_contract_clauses(
         fulfilled.requirement,
     ))?;
 
-    if required.diagnostics().has_errors() {
+    if required.diagnostics().has_errors() || !has_inputs_of(context, declaration, fulfilled.requirement)? {
         return Ok(Vec::new());
     }
 
@@ -238,6 +238,24 @@ pub(in crate::compilation) fn inherited_contract_clauses(
             ))
         })
         .collect()
+}
+
+/// Whether a declaration has the inputs that the conditions of a trait member can name. Conformance reports one that has
+/// not.
+fn has_inputs_of(
+    context: &CompilationBindingContext<'_>,
+    declaration: CallableSymbolId,
+    requirement: CallableSymbolId,
+) -> BindingQueryResult<bool> {
+    let signature =
+        |callable| context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable));
+
+    let (declared, required) = (signature(declaration)?, signature(requirement)?);
+
+    let (declared, required) = (declared.value(), required.value());
+
+    Ok(declared.receiver().is_some() == required.receiver().is_some()
+        && declared.parameters().len() >= required.parameters().len())
 }
 
 /// Returns the result of a member of a trait or a refinement, and what it is in terms of the result of the declaration
