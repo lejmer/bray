@@ -36,20 +36,10 @@ impl PublicationDiagnostics {
         self.pending
             .sort_by(|left, right| left.error.artifact().cmp(right.error.artifact()));
 
-        let mut bag = DiagnosticBag::with_capacity(self.pending.len());
-        let mut next_id = 0_u32;
-
-        for pending in self.pending {
-            let (_, diagnostic) = pending.error.into_diagnostic(pending.severity);
-
-            bag.add(diagnostic);
-
-            if let Some(id) = next_id.checked_add(1) {
-                next_id = id;
-            }
-        }
-
-        bag
+        self.pending
+            .into_iter()
+            .map(|pending| pending.error.into_diagnostic(pending.severity).1)
+            .collect()
     }
 }
 
