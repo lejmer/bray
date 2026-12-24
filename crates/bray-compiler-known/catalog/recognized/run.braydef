@@ -106,6 +106,24 @@ scope StandardThread at std.thread {
         }
     }
 
+    declaration StandardUnixThreadEntry {
+        identity name unix_thread_entry;
+        implementation NativeThreadEntry;
+
+        surface {
+            trusted internal func unix_thread_entry(pos context: DataPointer<u8>) -> DataPointer<u8>;
+        }
+    }
+
+    declaration StandardWindowsThreadEntry {
+        identity name windows_thread_entry;
+        implementation NativeThreadEntry;
+
+        surface {
+            trusted internal func windows_thread_entry(pos context: DataPointer<u8>) -> u32;
+        }
+    }
+
     declaration StandardNativeThreadStart {
         identity name start;
         implementation NativeThreadStart;

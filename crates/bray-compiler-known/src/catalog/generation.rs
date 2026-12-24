@@ -772,6 +772,8 @@ mod tests {
             "StandardMemoryUninitWrite",
             "StandardMemoryWrite",
             "StandardNativeThreadExecution",
+            "StandardUnixThreadEntry",
+            "StandardWindowsThreadEntry",
             "StandardNativeThreadStart",
             "StandardNativeThreadPanicReporting",
             "StandardPlatformHeapAlignedAllocate",

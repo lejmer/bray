@@ -1,0 +1,64 @@
+module thread_refused_allocation;
+
+using core.atomic;
+using std.task;
+using std.thread;
+
+static FINALIZED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+struct Local
+{
+    value: usize;
+
+    finalize()
+    {
+        _ = core.atomic.fetch_add<usize, 3>(&FINALIZED, value = 1);
+    }
+
+    destruct()
+    {
+        assert(self.value == 5, "a thread-local value was lost");
+    }
+}
+
+@thread_local
+static LOCAL: Local =
+{
+    value = 5
+};
+
+func read(pos state: unit) -> usize
+{
+    return LOCAL.value;
+}
+
+async func child() -> usize
+{
+    await std.task.yield_now();
+
+    return 3;
+}
+
+// The main thread, a worker and a separate thread each secure the cleanup of their own value before
+// their code runs, so an access to the value cannot fail.
+async func main()
+{
+    assert(LOCAL.value == 5, "the main thread lost its value");
+
+    let value = try await child().start().join();
+
+    assert(value == 3, "the child lost its value");
+
+    match consume std.thread.start<unit, usize>(read, unit)
+    {
+        case Ok(started)
+        {
+            let mut thread = started;
+            let result = try thread.join();
+
+            assert(result == 5, "the thread lost its value");
+            assert(core.atomic.load<usize, 1>(&FINALIZED) == 1, "the thread kept its value");
+        }
+        case Error(_) { panic("the thread was refused"); }
+    }
+}

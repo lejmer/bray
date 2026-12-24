@@ -4,6 +4,7 @@ trusted module std.thread;
 using core.atomic;
 using std.atomic;
 using std.memory;
+using std.numeric;
 using std.run;
 
 internal const THREAD_RUNNING: u32 = 0;
@@ -16,6 +17,12 @@ internal const THREAD_CANCELLED: u32 = 3;
 
 internal const THREAD_FAILED: u32 = 4;
 
+// The thread could not be attached, so the creating thread still owns the start value.
+internal const THREAD_REFUSED: u32 = 5;
+
+// The runtime never gives this identity to a thread.
+internal const THREAD_NOT_ATTACHED: u64 = std.numeric.U64_MAX;
+
 internal const THREAD_CANCELLATION_POLL_MILLISECONDS: u32 = 10;
 
 @thread_local
@@ -24,6 +31,10 @@ internal static CURRENT_THREAD_CONTROL: core.atomic.Atomic<usize> = core.atomic.
 callable Entry<State, T> = func(pos state: State) -> T;
 
 internal callable ThreadOperation = trusted func(pos context: usize);
+
+internal callable AttachedThreadEntry =
+    @abi(c)
+    trusted func(pos entry: DataPointer<NativeThreadEntry>);
 
 internal callable ThreadCancellationObservation =
     @abi(c)
@@ -104,6 +115,13 @@ internal struct ThreadStart<State, T>
 internal struct NativeThreadDispatch
 {
     operation: ThreadOperation;
+    control: DataPointer<ThreadControl>;
+}
+
+internal struct NativeThreadEntry
+{
+    context: DataPointer<u8>;
+    mut attached: bool;
 }
 
 @layout(stable)
