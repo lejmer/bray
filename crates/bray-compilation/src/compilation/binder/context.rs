@@ -35,6 +35,7 @@ pub(in crate::compilation) struct CompilationBindingContext<'compilation> {
     pub(super) symbol_semantics: &'compilation CompilationSymbolSemantics,
     pub(super) cancellation: &'compilation CancellationToken,
     is_guard: bool,
+    is_discovery: bool,
 }
 
 impl<'compilation> CompilationBindingContext<'compilation> {
@@ -54,6 +55,7 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             symbol_semantics,
             cancellation,
             is_guard: false,
+            is_discovery: false,
         }
     }
 
@@ -164,6 +166,11 @@ impl<'compilation> CompilationBindingContext<'compilation> {
     }
 
     pub(in crate::compilation) fn imported_symbols(&self) -> BindingQueryResult<Option<&ImportedSymbolSkeleton>> {
+        // Imported symbols are numbered after the selected source symbols, which aren't known yet.
+        if self.is_discovery {
+            return Ok(None);
+        }
+
         let result = self
             .compilation
             .imported_symbol_skeleton_result_with_cancellation(self.cancellation)
@@ -556,14 +563,18 @@ impl Compilation {
         let symbols = self.discovery_symbol_graph()?;
         let semantic_values = self.semantic_value_store()?;
 
-        Ok(CompilationBindingContext::new(
+        let mut binding_context = CompilationBindingContext::new(
             self,
             self.declaration_table(),
             symbols,
             semantic_values,
             &self.state.discovery_symbol_semantics,
             cancellation,
-        ))
+        );
+
+        binding_context.is_discovery = true;
+
+        Ok(binding_context)
     }
 }
 

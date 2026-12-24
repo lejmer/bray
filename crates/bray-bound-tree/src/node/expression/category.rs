@@ -372,6 +372,19 @@ impl BoundOperator {
         }
     }
 
+    /// Returns whether this operator is `!`, `&&` or `||`.
+    pub const fn is_logical(self) -> bool {
+        matches!(self, Self::LogicalNot | Self::LogicalAnd | Self::LogicalOr)
+    }
+
+    /// Returns whether this operator compares two values.
+    pub const fn is_comparison(self) -> bool {
+        matches!(
+            self,
+            Self::Equal | Self::NotEqual | Self::Less | Self::LessEqual | Self::Greater | Self::GreaterEqual
+        )
+    }
+
     /// Returns the Ordering variant to test and the result when that variant is active.
     ///
     /// Other variants produce the opposite result. Non-relational operators have no test.

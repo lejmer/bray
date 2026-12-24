@@ -1015,6 +1015,7 @@ impl DiagnosticKind {
                     [
                         DiagnosticNoteKind::ConstantExpressionMustBeEvaluable,
                         DiagnosticNoteKind::ConstantDefaultMustBeEvaluable,
+                        DiagnosticNoteKind::UseTargetPropertiesInGate,
                     ]
                 ),
             ),
