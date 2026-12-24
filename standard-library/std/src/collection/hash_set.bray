@@ -8,34 +8,19 @@ internal struct SetItem<Value>
     value: Value;
 }
 
+impl SetItemKey = SetItem<Value>(KeyedItem<Value>)
+    with(Value: Equatable<Value>)
+{
+    func has_key(pos key: &Value) -> bool
+    {
+        return self.value.equals(key);
+    }
+}
+
 /// An owning hash set with expected constant-time membership under healthy load.
 struct HashSet<Value>
 {
     internal mut table: HashTable<SetItem<Value>>;
-
-    trusted internal func find(pos value: &Value, hash: usize) -> usize?
-        with(Value: Equatable<Value>)
-    {
-        let mut previous: usize? = none;
-
-        while true
-        {
-            let index: usize = hash_table_find_hash<SetItem<Value>>(&self.table, previous, hash = hash)?;
-
-            let item: &SetItem<Value> = hash_table_item<SetItem<Value>>(&self.table, index = index);
-
-            if item.value.equals(value)
-            {
-                let mut result: usize? = none;
-
-                result = index;
-
-                return result;
-            }
-
-            previous = index;
-        }
-    }
 
     /// Creates an empty set able to retain at least `capacity` values without growing.
     trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
@@ -79,9 +64,14 @@ struct HashSet<Value>
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Value>(value));
 
-        let index: usize = self.find(value, hash = hash)?;
+        let slot: HashTableSlot = hash_table_find<SetItem<Value>, Value>(&self.table, value, hash = hash);
 
-        let item: &SetItem<Value> = hash_table_item<SetItem<Value>>(&self.table, index = index);
+        if !slot.occupied
+        {
+            return none;
+        }
+
+        let item: &SetItem<Value> = hash_table_item<SetItem<Value>>(&self.table, index = slot.index);
         let stored: &Value = &item.value;
         let mut result: (&Value)? = none;
 
@@ -96,7 +86,7 @@ struct HashSet<Value>
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Value>(value));
 
-        return self.find(value, hash = hash).is_present();
+        return hash_table_find<SetItem<Value>, Value>(&self.table, value, hash = hash).occupied;
     }
 
     /// Inserts `value` and reports whether it was newly added.
@@ -105,20 +95,21 @@ struct HashSet<Value>
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Value>(&value));
 
-        match self.find(&value, hash = hash)
+        let slot: HashTableSlot = hash_table_find<SetItem<Value>, Value>(&self.table, &value, hash = hash);
+
+        if slot.occupied
         {
-            case ?_ { return Ok(false); }
-            case none {}
+            return Ok(false);
         }
 
-        try self.reserve(additional = 1);
+        let index: usize = try hash_table_reserve_slot<SetItem<Value>>(&mut self.table, slot = slot, hash = hash);
 
         let item: SetItem<Value> =
         {
             value = value,
         };
 
-        _ = hash_table_insert_available<SetItem<Value>>(&mut self.table, item, hash = hash);
+        hash_table_insert_at<SetItem<Value>>(&mut self.table, item, hash = hash, index = index);
 
         return Ok(true);
     }
@@ -129,36 +120,34 @@ struct HashSet<Value>
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Value>(&value));
 
-        match self.find(&value, hash = hash)
+        let slot: HashTableSlot = hash_table_find<SetItem<Value>, Value>(&self.table, &value, hash = hash);
+
+        if slot.occupied
         {
-            case ?index
+            let item: SetItem<Value> = hash_table_take<SetItem<Value>>(&mut self.table, index = slot.index);
+
+            let replacement: SetItem<Value> =
             {
-                let item: SetItem<Value> = hash_table_take<SetItem<Value>>(&mut self.table, index = index);
+                value = value,
+            };
 
-                let replacement: SetItem<Value> =
-                {
-                    value = value,
-                };
+            hash_table_write<SetItem<Value>>(&mut self.table, replacement, hash = hash, index = slot.index);
 
-                hash_table_write<SetItem<Value>>(&mut self.table, replacement, hash = hash, index = index);
+            let mut replaced: Value? = none;
 
-                let mut replaced: Value? = none;
+            replaced = item.value;
 
-                replaced = item.value;
-
-                return Ok(replaced);
-            }
-            case none {}
+            return Ok(replaced);
         }
 
-        try self.reserve(additional = 1);
+        let index: usize = try hash_table_reserve_slot<SetItem<Value>>(&mut self.table, slot = slot, hash = hash);
 
         let item: SetItem<Value> =
         {
             value = value,
         };
 
-        _ = hash_table_insert_available<SetItem<Value>>(&mut self.table, item, hash = hash);
+        hash_table_insert_at<SetItem<Value>>(&mut self.table, item, hash = hash, index = index);
 
         return Ok(none);
     }
@@ -176,9 +165,14 @@ struct HashSet<Value>
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Value>(value));
 
-        let index: usize = self.find(value, hash = hash)?;
+        let slot: HashTableSlot = hash_table_find<SetItem<Value>, Value>(&self.table, value, hash = hash);
 
-        let item: SetItem<Value> = hash_table_remove_at<SetItem<Value>>(&mut self.table, index = index);
+        if !slot.occupied
+        {
+            return none;
+        }
+
+        let item: SetItem<Value> = hash_table_remove_at<SetItem<Value>>(&mut self.table, index = slot.index);
 
         let mut result: Value? = none;
 
@@ -217,7 +211,7 @@ impl HashSetReadCursorIterator = HashSetReadCursor<Value>(Iterator)
 
         self.left -= 1;
 
-        let bucket_count: usize = std.memory.capacity<usize>(&self.set.table.buckets);
+        let bucket_count: usize = hash_table_buckets<SetItem<Value>>(&self.set.table);
 
         while self.index < bucket_count
         {
@@ -225,7 +219,7 @@ impl HashSetReadCursorIterator = HashSetReadCursor<Value>(Iterator)
 
             self.index += 1;
 
-            if hash_table_occupied(&self.set.table.buckets, index = index)
+            if hash_table_occupied<SetItem<Value>>(&self.set.table, index = index)
             {
                 let item: &SetItem<Value> = hash_table_item<SetItem<Value>>(&self.set.table, index = index);
 
@@ -283,12 +277,12 @@ impl HashSetMoveCursorIterator = HashSetMoveCursor<Value>(Iterator)
 
         self.left -= 1;
 
-        let bucket_count: usize = std.memory.capacity<usize>(&self.set.table.buckets);
+        let bucket_count: usize = hash_table_buckets<SetItem<Value>>(&self.set.table);
 
         while self.index < bucket_count
         {
             let index: usize = self.index;
-            let occupied: bool = hash_table_occupied(&self.set.table.buckets, index = index);
+            let occupied: bool = hash_table_occupied<SetItem<Value>>(&self.set.table, index = index);
 
             self.index += 1;
 
