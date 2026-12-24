@@ -27,6 +27,7 @@ mod liveness;
 mod loans;
 mod losses;
 mod moves;
+mod needs;
 mod obligations;
 mod operators;
 mod part_ends;
@@ -84,10 +85,11 @@ pub use loans::{
     SharedChanges, StaticPart, StoredBorrows, is_behind_reference,
 };
 pub use moves::{IncompleteEnd, incomplete_ends};
-pub use obligations::{
-    BodyClauses, CompletionClauses, FinalizerPromise, Obligations, Postcondition, calls_with_evident_requirements,
-    calls_with_requirements, calls_with_trusted_guarantees, gets_trusted_evidence, transfers_values, uses_raw_memory,
+pub use needs::{
+    calls_with_evident_requirements, calls_with_requirements, calls_with_trusted_guarantees, gets_trusted_evidence,
+    transfers_values, uses_raw_memory,
 };
+pub use obligations::{BodyClauses, CompletionClauses, FinalizerPromise, Obligations, Postcondition};
 pub use part_ends::{PartEnds, borrowed_ended_parts};
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use promises::{
