@@ -592,7 +592,7 @@ mod tests {
             let call = MirCall::protocol(MirCallTarget::Runtime(runtime), BoundCallResult::Immediate(ty), [], []);
 
             self.builder
-                .push_operation(block, self.source.clone(), MirOperationKind::Call(call), Some(ty))
+                .push_operation(block, self.source.clone(), MirOperationKind::Call(Box::new(call)), Some(ty))
                 .expect("operation fits");
         }
 

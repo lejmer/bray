@@ -448,7 +448,7 @@ impl Body<'_> {
         )
         .with_trait_dispatch(part.requirement);
 
-        let value = self.value(block, MirOperationKind::Call(call), self.result)?;
+        let value = self.value(block, MirOperationKind::Call(Box::new(call)), self.result)?;
 
         let completed = self.block()?;
 

@@ -457,7 +457,7 @@ impl MirUnit {
                 panic!("{id:?} is a call of {:?}", self.key);
             };
 
-            *call = call.clone().with_phase_behaviors(behavior);
+            **call = call.as_ref().clone().with_phase_behaviors(behavior);
 
             if call.has_non_unwinding_invocation() {
                 completing.insert(id);

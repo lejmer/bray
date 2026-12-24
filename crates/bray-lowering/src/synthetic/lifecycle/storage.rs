@@ -261,7 +261,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 );
 
                 builder
-                    .push_operation(block, source.clone(), MirOperationKind::Call(call), Some(status))
+                    .push_operation(block, source.clone(), MirOperationKind::Call(Box::new(call)), Some(status))
                     .map_err(|cause| self.capacity_error(cause))?;
             }
             bray_bound_tree::LifecycleAction::Task => match role {

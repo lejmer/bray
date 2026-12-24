@@ -73,7 +73,13 @@ impl Lowerer<'_> {
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let (current, call) = self.lower_protocol_requirements(expression, current, &source, call)?;
 
-        self.push_checked_value_operation(expression, current, source, MirOperationKind::Call(call), result_type)
+        self.push_checked_value_operation(
+            expression,
+            current,
+            source,
+            MirOperationKind::Call(Box::new(call)),
+            result_type,
+        )
     }
 
     pub(in crate::lowering) fn push_checked_value_operation(

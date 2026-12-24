@@ -42,10 +42,10 @@ pub(crate) fn lower_lifecycle_call(
     }
 
     let operation = match result {
-        BoundCallResult::Immediate(_) => MirOperationKind::Call(call),
+        BoundCallResult::Immediate(_) => MirOperationKind::Call(Box::new(call)),
         BoundCallResult::LazyFuture(_) => MirOperationKind::Async(MirAsyncOperation::CreateFrame {
             frame: MirFrameReference::Erased,
-            initializer: MirFrameInitializer::Callable(call),
+            initializer: MirFrameInitializer::Callable(Box::new(call)),
         }),
     };
 

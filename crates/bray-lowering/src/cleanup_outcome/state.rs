@@ -190,12 +190,12 @@ impl CleanupOutcome {
         builder.push_operation(
             block,
             source.clone(),
-            MirOperationKind::Call(MirCall::protocol(
+            MirOperationKind::Call(Box::new(MirCall::protocol(
                 MirCallTarget::Runtime(MirRuntimeReference::new(role, self.runtime_abi)),
                 BoundCallResult::Immediate(self.unit),
                 [],
                 [],
-            )),
+            ))),
             Some(self.unit),
         )?;
 
