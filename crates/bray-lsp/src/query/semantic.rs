@@ -9,7 +9,7 @@ use crate::model::{
 };
 use crate::workspace::DocumentSnapshot;
 
-use super::requests::{LineIndexes, QueryError, source};
+use super::requests::{QueryError, editor_range, source};
 
 pub(super) fn diagnostics(
     document: &DocumentSnapshot,
@@ -61,7 +61,6 @@ fn suggestion_actions(
         return Vec::new();
     }
 
-    let mut lines = LineIndexes::default();
     let mut actions = Vec::new();
 
     for (diagnostic, diagnostic_ordinal) in diagnostics.iter().zip(0_u64..) {
@@ -73,7 +72,7 @@ fn suggestion_actions(
             continue;
         }
 
-        let Some(range) = lines.range(source, span.resolve(source).range()) else {
+        let Some(range) = editor_range(source, span.resolve(source).range()) else {
             continue;
         };
 
@@ -86,8 +85,7 @@ fn suggestion_actions(
             diagnostic_ordinal,
         };
 
-        let Some(originating_diagnostic) = lsp_diagnostic(&mut lines, source, sources, diagnostic, data, renderer)
-        else {
+        let Some(originating_diagnostic) = lsp_diagnostic(source, sources, diagnostic, data, renderer) else {
             continue;
         };
 
@@ -100,7 +98,7 @@ fn suggestion_actions(
         let rendered = renderer.render(diagnostic);
 
         for suggestion in rendered.suggestions() {
-            let Some(edit) = workspace_edit(&mut lines, sources, suggestion.edits()) else {
+            let Some(edit) = workspace_edit(sources, suggestion.edits()) else {
                 continue;
             };
 
@@ -142,14 +140,11 @@ fn lsp_diagnostics(
     diagnostics: &DiagnosticBag,
     renderer: DiagnosticRenderer,
 ) -> Vec<Diagnostic> {
-    let mut lines = LineIndexes::default();
-
     diagnostics
         .iter()
         .zip(0_u64..)
         .filter_map(|(diagnostic, diagnostic_ordinal)| {
             lsp_diagnostic(
-                &mut lines,
                 source,
                 sources,
                 diagnostic,
@@ -164,7 +159,6 @@ fn lsp_diagnostics(
 }
 
 fn lsp_diagnostic(
-    lines: &mut LineIndexes,
     source: &SourceSnapshot,
     sources: &SourceStore,
     diagnostic: &bray_diagnostics::Diagnostic,
@@ -177,13 +171,13 @@ fn lsp_diagnostic(
         return None;
     }
 
-    let range = lines.range(source, span.resolve(source).range())?;
+    let range = editor_range(source, span.resolve(source).range())?;
     let rendered = renderer.render(diagnostic);
 
     let mut related_information = Vec::new();
 
     for related in rendered.related_locations() {
-        let Some(location) = lsp_location(lines, sources, related.span()) else {
+        let Some(location) = lsp_location(sources, related.span()) else {
             continue;
         };
 
@@ -198,7 +192,7 @@ fn lsp_diagnostic(
     for label in rendered.labels() {
         if label.style() == DiagnosticLabelStyle::Primary || label.span() == span {
             append_distinct_message(&mut message, label.message());
-        } else if let Some(location) = lsp_location(lines, sources, label.span()) {
+        } else if let Some(location) = lsp_location(sources, label.span()) {
             push_related_information(
                 &mut related_information,
                 DiagnosticRelatedInformation { location, message: label.message().to_owned() },
@@ -243,23 +237,19 @@ fn append_distinct_message(message: &mut String, addition: &str) {
     message.push_str(addition);
 }
 
-fn lsp_location(lines: &mut LineIndexes, sources: &SourceStore, span: SourceSpan) -> Option<Location> {
+fn lsp_location(sources: &SourceStore, span: SourceSpan) -> Option<Location> {
     let source = sources.get(span.source_id())?;
     let uri = source.origin().document_uri().ok()??;
-    let range = lines.range(source, span.resolve(source).range())?;
+    let range = editor_range(source, span.resolve(source).range())?;
 
     Some(Location { uri, range })
 }
 
-fn workspace_edit(
-    lines: &mut LineIndexes,
-    sources: &SourceStore,
-    edits: &[bray_diagnostics::DiagnosticSourceEdit],
-) -> Option<WorkspaceEdit> {
+fn workspace_edit(sources: &SourceStore, edits: &[bray_diagnostics::DiagnosticSourceEdit]) -> Option<WorkspaceEdit> {
     let mut changes = std::collections::BTreeMap::<String, Vec<TextEdit>>::new();
 
     for edit in edits {
-        let location = lsp_location(lines, sources, edit.span())?;
+        let location = lsp_location(sources, edit.span())?;
 
         changes.entry(location.uri).or_default().push(TextEdit {
             range: location.range,
@@ -450,8 +440,7 @@ mod tests {
 
         assert_eq!(
             diagnostic.related_information[0].location.range,
-            super::LineIndexes::default()
-                .range(source, related.span().resolve(source).range())
+            super::editor_range(source, related.span().resolve(source).range())
                 .unwrap_or_else(|| panic!("related declaration range should map to LSP"))
         );
     }

@@ -5,12 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_compilation::{Compilation, FactQueryError};
 use bray_declarations::{DeclarationTable, SyntaxAnchor};
 use bray_diagnostics::DiagnosticBag;
+use bray_source::SourceStore;
 use bray_symbols::{AnySymbolId, SemanticValueStore, SymbolGraph, SymbolOrigin};
 use serde::Serialize;
 
 use crate::OutputFormat;
 use crate::inspection::{
-    InspectionOutput, InspectionSources, InspectionSymbolIdentity, InspectionSyntaxAnchor, InspectionType, TreeWriter,
+    InspectionOutput, InspectionSymbolIdentity, InspectionSyntaxAnchor, InspectionType, TreeWriter,
     TypeInspectionError, push_report_value, push_text_diagnostic, render_pretty_json,
 };
 use crate::output::{DiagnosticJson, diagnostic_jsons};
@@ -23,14 +24,7 @@ use super::relationship::{
 pub(crate) enum SymbolInspectionRenderError {
     Evaluation(FactQueryError),
     Json(serde_json::Error),
-    SourceIndexOverflow(bray_source::TextSizeOverflow),
     Type(TypeInspectionError),
-}
-
-impl From<bray_source::TextSizeOverflow> for SymbolInspectionRenderError {
-    fn from(error: bray_source::TextSizeOverflow) -> Self {
-        Self::SourceIndexOverflow(error)
-    }
 }
 
 impl From<TypeInspectionError> for SymbolInspectionRenderError {
@@ -82,7 +76,7 @@ impl SymbolInspectionReport {
         symbols: &SymbolGraph,
         diagnostics: DiagnosticBag,
     ) -> Result<(Self, DiagnosticBag), SymbolInspectionRenderError> {
-        let sources = InspectionSources::new(compilation.sources())?;
+        let sources = compilation.sources();
 
         let semantic_values = compilation
             .semantic_value_store()
@@ -114,7 +108,7 @@ struct SymbolInspectionContext<'model, 'source> {
     symbols: &'model SymbolGraph,
     declarations: &'model DeclarationTable,
     semantic_values: &'model SemanticValueStore,
-    sources: InspectionSources<'source>,
+    sources: &'source SourceStore,
     children: BTreeMap<AnySymbolId, Vec<AnySymbolId>>,
     diagnostics: DiagnosticBag,
 }
@@ -125,7 +119,7 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
         symbols: &'model SymbolGraph,
         declarations: &'model DeclarationTable,
         semantic_values: &'model SemanticValueStore,
-        sources: InspectionSources<'source>,
+        sources: &'source SourceStore,
         diagnostics: DiagnosticBag,
     ) -> Self {
         let mut children = BTreeMap::<_, Vec<_>>::new();
@@ -330,7 +324,7 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
                 panic!("inspected symbol must retain its declaration: symbol={id:?}, declaration={declaration_id:?}")
             });
 
-            origins.push(InspectionSyntaxAnchor::from_anchor(&self.sources, declaration.syntax_anchor()));
+            origins.push(InspectionSyntaxAnchor::from_anchor(self.sources, declaration.syntax_anchor()));
 
             modifiers.extend(declaration.surface().modifiers().iter().map(|modifier| modifier.as_str()));
         }
@@ -363,9 +357,7 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
     fn references(&self, syntax: &[SyntaxAnchor], symbols: &[AnySymbolId]) -> Vec<InspectionSymbolReference> {
         let mut references = syntax
             .iter()
-            .map(|anchor| {
-                InspectionSymbolReference::Syntax(InspectionSyntaxAnchor::from_anchor(&self.sources, *anchor))
-            })
+            .map(|anchor| InspectionSymbolReference::Syntax(InspectionSyntaxAnchor::from_anchor(self.sources, *anchor)))
             .collect::<Vec<_>>();
 
         references.extend(symbols.iter().copied().map(|symbol| {

@@ -1,6 +1,6 @@
 use super::QueryError;
 use super::presentation::{
-    LineIndexes, declaration_label, declaration_name, declaration_symbol_kind, location_for_anchor, source,
+    declaration_label, declaration_name, declaration_symbol_kind, editor_range, location_for_anchor, source,
 };
 use crate::model::Position;
 use crate::model::{DocumentSymbol, Hover, Location, MarkupContent};
@@ -26,7 +26,7 @@ pub(super) fn hover(
             if let Some(record) = compilation.declaration_table().declaration(declaration) {
                 sections.push(format!("```bray\n{}\n```", declaration_label(source, record)));
 
-                range = LineIndexes::default().range(source, record.span().resolve(source).range());
+                range = editor_range(source, record.span().resolve(source).range());
             }
         }
         SemanticAvailability::Recovered(None) | SemanticAvailability::Unavailable => {}
@@ -74,7 +74,7 @@ pub(super) fn definition(
         }
     };
 
-    location_for_anchor(&mut LineIndexes::default(), document.compilation.as_ref(), anchor)
+    location_for_anchor(document.compilation.as_ref(), anchor)
         .ok_or(QueryError::MissingLocation(anchor))
         .map(Some)
 }
@@ -107,12 +107,10 @@ pub(super) fn references(
         }
     };
 
-    let mut lines = LineIndexes::default();
-
     let mut locations = references
         .into_iter()
         .filter(|reference| Some(*reference) != definition)
-        .filter_map(|reference| location_for_anchor(&mut lines, compilation, reference))
+        .filter_map(|reference| location_for_anchor(compilation, reference))
         .collect::<Vec<_>>();
 
     locations.sort_by(|left, right| {
@@ -139,17 +137,10 @@ pub(super) fn document_symbols(
     let source = source(document)?;
     let table = document.compilation.declaration_table();
 
-    Ok(symbols_in_container(
-        &mut LineIndexes::default(),
-        source,
-        table,
-        table.root_container(),
-        document.source_id,
-    ))
+    Ok(symbols_in_container(source, table, table.root_container(), document.source_id))
 }
 
 fn symbols_in_container(
-    lines: &mut LineIndexes,
     source: &SourceSnapshot,
     table: &bray_declarations::DeclarationTable,
     container: ContainerId,
@@ -166,11 +157,11 @@ fn symbols_in_container(
         .filter(|declaration| declaration.source_id() == source_id)
         .filter_map(|declaration| {
             let name = declaration_name(declaration.name())?;
-            let range = lines.range(source, declaration.span().resolve(source).range())?;
+            let range = editor_range(source, declaration.span().resolve(source).range())?;
 
             let children = declaration
                 .child_container()
-                .map(|child| symbols_in_container(lines, source, table, child, source_id))
+                .map(|child| symbols_in_container(source, table, child, source_id))
                 .unwrap_or_default();
 
             Some(DocumentSymbol {

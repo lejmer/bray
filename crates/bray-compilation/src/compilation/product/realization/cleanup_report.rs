@@ -8,14 +8,14 @@ use bray_ir::MirFieldReference;
 use bray_messages::RunReportMessageRenderer;
 use bray_package_interface::InterfaceSymbolReference;
 use bray_runtime_abi::NativeReportFormat;
-use bray_source::{LineIndex, SourceSnapshot};
+use bray_source::SourceSnapshot;
 use bray_symbols::{AnySymbolId, CallableDefinitionId, IntegerConstant, IntegerSign, TypeData, TypeId};
 
 use super::support::codegen_checker_error;
 use super::types::CodegenTypeRealization;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::checker::CompilationCheckerContext;
-use crate::compilation::{CodegenPreparationError, Compilation, ProductQueryFailure};
+use crate::compilation::{CodegenPreparationError, Compilation};
 use crate::fact::{CancellationToken, FactQueryError};
 
 /// Array elements that a report shows.
@@ -98,10 +98,8 @@ impl Compilation {
             return Ok(None);
         };
 
-        let index = LineIndex::new(source.text())
-            .map_err(|cause| ProductQueryFailure::SourceIndex { source: source.source_id(), cause })?;
-
-        let position = index
+        let position = source
+            .line_index()
             .line_column(anchor.text_range(source).start())
             .expect("a declaration starts inside its source");
 

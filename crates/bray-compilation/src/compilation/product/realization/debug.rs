@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::num::NonZeroU32;
 
 use bray_codegen::{CodegenDebugLocation, CodegenSourceFile, CodegenUnit, demanded_debug_sources};
 use bray_ir::MirSourceAnchor;
-use bray_source::{LineIndex, SourceId, SourceSnapshot, TextSize};
+use bray_source::{SourceId, SourceSnapshot, TextSize};
 
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
@@ -29,25 +30,16 @@ impl Compilation {
                 MirSourceAnchor::Source(origin) => {
                     let syntax = origin.source_anchor();
 
-                    if let std::collections::btree_map::Entry::Vacant(e) = sources.entry(syntax.source_id()) {
-                        let source = self
-                            .source(syntax.source_id())
-                            .unwrap_or_else(|| panic!("source of {syntax:?} must belong to the compilation"));
+                    let (index, file) = match sources.entry(syntax.source_id()) {
+                        Entry::Occupied(source) => source.into_mut(),
+                        Entry::Vacant(entry) => {
+                            let source = self
+                                .source(syntax.source_id())
+                                .unwrap_or_else(|| panic!("source of {syntax:?} must belong to the compilation"));
 
-                        let index = LineIndex::new(source.text())
-                            .map_err(|cause| ProductQueryFailure::SourceIndex { source: source.source_id(), cause })?;
-
-                        let file = codegen_source_file(source)?;
-
-                        e.insert((index, file));
-                    }
-
-                    let (index, file) = sources.get(&syntax.source_id()).ok_or_else(|| {
-                        ProductQueryFailure::missing(
-                            ProductQueryContext::Source(syntax.source_id()),
-                            ProductDataKind::SourceLineIndex,
-                        )
-                    })?;
+                            entry.insert((source.line_index(), codegen_source_file(source)?))
+                        }
+                    };
 
                     let start = self.text_span(syntax.span()).start();
 

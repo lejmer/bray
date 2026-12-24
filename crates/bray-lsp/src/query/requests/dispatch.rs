@@ -628,8 +628,6 @@ mod tests {
             .get(document.source_id)
             .unwrap_or_else(|| panic!("test source should exist"));
 
-        let mut lines = super::super::presentation::LineIndexes::default();
-
         let mut checked = document
             .compilation
             .check_diagnostics()
@@ -639,7 +637,7 @@ mod tests {
                     .primary_span()
                     .filter(|span| span.source_id() == document.source_id)?;
 
-                let range = lines.range(source, span.resolve(source).range())?;
+                let range = super::super::presentation::editor_range(source, span.resolve(source).range())?;
 
                 Some((diagnostic.kind().code().raw(), range))
             })

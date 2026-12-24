@@ -1,7 +1,7 @@
 use bray_compilation::Compilation;
 use bray_diagnostics::DiagnosticBag;
 use bray_parser::lex_source_unit;
-use bray_source::{LineIndex, SourceSnapshot, SourceStore, TextSizeOverflow};
+use bray_source::{SourceSnapshot, SourceStore};
 use bray_syntax::SyntaxToken;
 use serde::Serialize;
 
@@ -13,21 +13,15 @@ use crate::inspection::{
 };
 use crate::output::{DiagnosticJson, SourceLocationOutput, SourceOriginOutput, TextRangeOutput, diagnostic_jsons};
 
-#[derive(Debug)]
-pub(crate) enum TokenInspectionRenderError {
-    SourceIndexOverflow(TextSizeOverflow),
-    Json(serde_json::Error),
-}
-
 pub(crate) fn render_token_inspection(
     compilation: &Compilation,
     output_format: OutputFormat,
-) -> Result<InspectionOutput, TokenInspectionRenderError> {
-    let (report, diagnostics) = TokenInspectionReport::from_compilation(compilation)?;
+) -> Result<InspectionOutput, serde_json::Error> {
+    let (report, diagnostics) = TokenInspectionReport::from_compilation(compilation);
 
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
-        OutputFormat::Json => render_pretty_json(&report).map_err(TokenInspectionRenderError::Json)?,
+        OutputFormat::Json => render_pretty_json(&report)?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))
@@ -42,12 +36,12 @@ struct TokenInspectionReport {
 }
 
 impl TokenInspectionReport {
-    fn from_compilation(compilation: &Compilation) -> Result<(Self, DiagnosticBag), TokenInspectionRenderError> {
+    fn from_compilation(compilation: &Compilation) -> (Self, DiagnosticBag) {
         let mut sources = Vec::with_capacity(compilation.source_count());
         let mut diagnostic_bags = Vec::with_capacity(compilation.source_count());
 
         for snapshot in compilation.sources() {
-            let (source, diagnostics) = TokenInspectionSource::from_snapshot(snapshot, compilation.sources())?;
+            let (source, diagnostics) = TokenInspectionSource::from_snapshot(snapshot, compilation.sources());
 
             sources.push(source);
             diagnostic_bags.push(diagnostics);
@@ -56,7 +50,7 @@ impl TokenInspectionReport {
         let diagnostics = DiagnosticBag::merged_all(diagnostic_bags.iter());
         let has_errors = diagnostics.has_errors();
 
-        Ok((
+        (
             Self {
                 kind: "token_inspection",
                 source_count: sources.len(),
@@ -64,7 +58,7 @@ impl TokenInspectionReport {
                 sources,
             },
             diagnostics,
-        ))
+        )
     }
 }
 
@@ -83,19 +77,14 @@ struct TokenInspectionSource {
 }
 
 impl TokenInspectionSource {
-    fn from_snapshot(
-        snapshot: &SourceSnapshot,
-        sources: &SourceStore,
-    ) -> Result<(Self, DiagnosticBag), TokenInspectionRenderError> {
-        let line_index = LineIndex::new(snapshot.text()).map_err(TokenInspectionRenderError::SourceIndexOverflow)?;
-
+    fn from_snapshot(snapshot: &SourceSnapshot, sources: &SourceStore) -> (Self, DiagnosticBag) {
         let lex_result = lex_source_unit(snapshot);
 
         let (lexed_tokens, diagnostics) = lex_result.into_parts();
 
         let tokens = lexed_tokens
             .iter()
-            .map(|token| TokenInspectionToken::from_token(snapshot, &line_index, token))
+            .map(|token| TokenInspectionToken::from_token(snapshot, token))
             .collect::<Vec<_>>();
 
         let diagnostic_count = diagnostics.len();
@@ -103,7 +92,7 @@ impl TokenInspectionSource {
         let origin = SourceOriginOutput::from_origin(snapshot.origin());
         let display_name = origin.display_name().to_owned();
 
-        Ok((
+        (
             Self {
                 unit_kind: "source_unit",
                 source_id: snapshot.source_id().raw(),
@@ -117,7 +106,7 @@ impl TokenInspectionSource {
                 diagnostics: diagnostic_json,
             },
             diagnostics,
-        ))
+        )
     }
 }
 
@@ -133,7 +122,7 @@ struct TokenInspectionToken {
 }
 
 impl TokenInspectionToken {
-    fn from_token(snapshot: &SourceSnapshot, line_index: &LineIndex, token: &SyntaxToken) -> Self {
+    fn from_token(snapshot: &SourceSnapshot, token: &SyntaxToken) -> Self {
         let text = token.text(snapshot.text()).unwrap_or_else(|| {
             panic!(
                 "lexed token must reference its source text: source={:?}, range={:?}",
@@ -147,10 +136,10 @@ impl TokenInspectionToken {
             text: text.to_owned(),
             escaped_text: escaped_text(text),
             span: TextRangeOutput::from_range(token.range()),
-            location: location_for_range(snapshot, line_index, token.range())
+            location: location_for_range(snapshot, token.range())
                 .expect("retained token.rs relationships must provide SourceIndex"),
-            leading_trivia: trivia_entries(snapshot, line_index, token.leading_trivia()),
-            trailing_trivia: trivia_entries(snapshot, line_index, token.trailing_trivia()),
+            leading_trivia: trivia_entries(snapshot, token.leading_trivia()),
+            trailing_trivia: trivia_entries(snapshot, token.trailing_trivia()),
         }
     }
 }

@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticBag;
-use bray_source::{LineIndex, SourceLocation, SourceSnapshot, SourceSpan, SourceStore, TextRange, TextSizeOverflow};
+use bray_source::{SourceLocation, SourceSnapshot, SourceSpan, SourceStore, TextRange};
 use bray_symbols::{AnySymbolId, SymbolGraph};
 use bray_syntax::SyntaxTrivia;
 use serde::Serialize;
@@ -44,40 +44,6 @@ pub(crate) fn push_report_value(output: &mut String, key: &str, value: impl std:
 pub(crate) fn push_indented_report_value(output: &mut String, key: &str, value: impl std::fmt::Display) {
     output.push_str("  ");
     push_report_value(output, key, value);
-}
-
-pub(crate) struct InspectionSources<'source> {
-    sources: &'source SourceStore,
-    line_indices: Vec<LineIndex>,
-}
-
-impl<'source> InspectionSources<'source> {
-    pub(crate) fn new(sources: &'source SourceStore) -> Result<Self, TextSizeOverflow> {
-        let line_indices = sources
-            .iter()
-            .map(|snapshot| LineIndex::new(snapshot.text()))
-            .collect::<Result<_, _>>()?;
-
-        Ok(Self { sources, line_indices })
-    }
-
-    fn snapshot_and_index(&self, source_id: bray_source::SourceId) -> (&SourceSnapshot, &LineIndex) {
-        let snapshot = self
-            .sources
-            .get(source_id)
-            .expect("retained source anchor must identify a loaded source");
-
-        let line_index = self
-            .line_indices
-            .get(
-                source_id
-                    .to_index()
-                    .expect("retained source range must have a line index and location"),
-            )
-            .expect("retained source range must have a line index and location");
-
-        (snapshot, line_index)
-    }
 }
 
 #[derive(Serialize)]
@@ -138,13 +104,14 @@ fn symbol_name(symbols: &SymbolGraph, id: AnySymbolId) -> Option<String> {
 }
 
 impl InspectionSyntaxAnchor {
-    pub(crate) fn from_anchor(sources: &InspectionSources<'_>, anchor: SyntaxAnchor) -> Self {
-        let (snapshot, line_index) = sources.snapshot_and_index(anchor.source_id());
+    pub(crate) fn from_anchor(sources: &SourceStore, anchor: SyntaxAnchor) -> Self {
+        let snapshot = sources
+            .get(anchor.source_id())
+            .expect("retained source anchor must identify a loaded source");
 
         let range = anchor.full_text_range(snapshot);
 
-        let location = location_for_range(snapshot, line_index, range)
-            .expect("retained source range must have a line index and location");
+        let location = location_for_range(snapshot, range).expect("retained source range must have a source location");
 
         let origin = SourceOriginOutput::from_origin(snapshot.origin());
 
@@ -196,13 +163,12 @@ pub(crate) struct InspectionTrivia {
 }
 
 impl InspectionTrivia {
-    fn from_trivia(snapshot: &SourceSnapshot, line_index: &LineIndex, trivia: &SyntaxTrivia) -> Self {
+    fn from_trivia(snapshot: &SourceSnapshot, trivia: &SyntaxTrivia) -> Self {
         let text = trivia
             .text(snapshot.text())
             .expect("lexed trivia must reference its source text");
 
-        let location =
-            location_for_range(snapshot, line_index, trivia.range()).expect("lexed trivia must have a source location");
+        let location = location_for_range(snapshot, trivia.range()).expect("lexed trivia must have a source location");
 
         Self {
             kind: trivia.kind().as_str(),
@@ -214,14 +180,10 @@ impl InspectionTrivia {
     }
 }
 
-pub(crate) fn trivia_entries(
-    snapshot: &SourceSnapshot,
-    line_index: &LineIndex,
-    trivia: &[SyntaxTrivia],
-) -> Vec<InspectionTrivia> {
+pub(crate) fn trivia_entries(snapshot: &SourceSnapshot, trivia: &[SyntaxTrivia]) -> Vec<InspectionTrivia> {
     trivia
         .iter()
-        .map(|trivia| InspectionTrivia::from_trivia(snapshot, line_index, trivia))
+        .map(|trivia| InspectionTrivia::from_trivia(snapshot, trivia))
         .collect()
 }
 
@@ -309,13 +271,9 @@ impl TreeWriter {
     }
 }
 
-pub(crate) fn location_for_range(
-    snapshot: &SourceSnapshot,
-    line_index: &LineIndex,
-    range: TextRange,
-) -> Option<SourceLocationOutput> {
+pub(crate) fn location_for_range(snapshot: &SourceSnapshot, range: TextRange) -> Option<SourceLocationOutput> {
     let span = SourceSpan::from_text(snapshot.source_id(), range);
-    let location = SourceLocation::resolve(snapshot, line_index, span)?;
+    let location = SourceLocation::resolve(snapshot, span)?;
 
     Some(SourceLocationOutput::from_location(location))
 }

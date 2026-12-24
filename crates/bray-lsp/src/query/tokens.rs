@@ -9,7 +9,7 @@ use bray_syntax::SyntaxKind;
 use crate::model::{Range, SemanticTokenChanges, SemanticTokens, SemanticTokensEdit};
 use crate::workspace::{DocumentSnapshot, VersionTokens, text_range};
 
-use super::requests::{LineIndexes, QueryError, source};
+use super::requests::{QueryError, editor_range, source};
 
 /// Answers a request for all tokens of a document.
 ///
@@ -112,7 +112,6 @@ fn compute_tokens(
         .into_iter();
 
     let declarations = document.compilation.declaration_table();
-    let mut lines = LineIndexes::default();
     let mut absolute = Vec::new();
 
     for token in syntax.source_unit().tokens() {
@@ -130,7 +129,7 @@ fn compute_tokens(
             .chain(token.trailing_trivia())
             .filter(|trivia| is_comment(trivia.kind()) && trivia.range().overlaps(range))
         {
-            if let Some(range) = lines.range(source, trivia.range()) {
+            if let Some(range) = editor_range(source, trivia.range()) {
                 push_semantic_token(&mut absolute, source, trivia.range(), range, 15, multiline_support);
             }
         }
@@ -152,7 +151,7 @@ fn compute_tokens(
         };
 
         if let Some(token_type) = token_type
-            && let Some(range) = lines.range(source, token.range())
+            && let Some(range) = editor_range(source, token.range())
         {
             push_semantic_token(&mut absolute, source, token.range(), range, token_type, multiline_support);
         }

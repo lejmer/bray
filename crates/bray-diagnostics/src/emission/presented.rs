@@ -11,8 +11,6 @@ pub enum DiagnosticPresentedValue {
     ActualValue(u128),
     /// Largest value the compiler supports for the requested quantity.
     SupportedLimit(u128),
-    /// Size of the source text in bytes.
-    SourceBytes(u128),
     /// Product that the request named.
     RequestedProduct(crate::DiagnosticName),
     /// Package of the loaded compilation.
@@ -65,7 +63,6 @@ impl DiagnosticPresentedValue {
             Self::HostReport(_) | Self::BackendReport(_) => "report",
             Self::ActualValue(_) => "actual",
             Self::SupportedLimit(_) => "maximum",
-            Self::SourceBytes(_) => "source_byte_count",
             Self::RequestedProduct(_) => "requested_product",
             Self::LoadedPackage(_) => "compilation_package",
             Self::LoadedProductKind(_) => "compilation_product_kind",

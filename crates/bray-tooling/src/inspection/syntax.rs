@@ -1,6 +1,6 @@
 use bray_compilation::Compilation;
 use bray_parser::SourceUnitSyntaxResult;
-use bray_source::{LineIndex, SourceSnapshot, SourceStore, TextSizeOverflow};
+use bray_source::{SourceSnapshot, SourceStore};
 use bray_syntax::{SourceUnitSyntax, SyntaxToken, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit};
 use serde::Serialize;
 
@@ -12,22 +12,16 @@ use crate::inspection::{
 };
 use crate::output::{DiagnosticJson, SourceLocationOutput, SourceOriginOutput, TextRangeOutput, diagnostic_jsons};
 
-#[derive(Debug)]
-pub(crate) enum SyntaxInspectionRenderError {
-    SourceIndexOverflow(TextSizeOverflow),
-    Json(serde_json::Error),
-}
-
 pub(crate) fn render_syntax_inspection(
     compilation: &Compilation,
     output_format: OutputFormat,
-) -> Result<InspectionOutput, SyntaxInspectionRenderError> {
+) -> Result<InspectionOutput, serde_json::Error> {
     let diagnostics = compilation.syntax_tree_result().diagnostics().clone();
-    let report = SyntaxInspectionReport::from_compilation(compilation)?;
+    let report = SyntaxInspectionReport::from_compilation(compilation);
 
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
-        OutputFormat::Json => render_pretty_json(&report).map_err(SyntaxInspectionRenderError::Json)?,
+        OutputFormat::Json => render_pretty_json(&report)?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))
@@ -42,7 +36,7 @@ struct SyntaxInspectionReport {
 }
 
 impl SyntaxInspectionReport {
-    fn from_compilation(compilation: &Compilation) -> Result<Self, SyntaxInspectionRenderError> {
+    fn from_compilation(compilation: &Compilation) -> Self {
         let mut sources = Vec::with_capacity(compilation.source_count());
 
         for snapshot in compilation.sources() {
@@ -50,15 +44,15 @@ impl SyntaxInspectionReport {
                 .source_unit_syntax(snapshot.source_id())
                 .expect("retained syntax.rs relationships must provide SourceMismatch");
 
-            sources.push(SyntaxInspectionSource::from_result(snapshot, result, compilation.sources())?);
+            sources.push(SyntaxInspectionSource::from_result(snapshot, result, compilation.sources()));
         }
 
-        Ok(Self {
+        Self {
             kind: "syntax_inspection",
             source_count: sources.len(),
             has_errors: compilation.syntax_tree_result().diagnostics().has_errors(),
             sources,
-        })
+        }
     }
 }
 
@@ -78,26 +72,20 @@ struct SyntaxInspectionSource {
 }
 
 impl SyntaxInspectionSource {
-    fn from_result(
-        snapshot: &SourceSnapshot,
-        result: &SourceUnitSyntaxResult,
-        sources: &SourceStore,
-    ) -> Result<Self, SyntaxInspectionRenderError> {
+    fn from_result(snapshot: &SourceSnapshot, result: &SourceUnitSyntaxResult, sources: &SourceStore) -> Self {
         assert_eq!(
             result.source_id(),
             snapshot.source_id(),
             "syntax inspection must retain its parsed source"
         );
 
-        let line_index = LineIndex::new(snapshot.text()).map_err(SyntaxInspectionRenderError::SourceIndexOverflow)?;
-
-        let (tree, node_count, token_count) = syntax_tree_elements(snapshot, &line_index, result.source_unit());
+        let (tree, node_count, token_count) = syntax_tree_elements(snapshot, result.source_unit());
 
         let origin = SourceOriginOutput::from_origin(snapshot.origin());
         let display_name = origin.display_name().to_owned();
         let diagnostics = diagnostic_jsons(result.diagnostics(), Some(sources));
 
-        Ok(Self {
+        Self {
             unit_kind: "source_unit",
             source_id: snapshot.source_id().raw(),
             identity: snapshot.identity().raw(),
@@ -109,7 +97,7 @@ impl SyntaxInspectionSource {
             diagnostic_count: diagnostics.len(),
             tree,
             diagnostics,
-        })
+        }
     }
 }
 
@@ -137,11 +125,10 @@ enum SyntaxInspectionElement {
 }
 
 impl SyntaxInspectionElement {
-    fn node(snapshot: &SourceSnapshot, line_index: &LineIndex, node: bray_syntax::SyntaxNodeView<'_>) -> Self {
+    fn node(snapshot: &SourceSnapshot, node: bray_syntax::SyntaxNodeView<'_>) -> Self {
         let range = node.full_range();
 
-        let location = location_for_range(snapshot, line_index, range)
-            .expect("retained syntax.rs relationships must provide SourceIndex");
+        let location = location_for_range(snapshot, range).expect("retained syntax node must have a source location");
 
         Self::Node {
             kind: node.kind().as_str(),
@@ -152,13 +139,13 @@ impl SyntaxInspectionElement {
         }
     }
 
-    fn token(snapshot: &SourceSnapshot, line_index: &LineIndex, token: &SyntaxToken) -> Self {
+    fn token(snapshot: &SourceSnapshot, token: &SyntaxToken) -> Self {
         let text = token
             .text(snapshot.text())
             .expect("retained syntax.rs relationships must provide TokenText");
 
-        let location = location_for_range(snapshot, line_index, token.range())
-            .expect("retained syntax.rs relationships must provide SourceIndex");
+        let location =
+            location_for_range(snapshot, token.range()).expect("retained syntax node must have a source location");
 
         Self::Token {
             kind: token.kind().as_str(),
@@ -168,8 +155,8 @@ impl SyntaxInspectionElement {
             location,
             missing: token.is_missing(),
             end_of_file: token.is_end_of_file(),
-            leading_trivia: trivia_entries(snapshot, line_index, token.leading_trivia()),
-            trailing_trivia: trivia_entries(snapshot, line_index, token.trailing_trivia()),
+            leading_trivia: trivia_entries(snapshot, token.leading_trivia()),
+            trailing_trivia: trivia_entries(snapshot, token.trailing_trivia()),
         }
     }
 
@@ -238,7 +225,6 @@ impl SyntaxInspectionElement {
 
 fn syntax_tree_elements(
     snapshot: &SourceSnapshot,
-    line_index: &LineIndex,
     source_unit: &SourceUnitSyntax,
 ) -> (SyntaxInspectionElement, usize, usize) {
     let mut stack = Vec::new();
@@ -250,7 +236,7 @@ fn syntax_tree_elements(
         match event {
             SyntaxWalkEvent::EnterNode(node) => {
                 node_count += 1;
-                stack.push(SyntaxInspectionElement::node(snapshot, line_index, node));
+                stack.push(SyntaxInspectionElement::node(snapshot, node));
             }
             SyntaxWalkEvent::Token(token) => {
                 token_count += 1;
@@ -260,7 +246,7 @@ fn syntax_tree_elements(
                     .and_then(SyntaxInspectionElement::children_mut)
                     .expect("syntax token must belong to an entered node");
 
-                parent.push(SyntaxInspectionElement::token(snapshot, line_index, &token.to_token()));
+                parent.push(SyntaxInspectionElement::token(snapshot, &token.to_token()));
             }
             SyntaxWalkEvent::ExitNode(_) => finish_node(&mut stack, &mut root),
         }

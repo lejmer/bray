@@ -1,9 +1,7 @@
 use bray_diagnostics::{DiagnosticName, DiagnosticPresentedValue, DiagnosticProductQueryFailure};
 
 use crate::compilation::{ProductQueryError, ProductQueryFailure};
-use crate::fact::diagnostic_context::{
-    constant_value_kind, count_field, identity_field, key_field, name_field, natural, push_symbol,
-};
+use crate::fact::diagnostic_context::{constant_value_kind, identity_field, key_field, name_field, push_symbol};
 
 pub(in crate::compilation::product::emission::diagnostics) fn diagnostic_product_query_failure(
     error: &ProductQueryError,
@@ -21,11 +19,6 @@ pub(in crate::compilation::product::emission::diagnostics) fn diagnostic_product
                 key_field("constant_value_kind", constant_value_kind(kind)),
             ],
         ),
-        Failure::SourceIndex { source, cause } => {
-            presented_values.push(DiagnosticPresentedValue::SourceBytes(natural(cause.bytes())));
-
-            (Reason::SourceIndex, vec![count_field("source", u64::from(source.raw()))])
-        }
         Failure::ExternalSymbolIdentity { symbol, cause } => {
             let mut fields = Vec::new();
 

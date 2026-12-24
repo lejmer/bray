@@ -4,40 +4,28 @@ use bray_declarations::{
     DeclarationTable, ModulePartRecord, SyntaxAnchor,
 };
 use bray_diagnostics::DiagnosticBag;
+use bray_source::SourceStore;
 use serde::Serialize;
 
 use crate::OutputFormat;
 use crate::inspection::{
-    InspectionOutput, InspectionSources, InspectionSyntaxAnchor, TreeWriter, push_report_value, push_text_diagnostic,
-    render_pretty_json,
+    InspectionOutput, InspectionSyntaxAnchor, TreeWriter, push_report_value, push_text_diagnostic, render_pretty_json,
 };
 use crate::output::{DiagnosticJson, diagnostic_jsons};
-
-#[derive(Debug)]
-pub(crate) enum DeclarationInspectionRenderError {
-    SourceIndexOverflow(bray_source::TextSizeOverflow),
-    Json(serde_json::Error),
-}
-
-impl From<bray_source::TextSizeOverflow> for DeclarationInspectionRenderError {
-    fn from(error: bray_source::TextSizeOverflow) -> Self {
-        Self::SourceIndexOverflow(error)
-    }
-}
 
 pub(crate) fn render_declaration_inspection(
     compilation: &Compilation,
     output_format: OutputFormat,
-) -> Result<InspectionOutput, DeclarationInspectionRenderError> {
+) -> Result<InspectionOutput, serde_json::Error> {
     let result = compilation.declaration_table_result();
 
     let diagnostics = compilation.syntax_tree_result().diagnostics().merged(result.diagnostics());
 
-    let report = DeclarationInspectionReport::from_compilation(compilation, result.table(), &diagnostics)?;
+    let report = DeclarationInspectionReport::from_compilation(compilation, result.table(), &diagnostics);
 
     let stdout = match output_format {
         OutputFormat::Text => render_text_report(&report),
-        OutputFormat::Json => render_pretty_json(&report).map_err(DeclarationInspectionRenderError::Json)?,
+        OutputFormat::Json => render_pretty_json(&report)?,
     };
 
     Ok(InspectionOutput::new(stdout, diagnostics))
@@ -55,22 +43,18 @@ struct DeclarationInspectionReport {
 }
 
 impl DeclarationInspectionReport {
-    fn from_compilation(
-        compilation: &Compilation,
-        table: &DeclarationTable,
-        diagnostics: &DiagnosticBag,
-    ) -> Result<Self, DeclarationInspectionRenderError> {
-        let sources = InspectionSources::new(compilation.sources())?;
+    fn from_compilation(compilation: &Compilation, table: &DeclarationTable, diagnostics: &DiagnosticBag) -> Self {
+        let sources = compilation.sources();
 
         let root = table
             .container(table.root_container())
             .expect("retained declaration.rs relationships must provide Container");
 
-        let root = InspectionContainer::from_record(&sources, table, root);
+        let root = InspectionContainer::from_record(sources, table, root);
 
         let diagnostic_jsons = diagnostic_jsons(diagnostics, Some(compilation.sources()));
 
-        Ok(Self {
+        Self {
             kind: "declaration_inspection",
             declaration_count: table.declarations().len(),
             container_count: table.containers().len(),
@@ -78,7 +62,7 @@ impl DeclarationInspectionReport {
             has_errors: diagnostics.has_errors(),
             root,
             diagnostics: diagnostic_jsons,
-        })
+        }
     }
 }
 
@@ -93,7 +77,7 @@ struct InspectionContainer {
 }
 
 impl InspectionContainer {
-    fn from_record(sources: &InspectionSources<'_>, table: &DeclarationTable, container: &ContainerRecord) -> Self {
+    fn from_record(sources: &SourceStore, table: &DeclarationTable, container: &ContainerRecord) -> Self {
         let contributions = container
             .module_parts()
             .iter()
@@ -188,7 +172,7 @@ struct InspectionModulePart {
 }
 
 impl InspectionModulePart {
-    fn from_record(sources: &InspectionSources<'_>, table: &DeclarationTable, part: &ModulePartRecord) -> Self {
+    fn from_record(sources: &SourceStore, table: &DeclarationTable, part: &ModulePartRecord) -> Self {
         let declarations = part
             .declarations()
             .iter()
@@ -257,7 +241,7 @@ struct InspectionDeclaration {
 }
 
 impl InspectionDeclaration {
-    fn from_record(sources: &InspectionSources<'_>, table: &DeclarationTable, declaration: &DeclarationRecord) -> Self {
+    fn from_record(sources: &SourceStore, table: &DeclarationTable, declaration: &DeclarationRecord) -> Self {
         let child_container = declaration
             .child_container()
             .map(|id| inspection_container(sources, table, id))
@@ -313,11 +297,7 @@ impl InspectionDeclaration {
     }
 }
 
-fn inspection_container(
-    sources: &InspectionSources<'_>,
-    table: &DeclarationTable,
-    id: ContainerId,
-) -> InspectionContainer {
+fn inspection_container(sources: &SourceStore, table: &DeclarationTable, id: ContainerId) -> InspectionContainer {
     let container = table
         .container(id)
         .expect("retained declaration.rs relationships must provide Container");
@@ -374,7 +354,7 @@ struct InspectionSurface {
 }
 
 impl InspectionSurface {
-    fn from_surface(sources: &InspectionSources<'_>, surface: &DeclarationSurface) -> Self {
+    fn from_surface(sources: &SourceStore, surface: &DeclarationSurface) -> Self {
         Self {
             visibility: surface.visibility().map(|kind| kind.as_str()),
             modifiers: surface.modifiers().iter().map(|kind| kind.as_str()).collect(),
@@ -413,7 +393,7 @@ impl InspectionSurface {
     }
 }
 
-fn inspection_anchors(sources: &InspectionSources<'_>, anchors: &[SyntaxAnchor]) -> Vec<InspectionSyntaxAnchor> {
+fn inspection_anchors(sources: &SourceStore, anchors: &[SyntaxAnchor]) -> Vec<InspectionSyntaxAnchor> {
     anchors
         .iter()
         .map(|anchor| InspectionSyntaxAnchor::from_anchor(sources, *anchor))

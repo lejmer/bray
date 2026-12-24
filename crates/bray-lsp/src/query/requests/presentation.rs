@@ -1,7 +1,6 @@
 use bray_declarations::{DeclarationKind, DeclarationName, DeclarationRecord, SyntaxAnchor};
-use bray_source::{LineIndex, LspPosition, SourceId, SourceSnapshot, TextRange, TextSize};
+use bray_source::{LspPosition, SourceSnapshot, TextRange, TextSize};
 use bray_symbols::SymbolKind;
-use std::collections::BTreeMap;
 
 use crate::model::{Location, Position, Range};
 use crate::workspace::DocumentSnapshot;
@@ -9,13 +8,12 @@ use crate::workspace::DocumentSnapshot;
 use super::QueryError;
 
 pub(super) fn location_for_anchor(
-    lines: &mut LineIndexes,
     compilation: &bray_compilation::Compilation,
     anchor: SyntaxAnchor,
 ) -> Option<Location> {
     let source = compilation.source(anchor.source_id())?;
     let uri = source.origin().document_uri().ok().flatten()?;
-    let range = lines.range(source, anchor.text_range(source))?;
+    let range = editor_range(source, anchor.text_range(source))?;
 
     Some(Location { uri, range })
 }
@@ -27,24 +25,14 @@ pub(in crate::query) fn source(document: &DocumentSnapshot) -> Result<&SourceSna
         .ok_or(QueryError::MissingSource(document.source_id))
 }
 
-/// Converts source ranges for the editor. Each source's lines are indexed once, when its first range is converted.
-#[derive(Default)]
-pub(in crate::query) struct LineIndexes {
-    sources: BTreeMap<SourceId, LineIndex>,
-}
+/// Returns the editor range of `range` in `source`, or `None` when it does not lie on character boundaries.
+pub(in crate::query) fn editor_range(source: &SourceSnapshot, range: TextRange) -> Option<Range> {
+    let index = source.line_index();
 
-impl LineIndexes {
-    /// Returns the editor range of `range` in `source`, or `None` when it does not lie on character boundaries.
-    pub(in crate::query) fn range(&mut self, source: &SourceSnapshot, range: TextRange) -> Option<Range> {
-        let index = self.sources.entry(source.source_id()).or_insert_with(|| {
-            LineIndex::new(source.text()).expect("a source snapshot is small enough for its offsets")
-        });
-
-        Some(Range {
-            start: position(index.lsp_position(range.start())?),
-            end: position(index.lsp_position(range.end())?),
-        })
-    }
+    Some(Range {
+        start: position(index.lsp_position(range.start())?),
+        end: position(index.lsp_position(range.end())?),
+    })
 }
 
 const fn position(position: LspPosition) -> Position {
