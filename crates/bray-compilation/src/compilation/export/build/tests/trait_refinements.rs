@@ -593,3 +593,49 @@ fn a_restated_postcondition_of_another_package_has_to_be_met() {
         }
     }
 }
+
+#[test]
+fn a_refinement_of_one_application_exports_its_constant_arguments() {
+    let provider = compilation(
+        r#"
+            module api;
+
+            trait Grid<const WIDTH: usize>
+            {
+                func column(pos offset: usize = 0) -> usize;
+            }
+
+            trait PairGrid = Grid<2>
+            {
+                func column(pos offset: usize = WIDTH) -> usize
+                    ensures(result < WIDTH);
+            }
+        "#,
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    for (bound, error) in [
+        (2, None),
+        (1, Some(DiagnosticKind::CheckingPostconditionNotProven)),
+    ] {
+        let source = format!(
+            r#"
+                module app;
+
+                using example.package.api;
+
+                func column<G>(pos grid: &G) -> usize
+                    with(G: example.package.api.PairGrid)
+                    ensures(result < {bound})
+                {{
+                    return grid.column();
+                }}
+            "#
+        );
+
+        let consumer = execution_consumer(&provider, &source);
+
+        bray_testing::assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), error, &source);
+    }
+}
