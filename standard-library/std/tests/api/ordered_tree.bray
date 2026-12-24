@@ -1,0 +1,253 @@
+trusted module bray.standard_library_tests.ordered_tree;
+
+using std.collection;
+using std.collection.OrderedMapRangeCursorIterator;
+using std.collection.OrderedMapReadCursorIterator;
+using std.collection.OrderedMapReadIterable;
+using std.memory;
+using std.numeric;
+using std.testing;
+using internal std.collection.OrderedTreeNode;
+
+const KEY_COUNT: usize = 600;
+
+/// Checks the links and the fill of a node and everything below it, and returns the number of items there.
+func assert_ordered_node(
+    pos nodes: &[std.collection.OrderedTreeNode],
+    pos index: usize,
+    parent: usize?,
+    position: usize
+) -> usize
+{
+    let node: &std.collection.OrderedTreeNode = &nodes[index];
+
+    assert(node.parent == parent);
+    assert(node.position == position);
+    assert(node.length <= internal std.collection.ORDERED_TREE_NODE_CAPACITY);
+
+    if parent.is_present()
+    {
+        assert(node.length >= internal std.collection.ORDERED_TREE_NODE_MINIMUM);
+    }
+
+    let mut count: usize = node.length;
+
+    if node.level > 0
+    {
+        for place in 0..node.length + 1
+        {
+            let child: usize = node.children[place];
+
+            assert(nodes[child].level + 1 == node.level);
+            count += assert_ordered_node(nodes, child, parent = index, position = place);
+        }
+    }
+
+    return count;
+}
+
+/// Checks that all leaves have the same depth, and that every node except the root is filled well enough.
+trusted func assert_balanced(pos map: &std.collection.OrderedMap<usize, u64>)
+    uses(raw_memory)
+{
+    let tree = &internal map.tree;
+
+    let nodes: &[std.collection.OrderedTreeNode] = trusted std.memory.initialized_slice<std.collection.OrderedTreeNode>(
+        &internal tree.nodes
+    );
+
+    match internal tree.root
+    {
+        case ?root { assert(assert_ordered_node(nodes, root, parent = none, position = 0) == map.length()); }
+        case none { assert(map.is_empty()); }
+    }
+}
+
+/// Checks that a range produces the present keys from `first` on and stops before `past`.
+func assert_range(
+    pos map: &std.collection.OrderedMap<usize, u64>,
+    pos start: std.collection.Bound<usize>,
+    pos end: std.collection.Bound<usize>,
+    pos present: &[bool; KEY_COUNT],
+    first: usize,
+    past: usize
+)
+{
+    let mut entries: std.collection.OrderedMapRangeCursor<usize, u64> = map.range(start, end);
+
+    for key in first..past
+    {
+        if present[key]
+        {
+            assert(std.testing.assert_present(entries.next()).key == key);
+        }
+    }
+
+    std.testing.assert_absent(entries.next());
+}
+
+/// Checks every key, both bounds of every key, and ranges of different lengths against the model.
+func assert_matches_model(
+    pos map: &std.collection.OrderedMap<usize, u64>,
+    pos present: &[bool; KEY_COUNT],
+    pos values: &[u64; KEY_COUNT]
+)
+{
+    let mut following: usize? = none;
+    let mut key: usize = KEY_COUNT;
+
+    while key > 0
+    {
+        key -= 1;
+
+        let above: usize? = match map.upper_bound(&key)
+        {
+            case ?entry { yield entry.key.*; }
+            case none { yield none; }
+        };
+
+        assert(above == following);
+        assert(map.contains_key(&key) == present[key]);
+
+        if present[key]
+        {
+            let value: &u64 = std.testing.assert_present(map.get(&key));
+
+            assert(value == values[key]);
+
+            following = key;
+        }
+
+        let from: usize? = match map.lower_bound(&key)
+        {
+            case ?entry { yield entry.key.*; }
+            case none { yield none; }
+        };
+
+        assert(from == following);
+    }
+
+    assert_range(
+        map,
+        std.collection.Bound.Unbounded,
+        std.collection.Bound.Unbounded,
+        present,
+        first = 0,
+        past = KEY_COUNT,
+    );
+
+    let range_count: usize = 12;
+
+    // The ranges start at different places and have different lengths.
+    for start in 0..range_count
+    {
+        let first: usize = start * 47;
+        let past: usize = first + start * 5;
+
+        assert_range(
+            map,
+            std.collection.Bound.Included(&first),
+            std.collection.Bound.Excluded(&past),
+            present,
+            first = first,
+            past = past,
+        );
+    }
+}
+
+@test
+trusted func ordered_map_matches_a_model_under_mixed_updates() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut map: std.collection.OrderedMap<usize, u64> = try std.collection.OrderedMap<usize, u64>();
+    let mut present: [bool; KEY_COUNT] = [false; KEY_COUNT];
+    let mut values: [u64; KEY_COUNT] = [0; KEY_COUNT];
+    let mut state: u64 = 1;
+
+    // The map grows, stays about the same size, and shrinks to nothing.
+    let insertions_in_ten: [u64; 4] = [9, 5, 1, 0];
+
+    for phase in 0..insertions_in_ten.length()
+    {
+        for step in 0..2400
+        {
+            state = state * 48271 % 2147483647;
+
+            let key: usize = std.numeric.truncate_to<usize>(state / 16) % KEY_COUNT;
+
+            if state / 16384 % 10 < insertions_in_ten[phase]
+            {
+                let replaced: u64? = try map.insert(key, state);
+
+                assert(replaced.is_present() == present[key]);
+
+                present[key] = true;
+                values[key] = state;
+            }
+            else
+            {
+                assert(map.remove(&key).is_present() == present[key]);
+
+                present[key] = false;
+            }
+
+            if step % 400 == 0
+            {
+                assert_balanced(&map);
+                assert_matches_model(&map, &present, &values);
+            }
+        }
+    }
+
+    for key in 0..KEY_COUNT
+    {
+        _ = map.remove(&key);
+    }
+
+    assert(map.is_empty());
+    assert_balanced(&map);
+
+    return Ok(unit);
+}
+
+/// Checks that a map holds as many entries as its capacity promises, also after every entry was replaced. The keys
+/// arrive in steps of `stride`.
+trusted func assert_capacity_holds(stride: usize) -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut map: std.collection.OrderedMap<usize, u64> = try std.collection.OrderedMap<usize, u64>(capacity = 300);
+    let capacity: usize = map.capacity();
+
+    assert(capacity >= 300);
+
+    for step in 0..capacity
+    {
+        // The modulus is a prime, so the keys differ.
+        _ = try map.insert(step * stride % 1009, 0);
+    }
+
+    assert(map.capacity() == capacity);
+
+    // The room of removed entries becomes available again.
+    for step in 0..capacity
+    {
+        assert(map.remove(&(step * stride % 1009)).is_present());
+
+        _ = try map.insert((step + capacity) * stride % 1009, 0);
+    }
+
+    assert(map.length() == capacity);
+    assert(map.capacity() == capacity);
+
+    return Ok(unit);
+}
+
+@test
+trusted func reserved_ordered_map_does_not_grow_in_any_insertion_order() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    // The keys are ascending, descending and scattered.
+    try assert_capacity_holds(stride = 1);
+
+    try assert_capacity_holds(stride = 1008);
+    try assert_capacity_holds(stride = 389);
+
+    return Ok(unit);
+}
