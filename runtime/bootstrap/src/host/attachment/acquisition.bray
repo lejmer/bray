@@ -71,8 +71,12 @@ trusted internal func acquire() -> Owner
 
     let mut prepared: std.memory.RawBuffer<bray.runtime.bootstrap.host.Attachment>? = none;
 
+    let attached = bray.runtime.bootstrap.host.current_native_thread_identity() != 0;
+
     while true
     {
+        let mut reservation: bray.runtime.bootstrap.host.DomainReservation? = none;
+
         let entered: Result<(u32, u64), usize> =
         {
             let lease = bray.runtime.bootstrap.host.host_access();
@@ -82,12 +86,38 @@ trusted internal func acquire() -> Owner
                 return outcome(bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE, 0);
             }
 
+            if !attached
+            {
+                let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+
+                reservation = (trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor)).domain_reservation;
+            }
+
             yield trusted bray.runtime.bootstrap.host.enter_attachment_locked(&lease, &mut prepared);
         };
 
         let capacity: usize = match consume entered
         {
-            case Ok(value) { return outcome(value.0, value.1); }
+            case Ok(value)
+            {
+                let owner = outcome(value.0, value.1);
+
+                // Code of an open product can run on this thread as soon as it is attached.
+                if value.0 == bray.runtime.bootstrap.STATUS_SUCCESS
+                {
+                    if let ?reserve = reservation
+                    {
+                        if trusted secure_domains(reserve, value.1) != 0
+                        {
+                            _ = trusted finish(owner);
+
+                            return outcome(bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE, 0);
+                        }
+                    }
+                }
+
+                return owner;
+            }
             case Error(capacity) { yield capacity; }
         };
 
@@ -99,4 +129,25 @@ trusted internal func acquire() -> Owner
             return outcome(bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE, 0);
         }
     }
+}
+
+trusted internal func secure_domains(
+    pos reserve: bray.runtime.bootstrap.host.DomainReservation,
+    pos identity: u64
+) -> u32
+    requires(trusted native_acquisition())
+    uses(foreign_call)
+{
+    // The initialized host and the attachment of this thread make both available.
+    let attached = trusted lambda()
+        requires(trusted native_acquisition())
+        ensures(
+            trusted bray.runtime.bootstrap.host.product.native_host(),
+            trusted bray.runtime.bootstrap.pool.protocol_access()
+        )
+        executes(pure, total) {};
+
+    trusted attached();
+
+    return trusted reserve(identity);
 }

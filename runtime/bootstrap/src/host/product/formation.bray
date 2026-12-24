@@ -29,28 +29,17 @@ trusted internal func descriptor(pos key: usize) -> Descriptor
     return trusted std.memory.read<Descriptor>(trusted address(key));
 }
 
-trusted internal func commit_formation_locked(
-    pos lease: &bray.runtime.bootstrap.host.HostLease,
-    pos anchor: &mut bray.runtime.bootstrap.host.HostAnchor,
+trusted internal func commit_formation(
+    pos host: &mut bray.runtime.bootstrap.host.HostOwner,
     pos key: usize,
-    pos statics: &mut(std.memory.RawBuffer<StaticOwner>?),
+    pos statics: &mut(std.memory.RawBuffer<AdmittedStatic>?),
+    pos thread_statics: usize,
     pos execution: &mut(Execution?),
     pos initialized: usize,
     pos failure: u32?
 ) -> Observation
-    requires(
-        lease.active,
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition),
-        trusted bray.runtime.bootstrap.host.host_anchor_matches(
-            anchor = &anchor.acquisition,
-            lease = &lease.acquisition
-        )
-    )
-    ensures(trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition))
     uses(intrinsic)
 {
-    let host = trusted bray.runtime.bootstrap.host.host_value(lease, anchor);
-
     if let ?mut products = host.products
     {
         if let ?product = find_product(&mut products, key)
@@ -60,10 +49,11 @@ trusted internal func commit_formation_locked(
                 trusted core.target.abort();
             }
 
-            internal std.memory.swap_values<(std.memory.RawBuffer<StaticOwner>?)>(&mut product.statics, statics);
+            internal std.memory.swap_values<(std.memory.RawBuffer<AdmittedStatic>?)>(&mut product.statics, statics);
 
             internal std.memory.swap_values<(Execution?)>(&mut product.execution, execution);
 
+            product.thread_statics = thread_statics;
             product.state.initialized = initialized;
             product.failure = failure;
 
@@ -155,6 +145,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
                     }
 
                     product.key = 0;
+                    retire_thread_domains(&mut host.storage, key);
                 }
                 else
                 {
@@ -180,8 +171,9 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
 
     let mut failure: u32? = none;
     let mut execution: Execution? = none;
-    let mut statics: std.memory.RawBuffer<StaticOwner>? = none;
+    let mut statics: std.memory.RawBuffer<AdmittedStatic>? = none;
     let mut accepted: usize = 0;
+    let mut thread_statics: usize = 0;
 
     let mut prepared: std.memory.RawBuffer<Product>? = none;
 
@@ -241,7 +233,7 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
 
         if failure matches none && selected.static_count != 0
         {
-            statics = internal bray.runtime.bootstrap.heap.try_buffer<StaticOwner>(selected.static_count);
+            statics = internal bray.runtime.bootstrap.heap.try_buffer<AdmittedStatic>(selected.static_count);
 
             if statics matches none
             {
@@ -262,46 +254,30 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
                     break;
                 }
 
-                if entry.duration == 0
+                if entry.duration == 1
                 {
-                    if let ?mut buffer = statics
+                    thread_statics += 1;
+
+                    continue;
+                }
+
+                if let ?mut buffer = statics
+                {
+                    match consume trusted admit_static(&entry, true)
                     {
-                        match consume trusted admit_static(
-                            entry.identity,
-                            entry.prepare,
-                            entry.finalizer,
-                            entry.destroy,
-                            entry.detach
-                        )
+                        case ?owner
                         {
-                            case ?owner
-                            {
-                                trusted internal std.memory.raw_buffer_push<StaticOwner>(
-                                    &mut buffer,
-                                    StaticOwner.Product(owner)
-                                );
+                            trusted internal std.memory.raw_buffer_push<AdmittedStatic>(&mut buffer, owner);
 
-                                accepted += 1;
-                            }
-                            case none
-                            {
-                                failure = 7;
+                            accepted += 1;
+                        }
+                        case none
+                        {
+                            failure = 7;
 
-                                break;
-                            }
+                            break;
                         }
                     }
-                    else
-                    {
-                        trusted core.target.abort();
-                    }
-                }
-                else if let ?mut buffer = statics
-                {
-                    trusted internal std.memory.raw_buffer_push<StaticOwner>(
-                        &mut buffer,
-                        StaticOwner.ExactThread(entry.identity, entry.order)
-                    );
                 }
                 else
                 {
@@ -325,27 +301,50 @@ trusted internal func form_selected(pos key: usize, pos provider: &mut(LoadedPro
         }
     }
 
-    let committed: Observation =
+    // A thread that attached earlier can enter the product as soon as it is open.
+    while true
     {
-        let lease = bray.runtime.bootstrap.host.host_access();
-
-        if !lease.active
+        let committed: Result<Observation, u64> =
         {
-            trusted core.target.abort();
+            let lease = bray.runtime.bootstrap.host.host_access();
+
+            if !lease.active
+            {
+                trusted core.target.abort();
+            }
+
+            let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+            let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
+
+            let missing: u64 = if failure matches none
+            {
+                yield unreserved_attachment(&mut host.storage, key);
+            }
+            else
+            {
+                yield 0;
+            };
+
+            yield if missing != 0
+            {
+                yield Error(missing);
+            }
+            else
+            {
+                yield Ok(commit_formation(host, key, &mut statics, thread_statics, &mut execution, accepted, failure));
+            };
+        };
+
+        match consume committed
+        {
+            case Ok(observation) { return trusted progress(key, observation); }
+            case Error(attachment)
+            {
+                if !trusted try_reserve_thread(key, attachment, thread_statics)
+                {
+                    failure = 5;
+                }
+            }
         }
-
-        let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
-
-        yield trusted commit_formation_locked(
-            &lease,
-            &mut anchor,
-            key,
-            &mut statics,
-            &mut execution,
-            accepted,
-            failure
-        );
-    };
-
-    return trusted progress(key, committed);
+    }
 }

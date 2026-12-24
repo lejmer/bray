@@ -48,7 +48,7 @@ trusted internal func admit_unattached(pos selected: &Descriptor) -> u32
     {
         let entry = trusted selected.static_entry(ordinal);
 
-        if !(trusted reserve_static_cleanup(entry.finalizer.admission))
+        if !(trusted reserve_static_cleanup(entry.finalizer.admission, 1))
         {
             // The program doesn't start, so the number of failures doesn't matter.
             _ = trusted clean_unattached(selected, ordinal);

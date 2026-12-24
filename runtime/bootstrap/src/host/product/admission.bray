@@ -23,27 +23,32 @@ internal func admission_failure(pos status: u32) -> u32
     };
 }
 
-trusted internal func admit_static(
-    pos identity: Identity,
-    pos prepare: Transition,
-    pos finalizer: Finalizer,
-    pos destroy: Destroy,
-    pos detach: Transition
-) -> AdmittedStatic?
+trusted internal func admit_static(pos entry: &Static, pos live: bool) -> AdmittedStatic?
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut owner: AdmittedStatic =
     {
-        identity = identity,
-        prepare = prepare,
-        admission = finalizer.admission,
-        run_finalizer = finalizer.run,
-        destroy = destroy,
-        detach = detach,
+        identity = entry.identity,
+        prepare = entry.prepare,
+        admission = entry.finalizer.admission,
+        run_finalizer = entry.finalizer.run,
+        destroy = entry.destroy,
+        detach = entry.detach,
+        live = live,
         source = false
     };
 
-    owner.source = trusted reserve_static_cleanup(finalizer.admission);
+    // The thread that attaches reports a refused thread-local static with its failed attachment.
+    let reporting: u32 = if live
+    {
+        yield 1;
+    }
+    else
+    {
+        yield 0;
+    };
+
+    owner.source = trusted reserve_static_cleanup(entry.finalizer.admission, reporting);
 
     // Rejected outgoing admission leaves no owner to publish.
     if !owner.source
@@ -54,8 +59,8 @@ trusted internal func admit_static(
     return owner;
 }
 
-// Reserves what the cleanup of one static needs. A refusal is reported.
-trusted internal func reserve_static_cleanup(pos admission: Admission) -> bool
+// Reserves what the cleanup of one static needs, and reports a refusal if `reporting` is 1.
+trusted internal func reserve_static_cleanup(pos admission: Admission, pos reporting: u32) -> bool
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(foreign_call)
 {
@@ -64,7 +69,7 @@ trusted internal func reserve_static_cleanup(pos admission: Admission) -> bool
 
     trusted admission(0, output);
 
-    return (trusted drain_outcome(output)) == 0;
+    return (trusted drain_outcome(output, reporting = reporting)) == 0;
 }
 
 trusted internal func acquire_execution(pos descriptor: &Descriptor) -> Result<(Execution?), u32>

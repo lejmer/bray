@@ -2,9 +2,7 @@
 trusted internal module bray.runtime.bootstrap.host.product;
 
 using core.memory;
-using core.target;
 using std.memory;
-using std.numeric;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.pool;
@@ -15,127 +13,6 @@ internal struct ThreadRegistration
 {
     product: usize;
     identity: Identity;
-    prepare: Transition;
-    finalizer: Finalizer;
-    destroy: Destroy;
-    detach: Transition;
-}
-
-trusted internal func registration_slot_locked(
-    pos lease: &bray.runtime.bootstrap.host.HostLease,
-    pos key: usize,
-    pos identity: Identity,
-    pos prepared: &mut(AdmittedStatic?),
-    pos commit: bool
-) -> u32
-    requires(
-        trusted native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        lease.active,
-        trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition),
-    )
-    ensures(trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition))
-    uses(raw_memory)
-{
-    let attachment = trusted bray.runtime.bootstrap.host.current_attachment_locked(lease);
-    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(lease);
-    let host = trusted bray.runtime.bootstrap.host.host_value(lease, &mut anchor);
-
-    if let ?domain = domain_in_host(host, attachment, key)
-    {
-        if domain.closing || !commit && domain.busy || commit && !domain.busy
-        {
-            return 4;
-        }
-
-        if let ?mut statics = domain.statics
-        {
-            let entries = trusted std.memory.initialized_slice_mut<StaticOwner>(&mut statics);
-
-            for entry in mut entries.*
-            {
-                if let Product(owner) = entry.*
-                {
-                    if same_identity(owner.identity, identity)
-                    {
-                        return 1;
-                    }
-                }
-                else if let ExactThread(selected, _) = entry.*
-                {
-                    if same_identity(selected, identity)
-                    {
-                        if commit
-                        {
-                            let mut transferred: AdmittedStatic? = none;
-
-                            internal std.memory.swap_values<(AdmittedStatic?)>(prepared, &mut transferred);
-
-                            match consume transferred
-                            {
-                                case ?owner
-                                {
-                                    let mut value = StaticOwner.Product(owner);
-
-                                    internal std.memory.swap_values<StaticOwner>(entry, &mut value);
-                                }
-                                case none {}
-                            }
-
-                            domain.busy = false;
-                        }
-                        else
-                        {
-                            domain.busy = true;
-                        }
-
-                        return 0;
-                    }
-                }
-            }
-        }
-    }
-
-    return 4;
-}
-
-trusted internal func declared_thread_registration(pos key: usize, pos identity: Identity) -> bool
-    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(raw_memory)
-{
-    let lease = bray.runtime.bootstrap.host.host_access();
-
-    if !lease.active
-    {
-        return false;
-    }
-
-    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
-    let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
-
-    if let ?mut products = host.products
-    {
-        if let ?product = find_product(&mut products, key)
-        {
-            if let ?mut statics = product.statics
-            {
-                let entries = trusted std.memory.initialized_slice_mut<StaticOwner>(&mut statics);
-
-                for entry in entries.*
-                {
-                    if let ExactThread(selected, _) = entry.*
-                    {
-                        if same_identity(selected, identity)
-                        {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    return false;
 }
 
 // Exact-thread dependency storage can be reached directly by constant initializers
@@ -188,74 +65,12 @@ trusted internal func access_thread_dependencies(pos key: usize, pos identity: I
     return false;
 }
 
-trusted internal predicate registration_guard_owned(owner: &RegistrationGuard);
-
-internal struct RegistrationGuard
-    requires(
-        trusted registration_guard_owned(owner = &self),
-        trusted native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-{
-    key: usize;
-    mut pending: bool;
-
-    trusted destruct()
-        when(!self.pending)
-        {
-            executes(pure, total)
-        }
-        uses(intrinsic)
-    {
-        if self.pending
-        {
-            let lease = bray.runtime.bootstrap.host.host_access();
-
-            if !lease.active
-            {
-                trusted core.target.abort();
-            }
-
-            let identity = trusted bray.runtime.bootstrap.host.current_attachment_locked(&lease);
-            let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
-            let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
-
-            if let ?domain = domain_in_host(host, identity, self.key)
-            {
-                domain.busy = false;
-            }
-            else
-            {
-                trusted core.target.abort();
-            }
-        }
-    }
-}
-
+// The thread already secured this cleanup, so registering the first access cannot run out of memory.
 @abi(c)
 trusted internal func thread_static_cleanup_registration(pos pointer: DataPointer<ThreadRegistration>) -> u32
     requires(trusted native_host())
-    uses(raw_memory, intrinsic)
+    uses(raw_memory)
 {
-    let registration_guard = trusted lambda(pos key: usize) -> RegistrationGuard
-        requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
-        ensures(trusted registration_guard_owned(owner = &result))
-    {
-        return
-        {
-            key = key,
-            pending = false
-        };
-    };
-
-    let mark_guard = trusted lambda(pos owner: &mut RegistrationGuard, pos pending: bool)
-        requires(trusted registration_guard_owned(owner = &owner.*))
-        ensures(trusted registration_guard_owned(owner = &owner.*))
-        executes(total)
-    {
-        owner.pending = pending;
-    };
-
     let source = trusted lambda(pos pointer: DataPointer<ThreadRegistration>) -> DataPointer<ThreadRegistration>
         requires(trusted native_host())
         ensures(
@@ -277,168 +92,44 @@ trusted internal func thread_static_cleanup_registration(pos pointer: DataPointe
         return bray.runtime.bootstrap.STATUS_NOT_INITIALIZED;
     }
 
-    let formed = trusted form(key);
-
-    if formed.state != 1 && formed.state != 2
+    if trusted enter_domain(key, 0) == 0 || !trusted access_thread_dependencies(key, registration.identity)
     {
         return 4;
     }
 
-    if !trusted declared_thread_registration(key, registration.identity)
-    {
-        return 3;
-    }
-
-    if trusted enter_domain(key, 0) == 0
-    {
-        return 4;
-    }
-
-    if !trusted access_thread_dependencies(key, registration.identity)
-    {
-        return 4;
-    }
-
-    let mut guard = trusted registration_guard(key);
-    let mut prepared: AdmittedStatic? = none;
-
-    let status: u32 =
-    {
-        let lease = bray.runtime.bootstrap.host.host_access();
-
-        if !lease.active
-        {
-            return 4;
-        }
-
-        let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
-
-        yield trusted registration_slot_locked(&lease, key, registration.identity, &mut prepared, false);
-    };
-
-    if status != 0
-    {
-        return if status == 1
-        {
-            yield 0;
-        }
-        else
-        {
-            yield status;
-        };
-    }
-
-    trusted mark_guard(&mut guard, true);
-
-    let admission = trusted admit_static(
-        registration.identity,
-        registration.prepare,
-        registration.finalizer,
-        registration.destroy,
-        registration.detach
-    );
-
-    // A rejected outgoing admission reports that cleanup storage is unavailable.
-    let failure: u32 = match consume admission
-    {
-        case ?owner
-        {
-            prepared = owner;
-
-            yield 0;
-        }
-        case none { yield 9; }
-    };
-
-    {
-        let lease = bray.runtime.bootstrap.host.host_access();
-
-        if !lease.active
-        {
-            trusted core.target.abort();
-        }
-
-        let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
-
-        let committed = trusted registration_slot_locked(&lease, key, registration.identity, &mut prepared, true);
-
-        if committed != 0
-        {
-            trusted core.target.abort();
-        }
-    }
-
-    trusted mark_guard(&mut guard, false);
-
-    return failure;
-}
-
-// Copy the already checked product templates, retaining only exact-thread entries.
-// The caller allocates the returned capacity outside this transition lease.
-trusted internal func prepare_thread_templates(
-    pos key: usize,
-    pos prepared: &mut(std.memory.RawBuffer<StaticOwner>?)
-) -> usize
-    requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(raw_memory, unchecked_init, intrinsic)
-{
     let lease = bray.runtime.bootstrap.host.host_access();
 
     if !lease.active
     {
-        return 0;
+        return 4;
     }
 
+    let attachment = trusted bray.runtime.bootstrap.host.current_attachment_locked(&lease);
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-    if let ?mut products = host.products
+    if let ?domain = domain_in_host(host, attachment, key)
     {
-        if let ?product = find_product(&mut products, key)
+        if domain.closing
         {
-            if let ?mut statics = product.statics
+            return 4;
+        }
+
+        if let ?mut statics = domain.statics
+        {
+            let entries = trusted std.memory.initialized_slice_mut<AdmittedStatic>(&mut statics);
+
+            for entry in mut entries.*
             {
-                let entries = trusted std.memory.initialized_slice_mut<StaticOwner>(&mut statics);
-                let mut count: usize = 0;
-
-                for entry in entries.*
+                if same_identity(entry.identity, registration.identity)
                 {
-                    if entry.* matches ExactThread(_, _)
-                    {
-                        count += 1;
-                    }
-                }
-
-                if count == 0
-                {
-                    return 0;
-                }
-
-                if let ?mut buffer = prepared
-                {
-                    if buffer.capacity < count || buffer.initialized != 0
-                    {
-                        trusted core.target.abort();
-                    }
-
-                    for entry in entries.*
-                    {
-                        if let ExactThread(identity, order) = entry.*
-                        {
-                            trusted internal std.memory.raw_buffer_push<StaticOwner>(
-                                &mut buffer,
-                                StaticOwner.ExactThread(identity, order)
-                            );
-                        }
-                    }
+                    entry.live = true;
 
                     return 0;
                 }
-
-                return count;
             }
         }
     }
 
-    return 0;
+    return 3;
 }

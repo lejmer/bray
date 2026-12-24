@@ -18,6 +18,9 @@ internal struct Synchronization
     control_used: core.atomic.Atomic<u64>;
     task_control: core.atomic.Atomic<usize>;
     main: core.atomic.Atomic<u64>;
+
+    // Changes when the last pending reservation of a closing product ends.
+    reservations: core.atomic.Atomic<u32>;
 }
 
 // Protected storage prevents safe field projection from exposing the host lock.
@@ -31,7 +34,8 @@ internal static SYNCHRONIZATION: Uninit<Synchronization> = internal std.memory.s
         control_readers = core.atomic.initialize<u64>(0),
         control_used = core.atomic.initialize<u64>(0),
         task_control = core.atomic.initialize<usize>(0),
-        main = core.atomic.initialize<u64>(0)
+        main = core.atomic.initialize<u64>(0),
+        reservations = core.atomic.initialize<u32>(0)
     }
 );
 

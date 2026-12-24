@@ -287,14 +287,7 @@ mod tests {
             .get()
             .expect("dependency accessor must retain its product descriptor");
 
-        let registration = NativeThreadStaticCleanupRegistration::new(
-            product,
-            NativeStaticIdentity::new([12; 32]),
-            detach_thread_static,
-            finalizer(second_thread_cleanup),
-            no_cleanup,
-            detach_thread_static,
-        );
+        let registration = NativeThreadStaticCleanupRegistration::new(product, NativeStaticIdentity::new([12; 32]));
 
         usize::from(register_thread_static(&registration).is_success())
     }
@@ -324,6 +317,22 @@ mod tests {
             0 => THREAD_PANICKING_ENTRY,
             _ => THREAD_CONTINUING_ENTRY,
         }
+    }
+
+    const fn first_thread_entry(finalizer: NativeStaticFinalizer) -> NativeStaticHostEntry {
+        NativeStaticHostEntry::new(
+            NativeStaticDuration::EXACT_THREAD,
+            NativeStaticIdentity::new([11; 32]),
+            0,
+            0,
+            access,
+            detach_thread_static,
+            finalizer,
+            no_cleanup,
+            detach_thread_static,
+            no_dependency,
+            0,
+        )
     }
 
     fn append_thread_cleanup(value: usize) {
@@ -508,60 +517,6 @@ mod tests {
     }
 
     #[test]
-    fn failed_tls_backing_admission_can_retry_without_publishing_an_owner() {
-        let _isolation = crate::native::test_runtime_isolation();
-
-        THREAD_CLEANUP_ORDER.set(0);
-
-        extern "C" fn reject(_: u32, outcome: &mut bray_runtime_abi::NativeRunOutcome) {
-            *outcome = bray_runtime_abi::NativeRunOutcome::new(bray_runtime_abi::NativeRunState::RUNTIME_FAILURE, 0);
-        }
-
-        let descriptor = Box::leak(Box::new(NativeProductHostDescriptor::new(
-            NativeProductIdentity::new([96; 32]),
-            thread_order_entry,
-            2,
-        )));
-
-        let scope = crate::bootstrap::RuntimeThreadScope::enter().expect("attachment enters");
-
-        let failed = NativeThreadStaticCleanupRegistration::new(
-            descriptor,
-            NativeStaticIdentity::new([11; 32]),
-            detach_thread_static,
-            NativeStaticFinalizer::new(reject, first_thread_cleanup),
-            no_cleanup,
-            detach_thread_static,
-        );
-
-        assert_eq!(
-            register_thread_static(&failed),
-            bray_runtime_abi::NativeRuntimeStatus::OUTGOING_STORAGE_UNAVAILABLE
-        );
-
-        assert_eq!(THREAD_CLEANUP_ORDER.get(), 0);
-
-        let accepted = NativeThreadStaticCleanupRegistration::new(
-            descriptor,
-            NativeStaticIdentity::new([11; 32]),
-            detach_thread_static,
-            finalizer(first_thread_cleanup),
-            no_cleanup,
-            detach_thread_static,
-        );
-
-        assert!(register_thread_static(&accepted).is_success());
-
-        assert_eq!(
-            control(descriptor, NativeProductHostOperation::FINISH_ROOT).state(),
-            NativeProductHostState::CLOSED
-        );
-
-        assert_eq!(THREAD_CLEANUP_ORDER.get(), 1);
-        assert_eq!(scope.finish(), 0);
-    }
-
-    #[test]
     fn thread_static_registration_admits_dependency_accessors_before_the_consumer() {
         let _isolation = crate::native::test_runtime_isolation();
 
@@ -578,14 +533,7 @@ mod tests {
 
         let scope = crate::bootstrap::RuntimeThreadScope::enter().expect("attachment enters");
 
-        let consumer = NativeThreadStaticCleanupRegistration::new(
-            descriptor,
-            NativeStaticIdentity::new([11; 32]),
-            detach_thread_static,
-            finalizer(first_thread_cleanup),
-            no_cleanup,
-            detach_thread_static,
-        );
+        let consumer = NativeThreadStaticCleanupRegistration::new(descriptor, NativeStaticIdentity::new([11; 32]));
 
         assert!(register_thread_static(&consumer).is_success());
         assert_eq!(DEPENDENCY_ACCESSES.get(), 1);
@@ -605,11 +553,23 @@ mod tests {
     fn thread_static_product_preserves_an_existing_cleanup_runtime() {
         let _isolation = crate::native::test_runtime_isolation();
 
+        extern "C" fn retained_cleanup(_: &mut bray_runtime_abi::NativeRunOutcome) {
+            drop(
+                crate::native::retain_current_runtime()
+                    .expect("cleanup retains its existing runtime")
+                    .expect("cleanup has its selected runtime"),
+            );
+        }
+
+        extern "C" fn entry(_: usize) -> NativeStaticHostEntry {
+            first_thread_entry(finalizer(retained_cleanup))
+        }
+
         let runtime =
             crate::native::retain_runtime().expect("fixture `crate::native::retain_runtime` call must succeed");
 
         let descriptor = Box::leak(Box::new(
-            NativeProductHostDescriptor::new(NativeProductIdentity::new([75; 32]), thread_order_entry, 2)
+            NativeProductHostDescriptor::new(NativeProductIdentity::new([75; 32]), entry, 1)
                 .with_execution(crate::native::implementation::bray_runtime_product_execution_provider),
         ));
 
@@ -619,22 +579,8 @@ mod tests {
                 NativeProductHostStatus::SUCCESS
             );
 
-            extern "C" fn retained_cleanup(_: &mut bray_runtime_abi::NativeRunOutcome) {
-                drop(
-                    crate::native::retain_current_runtime()
-                        .expect("cleanup retains its existing runtime")
-                        .expect("cleanup has its selected runtime"),
-                );
-            }
-
-            let registration = NativeThreadStaticCleanupRegistration::new(
-                descriptor,
-                NativeStaticIdentity::new([11; 32]),
-                detach_thread_static,
-                finalizer(retained_cleanup),
-                no_cleanup,
-                detach_thread_static,
-            );
+            let registration =
+                NativeThreadStaticCleanupRegistration::new(descriptor, NativeStaticIdentity::new([11; 32]));
 
             assert!(register_thread_static(&registration).is_success());
 
@@ -890,23 +836,9 @@ mod tests {
                 .with_execution(crate::native::implementation::bray_runtime_product_execution_provider),
         ));
 
-        let first_registration = NativeThreadStaticCleanupRegistration::new(
-            descriptor,
-            first_identity,
-            detach_thread_static,
-            finalizer(first_thread_cleanup),
-            no_cleanup,
-            detach_thread_static,
-        );
+        let first_registration = NativeThreadStaticCleanupRegistration::new(descriptor, first_identity);
 
-        let second_registration = NativeThreadStaticCleanupRegistration::new(
-            descriptor,
-            second_identity,
-            detach_thread_static,
-            finalizer(second_thread_cleanup),
-            no_cleanup,
-            detach_thread_static,
-        );
+        let second_registration = NativeThreadStaticCleanupRegistration::new(descriptor, second_identity);
 
         let scope = crate::bootstrap::RuntimeThreadScope::enter()
             .unwrap_or_else(|error| panic!("test thread must attach: {error:?}"));
@@ -951,23 +883,9 @@ mod tests {
                 .with_execution(crate::native::implementation::bray_runtime_product_execution_provider),
         ));
 
-        let panicking_registration = NativeThreadStaticCleanupRegistration::new(
-            descriptor,
-            panicking_identity,
-            detach_thread_static,
-            finalizer(panicking_thread_cleanup),
-            no_cleanup,
-            detach_thread_static,
-        );
+        let panicking_registration = NativeThreadStaticCleanupRegistration::new(descriptor, panicking_identity);
 
-        let continuing_registration = NativeThreadStaticCleanupRegistration::new(
-            descriptor,
-            continuing_identity,
-            detach_thread_static,
-            finalizer(second_thread_cleanup),
-            no_cleanup,
-            detach_thread_static,
-        );
+        let continuing_registration = NativeThreadStaticCleanupRegistration::new(descriptor, continuing_identity);
 
         INCIDENT_PROVIDER.set(Some(descriptor));
 
@@ -1024,23 +942,9 @@ mod tests {
         assert_ne!(second_attachment, 0);
         assert_ne!(first_attachment, second_attachment);
 
-        let first_registration = NativeThreadStaticCleanupRegistration::new(
-            first_product,
-            first_identity,
-            detach_thread_static,
-            finalizer(first_thread_cleanup),
-            no_cleanup,
-            detach_thread_static,
-        );
+        let first_registration = NativeThreadStaticCleanupRegistration::new(first_product, first_identity);
 
-        let second_registration = NativeThreadStaticCleanupRegistration::new(
-            second_product,
-            second_identity,
-            detach_thread_static,
-            finalizer(second_thread_cleanup),
-            no_cleanup,
-            detach_thread_static,
-        );
+        let second_registration = NativeThreadStaticCleanupRegistration::new(second_product, second_identity);
 
         assert!(register_thread_static(&first_registration).is_success());
         assert!(register_thread_static(&second_registration).is_success());
@@ -1115,14 +1019,8 @@ mod tests {
 
             assert_eq!(thread_attachment_identity(descriptor), epoch);
 
-            let registration = NativeThreadStaticCleanupRegistration::new(
-                descriptor,
-                NativeStaticIdentity::new([11; 32]),
-                detach_thread_static,
-                finalizer(first_thread_cleanup),
-                no_cleanup,
-                detach_thread_static,
-            );
+            let registration =
+                NativeThreadStaticCleanupRegistration::new(descriptor, NativeStaticIdentity::new([11; 32]));
 
             assert!(register_thread_static(&registration).is_success());
 
@@ -1181,8 +1079,12 @@ mod tests {
             OBSERVED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
 
+        extern "C" fn entry(_: usize) -> NativeStaticHostEntry {
+            first_thread_entry(finalizer(observe_context))
+        }
+
         let descriptor: &'static NativeProductHostDescriptor = Box::leak(Box::new(
-            NativeProductHostDescriptor::new(NativeProductIdentity::new([53; 32]), thread_order_entry, 2)
+            NativeProductHostDescriptor::new(NativeProductIdentity::new([53; 32]), entry, 1)
                 .with_execution(crate::native::implementation::bray_runtime_product_execution_provider),
         ));
 
@@ -1203,14 +1105,8 @@ mod tests {
                         .is_none()
                 );
 
-                let registration = NativeThreadStaticCleanupRegistration::new(
-                    descriptor,
-                    NativeStaticIdentity::new([11; 32]),
-                    detach_thread_static,
-                    finalizer(observe_context),
-                    no_cleanup,
-                    detach_thread_static,
-                );
+                let registration =
+                    NativeThreadStaticCleanupRegistration::new(descriptor, NativeStaticIdentity::new([11; 32]));
 
                 assert!(register_thread_static(&registration).is_success());
             })
@@ -1243,12 +1139,16 @@ mod tests {
             RUNS.fetch_add(1, Ordering::SeqCst);
         }
 
+        extern "C" fn entry(_: usize) -> NativeStaticHostEntry {
+            first_thread_entry(finalizer(cleanup))
+        }
+
         for native_exit in [false, true] {
             let descriptor: &'static NativeProductHostDescriptor = Box::leak(Box::new(
                 NativeProductHostDescriptor::new(
                     NativeProductIdentity::new([170 + u8::from(native_exit); 32]),
-                    thread_order_entry,
-                    2,
+                    entry,
+                    1,
                 )
                 .with_execution(crate::native::implementation::bray_runtime_product_execution_provider),
             ));
@@ -1267,14 +1167,8 @@ mod tests {
                     Some(crate::bootstrap::RuntimeThreadScope::enter().expect("physical attachment enters"))
                 };
 
-                let registration = NativeThreadStaticCleanupRegistration::new(
-                    descriptor,
-                    NativeStaticIdentity::new([11; 32]),
-                    detach_thread_static,
-                    finalizer(cleanup),
-                    no_cleanup,
-                    detach_thread_static,
-                );
+                let registration =
+                    NativeThreadStaticCleanupRegistration::new(descriptor, NativeStaticIdentity::new([11; 32]));
 
                 assert!(register_thread_static(&registration).is_success());
 
@@ -1313,14 +1207,7 @@ mod tests {
 
         let scope = crate::bootstrap::RuntimeThreadScope::enter().expect("attachment enters");
 
-        let registration = NativeThreadStaticCleanupRegistration::new(
-            descriptor,
-            NativeStaticIdentity::new([11; 32]),
-            detach_thread_static,
-            finalizer(first_thread_cleanup),
-            no_cleanup,
-            detach_thread_static,
-        );
+        let registration = NativeThreadStaticCleanupRegistration::new(descriptor, NativeStaticIdentity::new([11; 32]));
 
         assert!(register_thread_static(&registration).is_success());
 
@@ -1345,14 +1232,7 @@ mod tests {
 
         let scope = crate::bootstrap::RuntimeThreadScope::enter().expect("runtime thread enters");
 
-        let registration = NativeThreadStaticCleanupRegistration::new(
-            descriptor,
-            NativeStaticIdentity::new([11; 32]),
-            detach_thread_static,
-            finalizer(first_thread_cleanup),
-            no_cleanup,
-            detach_thread_static,
-        );
+        let registration = NativeThreadStaticCleanupRegistration::new(descriptor, NativeStaticIdentity::new([11; 32]));
 
         assert!(register_thread_static(&registration).is_success());
 
