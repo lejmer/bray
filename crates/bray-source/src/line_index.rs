@@ -475,6 +475,12 @@ mod tests {
                 Some(LineColumn::new(line + 1, before.chars().count() as u32 + 1)),
                 "offset {offset}"
             );
+
+            if matches!(text.as_bytes().get(offset), None | Some(b'\r' | b'\n')) {
+                let past_line_end = LspPosition::new(line, expected.character() + 1);
+
+                assert_eq!(index.offset_for_lsp_position(past_line_end), None, "offset {offset}");
+            }
         }
     }
 
