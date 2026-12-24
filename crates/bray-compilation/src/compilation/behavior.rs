@@ -20,23 +20,30 @@ use super::state::Compilation;
 use crate::compilation::{
     SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory,
 };
-use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
+use crate::fact::{
+    BatchCompletionError, BatchWork, CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult,
+};
 
-#[derive(Default)]
+/// What one body contributes to the behavior of the bodies that reach it.
 struct BodyBehaviorBuilder {
     static_dependencies: BTreeSet<StaticSymbolId>,
     is_recovered: bool,
+    diagnostics: DiagnosticBag,
+    required: Vec<BoundUnitKey>,
 }
 
 impl BodyBehaviorBuilder {
-    fn merge_contributions(&mut self, contributions: &BodyBehaviorContributions) {
-        self.static_dependencies.extend(contributions.static_dependencies());
-
-        self.is_recovered |= contributions.is_recovered();
+    fn new(contributions: &BodyBehaviorContributions) -> Self {
+        Self {
+            static_dependencies: contributions.static_dependencies().iter().copied().collect(),
+            is_recovered: contributions.is_recovered(),
+            diagnostics: DiagnosticBag::new(),
+            required: Vec::new(),
+        }
     }
 
-    fn finish(self, key: &BoundUnitKey, unit: bray_bound_tree::BoundUnitId) -> CheckedBodyBehavior {
-        CheckedBodyBehavior::new(unit, key.kind(), self.is_recovered).with_static_dependencies(self.static_dependencies)
+    fn merge_diagnostics(&mut self, diagnostics: &DiagnosticBag) {
+        self.diagnostics = self.diagnostics.merged(diagnostics);
     }
 }
 
@@ -75,36 +82,51 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<(CheckedBodyBehavior, DiagnosticBag), FactQueryError> {
         let root_bound = self.bound_unit_with_cancellation(root.clone(), cancellation)?;
-
-        let mut pending = vec![root.clone()];
-        let mut visited = BTreeSet::new();
-        let mut builder = BodyBehaviorBuilder::default();
-        let mut diagnostics = DiagnosticBag::new();
         let binding_context = self.binding_context_for(root, cancellation)?;
 
-        while let Some(key) = pending.pop() {
-            cancellation.check()?;
+        // The plan owns its keys, which share their contents.
+        let bodies = self
+            .state
+            .fact_runtime
+            .complete_batch([root.clone()], cancellation, |key| {
+                let mut body = self.direct_body_behavior(&binding_context, key, cancellation)?;
+                let required = std::mem::take(&mut body.required);
 
-            if !visited.insert(key.clone()) {
-                continue;
-            }
+                Ok::<_, FactQueryError>(BatchWork::new(body, required))
+            })
+            .map_err(BatchCompletionError::into_fact_query_error)?;
 
-            let contributions = self.selected_body_behavior_with_cancellation(key.clone(), cancellation)?;
+        let diagnostics = DiagnosticBag::merged_all(bodies.iter().map(|(_, body)| &body.diagnostics));
+        let is_recovered = bodies.iter().any(|(_, body)| body.is_recovered);
+        let static_dependencies = bodies.into_iter().flat_map(|(_, body)| body.static_dependencies);
 
-            let behavior = contributions.result().value();
+        let behavior = CheckedBodyBehavior::new(root_bound.result().value().unit(), root.kind(), is_recovered)
+            .with_static_dependencies(static_dependencies);
 
-            builder.merge_contributions(behavior);
+        Ok((behavior, diagnostics))
+    }
 
-            for call in behavior.calls() {
-                self.merge_call_behavior(&binding_context, call, &mut pending, &mut builder, &mut diagnostics)?;
-            }
+    /// Returns what a body contributes by itself, and the bodies that run as part of it.
+    fn direct_body_behavior(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<BodyBehaviorBuilder, FactQueryError> {
+        // The query owns its key, which shares its contents.
+        let contributions = self.selected_body_behavior_with_cancellation(key.clone(), cancellation)?;
+        let behavior = contributions.result().value();
+        let mut builder = BodyBehaviorBuilder::new(behavior);
 
-            for provider in behavior.defaults() {
-                self.merge_default_behavior(&binding_context, *provider, &mut pending, &mut builder, &mut diagnostics)?;
-            }
+        for call in behavior.calls() {
+            self.merge_call_behavior(binding_context, call, &mut builder)?;
         }
 
-        Ok((builder.finish(root, root_bound.result().value().unit()), diagnostics))
+        for provider in behavior.defaults() {
+            self.merge_default_behavior(binding_context, *provider, &mut builder)?;
+        }
+
+        Ok(builder)
     }
 
     /// Returns the execution requirements that the callable of a body declares, which its frame needs from the thread
@@ -167,9 +189,7 @@ impl Compilation {
         &self,
         binding_context: &CompilationBindingContext<'_>,
         call: &BodyBehaviorCall,
-        pending: &mut Vec<BoundUnitKey>,
         builder: &mut BodyBehaviorBuilder,
-        diagnostics: &mut DiagnosticBag,
     ) -> Result<(), FactQueryError> {
         match call.target() {
             BoundCallableTarget::Declaration(instance) => {
@@ -180,7 +200,7 @@ impl Compilation {
                     let execution = callable_execution(binding_context, callable)?;
 
                     if phase_executes_body(call.phase(), execution) {
-                        pending.push(body);
+                        builder.required.push(body);
                     }
 
                     return Ok(());
@@ -192,7 +212,7 @@ impl Compilation {
                     ))
                     .map_err(binding_query_error)?;
 
-                *diagnostics = diagnostics.merged(contract.diagnostics());
+                builder.merge_diagnostics(contract.diagnostics());
 
                 if let Some(phase) = phase_behavior(contract.value(), call.phase()) {
                     builder
@@ -202,7 +222,7 @@ impl Compilation {
             }
             BoundCallableTarget::Predicate(_) => {}
             BoundCallableTarget::Anonymous(_) => match call.anonymous_unit() {
-                Some(unit) => pending.push(unit.clone()),
+                Some(unit) => builder.required.push(unit.clone()),
                 None => builder.is_recovered = true,
             },
             BoundCallableTarget::Indirect(ty) | BoundCallableTarget::TraitView { ty, .. } => {
@@ -227,9 +247,7 @@ impl Compilation {
         &self,
         binding_context: &CompilationBindingContext<'_>,
         provider: bray_symbols::DefaultValueProvider,
-        pending: &mut Vec<BoundUnitKey>,
         builder: &mut BodyBehaviorBuilder,
-        diagnostics: &mut DiagnosticBag,
     ) -> Result<(), FactQueryError> {
         match provider {
             bray_symbols::DefaultValueProvider::CallableParameter(provider) => {
@@ -250,9 +268,9 @@ impl Compilation {
                     .resolve_symbol_query(SymbolQueryRequest::<CallableParameterDefaultTemplateQuery>::new(owner))
                     .map_err(binding_query_error)?;
 
-                *diagnostics = diagnostics.merged(template.diagnostics());
+                builder.merge_diagnostics(template.diagnostics());
 
-                if self.queue_source_default(provider.into(), template.value(), pending, builder)? {
+                if self.queue_source_default(provider.into(), template.value(), builder)? {
                     return Ok(());
                 }
 
@@ -260,7 +278,7 @@ impl Compilation {
                     .resolve_symbol_query(SymbolQueryRequest::<CallableParameterDefaultQuery>::new(owner))
                     .map_err(binding_query_error)?;
 
-                *diagnostics = diagnostics.merged(default.diagnostics());
+                builder.merge_diagnostics(default.diagnostics());
 
                 match default.value().value() {
                     CallableParameterDefaultValue::Valid(surface) => {
@@ -287,9 +305,9 @@ impl Compilation {
                     .resolve_symbol_query(SymbolQueryRequest::<StructFieldDefaultTemplateQuery>::new(owner))
                     .map_err(binding_query_error)?;
 
-                *diagnostics = diagnostics.merged(template.diagnostics());
+                builder.merge_diagnostics(template.diagnostics());
 
-                if self.queue_source_default(provider.into(), template.value(), pending, builder)? {
+                if self.queue_source_default(provider.into(), template.value(), builder)? {
                     return Ok(());
                 }
 
@@ -297,7 +315,7 @@ impl Compilation {
                     .resolve_symbol_query(SymbolQueryRequest::<StructFieldDefaultQuery>::new(owner))
                     .map_err(binding_query_error)?;
 
-                *diagnostics = diagnostics.merged(default.diagnostics());
+                builder.merge_diagnostics(default.diagnostics());
 
                 match default.value().value() {
                     StructFieldDefaultValue::Valid(surface) => {
@@ -324,9 +342,9 @@ impl Compilation {
                     .resolve_symbol_query(SymbolQueryRequest::<UnionPayloadFieldDefaultTemplateQuery>::new(owner))
                     .map_err(binding_query_error)?;
 
-                *diagnostics = diagnostics.merged(template.diagnostics());
+                builder.merge_diagnostics(template.diagnostics());
 
-                if self.queue_source_default(provider.into(), template.value(), pending, builder)? {
+                if self.queue_source_default(provider.into(), template.value(), builder)? {
                     return Ok(());
                 }
 
@@ -334,7 +352,7 @@ impl Compilation {
                     .resolve_symbol_query(SymbolQueryRequest::<UnionPayloadFieldDefaultQuery>::new(owner))
                     .map_err(binding_query_error)?;
 
-                *diagnostics = diagnostics.merged(default.diagnostics());
+                builder.merge_diagnostics(default.diagnostics());
 
                 match default.value().value() {
                     UnionPayloadDefaultValue::Valid(surface) => {
@@ -352,12 +370,13 @@ impl Compilation {
         &self,
         provider: AnySymbolId,
         template: &UnevaluatedDefaultTemplate,
-        pending: &mut Vec<BoundUnitKey>,
         builder: &mut BodyBehaviorBuilder,
     ) -> Result<bool, FactQueryError> {
         match template {
             UnevaluatedDefaultTemplate::Present(expression) => {
-                pending.push(self.source_runtime_default_key(provider, expression.syntax())?);
+                builder
+                    .required
+                    .push(self.source_runtime_default_key(provider, expression.syntax())?);
 
                 Ok(true)
             }
@@ -452,10 +471,13 @@ mod tests {
     use bray_compiler_known::ImplementationHook;
     use bray_diagnostics::DiagnosticKind;
 
+    use bray_symbols::ProductKind;
+
     use super::Compilation;
+    use crate::WorkerBudget;
     use crate::test_support::{
         AWAIT_IN_SYNCHRONOUS_CALLABLE_SOURCE, SAME_THREAD_ASYNC_REQUIREMENT_SOURCE, compilation,
-        source_callable_body_key,
+        compilation_with_sources_product_and_worker_budget, diagnostic_source_fragments, source_callable_body_key,
     };
 
     #[test]
@@ -489,6 +511,73 @@ mod tests {
 
         assert!(behavior.diagnostics().is_empty());
         assert!(!behavior.value().is_recovered());
+    }
+
+    #[test]
+    fn body_behavior_is_the_same_with_any_number_of_workers() {
+        let source = r#"
+            trusted module app;
+
+            static First: i32 = 1;
+            static Second: i32 = 2;
+
+            func main()
+            {
+                left();
+                right();
+            }
+
+            func left()
+            {
+                _ = Second;
+                first_native();
+                shared();
+            }
+
+            func right()
+            {
+                second_native();
+                shared();
+            }
+
+            func shared()
+            {
+                _ = First;
+                left();
+            }
+
+            @abi(c)
+            extern func first_native() requires(first_missing());
+
+            @abi(c)
+            extern func second_native() requires(second_missing());
+        "#;
+
+        let [serial, parallel] = [1, 4].map(|workers| {
+            let compilation = compilation_with_sources_product_and_worker_budget(
+                &[source],
+                ProductKind::Library,
+                WorkerBudget::new(workers).expect("fixture worker budget must be valid"),
+            );
+
+            let behavior = compilation
+                .body_behavior(source_callable_body_key(&compilation))
+                .unwrap_or_else(|error| panic!("body behavior must summarize: {error:?}"));
+
+            (
+                behavior.value().static_dependencies().to_vec(),
+                diagnostic_source_fragments(&compilation, behavior.diagnostics()),
+            )
+        });
+
+        assert_eq!(serial.0.len(), 2);
+
+        assert_eq!(
+            serial.1.iter().map(|(_, text)| text.as_str()).collect::<Vec<_>>(),
+            ["first_missing", "second_missing"]
+        );
+
+        assert_eq!(serial, parallel);
     }
 
     #[test]
