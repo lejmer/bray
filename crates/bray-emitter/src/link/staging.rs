@@ -247,11 +247,6 @@ pub enum LinkStagingError {
         artifact: ArtifactId,
         kind: io::ErrorKind,
     },
-    /// Immutable contribution content could not be read.
-    Read {
-        artifact: ArtifactId,
-        kind: io::ErrorKind,
-    },
     /// Private staging content could not be written.
     Write {
         artifact: ArtifactId,
@@ -354,7 +349,7 @@ fn stage_input(
 
         match error {
             ContentCopyError::Cancelled => LinkStagingError::Cancelled,
-            ContentCopyError::Read(kind) => LinkStagingError::Read { artifact: artifact.clone(), kind },
+            ContentCopyError::Read(kind) => panic!("reading contribution {artifact:?} from memory failed: {kind:?}"),
             ContentCopyError::Write(kind) => LinkStagingError::Write { artifact: artifact.clone(), kind },
         }
     })?;

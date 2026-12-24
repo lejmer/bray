@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::io;
 
 use bray_base::Cancellation;
 use bray_codegen::{ArtifactDigest, BackendArtifactContribution, BackendArtifactId};
@@ -96,13 +95,6 @@ impl BackendContributionMergeError {
 pub enum BackendContributionMergeErrorKind {
     /// Cancellation was observed while validating contribution content.
     Cancelled,
-    /// Contribution content could not be read.
-    Read {
-        /// Backend contribution whose content failed.
-        artifact: BackendArtifactId,
-        /// Host I/O error category.
-        kind: io::ErrorKind,
-    },
     /// Contribution content length differs from its immutable metadata.
     LengthMismatch {
         /// Backend contribution whose content failed.
@@ -129,7 +121,7 @@ fn content_error(artifact: &BackendArtifactId, error: ContentValidationError) ->
     let kind = match error {
         ContentValidationError::Cancelled => BackendContributionMergeErrorKind::Cancelled,
         ContentValidationError::Read(kind) => {
-            BackendContributionMergeErrorKind::Read { artifact: artifact.clone(), kind }
+            panic!("reading contribution {artifact:?} from memory failed: {kind:?}")
         }
         ContentValidationError::LengthMismatch { expected, actual } => {
             BackendContributionMergeErrorKind::LengthMismatch { artifact: artifact.clone(), expected, actual }

@@ -1,6 +1,6 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticBag, DiagnosticEmissionCodegenFailure, DiagnosticEmissionFailure, DiagnosticFailureField,
-    DiagnosticFailureValue, DiagnosticIoErrorKind, DiagnosticPackageInterfaceFailure, DiagnosticPresentedValue,
+    DiagnosticFailureValue, DiagnosticPackageInterfaceFailure, DiagnosticPresentedValue,
 };
 use bray_emitter::BackendContributionMergeErrorKind;
 use bray_symbols::ProductIdentity;
@@ -59,12 +59,6 @@ fn contribution_merge_failure_diagnostics(
 ) -> DiagnosticBag {
     let failure = match error {
         BackendContributionMergeErrorKind::Cancelled => return DiagnosticBag::new(),
-        BackendContributionMergeErrorKind::Read { artifact, kind } => {
-            DiagnosticEmissionCodegenFailure::MergeReadFailed {
-                artifact: diagnostic_backend_artifact(artifact),
-                error: DiagnosticIoErrorKind::from(*kind),
-            }
-        }
         BackendContributionMergeErrorKind::LengthMismatch { artifact, expected, actual } => {
             DiagnosticEmissionCodegenFailure::MergeLengthMismatch {
                 artifact: diagnostic_backend_artifact(artifact),
