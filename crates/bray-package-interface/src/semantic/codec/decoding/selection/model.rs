@@ -5,8 +5,8 @@ use crate::semantic::model::{
     InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstantTerm, InterfaceConstantValue,
     InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration,
     InterfaceGenericSubstitution, InterfaceImplementationInstance, InterfaceImplementationRecord,
-    InterfaceRuntimeRequirement, InterfaceTargetPropertyDependency, InterfaceTraitApplication, InterfaceType,
-    InterfaceTypeRepresentation, InterfaceTypeRequirements,
+    InterfaceRuntimeRequirement, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
+    InterfaceTraitRefinement, InterfaceType, InterfaceTypeRepresentation, InterfaceTypeRequirements,
 };
 
 pub(super) struct RecordSet<T> {
@@ -45,6 +45,7 @@ pub(super) struct SelectedRecords {
     pub(super) callable_contracts: RecordSet<InterfaceCallableContract>,
     pub(super) call_facts: RecordSet<InterfaceCallFacts>,
     pub(super) type_requirements: RecordSet<InterfaceTypeRequirements>,
+    pub(super) trait_refinements: RecordSet<InterfaceTraitRefinement>,
     pub(super) generic_declarations: RecordSet<InterfaceGenericDeclaration>,
     pub(super) callable_parameter_defaults: RecordSet<InterfaceCallableParameterDefault>,
     pub(super) declared_types: RecordSet<InterfaceDeclaredType>,
@@ -71,6 +72,7 @@ impl SelectedRecords {
             callable_contracts: RecordSet::new(),
             call_facts: RecordSet::new(),
             type_requirements: RecordSet::new(),
+            trait_refinements: RecordSet::new(),
             generic_declarations: RecordSet::new(),
             callable_parameter_defaults: RecordSet::new(),
             declared_types: RecordSet::new(),

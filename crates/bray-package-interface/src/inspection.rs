@@ -150,6 +150,8 @@ pub enum InterfaceInspectionRecordKind {
     CallFacts,
     /// What is true of every value of types.
     TypeRequirements,
+    /// The trait applications that refinements refine.
+    TraitRefinements,
     /// Callable signature semantics.
     CallableSignatures,
     /// Generic declaration semantics.
@@ -198,6 +200,7 @@ impl InterfaceInspectionRecordKind {
             Self::CallableContracts => "callable_contracts",
             Self::CallFacts => "call_facts",
             Self::TypeRequirements => "type_requirements",
+            Self::TraitRefinements => "trait_refinements",
             Self::CallableSignatures => "callable_signatures",
             Self::GenericDeclarations => "generic_declarations",
             Self::CallableParameterDefaults => "callable_parameter_defaults",

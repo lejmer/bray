@@ -115,6 +115,7 @@ pub(super) enum PendingRecord {
     CallableContract(u32, InterfaceSymbolId),
     CallFacts(u32),
     TypeRequirements(u32),
+    TraitRefinement(u32),
     GenericDeclaration(u32),
     DeclaredType(u32),
     TypeRepresentation(u32),
@@ -210,6 +211,12 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             && let Some(index) = self.optional_record_index(directory, kind, InterfaceSectionTag::Contracts)?
         {
             self.enqueue(PendingRecord::TypeRequirements(index));
+        }
+
+        if kind == InterfaceSemanticRecordKind::TraitRefinement
+            && let Some(index) = self.optional_record_index(directory, kind, InterfaceSectionTag::Contracts)?
+        {
+            self.enqueue(PendingRecord::TraitRefinement(index));
         }
 
         if kind == InterfaceSemanticRecordKind::GenericDeclaration {
@@ -353,6 +360,7 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
                 }
                 PendingRecord::CallFacts(index) => self.include_call_facts(index)?,
                 PendingRecord::TypeRequirements(index) => self.include_type_requirements(index)?,
+                PendingRecord::TraitRefinement(index) => self.include_trait_refinement(index)?,
                 PendingRecord::GenericDeclaration(index) => {
                     self.include_generic_declaration(index)?;
                 }
