@@ -115,13 +115,18 @@ impl Compilation {
             };
 
             let instance = match callable {
-                ConstantCallable::Declaration { callable, implementation } => self.concrete_codegen_constant_function(
-                    owner,
-                    values.callable_instance_data(*callable),
-                    *implementation,
-                    target,
-                    cancellation,
-                )?,
+                ConstantCallable::Declaration { callable, implementation } => {
+                    let function = self.concrete_codegen_constant_function(
+                        owner,
+                        values.callable_instance_data(*callable),
+                        *implementation,
+                        target,
+                        cancellation,
+                    )?;
+
+                    // The value doesn't say whether a path through a trait selected the function.
+                    self.entered_through_trait(function, cancellation)?
+                }
                 ConstantCallable::Code(lambda) => self.concrete_codegen_lambda(owner, lambda, target, cancellation)?,
             };
 

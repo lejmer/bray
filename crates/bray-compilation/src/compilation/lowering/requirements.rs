@@ -11,7 +11,7 @@ use bray_diagnostics::DiagnosticName;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_ir::MirPredicateReference;
 use bray_lowering::{
-    AssertedPostcondition, AssertedPostconditions, ClauseCheck, EntryCheck, InvokedDeclaration, InvokedDeclarations,
+    AssertedPostcondition, BodyChecks, ClauseCheck, EntryCheck, InvokedDeclaration, InvokedDeclarations,
     OperatorChecks, RestatedMembers, TraitMemberCall,
 };
 use bray_symbols::{
@@ -23,6 +23,7 @@ use bray_symbols::{
 use crate::compilation::Compilation;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::generic_constraint::KnownConditions;
+use crate::compilation::implementation::entry_checked_requirements;
 use crate::compilation::operation::{restated_calls, unit_generic_constraints};
 use crate::compilation::template::{explicit_parameters, parameter_names};
 use crate::fact::{CancellationToken, FactQueryError};
@@ -206,13 +207,13 @@ impl Compilation {
         }))
     }
 
-    /// Returns the asserted postconditions of a callable body with the guards of their groups. The body
-    /// checks them at each normal return, until the flow checker proves them.
-    pub(super) fn lowering_asserted_postconditions(
+    /// Returns the contract entries that a callable body checks itself: what it asserts beyond the trait member that it
+    /// fulfills, and its asserted postconditions with the guards of their groups.
+    pub(super) fn lowering_body_checks(
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Option<AssertedPostconditions>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<BodyChecks>>, FactQueryError> {
         match key.kind() {
             bray_bound_tree::BoundUnitKind::CallableBody => {}
             bray_bound_tree::BoundUnitKind::AnonymousCallable => {
@@ -232,7 +233,9 @@ impl Compilation {
 
         let (asserted, mut diagnostics) = self.asserted_postcondition_entries(callable, cancellation)?.into_parts();
 
-        if asserted.is_empty() || diagnostics.has_errors() {
+        let checked = entry_checked_requirements(&context, callable).map_err(binding_query_error)?;
+
+        if (asserted.is_empty() && checked.is_empty()) || diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
@@ -247,7 +250,19 @@ impl Compilation {
         )?;
 
         let instance = CallableInstanceData::new(definition, substitution);
-        let mut entries = Vec::new();
+        let mut requirements = Vec::with_capacity(checked.len());
+
+        for (ordinal, predicate) in checked {
+            let Some(check) = self.clause_check(instance, ordinal, &mut diagnostics, cancellation)? else {
+                return Ok(DiagnosticResult::new(None, diagnostics));
+            };
+
+            let message = self.declared_assertion_report(callable, predicate, cancellation)?;
+
+            requirements.push(EntryCheck { message, ..check });
+        }
+
+        let mut postconditions = Vec::with_capacity(asserted.len());
 
         for asserted in asserted {
             let mut guards = Vec::with_capacity(asserted.guards.len());
@@ -266,15 +281,11 @@ impl Compilation {
 
             let message = self.declared_assertion_report(callable, asserted.predicate, cancellation)?;
 
-            entries.push(AssertedPostcondition {
+            postconditions.push(AssertedPostcondition {
                 entry: EntryCheck { message, ..entry },
                 guards: guards.into(),
                 is_inherited: asserted.is_inherited,
             });
-        }
-
-        if entries.is_empty() {
-            return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
         let signature = context
@@ -284,10 +295,11 @@ impl Compilation {
         diagnostics.add_range(signature.diagnostics().iter().cloned());
 
         Ok(DiagnosticResult::new(
-            Some(AssertedPostconditions::new(
-                entries,
-                signature.value().receiver().map(|receiver| receiver.mode()),
-            )),
+            Some(BodyChecks {
+                requirements: requirements.into(),
+                postconditions: postconditions.into(),
+                receiver: signature.value().receiver().map(|receiver| receiver.mode()),
+            }),
             diagnostics,
         ))
     }
@@ -299,7 +311,7 @@ impl Compilation {
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Option<AssertedPostconditions>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<BodyChecks>>, FactQueryError> {
         let declared = self.execution_unit_declaration(key, cancellation)?;
         let mut diagnostics = declared.diagnostics().clone();
 
@@ -423,7 +435,11 @@ impl Compilation {
         }
 
         Ok(DiagnosticResult::new(
-            Some(AssertedPostconditions::new(entries, None)),
+            Some(BodyChecks {
+                requirements: Arc::default(),
+                postconditions: entries.into(),
+                receiver: None,
+            }),
             diagnostics,
         ))
     }

@@ -195,7 +195,7 @@ impl<'unit> Lowerer<'unit> {
         value: Option<(MirOperand, TypeId)>,
         exit: AnyBoundNodeId,
     ) -> Result<(), LoweringError> {
-        if self.input.asserted_postconditions().is_none() {
+        if self.input.asserted_postconditions().is_empty() {
             return self.finish_return(current, source, value, exit);
         }
 
@@ -247,7 +247,7 @@ impl<'unit> Lowerer<'unit> {
         source: &MirSourceAnchor,
         exit: AnyBoundNodeId,
     ) -> Result<MirBlockId, LoweringError> {
-        if self.input.asserted_postconditions().is_none() {
+        if self.input.asserted_postconditions().is_empty() {
             return self.finish_scope(scope, current, source, exit);
         }
 

@@ -201,7 +201,7 @@ impl Compilation {
 
         let memory = self.memory_operations_with_cancellation(key.clone(), cancellation)?;
 
-        let asserted_postconditions = self.lowering_asserted_postconditions(key, cancellation)?;
+        let body_checks = self.lowering_body_checks(key, cancellation)?;
 
         let diagnostics = DiagnosticBag::merged_all([
             unit.result().diagnostics(),
@@ -212,7 +212,7 @@ impl Compilation {
             execution_requirements.diagnostics(),
             &constant_reference_diagnostics,
             invoked_declarations.diagnostics(),
-            asserted_postconditions.diagnostics(),
+            body_checks.diagnostics(),
         ]);
 
         // A body with a syntax error has no errors of its own here, but also no complete tree to lower. The same goes for
@@ -279,7 +279,7 @@ impl Compilation {
             .with_runtime_calls(&runtime_calls)
             .with_present_results(&present_result_calls, presents_result)
             .with_restated_members(&invoked_declarations.value().1)
-            .with_asserted_postconditions(asserted_postconditions.value().as_ref())
+            .with_body_checks(body_checks.value().as_ref())
             .with_erased_requirement_reports(&erased_requirement_reports)
             .with_operator_checks(&operator_checks)
             .with_bounds_reports(bounds_reports)

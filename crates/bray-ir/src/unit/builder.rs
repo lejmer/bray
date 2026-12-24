@@ -2,6 +2,7 @@ use bray_bound_tree::{BoundUnitIdentity, BoundUnitKey};
 use bray_mir_construction::MirConstructionCapability;
 use bray_runtime_interface::ExecutableHostContract;
 use bray_symbols::TypeId;
+use std::collections::BTreeSet;
 
 use crate::{
     MirBlock, MirBlockId, MirBlockKind, MirFrameDescriptor, MirHelperReference, MirOperation, MirOperationCommit,
@@ -33,7 +34,8 @@ pub struct MirUnitBuilder {
     frame_descriptor: Option<MirFrameDescriptor>,
     cleanup_continuation: Option<crate::MirCleanupContinuation>,
     cleanup_candidates: Vec<(MirOperationId, crate::MirCleanupExit)>,
-    asserted_checks: Vec<MirBlockId>,
+    asserted_checks: BTreeSet<MirBlockId>,
+    entry_checks: BTreeSet<MirBlockId>,
     pub(super) required_proofs: Vec<(MirBlockId, crate::MirRequiredProof)>,
     scope_ends: Vec<MirScopeEnd>,
     pub(super) blocks: Vec<MirBlockBuilder>,
@@ -66,7 +68,8 @@ impl MirUnitBuilder {
             frame_descriptor: None,
             cleanup_continuation: None,
             cleanup_candidates: Vec::new(),
-            asserted_checks: Vec::new(),
+            asserted_checks: BTreeSet::new(),
+            entry_checks: BTreeSet::new(),
             required_proofs: Vec::new(),
             scope_ends: Vec::new(),
             blocks: Vec::new(),
@@ -602,17 +605,27 @@ impl MirUnitBuilder {
     /// Marks the branch that ends a block as an asserted check: its condition must hold for the body to go on, and where
     /// it fails, the body panics. The flow checker removes the checks whose result it proves.
     pub fn mark_asserted_check(&mut self, block: MirBlockId) {
-        let index = self.block_index(block);
-
         assert!(
-            self.blocks[index]
-                .terminator
-                .as_ref()
-                .is_some_and(|terminator| matches!(terminator.kind(), MirTerminatorKind::Branch { .. })),
+            self.ends_in_branch(block),
             "an asserted check is the branch that ends its block"
         );
 
-        self.asserted_checks.push(block);
+        self.asserted_checks.insert(block);
+    }
+
+    /// Marks the branch that ends a block as an entry check, which only a call through a trait runs.
+    pub fn mark_entry_check(&mut self, block: MirBlockId) {
+        assert!(self.ends_in_branch(block), "an entry check is the branch that ends its block");
+
+        self.entry_checks.insert(block);
+    }
+
+    /// Whether a block has a terminator that branches on a condition.
+    pub fn ends_in_branch(&self, block: MirBlockId) -> bool {
+        self.blocks[self.block_index(block)]
+            .terminator
+            .as_ref()
+            .is_some_and(|terminator| matches!(terminator.kind(), MirTerminatorKind::Branch { .. }))
     }
 
     /// Makes the flow checker prove something at the end of a block.
@@ -683,11 +696,8 @@ impl MirUnitBuilder {
                 self.cleanup_candidates.iter().map(|(candidate, _)| *candidate).collect()
             },
             cleanup_exits: self.cleanup_candidates.iter().map(|(_, exit)| *exit).collect(),
-            asserted_checks: {
-                self.asserted_checks.sort_unstable();
-
-                self.asserted_checks.into()
-            },
+            asserted_checks: self.asserted_checks.into_iter().collect(),
+            entry_checks: self.entry_checks.into_iter().collect(),
             required_proofs: {
                 self.required_proofs.sort_unstable_by_key(|(block, _)| *block);
 

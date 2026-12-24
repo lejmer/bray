@@ -136,6 +136,7 @@ define_executable_template_fields! {
     ReturnedInput => "Presence of the input a failed call hands back.";
     CleanupPhase => "Cleanup phase.";
     CleanupContinuation => "Cleanup continuation presence.";
+    EntryCheck => "Block that ends in an entry check.";
     PatternPredicate => "Pattern predicate category.";
     MemoryOperation => "Memory operation category.";
     MemoryResultType => "Memory operation result-type presence.";

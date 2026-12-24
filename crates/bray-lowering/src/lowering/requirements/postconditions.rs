@@ -1,4 +1,4 @@
-//! Checks of the asserted postconditions of a callable at its normal completion.
+//! Checks of the asserted requirements and postconditions of a callable in its body.
 
 use bray_bound_tree::{AnyBoundNodeId, BoundNodeOrigin, StorageIdentity};
 use bray_compiler_known::RepresentationRole;
@@ -13,6 +13,35 @@ use super::checks::CalledImplementation;
 use crate::input::EntryCheck;
 
 impl Lowerer<'_> {
+    /// Checks what the declaration asserts beyond the trait member that it fulfills, before user code runs. Only calls
+    /// through the trait run these checks.
+    pub(in crate::lowering) fn lower_entry_checks(
+        &mut self,
+        mut block: MirBlockId,
+        source: &MirSourceAnchor,
+        body: AnyBoundNodeId,
+    ) -> Result<MirBlockId, LoweringError> {
+        let Some(checks) = self.input.body_checks() else {
+            return Ok(block);
+        };
+
+        for check in checks.requirements.iter() {
+            let condition = self.contract_entry_value(block, source, check, None)?;
+
+            let (success, failure) = self.branch_on_boolean(block, source, condition)?;
+
+            self.builder.mark_entry_check(block);
+
+            let message = self.assertion_message(check.message)?;
+
+            self.finish_assertion_report(body, failure, source, message)?;
+
+            block = success;
+        }
+
+        Ok(block)
+    }
+
     /// Evaluates the guards that the asserted postconditions read, once, before user
     /// code runs. Each check then reads whether its guards held at entry. An inner guard may be
     /// defined only where its enclosing guards hold, so it is evaluated only there.
@@ -21,16 +50,14 @@ impl Lowerer<'_> {
         mut block: MirBlockId,
         source: &MirSourceAnchor,
     ) -> Result<MirBlockId, LoweringError> {
-        let Some(postconditions) = self.input.asserted_postconditions() else {
-            return Ok(block);
-        };
+        let postconditions = self.input.asserted_postconditions();
 
         // Whether each evaluated chain of enclosing guards held. Sibling groups can have equal
         // guard predicates over different inputs, so a guard is identified with its inputs.
         let mut evaluated = Vec::<(&[EntryCheck], MirPlace)>::new();
-        let mut held = Vec::with_capacity(postconditions.entries().len());
+        let mut held = Vec::with_capacity(postconditions.len());
 
-        for entry in postconditions.entries() {
+        for entry in postconditions {
             let mut enclosing = None::<MirPlace>;
 
             for depth in 1..=entry.guards.len() {
@@ -71,7 +98,7 @@ impl Lowerer<'_> {
         let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
 
         let Some(enclosing) = enclosing else {
-            let value = self.postcondition_value(block, source, guard, None)?;
+            let value = self.contract_entry_value(block, source, guard, None)?;
 
             let place = self.materialize_synthetic_place(block, Self::retained_source(source), value, boolean)?;
 
@@ -90,7 +117,7 @@ impl Lowerer<'_> {
 
         let (evaluated, skipped) = self.branch_on_boolean(block, source, Self::retained_operand(&held))?;
 
-        let guard = self.postcondition_value(evaluated, source, guard, None)?;
+        let guard = self.contract_entry_value(evaluated, source, guard, None)?;
 
         // Where an enclosing guard didn't hold, the chain didn't either.
         for (block, value) in [(evaluated, guard), (skipped, held)] {
@@ -117,21 +144,22 @@ impl Lowerer<'_> {
         exit: AnyBoundNodeId,
         value: Option<(MirOperand, TypeId)>,
     ) -> Result<(MirBlockId, Option<(MirOperand, TypeId)>), LoweringError> {
-        let Some(postconditions) = self.input.asserted_postconditions() else {
+        let postconditions = self.input.asserted_postconditions();
+
+        if postconditions.is_empty() {
             return Ok((block, value));
-        };
+        }
 
         // Entries of the trait member read its `T?`, and those of the declaration read the `T` in it.
         let presents_result = self.presents_result()
             && postconditions
-                .entries()
                 .iter()
                 .any(|entry| entry.is_inherited && entry.entry.reads_result);
 
         let retained = self.input_temporaries.len();
         let catches = std::mem::take(&mut self.catch_targets);
 
-        let reads_result = postconditions.entries().iter().any(|entry| entry.entry.reads_result);
+        let reads_result = postconditions.iter().any(|entry| entry.entry.reads_result);
 
         let checked = (|| {
             // The checks branch, so the result moves into a slot that owns it until the return.
@@ -165,7 +193,7 @@ impl Lowerer<'_> {
 
             let mut block = block;
 
-            for (index, entry) in postconditions.entries().iter().enumerate() {
+            for (index, entry) in postconditions.iter().enumerate() {
                 let result = match &value {
                     Some((value, _)) if !entry.is_inherited => Some(value),
                     _ => result.as_ref(),
@@ -217,7 +245,7 @@ impl Lowerer<'_> {
             joined = Some(join);
         }
 
-        let condition = self.postcondition_value(checked, source, &entry.entry, result)?;
+        let condition = self.contract_entry_value(checked, source, &entry.entry, result)?;
 
         let (success, failure) = self.branch_on_assertion(checked, source, condition)?;
 
@@ -246,17 +274,18 @@ impl Lowerer<'_> {
 
     /// Evaluates one contract entry of this callable over the current values of the parameters
     /// it reads and, when it reads it, the result.
-    fn postcondition_value(
+    fn contract_entry_value(
         &mut self,
         block: MirBlockId,
         source: &MirSourceAnchor,
         clause: &EntryCheck,
         result: Option<&MirOperand>,
     ) -> Result<MirOperand, LoweringError> {
-        let postconditions = self
+        let receiver = self
             .input
-            .asserted_postconditions()
-            .expect("postcondition helper belongs to a checked callable");
+            .body_checks()
+            .expect("a checked contract entry belongs to the checks of the body")
+            .receiver;
 
         let origin = BoundNodeOrigin::source(self.input.unit().key().source());
 
@@ -281,7 +310,7 @@ impl Lowerer<'_> {
 
             // A borrowed receiver is observed through its reference, as at a call.
             if matches!(self.input.storage_plan().identity(identity), Some(StorageIdentity::Receiver(_)))
-                && matches!(postconditions.receiver(), Some(ReceiverMode::Shared | ReceiverMode::Mutable))
+                && matches!(receiver, Some(ReceiverMode::Shared | ReceiverMode::Mutable))
             {
                 let bray_symbols::TypeData::Borrow { target, .. } = self.input.semantic_values().type_data(ty) else {
                     panic!("checked receiver parameter retains its selected borrow");

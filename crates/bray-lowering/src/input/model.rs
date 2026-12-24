@@ -41,7 +41,7 @@ pub struct LoweringInput<'unit> {
     restated_members: &'unit RestatedMembers,
     presents_result: bool,
     native_static_templates: &'unit [bray_symbols::StaticInstanceTemplateId],
-    asserted_postconditions: Option<&'unit super::requirements::AssertedPostconditions>,
+    body_checks: Option<&'unit super::requirements::BodyChecks>,
     erased_requirement_reports: &'unit super::requirements::ErasedRequirementReports,
     operator_checks: &'unit super::requirements::OperatorChecks,
     bounds_reports: Option<super::requirements::BoundsReports>,
@@ -151,7 +151,7 @@ impl<'unit> LoweringInput<'unit> {
             present_result_calls: &[],
             restated_members: const { &RestatedMembers::new() },
             presents_result: false,
-            asserted_postconditions: None,
+            body_checks: None,
             erased_requirement_reports: &super::requirements::NO_ERASED_REQUIREMENT_REPORTS,
             operator_checks: &super::requirements::NO_OPERATOR_CHECKS,
             bounds_reports: None,
@@ -315,12 +315,9 @@ impl<'unit> LoweringInput<'unit> {
         self.presents_result
     }
 
-    /// Borrows the asserted postconditions that this body checks at each normal return.
-    pub fn with_asserted_postconditions(
-        mut self,
-        postconditions: Option<&'unit super::requirements::AssertedPostconditions>,
-    ) -> Self {
-        self.asserted_postconditions = postconditions;
+    /// Borrows the contract entries that this body checks itself.
+    pub const fn with_body_checks(mut self, checks: Option<&'unit super::requirements::BodyChecks>) -> Self {
+        self.body_checks = checks;
 
         self
     }
@@ -337,8 +334,12 @@ impl<'unit> LoweringInput<'unit> {
         self.proves_requirements
     }
 
-    pub(crate) fn asserted_postconditions(&self) -> Option<&'unit super::requirements::AssertedPostconditions> {
-        self.asserted_postconditions
+    pub(crate) const fn body_checks(&self) -> Option<&'unit super::requirements::BodyChecks> {
+        self.body_checks
+    }
+
+    pub(crate) fn asserted_postconditions(&self) -> &'unit [super::requirements::AssertedPostcondition] {
+        self.body_checks.map_or(&[], |checks| &checks.postconditions)
     }
 
     /// Borrows the reports of the asserted requirements without a message of the callable

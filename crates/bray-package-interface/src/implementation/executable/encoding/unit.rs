@@ -194,6 +194,12 @@ fn encode_unit<C: ExecutableTemplateEncodeContext>(
     encoder.frame_descriptor(unit)?;
     encoder.cleanup_continuation(unit);
 
+    write_count(&mut encoder.wire, unit.entry_checks().len());
+
+    for block in unit.entry_checks() {
+        encoder.wire.write_u32(block.slot());
+    }
+
     // Codegen content is only hashed, so it needs no reference header.
     if purpose == EncodingPurpose::CodegenContent {
         return Ok(Arc::from(encoder.wire.into_bytes()));
