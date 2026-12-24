@@ -301,22 +301,29 @@ fn execution_requirement(selection: Option<&SemanticSelection>) -> Option<Callab
     Some(CallableExecutionRequirement::new(instance.definition().into_any()))
 }
 
-/// Returns whether an anchored node has syntax errors.
-///
-/// The errors themselves stay with the parsed source, which reports them. Their spans are text offsets, which can't be
-/// compared with the stable positions in other results.
-pub(super) fn has_syntax_errors(
+/// Returns the syntax errors inside an anchored node.
+pub(super) fn syntax_diagnostics(
     context: &CompilationBindingContext<'_>,
     anchor: bray_declarations::SyntaxAnchor,
-) -> bool {
+) -> DiagnosticBag {
     let source = context.compilation().anchor_source(anchor);
     let range = anchor.full_text_range(source);
 
-    context
-        .compilation()
-        .anchor_syntax_diagnostics(anchor)
-        .into_iter()
-        .flat_map(DiagnosticBag::errors)
-        .filter_map(bray_diagnostics::Diagnostic::primary_span)
-        .any(|span| range.contains_range(span.resolve(source).range()))
+    let mut diagnostics = DiagnosticBag::new();
+
+    diagnostics.add_range(
+        context
+            .compilation()
+            .anchor_syntax_diagnostics(anchor)
+            .into_iter()
+            .flat_map(DiagnosticBag::iter)
+            .filter(|diagnostic| {
+                diagnostic
+                    .primary_span()
+                    .is_some_and(|span| range.contains_range(span.resolve(source).range()))
+            })
+            .cloned(),
+    );
+
+    diagnostics
 }

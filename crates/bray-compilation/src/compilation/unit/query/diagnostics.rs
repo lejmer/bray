@@ -25,10 +25,13 @@ pub(in crate::compilation) fn without_follow_on_type_errors(diagnostics: Diagnos
         return diagnostics;
     }
 
+    // Only a syntax error has a span of text offsets. Here it comes from another declaration, such as a predicate that
+    // the unit uses, so it can't be the cause.
     let causes = diagnostics
         .errors()
         .filter(|diagnostic| !is_unknown_type(diagnostic))
         .filter_map(Diagnostic::primary_span)
+        .filter(|span| span.text().is_none())
         .collect::<Vec<_>>();
 
     let follows = |diagnostic: &Diagnostic| {
@@ -173,12 +176,34 @@ mod tests {
                 ensures(missing)
             {
                 check&
+            }
         "#,
         );
 
         let kinds = diagnostic_kinds(compilation.check_diagnostics());
 
         assert!(kinds.contains(&DiagnosticKind::BindingUnresolvedName), "{kinds:?}");
+    }
+
+    #[test]
+    fn broken_predicates_give_no_errors_where_they_are_used() {
+        let compilation = compilation(
+            r#"
+            module app;
+            predicate positive(value: i32) = value > ;
+            predicate both(value: i32) = positive(value) && value < 9;
+            func one() -> i32 ensures(positive(result)) { return 1; }
+            func two() -> i32 ensures(both(result)) { return 1; }
+            func use_value(value: i32) requires(positive(value)) {}
+            func main() { use_value(value = 1); }
+        "#,
+        );
+
+        // The syntax error is the only one.
+        assert_eq!(
+            diagnostic_kinds(compilation.check_diagnostics()),
+            [DiagnosticKind::SyntaxExpectedToken]
+        );
     }
 
     #[test]
