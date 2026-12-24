@@ -64,7 +64,7 @@ const FILLED: [i32?; 2] = [7; 2];
 
 func has_value(pos slot: i32?, value: i32) -> bool
 {
-    return slot matches ?found && found == value;
+    return slot == value;
 }
 
 func has_nullable_elements(known: i32, absent: i32?) -> bool
