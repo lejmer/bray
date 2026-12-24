@@ -254,11 +254,14 @@ native thread, the product attachment begins at the outermost successful attach 
 Reattaching after a completed detach establishes a new exact attachment identity.
 
 A borrow from thread-local static storage carries both the owning product root and the exact attachment root. It can't
-leave the body that creates it, like a borrow of a local variable. The body can lend it to calls. It cannot be used from
-another native thread.
+leave the body that creates it, like a borrow of a local variable. The body can lend it to calls, and to tasks and
+threads that end before the borrow does. The same rules apply to a borrow of thread-local storage that a body reads from
+another thread-local static.
 
 An async body that keeps such a borrow across an `await` must declare
 [`requires(same_thread_execution())`](../async-and-concurrency/execution-requirements.md#which-thread-runs-a-task).
+Otherwise the body could continue on another thread, and the thread that owns the storage could end before the borrow
+does. A borrow that the awaited computation or an unfinished task still holds counts as kept.
 
 A product static cannot retain a thread-local dependency. One thread-local static instance can retain a dependency on
 another instance from the same exact attachment or on a product static whose product outlives the attachment.

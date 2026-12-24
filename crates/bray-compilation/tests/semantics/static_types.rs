@@ -132,6 +132,36 @@ fn a_thread_local_static_can_keep_a_borrow_of_another_one_on_the_same_thread() {
 
     // A product static outlives the thread.
     assert_eq!(errors(&source("")), std::slice::from_ref(&outliving));
+
+    let escaping = (
+        DiagnosticKind::CheckingEscapingStorageDependency,
+        vec![DiagnosticNoteKind::EscapingStorageDependencyResolution],
+    );
+
+    for body in [
+        "return Current.value;",
+        "return &Current.value.*;",
+        "let holder = &Current; return holder.value;",
+    ] {
+        let get = format!("func get() -> &u32 {{ {body} }}");
+
+        // The borrow stays on the thread also when it comes out of the static that keeps it.
+        assert_eq!(
+            errors(&format!("{}\n{get}", source("@thread_local "))),
+            std::slice::from_ref(&escaping),
+            "{body}"
+        );
+
+        // What the static keeps lives as long as the product.
+        assert_eq!(
+            errors(&format!(
+                "{}\n{get}",
+                source("@thread_local ").replacen("@thread_local ", "", 1)
+            )),
+            [],
+            "{body}"
+        );
+    }
 }
 
 #[test]

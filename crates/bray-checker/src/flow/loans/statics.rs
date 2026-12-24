@@ -81,6 +81,21 @@ impl Loans<'_> {
         }
     }
 
+    /// Returns whether a loan leads to a static that has one instance for each thread.
+    pub(in crate::flow) fn stays_on_thread(&self, loan: LoanId) -> bool {
+        let Some(selection) = self.static_of(loan) else {
+            return false;
+        };
+
+        let declaration = selection.template().declaration();
+
+        if self.loan(loan).is_behind_reference() {
+            (self.rules.contents_stay_on_thread)(declaration)
+        } else {
+            (self.rules.stays_on_thread)(declaration)
+        }
+    }
+
     fn static_of(&self, loan: LoanId) -> Option<&StaticReferenceSelection> {
         let storage = self
             .unit

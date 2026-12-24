@@ -318,6 +318,9 @@ pub struct BorrowRules<'body> {
     /// Whether a borrow of a static can't leave the body that makes it, because the static has one instance for each
     /// thread. The initializer of a static leaves its borrows to the rules for statics.
     pub stays_on_thread: &'body dyn Fn(StaticSymbolId) -> bool,
+    /// Whether a borrow that a static holds can't leave the body that reads it either, because it can lead to a static
+    /// that has one instance for each thread.
+    pub contents_stay_on_thread: &'body dyn Fn(StaticSymbolId) -> bool,
     /// What the body's own declaration says. Without one, every input counts as owned.
     pub body: Option<&'body DeclaredInputs>,
     /// The parts of inputs that the declarations of the callables that operations run name, for each operation whose
@@ -392,6 +395,7 @@ impl BorrowRules<'static> {
         default_borrows: &[],
         end_changes: &|_| EndChanges::Nothing,
         stays_on_thread: &|_| false,
+        contents_stay_on_thread: &|_| false,
         body: None,
         call_parts: &[],
         body_parts: &[],

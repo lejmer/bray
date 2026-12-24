@@ -211,16 +211,26 @@ pub fn kept_value_diagnostics<C: CheckerRequestContext + ?Sized>(
 
     let mut diagnostics = DiagnosticBag::new();
 
-    for crate::flow::KeptValue { suspension, storage } in kept {
+    for crate::flow::KeptValue { suspension, storage, borrow } in kept {
         let data = unit.storage(*storage).expect("a kept value belongs to its body");
         let block = unit.block(*suspension).expect("a suspension belongs to its body");
-        let definition = span(data.source());
+
+        let definition = span(match borrow {
+            Some(borrow) => unit.operation(*borrow).expect("a borrow belongs to its body").source(),
+            None => data.source(),
+        });
+
+        let diagnostic = if matches!(data.kind(), bray_ir::MirStorageKind::Static(_)) {
+            Diagnostic::new(DiagnosticKind::CheckingThreadBorrowKeptAcrossAwait, SeverityKind::Error)
+        } else {
+            Diagnostic::new(DiagnosticKind::CheckingValueKeptAcrossAwait, SeverityKind::Error)
+                .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), data.ty())?))
+        };
 
         diagnostics.add(
-            Diagnostic::new(DiagnosticKind::CheckingValueKeptAcrossAwait, SeverityKind::Error)
+            diagnostic
                 .with_primary_span(definition)
                 .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::KeptAcrossAwait, definition))
-                .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), data.ty())?))
                 .with_related_location(DiagnosticRelatedLocation::new(
                     DiagnosticRelatedLocationKind::Suspension,
                     span(block.terminator().source()),
