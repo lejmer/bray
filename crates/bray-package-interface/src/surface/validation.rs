@@ -28,26 +28,9 @@ impl PackageInterfaceSurface {
 
         let (dependencies, dependency_remap) = canonical_dependencies(dependencies)?;
 
-        let symbols: Vec<_> = symbols.into_iter().collect();
-
-        for pair in symbols.windows(2) {
-            if pair[0].key() >= pair[1].key() {
-                return Err(PackageInterfaceSurfaceBuildError::NonCanonicalSymbolOrder {
-                    previous: pair[0].id(),
-                    current: pair[1].id(),
-                });
-            }
-        }
-
         // Package identities, external keys, and names are Arc-backed immutable values.
         let symbols = ImportedPackageIdentitySurface::try_new(identity.package().clone(), symbols)
             .map_err(PackageInterfaceSurfaceBuildError::Identity)?;
-
-        let symbol_index = symbols
-            .symbols()
-            .iter()
-            .map(|symbol| (symbol.key().clone(), symbol.id()))
-            .collect();
 
         let relationships = canonical_relationships(&symbols, relationships)?;
 
@@ -59,7 +42,6 @@ impl PackageInterfaceSurface {
             symbols,
             relationships: relationships.into(),
             exports: exports.into(),
-            symbol_index,
             export_index,
         })
     }

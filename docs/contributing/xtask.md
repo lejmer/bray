@@ -90,16 +90,35 @@ either compiler. A host runtime build took about 121 seconds with the `release` 
 `tooling` compiler. The `tooling` compiler is about 7% slower on that workload, which is much less than the rebuild time
 it saves after a compiler edit.
 
+## Build the compiler for distribution
+
+The `dist` profile builds the compiler as users get it. It inherits release settings, optimizes the whole program at
+link time and uses one codegen unit:
+
+```text
+cargo build --profile dist --bin brayc
+```
+
+On Linux x86-64, checking takes 8 to 24% less CPU time than with the `tooling` compiler, depending on the program, and
+builds take 11 to 15% less. Every edit makes Cargo optimize the whole compiler again, which takes several minutes, so
+use this profile to measure the compiler, not to develop it.
+
+The `release` profile doesn't use these settings, because the runtime and platform archives that Bray programs link are
+built in it too.
+
 ## Compiler tools follow the task profile
 
 Tasks that run `brayc` or `bray`, such as `performance`, `composition`, native readiness, and native standard-library
 tests, build them with the Cargo profile of the running `xtask-compiler` and run them from beside it. That executable
-already links the compiler libraries, so the tools reuse that build instead of compiling the compiler a second time.
+already links the compiler libraries, so the tools reuse that build instead of compiling the compiler a second time. In
+the `dist` profile they share only the compiled crates. Cargo then optimizes each executable as a whole again, so
+building the tools takes much longer than building `brayc` alone.
 
 | Command                                   | Compiler tools        |
 |-------------------------------------------|-----------------------|
 | `cargo xtask`                             | `target/tooling`      |
 | `cargo run --release --bin xtask --`      | `target/release`      |
+| `cargo run --profile dist --bin xtask --` | `target/dist`         |
 | `cargo run --profile ci --bin xtask --`   | `target/ci`           |
 
 Set `BRAY_PREBUILT_COMPILER_TOOLS` when `brayc` and `bray` were already built beside the task executable in another

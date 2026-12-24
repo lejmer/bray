@@ -108,6 +108,13 @@ opt-level = 1
 opt-level = 3
 codegen-units = 16
 
+# The compiler as users get it. Whole-program link-time optimization makes it much faster, but every build takes minutes.
+# Keep it out of `release`, which also builds the native archives that Bray programs link.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+
 # The task harness has little analysis work and benefits from cheap rebuilds.
 [profile.test.package.xtask]
 opt-level = 0

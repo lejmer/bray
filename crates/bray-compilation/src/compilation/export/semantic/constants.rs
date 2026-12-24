@@ -101,7 +101,11 @@ impl<'a> SemanticExporter<'a> {
         symbol: AnySymbolId,
     ) -> Result<InterfaceSymbolReference, PackageInterfaceExportError> {
         if let Some(key) = self.keys.get(&symbol) {
-            let id = self.surface.symbol_by_external_key(key).ok_or_else(|| incomplete(symbol))?;
+            let id = self
+                .surface
+                .symbols()
+                .symbol_by_external_key(key)
+                .ok_or_else(|| incomplete(symbol))?;
 
             return Ok(InterfaceSymbolReference::Local(id));
         }

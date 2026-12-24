@@ -136,6 +136,9 @@ pub(crate) fn lookup_input_fixture_with_routes(interface: u32, spec: LookupInput
         module_paths.push(spec.exporting_module_path.to_vec());
     }
 
+    // Interface symbols are in key order.
+    module_paths.sort();
+
     let module_keys = module_paths
         .iter()
         .map(|path| module_key(&package_key, path))

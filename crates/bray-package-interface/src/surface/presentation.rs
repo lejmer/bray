@@ -22,12 +22,6 @@ pub fn diagnostic_surface_problem(error: &PackageInterfaceSurfaceBuildError) -> 
                 bray_diagnostics::DiagnosticName::of(package),
             )
         }
-        PackageInterfaceSurfaceBuildError::NonCanonicalSymbolOrder { previous, current } => {
-            DiagnosticInterfaceSymbolGraphProblem::SurfaceNonCanonicalSymbolOrder {
-                previous: previous.raw(),
-                current: current.raw(),
-            }
-        }
         PackageInterfaceSurfaceBuildError::Identity(error) => {
             DiagnosticInterfaceSymbolGraphProblem::SurfaceIdentity(diagnostic_identity_problem(*error))
         }
@@ -106,10 +100,10 @@ const fn diagnostic_identity_problem(error: ImportedIdentitySurfaceError) -> Dia
                 keyed: diagnostic_symbol_kind(keyed),
             }
         }
-        ImportedIdentitySurfaceError::DuplicateExternalKey { first, duplicate } => {
-            DiagnosticInterfaceIdentitySurfaceProblem::DuplicateExternalKey {
-                first: first.raw(),
-                duplicate: duplicate.raw(),
+        ImportedIdentitySurfaceError::NonCanonicalSymbolOrder { previous, current } => {
+            DiagnosticInterfaceIdentitySurfaceProblem::NonCanonicalSymbolOrder {
+                previous: previous.raw(),
+                current: current.raw(),
             }
         }
         ImportedIdentitySurfaceError::MissingContainer { symbol } => {

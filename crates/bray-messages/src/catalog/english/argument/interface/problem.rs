@@ -17,10 +17,6 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
         Problem::SymbolCapacityExceeded { actual, maximum } => {
             format!("imported symbols require {actual} compilation identities, but the supported maximum is {maximum}")
         }
-        Problem::DuplicateExternalIdentity(identity) => format!(
-            "external symbol identity {} is defined more than once",
-            format_english_interface_symbol_identity(identity)
-        ),
         Problem::RelationshipSymbolOutOfBounds { interface, symbol } => {
             format!("relationship in loaded interface {interface} references missing symbol record {symbol}")
         }
@@ -82,9 +78,6 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
             "package interface lists dependency package {} more than once",
             format_english_quoted_text(package.as_str())
         ),
-        Problem::SurfaceNonCanonicalSymbolOrder { previous, current } => {
-            format!("package-interface symbol record {current} does not sort after record {previous}")
-        }
         Problem::SurfaceIdentity(cause) => format_english_identity_surface_problem(*cause),
         Problem::SurfaceRelationshipSymbolOutOfBounds(relationship) => format!(
             "{} relationship from symbol {} to symbol {} references a record outside the identity table",
@@ -175,8 +168,8 @@ fn format_english_identity_surface_problem(
             format_english_interface_symbol_kind(declared),
             format_english_interface_symbol_kind(keyed)
         ),
-        Problem::DuplicateExternalKey { first, duplicate } => {
-            format!("symbol records {first} and {duplicate} use the same external identity")
+        Problem::NonCanonicalSymbolOrder { previous, current } => {
+            format!("package-interface symbol record {current} does not sort after record {previous}")
         }
         Problem::MissingContainer { symbol } => {
             format!("symbol record {symbol} has no container")

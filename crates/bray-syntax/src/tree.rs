@@ -206,7 +206,7 @@ impl SyntaxTree {
         }
 
         self.indexed_node(source_id, kind, full_range, is_recovered)
-            .map(|node| node.view(self.root.source_units()))
+            .map(|(node, _)| node)
     }
 
     /// Returns the ordinal of one node among the nodes of every source unit, in source order.
@@ -220,21 +220,29 @@ impl SyntaxTree {
         is_recovered: bool,
     ) -> Option<usize> {
         self.indexed_node(source_id, kind, full_range, is_recovered)
-            .map(|node| node.ordinal)
+            .map(|(_, ordinal)| ordinal)
     }
 
+    /// Returns one node with its ordinal.
     fn indexed_node(
         &self,
         source_id: SourceId,
         kind: SyntaxKind,
         full_range: StableRange,
         is_recovered: bool,
-    ) -> Option<&IndexedSyntaxNode> {
+    ) -> Option<(SyntaxNodeView<'_>, usize)> {
         let index = self.index.get_or_init(|| Arc::new(SyntaxIndex::new(&self.root)));
-        let source = self.root.source_units()[*index.source_units.get(&source_id)?].source();
+        let source_unit = index.source_units.get(&source_id)?;
+        let source = self.root.source_units()[source_unit.position].source();
         let full_range = source.layout().full_text_range(full_range);
 
-        index.nodes.get(&SyntaxNodeKey { source_id, kind, full_range, is_recovered })
+        let position = source_unit.find_node(kind, full_range, is_recovered)?;
+        let node = &source_unit.nodes[position];
+
+        Some((
+            SyntaxNodeView::new(source, &node.node, node.start),
+            source_unit.first_ordinal + position,
+        ))
     }
 }
 
@@ -265,69 +273,73 @@ impl SyntaxText for SyntaxTree {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-struct SyntaxNodeKey {
-    source_id: SourceId,
-    kind: SyntaxKind,
-    full_range: TextRange,
-    is_recovered: bool,
-}
-
-#[derive(Clone)]
-struct IndexedSyntaxNode {
-    source_unit: usize,
-    node: GreenNode,
-    start: TextSize,
-    ordinal: usize,
-}
-
-impl IndexedSyntaxNode {
-    fn view<'a>(&'a self, source_units: &'a [SourceUnitSyntax]) -> SyntaxNodeView<'a> {
-        SyntaxNodeView::new(source_units[self.source_unit].source(), &self.node, self.start)
-    }
-}
-
 /// The nodes of every source unit by their positions.
 struct SyntaxIndex {
-    source_units: HashMap<SourceId, usize>,
-    nodes: HashMap<SyntaxNodeKey, IndexedSyntaxNode>,
+    source_units: HashMap<SourceId, IndexedSourceUnit>,
+}
+
+struct IndexedSourceUnit {
+    /// The position among the source units of the tree.
+    position: usize,
+    /// The number of nodes in the source units before this one.
+    first_ordinal: usize,
+    /// Every node in source order, so their starts ascend. A node comes before the nodes in it.
+    nodes: Vec<IndexedSyntaxNode>,
+}
+
+struct IndexedSyntaxNode {
+    node: GreenNode,
+    start: TextSize,
 }
 
 impl SyntaxIndex {
     fn new(root: &CompilationUnitSyntax) -> Self {
         let mut source_units = HashMap::new();
-        let mut nodes = HashMap::new();
+        let mut first_ordinal = 0;
 
-        for (source_index, source_unit) in root.source_units().iter().enumerate() {
-            source_units.insert(source_unit.source().source_id(), source_index);
+        for (position, source_unit) in root.source_units().iter().enumerate() {
+            let mut nodes = Vec::new();
 
             walk_syntax_node(source_unit, |event| {
-                let SyntaxWalkEvent::EnterNode(node) = event else {
-                    return SyntaxWalkControl::Continue;
-                };
-
-                let key = SyntaxNodeKey {
-                    source_id: node.source().source_id(),
-                    kind: node.kind(),
-                    full_range: node.full_range(),
-                    is_recovered: node.is_recovered(),
-                };
-
-                let ordinal = nodes.len();
-
-                // The root already owns each immutable source snapshot and its provenance.
-                nodes.entry(key).or_insert_with(|| IndexedSyntaxNode {
-                    source_unit: source_index,
-                    node: node.green_node().clone(),
-                    start: node.start(),
-                    ordinal,
-                });
+                if let SyntaxWalkEvent::EnterNode(node) = event {
+                    // The root already owns each immutable source snapshot and its provenance.
+                    nodes.push(IndexedSyntaxNode {
+                        node: node.green_node().clone(),
+                        start: node.start(),
+                    });
+                }
 
                 SyntaxWalkControl::Continue
             });
+
+            let node_count = nodes.len();
+
+            source_units.insert(
+                source_unit.source().source_id(),
+                IndexedSourceUnit { position, first_ordinal, nodes },
+            );
+
+            first_ordinal += node_count;
         }
 
-        Self { source_units, nodes }
+        Self { source_units }
+    }
+}
+
+impl IndexedSourceUnit {
+    /// Returns the position of the outermost node with these properties.
+    fn find_node(&self, kind: SyntaxKind, full_range: TextRange, is_recovered: bool) -> Option<usize> {
+        let first = self.nodes.partition_point(|node| node.start < full_range.start());
+
+        self.nodes[first..]
+            .iter()
+            .take_while(|node| node.start == full_range.start())
+            .position(|node| {
+                node.node.kind() == kind
+                    && node.node.full_width() == full_range.len()
+                    && node.node.is_recovered() == is_recovered
+            })
+            .map(|offset| first + offset)
     }
 }
 
@@ -413,7 +425,7 @@ mod tests {
 
     #[test]
     fn indexed_node_storage_excludes_source_snapshot_payloads() {
-        assert!(std::mem::size_of::<super::IndexedSyntaxNode>() <= 4 * std::mem::size_of::<usize>());
+        assert!(std::mem::size_of::<super::IndexedSyntaxNode>() <= 2 * std::mem::size_of::<usize>());
     }
 
     fn assert_send_sync<T: Send + Sync>() {}

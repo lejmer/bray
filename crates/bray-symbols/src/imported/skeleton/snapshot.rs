@@ -13,6 +13,15 @@ use crate::{
 
 pub(super) type ImportedLookups = BTreeMap<AnySymbolId, BTreeMap<SymbolName, (AnySymbolId, MemberVisibility)>>;
 
+pub(super) fn symbol_by_external_key(
+    index: &[(ExternalSymbolKey, AnySymbolId)],
+    key: &ExternalSymbolKey,
+) -> Option<AnySymbolId> {
+    let position = index.binary_search_by(|(candidate, _)| candidate.cmp(key)).ok()?;
+
+    Some(index[position].1)
+}
+
 macro_rules! define_imported_symbol_skeleton {
     ($($record:ident, $id:ident, $variant:ident, $singular:ident, $plural:ident, $relationships:ty;)+) => {
         /// An immutable deterministic provider for symbols reconstructed from package interfaces.
@@ -34,7 +43,8 @@ macro_rules! define_imported_symbol_skeleton {
                 UnionPayloadDefaultProviderSymbolId,
                 UnionPayloadDefaultProviderSymbol,
             >,
-            pub(crate) external_index: BTreeMap<ExternalSymbolKey, AnySymbolId>,
+            /// All symbols with their keys, in key order.
+            pub(crate) external_index: Box<[(ExternalSymbolKey, AnySymbolId)]>,
             pub(crate) lookups: ImportedLookups,
             pub(crate) member_indexes: BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
             pub(crate) module_paths:
@@ -104,7 +114,7 @@ macro_rules! define_imported_symbol_skeleton {
                 &self,
                 key: &ExternalSymbolKey,
             ) -> Option<AnySymbolId> {
-                self.external_index.get(key).copied()
+                symbol_by_external_key(&self.external_index, key)
             }
 
             /// Returns one imported symbol's stable compilation semantic key.

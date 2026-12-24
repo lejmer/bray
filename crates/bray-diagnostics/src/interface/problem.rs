@@ -286,12 +286,12 @@ pub enum DiagnosticInterfaceIdentitySurfaceProblem {
         /// Category encoded by the key.
         keyed: DiagnosticInterfaceSymbolKind,
     },
-    /// Two records use the same external key.
-    DuplicateExternalKey {
-        /// First record using the key.
-        first: u32,
-        /// Later duplicate record.
-        duplicate: u32,
+    /// The records are not in ascending order of their external keys, or two records share a key.
+    NonCanonicalSymbolOrder {
+        /// Previous record.
+        previous: u32,
+        /// Record that does not sort after `previous`.
+        current: u32,
     },
     /// A non-root record has no semantic container.
     MissingContainer {
@@ -332,7 +332,7 @@ impl DiagnosticInterfaceIdentitySurfaceProblem {
             Self::PackageRootHasContainer { .. } => "package_root_has_container",
             Self::PackageIdentityMismatch { .. } => "package_identity_mismatch",
             Self::SymbolKindMismatch { .. } => "symbol_kind_mismatch",
-            Self::DuplicateExternalKey { .. } => "duplicate_external_key",
+            Self::NonCanonicalSymbolOrder { .. } => "non_canonical_symbol_order",
             Self::MissingContainer { .. } => "missing_container",
             Self::InvalidContainer { .. } => "invalid_container",
             Self::ContainerKeyMismatch { .. } => "container_key_mismatch",
@@ -412,7 +412,6 @@ pub enum DiagnosticInterfaceSymbolGraphProblem {
         actual: u64,
         maximum: u64,
     },
-    DuplicateExternalIdentity(DiagnosticInterfaceSymbolIdentity),
     RelationshipSymbolOutOfBounds {
         interface: u32,
         symbol: u32,
@@ -464,13 +463,6 @@ pub enum DiagnosticInterfaceSymbolGraphProblem {
     SurfaceDependencyCountOverflow,
     /// Two surface dependencies use the same package identity.
     SurfaceDuplicateDependencyPackage(crate::DiagnosticName),
-    /// Surface symbols do not use their required stable order.
-    SurfaceNonCanonicalSymbolOrder {
-        /// Previous symbol record.
-        previous: u32,
-        /// Out-of-order current symbol record.
-        current: u32,
-    },
     /// A decoded identity surface violates its exact contract.
     SurfaceIdentity(DiagnosticInterfaceIdentitySurfaceProblem),
     /// A relationship references a symbol outside the identity table.
