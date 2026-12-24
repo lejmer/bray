@@ -40,6 +40,9 @@ struct SharedCancellationState {
     // One more than the epoch at which a check last found a live interest, or
     // zero before any such check.
     live_epoch: AtomicU64,
+    // Whether a check has found every interest cancelled. The evaluation may have failed or stored that answer, so an
+    // interest that arrives later must not revive it.
+    cancelled: AtomicBool,
 }
 
 #[derive(Clone, Debug)]
@@ -124,6 +127,10 @@ impl CancellationToken {
             CancellationState::Shared(shared) => shared,
         };
 
+        if shared.cancelled.load(Ordering::Acquire) {
+            return true;
+        }
+
         let epoch = CANCELLATION_EPOCH.load(Ordering::Acquire);
 
         if shared.live_epoch.load(Ordering::Acquire) == epoch.wrapping_add(1) {
@@ -140,7 +147,9 @@ impl CancellationToken {
 
         let cancelled = self.interests_cancelled(shared, active);
 
-        if !cancelled {
+        if cancelled {
+            shared.cancelled.store(true, Ordering::Release);
+        } else {
             shared.live_epoch.store(epoch.wrapping_add(1), Ordering::Release);
         }
 
@@ -216,6 +225,7 @@ impl SharedCancellation {
                     next_interest: AtomicU64::new(0),
                     interests: RwLock::new(BTreeMap::new()),
                     live_epoch: AtomicU64::new(0),
+                    cancelled: AtomicBool::new(false),
                 })),
             },
         }

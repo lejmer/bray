@@ -2264,6 +2264,71 @@ mod tests {
     }
 
     #[test]
+    fn a_request_that_joins_a_cancelled_evaluation_computes_its_own_result() {
+        let runtime = runtime(2);
+        let owner_cancellation = CancellationToken::new();
+        let cell = FactCell::new();
+        let key = CompilationFactKey::SyntaxTree;
+
+        let (cancelled_sender, cancelled_receiver) = mpsc::channel();
+
+        let (waiting_sender, waiting_receiver) = mpsc::sync_channel(1);
+
+        let waiting_receiver = Mutex::new(waiting_receiver);
+
+        let observer = FactCellTestObserver::new(move |event| {
+            if event == FactCellTestEvent::Waiting {
+                let _ = waiting_sender.try_send(());
+            }
+        });
+
+        assert_eq!(cell.set_test_observer(observer), Ok(()));
+
+        let (owner_result, joined_result) = std::thread::scope(|scope| {
+            let owner_cell = &cell;
+            let owner_runtime = &runtime;
+            let owner_key = key.clone();
+            let owner_token = &owner_cancellation;
+
+            let owner = scope.spawn(|| {
+                owner_cell
+                    .get_or_compute_requested(owner_runtime, owner_key, owner_token, |shared_cancellation| {
+                        owner_token.cancel();
+
+                        // The value stores the failure, like the results of code generation queries do.
+                        let value = shared_cancellation.check().map(|()| 5_u32);
+
+                        cancelled_sender.send(()).expect("the test must observe the cancellation");
+
+                        waiting_receiver
+                            .lock()
+                            .expect("the channel must remain available")
+                            .recv_timeout(Duration::from_secs(30))
+                            .expect("the other request must join the evaluation");
+
+                        Ok(value)
+                    })
+                    .cloned()
+            });
+
+            cancelled_receiver
+                .recv_timeout(Duration::from_secs(30))
+                .expect("the evaluation must observe its cancellation");
+
+            let joined = scope.spawn(|| {
+                cell.get_or_compute(&runtime, key, &CancellationToken::new(), || Ok(Ok(9_u32)))
+                    .cloned()
+            });
+
+            (join(owner), join(joined))
+        });
+
+        assert_eq!(owner_result, Err(FactQueryError::Cancelled));
+        assert_eq!(joined_result, Ok(Ok(9)));
+        assert_eq!(cell.get(), Some(&Ok(9)));
+    }
+
+    #[test]
     fn values_and_diagnostics_publish_atomically() {
         let runtime = FactRuntime::default();
         let cancellation = CancellationToken::new();
