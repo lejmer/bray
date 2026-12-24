@@ -101,6 +101,10 @@ define_diagnostic_categories! {
     KeepEarlierValueInBody,
     /// Recovery guidance for `self` after a name other than `old`.
     SelfMemberBelongsToOld,
+    /// Where a `yield` can give its value.
+    YieldBelongsToRegion,
+    /// Which loops a `break` or `continue` can reach.
+    LoopControlBelongsToLoop,
     /// Declare the cross-module path with using in the referencing module.
     ModuleDependencyRequiresUsing,
     /// Remove a dependency declaration that has no source references.
@@ -466,6 +470,8 @@ impl DiagnosticNoteKind {
             Self::WritePathFromOld => "write_path_from_old",
             Self::KeepEarlierValueInBody => "keep_earlier_value_in_body",
             Self::SelfMemberBelongsToOld => "self_member_belongs_to_old",
+            Self::YieldBelongsToRegion => "yield_belongs_to_region",
+            Self::LoopControlBelongsToLoop => "loop_control_belongs_to_loop",
             Self::ModuleDependencyRequiresUsing => "module_dependency_requires_using",
             Self::RemoveUnusedUsing => "remove_unused_using",
             Self::GenericArgumentRequiresType => "generic_argument_requires_type",
