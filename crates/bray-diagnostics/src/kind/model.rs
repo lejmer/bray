@@ -340,6 +340,10 @@ define_diagnostic_categories! {
     BindingOldInAssertedPostcondition,
     /// A path has `self` after a name other than `old`.
     BindingSelfMemberOutsideOld,
+    /// No region around a `yield` takes its value.
+    BindingYieldWithoutRegion,
+    /// A `break` or `continue` without a loop around it.
+    BindingLoopControlOutsideLoop,
     /// An expression's established type is incompatible with its expected type.
     CheckingIncompatibleExpressionType,
     /// Values that need one type have different types.
@@ -1033,6 +1037,8 @@ impl DiagnosticKind {
             Self::BindingOldCalled => 6028,
             Self::BindingOldInAssertedPostcondition => 6029,
             Self::BindingSelfMemberOutsideOld => 6030,
+            Self::BindingYieldWithoutRegion => 6032,
+            Self::BindingLoopControlOutsideLoop => 6033,
             Self::CheckingIncompatibleExpressionType => 7001,
             Self::CheckingDifferentValueTypes => 7184,
             Self::CheckingMissingViewImplementation => 7195,
@@ -1468,6 +1474,8 @@ impl DiagnosticKind {
             Self::BindingOldCalled => "binding_old_called",
             Self::BindingOldInAssertedPostcondition => "binding_old_in_asserted_postcondition",
             Self::BindingSelfMemberOutsideOld => "binding_self_member_outside_old",
+            Self::BindingYieldWithoutRegion => "binding_yield_without_region",
+            Self::BindingLoopControlOutsideLoop => "binding_loop_control_outside_loop",
             Self::CheckingIncompatibleExpressionType => "checking_incompatible_expression_type",
             Self::CheckingDifferentValueTypes => "checking_different_value_types",
             Self::CheckingMissingViewImplementation => "checking_missing_view_implementation",

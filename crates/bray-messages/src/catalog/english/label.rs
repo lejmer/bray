@@ -264,6 +264,9 @@ const UNSATISFIED_TYPE_CONSTRAINT: &[MessageTemplatePart] = &[MessageTemplatePar
     "this type doesn't meet the with clause of its declaration",
 )];
 
+const CONTROL_TRANSFER_WITHOUT_TARGET: &[MessageTemplatePart] =
+    &[MessageTemplatePart::Text("nothing around this can take it")];
+
 pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
     match kind {
         DiagnosticLabelKind::ContractConditionNotPortable => MessageTemplate::new(&[MessageTemplatePart::Text(
@@ -316,6 +319,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::SelfMember => MessageTemplate::new(&[MessageTemplatePart::Text(
             "only `old` in `ensures(...)` has this member",
         )]),
+        DiagnosticLabelKind::ControlTransferWithoutTarget => MessageTemplate::new(CONTROL_TRANSFER_WITHOUT_TARGET),
         DiagnosticLabelKind::PanicArguments => MessageTemplate::new(&[MessageTemplatePart::Text("panic arguments")]),
         DiagnosticLabelKind::DirectiveArgument => MessageTemplate::new(DIRECTIVE_ARGUMENT),
         DiagnosticLabelKind::ModuleExport => MessageTemplate::new(MODULE_EXPORT),
