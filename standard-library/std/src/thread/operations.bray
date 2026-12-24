@@ -594,13 +594,6 @@ trusted internal func wait_for_thread_state(pos control: &ThreadControl) -> u32
     return control.state.load(order = std.atomic.LoadOrder.Acquire);
 }
 
-trusted internal func wait_for_thread_storage_state<T>(pos storage: DataPointer<ThreadStorage<T>>) -> u32
-{
-    let control: &ThreadControl = internal thread_control<T>(storage);
-
-    return internal wait_for_thread_state(control);
-}
-
 trusted internal func request_thread_cancellation(pos control: &ThreadControl)
 {
     control.cancellation.store(1, order = std.atomic.StoreOrder.Release);

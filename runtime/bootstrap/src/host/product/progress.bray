@@ -81,6 +81,8 @@ trusted internal func select_progress_locked(
                 }
             }
 
+            // Every caller waits here, also one that does not wait for workers. The thread that ends its
+            // reservation only signals, so nobody else would continue the close.
             if product.state.phase matches Closing && product.reservers != 0
             {
                 let synchronization = trusted bray.runtime.bootstrap.host.lease_synchronization(lease);

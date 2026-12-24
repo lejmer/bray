@@ -122,7 +122,9 @@ mod tests {
             assert_eq!(owners, [RuntimeArchiveKind::Bootstrap], "{role:?}");
         }
 
-        let outgoing = include_str!("../../../../crates/bray-runtime/src/outgoing.rs");
+        let (outgoing, _) = include_str!("../../../../crates/bray-runtime/src/outgoing.rs")
+            .rsplit_once("#[cfg(test)]")
+            .expect("the module ends with its tests");
 
         for obsolete in ["struct Record", "static RECORDS", "Mutex", "Vec<"] {
             assert!(!outgoing.contains(obsolete), "Rust report storage remains: {obsolete}");

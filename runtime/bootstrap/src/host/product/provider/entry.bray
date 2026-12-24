@@ -167,7 +167,7 @@ trusted internal func control_provider(
     let mut result = invalid_provider(3);
     let callback = trusted pin_handle(key, epoch);
 
-    if callback matches ?_ && operation <= 14
+    if callback matches ?_ && operation <= 11
     {
         let observation = trusted operate_formed(key, operation);
 
