@@ -13,6 +13,32 @@ use bray_symbols::{
 
 use crate::lowering::{LoweringError, block::LoweredExpression, lowerer::Lowerer};
 
+/// Returns the type of the function that a trait view holds for a method. It takes a pointer to the value first.
+pub(crate) fn view_method_type(
+    method: &CallableTypeData,
+    pointer: bray_symbols::TypeId,
+    result: bray_symbols::TypeId,
+) -> CallableTypeData {
+    let receiver_parameter = CallableParameterData::new(
+        CallableParameterName::try_new("self").expect("receiver name is nonempty"),
+        CallablePosition::PositionalOrNamed,
+        CallableParameterMode::Immutable,
+        pointer,
+    );
+
+    // The physical signature shares all checked phase contracts with the view surface.
+    CallableTypeData::new(
+        std::iter::once(receiver_parameter).chain(method.parameters().iter().cloned()),
+        result,
+        method.constness(),
+        method.trust(),
+        method.abi(),
+        method.execution(),
+    )
+    .with_variadic(method.is_variadic())
+    .with_phase_behaviors(method.phase_behaviors().clone())
+}
+
 impl Lowerer<'_> {
     pub(in crate::lowering::expression) fn lower_trait_view(
         &mut self,
@@ -195,25 +221,7 @@ impl Lowerer<'_> {
             panic!("view method retains its checked callable type")
         };
 
-        let receiver_parameter = CallableParameterData::new(
-            CallableParameterName::try_new("self").expect("receiver name is nonempty"),
-            CallablePosition::PositionalOrNamed,
-            CallableParameterMode::Immutable,
-            pointer,
-        );
-
-        // The physical signature shares all checked phase contracts with the view surface.
-        let callable = CallableTypeData::new(
-            std::iter::once(receiver_parameter).chain(callable.parameters().iter().cloned()),
-            returned.unwrap_or(callable.result()),
-            callable.constness(),
-            callable.trust(),
-            callable.abi(),
-            callable.execution(),
-        )
-        .with_variadic(callable.is_variadic())
-        .with_phase_behaviors(callable.phase_behaviors().clone());
-
+        let callable = view_method_type(callable, pointer, returned.unwrap_or(callable.result()));
         let callable = values.intern_type(TypeData::Callable(callable))?;
 
         let (function, receiver) = self.lower_trait_view_lookup(id, current, source, view, slot, callable, pointer)?;

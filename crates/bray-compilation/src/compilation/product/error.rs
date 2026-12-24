@@ -111,8 +111,6 @@ pub(crate) enum ProductDataKind {
     TestResult,
     /// The logical module containing a declaration.
     ContainingModule,
-    /// The semantic symbol containing a declaration.
-    ContainingSymbol,
     /// A declaration member name.
     MemberName,
     /// A declaration source anchor.

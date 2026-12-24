@@ -271,6 +271,17 @@ impl<'compilation> CompilationBindingContext<'compilation> {
         Ok(self.imported_symbols()?.and_then(|symbols| symbols.callable_parameter(id)))
     }
 
+    pub(in crate::compilation) fn generic_const_parameter(
+        &self,
+        id: bray_symbols::GenericConstParameterSymbolId,
+    ) -> BindingQueryResult<Option<&bray_symbols::GenericConstParameterSymbol>> {
+        if let Some(record) = self.symbols.generic_const_parameter(id) {
+            return Ok(Some(record));
+        }
+
+        Ok(self.imported_symbols()?.and_then(|symbols| symbols.generic_const_parameter(id)))
+    }
+
     pub(in crate::compilation) fn receiver_parameter(
         &self,
         id: ReceiverParameterSymbolId,

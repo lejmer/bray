@@ -217,6 +217,15 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         self.binding_context.callable_parameter(parameter).map_err(checker_binder_error)
     }
 
+    fn generic_const_parameter(
+        &self,
+        parameter: bray_symbols::GenericConstParameterSymbolId,
+    ) -> CheckerQueryResult<Option<&bray_symbols::GenericConstParameterSymbol>> {
+        self.binding_context
+            .generic_const_parameter(parameter)
+            .map_err(checker_binder_error)
+    }
+
     fn structure(&self, id: StructSymbolId) -> CheckerQueryResult<Option<&StructSymbol>> {
         self.binding_context.structure(id).map_err(checker_binder_error)
     }

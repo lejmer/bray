@@ -12,7 +12,7 @@ mod run;
 pub(crate) mod sequence;
 mod testing;
 pub(crate) mod text;
-mod trait_view;
+pub(crate) mod trait_view;
 mod value;
 
 pub(super) use control::CallOutcome;

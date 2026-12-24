@@ -25,6 +25,7 @@ mod requirements;
 mod returned_dependencies;
 mod standard_library;
 mod targets;
+mod trait_conditions;
 mod trait_refinements;
 mod type_forms;
 mod unimported_implementations;

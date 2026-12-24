@@ -198,10 +198,7 @@ where
             continue;
         };
 
-        let candidate = match member.and_then(bray_bound_tree::MemberTarget::trait_dispatch) {
-            Some(dispatch) => candidate.with_trait_dispatch(request.semantic_values(), dispatch),
-            None => candidate,
-        };
+        let candidate = with_member_selection(request, candidate, member);
 
         admit_candidate(request, candidate, &mut candidates, &mut rejection_hint, &mut diagnostics)?;
     }
@@ -287,22 +284,7 @@ where
             ),
         };
 
-        let candidate = match member.and_then(bray_bound_tree::MemberTarget::trait_dispatch) {
-            Some(dispatch) => candidate.with_trait_dispatch(request.semantic_values(), dispatch),
-            None => candidate,
-        };
-
-        let candidate = candidate.with_implementation_selections(
-            member
-                .into_iter()
-                .flat_map(bray_bound_tree::MemberTarget::witnesses)
-                .map(|witness| {
-                    crate::ImplementationSelectionEvidence::new(
-                        witness.requirement(),
-                        ImplementationSelection::Selected(witness.witness()),
-                    )
-                }),
-        );
+        let candidate = with_member_selection(request, candidate, member);
 
         admit_candidate(request, candidate, &mut candidates, &mut rejection_hint, &mut diagnostics)?;
     }
@@ -314,6 +296,30 @@ where
         diagnostics,
         rejection_hint,
     )))
+}
+
+/// Gives a candidate what the selection of its member already decided: the trait that the call dispatches through and the
+/// implementation that provides the member.
+fn with_member_selection<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    candidate: CallableCandidate,
+    member: Option<&bray_bound_tree::MemberTarget>,
+) -> CallableCandidate {
+    let Some(member) = member else {
+        return candidate;
+    };
+
+    let candidate = match member.trait_dispatch() {
+        Some(dispatch) => candidate.with_trait_dispatch(request.semantic_values(), dispatch),
+        None => candidate,
+    };
+
+    candidate.with_implementation_selections(member.witnesses().iter().map(|witness| {
+        crate::ImplementationSelectionEvidence::new(
+            witness.requirement(),
+            ImplementationSelection::Selected(witness.witness()),
+        )
+    }))
 }
 
 fn member_call_target(

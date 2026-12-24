@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_symbols::{
-    ExactSymbolId, GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationSymbolId, SelfTypeContext,
-    SemanticValueStore, SymbolQueryRequest, TraitApplicationId, TraitSymbolId, TypeId,
+    GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationSymbolId, SelfTypeContext, SemanticValueStore,
+    SymbolQueryRequest, TraitApplicationId, TypeId,
 };
 
 use super::super::super::binder::{CompilationBindingContext, binding_query_error};
@@ -108,71 +108,46 @@ pub(in crate::compilation::product) fn codegen_instance_contextual_self(
     binding_context: &CompilationBindingContext<'_>,
     instance: &ConcreteCodegenInstance,
 ) -> Result<Option<(SelfTypeContext, TypeId)>, FactQueryError> {
+    let values = binding_context.semantic_values();
+
+    let declaration = match (instance.callable_instance(), instance.substitution()) {
+        (Some(callable), _) => Some(callable.definition().symbol()),
+        (None, Some(substitution)) => Some(values.generic_substitution_data(substitution).owner().symbol()),
+        (None, None) => None,
+    };
+
+    let context = match declaration {
+        Some(declaration) => match SelfTypeContext::try_new(declaration) {
+            Some(context) => Some(context),
+            None => binding_context
+                .enclosing_self_type_context(declaration)
+                .map_err(binding_query_error)?,
+        },
+        None => None,
+    };
+
     if let Some(witness) = instance.contextual_self_witness() {
         let requirement = implementation_instance_requirement(binding_context, witness)?;
 
-        let application = binding_context
-            .semantic_values()
-            .trait_application_data(requirement.trait_application());
+        let implemented =
+            SelfTypeContext::Trait(values.trait_application_data(requirement.trait_application()).definition());
 
-        if let Some(callable) = instance.callable_instance() {
-            let container = binding_context
-                .containing_symbol(callable.definition().symbol())
-                .map_err(binding_query_error)?
-                .ok_or_else(|| {
-                    ProductQueryFailure::missing(
-                        ProductQueryContext::Instance(instance.key().clone()),
-                        ProductDataKind::ContainingSymbol,
-                    )
-                })?;
+        assert!(
+            instance.callable_instance().is_none() || context == Some(implemented),
+            "a trait's own body runs for an implementation of that trait: {:?}",
+            instance.key()
+        );
 
-            let trait_definition = TraitSymbolId::try_from_any(container).unwrap_or_else(|| {
-                panic!(
-                    "product UnexpectedSymbolKind construction failed: symbol={:?}, expected={:?}, actual={:?}",
-                    container,
-                    bray_symbols::SymbolKind::Trait,
-                    container.kind()
-                )
-            });
+        // A condition that a refinement restates speaks of the refinement's `Self`.
+        let context = context
+            .filter(|context| matches!(context, SelfTypeContext::Trait(_)))
+            .unwrap_or(implemented);
 
-            if trait_definition != application.definition() {
-                panic!(
-                    "product TraitDefinitionMismatch construction failed: context={:?}, expected={:?}, actual={:?}",
-                    instance.key(),
-                    application.definition(),
-                    trait_definition
-                );
-            }
-        }
-
-        return Ok(Some((SelfTypeContext::Trait(application.definition()), requirement.subject())));
+        return Ok(Some((context, requirement.subject())));
     }
 
-    let values = binding_context.semantic_values();
-
-    let declaration = match instance.callable_instance() {
-        Some(callable) => callable.definition().symbol(),
-        None => {
-            let Some(substitution) = instance.substitution() else {
-                return Ok(None);
-            };
-
-            values.generic_substitution_data(substitution).owner().symbol()
-        }
-    };
-
-    let context = match SelfTypeContext::try_new(declaration) {
-        Some(context) => context,
-        None => {
-            let Some(context) = binding_context
-                .enclosing_self_type_context(declaration)
-                .map_err(binding_query_error)?
-            else {
-                return Ok(None);
-            };
-
-            context
-        }
+    let Some(context) = context else {
+        return Ok(None);
     };
 
     let subject = match context {

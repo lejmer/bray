@@ -54,6 +54,7 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
         DiagnosticCondition::Unit => "()".to_owned(),
         DiagnosticCondition::Result => "result".to_owned(),
         DiagnosticCondition::Argument(ordinal) => format!("argument {}", u64::from(*ordinal) + 1),
+        DiagnosticCondition::GenericArgument(ordinal) => format!("generic argument {}", u64::from(*ordinal) + 1),
         DiagnosticCondition::Application { subject, path, types, arguments } => {
             let types = super::source::format_english_type_arguments(types);
             let arguments = arguments.iter().map(format_condition).collect::<Vec<_>>().join(", ");
@@ -253,6 +254,11 @@ mod tests {
             format_condition(&every(2, "height", every(1, "width", cell))),
             "all({ each index2 in 0..height { yield all({ each index in 0..width { yield rows[index2][index]; } }); } })"
         );
+    }
+
+    #[test]
+    fn a_generic_argument_without_a_name_is_counted_from_one() {
+        assert_eq!(format_condition(&DiagnosticCondition::GenericArgument(0)), "generic argument 1");
     }
 
     #[test]

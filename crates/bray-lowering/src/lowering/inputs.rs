@@ -203,23 +203,7 @@ impl Lowerer<'_> {
                     );
                 };
 
-                let mut place = Self::retained_place(place);
-
-                if ordinal.is_none()
-                    && matches!(
-                        receiver,
-                        Some(bray_symbols::ReceiverMode::Shared | bray_symbols::ReceiverMode::Mutable)
-                    )
-                {
-                    let data = self.input.semantic_values().type_data(place.ty());
-
-                    let bray_symbols::TypeData::Borrow { target, .. } = data else {
-                        panic!("checked receiver input retains its selected borrow");
-                    };
-
-                    place = place.project(bray_ir::MirProjectionKind::Dereference, *target);
-                }
-
+                let place = self.condition_input_place(ordinal, receiver, place);
                 let kind = bray_symbols::BorrowKind::Shared;
 
                 let ty = self
@@ -236,6 +220,33 @@ impl Lowerer<'_> {
                 )
             })
             .collect()
+    }
+
+    /// Returns what a condition of a call reads of one staged input. It reads the value behind a borrowed receiver.
+    pub(super) fn condition_input_place(
+        &self,
+        ordinal: Option<u32>,
+        receiver: Option<bray_symbols::ReceiverMode>,
+        place: &MirPlace,
+    ) -> MirPlace {
+        let place = Self::retained_place(place);
+
+        if ordinal.is_some()
+            || !matches!(
+                receiver,
+                Some(bray_symbols::ReceiverMode::Shared | bray_symbols::ReceiverMode::Mutable)
+            )
+        {
+            return place;
+        }
+
+        let data = self.input.semantic_values().type_data(place.ty());
+
+        let bray_symbols::TypeData::Borrow { target, .. } = data else {
+            panic!("checked receiver input retains its selected borrow");
+        };
+
+        place.project(bray_ir::MirProjectionKind::Dereference, *target)
     }
 
     /// Consume the checked source before conversions can invoke another callable.

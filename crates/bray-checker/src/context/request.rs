@@ -294,6 +294,14 @@ pub trait CheckerRequestContext: Sync {
         Ok(self.symbols().callable_parameter(parameter))
     }
 
+    /// Returns a source or imported generic constant parameter. An imported one has no name.
+    fn generic_const_parameter(
+        &self,
+        parameter: bray_symbols::GenericConstParameterSymbolId,
+    ) -> CheckerQueryResult<Option<&bray_symbols::GenericConstParameterSymbol>, Self::UpstreamError> {
+        Ok(self.symbols().generic_const_parameter(parameter))
+    }
+
     /// Returns a source or imported structure declaration.
     fn structure(&self, id: StructSymbolId) -> CheckerQueryResult<Option<&StructSymbol>, Self::UpstreamError> {
         Ok(self.symbols().structure(id))
