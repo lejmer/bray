@@ -7,6 +7,7 @@ mod default;
 mod directive;
 mod execution;
 mod foreign;
+mod generic_need;
 mod implementation;
 mod module;
 mod predicate;
@@ -68,6 +69,7 @@ pub use foreign::{
     ForeignCallableContract, ForeignCallableDirection, ForeignStaticContract, NativeLinkKind, NativeLinkRequirement,
     NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence,
 };
+pub use generic_need::GenericNeed;
 pub use implementation::{
     ImplementationAmbiguity, ImplementationAmbiguityError, ImplementationCandidate, ImplementationCandidateError,
     ImplementationCandidateSet, ImplementationCandidateSetError, ImplementationCoherenceDomainKey,

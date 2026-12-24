@@ -210,6 +210,7 @@ pub(crate) fn selected_semantic_sections(
         crate::InterfaceSemanticRecordKind::CallFacts => Some(GENERIC_CONSTRAINT_SECTIONS),
         crate::InterfaceSemanticRecordKind::TypeRequirements => Some(GENERIC_CONSTRAINT_SECTIONS),
         crate::InterfaceSemanticRecordKind::TraitRefinement => Some(GENERIC_CONSTRAINT_SECTIONS),
+        crate::InterfaceSemanticRecordKind::GenericNeeds => Some(GENERIC_CONSTRAINT_SECTIONS),
         crate::InterfaceSemanticRecordKind::Implementation => Some(IMPLEMENTATION_SECTIONS),
         crate::InterfaceSemanticRecordKind::TargetProperty => Some(TARGET_SEMANTIC_SECTIONS),
         crate::InterfaceSemanticRecordKind::Runtime => Some(TARGET_SEMANTIC_SECTIONS),

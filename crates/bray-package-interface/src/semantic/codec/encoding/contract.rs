@@ -13,6 +13,7 @@ pub(super) fn encode_contracts(semantics: &InterfaceSemantics) -> EncodedSemanti
     encode_record_table(&mut encoder, &semantics.call_facts, encode_value);
     encode_record_table(&mut encoder, &semantics.type_requirements, encode_value);
     encode_record_table(&mut encoder, &semantics.trait_refinements, encode_value);
+    encode_record_table(&mut encoder, &semantics.generic_needs, encode_value);
 
     section(
         InterfaceSectionTag::Contracts,
@@ -20,7 +21,8 @@ pub(super) fn encode_contracts(semantics: &InterfaceSemantics) -> EncodedSemanti
             + semantics.callable_contracts.len()
             + semantics.call_facts.len()
             + semantics.type_requirements.len()
-            + semantics.trait_refinements.len(),
+            + semantics.trait_refinements.len()
+            + semantics.generic_needs.len(),
         encoder,
     )
 }

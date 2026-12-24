@@ -1,6 +1,7 @@
 use bray_bound_tree::{BoundUnit, BoundUnitKey};
 use bray_checker::ConstantReferenceResolution;
 use bray_diagnostics::DiagnosticBag;
+use bray_source::SourceSpan;
 use bray_symbols::{ConstantTermId, GenericSubstitutionId, LocalConstantSymbolId, SelfTypeContext, TypeId};
 
 use super::CompilationConstantTemplateResolver;
@@ -70,25 +71,17 @@ impl Compilation {
         }
     }
 
-    /// Resolves a constant that a block declares for the generic arguments of one instance.
-    pub(in crate::compilation) fn instantiated_block_constant_reference(
+    /// Evaluates an open constant expression for the generic arguments of one instance and returns the errors.
+    pub(in crate::compilation) fn instantiated_constant_diagnostics(
         &self,
-        unit: &BoundUnit,
-        constant: LocalConstantSymbolId,
+        term: ConstantTermId,
+        ty: TypeId,
+        written_at: Option<SourceSpan>,
         substitution: GenericSubstitutionId,
         contextual_self: Option<(SelfTypeContext, TypeId)>,
         cancellation: &CancellationToken,
-        diagnostics: &mut DiagnosticBag,
-    ) -> Result<ConstantReferenceResolution, FactQueryError> {
-        let resolution = self.block_constant_reference(unit, constant, cancellation, diagnostics)?;
-
-        let ConstantReferenceResolution::Term(term) = resolution else {
-            return Ok(resolution);
-        };
-
+    ) -> Result<DiagnosticBag, FactQueryError> {
         let values = self.semantic_value_store()?;
-        let syntax = block_constant_key(unit, constant).source();
-        let ty = self.block_constant_type(unit, constant, cancellation)?;
 
         let mut term = values
             .substitute_constant_term(term, substitution)
@@ -109,31 +102,22 @@ impl Compilation {
         }
 
         if !values.constant_term_is_closed(term) {
-            return Ok(ConstantReferenceResolution::Term(term));
+            return Ok(DiagnosticBag::new());
         }
 
         let checker = self.checker_context(cancellation)?;
         let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None);
         let ty = normalizer.normalize_type(ty).map_err(FactQueryError::from)?;
-
-        diagnostics.extend(normalizer.take_diagnostics());
+        let mut diagnostics = normalizer.take_diagnostics();
 
         let resolver = CompilationConstantTemplateResolver::new(self, cancellation);
 
-        let evaluated = checker_result(bray_checker::evaluate_constant_term(
-            &checker,
-            term,
-            ty,
-            &resolver,
-            Some(syntax.span()),
-        ))?;
+        let evaluated =
+            checker_result(bray_checker::evaluate_constant_term(&checker, term, ty, &resolver, written_at))?;
 
         diagnostics.extend(evaluated.diagnostics().iter().cloned());
 
-        Ok(match evaluated.into_parts().0 {
-            Some(evaluated) => ConstantReferenceResolution::Evaluated(evaluated),
-            None => ConstantReferenceResolution::Term(term),
-        })
+        Ok(diagnostics)
     }
 }
 

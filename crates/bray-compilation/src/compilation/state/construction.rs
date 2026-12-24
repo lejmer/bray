@@ -247,6 +247,7 @@ impl Compilation {
                 storage_cleanup: UnitQueryCache::new(),
                 memory_operations: UnitQueryCache::new(),
                 visible_bodies: UnitQueryCache::new(),
+                generic_needs: UnitQueryCache::new(),
                 constant_body_templates: UnitQueryCache::new(),
                 contract_clause_entries: UnitQueryCache::new(),
                 selected_body_behavior: UnitQueryCache::new(),

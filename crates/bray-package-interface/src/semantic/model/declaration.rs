@@ -4,9 +4,10 @@ use bray_base::shared_slice;
 use bray_bound_tree::{CheckedTemplate, CheckedTemplateKind};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableAbi, CallableContractSet, CallableParameterSymbolId, CallableSignatureTemplate,
-    CallableSymbolId, CheckedConstraint, DeclaredTypeRepresentation, GenericOwnerId, GenericParameterSymbolId,
-    ImplementationSymbolId, PredicateDefinitionState, PredicateSemanticSummary, PredicateSignatureTemplate,
-    SemanticIds, SemanticValue, SymbolIds, SymbolOrdinal, TargetDependency, UnevaluatedDefaultTemplate,
+    CallableSymbolId, CheckedConstraint, DeclaredTypeRepresentation, GenericNeed, GenericOwnerId,
+    GenericParameterSymbolId, ImplementationSymbolId, PredicateDefinitionState, PredicateSemanticSummary,
+    PredicateSignatureTemplate, SemanticIds, SemanticValue, SymbolIds, SymbolOrdinal, TargetDependency,
+    UnevaluatedDefaultTemplate,
 };
 
 use super::InterfaceIds;
@@ -340,6 +341,36 @@ impl<I: SemanticIds> TraitRefinementRecord<I> {
     /// Returns the refined application, in terms of the refinement's own parameters.
     pub const fn application(&self) -> &I::TraitApplication {
         &self.application
+    }
+}
+
+/// What the body of one generic callable needs from its arguments.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct GenericNeedsRecord<I: SemanticIds = SymbolIds> {
+    pub(crate) owner: I::Symbol<CallableSymbolId>,
+    pub(crate) needs: Arc<[GenericNeed<I>]>,
+}
+
+/// A `GenericNeedsRecord` with artifact-local identities.
+pub type InterfaceGenericNeeds = GenericNeedsRecord<InterfaceIds>;
+
+/// A `GenericNeedsRecord` loaded into a compilation.
+pub type ImportedGenericNeeds = GenericNeedsRecord;
+
+impl<I: SemanticIds> GenericNeedsRecord<I> {
+    /// Creates the record.
+    pub fn new(owner: I::Symbol<CallableSymbolId>, needs: impl IntoIterator<Item = GenericNeed<I>>) -> Self {
+        Self { owner, needs: shared_slice(needs) }
+    }
+
+    /// Returns the callable.
+    pub const fn owner(&self) -> &I::Symbol<CallableSymbolId> {
+        &self.owner
+    }
+
+    /// Returns what the body needs, in source order.
+    pub const fn needs(&self) -> &Arc<[GenericNeed<I>]> {
+        &self.needs
     }
 }
 

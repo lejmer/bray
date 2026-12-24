@@ -43,6 +43,11 @@ pub fn commit_interface_semantic_fragments(
     );
 
     extend_records(
+        &mut base.generic_needs,
+        committed.iter().flat_map(|fragment| fragment.generic_needs.iter().cloned()),
+    );
+
+    extend_records(
         &mut base.callable_signatures,
         committed
             .iter()
@@ -120,6 +125,13 @@ pub fn commit_interface_semantic_fragments(
     normalize_records(
         &mut base.trait_refinements,
         InterfaceSemanticRecordKind::TraitRefinement,
+        |left, right| left.owner == right.owner,
+        |record| record.owner.clone(),
+    )?;
+
+    normalize_records(
+        &mut base.generic_needs,
+        InterfaceSemanticRecordKind::GenericNeeds,
         |left, right| left.owner == right.owner,
         |record| record.owner.clone(),
     )?;
