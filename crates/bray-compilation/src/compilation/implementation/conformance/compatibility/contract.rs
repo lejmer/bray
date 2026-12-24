@@ -114,8 +114,8 @@ fn contract_set_mismatch(
     requirement: &CallableContractSet,
     fulfillment: &CallableContractSet,
 ) -> Result<Option<CallableContractMismatch>, FactQueryError> {
-    // An implementation member promises what the trait member promises, so only what it asks of its callers needs a
-    // check here. Its body is proven against the promises.
+    // An implementation member promises what the trait member promises, so only what it asks of its callers and what
+    // it ends need a check here. Its body is proven against the promises.
     if let Some(index) = added_requirement(
         context,
         generic_substitution,
@@ -126,6 +126,10 @@ fn contract_set_mismatch(
         fulfillment.invocation_preconditions(),
     )? {
         return Ok(Some(CallableContractMismatch::AddedRequirement { index }));
+    }
+
+    if let Some(index) = hidden_end(context, input_count, requirement, fulfillment)? {
+        return Ok(Some(CallableContractMismatch::HiddenEnd { index }));
     }
 
     if let Some(component) =
@@ -150,6 +154,39 @@ fn contract_set_mismatch(
         (None, None) => Ok(None),
         _ => Ok(Some(CallableContractMismatch::DeferredExecutionPresence)),
     }
+}
+
+/// Returns the position of the first promise of the implementation member that ends a trusted condition which the trait
+/// member requires, when the trait member doesn't say so. A caller of the trait member would still rely on the condition.
+fn hidden_end(
+    context: &CompatibilityContext<'_, '_>,
+    input_count: usize,
+    requirement: &CallableContractSet,
+    fulfillment: &CallableContractSet,
+) -> Result<Option<usize>, FactQueryError> {
+    let stated = |clauses: &[CallableContractClause]| {
+        clauses
+            .iter()
+            .map(|clause| match clause.predicate().and_then(|predicate| predicate.condition()) {
+                Some(condition) => {
+                    bray_checker::execution_condition_from_type_term(context.values, condition, input_count)
+                }
+                None => Ok(bray_checker::ExecutionCondition::unknown()),
+            })
+            .collect::<Result<Vec<_>, _>>()
+    };
+
+    let checker = context
+        .binding_context
+        .compilation()
+        .checker_context(context.binding_context.cancellation())?;
+
+    Ok(bray_checker::hidden_end(
+        &checker,
+        &stated(requirement.invocation_preconditions())?,
+        &stated(fulfillment.normal_completion_postconditions())?,
+        &stated(requirement.normal_completion_postconditions())?,
+    ))
 }
 
 /// Returns the position of the first requirement of the implementation member that asks more of its callers than the

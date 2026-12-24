@@ -5,8 +5,9 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundExpression, BoundNodeOrigin, BoundUnitKey, BoundUnitKind};
 use bray_checker::contract_argument_names;
 use bray_checker::flow::{
-    BodyClauses, Postcondition, PredicateCondition, TypeRequirement, TypeRequirements, UnprovenPostcondition, WriteSet,
-    changed_input_diagnostic, unfollowed_requirement_diagnostics, unproven_postcondition_diagnostics,
+    BodyClauses, EndedRequirement, Postcondition, PredicateCondition, TypeRequirement, TypeRequirements,
+    UnprovenPostcondition, WriteSet, changed_input_diagnostic, ended_requirement_diagnostics,
+    unfollowed_requirement_diagnostics, unproven_postcondition_diagnostics,
 };
 use bray_compiler_known::ImplementationHook;
 use bray_declarations::SyntaxAnchor;
@@ -285,6 +286,39 @@ impl Compilation {
 
         self.check_unit(key, cancellation, |request| {
             unfollowed_requirement_diagnostics(request, definition.into_any(), &unfollowed, &names)
+        })
+    }
+
+    /// Returns the errors for the trusted conditions that the declaration of a body requires and that the body ends without
+    /// saying so.
+    pub(super) fn ended_requirement_errors(
+        &self,
+        key: &BoundUnitKey,
+        own: &OwnClauses,
+        ended: &[EndedRequirement],
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        // The type of a lambda doesn't keep the order of its requirements.
+        let sources = match self.body_callable(key)? {
+            Some(callable) => self
+                .clause_sources(
+                    callable,
+                    own.group,
+                    CallableContractClauseKind::Requires,
+                    cancellation,
+                    |predicate| Ok(predicate.condition().is_some()),
+                )?
+                .into_iter()
+                .map(Some)
+                .collect(),
+            None => vec![None; own.requires.len()],
+        };
+
+        let clauses = own.requires.iter().copied().zip(sources).collect::<Vec<_>>();
+        let names = self.input_names(key, cancellation)?;
+
+        self.check_unit(key, cancellation, |request| {
+            ended_requirement_diagnostics(request, ended, &names, &clauses)
         })
     }
 

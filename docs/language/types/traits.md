@@ -809,8 +809,10 @@ generic satisfaction, or public API compatibility.
 
 An implementation member must satisfy the caller-visible contract of the trait member it fulfills.
 
-It can promise more than the trait member. A call to a known implementation member can rely on that. A call through the
-trait member can't, unless the caller states a [refinement](#trait-refinements) that asks for it.
+It can promise more than the trait member, but the trait member must also state which required trusted conditions
+[the implementation member ends](../contracts-and-trust/obligation-propagation.md). A call to a known implementation
+member can rely on the additional promises. A call through the trait member can't, unless the caller states a
+[refinement](#trait-refinements) that asks for it.
 
 Where the trait member's result type is `T?`, the implementation member can declare the result type `T`. It then
 promises that every normal completion produces a value, as `ensures(result matches ?_)` would. A call to the known

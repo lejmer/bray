@@ -168,10 +168,16 @@ trusted internal predicate retirement_entry(pointer: DataPointer<Reference>);
 @abi(c)
 trusted internal func destruction(pos pointer: DataPointer<Reference>)
     requires(trusted reference_slot(pointer = pointer), trusted retirement_entry(pointer = pointer))
+    ensures(!trusted reference_slot(pointer = pointer), !trusted retirement_entry(pointer = pointer))
 {
     let retire = trusted lambda(pos slot: DataPointer<Reference>) -> Reference
         requires(trusted reference_slot(pointer = slot), trusted retirement_entry(pointer = slot))
-        ensures(trusted retained(owner = &result), trusted owned_reference(owner = &result))
+        ensures(
+            trusted retained(owner = &result),
+            trusted owned_reference(owner = &result),
+            !trusted reference_slot(pointer = slot),
+            !trusted retirement_entry(pointer = slot),
+        )
         uses(raw_memory)
     {
         let permit = trusted lambda(pos slot: DataPointer<Reference>)
@@ -203,7 +209,11 @@ trusted internal func destroy_reference(pos reference: Reference)
     // Only the actual retiring reference can move the value out.
     let take = trusted lambda(pos owner: &Reference) -> Domain
         requires(trusted retained(owner = owner), trusted retiring(owner = owner))
-        ensures(trusted std.sync.spin_lock.valid(&result.state.instance))
+        ensures(
+            trusted std.sync.spin_lock.valid(&result.state.instance),
+            !trusted retained(owner = owner),
+            !trusted retiring(owner = owner),
+        )
         uses(raw_memory)
     {
         let permit = trusted lambda(pos owner: &Reference)

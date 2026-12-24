@@ -387,7 +387,7 @@ pub fn unproven_postcondition_diagnostics<C: CheckerRequestContext + ?Sized>(
 }
 
 /// Points at the operations that ended the evidence for a trusted condition.
-fn with_evidence_ends<'a, C: CheckerRequestContext + ?Sized>(
+pub(super) fn with_evidence_ends<'a, C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     diagnostic: Diagnostic,
     ends: impl IntoIterator<Item = &'a SyntaxAnchor>,

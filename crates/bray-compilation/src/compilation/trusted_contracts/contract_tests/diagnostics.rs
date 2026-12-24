@@ -457,7 +457,8 @@ fn trusted_obligation_diagnostics_retain_the_condition_and_its_role() {
             }
             DiagnosticContractObligationKind::ExecutionRequirement
             | DiagnosticContractObligationKind::CleanupRequirement
-            | DiagnosticContractObligationKind::ElementAccess => {
+            | DiagnosticContractObligationKind::ElementAccess
+            | DiagnosticContractObligationKind::OwnRequirement => {
                 unreachable!("this fixture checks the contracts of calls and what types require")
             }
         }

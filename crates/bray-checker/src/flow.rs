@@ -16,6 +16,7 @@ mod domains;
 mod elaboration;
 mod element_diagnostic;
 mod emptied;
+mod ended_diagnostic;
 mod escapes;
 mod facts;
 mod filled_arrays;
@@ -26,6 +27,7 @@ mod liveness;
 mod loans;
 mod losses;
 mod moves;
+mod needs;
 mod obligations;
 mod operators;
 mod part_ends;
@@ -66,6 +68,7 @@ pub use diagnostic::{
 pub use elaboration::{CleanupTypes, MutualBorrow, UnfinishedEnd, cleanup_plan, mutually_borrowing_owners};
 pub use element_diagnostic::element_obligation;
 pub use emptied::{MovedTypes, UnrestoredMove, unrestored_moves};
+pub use ended_diagnostic::ended_requirement_diagnostics;
 pub use escapes::{
     BorrowExit, BorrowLimit, DefaultResult, EntryPaths, EscapingBorrow, default_result, escaping_borrows,
     escaping_borrows_on,
@@ -82,10 +85,11 @@ pub use loans::{
     SharedChanges, StaticPart, StoredBorrows, is_behind_reference,
 };
 pub use moves::{IncompleteEnd, incomplete_ends};
-pub use obligations::{
-    BodyClauses, CompletionClauses, FinalizerPromise, Obligations, Postcondition, calls_with_evident_requirements,
-    calls_with_requirements, calls_with_trusted_guarantees, gets_trusted_evidence, transfers_values, uses_raw_memory,
+pub use needs::{
+    calls_with_evident_requirements, calls_with_requirements, calls_with_trusted_guarantees, gets_trusted_evidence,
+    transfers_values, uses_raw_memory,
 };
+pub use obligations::{BodyClauses, CompletionClauses, FinalizerPromise, Obligations, Postcondition};
 pub use part_ends::{PartEnds, borrowed_ended_parts};
 pub use paths::{MovePathId, MovePaths, PathReach, PathStep};
 pub use promises::{
@@ -101,7 +105,8 @@ pub use terminal::{TerminalBreach, TerminalTypes, terminal_breaches, written_val
 pub use terms::{BodyTerms, BodyValueName, PredicateCondition, TermAnalysis, TermState};
 pub use types::{BodyTypes, ContainedParts};
 pub use unproven::{
-    MissingProof, TypeRequirementPoint, UnprovenClauses, UnprovenPostcondition, UnprovenRequirement, UnprovenValue,
+    EndedRequirement, MissingProof, RequirementPoint, UnprovenClauses, UnprovenPostcondition, UnprovenRequirement,
+    UnprovenValue,
 };
 pub use value_diagnostic::{unproven_subject_diagnostics, unproven_value_diagnostics};
 pub use values::{TypeRequirement, TypeRequirements, changed_types};

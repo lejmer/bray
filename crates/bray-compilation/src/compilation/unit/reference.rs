@@ -504,24 +504,32 @@ impl ReferenceSelector<'_, '_> {
 
         let span = site.span();
 
+        let diagnostic = bray_diagnostics::Diagnostic::new(
+            bray_diagnostics::DiagnosticKind::CheckingIncompatibleExpressionType,
+            bray_diagnostics::SeverityKind::Error,
+        )
+        .with_primary_span(span)
+        .with_label(bray_diagnostics::DiagnosticLabel::primary(
+            bray_diagnostics::DiagnosticLabelKind::IncompatibleExpressionType,
+            span,
+        ))
+        .with_arg(bray_diagnostics::DiagnosticArg::expected_type(bray_checker::diagnostic_type(
+            checker_context,
+            expected,
+        )?))
+        .with_arg(bray_diagnostics::DiagnosticArg::actual_type(bray_checker::diagnostic_type(
+            checker_context,
+            actual.callable_type(),
+        )?));
+
         self.diagnostics.add(
-            bray_diagnostics::Diagnostic::new(
-                bray_diagnostics::DiagnosticKind::CheckingIncompatibleExpressionType,
-                bray_diagnostics::SeverityKind::Error,
-            )
-            .with_primary_span(span)
-            .with_label(bray_diagnostics::DiagnosticLabel::primary(
-                bray_diagnostics::DiagnosticLabelKind::IncompatibleExpressionType,
-                span,
-            ))
-            .with_arg(bray_diagnostics::DiagnosticArg::expected_type(bray_checker::diagnostic_type(
-                checker_context,
-                expected,
-            )?))
-            .with_arg(bray_diagnostics::DiagnosticArg::actual_type(bray_checker::diagnostic_type(
-                checker_context,
-                actual.callable_type(),
-            )?)),
+            if bray_checker::conversion_hides_end(checker_context, actual.callable_type(), expected) {
+                diagnostic.with_note(bray_diagnostics::DiagnosticNote::new(
+                    bray_diagnostics::DiagnosticNoteKind::StateEndInCallableType,
+                ))
+            } else {
+                diagnostic
+            },
         );
 
         Ok(())

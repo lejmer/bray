@@ -25,6 +25,7 @@ trusted internal func registration(
         trusted bray.runtime.bootstrap.event.callback_slot(pointer = callback),
         trusted bray.runtime.bootstrap.host.product.native_host()
     )
+    ensures(result != 0 || !trusted bray.runtime.bootstrap.event.callback_slot(pointer = callback))
 {
     let header = trusted read_header(pointer, callback);
     let owner = trusted borrow_reference(&pointer, pointer);
@@ -65,7 +66,8 @@ trusted internal func read_header(
     )
     ensures(
         trusted reference_slot(pointer = pointer),
-        trusted bray.runtime.bootstrap.event.callback_owned(owner = &result)
+        trusted bray.runtime.bootstrap.event.callback_owned(owner = &result),
+        !trusted bray.runtime.bootstrap.event.callback_slot(pointer = callback),
     )
 {
     return trusted bray.runtime.bootstrap.event.read_callback(callback);

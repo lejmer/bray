@@ -29,6 +29,11 @@ trusted internal func activation(
             bray.runtime.bootstrap.storage.Lease
         >(pointer = destination),
     )
+    ensures(
+        std.memory.is_null<bray.runtime.bootstrap.storage.Descriptor>(descriptor) || trusted core.memory.initialized_as<
+            bray.runtime.bootstrap.storage.Descriptor
+        >(pointer = descriptor)
+    )
     uses(raw_memory, unchecked_init)
 {
     if std.memory.is_null<bray.runtime.bootstrap.storage.Descriptor>(descriptor)
@@ -89,8 +94,10 @@ trusted internal func retirement(
         trusted core.memory.valid_read<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
         trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome)
     )
-    uses(raw_memory, unchecked_init)
+    uses(raw_memory)
 {
+    let unused = trusted keep_reservation(handle, outcome);
+
     let lease: bray.runtime.bootstrap.storage.Lease = if std.memory.is_null<bray.runtime.bootstrap.storage.Lease>(
         backing
     )
@@ -102,38 +109,50 @@ trusted internal func retirement(
         yield trusted std.memory.read<bray.runtime.bootstrap.storage.Lease>(backing);
     };
 
+    trusted release_payload(lease);
+    trusted bray.runtime.bootstrap.recycle_reservation(unused);
+}
+
+// A panic report keeps the reserved record. Returns the reservation that no report keeps, or zero.
+trusted internal func keep_reservation(
+    pos handle: usize,
+    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+) -> usize
+    requires(
+        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
+        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
+        trusted core.memory.valid_read<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
+        trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome)
+    )
+    executes(total)
+    uses(raw_memory, unchecked_init)
+{
     let mut result: bray.runtime.bootstrap.ReportOutcome = trusted std.memory.read<
         bray.runtime.bootstrap.ReportOutcome
     >(outcome);
 
-    trusted release_payload(lease, outcome);
+    let kept = result.state == bray.runtime.bootstrap.RUN_PANICKED && result.report.primary_present != 0 &&
+        result.report.reserved == 0;
 
-    if result.state == bray.runtime.bootstrap.RUN_PANICKED && result.report.primary_present != 0 &&
-        result.report.reserved == 0
+    if kept
     {
         result.report.reserved = handle;
-        trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
+    }
+
+    trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
+
+    return if kept
+    {
+        yield 0;
     }
     else
     {
-        trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(outcome, result);
-        trusted bray.runtime.bootstrap.recycle_reservation(handle);
-    }
+        yield handle;
+    };
 }
 
-trusted internal func release_payload(
-    pos lease: bray.runtime.bootstrap.storage.Lease,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-)
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
-    )
-    ensures(
-        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
-    )
+trusted internal func release_payload(pos lease: bray.runtime.bootstrap.storage.Lease)
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(intrinsic)
 {
     if lease.slot == 0

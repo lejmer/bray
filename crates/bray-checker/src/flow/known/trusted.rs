@@ -6,6 +6,7 @@ mod collect;
 mod completions;
 mod copies;
 mod denials;
+mod ended;
 mod ends;
 mod facts;
 mod flow;

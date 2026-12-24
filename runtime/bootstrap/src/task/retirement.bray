@@ -51,6 +51,7 @@ trusted internal func reference_release(pos pointer: DataPointer<Reference>) -> 
         trusted reference_disposal(owner = &pointer),
         trusted bray.runtime.bootstrap.host.product.native_host()
     )
+    ensures(!trusted reference_slot(owner = &pointer), !trusted reference_disposal(owner = &pointer))
 {
     let reference = trusted read_disposing_reference(&pointer);
 
@@ -65,7 +66,12 @@ internal predicate owned_reference(owner: &Reference) = storage_owned(owner = &o
 
 trusted internal func read_disposing_reference(pos owner: &DataPointer<Reference>) -> Reference
     requires(trusted reference_slot(owner = owner), trusted reference_disposal(owner = owner))
-    ensures(trusted retained(owner = &result), trusted owned_reference(owner = &result))
+    ensures(
+        trusted retained(owner = &result),
+        trusted owned_reference(owner = &result),
+        !trusted reference_slot(owner = owner),
+        !trusted reference_disposal(owner = owner),
+    )
     borrows(owner.*)
     uses(raw_memory)
 {

@@ -242,7 +242,10 @@ trusted internal func store_attachment_cleanup(
         trusted attachment_exit_inactive(owner = &owner),
         trusted prepared_attachment_exit(owner = &owner, slot = &selected.slot, lease = lease)
     )
-    ensures(trusted host_access_live(owner = &lease.acquisition))
+    ensures(
+        trusted host_access_live(owner = &lease.acquisition),
+        !selected.pending || !trusted vacant_attachment_exit(slot = &selected.slot, lease = lease),
+    )
     executes(total)
     uses(raw_memory, unchecked_init)
 {

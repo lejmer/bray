@@ -392,10 +392,15 @@ trusted internal func arena_reference_release(pos input: DataPointer<ArenaRefere
         trusted arena_reference_disposal(owner = &input),
         trusted bray.runtime.bootstrap.host.product.native_host()
     )
+    ensures(!trusted arena_reference_slot(owner = &input), !trusted arena_reference_disposal(owner = &input))
 {
     let take = trusted lambda(pos input: &DataPointer<ArenaReference>) -> ArenaReference
         requires(trusted arena_reference_slot(owner = input), trusted arena_reference_disposal(owner = input))
-        ensures(trusted arena_retained(owner = &result))
+        ensures(
+            trusted arena_retained(owner = &result),
+            !trusted arena_reference_slot(owner = input),
+            !trusted arena_reference_disposal(owner = input),
+        )
         uses(raw_memory)
     {
         let pointer = trusted std.memory.read<DataPointer<ArenaReference>>(

@@ -127,6 +127,10 @@ trusted internal func snapshot(
         trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer),
         trusted active_destination(pointer = pointer, output = output),
     )
+    ensures(
+        trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer),
+        trusted active_destination(pointer = pointer, output = output)
+    )
     uses(raw_memory, unchecked_init)
 {
     let query = trusted lambda(

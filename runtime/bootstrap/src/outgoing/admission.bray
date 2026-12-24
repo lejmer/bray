@@ -21,6 +21,7 @@ trusted internal func admission(
         trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
         trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
     )
+    ensures(trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer))
     uses(raw_memory, unchecked_init)
 {
     let bundle = trusted std.memory.read<bray.runtime.bootstrap.storage.Bundle>(pointer);

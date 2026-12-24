@@ -485,6 +485,10 @@ fn raw_slot_moves_preserve_only_live_disjoint_initialization() {
                     trusted core.memory.initialized_as<Header>(pointer = incident),
                     {non_overlapping}
                 )
+                ensures(
+                    !trusted core.memory.initialized_as<Header>(pointer = primary),
+                    !trusted core.memory.initialized_as<Header>(pointer = incident),
+                )
                 uses(raw_memory)
             {{
                 let first = trusted core.memory.read<Header>(primary);
@@ -512,6 +516,10 @@ fn raw_slot_moves_preserve_only_live_disjoint_initialization() {
                         trusted core.memory.aligned_for<example.package.api.Header>(pointer = incident),
                         trusted core.memory.initialized_as<example.package.api.Header>(pointer = incident),
                         CONTRACT
+                    )
+                    ensures(
+                        !trusted core.memory.initialized_as<example.package.api.Header>(pointer = primary),
+                        !trusted core.memory.initialized_as<example.package.api.Header>(pointer = incident),
                     )
                 { return trusted example.package.api.read_both(primary, incident); }
             "
