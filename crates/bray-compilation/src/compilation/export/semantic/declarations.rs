@@ -5,10 +5,10 @@ use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, CheckedTemplateKind};
 use bray_diagnostics::DiagnosticResult;
 use bray_package_interface::{
-    ImportedCallFacts, ImportedTraitRefinement, ImportedTypeRequirements, InterfaceCallFacts,
+    ImportedCallFacts, ImportedGenericNeeds, ImportedTraitRefinement, ImportedTypeRequirements, InterfaceCallFacts,
     InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceConstraint, InterfaceDeclarationTemplate,
-    InterfaceDeclaredType, InterfaceGenericDeclaration, InterfacePredicateDefinition, InterfaceTraitRefinement,
-    InterfaceTypeRepresentation, InterfaceTypeRequirements,
+    InterfaceDeclaredType, InterfaceGenericDeclaration, InterfaceGenericNeeds, InterfacePredicateDefinition,
+    InterfaceTraitRefinement, InterfaceTypeRepresentation, InterfaceTypeRequirements,
 };
 use bray_symbols::{
     AnySymbolId, CallableContractClauseKind, CallableContractSet, CallableContractTemplate,
@@ -40,6 +40,7 @@ pub(super) struct ExportedDeclarations {
     pub(super) call_facts: Vec<InterfaceCallFacts>,
     pub(super) type_requirements: Vec<InterfaceTypeRequirements>,
     pub(super) trait_refinements: Vec<InterfaceTraitRefinement>,
+    pub(super) generic_needs: Vec<InterfaceGenericNeeds>,
     pub(super) predicate_definitions: Vec<InterfacePredicateDefinition>,
     pub(super) declared_types: Vec<InterfaceDeclaredType>,
     pub(super) type_representations: Vec<InterfaceTypeRepresentation>,
@@ -390,6 +391,32 @@ pub(super) fn export_call_facts(
     let record = ImportedCallFacts::new(symbol, body.facts().clone());
 
     semantics.call_facts.push(export.value(&record)?);
+
+    Ok(())
+}
+
+/// Exports what the body of a generic callable needs from its generic arguments.
+pub(super) fn export_generic_needs(
+    compilation: &Compilation,
+    symbol: AnySymbolId,
+    export: &mut SemanticExporter<'_>,
+    semantics: &mut ExportedDeclarations,
+) -> Result<(), PackageInterfaceExportError> {
+    let (Some(callable), Some(definition)) =
+        (CallableSymbolId::try_from_any(symbol), CallableDefinitionId::try_new(symbol))
+    else {
+        return Ok(());
+    };
+
+    let needs = compilation
+        .generic_needs(definition, &compilation.state.cancellation)
+        .map_err(super::super::fact_query_export_error)?;
+
+    if !needs.is_empty() {
+        let record = ImportedGenericNeeds::new(callable, needs.iter().map(|(need, _)| need.clone()));
+
+        semantics.generic_needs.push(export.value(&record)?);
+    }
 
     Ok(())
 }

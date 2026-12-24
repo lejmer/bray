@@ -130,6 +130,8 @@ impl InterfaceSemantics {
             left.owner < right.owner
         })?;
 
+        check_record_order(&self.generic_needs, Kind::GenericNeeds, |left, right| left.owner < right.owner)?;
+
         check_record_order(&self.callable_signatures, Kind::CallableSignature, |left, right| {
             left.owner < right.owner
         })?;

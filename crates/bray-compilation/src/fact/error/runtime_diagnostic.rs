@@ -107,6 +107,7 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::StorageCleanup(_) => "storage_cleanup",
         Value::MemoryOperations(_) => "memory_operations",
         Value::VisibleBody(_) => "visible_body",
+        Value::GenericNeeds(_) => "generic_needs",
         Value::ConstantBodyTemplate(_) => "constant_body_template",
         Value::ContractClauseEntries(_) => "contract_clause_entries",
         Value::SelectedBodyBehavior(_) => "selected_body_behavior",

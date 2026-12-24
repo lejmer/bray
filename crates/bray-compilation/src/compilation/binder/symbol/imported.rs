@@ -1,10 +1,12 @@
+use std::sync::Arc;
+
 use crate::compilation::binder::BindingQueryResult;
 use bray_binder::BindingQueryError;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_package_interface::{ImportedImplementation, ImportedSemanticRecord, InterfaceSemanticRecordKind};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableContractTemplate, CallableSignatureTemplate, GenericArgumentTemplate,
-    GenericDeclarationTemplate, GenericOwnerId, ImportedSemanticAddress, PredicateDefinitionState,
+    GenericDeclarationTemplate, GenericNeed, GenericOwnerId, ImportedSemanticAddress, PredicateDefinitionState,
     PredicateDefinitionSymbolId, PredicateSemanticSummary, TraitApplicationId, TraitApplicationTemplate,
     UnevaluatedDefaultTemplate,
 };
@@ -203,6 +205,24 @@ pub(in crate::compilation) fn imported_call_facts(
         records => Err(invalid_imported_record_set(
             address,
             InterfaceSemanticRecordKind::CallFacts,
+            records,
+        )),
+    }
+}
+
+/// Returns what the body of an imported generic callable needs from its generic arguments.
+pub(in crate::compilation) fn imported_generic_needs(
+    context: &CompilationBindingContext<'_>,
+    address: ImportedSemanticAddress,
+) -> BindingQueryResult<Arc<[GenericNeed]>> {
+    let result = imported_records(context, address, InterfaceSemanticRecordKind::GenericNeeds)?;
+
+    match result.value().as_ref() {
+        [] => Ok(Arc::default()),
+        [ImportedSemanticRecord::GenericNeeds(record)] => Ok(Arc::clone(record.needs())),
+        records => Err(invalid_imported_record_set(
+            address,
+            InterfaceSemanticRecordKind::GenericNeeds,
             records,
         )),
     }
