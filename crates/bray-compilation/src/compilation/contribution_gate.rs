@@ -19,9 +19,9 @@ use bray_diagnostics::{
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnyConstantDefinitionId, AnySymbolId, ConstantInstanceKey, ConstantValueData, ConstantValueId, ConstantValueKind,
-    DirectiveArgumentTemplate, DirectiveKind, DirectiveSurface, DirectiveTemplate, IntegerConstant, IntegerSign,
-    ModuleContributionGate, ModuleSymbol, NamedTypeSymbolId, ProductKind, StructSymbolId, TargetDependency,
-    TargetInput, TargetLayoutDependency, TargetPropertyDependency, TargetTrailingLayout, TypeId,
+    DirectiveArgumentName, DirectiveArgumentTemplate, DirectiveKind, DirectiveSurface, DirectiveTemplate,
+    IntegerConstant, IntegerSign, ModuleContributionGate, ModuleSymbol, NamedTypeSymbolId, ProductKind, StructSymbolId,
+    TargetDependency, TargetInput, TargetLayoutDependency, TargetPropertyDependency, TargetTrailingLayout, TypeId,
 };
 use bray_target::{TargetPropertyKind, TargetPropertyValue};
 
@@ -299,16 +299,21 @@ impl Compilation {
         let test_enabled = test_directive.is_none_or(|_| self.product_kind() == ProductKind::Test);
 
         let target_gate = match first_directive(&directives, DirectiveKind::Target) {
-            Some(directive) => match directive.arguments().first() {
-                Some(argument) => {
+            Some(directive) => match directive.arguments() {
+                [argument] if *argument.name() == DirectiveArgumentName::Positional => {
                     let key = self.module_contribution_gate_key(module, argument)?;
 
                     self.evaluate_module_target_gate(key, cancellation)?
                 }
-                None => {
-                    let syntax = directive.syntax();
+                arguments => {
+                    // Binding the directive already reports an argument with broken syntax.
+                    if !diagnostics.has_errors() {
+                        let syntax = arguments
+                            .last()
+                            .map_or(directive.syntax(), |argument| argument.expression().syntax());
 
-                    diagnostics.add(malformed_directive_argument_diagnostic(syntax.span()));
+                        diagnostics.add(malformed_directive_argument_diagnostic(syntax.span()));
+                    }
 
                     DiagnosticResult::without_diagnostics(ModuleContributionGate::new(false, []))
                 }
@@ -914,6 +919,24 @@ mod tests {
         let ordered = compilation("@target(target.identity.SYSTEM < \"windows\") module app;");
 
         assert!(module_gate(&ordered).diagnostics().has_errors());
+    }
+
+    #[test]
+    fn target_gates_have_one_positional_condition() {
+        for arguments in ["", "true, false", "true, true", "x = true"] {
+            let compilation = compilation(&format!("@target({arguments}) module app;"));
+            let gate = module_gate(&compilation);
+
+            assert!(!gate.value().is_enabled(), "{arguments}");
+
+            let kinds = gate
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.kind())
+                .collect::<Vec<_>>();
+
+            assert_eq!(kinds, [DiagnosticKind::BindingMalformedDirectiveArgument], "{arguments}");
+        }
     }
 
     #[test]
