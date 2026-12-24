@@ -309,7 +309,7 @@ trusted internal func native_thread_control(pos operation: u32) -> u32
     return 0;
 }
 
-// The control answers until the thread has left the runtime, so that it also covers the cleanup of its statics.
+// The control answers until the thread starts to leave the runtime. The cleanup of its statics sees no request.
 trusted internal func enter_native_thread_run(pos control_pointer: DataPointer<ThreadControl>)
     uses(intrinsic, layout_reinterpret, raw_memory)
 {
