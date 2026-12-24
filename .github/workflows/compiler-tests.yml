@@ -22,8 +22,10 @@ on:
 permissions:
   contents: read
 
+# A draft's run skips every job. It has its own group, so that a push right before the pull request becomes ready can't
+# cancel the run that checks it.
 concurrency:
-  group: compiler-tests-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || 'fast' }}
+  group: compiler-tests-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'full' || github.event.pull_request.draft && 'draft' || 'fast' }}
   cancel-in-progress: true
 
 jobs:
