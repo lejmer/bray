@@ -149,6 +149,7 @@ trusted internal func invoke(
 
     let (outgoing, retired) = trusted prepare_outputs(
         cursor,
+        invocation.thread,
         invocation.operation matches bray.runtime.bootstrap.activation.callback.Operation.Destroy
     );
 
@@ -422,6 +423,7 @@ trusted internal func admit_and_enter_cleanup(
 // owned while frame records transfer into them.
 trusted internal func prepare_outputs(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
+    pos thread: u64,
     pos destroying: bool
 ) -> (bray.runtime.bootstrap.ReportRecords, bray.runtime.bootstrap.activation.Progress)
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
@@ -440,6 +442,11 @@ trusted internal func prepare_outputs(
     };
 
     let resident = trusted access(cursor);
+
+    // A frame that may move can wait next in a state that stays on its thread, such
+    // as cleanup. That state belongs to the thread that runs the frame now, not to
+    // the one that started it.
+    resident.origin = thread;
 
     let records = std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
         &mut resident.outgoing,

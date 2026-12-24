@@ -1324,6 +1324,7 @@ typedef struct ActivationInvocation
     ActivationProgress* progress;
     ActivationRecords* records;
     uint32_t admission;
+    uint64_t thread;
 } ActivationInvocation;
 
 typedef void (*ActivationCallback)(ActivationInvocation*);
@@ -1403,6 +1404,7 @@ static void activation_ready(ActivationInvocation* invocation)
 {
     const ActivationExecution* execution = invocation->execution;
 
+    invocation->thread = bray_runtime_current_native_thread_identity();
     invocation->admission = execution->address != 0 &&
             execution->requirements.lanes == 0 &&
             execution->requirements.affinity <= 1 &&
@@ -1838,6 +1840,7 @@ static void composition_ready(ActivationInvocation* invocation)
 {
     const ActivationExecution* execution = invocation->execution;
 
+    invocation->thread = bray_runtime_current_native_thread_identity();
     invocation->admission = execution->address != 0 &&
             execution->requirements.affinity == 1 &&
             execution->requirements.lanes == 1 &&

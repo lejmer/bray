@@ -54,6 +54,7 @@ internal struct Invocation
     progress: DataPointer<bray.runtime.bootstrap.activation.Progress>;
     records: DataPointer<bray.runtime.bootstrap.ReportRecords>;
     mut admission: u32;
+    mut thread: u64;
 }
 
 trusted internal predicate authorized(owner: &CallAcquisition);
@@ -64,7 +65,8 @@ trusted internal predicate outputs_owned(owner: &CallAcquisition);
 trusted internal predicate returned(owner: &CallAcquisition);
 
 // Both callbacks borrow the same Source-owned call. Admission changes only its
-// status, while invocation fills the independently retained output slots.
+// status and the thread that runs the producer, while invocation fills the
+// independently retained output slots.
 internal callable Ready =
     @abi(c)
     trusted func(pos pointer: DataPointer<Invocation>)
@@ -146,7 +148,8 @@ trusted internal func prepare_invocation(
         operation = selected_operation(operation, argument),
         progress = std.memory.address_of_mut<bray.runtime.bootstrap.activation.Progress>(progress),
         records = std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(records),
-        admission = 0
+        admission = 0,
+        thread = 0
     };
 }
 

@@ -1,0 +1,95 @@
+module cleanup_thread;
+
+using core.atomic;
+using std.run;
+using std.task;
+using std.thread;
+using std.thread.IdEquatable;
+
+struct Counter
+{
+    value: core.atomic.Atomic<usize>;
+}
+
+static BEGUN: Counter =
+{
+    value = core.atomic.initialize<usize>(0)
+};
+
+static FINALIZED: Counter =
+{
+    value = core.atomic.initialize<usize>(0)
+};
+
+// Records the thread of the body that creates it. No task waits between that and the start of its cleanup.
+struct Tracked
+{
+    thread: std.thread.Id;
+
+    async finalize()
+    {
+        assert(std.thread.current_id() == self.thread, "cleanup changed its thread before its first wait");
+
+        await std.task.yield_now();
+        await std.task.yield_now();
+
+        assert(std.thread.current_id() == self.thread, "cleanup changed its thread during a wait");
+
+        _ = core.atomic.fetch_add<usize, 3>(&FINALIZED.value, value = 1);
+    }
+}
+
+func tracked() -> Tracked
+{
+    return
+    {
+        thread = std.thread.current_id()
+    };
+}
+
+async func holding(pos value: Tracked)
+{
+    await std.task.yield_now();
+}
+
+async func finalize_local()
+{
+    let value = tracked();
+
+    _ = core.atomic.fetch_add<usize, 3>(&BEGUN.value, value = 1);
+}
+
+async func drop_unstarted()
+{
+    let pending = holding(tracked());
+
+    _ = core.atomic.fetch_add<usize, 3>(&BEGUN.value, value = 1);
+}
+
+// The thread that starts a task stays blocked until another thread has begun it. The cleanup of the task therefore
+// starts on a different thread than the one that started it.
+func wait_until_begun(pos count: usize)
+{
+    with _ = std.run.blocking()
+    {
+        while core.atomic.load<usize, 1>(&BEGUN.value) < count {}
+    }
+}
+
+async func main()
+    requires(main_thread_execution())
+{
+    let local = finalize_local().start();
+
+    wait_until_begun(1);
+
+    try await local.join();
+
+    let unstarted = drop_unstarted().start();
+
+    wait_until_begun(2);
+
+    try await unstarted.join();
+
+    assert(core.atomic.load<usize, 1>(&FINALIZED.value) == 2, "a finalizer did not finish");
+}
