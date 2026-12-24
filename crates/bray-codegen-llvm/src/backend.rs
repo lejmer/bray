@@ -24,7 +24,7 @@ use crate::bitcode::{merge_modules, thin_lto_bitcode};
 use crate::machine::LlvmTargetMachine;
 use crate::mapping::{LlvmTypeMappings, create_debug_metadata, declare_symbols};
 use crate::optimization::optimize_module;
-use crate::serialization::serialize_artifact;
+use crate::serialization::{ModuleUse, serialize_artifact};
 use crate::session::LlvmBackendSession;
 use crate::translation::{TranslationError, assume_empty_entry_outcomes, translate_instances};
 
@@ -181,7 +181,7 @@ impl LlvmCodeGenerator {
         {
             let kind = BackendArtifactKind::UnoptimizedBackendIr;
 
-            match self.serialize_artifact(request, &machine, &module, kind) {
+            match self.serialize_artifact(request, &machine, &module, kind, ModuleUse::Kept) {
                 Ok(None) => return Ok(CodegenOutcome::cancelled(DiagnosticBag::new())),
                 Ok(Some(content)) => {
                     serialized.insert(kind, Ok(content));
@@ -208,7 +208,9 @@ impl LlvmCodeGenerator {
         let mut diagnostics = DiagnosticBag::new();
         let mut warned = std::collections::BTreeSet::new();
 
-        for entry in request.artifacts().entries() {
+        let entries = request.artifacts().entries();
+
+        for entry in entries {
             if request.cancellation().is_cancelled() {
                 return Ok(CodegenOutcome::cancelled(DiagnosticBag::new()));
             }
@@ -219,7 +221,16 @@ impl LlvmCodeGenerator {
                 // Artifact bytes and native obligations share immutable storage across repeated requests.
                 serialized.clone()
             } else {
-                let Some(result) = self.serialize_artifact(request, &machine, &module, kind).transpose() else {
+                // Entries are in the order of their kinds, so the entries of the last kind share one serialization.
+                let module_use = if entries.last().is_some_and(|last| last.id().kind() == kind) {
+                    ModuleUse::Last
+                } else {
+                    ModuleUse::Kept
+                };
+
+                let serialized_artifact = self.serialize_artifact(request, &machine, &module, kind, module_use);
+
+                let Some(result) = serialized_artifact.transpose() else {
                     return Ok(CodegenOutcome::cancelled(DiagnosticBag::new()));
                 };
 
@@ -288,6 +299,7 @@ impl LlvmCodeGenerator {
         machine: &LlvmTargetMachine,
         module: &Module<'_>,
         kind: BackendArtifactKind,
+        module_use: ModuleUse,
     ) -> Result<Option<SerializedArtifact>, CodegenFailure> {
         let content = if kind == BackendArtifactKind::BackendBitcode
             && request.artifacts().serialization().bitcode_semantics() == bray_codegen::BackendBitcodeSemantics::ThinLto
@@ -302,7 +314,7 @@ impl LlvmCodeGenerator {
                 BackendBitcodeOptimizationOutcome::Cancelled => return Ok(None),
             }
         } else {
-            serialize_artifact(machine, module, kind)?
+            serialize_artifact(machine, module, kind, module_use)?
         };
 
         let native_unit = if request.product() == ProductKind::Library {
@@ -513,7 +525,7 @@ mod tests {
 
     use super::{LLVM_REVISION, LlvmCodeGenerator, representative_triple, verify_generated_module};
     use crate::initialization;
-    use crate::serialization::serialize_artifact;
+    use crate::serialization::{ModuleUse, serialize_artifact};
 
     #[test]
     fn backend_identity_and_capabilities_are_stable() {
@@ -664,7 +676,7 @@ mod tests {
         };
 
         let emit = |kind| {
-            serialize_artifact(&machine, &module, kind)
+            serialize_artifact(&machine, &module, kind, ModuleUse::Kept)
                 .unwrap_or_else(|error| panic!("{kind:?} must serialize: {error:?}"))
                 .read_shared()
                 .expect("serialized artifact bytes are readable")
@@ -1096,7 +1108,7 @@ mod tests {
             BackendArtifactKind::DebugCompanion,
         ] {
             assert_eq!(
-                serialize_artifact(&machine, &module, kind),
+                serialize_artifact(&machine, &module, kind, ModuleUse::Kept),
                 Err(CodegenFailure::UnsupportedArtifact(kind))
             );
         }

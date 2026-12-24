@@ -474,6 +474,7 @@ mod tests {
                 &machine,
                 &module,
                 bray_codegen::BackendArtifactKind::RelocatableObject,
+                crate::serialization::ModuleUse::Kept,
             )
             .expect("native spin hint emits its target instruction");
 
