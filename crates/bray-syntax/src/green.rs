@@ -164,6 +164,11 @@ impl GreenNode {
         self.data.contains_recovery
     }
 
+    /// Returns whether this node is skipped syntax or contains recovery.
+    pub(crate) fn is_recovered(&self) -> bool {
+        self.kind() == SyntaxKind::SkippedSyntax || self.contains_recovery()
+    }
+
     /// Returns direct child nodes with `kind` and their source starts.
     pub(crate) fn child_nodes(&self, start: TextSize, kind: SyntaxKind) -> GreenChildNodeIter<'_> {
         GreenChildNodeIter::new(self.children(), start, kind)
