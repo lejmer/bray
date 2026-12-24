@@ -2,12 +2,13 @@ use bray_bound_tree::{CheckedTemplateNodeId, CheckedTemplateShortCircuitKind};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirBlockId, MirBlockKind, MirCall, MirCallTarget, MirEdge, MirImmediateValue, MirOperand, MirOperationKind,
-    MirPlace, MirRuntimeReference, MirStorageKind, MirTerminatorKind, PatternOperation, PatternProjection,
+    MirPlace, MirProjectionKind, MirRuntimeReference, MirStorageKind, MirTerminatorKind, PatternOperation,
+    PatternProjection,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::{BorrowKind, SymbolOrdinal, TypeData, TypeId};
 
-use super::core::{PredicateLowerer, PredicateLoweringContext, capacity};
+use super::core::{PredicateLowerer, PredicateLoweringContext, PredicateViewEntry, capacity};
 
 impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
     #[expect(
@@ -351,8 +352,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             )
         })?;
 
-        let call = match self.context.predicate_view_method(&call)? {
-            Some((slot, method)) => self.view_method_call(block, call, slot, method)?,
+        let call = match self.context.predicate_view_entry(&call)? {
+            Some(PredicateViewEntry::Method { slot, ty }) => self.view_method_call(block, call, slot, ty)?,
+            Some(PredicateViewEntry::Default { slot }) => self.view_default_call(block, call, slot)?,
             None => call,
         };
 
@@ -467,14 +469,93 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             call.result().ty(),
         )))?;
 
-        let pair = intern(TypeData::tuple([function, pointer]))?;
-
         let view = call
             .arguments()
             .first()
             .expect("a view calls only methods, which have a receiver")
             .value()
             .clone();
+
+        let (callee, receiver) = self.view_table_entry(block, view, slot, function, pointer)?;
+
+        let mut receiver = Some(receiver);
+
+        let abi = call.target().abi();
+        let call = call.try_map_inputs(|value| Ok(receiver.take().unwrap_or_else(|| value.clone())))?;
+
+        Ok(call.with_view_method(MirCallTarget::Indirect { callee, abi }))
+    }
+
+    /// Reads the function that a trait view holds for an omitted argument, and calls it with the value of the view and
+    /// the arguments before the omitted one.
+    fn view_default_call(
+        &mut self,
+        block: MirBlockId,
+        call: MirCall,
+        slot: SymbolOrdinal,
+    ) -> Result<MirCall, C::Error> {
+        let values = self.context.semantic_values();
+        let intern = |data| values.intern_type(data).map_err(crate::SyntheticLoweringError::SemanticValue);
+
+        let byte = self.context.representation_type(RepresentationRole::ScalarU8)?;
+        let pointer = intern(TypeData::Borrow { kind: BorrowKind::Shared, target: byte })?;
+        let observed = intern(TypeData::Borrow { kind: BorrowKind::Shared, target: pointer })?;
+
+        let mut arguments = call.arguments().iter().map(bray_ir::MirCallArgument::value);
+
+        let receiver = arguments
+            .next()
+            .expect("a view calls only methods, which have a receiver")
+            .clone();
+
+        let inputs = std::iter::once(observed)
+            .chain(arguments.map(|argument| self.builder.operand_type(argument)))
+            .collect::<Vec<_>>();
+
+        let function = intern(TypeData::Callable(crate::lowering::expression::trait_view::view_default_type(
+            inputs,
+            call.result().ty(),
+        )))?;
+
+        // The function gets a borrow of each input, and the first input is the borrow of the view.
+        let receiver = self.place(block, receiver)?;
+
+        let TypeData::Borrow { target: view, .. } = *values.type_data(receiver.ty()) else {
+            panic!("a default value observes its receiver: {receiver:?}");
+        };
+
+        let view = MirOperand::Copy(receiver.project(MirProjectionKind::Dereference, view));
+
+        let (callee, value) = self.view_table_entry(block, view, slot, function, pointer)?;
+
+        let value = self.place(block, value)?;
+
+        let mut receiver = Some(self.value(
+            block,
+            MirOperationKind::Borrow { kind: BorrowKind::Shared, place: value },
+            observed,
+        )?);
+
+        let abi = call.target().abi();
+        let call = call.try_map_inputs(|value| Ok(receiver.take().unwrap_or_else(|| value.clone())))?;
+
+        Ok(call.with_view_method(MirCallTarget::Indirect { callee, abi }))
+    }
+
+    /// Returns the function in a slot of a trait view's table and the pointer to the value of the view.
+    fn view_table_entry(
+        &mut self,
+        block: MirBlockId,
+        view: MirOperand,
+        slot: SymbolOrdinal,
+        function: TypeId,
+        pointer: TypeId,
+    ) -> Result<(MirOperand, MirOperand), C::Error> {
+        let pair = self
+            .context
+            .semantic_values()
+            .intern_type(TypeData::tuple([function, pointer]))
+            .map_err(crate::SyntheticLoweringError::SemanticValue)?;
 
         let pair = self.value(block, MirOperationKind::TraitViewMethod { operand: view, slot }, pair)?;
 
@@ -490,12 +571,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             )
         };
 
-        let callee = part(0, PatternOperation::Copy, function)?;
-        let mut receiver = Some(part(1, PatternOperation::Consume, pointer)?);
-
-        let abi = call.target().abi();
-        let call = call.try_map_inputs(|value| Ok(receiver.take().unwrap_or_else(|| value.clone())))?;
-
-        Ok(call.with_view_method(MirCallTarget::Indirect { callee, abi }))
+        Ok((
+            part(0, PatternOperation::Copy, function)?,
+            part(1, PatternOperation::Consume, pointer)?,
+        ))
     }
 }

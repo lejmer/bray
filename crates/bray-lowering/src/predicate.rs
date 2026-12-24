@@ -11,4 +11,4 @@ mod state;
 mod terms;
 mod values;
 
-pub use core::{PredicateLoweringContext, lower_predicate};
+pub use core::{PredicateLoweringContext, PredicateViewEntry, lower_predicate};

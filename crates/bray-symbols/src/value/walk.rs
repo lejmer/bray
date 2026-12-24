@@ -219,6 +219,19 @@ impl SemanticValueStore {
                         report(SemanticReference::ConstantTerm(*argument));
                     }
                 }
+                ConstantTermData::DefaultValue {
+                    substitution,
+                    implementation: Some(CallImplementation::Required(requirement)),
+                    arguments,
+                    ..
+                } if requirement.subject() == inner => {
+                    report(SemanticReference::Substitution(*substitution));
+                    report(SemanticReference::TraitApplication(requirement.trait_application()));
+
+                    for argument in arguments.iter() {
+                        report(SemanticReference::ConstantTerm(*argument));
+                    }
+                }
                 _ => self.written_references(reference, report),
             }
         })

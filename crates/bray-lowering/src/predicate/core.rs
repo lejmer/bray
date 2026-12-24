@@ -50,8 +50,8 @@ pub trait PredicateLoweringContext: SyntheticLoweringContext {
         implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), Self::Error>;
-    /// Returns the slot and the callable type of the method that a call of a trait member reaches on a trait view.
-    fn predicate_view_method(&self, call: &MirCall) -> Result<Option<(SymbolOrdinal, TypeId)>, Self::Error>;
+    /// Returns what a call of a trait member, or of a default value of one, reads from the table of a trait view.
+    fn predicate_view_entry(&self, call: &MirCall) -> Result<Option<PredicateViewEntry>, Self::Error>;
     /// Evaluates the value that a call uses for an argument it omits.
     fn predicate_default_call(
         &self,
@@ -77,6 +77,20 @@ pub trait PredicateLoweringContext: SyntheticLoweringContext {
         implementation_witnesses: &[(AnySymbolId, GenericSubstitutionId)],
         inputs: Vec<MirOperand>,
     ) -> Result<(MirCall, Vec<TypeId>), Self::Error>;
+}
+
+/// An entry of the table of a trait view.
+#[derive(Clone, Copy, Debug)]
+pub enum PredicateViewEntry {
+    /// The function of a method, with the callable type of the method.
+    Method {
+        slot: SymbolOrdinal,
+        ty: TypeId,
+    },
+    /// The function that evaluates the value of an omitted argument.
+    Default {
+        slot: SymbolOrdinal,
+    },
 }
 
 pub(super) struct PredicateLowerer<'context, C: PredicateLoweringContext + ?Sized> {

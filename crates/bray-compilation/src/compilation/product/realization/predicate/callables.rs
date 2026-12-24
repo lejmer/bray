@@ -68,14 +68,11 @@ impl CompilationSyntheticLoweringContext<'_> {
         Ok((signature, parameters))
     }
 
-    pub(super) fn default_value_call(
+    /// Returns the callable that declares the parameter which a default value is for, and the position of the parameter.
+    pub(super) fn default_parameter(
         &self,
         provider: bray_symbols::DefaultValueProvider,
-        substitution: GenericSubstitutionId,
-        implementation: Option<CallImplementation>,
-        witnesses: &[ImplementationInstanceId],
-        inputs: Vec<MirOperand>,
-    ) -> Result<(MirCall, Vec<TypeId>), CodegenPreparationError> {
+    ) -> Result<(CallableDefinitionId, u32), CodegenPreparationError> {
         let bray_symbols::DefaultValueProvider::CallableParameter(_) = provider else {
             panic!("checked template invocation has a callable parameter provider");
         };
@@ -99,12 +96,25 @@ impl CompilationSyntheticLoweringContext<'_> {
         let definition = CallableDefinitionId::try_new(parameter.owner().into_any())
             .expect("parameter owner is a callable definition");
 
+        Ok((definition, parameter.ordinal()))
+    }
+
+    pub(super) fn default_value_call(
+        &self,
+        provider: bray_symbols::DefaultValueProvider,
+        substitution: GenericSubstitutionId,
+        implementation: Option<CallImplementation>,
+        witnesses: &[ImplementationInstanceId],
+        inputs: Vec<MirOperand>,
+    ) -> Result<(MirCall, Vec<TypeId>), CodegenPreparationError> {
+        let (definition, ordinal) = self.default_parameter(provider)?;
+
+        let ordinal = usize::try_from(ordinal).expect("parameter ordinal fits host");
         let callable = CallableInstanceData::new(definition, substitution);
 
         let (signature, parameters) = self.predicate_callable_signature(callable, implementation, witnesses)?;
 
-        let expected = usize::try_from(parameter.ordinal()).expect("parameter ordinal fits host")
-            + usize::from(signature.receiver().is_some());
+        let expected = ordinal + usize::from(signature.receiver().is_some());
 
         assert_eq!(inputs.len(), expected, "default invocation supplies exactly its earlier inputs");
 
@@ -114,10 +124,7 @@ impl CompilationSyntheticLoweringContext<'_> {
             panic!("checked default owner has a callable signature");
         };
 
-        let result =
-            signature.parameters()[usize::try_from(parameter.ordinal()).expect("parameter ordinal fits host")].ty();
-
-        let result = self.predicate_type(result)?;
+        let result = self.predicate_type(signature.parameters()[ordinal].ty())?;
 
         let parameters = parameters
             .into_iter()

@@ -321,3 +321,81 @@ func generic_code_stores_an_owned_view()
 
     assert(order_of(&endings) == 12);
 }
+
+trait Gauge
+{
+    const func start() -> usize
+        executes(total, pure);
+
+    func first(pos low: usize = 3, high: usize = 4) -> usize;
+
+    const func limit(level: usize = self.start()) -> usize
+        executes(total, pure);
+
+    const func reach(pos from: usize, by: usize = from + 1, times: usize = by * 2) -> usize
+        executes(total, pure);
+
+    func measure(pos from: usize) -> usize
+        requires(assert(self.reach(from) > self.limit()));
+}
+
+struct Meter
+{
+    start: usize;
+}
+
+/// Its own default values break the condition of `measure`, so a call that reads them panics.
+impl MeterGauge = Meter(Gauge)
+{
+    const func start() -> usize
+        executes(total, pure)
+    {
+        return self.start;
+    }
+
+    func first(pos low: usize = 0, high: usize = 0) -> usize
+    {
+        return low + high;
+    }
+
+    const func limit(level: usize = 1000) -> usize
+        executes(total, pure)
+    {
+        return level;
+    }
+
+    const func reach(pos from: usize, by: usize = 0, times: usize = 0) -> usize
+        executes(total, pure)
+    {
+        return times;
+    }
+
+    func measure(pos from: usize) -> usize
+    {
+        return from;
+    }
+}
+
+func measured(pos gauge: &view Gauge, pos from: usize) -> usize
+{
+    return gauge.measure(from);
+}
+
+@test
+func a_condition_checked_through_a_view_reads_the_omitted_arguments()
+{
+    let meter = Meter
+    {
+        start = 5
+    };
+
+    let owned: box view Gauge = box(
+        Meter
+        {
+            start = 7
+        }
+    );
+
+    assert(measured(&meter, 2) == 2);
+    assert(owned.measure(3) == 3);
+}

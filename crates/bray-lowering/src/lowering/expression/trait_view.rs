@@ -39,6 +39,31 @@ pub(crate) fn view_method_type(
     .with_phase_behaviors(method.phase_behaviors().clone())
 }
 
+/// Returns the type of the function that a trait view holds for the value of an omitted argument. It takes a borrow of
+/// each input that the value can read, the receiver first.
+pub(crate) fn view_default_type(
+    inputs: impl IntoIterator<Item = bray_symbols::TypeId>,
+    result: bray_symbols::TypeId,
+) -> CallableTypeData {
+    let parameters = inputs.into_iter().enumerate().map(|(index, ty)| {
+        CallableParameterData::new(
+            CallableParameterName::try_new(format!("input{index}")).expect("provider parameter name is nonempty"),
+            CallablePosition::PositionalOrNamed,
+            CallableParameterMode::Immutable,
+            ty,
+        )
+    });
+
+    CallableTypeData::new(
+        parameters,
+        result,
+        bray_symbols::CallableConstness::Runtime,
+        bray_symbols::CallableTrust::Safe,
+        bray_symbols::CallableAbi::Bray,
+        bray_symbols::CallableExecution::Synchronous,
+    )
+}
+
 impl Lowerer<'_> {
     pub(in crate::lowering::expression) fn lower_trait_view(
         &mut self,
@@ -365,27 +390,10 @@ impl Lowerer<'_> {
 
         let observed_pointer = values.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: pointer })?;
 
-        let parameters = arguments.iter().enumerate().map(|(index, argument)| {
-            CallableParameterData::new(
-                CallableParameterName::try_new(format!("input{index}")).expect("provider parameter name is nonempty"),
-                CallablePosition::PositionalOrNamed,
-                CallableParameterMode::Immutable,
-                if index == 0 {
-                    observed_pointer
-                } else {
-                    self.builder.operand_type(argument)
-                },
-            )
-        });
+        let inputs = std::iter::once(observed_pointer)
+            .chain(arguments.iter().skip(1).map(|argument| self.builder.operand_type(argument)));
 
-        let callable = values.intern_type(TypeData::Callable(CallableTypeData::new(
-            parameters,
-            result,
-            bray_symbols::CallableConstness::Runtime,
-            bray_symbols::CallableTrust::Safe,
-            bray_symbols::CallableAbi::Bray,
-            bray_symbols::CallableExecution::Synchronous,
-        )))?;
+        let callable = values.intern_type(TypeData::Callable(view_default_type(inputs, result)))?;
 
         let (function, receiver) = self.lower_trait_view_lookup(id, current, source, view, slot, callable, pointer)?;
 

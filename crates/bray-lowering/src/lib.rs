@@ -35,7 +35,7 @@ pub use lowering::{
     expose_end_calls, lay_out_receiver_record, lower_empty_body, lower_execution_requirements, lower_unit,
     prune_cleanup, record_assumed_targets, record_call_behaviors, record_decided_checks, record_raw_accesses,
 };
-pub use predicate::{PredicateLoweringContext, lower_predicate};
+pub use predicate::{PredicateLoweringContext, PredicateViewEntry, lower_predicate};
 pub use realization::{
     ConcreteMirContext, InlineSignature, InlineSitePolicy, InliningContext, inline_concrete_mir, join_moved_slots,
     resolve_empty_admissions, simplify_concrete_mir, synchronous_body, with_frame_execution_requirements,
