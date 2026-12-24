@@ -391,6 +391,8 @@ define_diagnostic_categories! {
     NeedTraitForSmallerTypes,
     /// Implement the trait that a refinement refines instead of the refinement.
     ImplementRefinedTrait,
+    /// Refine the trait that the named refinement refines, and restate its contracts too.
+    RefineTraitItself,
     /// A type gets a copy contract from a directive on its declaration.
     DeclareCopyDirective,
     FixStaticSelfReferenceArguments,
@@ -601,6 +603,7 @@ impl DiagnosticNoteKind {
             Self::ImplementFiniteIterator => "implement_finite_iterator",
             Self::NeedTraitForSmallerTypes => "need_trait_for_smaller_types",
             Self::ImplementRefinedTrait => "implement_refined_trait",
+            Self::RefineTraitItself => "refine_trait_itself",
             Self::DeclareCopyDirective => "declare_copy_directive",
             Self::FixStaticSelfReferenceArguments => "fix_static_self_reference_arguments",
             Self::MeetStaticConstraints => "meet_static_constraints",

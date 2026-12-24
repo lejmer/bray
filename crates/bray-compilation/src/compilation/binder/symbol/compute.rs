@@ -602,7 +602,7 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
                 if crate::compilation::trait_refinement::refined_trait_application(context, definition)?.is_some() {
                     Some((
                         bray_diagnostics::DiagnosticKind::CheckingRefinementImplemented,
-                        bray_diagnostics::DiagnosticLabelKind::RefinementImplemented,
+                        bray_diagnostics::DiagnosticLabelKind::NamedRefinement,
                         bray_diagnostics::DiagnosticNoteKind::ImplementRefinedTrait,
                     ))
                 } else if context

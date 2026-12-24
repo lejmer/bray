@@ -2,21 +2,48 @@
 
 use std::collections::BTreeMap;
 
-use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticRelatedLocationKind};
+use bray_diagnostics::{
+    Diagnostic, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticRelatedLocationKind, SeverityKind,
+};
 use bray_symbols::{ExactSymbolId, SelfTypeContext, TraitCallableMemberSymbolId, TraitSymbolId, TypeData};
+use bray_syntax::{SourceSyntaxNode, TraitDeclarationSyntax};
 
 use super::compatibility::{CompatibilityContext, callable_is_compatible};
 use super::diagnostic::conformance_diagnostic;
 use super::inherited::FulfilledMember;
 use super::member::{MemberKind, member_slot};
 use crate::compilation::Compilation;
-use crate::compilation::binder::binding_query_error;
+use crate::compilation::binder::{CompilationBindingContext, binding_query_error, with_declaration_root};
 use crate::compilation::execution_guarantees::ContractComparison;
 use crate::fact::{CancellationToken, FactQueryError};
 
+/// Reports a refinement that names another refinement as the trait that it refines.
+fn refined_refinement_diagnostic(
+    context: &CompilationBindingContext<'_>,
+    refinement: TraitSymbolId,
+) -> Result<Diagnostic, FactQueryError> {
+    let span = with_declaration_root(context, refinement.into(), |root| {
+        let application = root
+            .cast::<TraitDeclarationSyntax>()
+            .and_then(|declaration| declaration.refined_trait_application())
+            .expect("a refinement names what it refines");
+
+        Ok(application.source().span(application.range()))
+    })
+    .map_err(binding_query_error)?;
+
+    Ok(
+        Diagnostic::new(DiagnosticKind::CheckingRefinementOfRefinement, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NamedRefinement, span))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::RefineTraitItself)),
+    )
+}
+
 impl Compilation {
-    /// Checks that each member a trait refinement restates names a callable member of the refined trait, matches its
-    /// shape and promises at least as much.
+    /// Checks that a trait refinement refines a trait, and that each member it restates names a callable member of the
+    /// refined trait, matches its shape and promises at least as much.
     pub(in crate::compilation) fn restated_member_diagnostics(
         &self,
         refinement: TraitSymbolId,
@@ -34,6 +61,19 @@ impl Compilation {
 
         let symbols = self.symbol_graph()?;
         let values = self.semantic_value_store()?;
+        let refined_trait = values.trait_application_data(refined).definition();
+
+        let refines_refinement =
+            crate::compilation::trait_refinement::refined_trait_application(&binding_context, refined_trait)
+                .map_err(binding_query_error)?
+                .is_some();
+
+        // Nothing implements a refinement, so nothing could meet this one.
+        if refines_refinement {
+            diagnostics.add(refined_refinement_diagnostic(&binding_context, refinement)?);
+
+            return Ok(diagnostics);
+        }
 
         let subject = values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(refinement)))?;
         let type_bindings = BTreeMap::new();
@@ -48,8 +88,6 @@ impl Compilation {
             &type_bindings,
             &constant_names,
         );
-
-        let refined_trait = values.trait_application_data(refined).definition();
 
         let restated_members = symbols
             .trait_symbol(refinement)

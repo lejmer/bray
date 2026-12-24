@@ -216,8 +216,8 @@ define_diagnostic_categories! {
     FoldCursorNotFinite,
     /// Label for an implementation that needs itself again for a larger type.
     GrowingImplementationSearch,
-    /// Label for a trait refinement that an implementation names.
-    RefinementImplemented,
+    /// Label for a trait refinement that is named where only a trait can be.
+    NamedRefinement,
     /// The trait of an implementation that only the language gives to types.
     CopyContractImplemented,
     /// Label for a written type whose `with(...)` clauses don't hold.
@@ -407,7 +407,7 @@ impl DiagnosticLabelKind {
             Self::FoldElementNotBool => "fold_element_not_bool",
             Self::FoldCursorNotFinite => "fold_cursor_not_finite",
             Self::GrowingImplementationSearch => "growing_implementation_search",
-            Self::RefinementImplemented => "refinement_implemented",
+            Self::NamedRefinement => "named_refinement",
             Self::CopyContractImplemented => "copy_contract_implemented",
             Self::UnsatisfiedTypeConstraint => "unsatisfied_type_constraint",
             Self::MutuallyBorrowingOwner => "mutually_borrowing_owner",

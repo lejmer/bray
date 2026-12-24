@@ -275,6 +275,61 @@ fn a_constant_can_call_a_function_that_requires_a_refinement() {
 }
 
 #[test]
+fn a_refinement_refines_a_trait() {
+    let source = r#"
+        module app;
+
+        trait Shape
+        {
+            func sides() -> usize?;
+        }
+
+        trait KnownShape = Shape
+        {
+            func sides() -> usize;
+        }
+
+        trait SmallShape = KnownShape
+        {
+            func sides() -> usize
+                ensures(result < 3);
+        }
+
+        trait OwnShape = OwnShape
+        {
+        }
+
+        func viewed(pos shape: &view SmallShape) -> usize
+        {
+            return shape.sides();
+        }
+
+        func called<S>(pos shape: &S) -> usize
+            with(S: SmallShape)
+        {
+            return shape.sides();
+        }
+    "#;
+
+    let errors = source_errors(source);
+
+    let refinements = errors
+        .iter()
+        .filter(|(kind, _)| *kind == DiagnosticKind::CheckingRefinementOfRefinement)
+        .map(|(_, source)| source.as_str())
+        .collect::<Vec<_>>();
+
+    assert_eq!(refinements, ["KnownShape", "OwnShape"], "{errors:?}");
+
+    let declaration = &source[..source.find("func viewed").expect("the source has a view")];
+
+    assert_goal_state_diagnostic_kind(
+        compilation(&declaration.replace("trait OwnShape = OwnShape\n        {\n        }", "")).check_diagnostics(),
+        DiagnosticKind::CheckingRefinementOfRefinement,
+    );
+}
+
+#[test]
 fn an_optional_result_can_promise_a_value_without_a_guard() {
     for (contract, body, is_met) in [
         ("ensures(result matches ?_)", "1", true),

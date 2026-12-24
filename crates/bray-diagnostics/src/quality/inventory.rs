@@ -976,6 +976,9 @@ impl DiagnosticKind {
             Self::CheckingRefinementImplemented => {
                 Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::ImplementRefinedTrait]))
             }
+            Self::CheckingRefinementOfRefinement => {
+                Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::RefineTraitItself]))
+            }
             Self::CheckingCopyContractImplemented => {
                 Self::quality_source(&[], note_components!(&[], [DiagnosticNoteKind::DeclareCopyDirective]))
             }

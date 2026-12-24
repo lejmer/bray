@@ -432,7 +432,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::FoldCursorNotFinite => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this source may give elements forever",
         )]),
-        DiagnosticLabelKind::RefinementImplemented => {
+        DiagnosticLabelKind::NamedRefinement => {
             MessageTemplate::new(&[MessageTemplatePart::Text("this names a trait refinement")])
         }
         DiagnosticLabelKind::CopyContractImplemented => MessageTemplate::new(&[MessageTemplatePart::Text(
