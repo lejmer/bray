@@ -50,16 +50,11 @@ internal func reduce_modulo(pos value: u128) -> u128
     return folded;
 }
 
-internal func add_modulo(pos left: u128, pos right: u128) -> u128
-{
-    return reduce_modulo(reduce_modulo(left) + reduce_modulo(right));
-}
-
 // The multiplier has 41 bits, so neither partial product nor their folded sum exceeds 128 bits.
-internal func multiply_modulo(pos reduced: u128) -> u128
+internal func multiply_modulo(pos value: u128) -> u128
 {
-    let low: u128 = (reduced & STABLE_LOW_BITS) * STABLE_MULTIPLIER;
-    let high: u128 = (reduced >> 64) * STABLE_MULTIPLIER;
+    let low: u128 = (value & STABLE_LOW_BITS) * STABLE_MULTIPLIER;
+    let high: u128 = (value >> 64) * STABLE_MULTIPLIER;
 
     return reduce_modulo(low + (high << 64 & STABLE_MODULUS) + (high >> 63));
 }
@@ -68,9 +63,8 @@ impl StableHasherSink = StableHasher(HashSink)
 {
     mut func write(pos value: u128) -> unit
     {
-        let mixed: u128 = add_modulo(self.state, value);
-
-        self.state = multiply_modulo(mixed);
+        // The state is always below the modulus, so the sum of both fits.
+        self.state = multiply_modulo(self.state + reduce_modulo(value));
     }
 }
 

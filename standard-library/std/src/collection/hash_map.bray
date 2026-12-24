@@ -9,34 +9,19 @@ internal struct MapItem<Key, Value>
     mut value: Value;
 }
 
+impl MapItemKey = MapItem<Key, Value>(KeyedItem<Key>)
+    with(Key: Equatable<Key>)
+{
+    func has_key(pos key: &Key) -> bool
+    {
+        return self.key.equals(key);
+    }
+}
+
 /// An owning hash map with expected constant-time lookup under healthy load.
 struct HashMap<Key, Value>
 {
     internal mut table: HashTable<MapItem<Key, Value>>;
-
-    trusted internal func find(pos key: &Key, hash: usize) -> usize?
-        with(Key: Equatable<Key>)
-    {
-        let mut previous: usize? = none;
-
-        while true
-        {
-            let index: usize = hash_table_find_hash<MapItem<Key, Value>>(&self.table, previous, hash = hash)?;
-
-            let item: &MapItem<Key, Value> = hash_table_item<MapItem<Key, Value>>(&self.table, index = index);
-
-            if item.key.equals(key)
-            {
-                let mut result: usize? = none;
-
-                result = index;
-
-                return result;
-            }
-
-            previous = index;
-        }
-    }
 
     /// Creates an empty map able to retain at least `capacity` entries without growing.
     trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
@@ -79,9 +64,14 @@ struct HashMap<Key, Value>
         with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(key));
-        let index: usize = self.find(key, hash = hash)?;
+        let slot: HashTableSlot = hash_table_find<MapItem<Key, Value>, Key>(&self.table, key, hash = hash);
 
-        let item: &MapItem<Key, Value> = hash_table_item<MapItem<Key, Value>>(&self.table, index = index);
+        if !slot.occupied
+        {
+            return none;
+        }
+
+        let item: &MapItem<Key, Value> = hash_table_item<MapItem<Key, Value>>(&self.table, index = slot.index);
         let value: &Value = &item.value;
         let mut result: (&Value)? = none;
 
@@ -95,9 +85,17 @@ struct HashMap<Key, Value>
         with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(key));
-        let index: usize = self.find(key, hash = hash)?;
+        let slot: HashTableSlot = hash_table_find<MapItem<Key, Value>, Key>(&self.table, key, hash = hash);
 
-        let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(&mut self.table, index = index);
+        if !slot.occupied
+        {
+            return none;
+        }
+
+        let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
+            &mut self.table,
+            index = slot.index
+        );
 
         let value: &mut Value = &mut item.value;
         let mut result: (&mut Value)? = none;
@@ -113,7 +111,7 @@ struct HashMap<Key, Value>
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(key));
 
-        return self.find(key, hash = hash).is_present();
+        return hash_table_find<MapItem<Key, Value>, Key>(&self.table, key, hash = hash).occupied;
     }
 
     /// Inserts an entry and returns the replaced value when the key was already present.
@@ -122,27 +120,25 @@ struct HashMap<Key, Value>
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(&key));
 
-        match self.find(&key, hash = hash)
+        let slot: HashTableSlot = hash_table_find<MapItem<Key, Value>, Key>(&self.table, &key, hash = hash);
+
+        if slot.occupied
         {
-            case ?index
-            {
-                let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
-                    &mut self.table,
-                    index = index,
-                );
+            let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
+                &mut self.table,
+                index = slot.index,
+            );
 
-                let previous: Value = std.memory.replace<Value>(&mut item.value, value);
+            let previous: Value = std.memory.replace<Value>(&mut item.value, value);
 
-                let mut replaced: Value? = none;
+            let mut replaced: Value? = none;
 
-                replaced = previous;
+            replaced = previous;
 
-                return Ok(replaced);
-            }
-            case none {}
+            return Ok(replaced);
         }
 
-        try self.reserve(additional = 1);
+        let index: usize = try hash_table_reserve_slot<MapItem<Key, Value>>(&mut self.table, slot = slot, hash = hash);
 
         let item: MapItem<Key, Value> =
         {
@@ -150,7 +146,7 @@ struct HashMap<Key, Value>
             value = value,
         };
 
-        _ = hash_table_insert_available<MapItem<Key, Value>>(&mut self.table, item, hash = hash);
+        hash_table_insert_at<MapItem<Key, Value>>(&mut self.table, item, hash = hash, index = index);
 
         return Ok(none);
     }
@@ -175,9 +171,14 @@ struct HashMap<Key, Value>
         with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(key));
-        let index: usize = self.find(key, hash = hash)?;
+        let slot: HashTableSlot = hash_table_find<MapItem<Key, Value>, Key>(&self.table, key, hash = hash);
 
-        let item: MapItem<Key, Value> = hash_table_remove_at<MapItem<Key, Value>>(&mut self.table, index = index);
+        if !slot.occupied
+        {
+            return none;
+        }
+
+        let item: MapItem<Key, Value> = hash_table_remove_at<MapItem<Key, Value>>(&mut self.table, index = slot.index);
 
         let mut result: (Key, Value)? = none;
 
@@ -192,15 +193,16 @@ struct HashMap<Key, Value>
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(&key));
 
-        match self.find(&key, hash = hash)
+        let slot: HashTableSlot = hash_table_find<MapItem<Key, Value>, Key>(&self.table, &key, hash = hash);
+
+        if slot.occupied
         {
-            case ?index { return Ok(occupied_map_entry<Key, Value>(&mut self, index = index)); }
-            case none {}
+            return Ok(occupied_map_entry<Key, Value>(&mut self, index = slot.index));
         }
 
-        try self.reserve(additional = 1);
+        let index: usize = try hash_table_reserve_slot<MapItem<Key, Value>>(&mut self.table, slot = slot, hash = hash);
 
-        return Ok(vacant_map_entry<Key, Value>(&mut self, key, hash = hash));
+        return Ok(vacant_map_entry<Key, Value>(&mut self, key, hash = hash, index = index));
     }
 
     /// Removes all entries while retaining the allocation.
@@ -224,7 +226,8 @@ internal func occupied_map_entry<Key, Value>(pos map: &mut HashMap<Key, Value>, 
 internal func vacant_map_entry<Key, Value>(
     pos map: &mut HashMap<Key, Value>,
     pos key: Key,
-    hash: usize
+    hash: usize,
+    index: usize
 ) -> Entry<Key, Value>
 {
     return Entry.Vacant(
@@ -232,6 +235,7 @@ internal func vacant_map_entry<Key, Value>(
             map = map,
             pending_key = key,
             hash = hash,
+            index = index,
         }
     );
 }
@@ -310,6 +314,7 @@ struct VacantEntry<Key, Value>
     internal mut map: &mut HashMap<Key, Value>;
     internal pending_key: Key;
     internal hash: usize;
+    internal index: usize;
 
     /// Borrows the key that would be inserted.
     func key() -> &Key
@@ -328,11 +333,11 @@ struct VacantEntry<Key, Value>
             value = value,
         };
 
-        let index: usize = hash_table_insert_available<MapItem<Key, Value>>(&mut map.table, item, hash = self.hash);
+        hash_table_insert_at<MapItem<Key, Value>>(&mut map.table, item, hash = self.hash, index = self.index);
 
         let inserted: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
             &mut map.table,
-            index = index,
+            index = self.index,
         );
 
         return &mut inserted.value;
@@ -399,7 +404,7 @@ impl HashMapReadCursorIterator = HashMapReadCursor<Key, Value>(Iterator)
 
         self.left -= 1;
 
-        let bucket_count: usize = std.memory.capacity<usize>(&self.map.table.buckets);
+        let bucket_count: usize = hash_table_buckets<MapItem<Key, Value>>(&self.map.table);
 
         while self.index < bucket_count
         {
@@ -407,7 +412,7 @@ impl HashMapReadCursorIterator = HashMapReadCursor<Key, Value>(Iterator)
 
             self.index += 1;
 
-            if hash_table_occupied(&self.map.table.buckets, index = index)
+            if hash_table_occupied<MapItem<Key, Value>>(&self.map.table, index = index)
             {
                 let item: &MapItem<Key, Value> = hash_table_item<MapItem<Key, Value>>(&self.map.table, index = index);
 
@@ -476,7 +481,7 @@ impl HashMapWriteCursorIterator = HashMapWriteCursor<Key, Value>(Iterator)
 
         self.left -= 1;
 
-        let bucket_count: usize = std.memory.capacity<usize>(&self.map.table.buckets);
+        let bucket_count: usize = hash_table_buckets<MapItem<Key, Value>>(&self.map.table);
 
         while self.index < bucket_count
         {
@@ -484,7 +489,7 @@ impl HashMapWriteCursorIterator = HashMapWriteCursor<Key, Value>(Iterator)
 
             self.index += 1;
 
-            if hash_table_occupied(&self.map.table.buckets, index = index)
+            if hash_table_occupied<MapItem<Key, Value>>(&self.map.table, index = index)
             {
                 let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
                     &mut self.map.table,
@@ -550,12 +555,12 @@ impl HashMapMoveCursorIterator = HashMapMoveCursor<Key, Value>(Iterator)
 
         self.left -= 1;
 
-        let bucket_count: usize = std.memory.capacity<usize>(&self.map.table.buckets);
+        let bucket_count: usize = hash_table_buckets<MapItem<Key, Value>>(&self.map.table);
 
         while self.index < bucket_count
         {
             let index: usize = self.index;
-            let occupied: bool = hash_table_occupied(&self.map.table.buckets, index = index);
+            let occupied: bool = hash_table_occupied<MapItem<Key, Value>>(&self.map.table, index = index);
 
             self.index += 1;
 
