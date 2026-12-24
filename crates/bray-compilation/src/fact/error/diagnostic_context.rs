@@ -38,6 +38,11 @@ pub(crate) fn identity_field(name: &'static str, value: &impl Hash) -> Diagnosti
     DiagnosticFailureField::new(name, DiagnosticFailureValue::Identity(identity(value)))
 }
 
+/// Names a code generation unit by the identity that all diagnostics give it.
+pub(crate) fn codegen_unit_field(name: &'static str, unit: &bray_codegen::CodegenUnitKey) -> DiagnosticFailureField {
+    DiagnosticFailureField::new(name, DiagnosticFailureValue::Identity(unit.content_identity()))
+}
+
 pub(crate) fn identity(value: &impl Hash) -> [u8; 32] {
     let mut hasher = StableDigestHasher::new();
 

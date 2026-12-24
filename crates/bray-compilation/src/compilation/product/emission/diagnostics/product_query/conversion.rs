@@ -1,7 +1,9 @@
 use bray_diagnostics::{DiagnosticName, DiagnosticPresentedValue, DiagnosticProductQueryFailure};
 
 use crate::compilation::{ProductQueryError, ProductQueryFailure};
-use crate::fact::diagnostic_context::{constant_value_kind, identity_field, key_field, name_field, push_symbol};
+use crate::fact::diagnostic_context::{
+    codegen_unit_field, constant_value_kind, identity_field, key_field, name_field, push_symbol,
+};
 
 pub(in crate::compilation::product::emission::diagnostics) fn diagnostic_product_query_failure(
     error: &ProductQueryError,
@@ -44,7 +46,7 @@ pub(in crate::compilation::product::emission::diagnostics) fn diagnostic_product
             (
                 Reason::CodegenBackendSelection,
                 vec![
-                    identity_field("codegen_unit", unit),
+                    codegen_unit_field("codegen_unit", unit),
                     key_field("codegen_cause", reason),
                     name_field("backend_name", &backend.diagnostic_parts()[0]),
                     name_field("backend_revision", &backend.diagnostic_parts()[1]),
