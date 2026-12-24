@@ -2,6 +2,7 @@
 
 use bray_diagnostics::{DiagnosticKind, SeverityKind};
 use bray_messages::DiagnosticRenderer;
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::test_support::compilation;
 
@@ -14,6 +15,11 @@ const DECLARATIONS: &str = r#"
 /// Returns the line of each error in a module with [`DECLARATIONS`] and `body`, counted from the first line of `body`,
 /// with the line of the `await` that the error names.
 fn kept_values(body: &str) -> Vec<(isize, isize)> {
+    kept(body, DiagnosticKind::CheckingValueKeptAcrossAwait)
+}
+
+/// Returns the same as [`kept_values`] for errors of another kind.
+fn kept(body: &str, kind: DiagnosticKind) -> Vec<(isize, isize)> {
     let source = format!("module app;\nusing core.memory;{DECLARATIONS}\n{body}");
     let first = isize::try_from(source.matches('\n').count() - body.matches('\n').count()).expect("fits");
     let compilation = compilation(&source);
@@ -30,12 +36,7 @@ fn kept_values(body: &str) -> Vec<(isize, isize)> {
         .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
         .collect::<Vec<_>>();
 
-    assert!(
-        errors
-            .iter()
-            .all(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingValueKeptAcrossAwait),
-        "{errors:?}"
-    );
+    assert!(errors.iter().all(|diagnostic| diagnostic.kind() == kind), "{body}\n{errors:?}");
 
     errors
         .iter()
@@ -314,7 +315,7 @@ fn a_kept_loop_cursor_is_named_by_its_type() {
 
     let application = compilation(source);
 
-    bray_testing::assert_goal_state_diagnostic_kind(
+    assert_goal_state_diagnostic_kind(
         application.check_diagnostics(),
         DiagnosticKind::CheckingValueKeptAcrossAwait,
     );
@@ -354,4 +355,61 @@ fn a_kept_loop_cursor_is_named_by_its_type() {
         messages.iter().all(|message| !message.contains("unknown type")),
         "{messages:#?}"
     );
+}
+
+#[test]
+fn a_borrow_of_a_thread_local_static_needs_one_thread_to_be_kept_across_an_await() {
+    let kept_borrows = |body: &str| kept(body, DiagnosticKind::CheckingThreadBorrowKeptAcrossAwait);
+
+    let declarations = "@thread_local static Cache: u32 = 0;
+        struct Holder { value: &u32; }
+        @thread_local static Current: Holder = Holder { value = &Cache };
+        async func read(pos value: &u32) -> u32 { await pause(); return value.*; }
+        async func keep() -> u32
+        {
+            BODY
+        }";
+
+    for body in [
+        "let value: &u32 = &Cache; await pause(); return value.*;",
+        "let holder: Holder = Holder { value = &Cache }; await pause(); return holder.value.*;",
+        "let holder: Holder = Holder { value = &Cache }; let lent = &holder; await pause(); return lent.value.*;",
+        // A static of the same thread holds the borrow.
+        "let value: &u32 = Current.value; await pause(); return value.*;",
+        // The awaited call runs on the thread that continues this body.
+        "return await read(&Cache);",
+        "let pending = read(&Cache); return await pending;",
+        // The thread that started the task can end while the task runs.
+        "return try await read(&Cache).start().join();",
+        "let task = read(&Cache).start(); await pause(); return try await task.join();",
+    ] {
+        let body = declarations.replace("BODY", body);
+        let found = kept_borrows(&body);
+
+        assert!(matches!(found[..], [(7, 7)]), "{body}: {found:?}");
+
+        let required = body.replace("keep() -> u32", "keep() -> u32 requires(same_thread_execution())");
+
+        assert_eq!(kept_borrows(&required), [], "{required}");
+
+        let shared = body.replace("@thread_local ", "");
+
+        assert_eq!(kept_borrows(&shared), [], "{shared}");
+    }
+
+    let body = declarations.replace("BODY", "let value: &u32 = &Cache; await pause(); return value.*;");
+    let compilation = compilation(&format!("module app;\nusing core.memory;{DECLARATIONS}\n{body}"));
+
+    assert_goal_state_diagnostic_kind(
+        compilation.check_diagnostics(),
+        DiagnosticKind::CheckingThreadBorrowKeptAcrossAwait,
+    );
+
+    for body in [
+        "let value: u32 = Cache; await pause(); return value;",
+        "let value: &u32 = &Cache; let count = value.*; await pause(); return count;",
+        "await pause(); let value: &u32 = &Cache; return value.*;",
+    ] {
+        assert_eq!(kept_borrows(&declarations.replace("BODY", body)), [], "{body}");
+    }
 }

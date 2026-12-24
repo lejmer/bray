@@ -3048,6 +3048,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
             MessageTemplatePart::Text(" can't move to another thread, but this body keeps it across an `await`"),
         ]),
+        DiagnosticKind::CheckingThreadBorrowKeptAcrossAwait => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this body keeps a borrow of a thread-local static across an `await`, but it can continue on another thread",
+        )]),
         DiagnosticKind::CheckingUnendingFiniteIterator => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this cursor implements `FiniteIterator`, but its `next` can return elements forever",
         )]),

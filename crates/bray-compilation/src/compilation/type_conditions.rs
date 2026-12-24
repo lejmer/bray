@@ -38,8 +38,8 @@ impl Compilation {
         ConditionSearch::new(self, premises, cancellation).holds(condition, ty)
     }
 
-    /// Returns the values that an async body keeps across an `await` although they can't move to another thread, each
-    /// at the first `await` that keeps it. A body with a parameter that can never move to another thread has none,
+    /// Returns the values that an async body keeps across an `await` although they can't move to another thread, and the
+    /// statics of the current thread that it still borrows there, each at the first `await` that keeps it. A body with a parameter that can never move to another thread has none,
     /// because its declaration already shows that it stays on one.
     pub(in crate::compilation) fn untransferable_kept_values(
         &self,
@@ -61,9 +61,11 @@ impl Compilation {
         let mut untransferable = Vec::new();
 
         for value in kept {
-            let ty = unit.storage(value.storage).expect("a kept value belongs to its body").ty();
+            let data = unit.storage(value.storage).expect("a kept value belongs to its body");
+            let ty = data.ty();
 
             let holds = match transferable.get(&ty) {
+                _ if matches!(data.kind(), bray_ir::MirStorageKind::Static(_)) => false,
                 Some(holds) => *holds,
                 None => {
                     let holds = self.type_condition_holds(TypeCondition::Transferable, ty, &premises, cancellation)?;

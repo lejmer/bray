@@ -9,31 +9,37 @@ use bray_symbols::{UnionPayloadFieldSymbolId, UnionVariantSymbolId};
 
 use super::accesses::BodyOwnership;
 use super::dataflow::{BodyLocation, solve_backward};
+use super::dense::DenseSet;
 use super::derived::derived_values;
+use super::facts::BodyFacts;
 use super::initialization::{InitializationAnalysis, InitializationStatus};
 use super::liveness::LivenessAnalysis;
-use super::loans::BodyLoans;
+use super::loans::{BodyLoans, LoanAnalysis, LoanOrigin};
 
 /// A value that a frame keeps while it waits at a suspension after which it may continue on another thread.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct KeptValue {
     /// The block that suspends the frame.
     pub suspension: MirBlockId,
-    /// The storage that may hold the value.
+    /// The storage that may hold the value, or the static of the current thread that the body still borrows.
     pub storage: MirStorageId,
+    /// The operation that takes the borrow of the static.
+    pub borrow: Option<MirOperationId>,
 }
 
-/// Finds the values that a body keeps across a suspension that doesn't require it to stay on one thread.
+/// Finds the values that a body keeps across a suspension that doesn't require it to stay on one thread, and the statics
+/// of the current thread that it still borrows there.
 ///
 /// A value that the body moved into the call that it awaits is one too, because that call runs on the thread that
 /// continues the body. A value that came in through a parameter isn't one. The caller gave it, so the types of the
 /// declaration show it. A storage that can hold a borrow keeps it only while the borrow is active, which is while the
-/// body still uses or ends the storage after the suspension.
+/// body still uses or ends the storage after the suspension. What the body lends to a computation that it awaits, or to
+/// a task that still runs, stays borrowed as well.
 pub fn kept_values(ownership: &BodyOwnership<'_>) -> Vec<KeptValue> {
     let BodyOwnership {
         unit,
         facts,
-        loans: BodyLoans { loans, initialized, .. },
+        loans: BodyLoans { loans, held, initialized },
         ..
     } = ownership;
 
@@ -46,6 +52,8 @@ pub fn kept_values(ownership: &BodyOwnership<'_>) -> Vec<KeptValue> {
     let paths = facts.move_paths();
     let liveness = LivenessAnalysis::new(unit, loans, &|_| true);
     let live = solve_backward(unit, facts, &liveness);
+    let borrows = LoanAnalysis::new(unit, facts, loans);
+    let borrows_thread_statics = loans.ids().any(|loan| loans.stays_on_thread(loan));
     let mut kept = Vec::new();
     let mut frames = None;
 
@@ -71,7 +79,7 @@ pub fn kept_values(ownership: &BodyOwnership<'_>) -> Vec<KeptValue> {
 
             for storage in frames.moved_into(unit, *block) {
                 if !given.contains(&storage) {
-                    kept.push(KeptValue { suspension: *block, storage });
+                    kept.push(KeptValue { suspension: *block, storage, borrow: None });
                 }
             }
         }
@@ -86,6 +94,35 @@ pub fn kept_values(ownership: &BodyOwnership<'_>) -> Vec<KeptValue> {
 
         let active = active.expect("a suspending block has a terminator");
 
+        if borrows_thread_statics {
+            let awaited = FrameCalls::awaited_composition(unit, *block);
+            let mut borrowed = DenseSet::empty(loans.len());
+
+            held.replay(&borrows, unit, *block, |location, state| match location {
+                BodyLocation::Operation(operation) => {
+                    if let Some((_, frame)) = awaited.filter(|(composition, _)| *composition == operation) {
+                        borrowed.union_with(&borrows.operand(state, frame));
+                        state.close_over_referents(loans, &mut borrowed);
+                    }
+                }
+                BodyLocation::Terminator(_) => {
+                    state.add_active_loans(loans, |holder| active.is_live(&holder), &mut borrowed);
+                    state.close_over_referents(loans, &mut borrowed);
+                }
+            });
+
+            for loan in borrowed.iter().filter(|loan| loans.stays_on_thread(*loan)) {
+                let storage = loans.loan(loan).place().storage();
+
+                let borrow = match loans.loan(loan).origin() {
+                    LoanOrigin::Borrow(operation) => Some(operation),
+                    _ => first_use(unit, facts, storage),
+                };
+
+                kept.push(KeptValue { suspension: *block, storage, borrow });
+            }
+        }
+
         initialized.replay(&analysis, unit, *block, |location, state| {
             if location != BodyLocation::Terminator(*block) {
                 return;
@@ -97,7 +134,7 @@ pub fn kept_values(ownership: &BodyOwnership<'_>) -> Vec<KeptValue> {
                     && state.status(paths, paths.root(storage)) != InitializationStatus::Uninitialized
                     && (!loans.can_hold(storage, &[]) || active.is_storage_live(storage))
                 {
-                    kept.push(KeptValue { suspension: *block, storage });
+                    kept.push(KeptValue { suspension: *block, storage, borrow: None });
                 }
             }
         });
@@ -286,6 +323,11 @@ impl<'unit> FrameCalls<'unit> {
 
     /// Returns the frame that a block awaits.
     fn awaited_frame(unit: &'unit MirUnit, block: MirBlockId) -> Option<&'unit MirOperand> {
+        Self::awaited_composition(unit, block).map(|(_, frame)| frame)
+    }
+
+    /// Returns the operation that starts to await a frame in a block, and that frame.
+    fn awaited_composition(unit: &'unit MirUnit, block: MirBlockId) -> Option<(MirOperationId, &'unit MirOperand)> {
         let data = unit.block(block).expect("an awaiting block belongs to its body");
 
         data.operations().iter().rev().find_map(|operation| {
@@ -294,7 +336,9 @@ impl<'unit> FrameCalls<'unit> {
                 .expect("a block's operation belongs to its body")
                 .kind()
             {
-                MirOperationKind::Async(MirAsyncOperation::ComposeAwaitedFrame { frame, .. }) => Some(frame),
+                MirOperationKind::Async(MirAsyncOperation::ComposeAwaitedFrame { frame, .. }) => {
+                    Some((*operation, frame))
+                }
                 _ => None,
             }
         })
@@ -352,4 +396,23 @@ fn parameter_values(unit: &MirUnit) -> HashSet<MirStorageId> {
         .map(|(storage, _)| storage);
 
     derived_values(unit, parameters.collect(), |_| true, |_, _| None)
+}
+
+/// Returns the first operation of a body that names a storage.
+fn first_use(unit: &MirUnit, facts: &BodyFacts, storage: MirStorageId) -> Option<MirOperationId> {
+    facts
+        .order()
+        .iter()
+        .flat_map(|block| unit.block(*block).expect("an ordered block belongs to its body").operations())
+        .copied()
+        .find(|operation| {
+            let mut names = false;
+
+            unit.operation(*operation)
+                .expect("a block's operation belongs to its body")
+                .kind()
+                .for_each_place_effect(|used, _, _| names |= used == storage);
+
+            names
+        })
 }

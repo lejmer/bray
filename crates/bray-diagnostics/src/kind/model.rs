@@ -372,6 +372,7 @@ define_diagnostic_categories! {
     CheckingMutuallyBorrowingOwners,
     /// An async body keeps a value that isn't transferable across an `await` without requiring one thread.
     CheckingValueKeptAcrossAwait,
+    CheckingThreadBorrowKeptAcrossAwait,
     /// A cursor's `next` can return an element without getting closer to its end, although its type implements
     /// `FiniteIterator`.
     CheckingUnendingFiniteIterator,
@@ -1051,6 +1052,7 @@ impl DiagnosticKind {
             Self::CheckingGenericTypeConstraintUnsatisfied => 7158,
             Self::CheckingMutuallyBorrowingOwners => 7159,
             Self::CheckingValueKeptAcrossAwait => 7160,
+            Self::CheckingThreadBorrowKeptAcrossAwait => 7203,
             Self::CheckingUnendingFiniteIterator => 7167,
             Self::CheckingInexactRemainingCount => 7230,
             Self::CheckingFiniteIteratorWithoutIterator => 7168,
@@ -1486,6 +1488,7 @@ impl DiagnosticKind {
             Self::CheckingGenericTypeConstraintUnsatisfied => "checking_generic_type_constraint_unsatisfied",
             Self::CheckingMutuallyBorrowingOwners => "checking_mutually_borrowing_owners",
             Self::CheckingValueKeptAcrossAwait => "checking_value_kept_across_await",
+            Self::CheckingThreadBorrowKeptAcrossAwait => "checking_thread_borrow_kept_across_await",
             Self::CheckingUnendingFiniteIterator => "checking_unending_finite_iterator",
             Self::CheckingInexactRemainingCount => "checking_inexact_remaining_count",
             Self::CheckingFiniteIteratorWithoutIterator => "checking_finite_iterator_without_iterator",

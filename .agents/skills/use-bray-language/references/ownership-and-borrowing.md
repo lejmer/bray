@@ -317,13 +317,15 @@ func configuration() -> &Configuration
     return &CONFIGURATION;
 }
 
-func thread_context() -> &ThreadContext
+func record(pos context: &ThreadContext) {}
+
+func record_here()
 {
-    return &THREAD_CONTEXT;
+    record(&THREAD_CONTEXT);
 }
 ```
 
-A product-static borrow carries its exact static and provider-product roots. A thread-local static borrow also carries the exact native-thread attachment root, cannot be used on another native thread, and pins a retained task while that dependency remains live. Static access exposes shared storage. A product-static or thread-local value cannot be moved, replaced, or directly mutably borrowed, and interior mutation requires a valid scoped capability.
+A product-static borrow carries its exact static and provider-product roots. A thread-local static borrow also carries the exact native-thread attachment root. It can't leave the body that creates it, so return a copy of the value or lend the borrow to a call. An async body that keeps such a borrow across an `await` must declare `requires(same_thread_execution())`. Static access exposes shared storage. A product-static or thread-local value cannot be moved, replaced, or directly mutably borrowed, and interior mutation requires a valid scoped capability.
 
 A `std.thread.Thread<T>` retains dependencies transferred into its child. Passing borrowed state therefore suspends
 conflicting source access until the owner is joined, cancelled, or resolved, and the owner cannot outlive the source.

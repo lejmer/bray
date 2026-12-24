@@ -576,7 +576,8 @@ impl<'body> Loans<'body> {
                 .body
                 .is_none_or(|declared| declared.stored(position) == StoredBorrows::Kept),
             // The caller knows whether the default made the borrow, and it checks what it does with the result.
-            LoanOrigin::Default(_) | LoanOrigin::Static | LoanOrigin::Outside { .. } => true,
+            LoanOrigin::Static => self.can_leave_body(loan),
+            LoanOrigin::Default(_) | LoanOrigin::Outside { .. } => true,
         }
     }
 
@@ -614,11 +615,10 @@ impl<'body> Loans<'body> {
 
                 matches!(declared.input(position), InputBorrows::Lent { stored: true, .. })
             }
-            LoanOrigin::Contents(_)
-            | LoanOrigin::Pointer(_)
-            | LoanOrigin::Static
-            | LoanOrigin::Outside { .. }
-            | LoanOrigin::Default(_) => true,
+            LoanOrigin::Static => self.can_leave_body(loan),
+            LoanOrigin::Contents(_) | LoanOrigin::Pointer(_) | LoanOrigin::Outside { .. } | LoanOrigin::Default(_) => {
+                true
+            }
         }
     }
 
@@ -634,20 +634,10 @@ impl<'body> Loans<'body> {
         !loan.is_behind_reference() && matches!(storage.kind(), MirStorageKind::BorrowedParameter(_))
     }
 
-    /// Returns whether a loan can leave the body that makes it. A borrow of a thread-local static can't, like a borrow
-    /// of a local, because the thread that the borrow goes to may end before the borrow does.
+    /// Returns whether a loan can leave the body that makes it. One that stays on its thread can't, like a borrow of a
+    /// local, because the thread that the borrow goes to may end before the borrow does.
     fn can_leave_body(&self, loan: LoanId) -> bool {
-        let storage = self
-            .unit
-            .storage(self.loan(loan).place().storage())
-            .expect("a borrowed storage belongs to its body");
-
-        let stays = matches!(
-            storage.kind(),
-            MirStorageKind::Static(selection) if (self.rules.stays_on_thread)(selection.template().declaration())
-        );
-
-        self.outlives_body(loan) && (self.loan(loan).is_behind_reference() || !stays)
+        self.outlives_body(loan) && !self.stays_on_thread(loan)
     }
 
     /// Returns whether a loan's storage still exists when the body returns.

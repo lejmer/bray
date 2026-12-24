@@ -959,6 +959,14 @@ impl DiagnosticKind {
                     DiagnosticNoteKind::EndValueBeforeAwait
                 ),
             ),
+            Self::CheckingThreadBorrowKeptAcrossAwait => Self::quality_source(
+                &[],
+                related_note_components!(
+                    &[],
+                    DiagnosticRelatedLocationKind::Suspension,
+                    DiagnosticNoteKind::EndValueBeforeAwait
+                ),
+            ),
             Self::CheckingUnendingFiniteIterator => Self::quality_source(
                 &[],
                 related_note_components!(

@@ -1,6 +1,6 @@
 //! What a body's checks need to know about the statics that it names.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use bray_bound_tree::BoundUnitKey;
 use bray_ir::{MirStorageId, MirStorageKind, MirUnit};
@@ -10,15 +10,16 @@ use super::super::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
-    /// Returns the statics of a body that have one instance for each thread, so that their borrows can't leave the body.
-    /// The value of a static may keep such a borrow: a thread-local static may keep one of another instance on its own
-    /// thread, and the check of a product static's declaration rejects one.
+    /// Returns the statics of a body that have one instance for each thread, so that their borrows can't leave the body,
+    /// and whether they can hold a borrow of another such static. The value of a static may keep such a borrow: a
+    /// thread-local static may keep one of another instance on its own thread, and the check of a product static's
+    /// declaration rejects one.
     pub(super) fn thread_bound_statics(
         &self,
         mir: &MirUnit,
         key: &BoundUnitKey,
-    ) -> Result<BTreeSet<StaticSymbolId>, FactQueryError> {
-        let mut statics = BTreeSet::new();
+    ) -> Result<BTreeMap<StaticSymbolId, bool>, FactQueryError> {
+        let mut statics = BTreeMap::new();
 
         if key.is_static_initializer() {
             return Ok(statics);
@@ -31,9 +32,21 @@ impl Compilation {
 
             let declaration = selection.template().declaration();
 
-            if self.static_instance_template(declaration)?.value().duration() == StaticStorageDuration::ExactThread {
-                statics.insert(declaration);
+            let template = self.static_instance_template(declaration)?;
+
+            if template.value().duration() != StaticStorageDuration::ExactThread {
+                continue;
             }
+
+            let mut holds_thread_bound = false;
+
+            for dependency in template.value().static_dependencies() {
+                let template = self.static_instance_template(*dependency)?;
+
+                holds_thread_bound |= template.value().duration() == StaticStorageDuration::ExactThread;
+            }
+
+            statics.insert(declaration, holds_thread_bound);
         }
 
         Ok(statics)
