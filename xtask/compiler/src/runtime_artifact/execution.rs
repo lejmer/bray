@@ -401,23 +401,16 @@ const HELD_RECORD_COUNTS: usize = 8;
 /// Runs the program once for each of its allocations and refuses that one, then once more for each and refuses every
 /// later one too. The program must report the failure once, end with exit status 1 and release all its memory, which
 /// the probe checks. A report has one line for the failure and one for each failure of the cleanup that follows it.
-/// A thread that cannot be attached also reports that itself, before its creator reports the error of the start.
 fn refuse_each_allocation(name: &str, executable: &Path, mode: &str, held: usize) -> Result<(), CommandError> {
     // Startup alone makes more attempts than this, so a sweep that ends earlier has not reached the entry.
     const STARTUP_ATTEMPTS: usize = 20;
 
     const MAXIMUM_ATTEMPTS: usize = 1000;
 
-    let single = if name == "thread-refused-allocation" {
-        1..=2
-    } else {
-        1..=1
-    };
-
     // Without any more memory, each of these fails on its own: the entry, the finalizers of its two live sessions, and
     // the static that misses them.
     for (variable, reports) in [
-        ("BRAY_ALLOCATION_PROBE_REJECT_ONE", single),
+        ("BRAY_ALLOCATION_PROBE_REJECT_ONE", 1..=1),
         ("BRAY_ALLOCATION_PROBE_REJECT", 1..=4),
     ] {
         for attempt in 1..=MAXIMUM_ATTEMPTS {

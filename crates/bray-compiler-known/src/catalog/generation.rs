@@ -774,6 +774,7 @@ mod tests {
             "StandardNativeThreadExecution",
             "StandardUnixThreadEntry",
             "StandardWindowsThreadEntry",
+            "StandardAttachedThreadEntry",
             "StandardNativeThreadStart",
             "StandardNativeThreadPanicReporting",
             "StandardPlatformHeapAlignedAllocate",

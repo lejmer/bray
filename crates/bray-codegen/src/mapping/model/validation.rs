@@ -159,7 +159,10 @@ pub fn mapped_symbol_runtime_roles(
     FOREIGN_CALLBACK_RUNTIME_ROLES
         .into_iter()
         .filter(move |role| match native_entry {
-            Some(bray_runtime_interface::NativeEntryKind::ForeignCallback) => true,
+            Some(
+                bray_runtime_interface::NativeEntryKind::ForeignCallback
+                | bray_runtime_interface::NativeEntryKind::ThreadCallback,
+            ) => true,
             Some(
                 bray_runtime_interface::NativeEntryKind::ThreadStorageExit
                 | bray_runtime_interface::NativeEntryKind::RuntimeStatus

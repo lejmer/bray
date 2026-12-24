@@ -30,9 +30,13 @@ impl Compilation {
         target: &CodegenTarget,
     ) -> Result<Option<CodegenProductHostMapping>, NativeProductPlanningError> {
         let foreign_entry = mappings.iter().flat_map(CodegenMappings::symbols).any(|symbol| {
-            symbol
-                .native_entry()
-                .is_some_and(|entry| entry.kind() == bray_runtime_interface::NativeEntryKind::ForeignCallback)
+            symbol.native_entry().is_some_and(|entry| {
+                matches!(
+                    entry.kind(),
+                    bray_runtime_interface::NativeEntryKind::ForeignCallback
+                        | bray_runtime_interface::NativeEntryKind::ThreadCallback
+                )
+            })
         });
 
         let publishes_value = mappings.iter().flat_map(CodegenMappings::symbols).any(|symbol| {

@@ -382,9 +382,9 @@ impl Compilation {
         use bray_runtime_interface::NativeEntryKind;
 
         if let Some(function) = function
-            && self.starts_native_thread(function, cancellation)?
+            && let Some(kind) = self.thread_entry_kind(function, cancellation)?
         {
-            return Ok(NativeEntryKind::RuntimeValue);
+            return Ok(kind);
         }
 
         if !matches!(realization.key().template(), MirUnitKey::Bound(_)) || self.runtime_roles().is_empty() {
@@ -407,19 +407,26 @@ impl Compilation {
         })
     }
 
-    fn starts_native_thread(
+    fn thread_entry_kind(
         &self,
         function: bray_symbols::FunctionSymbolId,
         cancellation: &CancellationToken,
-    ) -> Result<bool, CodegenPreparationError> {
+    ) -> Result<Option<bray_runtime_interface::NativeEntryKind>, CodegenPreparationError> {
+        use bray_compiler_known::ImplementationHook;
+        use bray_runtime_interface::NativeEntryKind;
+
         let hook = self
             .checker_context(cancellation)?
             .implementation_hook(function.into())
-            .map_err(crate::fact::FactQueryError::from)?;
+            .map_err(crate::fact::FactQueryError::from)?
+            .filter(|hook| hook.is_available())
+            .map(|hook| hook.hook());
 
-        Ok(hook.is_some_and(|hook| {
-            hook.is_available() && hook.hook() == bray_compiler_known::ImplementationHook::NativeThreadEntry
-        }))
+        Ok(match hook {
+            Some(ImplementationHook::NativeThreadEntry) => Some(NativeEntryKind::RuntimeValue),
+            Some(ImplementationHook::AttachedThreadEntry) => Some(NativeEntryKind::ThreadCallback),
+            _ => None,
+        })
     }
 
     pub(in crate::compilation::product::realization) fn codegen_runtime_source_role(

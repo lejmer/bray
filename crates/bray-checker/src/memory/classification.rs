@@ -165,6 +165,7 @@ where
         | ImplementationHook::BlockingAnnouncement
         | ImplementationHook::NativeThreadExecution
         | ImplementationHook::NativeThreadEntry
+        | ImplementationHook::AttachedThreadEntry
         | ImplementationHook::NativeThreadStart
         | ImplementationHook::CurrentNativeThreadIdentity
         | ImplementationHook::MainNativeThreadIdentity

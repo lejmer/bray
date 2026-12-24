@@ -218,6 +218,8 @@ define_catalog_enum! {
         NativeThreadExecution => "NativeThreadExecution",
         /// Enters an operating-system thread before it is attached to the runtime.
         NativeThreadEntry => "NativeThreadEntry",
+        /// Runs a new thread's code while the thread is attached to the runtime.
+        AttachedThreadEntry => "AttachedThreadEntry",
         /// Starts an operating-system thread and transfers its explicit state.
         NativeThreadStart => "NativeThreadStart",
         /// Reads the process-wide identity of the current native thread.
@@ -639,6 +641,7 @@ mod tests {
             ImplementationHook::BlockingAnnouncement,
             ImplementationHook::NativeThreadExecution,
             ImplementationHook::NativeThreadEntry,
+            ImplementationHook::AttachedThreadEntry,
             ImplementationHook::NativeThreadStart,
             ImplementationHook::CurrentNativeThreadIdentity,
             ImplementationHook::MainNativeThreadIdentity,

@@ -217,14 +217,24 @@ pub(crate) fn suppress_report_slot<'context>(
     Ok(())
 }
 
-/// Reports an owned report that no code can receive and destroys it, leaving the slot empty.
-pub(crate) fn report_slot<'context>(
+/// What the consumption of a report does before it destroys the report.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ReportConsumption {
+    /// Write the report to the panic sink, because no code can receive it.
+    Report,
+    /// Write nothing, because other code reports the failure.
+    Discard,
+}
+
+/// Destroys an owned report and leaves the slot empty. Reports it first if no code can receive it.
+pub(crate) fn consume_report_slot<'context>(
     module: &Module<'context>,
     context: &'context Context,
     builder: &Builder<'context>,
     target: &CodegenTarget,
     runtime_abi: RuntimeAbiVersion,
     report: PointerValue<'context>,
+    reporting: ReportConsumption,
 ) -> Result<(), CodegenFailure> {
     let function = builder
         .get_insert_block()
@@ -245,7 +255,9 @@ pub(crate) fn report_slot<'context>(
 
     let role = RuntimeAbiRole::ReportConsumer;
     let runtime = crate::native::declare_runtime_function(module, context, target, role)?;
-    let reporting = context.i32_type().const_int(1, false);
+    let reporting = context
+        .i32_type()
+        .const_int(u64::from(reporting == ReportConsumption::Report), false);
 
     crate::native::invoke_function(
         context,

@@ -124,6 +124,16 @@ scope StandardThread at std.thread {
         }
     }
 
+    declaration StandardAttachedThreadEntry {
+        identity name run_attached_native_thread;
+        implementation AttachedThreadEntry;
+
+        surface {
+            trusted internal func run_attached_native_thread(pos entry: DataPointer<NativeThreadEntry>)
+                uses(raw_memory);
+        }
+    }
+
     declaration StandardNativeThreadStart {
         identity name start;
         implementation NativeThreadStart;
