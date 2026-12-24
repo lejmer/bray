@@ -338,19 +338,14 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             if configuration == BuildConfiguration::Release {
                 let symbols = fs::read_to_string(&map).map_err(|error| CommandError::read(&map, error))?;
 
-                // A wait of synchronous code forms its own execution, and a finalizer can sleep in it.
-                if !matches!(
-                    name,
-                    "sync-async-finalizers"
-                        | "async-failing-finalizers"
-                        | "foreign-owners"
-                        | "nested-native-entry"
-                        | "closing-thread-cleanup"
-                ) {
+                // Synchronous code can end a value with an async finalizer. It then waits in an execution of its own, where
+                // the finalizer can sleep. No other program pays for that.
+                if !source.contains("async finalize()") {
                     super::smoke::audit_link_symbols(
                         &symbols,
                         &[],
                         &[
+                            bray_runtime_abi::symbols::WAITING_ADMISSION_SYMBOL,
                             bray_runtime_abi::symbols::DEADLINE_CREATION_SYMBOL,
                             bray_runtime_abi::symbols::DEADLINE_DISPATCH_SYMBOL,
                             bray_runtime_interface::PlatformServiceRole::ClockMonotonicNow.native_symbol(),

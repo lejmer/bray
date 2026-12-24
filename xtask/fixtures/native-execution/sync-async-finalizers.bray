@@ -1,4 +1,5 @@
-module sync_async_finalizers;
+@link(name = "bray_allocation_probe")
+trusted module sync_async_finalizers;
 
 using core.atomic;
 using std.collection;
@@ -19,6 +20,12 @@ internal static FAILED: core.atomic.Atomic<usize> = core.atomic.initialize<usize
 
 @thread_local
 internal static OWNING: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+// The call also makes the linker take the allocator of the probe instead of the one of the C library.
+@abi(c)
+@symbol(name = "bray_allocation_probe_end")
+extern trusted func allocation_attempts(pos before: u32) -> u32
+    uses(foreign_call);
 
 struct Session
 {
@@ -155,8 +162,11 @@ func verify(ended: usize, failed: usize = 1)
     assert(opened == ended, "a value is missing");
 }
 
-func main()
+trusted func main()
+    uses(foreign_call)
 {
+    assert(trusted allocation_attempts(0) != 0, "the probe saw no allocation");
+
     core.atomic.store<usize, 0>(&OWNING, 1);
 
     _ = catch

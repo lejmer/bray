@@ -189,8 +189,9 @@ ownership responsibilities, not additional built-in source types.
 
 A shutdown attempt closes admission and checks eligibility. For example, a caller-held report can retain provider code
 and statics. The attempt returns with the unresolved owner so the caller can dispose of that report and retry. It cannot
-wait for the caller to perform an operation that requires the attempt to return first. Eligible cleanup may suspend
-where its checked contract permits it. This rule adds no language-wide deadlock guarantee.
+wait for the caller to perform an operation that requires the attempt to return first. Product cleanup never suspends,
+because it only ends statics, and the type of a static is always disposable. This rule adds no language-wide deadlock
+guarantee.
 
 Shutdown owners follow the ordinary [finalization rules](../lifecycle/finalization.md) and [conditional execution
 guarantees](../contracts-and-trust/execution-guarantees.md). Available conditions proving `executes(pure, total)` and a

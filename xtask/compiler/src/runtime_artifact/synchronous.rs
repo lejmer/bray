@@ -292,6 +292,7 @@ fn audit_synchronous_product(
         &symbols,
         &[],
         &[
+            bray_runtime_abi::symbols::WAITING_ADMISSION_SYMBOL,
             bray_runtime_abi::symbols::DEADLINE_CREATION_SYMBOL,
             bray_runtime_abi::symbols::DEADLINE_DISPATCH_SYMBOL,
             bray_runtime_interface::PlatformServiceRole::ClockMonotonicNow.native_symbol(),

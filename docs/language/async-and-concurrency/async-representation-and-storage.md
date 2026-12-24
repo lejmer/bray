@@ -65,6 +65,12 @@ An aggregate admits capacity only for additional local obligations it establishe
 their own capacity through moves and wrapping. Creating an additional owner must secure its additional capacity before
 publication. Partial construction retains the initialized inputs and their allowances until ownership transfer commits.
 
+Capacity doesn't cross a function boundary with another ABI than Bray's, because the code on the other side may not be
+Bray code. A caller secures the capacity for the result before the call. If it can't, the call doesn't take place and
+the caller keeps its arguments. Otherwise it discharges the capacity for the arguments that it gives away. A Bray
+function with such an ABI secures the capacity for its parameters before it owns them, and discharges the capacity for
+its result when it returns.
+
 The local allowance is discharged when ownership ends. It covers the mandatory terminal cleanup path, not unlimited
 explicit finalizer calls or retries on a surviving owner. Those calls retain their ordinary execution requirements.
 Storage used by a live activation remains owned until that use ends.

@@ -1,5 +1,5 @@
 use bray_bound_tree::BoundUnitKind;
-use bray_ir::{MirOperand, MirOperationKind, MirTerminatorKind};
+use bray_ir::{MirOperand, MirOperationKind, MirOutgoingOwner, MirTerminatorKind};
 use bray_lowering::LoweredUnit;
 use bray_symbols::ConstantValueKind;
 
@@ -353,4 +353,79 @@ fn returned_borrow_survives_field_and_index_projection() {
 
         lowered_mir(&lowered);
     }
+}
+
+#[test]
+fn values_leave_and_take_their_cleanup_capacity_at_a_foreign_boundary() {
+    let compilation = compilation(
+        r#"
+            module app;
+
+            @layout(c)
+            struct Value
+            {
+                number: i32;
+
+                destruct()
+                {
+                }
+            }
+
+            callable Pass =
+                @abi(c)
+                func(pos value: Value) -> Value;
+
+            func caller(pos pass: Pass, value: Value) -> Value
+            {
+                return pass(value);
+            }
+
+            @abi(c)
+            func callee(pos value: Value) -> Value
+            {
+                return value;
+            }
+        "#,
+    );
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+
+    let steps = |function| {
+        let lowered = crate::test_support::source_function_lowering(&compilation, function);
+
+        lowered_mir(&lowered)
+            .operations()
+            .iter()
+            .filter_map(|operation| match operation.kind() {
+                MirOperationKind::AdmitOutgoing { owner: MirOutgoingOwner::Contents(_), .. } => Some("admit contents"),
+                MirOperationKind::DischargeOutgoing { owner, .. } => match owner {
+                    MirOutgoingOwner::Contents(_) => Some("discharge contents"),
+                    MirOutgoingOwner::Held(_) => Some("discharge held"),
+                    MirOutgoingOwner::Unused(_) => Some("discharge unused"),
+                    _ => None,
+                },
+                MirOperationKind::Call(_) => Some("call"),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+
+    // The result is secured before the argument leaves. A call that fails gives that capacity back.
+    assert_eq!(
+        steps("caller"),
+        [
+            "admit contents",
+            "discharge held",
+            "call",
+            "discharge contents",
+            "discharge contents",
+            "discharge unused",
+        ]
+    );
+
+    assert_eq!(steps("callee"), ["admit contents", "discharge unused", "discharge held"]);
 }
