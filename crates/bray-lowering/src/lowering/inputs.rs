@@ -89,11 +89,13 @@ impl Lowerer<'_> {
             _ => panic!("selected defaults retain their declaration owner at {id:?}"),
         };
 
+        // A default borrows each input as its parameter declares it, so a borrowed receiver stays a borrow. Only a condition
+        // reads the value behind it.
         let mut preceding = self.borrow_staged_inputs(
             id,
             current,
             source,
-            selection.receiver().map(|receiver| receiver.mode()),
+            None,
             arguments.iter().filter_map(|argument| match argument {
                 MirCallArgument::Receiver { value, .. } => Some((None, value)),
                 MirCallArgument::Explicit { ordinal: previous, value, .. } if previous < ordinal => {

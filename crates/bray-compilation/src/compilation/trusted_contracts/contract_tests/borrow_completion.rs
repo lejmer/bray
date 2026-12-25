@@ -74,6 +74,8 @@ fn compound_borrow_postconditions_agree_with_the_next_owner_read() {
 
             trusted predicate acquired(owner: &Lease);
 
+            @link(name = "native")
+            @symbol(name = "checkpoint")
             extern trusted func checkpoint(pos owner: &Lease) -> bool
                 ensures(result || trusted acquired(owner = owner));
 
@@ -496,6 +498,8 @@ fn field_projection_preserves_the_evidence_of_a_borrowed_call_result() {
                 current: Owner;
                 label: u32;
             }}
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque();
             impl Owner
             {{
@@ -520,6 +524,8 @@ fn field_projection_preserves_the_evidence_of_a_borrowed_call_result() {
             {{
                 return owner;
             }}
+            @link(name = "native")
+            @symbol(name = "introduced")
             extern trusted func introduced(pos owner: &Holder) -> &Holder
                 ensures(trusted live(&result.current.token));
             func nested_caller(pos owner: &Holder)

@@ -228,6 +228,8 @@ fn compound_assignment_with_an_async_finalizer_lowers_valid_mir() {
     let compilation = compilation(
         r#"
         module example;
+        @link(name = "native")
+        @symbol(name = "pause")
         extern async func pause();
         struct Value
         {

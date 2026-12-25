@@ -1,0 +1,111 @@
+module bray.standard_library_tests.default_arguments;
+
+trait Counter
+{
+    func total() -> u32;
+
+    func scaled(pos factor: u32 = self.total()) -> u32;
+
+    mut func add(pos amount: u32 = self.total(), pos extra: u32 = amount);
+}
+
+// Is too large for registers, so a wrong address of the receiver doesn't read its value.
+struct Tally
+{
+    padding: [u64; 4];
+    mut value: u32;
+}
+
+impl Tally
+{
+    func doubled(pos other: u32 = self.value) -> u32
+    {
+        return self.value + other;
+    }
+
+    mut func grow(pos amount: u32 = self.value)
+    {
+        self.value += amount;
+    }
+
+    consume func end(pos last: u32 = self.value) -> u32
+    {
+        return self.value * 10 + last;
+    }
+}
+
+impl TallyCounter = Tally(Counter)
+{
+    func total() -> u32
+    {
+        return self.value;
+    }
+
+    func scaled(pos factor: u32 = 0) -> u32
+    {
+        return self.value * factor;
+    }
+
+    mut func add(pos amount: u32 = 0, pos extra: u32 = 0)
+    {
+        self.value += amount + extra;
+    }
+}
+
+func tally(pos value: u32) -> Tally
+{
+    return
+    {
+        padding = [9; 4],
+        value = value,
+    };
+}
+
+func scaled_by_default<T>(pos counter: &T) -> u32
+    with(T: Counter)
+{
+    return counter.scaled();
+}
+
+func add_default<T>(pos counter: &mut T)
+    with(T: Counter)
+{
+    counter.add();
+}
+
+@test
+func a_default_reads_the_receiver_of_its_method()
+{
+    let mut counter = tally(3);
+
+    assert(counter.doubled() == 6);
+
+    counter.grow();
+
+    assert(counter.value == 6);
+    assert(counter.end() == 66);
+}
+
+@test
+func a_default_reads_the_receiver_of_a_trait_method()
+{
+    let mut counter = tally(3);
+
+    assert(scaled_by_default(&counter) == 9);
+
+    add_default(&mut counter);
+
+    assert(counter.value == 9);
+}
+
+@test
+func a_default_reads_the_value_behind_a_borrowed_view()
+{
+    let mut counter: box view Counter = box(tally(3));
+
+    assert(counter.scaled() == 9);
+
+    counter.add();
+
+    assert(counter.total() == 9);
+}

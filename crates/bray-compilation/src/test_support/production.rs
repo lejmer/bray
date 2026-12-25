@@ -7,7 +7,7 @@ use bray_lowering::LoweredUnit;
 use bray_source::SourceInput;
 use bray_symbols::PackageIdentity;
 
-use super::{source_input, source_module_function_body_key};
+use super::{native_library, source_input, source_module_function_body_key};
 use crate::{Compilation, CompilationRequest};
 
 // The cache owns immutable snapshots. Each revised probe uses normal dependency invalidation.
@@ -182,16 +182,20 @@ pub(crate) fn production_source_inputs(roots: &[&str], caller: &str) -> Vec<Sour
 pub(crate) fn production_native_link_inputs(
     extra: impl IntoIterator<Item = &'static str>,
 ) -> impl Iterator<Item = bray_symbols::NativeLinkRequirement> {
-    ["c", "pthread", "dl", "Kernel32"].into_iter().chain(extra).map(|name| {
-        bray_symbols::NativeLinkRequirement::new(
-            bray_base::NonEmptySharedStr::try_new(name).expect("production native library name is nonempty"),
-            if name == "dl" {
-                bray_symbols::NativeLinkKind::Dynamic
-            } else {
-                bray_symbols::NativeLinkKind::System
-            },
-        )
-    })
+    ["c", "pthread", "dl", "Kernel32"]
+        .into_iter()
+        .chain(extra)
+        .map(|name| {
+            bray_symbols::NativeLinkRequirement::new(
+                bray_base::NonEmptySharedStr::try_new(name).expect("production native library name is nonempty"),
+                if name == "dl" {
+                    bray_symbols::NativeLinkKind::Dynamic
+                } else {
+                    bray_symbols::NativeLinkKind::System
+                },
+            )
+        })
+        .chain([native_library()])
 }
 
 fn build_production_standard_library(caller: &str, target: crate::SelectedTarget) -> Compilation {

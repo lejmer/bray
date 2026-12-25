@@ -41,6 +41,8 @@ fn pending_tasks_and_finalized_owners_end_without_errors() {
             r#"
                 module app;
 
+                @link(name = "native")
+                @symbol(name = "work")
                 extern async func work(pos value: &u32);
 
                 async func main()

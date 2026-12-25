@@ -39,7 +39,11 @@ const DECLARATIONS: &str = r#"
         return { mark = {}, count = 0 };
     }
 
+    @link(name = "native")
+    @symbol(name = "create")
     extern trusted func create() -> File ensures(trusted open(result.number));
+    @link(name = "native")
+    @symbol(name = "opaque")
     extern func opaque();
 
     func release(pos guard: Guard) requires(trusted live(&guard.mark)) {}
@@ -104,6 +108,8 @@ fn a_value_inside_another_one_ends_with_it() {
                 }
             }
 
+            @link(name = "native")
+            @symbol(name = "try_lock")
             extern trusted func try_lock() -> Guard?
                 ensures(result matches none || trusted live(mark_of(&result)));
 
@@ -149,7 +155,11 @@ fn a_value_in_a_box_ends_with_the_box() {
 
             trusted func lock() -> Held ensures(trusted live(&result.mark)) { return { mark = {}, count = 0 }; }
 
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque();
+            @link(name = "native")
+            @symbol(name = "how_many")
             extern func how_many() -> usize;
 
             func release(pos held: Held) requires(trusted live(&held.mark)) {}
@@ -386,6 +396,8 @@ fn a_finalizer_keeps_its_promise_about_the_value() {
 fn a_value_keeps_its_condition_while_the_body_waits() {
     assert_unproven(
         r#"
+            @link(name = "native")
+            @symbol(name = "suspend")
             extern async func suspend();
 
             async func look(pos guard: &Guard)
@@ -590,6 +602,8 @@ fn a_promise_about_a_struct_with_a_syntax_error_reports_that_error() {
 
             struct Guard { mark: Mark; mut uses: u32; }
 
+            @link(name = "native")
+            @symbol(name = "create")
             extern trusted func create() -> Guard ensures(trusted live(&result.mark));
 
             trusted func lock() -> Guard ensures(trusted live(&result.mark)) { return create(); }

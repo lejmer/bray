@@ -54,6 +54,12 @@ pub enum MirBinaryOperator {
     ShiftLeft,
     /// Right shift.
     ShiftRight,
+    /// Whether the exact sum of two integers of one type is outside that type.
+    AddOverflows,
+    /// Whether the exact difference of two integers of one type is outside that type.
+    SubtractOverflows,
+    /// Whether the exact product of two integers of one type is outside that type.
+    MultiplyOverflows,
 }
 
 impl MirBinaryOperator {
@@ -73,6 +79,21 @@ impl MirBinaryOperator {
             Self::Exponentiate => Self::ComplexExponentiate,
             operator => operator,
         }
+    }
+
+    /// Returns the operation that tells whether the exact integer result of this one is outside the operand type.
+    pub const fn overflow(self) -> Option<Self> {
+        match self {
+            Self::Add => Some(Self::AddOverflows),
+            Self::Subtract => Some(Self::SubtractOverflows),
+            Self::Multiply => Some(Self::MultiplyOverflows),
+            _ => None,
+        }
+    }
+
+    /// Returns whether this operation tells that an exact integer result is outside the operand type.
+    pub const fn tests_overflow(self) -> bool {
+        matches!(self, Self::AddOverflows | Self::SubtractOverflows | Self::MultiplyOverflows)
     }
 
     /// Returns the linked numeric helper required by this operation.

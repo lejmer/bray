@@ -175,6 +175,9 @@ pub(super) fn binary_operator(operator: MirBinaryOperator) -> &'static str {
         MirBinaryOperator::ComplexDivide => "complex_divide",
         MirBinaryOperator::ComplexExponentiate => "complex_exponentiate",
         MirBinaryOperator::RealExponentiate => "real_exponentiate",
+        MirBinaryOperator::AddOverflows => "add_overflows",
+        MirBinaryOperator::SubtractOverflows => "subtract_overflows",
+        MirBinaryOperator::MultiplyOverflows => "multiply_overflows",
     }
 }
 

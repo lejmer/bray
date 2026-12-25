@@ -3,7 +3,7 @@ use bray_ir::{
     MirAggregate, MirAggregateKind, MirBlockId, MirConstruction, MirConstructionInput, MirFieldReference,
     MirNumericConversionKind, MirOperand, MirOperationKind, MirPlace, MirProjectionKind, MirStorageKind, MirStoreKind,
 };
-use bray_symbols::{AnySymbolId, TypeData, TypeId};
+use bray_symbols::{AnySymbolId, ConstantValueData, ConstantValueKind, TypeData, TypeId};
 
 use super::core::{PredicateLowerer, PredicateLoweringContext, capacity};
 
@@ -18,6 +18,10 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         if source == target {
             return Ok(operand);
+        }
+
+        if let Some(constant) = self.converted_integer_constant(&operand, target)? {
+            return Ok(constant);
         }
 
         let source_data = self.context.semantic_values().type_data(source);
@@ -155,6 +159,37 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 "checked predicate conversion requires a supported semantic conversion: {source:?} {source_data:?} -> {target:?} {target_data:?}"
             ),
         }
+    }
+
+    /// Returns an integer constant as a constant of type `target`, when that type has its value.
+    ///
+    /// An exact calculation can hold a constant that is outside the type of its literal, such as the `128` in `-128` for
+    /// a signed type of 8 bits. A conversion of the stored constant would start from the wrong value.
+    fn converted_integer_constant(&self, operand: &MirOperand, target: TypeId) -> Result<Option<MirOperand>, C::Error> {
+        let MirOperand::Constant { value, .. } = operand else {
+            return Ok(None);
+        };
+
+        let values = self.context.semantic_values();
+
+        let (ConstantValueKind::Integer(integer), Some((value_bits, value_signed)), Some((bits, signed))) = (
+            values.constant_value_data(*value).kind(),
+            self.integer_shape(operand),
+            self.integer_type_shape(target),
+        ) else {
+            return Ok(None);
+        };
+
+        if value_signed && !signed || value_bits + u16::from(signed && !value_signed) > bits {
+            return Ok(None);
+        }
+
+        // The value is shared with the constant of the original type.
+        let value = values
+            .intern_constant_value(ConstantValueData::new(target, ConstantValueKind::Integer(integer.clone())))
+            .map_err(|cause| C::Error::from(crate::SyntheticLoweringError::SemanticValue(cause)))?;
+
+        Ok(Some(MirOperand::Constant { value, ty: target }))
     }
 
     pub(super) fn observe(&mut self, block: MirBlockId, operand: MirOperand) -> Result<MirOperand, C::Error> {
