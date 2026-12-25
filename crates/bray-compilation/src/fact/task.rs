@@ -8,6 +8,9 @@ use super::{
     LocalStateFailure, TaskLocalOperation, TaskOperation,
 };
 
+/// How many of the last dependencies a new one is compared with before the list stores it.
+const RECENT_DEPENDENCIES: usize = 8;
+
 // rust-style: allow(global-mutable-state, reason = "a nested query finds the evaluation that the current thread runs")
 thread_local! {
     static LOCAL_EVALUATIONS: RefCell<Vec<FactTaskContext>> = const { RefCell::new(Vec::new()) };
@@ -181,7 +184,17 @@ impl FactTaskContext {
 
         let dependencies = &mut state.dependencies;
 
-        // An evaluation asks for some facts again and again, so the list only grows when it is full of different ones.
+        // An evaluation asks for some facts again and again. Mostly it has just asked for them.
+        if dependencies
+            .iter()
+            .rev()
+            .take(RECENT_DEPENDENCIES)
+            .any(|recent| *recent == fact)
+        {
+            return Ok(());
+        }
+
+        // The list only grows when it is full of different facts.
         if dependencies.len() == dependencies.capacity() {
             remove_duplicates(dependencies);
             dependencies.reserve(dependencies.len().max(8));

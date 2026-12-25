@@ -139,8 +139,6 @@ pub(crate) enum ProductDataKind {
     ImplementationHeader,
     /// Product test-discovery output.
     TestDiscovery,
-    /// One source's discovered declaration chunk.
-    DeclarationChunk,
     /// The container owning one discovered declaration.
     DeclarationContainer,
     /// A module selected by canonical path.

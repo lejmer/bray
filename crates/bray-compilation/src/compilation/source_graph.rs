@@ -5,10 +5,10 @@ use bray_declarations::{
     merge_selected_declaration_chunks, trusted_module_diagnostics,
 };
 use bray_diagnostics::DiagnosticBag;
+use bray_source::SourceSnapshot;
 use bray_symbols::{AnySymbolId, ModuleContributionGate, ProductKind, SymbolGraph};
 
 use super::Compilation;
-use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::{CompilationFactKey, FactQueryError};
 
 /// Enabled source declarations for one selected package product and target.
@@ -87,20 +87,29 @@ impl Compilation {
     }
 
     fn compute_product_source_graph(&self) -> Result<ProductSourceGraph, FactQueryError> {
+        let chunks = self.declaration_chunks();
         let mut contribution_gates = BTreeMap::new();
         let mut gate_diagnostics = DiagnosticBag::new();
 
-        for part in self.declaration_table().module_parts() {
-            let gate = self.module_contribution_gate(part.id())?;
+        let parts = chunks.iter().flat_map(|chunk| chunk.chunk().module_parts());
 
-            gate_diagnostics.add_range(gate.diagnostics().iter().cloned());
+        // A condition is bound in the table and the symbols of all module parts. Most packages have no conditions, so
+        // they never need these.
+        if parts.clone().any(|part| !part.surface().directives().is_empty()) {
+            for part in self.declaration_table().module_parts() {
+                let gate = self.module_contribution_gate(part.id())?;
 
-            // The graph retains each gate after releasing its Arc-backed query result.
-            contribution_gates.insert(part.syntax_anchor(), gate.value().clone());
+                gate_diagnostics.add_range(gate.diagnostics().iter().cloned());
+
+                // The graph retains each gate after releasing its Arc-backed query result.
+                contribution_gates.insert(part.syntax_anchor(), gate.value().clone());
+            }
+        } else {
+            contribution_gates.extend(parts.map(|part| (part.syntax_anchor(), ModuleContributionGate::new(true, []))));
         }
 
         let selected = merge_selected_declaration_chunks(
-            self.declaration_chunks()?,
+            chunks,
             |part| {
                 contribution_gates
                     .get(&part.syntax_anchor())
@@ -118,6 +127,13 @@ impl Compilation {
         );
 
         let (declarations, declaration_diagnostics) = selected.into_parts();
+
+        if let Some(profile) = self.state.fact_runtime.profile() {
+            profile.record_metric(
+                bray_profile::ProfileMetricKind::Declarations,
+                u64::try_from(declarations.declarations().len()).unwrap_or(u64::MAX),
+            );
+        }
 
         let diagnostics = gate_diagnostics.merged(&declaration_diagnostics);
 
@@ -141,8 +157,11 @@ impl Compilation {
         let source_graph = self.product_source_graph()?;
         let mut sources = Vec::with_capacity(self.source_count());
 
-        for chunk in self.declaration_chunks()? {
-            let chunk = chunk.chunk();
+        for source in self.sources().iter() {
+            let chunk = self
+                .declaration_chunk(source.source_id())
+                .expect("the declaration chunks match the sources")
+                .chunk();
 
             sources.push((chunk, self.trusted_lambdas(chunk.source_id())?));
         }
@@ -154,19 +173,14 @@ impl Compilation {
         }))
     }
 
-    fn declaration_chunks(&self) -> Result<Vec<&DeclarationChunkResult>, FactQueryError> {
-        self.sources()
-            .iter()
-            .map(|source| {
-                self.declaration_chunk(source.source_id()).ok_or_else(|| {
-                    ProductQueryFailure::missing(
-                        ProductQueryContext::Source(source.source_id()),
-                        ProductDataKind::DeclarationChunk,
-                    )
-                    .into()
-                })
-            })
-            .collect()
+    /// Returns the declarations of each source, in source order.
+    pub(super) fn declaration_chunks(&self) -> Vec<&DeclarationChunkResult> {
+        let sources = self.sources().iter().map(SourceSnapshot::source_id).collect::<Vec<_>>();
+
+        self.map_queries(sources.len(), |index| {
+            self.declaration_chunk(sources[index])
+                .expect("the declaration chunks match the sources")
+        })
     }
 }
 
@@ -189,6 +203,16 @@ mod tests {
         fn assert_send_sync<T: Send + Sync>() {}
 
         assert_send_sync::<ProductSourceGraph>();
+    }
+
+    #[test]
+    fn a_package_without_conditions_has_one_symbol_graph() {
+        let compilation = compilation(&["module app; func present() {}"], ProductKind::Library);
+
+        assert!(has_declaration(source_graph(&compilation), "present"));
+        assert!(compilation.symbol_graph().is_ok());
+        assert!(compilation.state.discovery_symbol_graph.get().is_none());
+        assert!(compilation.state.declaration_table_result.get().is_none());
     }
 
     #[test]

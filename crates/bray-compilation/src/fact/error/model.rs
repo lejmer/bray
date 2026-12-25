@@ -172,14 +172,14 @@ mod tests {
         let missing = std::panic::catch_unwind(|| {
             ProductQueryFailure::missing(
                 ProductQueryContext::Source(SourceId::new(7)),
-                ProductDataKind::DeclarationChunk,
+                ProductDataKind::DeclarationContainer,
             )
         })
         .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(missing.as_ref());
 
-        assert!(message.contains("DeclarationChunk"));
+        assert!(message.contains("DeclarationContainer"));
         assert!(message.contains("7"));
 
         let mismatch = std::panic::catch_unwind(|| {
