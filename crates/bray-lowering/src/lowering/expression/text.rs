@@ -29,13 +29,13 @@ pub(crate) const fn text_operation_kind(hook: ImplementationHook) -> Option<MirT
 }
 pub(crate) fn string_equality_operation(
     operands: [MirOperand; 2],
-    operand_type: bray_symbols::TypeId,
+    operand_types: [bray_symbols::TypeId; 2],
     result_type: bray_symbols::TypeId,
 ) -> MirOperationKind {
     MirOperationKind::Text(MirTextOperation::new(
         MirTextOperationKind::Equals,
         operands,
-        [operand_type, operand_type],
+        operand_types,
         Some(result_type),
     ))
 }
@@ -47,16 +47,16 @@ impl Lowerer<'_> {
         current: MirBlockId,
         source: MirSourceAnchor,
         operator: BoundOperator,
-        operand_type: bray_symbols::TypeId,
         operands: [MirOperand; 2],
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let result_type = self.expression_type(id);
+        let operand_types = operands.each_ref().map(|operand| self.builder.operand_type(operand));
 
         let equal = self.push_typed_value_operation(
             id,
             current,
             Self::retained_source(&source),
-            string_equality_operation(operands, operand_type, result_type),
+            string_equality_operation(operands, operand_types, result_type),
             result_type,
         )?;
 

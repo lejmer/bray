@@ -207,6 +207,24 @@ struct Buffer
     }
 }
 
+/// Decodes the eight bytes of `bytes` from `index` on in little-endian byte order.
+internal func u64_from_little_endian(pos bytes: &[u8], index: usize) -> u64
+    requires(index <= bytes.length() && bytes.length() - index >= 8)
+{
+    // Written out like this, the eight bytes become a single load.
+    let mut value: u64 = bytes[index] as u64;
+
+    value |= bytes[index + 1] as u64 << 8;
+    value |= bytes[index + 2] as u64 << 16;
+    value |= bytes[index + 3] as u64 << 24;
+    value |= bytes[index + 4] as u64 << 32;
+    value |= bytes[index + 5] as u64 << 40;
+    value |= bytes[index + 6] as u64 << 48;
+    value |= bytes[index + 7] as u64 << 56;
+
+    return value;
+}
+
 func equals(pos left: &[u8], pos right: &[u8]) -> bool
 {
     let count: usize = left.length();
@@ -216,16 +234,33 @@ func equals(pos left: &[u8], pos right: &[u8]) -> bool
         return false;
     }
 
-    for index in 0..count
+    if count < 8
     {
-        let left_byte: u8 = left[index];
-        let right_byte: u8 = right[index];
+        for index in 0..count
+        {
+            if left[index] != right[index]
+            {
+                return false;
+            }
+        }
 
-        if left_byte != right_byte
+        return true;
+    }
+
+    let mut index: usize = 0;
+
+    while count - index > 8
+    {
+        if internal u64_from_little_endian(left, index = index) != internal u64_from_little_endian(right, index = index)
         {
             return false;
         }
+
+        index += 8;
     }
 
-    return true;
+    // The last word can overlap the one before it.
+    let last: usize = count - 8;
+
+    return internal u64_from_little_endian(left, index = last) == internal u64_from_little_endian(right, index = last);
 }

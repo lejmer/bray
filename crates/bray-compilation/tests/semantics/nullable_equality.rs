@@ -103,6 +103,24 @@ fn strings_can_be_compared_in_a_branch() {
         "
         func needs_ready(pos value: &string) requires(value.* == \"ready\") {}
         func test(pos value: &string) { if value.* == \"ready\" { needs_ready(value); } }
+        func leave(pos value: &string) { if \"ready\" != value.* { return; } needs_ready(value); }
+        func borrowed(pos value: &string) { if value == \"ready\" { needs_ready(value); } }
+        func owned(pos value: string) { if value == \"ready\" { needs_ready(&value); } }
+        func field(pos value: &Name) { if value.text == \"ready\" { needs_ready(&value.text); } }
+        struct Name { text: string; }
         ",
+    );
+
+    assert_rejected(
+        "
+        func needs_ready(pos value: &string) requires(value.* == \"ready\") {}
+        func other(pos value: &string) { if value.* == \"later\" { needs_ready(value); } }
+        func changed(pos value: &mut string)
+        {
+            if value.* == \"ready\" { value.* = \"later\"; needs_ready(&value.*); }
+        }
+        ",
+        DiagnosticKind::CheckingRequirementNotProven,
+        2,
     );
 }

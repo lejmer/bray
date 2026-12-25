@@ -203,14 +203,13 @@ impl Lowerer<'_> {
 
         let left = self.lower_operator_operand(id, *left_id, selection, current)?;
 
-        let left_type = match selection {
-            OperatorTarget::BuiltIn(_) => self.expression_type(*left_id),
-            OperatorTarget::Trait { .. } | OperatorTarget::TraitConstraint { .. } => {
-                self.input.semantic_values().intern_type(TypeData::Borrow {
-                    kind: BorrowKind::Shared,
-                    target: self.expression_type(*left_id),
-                })?
-            }
+        let left_type = if self.borrows_operand(*left_id, selection) {
+            self.input.semantic_values().intern_type(TypeData::Borrow {
+                kind: BorrowKind::Shared,
+                target: self.expression_type(*left_id),
+            })?
+        } else {
+            self.expression_type(*left_id)
         };
 
         let left = if self.later_evaluation_may_change_block([*right_id]) {
@@ -281,10 +280,10 @@ impl Lowerer<'_> {
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         match selection {
             OperatorTarget::BuiltIn(_) => {
-                if matches!(operator, BoundOperator::Equal | BoundOperator::NotEqual)
-                    && self.type_representation(operand_type) == Some(RepresentationRole::String)
-                {
-                    return self.lower_string_equality(id, current, source, operator, operand_type, [left, right]);
+                let compared = self.input.semantic_values().unborrowed_type(operand_type);
+
+                if self.type_representation(compared) == Some(RepresentationRole::String) {
+                    return self.lower_string_equality(id, current, source, operator, [left, right]);
                 }
 
                 let checks = self.input.operator_checks(operator, false, operand_type);
@@ -658,11 +657,21 @@ impl Lowerer<'_> {
         target: OperatorTarget,
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
+        if self.borrows_operand(operand, target) {
+            self.lower_implicit_shared_borrow(parent, operand, current)
+        } else {
+            self.lower_expression(operand, current)
+        }
+    }
+
+    /// Whether an operator gets a shared borrow of an operand. A string owns memory, so its comparison borrows it. The
+    /// other built-in operators work on plain copies.
+    fn borrows_operand(&self, operand: BoundExpressionId, target: OperatorTarget) -> bool {
         match target {
-            OperatorTarget::BuiltIn(_) => self.lower_expression(operand, current),
-            OperatorTarget::Trait { .. } | OperatorTarget::TraitConstraint { .. } => {
-                self.lower_implicit_shared_borrow(parent, operand, current)
+            OperatorTarget::BuiltIn(_) => {
+                self.type_representation(self.expression_type(operand)) == Some(RepresentationRole::String)
             }
+            OperatorTarget::Trait { .. } | OperatorTarget::TraitConstraint { .. } => true,
         }
     }
 }

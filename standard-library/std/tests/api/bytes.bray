@@ -216,6 +216,27 @@ func byte_slice_comparison_boundaries()
 }
 
 @test
+func byte_slice_comparison_finds_every_difference()
+{
+    let first: [u8; 25] = [7; 25];
+    let mut second: [u8; 25] = [7; 25];
+
+    for count in 0..26 as usize
+    {
+        assert(std.bytes.equals(&first[..count], &second[..count]));
+
+        for index in 0..count
+        {
+            second[index] = 8;
+
+            assert(!std.bytes.equals(&first[..count], &second[..count]));
+
+            second[index] = 7;
+        }
+    }
+}
+
+@test
 func byte_buffer_growth_and_exact_reservation() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut buffer: std.bytes.Buffer = std.bytes.Buffer();

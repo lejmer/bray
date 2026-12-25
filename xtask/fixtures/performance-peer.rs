@@ -329,10 +329,18 @@ fn stable_hash(value: &str) -> u128 {
     const INITIAL: u128 = 14_695_981_039_346_656_037;
     const MULTIPLIER: u128 = 1_099_511_628_211;
 
-    let mut state = multiply_modulo(add_modulo(INITIAL, value.len() as u128), MULTIPLIER);
+    // A string contributes blocks of 15 bytes, and the last one always has fewer.
+    let bytes = value.as_bytes();
+    let mut state = INITIAL;
 
-    for byte in value.bytes() {
-        state = multiply_modulo(add_modulo(state, u128::from(byte)), MULTIPLIER);
+    for start in (0..=bytes.len()).step_by(15) {
+        let block = &bytes[start..bytes.len().min(start + 15)];
+        let mut component = [0; 16];
+
+        component[..block.len()].copy_from_slice(block);
+        component[15] = block.len() as u8;
+
+        state = multiply_modulo(add_modulo(state, u128::from_le_bytes(component)), MULTIPLIER);
     }
 
     state

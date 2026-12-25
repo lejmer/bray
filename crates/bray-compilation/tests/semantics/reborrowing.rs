@@ -332,6 +332,47 @@ func run(pos counter: &mut Counter)
 }
 
 #[test]
+fn string_comparison_borrows_its_left_operand_while_the_right_one_runs() {
+    let source = |comparison: &str| {
+        format!(
+            r#"module app;
+
+struct Name
+{{
+    mut text: string;
+}}
+
+func change(pos name: &mut Name) -> string
+{{
+    name.text = "after";
+
+    return "before";
+}}
+
+func run(pos name: &mut Name) -> bool
+{{
+    return {comparison};
+}}
+"#
+        )
+    };
+
+    for comparison in ["name.text == change(name)", "name.text != change(name)"] {
+        let compilation = compilation(&source(comparison));
+
+        assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingConflictingBorrow);
+    }
+
+    let compilation = compilation(&source("change(name) == name.text"));
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+}
+
+#[test]
 fn implicit_call_reborrows_preserve_field_authority_and_disjointness() {
     for (body, expected) in [
         (

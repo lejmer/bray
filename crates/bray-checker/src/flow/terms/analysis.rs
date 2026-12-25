@@ -254,9 +254,10 @@ impl<'body> TermAnalysis<'body> {
             _ => return None,
         };
 
+        // An operand can be a borrow, but the operator applies to what the borrow leads to.
         let operands = operands
             .into_iter()
-            .map(|operand| self.without_inner_borrows(state, self.operand(state, operand)))
+            .map(|operand| self.observed(state, self.operand(state, operand)))
             .collect();
 
         Some((operator, ExecutionCondition::operation(operator, operands)))

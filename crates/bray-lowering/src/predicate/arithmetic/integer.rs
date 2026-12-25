@@ -266,7 +266,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         {
             let equal = self.value(
                 block,
-                crate::lowering::expression::text::string_equality_operation([left, right], operand_type, ty),
+                crate::lowering::expression::text::string_equality_operation([left, right], [operand_type; 2], ty),
                 ty,
             )?;
 

@@ -292,10 +292,26 @@ Wide multiply_modulo(Wide left, std::uint64_t right)
 
 Wide stable_hash(std::string_view value)
 {
-    Wide state = multiply_modulo(add_modulo(initial, Wide{0, value.size()}), multiplier);
+    // A string contributes blocks of 15 bytes, and the last one always has fewer.
+    Wide state = initial;
 
-    for (unsigned char byte : value)
-        state = multiply_modulo(add_modulo(state, Wide{0, byte}), multiplier);
+    for (std::size_t start = 0; start <= value.size(); start += 15)
+    {
+        const std::string_view block = value.substr(start, 15);
+        Wide component{static_cast<std::uint64_t>(block.size()) << 56, 0};
+
+        for (std::size_t index = 0; index < block.size(); ++index)
+        {
+            const std::uint64_t byte = static_cast<unsigned char>(block[index]);
+
+            if (index < 8)
+                component.low |= byte << (8 * index);
+            else
+                component.high |= byte << (8 * (index - 8));
+        }
+
+        state = multiply_modulo(add_modulo(state, component), multiplier);
+    }
 
     return state;
 }

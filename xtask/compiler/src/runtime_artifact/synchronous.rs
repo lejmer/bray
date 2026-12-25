@@ -129,6 +129,14 @@ const SYNCHRONOUS_FIXTURES: &[(&str, &str, i32, &str, &str)] = &[
         "A",
         "allocation failure\n",
     ),
+    // A comparison leaves no reference to the memory of its operands behind.
+    (
+        "denied-string-comparison",
+        include_str!("../../../fixtures/native-execution/sync-string-comparison.bray"),
+        0,
+        "",
+        "",
+    ),
     (
         "cleanup-reports",
         include_str!("../../../fixtures/native-execution/sync-cleanup-reports.bray"),

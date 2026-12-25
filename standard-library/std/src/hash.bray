@@ -1,5 +1,7 @@
 module std.hash;
 
+using std.bytes;
+
 const STABLE_INITIAL_STATE: u128 = 14695981039346656037;
 
 const STABLE_MODULUS: u128 = 170141183460469231731687303715884105727;
@@ -7,6 +9,9 @@ const STABLE_MODULUS: u128 = 170141183460469231731687303715884105727;
 const STABLE_MULTIPLIER: u128 = 1099511628211;
 
 const STABLE_LOW_BITS: u128 = 18446744073709551615;
+
+// A block and its number of bytes stay below the modulus, so different blocks are different components.
+const STRING_BLOCK_BYTES: usize = 15;
 
 trait HashSink
 {
@@ -163,6 +168,13 @@ impl UsizeHashable = usize(Hashable<Sink>)
     }
 }
 
+/// Contributes the bytes of one block, whose first byte is the lowest one, with their number above them.
+internal func write_string_block<Sink>(pos sink: &mut Sink, pos count: usize, low: u64, high: u64) -> unit
+    with(Sink: HashSink)
+{
+    sink.write(low as u128 | (high | count as u64 << 56) as u128 << 64);
+}
+
 impl StringHashable = string(Hashable<Sink>)
     with(Sink: HashSink)
 {
@@ -170,12 +182,36 @@ impl StringHashable = string(Hashable<Sink>)
     {
         let bytes: &[u8] = self.as_bytes();
         let count: usize = bytes.length();
+        let mut index: usize = 0;
 
-        sink.write(count as u128);
-
-        for byte in bytes.*
+        // Two words that overlap cover the fifteen bytes of a full block.
+        while count - index >= STRING_BLOCK_BYTES
         {
-            sink.write(byte.* as u128);
+            let low: u64 = internal std.bytes.u64_from_little_endian(bytes, index = index);
+            let high: u64 = internal std.bytes.u64_from_little_endian(bytes, index = index + 7) >> 8;
+
+            write_string_block<Sink>(&mut sink.*, STRING_BLOCK_BYTES, low = low, high = high);
+
+            index += STRING_BLOCK_BYTES;
         }
+
+        let rest: usize = count - index;
+        let mut low: u64 = 0;
+        let mut high: u64 = 0;
+
+        if rest >= 8
+        {
+            low = internal std.bytes.u64_from_little_endian(bytes, index = index);
+            high = internal std.bytes.u64_from_little_endian(bytes, index = count - 8) >> 8 * (15 - rest as u64) >> 8;
+        }
+        else
+        {
+            for offset in 0..rest
+            {
+                low |= bytes[index + offset] as u64 << 8 * offset as u64;
+            }
+        }
+
+        write_string_block<Sink>(&mut sink.*, rest, low = low, high = high);
     }
 }

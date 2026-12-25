@@ -204,6 +204,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok((data, length))
     }
 
+    /// Reads the operands without another reference to the memory of a string, because no text operation keeps one.
     pub(super) fn text_operands(
         &mut self,
         operation: &MirTextOperation,
@@ -216,7 +217,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .operands()
             .iter()
             .zip(operation.operand_types())
-            .map(|(operand, ty)| self.operand(operand).map(|value| (value, *ty)))
+            .map(|(operand, ty)| self.observed_operand(operand).map(|value| (value, *ty)))
             .collect()
     }
 

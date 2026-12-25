@@ -56,6 +56,8 @@ const STANDARD_MEMORY_RUNTIME_SOURCES: &[&str] = &[
     "standard-library/std/src/runtime/memory.bray",
 ];
 const STANDARD_TEXT_RUNTIME_SOURCES: &[&str] = &[
+    STANDARD_BYTES_ROOT_SOURCE,
+    STANDARD_BYTES_SOURCE,
     "standard-library/std/src/runtime/text.bray",
     "standard-library/std/src/runtime/character/scalar_value.bray",
     "standard-library/std/src/runtime/character/unicode_tables.bray",
@@ -141,7 +143,12 @@ pub(super) fn standard_library_compilation(
     source_paths.extend(STANDARD_MEMORY_RUNTIME_SOURCES.iter().map(|source| root.join(source)));
 
     if fixtures.contains(&STANDARD_STRING_SOURCE) {
-        source_paths.extend(STANDARD_TEXT_RUNTIME_SOURCES.iter().map(|source| root.join(source)));
+        source_paths.extend(
+            STANDARD_TEXT_RUNTIME_SOURCES
+                .iter()
+                .filter(|source| !fixtures.contains(source))
+                .map(|source| root.join(source)),
+        );
     }
 
     source_paths.extend(runtime_platform_sources(target).iter().map(|source| root.join(source)));

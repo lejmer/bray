@@ -1873,9 +1873,11 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
 
 #[test]
 fn standard_runtime_text_storage_has_complete_contracts() {
-    let compilation = memory_library_compilation([include_str!(
-        "../../../../../../../standard-library/std/src/runtime/text.bray"
-    )]);
+    let compilation = memory_library_compilation([
+        include_str!("../../../../../../../standard-library/std/src/bytes.bray"),
+        include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
+        include_str!("../../../../../../../standard-library/std/src/runtime/text.bray"),
+    ]);
 
     assert!(
         !compilation.check_diagnostics().has_errors(),

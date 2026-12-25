@@ -1,0 +1,91 @@
+@link(name = "bray_allocation_probe")
+trusted module sync_string_comparison;
+
+struct Name
+{
+    text: string;
+}
+
+@abi(c)
+@symbol(name = "bray_allocation_probe_expect_shutdown")
+extern trusted func expect_nothing_allocated()
+    uses(foreign_call);
+
+func filled(pos last: u8) -> string
+{
+    let bytes: [u8; 40] = [last; 40];
+
+    match consume string.from_utf8(&bytes[..])
+    {
+        case Ok(text) { return text; }
+        case Error(_) { panic("the bytes are valid UTF-8"); }
+    }
+}
+
+const func same_text(pos left: &Name, pos right: &Name) -> bool
+{
+    return left.text == right.text;
+}
+
+func require_same(pos left: &Name, pos right: &Name)
+    requires(assert(left.text == right.text), assert(same_text(left, right)), assert(left.text != "other")) {}
+
+func compare()
+{
+    let first: Name =
+    {
+        text = filled(65)
+    };
+
+    let second: Name =
+    {
+        text = filled(65)
+    };
+
+    let other: Name =
+    {
+        text = filled(66)
+    };
+
+    assert(first.text == second.text);
+    assert(first.text != other.text);
+    assert(first.text != "A");
+    assert(filled(65) == first.text);
+    assert(filled(65) != filled(66));
+
+    require_same(&first, &second);
+    compare_borrowed();
+}
+
+func compare_borrowed()
+{
+    let owned: string = filled(65);
+    let mut changing: string = filled(65);
+    let number: &i32 = &7;
+
+    let borrowed: &string = &owned;
+
+    assert(borrowed == owned);
+    assert(owned == borrowed);
+    assert(borrowed == borrowed);
+    assert(borrowed != "A");
+    assert("A" != borrowed);
+    assert(borrowed == filled(65));
+
+    let exclusive: &mut string = &mut changing;
+
+    assert(exclusive == borrowed);
+    assert(borrowed == exclusive);
+    assert(exclusive == owned);
+
+    // The built-in comparisons of other types look through a borrow too.
+    assert(number == 7 && number != 8 && number < 8);
+}
+
+trusted func main()
+    uses(foreign_call)
+{
+    compare();
+
+    trusted expect_nothing_allocated();
+}
