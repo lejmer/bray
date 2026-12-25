@@ -1,16 +1,14 @@
 use std::collections::BTreeMap;
 
-use bray_binder::BindingQueryContext;
 use bray_codegen::CodegenImplementationWitness;
 use bray_symbols::{
-    AnySymbolId, GenericOwnerId, GenericSubstitutionId, ImplementationInstanceData, ImplementationInstanceId,
-    ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId,
+    AnySymbolId, ConstraintChoice, ConstraintReference, GenericOwnerId, GenericSubstitutionId,
+    ImplementationInstanceData, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
 };
 
 use super::instance::ConcreteCodegenInstance;
 use crate::compilation::CodegenPreparationError;
 use crate::compilation::Compilation;
-use crate::compilation::binder::binding_query_error;
 use crate::compilation::implementation::implementation_instance_requirement;
 use crate::compilation::product::realization::substitute_contextual_self_in_substitution;
 use crate::compilation::product::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
@@ -50,40 +48,34 @@ impl Compilation {
         direct_witnesses: &[ImplementationInstanceId],
         cancellation: &CancellationToken,
     ) -> Result<Vec<ImplementationInstanceId>, CodegenPreparationError> {
-        let binding_context = self.binding_context(cancellation)?;
+        let available = direct_witnesses
+            .iter()
+            .chain(owner.implementation_witnesses())
+            .copied()
+            .collect::<Vec<_>>();
 
-        // An implementation member also dispatches through its implementation's constraints.
-        let implementation = binding_context
-            .containing_symbol(symbol)
-            .map_err(binding_query_error)?
-            .and_then(ImplementationSymbolId::try_from_any)
-            .map(ImplementationSymbolId::into_any);
+        self.concrete_codegen_callable_witnesses(symbol, substitution, &available, cancellation)
+    }
 
-        let mut requirements = Vec::new();
-
-        for generic_owner in [Some(symbol), implementation]
-            .into_iter()
-            .flatten()
-            .filter_map(GenericOwnerId::try_new)
-        {
-            requirements.extend(self.concrete_codegen_constraint_requirements(
-                generic_owner,
-                substitution,
-                cancellation,
-            )?);
-        }
-
+    /// Returns the implementations that satisfy the trait constraints of a callable and of the type or implementation
+    /// that contains it.
+    pub(in crate::compilation::product) fn concrete_codegen_callable_witnesses(
+        &self,
+        symbol: AnySymbolId,
+        substitution: GenericSubstitutionId,
+        available: &[ImplementationInstanceId],
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<ImplementationInstanceId>, CodegenPreparationError> {
         let mut forwarded = Vec::new();
 
-        for requirement in requirements {
-            let available = direct_witnesses
-                .iter()
-                .copied()
-                .chain(owner.implementation_witnesses().iter().copied());
-
-            let witness = self.concrete_codegen_requirement_witness(available, requirement, cancellation)?;
-
-            forwarded.push(witness);
+        // A member also dispatches through the constraints of the type or the implementation that contains it.
+        for declaration in self.constrained_declarations(symbol, cancellation)? {
+            forwarded.extend(self.concrete_codegen_constraint_witnesses(
+                declaration,
+                substitution,
+                available,
+                cancellation,
+            )?);
         }
 
         Ok(forwarded)
@@ -105,16 +97,7 @@ impl Compilation {
             )
         })?;
 
-        let requirements =
-            self.concrete_codegen_constraint_requirements(owner, instance.substitution(), cancellation)?;
-
-        let mut witnesses = Vec::new();
-
-        for requirement in requirements {
-            witnesses.push(self.concrete_codegen_requirement_witness(std::iter::empty(), requirement, cancellation)?);
-        }
-
-        Ok(witnesses)
+        self.concrete_codegen_constraint_witnesses(owner, instance.substitution(), &[], cancellation)
     }
 
     /// Replaces the associated types in a requirement, such as `[i32; 3](Iterable).Cursor`, with the types that the
@@ -181,19 +164,48 @@ impl Compilation {
         self.realize_codegen_witness(*witness)
     }
 
-    pub(in crate::compilation::product) fn concrete_codegen_constraint_requirements(
+    /// Returns the implementations that satisfy the trait constraints of a declaration. Those that the substitution
+    /// states come first, then the `available` ones, and then the ones that this package selects.
+    pub(in crate::compilation::product) fn concrete_codegen_constraint_witnesses(
         &self,
         owner: GenericOwnerId,
         substitution: GenericSubstitutionId,
+        available: &[ImplementationInstanceId],
         cancellation: &CancellationToken,
-    ) -> Result<Vec<ImplementationRequirementKey>, CodegenPreparationError> {
+    ) -> Result<Vec<ImplementationInstanceId>, CodegenPreparationError> {
         let (requirements, diagnostics) = self.constraint_requirements(owner, substitution, cancellation)?.into_parts();
 
         if diagnostics.has_errors() {
             return Err(CodegenPreparationError::Diagnostics(diagnostics));
         }
 
-        Ok(requirements.into_iter().map(|requirement| requirement.required).collect())
+        let data = self.semantic_value_store()?.generic_substitution_data(substitution);
+
+        requirements
+            .into_iter()
+            .map(
+                |requirement| match data.choice(&ConstraintReference::new(owner, requirement.position)) {
+                    Some(ConstraintChoice::Implementation { implementation, nested }) => {
+                        let instance = self.stated_implementation_instance(
+                            *implementation,
+                            nested,
+                            requirement.required,
+                            cancellation,
+                        )?;
+
+                        self.realize_codegen_witness(instance)
+                    }
+                    Some(choice @ ConstraintChoice::Constraint { .. }) => {
+                        panic!("a concrete instance names the implementations of its constraints: {choice:?}")
+                    }
+                    None => self.concrete_codegen_requirement_witness(
+                        available.iter().copied(),
+                        requirement.required,
+                        cancellation,
+                    ),
+                },
+            )
+            .collect()
     }
 
     pub(super) fn concrete_codegen_demand_witnesses(
@@ -265,5 +277,281 @@ impl Compilation {
         }
 
         Ok(concrete.into_iter().collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::codegen::test_support::{
+        imported_consumer, reachability_for_compilation, unchecked_imported_consumer,
+    };
+    use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind};
+    use bray_ir::MirUnitKey;
+
+    /// A type whose destructor or finalizer calls a trait member through a constraint of the type.
+    fn ending_library(visibility: &str, end: &str) -> String {
+        format!(
+            r#"
+            module templates;
+
+            {visibility}trait Ending
+            {{
+                func end()
+                    executes(pure, total);
+            }}
+
+            struct Owner<T>
+                with(T: Ending)
+            {{
+                internal value: T;
+
+                {end}
+
+                func peek() -> &T
+                {{
+                    return &self.value;
+                }}
+            }}
+
+            struct Child {{}}
+
+            impl ChildEnding = Child(Ending)
+            {{
+                func end()
+                    executes(pure, total) {{}}
+            }}
+
+            func make() -> Owner<Child>
+            {{
+                return {{ value = Child {{}} }};
+            }}
+
+            func finish<T>(pos owner: Owner<T>)
+                with(T: Ending, disposable<T>())
+            {{
+                owner.peek().end();
+            }}
+
+            struct Holder
+            {{
+                internal owner: Owner<Child>;
+            }}
+
+            func make_holder() -> Holder
+            {{
+                return {{ owner = make() }};
+            }}
+
+            struct Pair<T>
+            {{
+                internal first: T;
+                internal second: T;
+            }}
+
+            impl PairEnding = Pair<T>(Ending)
+                with(T: Ending)
+            {{
+                func end()
+                    executes(pure, total)
+                {{
+                    self.first.end();
+                    self.second.end();
+                }}
+            }}
+
+            func make_nested() -> Owner<Pair<Child>>
+            {{
+                return {{ value = Pair<Child> {{ first = Child {{}}, second = Child {{}} }} }};
+            }}
+            "#
+        )
+    }
+
+    #[test]
+    fn an_imported_value_uses_the_implementations_of_its_type() {
+        // An implementation of the consumer satisfies the same constraint, and must not be mixed in.
+        let own = "impl OtherEnding = example.dependency.templates.Child(example.dependency.templates.Ending) { func end() executes(pure, total) {} }";
+
+        for (visibility, declaration) in [("", ""), ("internal ", ""), ("", own)] {
+            for end in [
+                "destruct() { self.value.end(); }",
+                "finalize() { self.value.end(); }",
+            ] {
+                for body in [
+                    "let owner = example.dependency.templates.make(); _ = owner.peek();",
+                    "example.dependency.templates.finish(example.dependency.templates.make());",
+                    "let owners = [example.dependency.templates.make()]; _ = owners;",
+                    "_ = example.dependency.templates.make_holder();",
+                    "let owner = example.dependency.templates.make_nested(); _ = owner.peek();",
+                ] {
+                    let consumer = imported_consumer(
+                        &ending_library(visibility, end),
+                        &format!(
+                            "module app;\n\nusing example.dependency.templates;\n\n{declaration}\n\nfunc main()\n{{\n{body}\n}}\n"
+                        ),
+                    );
+
+                    let reachability = reachability_for_compilation(
+                        &consumer,
+                        crate::BuildConfiguration::Development.codegen_options(),
+                    );
+
+                    let own_bodies = reachability
+                        .graph()
+                        .instances()
+                        .iter()
+                        .filter(|instance| matches!(instance.key().template(), MirUnitKey::Bound(_)))
+                        .count();
+
+                    assert_eq!(own_bodies, 1, "only `main` is a body of the consumer: {end}, {body}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_generic_trait_member_uses_the_implementations_of_its_arguments() {
+        let consumer = imported_consumer(
+            r#"
+                module templates;
+
+                trait Ending
+                {
+                    func end()
+                        executes(pure, total);
+                }
+
+                struct Owner<T>
+                    with(T: Ending)
+                {
+                    internal value: T;
+
+                    func peek() -> &T
+                    {
+                        return &self.value;
+                    }
+                }
+
+                struct Child {}
+
+                impl ChildEnding = Child(Ending)
+                {
+                    func end()
+                        executes(pure, total) {}
+                }
+
+                func make() -> Owner<Child>
+                {
+                    return { value = Child {} };
+                }
+
+                trait Visitor
+                {
+                    func visit<T>(pos owner: &Owner<T>)
+                        with(T: Ending);
+                }
+
+                struct Walker {}
+
+                impl WalkerVisitor = Walker(Visitor)
+                {
+                    func visit<T>(pos owner: &Owner<T>)
+                        with(T: Ending)
+                    {
+                        owner.peek().end();
+                    }
+                }
+
+                func make_walker() -> Walker
+                {
+                    return {};
+                }
+            "#,
+            r#"
+                module app;
+
+                using example.dependency.templates;
+                using example.dependency.templates.WalkerVisitor;
+
+                func main()
+                {
+                    let owner = example.dependency.templates.make();
+
+                    example.dependency.templates.make_walker().visit(&owner);
+                }
+            "#,
+        );
+
+        for configuration in [
+            crate::BuildConfiguration::Development,
+            crate::BuildConfiguration::Release,
+        ] {
+            reachability_for_compilation(&consumer, configuration.codegen_options());
+        }
+    }
+
+    #[test]
+    fn types_with_different_implementations_differ() {
+        let library = ending_library("", "destruct() { self.value.end(); }");
+
+        let consumer = |declarations: &str| {
+            format!(
+                r#"
+                module app;
+                using example.dependency.templates;
+                {declarations}
+
+                func take(pos owner: example.dependency.templates.Owner<example.dependency.templates.Child>)
+                {{
+                    _ = owner.peek();
+                }}
+
+                func peek<T>(pos owner: &example.dependency.templates.Owner<T>)
+                    with(T: example.dependency.templates.Ending)
+                {{
+                    owner.peek().end();
+                }}
+
+                func main()
+                {{
+                    let owner = example.dependency.templates.make();
+
+                    peek(&owner);
+                    take(owner);
+                }}
+                "#
+            )
+        };
+
+        imported_consumer(&library, &consumer("using example.dependency.templates.ChildEnding;"));
+
+        let mixed = unchecked_imported_consumer(
+            &library,
+            &consumer(
+                "impl OtherEnding = example.dependency.templates.Child(example.dependency.templates.Ending) { func end() executes(pure, total) {} }",
+            ),
+            &[],
+        );
+
+        let diagnostics = mixed.check_diagnostics().iter().collect::<Vec<_>>();
+
+        assert_eq!(diagnostics.len(), 2, "each call mixes two implementations: {diagnostics:#?}");
+
+        for mismatch in diagnostics {
+            assert_eq!(mismatch.kind(), DiagnosticKind::CheckingIncompatibleExpressionType);
+
+            assert_eq!(
+                mismatch.notes(),
+                [
+                    DiagnosticNote::new(DiagnosticNoteKind::UseSameImplementation)
+                        .with_arg(DiagnosticArg::referenced_name(bray_testing::diagnostic_name(
+                            "example.dependency.templates.ChildEnding"
+                        )))
+                        .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name(
+                            "app.OtherEnding"
+                        )))
+                ]
+            );
+        }
     }
 }

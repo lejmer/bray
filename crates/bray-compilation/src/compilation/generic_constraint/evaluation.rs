@@ -456,7 +456,7 @@ impl Compilation {
             // A type meets a refinement when the implementation of the refined application promises enough.
             let requirement = ImplementationRequirementKey::new(subject, refined);
 
-            let selection = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
+            let selection = self.satisfying_implementation(substitution, requirement, cancellation)?;
 
             diagnostics = diagnostics.merged(selection.diagnostics());
 
@@ -483,7 +483,7 @@ impl Compilation {
         } else {
             let requirement = ImplementationRequirementKey::new(subject, application);
 
-            let selection = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
+            let selection = self.satisfying_implementation(substitution, requirement, cancellation)?;
 
             diagnostics = diagnostics.merged(selection.diagnostics());
 

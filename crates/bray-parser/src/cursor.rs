@@ -46,17 +46,6 @@ impl DelimiterPair {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct ParserCursorCheckpoint {
-    cursor: ParserCursor,
-}
-
-impl ParserCursorCheckpoint {
-    pub(crate) fn fork(&self) -> ParserCursor {
-        self.cursor.clone()
-    }
-}
-
-#[derive(Clone, Debug)]
 pub(crate) struct ParserCursor {
     token_source: LexerTokenSource,
     syntax_diagnostics: DiagnosticBag,
@@ -84,19 +73,15 @@ impl ParserCursor {
         std::mem::replace(&mut self.syntax_note, note)
     }
 
-    pub(crate) fn checkpoint(&self) -> ParserCursorCheckpoint {
-        ParserCursorCheckpoint { cursor: self.clone() }
-    }
-
-    pub(crate) fn peek(&mut self) -> SyntaxToken {
+    pub(crate) fn peek(&self) -> &SyntaxToken {
         self.lookahead(0)
     }
 
-    pub(crate) fn lookahead(&mut self, distance: usize) -> SyntaxToken {
+    pub(crate) fn lookahead(&self, distance: usize) -> &SyntaxToken {
         self.token_source.lookahead(distance)
     }
 
-    pub(crate) fn at(&mut self, kind: SyntaxKind) -> bool {
+    pub(crate) fn at(&self, kind: SyntaxKind) -> bool {
         self.peek().kind() == kind
     }
 
@@ -138,14 +123,16 @@ impl ParserCursor {
         }
 
         let diagnostic = if token.is_end_of_file() {
-            diagnostic::unexpected_eof(self.token_source.source(), kind, &token)
+            diagnostic::unexpected_eof(self.token_source.source(), kind, token)
         } else {
-            diagnostic::expected_token(self.token_source.source(), kind, &token)
+            diagnostic::expected_token(self.token_source.source(), kind, token)
         };
+
+        let start = token.start();
 
         self.record_syntax_diagnostic(diagnostic);
 
-        SyntaxToken::missing(kind, token.start())
+        SyntaxToken::missing(kind, start)
     }
 
     /// Consumes tokens until the cursor reaches a recovery token or EOF.
@@ -256,10 +243,6 @@ impl ParserCursor {
         self.token_source.into_diagnostics().merged(&self.syntax_diagnostics)
     }
 
-    pub(crate) fn absorb_lexical_diagnostics_from(&mut self, cursor: &Self) {
-        self.token_source.merge_diagnostics_from(cursor.token_source.diagnostics());
-    }
-
     pub(crate) fn record_syntax_diagnostic(&mut self, diagnostic: bray_diagnostics::Diagnostic) {
         let diagnostic = match self.syntax_note {
             Some(note) => diagnostic.with_note(DiagnosticNote::new(note)),
@@ -307,7 +290,7 @@ impl ParserCursor {
 
         // The lexer already reported an invalid token.
         if !self.recovering && token.kind() != SyntaxKind::InvalidToken {
-            let diagnostic = diagnostic::unexpected_token(self.token_source.source(), &token);
+            let diagnostic = diagnostic::unexpected_token(self.token_source.source(), token);
 
             self.record_syntax_diagnostic(diagnostic);
         }
@@ -333,9 +316,10 @@ mod tests {
     fn cursor_peeks_and_lookahead_are_stable_without_consuming() {
         let mut cursor = cursor("func main");
 
-        let first = cursor.peek();
-        let first_again = cursor.lookahead(0);
-        let second = cursor.lookahead(1);
+        // The comparisons below outlive the borrow of the cursor.
+        let first = cursor.peek().clone();
+        let first_again = cursor.lookahead(0).clone();
+        let second = cursor.lookahead(1).clone();
 
         assert_eq!(first.kind(), SyntaxKind::FuncKeyword);
         assert_eq!(first_again, first);
@@ -344,7 +328,7 @@ mod tests {
         let consumed = cursor.consume();
 
         assert_eq!(consumed, first);
-        assert_eq!(cursor.peek(), second);
+        assert_eq!(*cursor.peek(), second);
     }
 
     #[test]
@@ -478,8 +462,8 @@ mod tests {
     fn cursor_repeated_eof_peeks_and_consumes_are_safe() {
         let mut cursor = cursor("");
 
-        let first_peek = cursor.peek();
-        let second_peek = cursor.lookahead(4);
+        let first_peek = cursor.peek().clone();
+        let second_peek = cursor.lookahead(4).clone();
         let first_consume = cursor.consume();
         let second_consume = cursor.consume();
 
@@ -492,7 +476,7 @@ mod tests {
 
     #[test]
     fn cursor_finish_preserves_lexical_diagnostics_from_demanded_tokens() {
-        let mut cursor = cursor("$");
+        let cursor = cursor("$");
 
         assert_eq!(cursor.peek().kind(), SyntaxKind::InvalidToken);
 
@@ -714,12 +698,10 @@ mod tests {
     }
 
     #[test]
-    fn cursor_checkpoint_fork_does_not_advance_main_cursor() {
-        let mut cursor = cursor("func main");
+    fn cursor_clone_does_not_advance_main_cursor() {
+        let cursor = cursor("func main");
 
-        let checkpoint = cursor.checkpoint();
-
-        let mut fork = checkpoint.fork();
+        let mut fork = cursor.clone();
 
         assert_eq!(fork.consume().kind(), SyntaxKind::FuncKeyword);
         assert_eq!(fork.peek().kind(), SyntaxKind::IdentifierToken);
@@ -729,55 +711,15 @@ mod tests {
 
     #[test]
     fn cursor_abandoned_fork_discards_syntax_diagnostics() {
-        let mut cursor = cursor("main");
+        let cursor = cursor("main");
 
-        let checkpoint = cursor.checkpoint();
-
-        let mut fork = checkpoint.fork();
+        let mut fork = cursor.clone();
 
         let token = fork.expect(SyntaxKind::FuncKeyword);
 
         assert!(token.is_missing());
 
-        cursor.absorb_lexical_diagnostics_from(&fork);
-
         assert!(cursor.finish().is_empty());
-    }
-
-    #[test]
-    fn cursor_abandoned_fork_preserves_demanded_lexical_diagnostics() {
-        let mut cursor = cursor("$");
-
-        let checkpoint = cursor.checkpoint();
-
-        let mut fork = checkpoint.fork();
-
-        assert_eq!(fork.peek().kind(), SyntaxKind::InvalidToken);
-
-        cursor.absorb_lexical_diagnostics_from(&fork);
-
-        let diagnostics = cursor.finish();
-
-        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::LexicalInvalidCharacter]);
-    }
-
-    #[test]
-    fn cursor_absorbed_fork_lexical_diagnostics_are_deduplicated() {
-        let mut cursor = cursor("$");
-
-        let checkpoint = cursor.checkpoint();
-
-        let mut fork = checkpoint.fork();
-
-        assert_eq!(fork.peek().kind(), SyntaxKind::InvalidToken);
-
-        cursor.absorb_lexical_diagnostics_from(&fork);
-
-        assert_eq!(cursor.peek().kind(), SyntaxKind::InvalidToken);
-
-        let diagnostics = cursor.finish();
-
-        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::LexicalInvalidCharacter]);
     }
 
     fn cursor(text: &str) -> ParserCursor {

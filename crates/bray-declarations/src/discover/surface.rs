@@ -398,7 +398,7 @@ where
     let has_equals = equals_token.is_some_and(|token| !token.is_missing());
 
     let runtime_default = match expression.as_ref() {
-        Some(expression) if has_equals && !expression.is_recovered() => Some(SyntaxAnchor::from_node(expression)),
+        Some(expression) if has_equals => Some(SyntaxAnchor::from_node(expression)),
         Some(_) => Some(SyntaxAnchor::from_node(owner)),
         None if has_equals => Some(SyntaxAnchor::from_node(owner)),
         None => None,

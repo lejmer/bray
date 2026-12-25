@@ -3,7 +3,6 @@ use bray_symbols::ProductKind;
 use inkwell::module::Module;
 
 use crate::machine::LlvmTargetMachine;
-use crate::translation::assume_empty_entry_outcomes;
 
 pub(crate) fn optimize_module(
     module: &Module<'_>,
@@ -13,8 +12,6 @@ pub(crate) fn optimize_module(
     let Some(pipeline) = optimization_pipeline(*request.options(), link_time_optimization_follows(request)) else {
         return Ok(());
     };
-
-    assume_empty_entry_outcomes(module, request.mappings())?;
 
     machine.run_passes(module, pipeline)
 }
@@ -36,7 +33,7 @@ fn link_time_optimization_follows(request: CodegenRequest<'_>) -> bool {
 const LINK_TIME_PREPARATION: &str = concat!(
     "inferattrs,",
     "cgscc(inline,function-attrs,function(",
-    "simplifycfg,sroa,early-cse<memssa>,instcombine<no-verify-fixpoint>,simplifycfg",
+    "simplifycfg,sroa,early-cse<memssa>,instcombine<no-verify-fixpoint>,dse,simplifycfg",
     ")),",
     "globaldce,",
     "function(gvn,simplifycfg),",

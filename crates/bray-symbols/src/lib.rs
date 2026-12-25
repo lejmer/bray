@@ -189,14 +189,14 @@ pub use value::{
     CallableInstanceData, CallableInstanceId, CallableParameterData, CallableParameterMode, CallableParameterName,
     CallablePosition, CallableTrust, CallableTypeData, ConstantBinaryOperation, ConstantCallable, ConstantCode,
     ConstantPlaceStep, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId,
-    ConstantUnaryOperation, ConstantValueData, ConstantValueId, ConstantValueKind, GenericArgument,
-    GenericArgumentKind, GenericBinding, GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId,
-    GenericSubstitutionShapeError, IdMap, ImplementationInstanceData, ImplementationInstanceId, IntegerConstant,
-    IntegerSign, NumericTruncation, PredicateInstanceData, RealConstantBits, SelfTypeContext, SemanticDecoder,
-    SemanticFamily, SemanticId, SemanticIds, SemanticReference, SemanticValue, SemanticValueKind, SemanticValueStore,
-    SemanticValueStoreCreateError, SemanticValueStoreError, SemanticValueStoreId, SemanticVisitor, StaticReferenceId,
-    SymbolIds, TargetSizedIntegerType, TraitApplicationData, TraitApplicationId, TypeData, TypeId, TypeWalk,
-    UncheckedIds, integer_policy_representation,
+    ConstantUnaryOperation, ConstantValueData, ConstantValueId, ConstantValueKind, ConstraintChoice,
+    ConstraintReference, GenericArgument, GenericArgumentKind, GenericBinding, GenericOwnerId, GenericSubstitutionData,
+    GenericSubstitutionId, GenericSubstitutionShapeError, IdMap, ImplementationInstanceData, ImplementationInstanceId,
+    InferredChoices, IntegerConstant, IntegerSign, NumericTruncation, PredicateInstanceData, RealConstantBits,
+    SatisfiedConstraint, SelfTypeContext, SemanticDecoder, SemanticFamily, SemanticId, SemanticIds, SemanticReference,
+    SemanticValue, SemanticValueKind, SemanticValueStore, SemanticValueStoreCreateError, SemanticValueStoreError,
+    SemanticValueStoreId, SemanticVisitor, StaticReferenceId, SymbolIds, TargetSizedIntegerType, TraitApplicationData,
+    TraitApplicationId, TypeData, TypeId, TypeWalk, UncheckedIds, integer_policy_representation,
 };
 pub use version::PackageVersion;
 

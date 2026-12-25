@@ -95,7 +95,7 @@ impl Parser {
             self.record_syntax_diagnostic(crate::diagnostic::expected_operator(
                 &self.syntax_source(),
                 SyntaxKind::AmpersandAmpersandToken,
-                &actual,
+                actual,
             ));
         }
 

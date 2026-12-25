@@ -1,0 +1,75 @@
+module marks;
+
+using core.atomic;
+
+trait Marked
+{
+    func mark() -> i32
+        executes(pure, total);
+}
+
+struct Key {}
+
+impl KeyMark = Key(Marked)
+{
+    func mark() -> i32
+        executes(pure, total)
+    {
+        return 1;
+    }
+}
+
+internal static ENDED_MARKS: core.atomic.Atomic<i32> = core.atomic.initialize<i32>(0);
+
+struct Holder<T>
+    with(T: Marked)
+{
+    internal value: T;
+
+    finalize()
+    {
+        let mark = self.value.mark();
+
+        _ = core.atomic.fetch_add<i32, 0>(&ENDED_MARKS, value = mark);
+    }
+}
+
+impl Holder<T>
+{
+    func mark() -> i32
+    {
+        return self.value.mark();
+    }
+}
+
+func hold<T>(pos value: T) -> Holder<T>
+    with(T: Marked)
+{
+    return
+    {
+        value = value
+    };
+}
+
+func hold_key() -> Holder<Key>
+{
+    return hold<Key>(Key {});
+}
+
+func shared_mark<T>(pos holder: &Holder<T>) -> i32
+    with(T: Marked)
+{
+    return holder.mark() + holder.value.mark();
+}
+
+func own_mark() -> i32
+{
+    let holder = hold_key();
+
+    return shared_mark<Key>(&holder);
+}
+
+func ended_marks() -> i32
+{
+    return core.atomic.load<i32, 1>(&ENDED_MARKS);
+}

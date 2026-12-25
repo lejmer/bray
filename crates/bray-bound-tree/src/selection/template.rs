@@ -4,7 +4,7 @@ use bray_base::shared_slice;
 use bray_symbols::{
     CallableContractTemplate, CallableDefinitionId, CallableParameterDefaultProviderSymbolId,
     CallableParameterSymbolId, CallableSignatureTemplate, GenericArgumentTemplate, GenericDeclarationTemplate,
-    SymbolKey, UnevaluatedDefaultTemplate,
+    SatisfiedConstraint, SymbolKey, UnevaluatedDefaultTemplate,
 };
 
 /// One declaration parameter and its unevaluated default surface.
@@ -55,6 +55,7 @@ struct CallableDeclarationTemplateData {
     contract: CallableContractTemplate,
     generic: GenericDeclarationTemplate,
     generic_arguments: Arc<[GenericArgumentTemplate]>,
+    inherited_choices: Arc<[SatisfiedConstraint]>,
     defaults: Arc<[CallableParameterDefaultTemplate]>,
 }
 
@@ -76,6 +77,7 @@ impl CallableDeclarationTemplate {
                 contract,
                 generic,
                 generic_arguments: shared_slice(generic_arguments),
+                inherited_choices: Arc::new([]),
                 defaults: Arc::new([]),
             }),
         }
@@ -84,6 +86,19 @@ impl CallableDeclarationTemplate {
     /// Supplies declaration-owned parameter defaults in parameter order.
     pub fn with_defaults(mut self, defaults: impl IntoIterator<Item = CallableParameterDefaultTemplate>) -> Self {
         Arc::make_mut(&mut self.data).defaults = shared_slice(defaults);
+
+        self
+    }
+
+    /// Supplies what satisfies the trait constraints of the type that contains the declaration, where the receiver
+    /// states it.
+    pub fn with_inherited_choices(mut self, choices: &[SatisfiedConstraint]) -> Self {
+        if choices.is_empty() {
+            return self;
+        }
+
+        // The nested choices are shared.
+        Arc::make_mut(&mut self.data).inherited_choices = shared_slice(choices.iter().cloned());
 
         self
     }
@@ -116,6 +131,12 @@ impl CallableDeclarationTemplate {
     /// Returns bound generic arguments in declaration parameter order.
     pub fn generic_arguments(&self) -> &[GenericArgumentTemplate] {
         &self.data.generic_arguments
+    }
+
+    /// Returns what satisfies the trait constraints of the type that contains the declaration, where the receiver
+    /// states it.
+    pub fn inherited_choices(&self) -> &[SatisfiedConstraint] {
+        &self.data.inherited_choices
     }
 
     /// Returns parameter defaults in declaration order.

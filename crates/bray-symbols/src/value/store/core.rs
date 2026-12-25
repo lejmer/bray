@@ -147,10 +147,17 @@ impl SemanticValueStore {
         self.id
     }
 
-    /// Interns one canonical semantic type.
+    /// Interns one canonical semantic type. The nullable form of the error type is the error type, so whatever accepts
+    /// one unknown type accepts the other.
     pub fn intern_type(&self, data: TypeData) -> Result<TypeId, SemanticValueStoreError> {
         #[cfg(test)]
         validate_value(&self.tables, self.id, &data);
+
+        if let TypeData::Nullable(contained) = data
+            && *self.type_data(contained) == TypeData::Error
+        {
+            return Ok(contained);
+        }
 
         self.tables.types.intern(self.id, data)
     }
@@ -502,6 +509,17 @@ mod tests {
         let second = store.intern_type(TypeData::Error);
 
         assert_eq!(first, second);
+    }
+
+    #[test]
+    fn a_nullable_error_type_is_the_error_type() {
+        let store = store();
+
+        let error = store
+            .intern_type(TypeData::Error)
+            .unwrap_or_else(|error| panic!("error type must intern: {error:?}"));
+
+        assert_eq!(store.intern_type(TypeData::Nullable(error)), Ok(error));
     }
 
     #[test]

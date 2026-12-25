@@ -3,13 +3,21 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_bound_tree::{BoundExpression, BoundExpressionId, CheckedExpressionTypes};
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    ConstantTermData, ConstantTermId, GenericArgument, GenericParameterSymbolId, GenericSubstitutionId, TypeData,
-    TypeId,
+    ConstantTermData, ConstantTermId, GenericArgument, GenericParameterSymbolId, GenericSubstitutionId,
+    InferredChoices, SatisfiedConstraint, TypeData, TypeId,
 };
 
 use crate::representation::representation_type;
 use crate::typing::inference::{is_absence, is_never, makes_present_value, possible_values};
 use crate::{CallableCandidate, CheckerRequestContext, CheckerUnitView};
+
+/// The generic arguments that the arguments of a call select.
+#[derive(Default)]
+pub(super) struct InferredArguments {
+    pub(super) arguments: Vec<GenericArgument>,
+    /// What satisfies the trait constraints of the callable, where the types of the arguments state it.
+    pub(super) choices: Vec<SatisfiedConstraint>,
+}
 
 pub(super) fn infer_call_generic_arguments<C>(
     request: CheckerUnitView<'_, C>,
@@ -18,12 +26,12 @@ pub(super) fn infer_call_generic_arguments<C>(
     parameters: &[GenericParameterSymbolId],
     types: &CheckedExpressionTypes,
     is_final: bool,
-) -> Option<Vec<GenericArgument>>
+) -> Option<InferredArguments>
 where
     C: CheckerRequestContext + ?Sized,
 {
     if parameters.is_empty() {
-        return Some(Vec::new());
+        return Some(InferredArguments::default());
     }
 
     let Some(BoundExpression::Call(call)) = request.view().expression(expression) else {
@@ -84,10 +92,15 @@ where
         }
     }
 
-    parameters
+    let arguments = parameters
         .iter()
         .map(|parameter| inference.arguments.get(parameter).copied())
-        .collect::<Option<Vec<_>>>()
+        .collect::<Option<Vec<_>>>()?;
+
+    Some(InferredArguments {
+        arguments,
+        choices: inference.choices.into_choices().collect(),
+    })
 }
 
 /// Returns the type of an argument, or the types of the function names and lambdas that it can have as its value while it
@@ -142,6 +155,7 @@ where
     request: CheckerUnitView<'request, C>,
     inferable: BTreeSet<GenericParameterSymbolId>,
     arguments: BTreeMap<GenericParameterSymbolId, GenericArgument>,
+    choices: InferredChoices,
 }
 
 impl<'request, C> GenericArgumentInference<'request, C>
@@ -149,7 +163,12 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     fn new(request: CheckerUnitView<'request, C>, inferable: BTreeSet<GenericParameterSymbolId>) -> Self {
-        Self { request, inferable, arguments: BTreeMap::new() }
+        Self {
+            request,
+            inferable,
+            arguments: BTreeMap::new(),
+            choices: InferredChoices::default(),
+        }
     }
 
     /// Infers what an argument selects for its parameter. A present value can fill a nullable parameter.
@@ -278,6 +297,9 @@ where
                 return false;
             }
         }
+
+        // An argument whose choices differ has another type than the parameter, which the check of the argument reports.
+        let _ = self.choices.match_choices(expected.choices(), actual.choices());
 
         true
     }

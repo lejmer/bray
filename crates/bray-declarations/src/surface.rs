@@ -316,7 +316,7 @@ impl DeclarationSurface {
         &self.contract_clauses
     }
 
-    /// Returns the default expression anchor, or its recovered owner anchor, when present.
+    /// Returns the anchor of the default expression, or of its owner when nothing follows the `=`.
     pub const fn runtime_default(&self) -> Option<SyntaxAnchor> {
         self.runtime_default
     }

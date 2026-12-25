@@ -92,11 +92,21 @@ impl Compilation {
         let open = super::substitution::identity_substitution(values, named_owner, named.value().parameters())?;
 
         let actual = values
-            .intern_type(bray_symbols::TypeData::Named { definition: *definition, substitution: open })
+            .substitute_generic_substitution(open, instance.substitution())
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        let choices = incoming
+            .choices()
+            .iter()
+            .filter(|satisfied| satisfied.constraint().declaration() == named_owner)
+            .cloned();
+
+        let actual = values
+            .intern_generic_substitution(values.generic_substitution_data(actual).clone().with_choices(choices))
             .map_err(FactQueryError::SemanticValueStore)?;
 
         let actual = values
-            .substitute_type(actual, instance.substitution())
+            .intern_type(bray_symbols::TypeData::Named { definition: *definition, substitution: actual })
             .map_err(FactQueryError::SemanticValueStore)?;
 
         let matched = self.match_implementation_subject(

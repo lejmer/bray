@@ -4,14 +4,12 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticInterfaceLimit, DiagnosticKind, DiagnosticResult, SeverityKind,
 };
 use bray_package_interface::{
-    ImportedInterfaceSymbolResolver, ImportedSemanticRecord, ImportedSemantics, LoadedInterfaceSurface,
-    PackageInterfaceSurface, ValidatedPackageInterface, construct_imported_symbol_skeletons,
+    ImportedSemanticRecord, ImportedSemantics, LoadedInterfaceSurface, PackageInterfaceSurface,
+    ValidatedPackageInterface, construct_imported_symbol_skeletons,
 };
 use bray_symbols::{ImportedInterfaceId, ImportedSymbolSkeleton, PackageIdentity, SymbolId};
 
-use super::construction::{
-    dependency_graph_capacity_diagnostics, dependency_graph_diagnostics, semantic_content_diagnostics,
-};
+use super::construction::{dependency_graph_capacity_diagnostics, dependency_graph_diagnostics};
 use super::diagnostic::{contextual_interface_diagnostic, dependency_artifact_diagnostics, validation_diagnostics};
 use super::model::LoadedDependencyInterface;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, ImportedSemanticRecordKey};
@@ -411,54 +409,6 @@ impl super::super::Compilation {
 
         self.intern_imported_semantics(key.interface(), input, decoded, skeleton, cancellation)
             .map(Some)
-    }
-
-    pub(super) fn intern_imported_semantics(
-        &self,
-        interface: ImportedInterfaceId,
-        input: &DependencyInterfaceInput,
-        decoded: bray_package_interface::InterfaceSemantics,
-        skeleton: &ImportedSymbolSkeleton,
-        cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Option<Arc<ImportedSemantics>>>, FactQueryError> {
-        cancellation.check()?;
-
-        let resolver = self.imported_symbol_resolver(interface, skeleton, cancellation)?;
-
-        let semantic_values = self.semantic_value_store()?;
-
-        cancellation.check()?;
-
-        match decoded.intern(semantic_values, &resolver) {
-            Ok(semantics) => Ok(DiagnosticResult::without_diagnostics(Some(Arc::new(semantics)))),
-            Err(error) => Ok(DiagnosticResult::new(None, semantic_content_diagnostics(error, input))),
-        }
-    }
-
-    pub(super) fn imported_symbol_resolver<'a>(
-        &'a self,
-        interface: ImportedInterfaceId,
-        skeleton: &'a ImportedSymbolSkeleton,
-        cancellation: &CancellationToken,
-    ) -> Result<ImportedInterfaceSymbolResolver<'a>, FactQueryError> {
-        let interfaces = self
-            .loaded_interface_views(cancellation)?
-            .expect("constructed imported skeleton must have loaded interface views");
-
-        let current = interfaces
-            .iter()
-            .copied()
-            .find(|loaded| loaded.interface() == interface)
-            .unwrap_or_else(|| panic!("constructed imported skeleton must contain {interface:?}"));
-
-        let symbols = self.symbol_graph()?;
-
-        Ok(ImportedInterfaceSymbolResolver::new(
-            current,
-            interfaces,
-            skeleton,
-            symbols.compiler_known_provider().symbol_keys(),
-        ))
     }
 
     pub(in crate::compilation) fn loaded_interface_views(

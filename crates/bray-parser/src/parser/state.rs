@@ -4,7 +4,7 @@ use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticNoteKind};
 use bray_source::{SourceSnapshot, TextSize};
 use bray_syntax::{SyntaxKind, SyntaxToken};
 
-use crate::cursor::{ParserCursor, ParserCursorCheckpoint};
+use crate::cursor::ParserCursor;
 use crate::diagnostic;
 use crate::lexer::LexerTokenSource;
 
@@ -89,29 +89,29 @@ impl Parser {
 
     /// Runs a syntax-only lookahead decision on a forked parser.
     pub(super) fn scan_ahead(&mut self, scan: impl FnOnce(&mut Parser) -> bool) -> bool {
-        let checkpoint = self.cursor.checkpoint();
+        // A cursor shares the tokens and diagnostics with its clones.
+        let cursor = self.cursor.clone();
 
-        self.scan_from(&checkpoint, scan)
+        self.scan_from(cursor, scan)
     }
 
     /// Runs a lookahead decision on a parser that starts further ahead.
-    fn scan_from(&mut self, checkpoint: &ParserCursorCheckpoint, scan: impl FnOnce(&mut Self) -> bool) -> bool {
-        let mut fork = self.fork_from_checkpoint(checkpoint);
+    fn scan_from(&mut self, cursor: ParserCursor, scan: impl FnOnce(&mut Self) -> bool) -> bool {
+        let mut fork = self.fork_at(cursor);
 
         let decision = scan(&mut fork);
 
         self.lists = fork.lists;
         self.met_syntax_nesting_limit |= fork.met_syntax_nesting_limit;
-        self.cursor.absorb_lexical_diagnostics_from(&fork.cursor);
 
         decision
     }
 
-    fn fork_from_checkpoint(&mut self, checkpoint: &ParserCursorCheckpoint) -> Self {
+    fn fork_at(&mut self, cursor: ParserCursor) -> Self {
         Self {
             // Forked parsers share immutable source text with the main parser.
             snapshot: self.snapshot.clone(),
-            cursor: checkpoint.fork(),
+            cursor,
             syntax_nesting_depth: self.syntax_nesting_depth,
             syntax_tree_depth: self.syntax_tree_depth,
             syntax_nesting_limit_reported: self.syntax_nesting_limit_reported,
@@ -164,7 +164,7 @@ impl Parser {
 
             while !scan.at_any(&GENERIC_LIST_SCAN_END) {
                 if scan.at(SyntaxKind::LessToken) {
-                    later.push(scan.cursor.checkpoint());
+                    later.push(scan.cursor.clone());
                 }
 
                 scan.consume();
@@ -173,8 +173,8 @@ impl Parser {
             false
         });
 
-        for checkpoint in later.iter().rev() {
-            self.scan_from(checkpoint, |scan| scan.decide_list(&decide).is_some());
+        for cursor in later.into_iter().rev() {
+            self.scan_from(cursor, |scan| scan.decide_list(&decide).is_some());
         }
 
         self.add_list(decide)
@@ -227,7 +227,7 @@ impl Parser {
         let actual = self.peek();
         let source = self.syntax_source();
 
-        self.record_syntax_diagnostic(diagnostic::nesting_limit_exceeded(&source, &actual, limit));
+        self.record_syntax_diagnostic(diagnostic::nesting_limit_exceeded(&source, actual, limit));
 
         self.syntax_nesting_limit_reported = true;
     }
@@ -250,19 +250,19 @@ impl Parser {
         self.snapshot.clone()
     }
 
-    pub(super) fn lookahead(&mut self, distance: usize) -> SyntaxToken {
+    pub(super) fn lookahead(&self, distance: usize) -> &SyntaxToken {
         self.cursor.lookahead(distance)
     }
 
-    pub(super) fn peek(&mut self) -> SyntaxToken {
+    pub(super) fn peek(&self) -> &SyntaxToken {
         self.lookahead(0)
     }
 
-    pub(super) fn at(&mut self, kind: SyntaxKind) -> bool {
+    pub(super) fn at(&self, kind: SyntaxKind) -> bool {
         self.peek().kind() == kind
     }
 
-    pub(super) fn at_any(&mut self, kinds: &[SyntaxKind]) -> bool {
+    pub(super) fn at_any(&self, kinds: &[SyntaxKind]) -> bool {
         let kind = self.peek().kind();
 
         kinds.contains(&kind)

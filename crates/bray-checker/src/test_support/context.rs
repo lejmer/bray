@@ -122,6 +122,22 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(scope))
     }
 
+    fn differing_implementations(
+        &self,
+        _: TypeId,
+        _: TypeId,
+    ) -> CheckerQueryResult<Option<[bray_symbols::ImplementationSymbolId; 2]>, Self::UpstreamError> {
+        Ok(None)
+    }
+
+    fn stated_implementation(
+        &self,
+        _: bray_symbols::GenericSubstitutionId,
+        _: bray_symbols::ImplementationRequirementKey,
+    ) -> CheckerQueryResult<Option<bray_symbols::ImplementationInstanceId>, Self::UpstreamError> {
+        Ok(None)
+    }
+
     fn inherited_callable_substitution(
         &self,
         instance: bray_symbols::CallableInstanceData,

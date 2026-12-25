@@ -545,3 +545,24 @@ fn built_in_conversions_in_generic_callees_keep_operand_borrows() {
 
     assert_eq!(kinds, [DiagnosticKind::CheckingConflictingBorrow], "{diagnostics:#?}");
 }
+
+#[test]
+fn branches_for_a_nullable_unknown_type_report_only_the_unknown_name() {
+    let compilation = compilation(
+        r#"
+        module app;
+        func choose(pos present: bool)
+        {
+            let choice: Missing? = if present { yield 3; } else { yield none; };
+        }
+    "#,
+    );
+
+    let kinds = compilation
+        .check_diagnostics()
+        .errors()
+        .map(bray_diagnostics::Diagnostic::kind)
+        .collect::<Vec<_>>();
+
+    assert_eq!(kinds, [DiagnosticKind::BindingUnresolvedName]);
+}

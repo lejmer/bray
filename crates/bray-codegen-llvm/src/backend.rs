@@ -304,7 +304,7 @@ impl LlvmCodeGenerator {
         let content = if kind == BackendArtifactKind::BackendBitcode
             && request.artifacts().serialization().bitcode_semantics() == bray_codegen::BackendBitcodeSemantics::ThinLto
         {
-            // Only link-time optimization needs the statements again, so other artifacts of the module stay as they were.
+            // Only link-time optimization needs the statements, so other artifacts of the module stay as they were.
             let module = module.clone();
 
             assume_empty_entry_outcomes(&module, request.mappings())?;

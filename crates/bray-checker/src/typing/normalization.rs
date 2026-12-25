@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     AccessClauses, CallableParameterData, CallableSignature, CallableTypeData, ConstantTermData, ConstantTermId,
-    ConstantValueKind, GenericArgument, GenericSubstitutionData, GenericSubstitutionId, SemanticValueStore,
-    TraitApplicationData, TraitApplicationId, TypeData, TypeId,
+    ConstantValueKind, GenericArgument, GenericSubstitutionId, SemanticValueStore, TraitApplicationData,
+    TraitApplicationId, TypeData, TypeId,
 };
 
 use crate::{CheckerQueryError, CheckerRequestContext};
@@ -500,8 +500,6 @@ where
     ) -> Result<GenericSubstitutionId, CheckerQueryError<C::UpstreamError>> {
         let data = self.request.semantic_values().generic_substitution_data(substitution);
 
-        let parameters = data.bindings().iter().map(|binding| binding.parameter());
-
         let arguments = data
             .bindings()
             .iter()
@@ -523,10 +521,9 @@ where
             })
             .collect::<Result<Vec<_>, _>>()?;
 
-        let normalized =
-            GenericSubstitutionData::try_new(data.owner(), parameters, arguments).unwrap_or_else(|error| {
-                panic!("normalize_substitution must satisfy its checked construction contract: {error:?}")
-            });
+        let normalized = data.with_arguments(arguments).unwrap_or_else(|error| {
+            panic!("normalize_substitution must satisfy its checked construction contract: {error:?}")
+        });
 
         Ok(self
             .request

@@ -5,8 +5,8 @@ use crate::value::{
     GenericSubstitutionId, SemanticValueStore, SemanticValueStoreError, TargetSizedIntegerType, TypeData, TypeId,
 };
 use crate::{
-    GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, IdMap, SelfTypeContext, SemanticValue,
-    StaticReferenceSelection, SymbolIds,
+    ConstraintChoice, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, IdMap, SatisfiedConstraint,
+    SelfTypeContext, SemanticValue, StaticReferenceSelection, SymbolIds,
 };
 
 impl SemanticValueStore {
@@ -166,9 +166,61 @@ impl SemanticValueStore {
         nested: GenericSubstitutionId,
         substitution: &Substitution<'_>,
     ) -> Result<GenericSubstitutionId, SemanticValueStoreError> {
-        let nested = self.substitute_value_data(self.generic_substitution_data(nested), substitution)?;
+        let mut nested = self.substitute_value_data(self.generic_substitution_data(nested), substitution)?;
+
+        if !nested.choices().is_empty()
+            && let Some(outer) = substitution.generic()
+        {
+            let choices = self.substitute_choices(nested.choices(), outer);
+
+            nested = nested.with_choices(choices);
+        }
 
         self.intern_generic_substitution(nested)
+    }
+
+    /// Replaces the choices that refer to constraints for which `outer` has arguments.
+    fn substitute_choices(
+        &self,
+        choices: &[SatisfiedConstraint],
+        outer: &GenericSubstitutionData,
+    ) -> Vec<SatisfiedConstraint> {
+        choices
+            .iter()
+            .filter_map(|satisfied| {
+                let choice = match satisfied.choice() {
+                    ConstraintChoice::Implementation { implementation, nested } => ConstraintChoice::Implementation {
+                        implementation: *implementation,
+                        nested: self.substitute_choices(nested, outer).into(),
+                    },
+                    ConstraintChoice::Constraint { constraint, parameter } => match outer.choice(constraint) {
+                        // The nested choices are shared.
+                        Some(choice) => choice.clone(),
+                        // Without a stated choice, the package that supplies the argument selects the implementation.
+                        None if self.replaces_parameter(outer, *parameter) => return None,
+                        None => satisfied.choice().clone(),
+                    },
+                };
+
+                Some(SatisfiedConstraint::new(*satisfied.constraint(), choice))
+            })
+            .collect()
+    }
+
+    /// Whether a substitution has an argument for a parameter other than the parameter itself.
+    fn replaces_parameter(&self, substitution: &GenericSubstitutionData, parameter: GenericParameterSymbolId) -> bool {
+        match (substitution.argument_for(parameter), parameter) {
+            (None, _) => false,
+            (Some(GenericArgument::Type(ty)), GenericParameterSymbolId::Type(parameter)) => {
+                *self.type_data(ty) != TypeData::TypeParameter(parameter)
+            }
+            (Some(GenericArgument::Constant(term)), GenericParameterSymbolId::Const(parameter)) => {
+                *self.constant_term_data(term) != ConstantTermData::Parameter(parameter)
+            }
+            (Some(argument), parameter) => {
+                panic!("an argument has the kind of its parameter: {argument:?}, {parameter:?}")
+            }
+        }
     }
 
     pub(in crate::value) fn substitute_constant_term_data(

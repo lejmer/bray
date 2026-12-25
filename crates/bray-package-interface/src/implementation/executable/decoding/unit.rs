@@ -877,7 +877,7 @@ mod tests {
     ) -> Result<T, ExecutableTemplateDecodeError> {
         let semantics = crate::InterfaceSemantics::new()
             .with_values([], [], [])
-            .intern(values, symbols)
+            .intern(values, symbols, &std::collections::BTreeSet::new())
             .expect("fixture `intern` call must succeed");
 
         decode(&mut super::Decoder {
@@ -1415,7 +1415,7 @@ mod tests {
 
             let semantics = crate::InterfaceSemantics::new()
                 .with_values([bray_symbols::TypeData::Error], [], [])
-                .intern(&values, &symbols)
+                .intern(&values, &symbols, &std::collections::BTreeSet::new())
                 .expect("fixture semantics must intern");
 
             let template = crate::InterfaceExecutableTemplate::new(

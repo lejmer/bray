@@ -69,6 +69,7 @@ pub(super) fn substitution_for_owner(
 
     let mut parameters = Vec::new();
     let mut arguments = Vec::new();
+    let mut choices = Vec::new();
 
     for substitution in substitutions {
         let substitution = values.generic_substitution_data(substitution);
@@ -77,10 +78,14 @@ pub(super) fn substitution_for_owner(
             parameters.push(binding.parameter());
             arguments.push(binding.argument());
         }
+
+        // The nested choices are shared.
+        choices.extend(substitution.choices().iter().cloned());
     }
 
     let substitution = GenericSubstitutionData::try_new(owner, parameters, arguments)
-        .map_err(|cause| SemanticQueryFailure::GenericSubstitution { owner: Some(owner), cause })?;
+        .map_err(|cause| SemanticQueryFailure::GenericSubstitution { owner: Some(owner), cause })?
+        .with_choices(choices);
 
     values
         .intern_generic_substitution(substitution)

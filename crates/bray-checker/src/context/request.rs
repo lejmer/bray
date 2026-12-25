@@ -182,6 +182,22 @@ pub trait CheckerRequestContext: Sync {
         owner: bray_symbols::GenericOwnerId,
     ) -> CheckerQueryResult<DiagnosticResult<GenericConstraintScope>, Self::UpstreamError>;
 
+    /// Returns the first two implementations that satisfy the same trait constraint of two types that don't differ in
+    /// anything before it.
+    fn differing_implementations(
+        &self,
+        first: bray_symbols::TypeId,
+        second: bray_symbols::TypeId,
+    ) -> CheckerQueryResult<Option<[bray_symbols::ImplementationSymbolId; 2]>, Self::UpstreamError>;
+
+    /// Returns the implementation that a generic instance states for a requirement of its trait constraints, or `None`
+    /// where the current package selects one.
+    fn stated_implementation(
+        &self,
+        substitution: bray_symbols::GenericSubstitutionId,
+        requirement: bray_symbols::ImplementationRequirementKey,
+    ) -> CheckerQueryResult<Option<bray_symbols::ImplementationInstanceId>, Self::UpstreamError>;
+
     /// Matches inherited named-type arguments to an inherent callable's implementation header.
     fn inherited_callable_substitution(
         &self,

@@ -495,7 +495,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     result.const_zero()
                 };
 
-                llvm(builder.build_return(Some(&value)))?;
+                self.return_result(&builder, value)?;
             }
             CodegenResultMapping::Indirect { pointee, .. } => {
                 if self.signature.abi() != bray_symbols::CallableAbi::Bray {

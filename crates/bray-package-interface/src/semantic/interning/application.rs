@@ -1,4 +1,8 @@
-use bray_symbols::SemanticValueStore;
+use std::collections::BTreeSet;
+
+use bray_symbols::{
+    ConstraintChoice, GenericSubstitutionData, ImplementationSymbolId, SatisfiedConstraint, SemanticValueStore,
+};
 
 use crate::InterfaceSemantics;
 
@@ -10,6 +14,7 @@ impl InternState<'_> {
         semantics: &InterfaceSemantics,
         store: &SemanticValueStore,
         symbols: &impl InterfaceSymbolResolver,
+        participating: &BTreeSet<ImplementationSymbolId>,
     ) -> Result<(), InterfaceSemanticInternError> {
         for (index, input) in semantics.substitutions.iter().enumerate() {
             if self.substitutions[index].is_some() {
@@ -18,6 +23,7 @@ impl InternState<'_> {
 
             if let Some(data) = self.convert_value(input, symbols)? {
                 let data = data.checked().map_err(InterfaceSemanticInternError::InvalidSubstitution)?;
+                let data = without_own_choices(data, participating);
 
                 self.substitutions[index] = Some(store.intern_generic_substitution(data)?);
             }
@@ -82,4 +88,46 @@ impl InternState<'_> {
 
         Ok(())
     }
+}
+
+/// Removes the choices that the reading package would make for the same constraints.
+fn without_own_choices(
+    data: GenericSubstitutionData,
+    participating: &BTreeSet<ImplementationSymbolId>,
+) -> GenericSubstitutionData {
+    if data.choices().is_empty() {
+        return data;
+    }
+
+    let choices = other_choices(data.choices(), participating);
+
+    data.with_choices(choices)
+}
+
+fn other_choices(
+    choices: &[SatisfiedConstraint],
+    participating: &BTreeSet<ImplementationSymbolId>,
+) -> Vec<SatisfiedConstraint> {
+    choices
+        .iter()
+        .filter_map(|satisfied| {
+            let choice = match satisfied.choice() {
+                ConstraintChoice::Implementation { implementation, nested } => {
+                    let nested = other_choices(nested, participating);
+
+                    if nested.is_empty() && participating.contains(implementation) {
+                        return None;
+                    }
+
+                    ConstraintChoice::Implementation {
+                        implementation: *implementation,
+                        nested: nested.into(),
+                    }
+                }
+                choice @ ConstraintChoice::Constraint { .. } => choice.clone(),
+            };
+
+            Some(SatisfiedConstraint::new(*satisfied.constraint(), choice))
+        })
+        .collect()
 }
