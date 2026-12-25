@@ -10,9 +10,10 @@ use bray_diagnostics::{
     DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_symbols::{
-    AnySymbolId, CallableExecution, CheckedConstraintKind, GenericConstraintTemplate, GenericDeclarationTemplateQuery,
-    GenericOwnerId, GenericSubstitutionId, GenericTypeConstraintsQuery, NamedTypeSymbolId, ProofOutcome,
-    SelfTypeContext, SymbolQueryRequest, TypeAssociatedLifecycleSlot, TypeCondition, TypeData, TypeId, TypeWalk,
+    AnySymbolId, CallableExecution, CheckedConstraintKind, DeclaredLayoutMode, GenericConstraintTemplate,
+    GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId, GenericTypeConstraintsQuery,
+    NamedTypeSymbolId, ProofOutcome, SelfTypeContext, SymbolQueryRequest, TypeAssociatedLifecycleSlot, TypeCondition,
+    TypeData, TypeId, TypeWalk,
 };
 
 use super::Compilation;
@@ -256,6 +257,11 @@ impl Compilation {
             panic!("an open named type is named");
         };
 
+        // The representation of a type doesn't follow from one of its fields.
+        if condition.is_about_representation() {
+            return Ok(None);
+        }
+
         let search = ConditionSearch::new(self, premises, cancellation);
 
         for part in self.type_fields(definition, *substitution, cancellation)?.unwrap_or_default() {
@@ -381,12 +387,27 @@ impl<'compilation> ConditionSearch<'compilation> {
 
         match values.type_data(ty) {
             // An invalid type was reported where it is written.
-            TypeData::Error | TypeData::ExactInteger { .. } | TypeData::Callable(_) => Ok(holds_alone(true)),
+            TypeData::Error | TypeData::ExactInteger { .. } => Ok(holds_alone(true)),
+            TypeData::Named { definition, substitution } if condition.is_about_representation() => {
+                self.types_needed_by_representation(condition, ty, *definition, *substitution)
+            }
+            TypeData::Named { definition, substitution } => {
+                self.types_needed_by_named(condition, ty, *definition, *substitution)
+            }
+            TypeData::ContextualSelf(SelfTypeContext::NamedType(_) | SelfTypeContext::Implementation(_)) => {
+                Ok(vec![vec![self.compilation.self_subject(ty, self.cancellation)?]])
+            }
+            // Only what the enclosing declarations state is known of an open type.
+            TypeData::TypeParameter(_)
+            | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
+            | TypeData::TypeValuedMemberProjection { .. } => Ok(holds_alone(self.open_types_satisfy)),
+            // Every integer and every atomic type has a name.
+            _ if condition.is_about_representation() => Ok(holds_alone(false)),
+            TypeData::Callable(_) => Ok(holds_alone(true)),
             TypeData::Borrow { target, .. } => match condition {
                 TypeCondition::Transferable => Ok(vec![vec![*target]]),
-                TypeCondition::SelfContained => Ok(holds_alone(false)),
                 // A borrow doesn't end what it reaches.
-                TypeCondition::Disposable => Ok(holds_alone(true)),
+                _ => Ok(holds_alone(condition == TypeCondition::Disposable)),
             },
             TypeData::Tuple(elements) => Ok(vec![elements.to_vec()]),
             // A generator finishes producing before anything iterates it, so its parts are the elements that it holds.
@@ -416,20 +437,51 @@ impl<'compilation> ConditionSearch<'compilation> {
 
                 self.trait_states(definition.into(), condition, subject).map(holds_alone)
             }
-            TypeData::Named { definition, substitution } => {
-                self.types_needed_by_named(condition, ty, *definition, *substitution)
-            }
-            TypeData::ContextualSelf(SelfTypeContext::NamedType(_) | SelfTypeContext::Implementation(_)) => {
-                Ok(vec![vec![self.compilation.self_subject(ty, self.cancellation)?]])
-            }
-            // Only what the enclosing declarations state is known of an open type.
-            TypeData::TypeParameter(_)
-            | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
-            | TypeData::TypeValuedMemberProjection { .. } => Ok(holds_alone(self.open_types_satisfy)),
         }
     }
 
-    /// Returns the ways in which a named type can satisfy a condition.
+    /// Returns the ways in which a named type can satisfy a condition about its representation.
+    fn types_needed_by_representation(
+        &self,
+        condition: TypeCondition,
+        ty: TypeId,
+        definition: NamedTypeSymbolId,
+        substitution: GenericSubstitutionId,
+    ) -> Result<NeededTypes, FactQueryError> {
+        let values = self.compilation.semantic_value_store()?;
+
+        let role = self
+            .compilation
+            .available_compiler_known_symbols()
+            .type_representation(values, ty);
+
+        if condition == TypeCondition::Integer {
+            return Ok(holds_alone(role.is_some_and(|role| role.integer_representation().is_some())));
+        }
+
+        let declared = self
+            .compilation
+            .declared_type_representation_with_cancellation(definition, self.cancellation)?;
+
+        // An invalid declaration was reported where it is written.
+        if declared.value().is_recovered() {
+            return Ok(holds_alone(true));
+        }
+
+        // A transparent structure is represented exactly as its field.
+        if role.is_none()
+            && declared.value().layout() == DeclaredLayoutMode::Transparent
+            && let Some(fields) = self.compilation.type_fields(definition, substitution, self.cancellation)?
+        {
+            return Ok(vec![fields.iter().map(|part| part.ty).collect()]);
+        }
+
+        let representation = self.compilation.atomic_representation_for_type(ty, self.cancellation)?;
+
+        Ok(holds_alone(representation.is_some()))
+    }
+
+    /// Returns the ways in which a named type can satisfy a condition about what it contains.
     fn types_needed_by_named(
         &self,
         condition: TypeCondition,

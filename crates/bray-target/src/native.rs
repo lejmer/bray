@@ -2,9 +2,9 @@ use std::borrow::Cow;
 use std::num::{NonZeroU16, NonZeroU32, NonZeroU64};
 
 use crate::{
-    Endianness, ObjectFormat, TargetArchitecture, TargetAtomicOperations, TargetAtomicRepresentationSupport,
-    TargetAtomicSupport, TargetCDataModel, TargetIdentity, TargetMachineProperties, TargetNativeSymbolSupport,
-    TargetOperationSupport, TargetProfile, TargetProperties, TargetScalarKind,
+    Endianness, ObjectFormat, TargetArchitecture, TargetAtomicRepresentationSupport, TargetAtomicSupport,
+    TargetCDataModel, TargetIdentity, TargetMachineProperties, TargetNativeSymbolSupport, TargetOperationSupport,
+    TargetProfile, TargetProperties, TargetScalarKind,
 };
 
 /// Native target profiles provided by the Bray toolchain.
@@ -228,11 +228,11 @@ fn native_atomic_properties() -> TargetAtomicSupport {
 }
 
 fn lock_free_integer(alignment: u64, wait_notify: bool) -> TargetAtomicRepresentationSupport {
-    atomic_representation(TargetAtomicOperations::integer(), alignment, wait_notify)
+    lock_free_atomic(alignment, wait_notify)
 }
 
 fn lock_free_pointer(alignment: u64) -> TargetAtomicRepresentationSupport {
-    atomic_representation(TargetAtomicOperations::pointer(), alignment, false)
+    lock_free_atomic(alignment, false)
 }
 
 fn unavailable_atomic(alignment: u64) -> TargetAtomicRepresentationSupport {
@@ -241,15 +241,10 @@ fn unavailable_atomic(alignment: u64) -> TargetAtomicRepresentationSupport {
     TargetAtomicRepresentationSupport::unavailable(alignment)
 }
 
-fn atomic_representation(
-    operations: TargetAtomicOperations,
-    alignment: u64,
-    wait_notify: bool,
-) -> TargetAtomicRepresentationSupport {
+fn lock_free_atomic(alignment: u64, wait_notify: bool) -> TargetAtomicRepresentationSupport {
     let alignment = NonZeroU64::new(alignment).unwrap_or(NonZeroU64::MIN);
 
-    TargetAtomicRepresentationSupport::try_new(operations, alignment, true, wait_notify, true)
-        .unwrap_or_else(|| panic!("native atomic representation properties must be valid"))
+    TargetAtomicRepresentationSupport::available(alignment, true, wait_notify, true)
 }
 
 #[cfg(test)]

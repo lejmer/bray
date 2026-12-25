@@ -28,9 +28,8 @@ pub use output::{
 };
 pub use profile::{TargetProfile, TargetProfileBuildError};
 pub use properties::{
-    TargetAbiScalars, TargetAbiSupport, TargetAddressSpaces, TargetAlignmentLimits, TargetAtomicOperations,
-    TargetAtomicRepresentation, TargetAtomicRepresentationSupport, TargetAtomicSupport, TargetCDataModel,
-    TargetCScalarKind, TargetForeignAbiContract, TargetNativeSymbolSupport, TargetOperationSupport,
-    TargetPlatformIdentity, TargetProperties, TargetPropertyKind, TargetPropertyValue, TargetScalarKind,
-    TargetScalarSupport,
+    TargetAbiScalars, TargetAbiSupport, TargetAddressSpaces, TargetAlignmentLimits, TargetAtomicRepresentation,
+    TargetAtomicRepresentationSupport, TargetAtomicSupport, TargetCDataModel, TargetCScalarKind,
+    TargetForeignAbiContract, TargetNativeSymbolSupport, TargetOperationSupport, TargetPlatformIdentity,
+    TargetProperties, TargetPropertyKind, TargetPropertyValue, TargetScalarKind, TargetScalarSupport,
 };

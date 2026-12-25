@@ -647,49 +647,6 @@ fn integer_truncation_keeps_a_value_that_fits_the_target() {
 }
 
 #[test]
-fn the_integer_query_holds_only_for_integer_types() {
-    let provider = standard_library_compilation(NUMERIC_SOURCES);
-
-    for (ty, integer) in [
-        ("u8", true),
-        ("i128", true),
-        ("usize", true),
-        ("isize", true),
-        ("bool", false),
-        ("r64", false),
-        ("char", false),
-        ("[u8; 1]", false),
-    ] {
-        let source = format!(
-            r#"
-            module app;
-
-            using std.numeric;
-
-            const INTEGER: bool = std.numeric.integer<{ty}>();
-        "#
-        );
-
-        let local = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
-        let imported = execution_consumer(&provider, &source);
-
-        for compilation in [&local, &imported] {
-            assert!(
-                !compilation.check_diagnostics().has_errors(),
-                "{ty}: {:#?}",
-                compilation.check_diagnostics()
-            );
-
-            assert_eq!(
-                source_constant_value(compilation, "INTEGER").kind(),
-                &ConstantValueKind::Boolean(integer),
-                "{ty}"
-            );
-        }
-    }
-}
-
-#[test]
 fn an_integer_policy_with_another_type_says_that_it_takes_integer_types() {
     for (ty, result, call) in [
         ("bool", "bool?", "std.numeric.checked_add(left, right)"),
@@ -711,19 +668,9 @@ fn an_integer_policy_with_another_type_says_that_it_takes_integer_types() {
 
         let compilation = standard_library_compilation(NUMERIC_SOURCES.into_iter().chain([source.as_str()]));
 
-        let notes = compilation
-            .check_diagnostics()
-            .by_kind(DiagnosticKind::CheckingNoApplicableCandidate)
-            .map(|diagnostic| diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>())
-            .collect::<Vec<_>>();
-
-        assert_eq!(
-            notes,
-            [vec![
-                bray_diagnostics::DiagnosticNoteKind::IntegerPolicyNeedsIntegerType
-            ]],
-            "{call}: {:#?}",
-            compilation.check_diagnostics()
+        bray_testing::assert_goal_state_diagnostic_kind(
+            compilation.check_diagnostics(),
+            DiagnosticKind::CheckingTypeConditionNotSatisfied,
         );
     }
 }
@@ -772,7 +719,7 @@ fn integer_policies_have_a_compiler_provided_body_for_each_integer_type() {
         using std.numeric;
 
         func either<T>(pos left: T, pos right: T) -> T?
-            with(std.numeric.integer<T>())
+            with(integer<T>())
         {{
             return std.numeric.checked_add(left, right);
         }}

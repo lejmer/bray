@@ -71,24 +71,24 @@ trusted internal func bounded_exponent(
         return 0;
     }
 
-    let mut integer = bray.runtime.bootstrap.numeric.integer.zeroed(0);
+    let mut whole = bray.runtime.bootstrap.numeric.integer.zeroed(0);
 
     if value.scale >= 0
     {
-        integer = bray.runtime.bootstrap.numeric.integer.shift_left(
+        whole = bray.runtime.bootstrap.numeric.integer.shift_left(
             &value.mantissa,
             std.numeric.truncate_to<usize>(value.scale)
         );
     }
     else
     {
-        integer = bray.runtime.bootstrap.numeric.integer.shift_right(
+        whole = bray.runtime.bootstrap.numeric.integer.shift_right(
             &value.mantissa,
             std.numeric.truncate_to<usize>(-value.scale)
         );
     }
 
-    let count: u64 = bray.runtime.bootstrap.numeric.integer.word(&integer, 0);
+    let count: u64 = bray.runtime.bootstrap.numeric.integer.word(&whole, 0);
 
     let mut magnitude: i64 = if factor_exponent < 0
     {
@@ -290,9 +290,9 @@ trusted internal func real_power(
     }
 
     let exponent_value = bray.runtime.bootstrap.numeric.format.decode(format, exponent);
-    let integer: i64 = integer_modulo_four(&exponent_value);
+    let whole: i64 = integer_modulo_four(&exponent_value);
 
-    let sign: u128 = if base & format.sign != 0 && integer >= 0 && integer & 1 != 0
+    let sign: u128 = if base & format.sign != 0 && whole >= 0 && whole & 1 != 0
     {
         yield format.sign;
     }
@@ -325,7 +325,7 @@ trusted internal func real_power(
         };
     }
 
-    if base & format.sign != 0 && integer < 0
+    if base & format.sign != 0 && whole < 0
     {
         return format.nan;
     }
