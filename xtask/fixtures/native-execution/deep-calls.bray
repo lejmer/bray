@@ -1,0 +1,90 @@
+module deep_calls;
+
+using core.atomic;
+using std.task;
+using std.testing;
+
+// Calls of async functions that wait inside one another. The program crashes when resuming, cancelling or
+// cleaning them uses stack for each call.
+const DEPTH: usize = 10000;
+
+static REACHED: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+static CLEANED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+struct Guard
+{
+    // The number of calls below the one that owns the guard.
+    below: usize;
+
+    async finalize()
+    {
+        // The innermost call ends first.
+        assert(core.atomic.fetch_add<usize, 3>(&CLEANED, value = 1) == self.below, "a call ended out of order");
+
+        if self.below == DEPTH / 2
+        {
+            await std.task.yield_now();
+        }
+    }
+}
+
+async func count(pos below: usize) -> usize
+{
+    let guard: Guard =
+    {
+        below = below
+    };
+
+    if below == 0
+    {
+        await std.task.yield_now();
+
+        return 1;
+    }
+
+    let counted: usize = await count(below - 1);
+
+    return counted + 1;
+}
+
+async func wait_below(pos below: usize)
+{
+    let guard: Guard =
+    {
+        below = below
+    };
+
+    if below != 0
+    {
+        await wait_below(below - 1);
+
+        return;
+    }
+
+    core.atomic.store<u32, 2>(&REACHED, 1);
+
+    loop
+    {
+        await std.task.yield_now();
+    }
+}
+
+async func main()
+{
+    let counted = try await count(DEPTH - 1).start().join();
+
+    assert(counted == DEPTH, "a call lost its result");
+    assert(core.atomic.exchange<usize, 3>(&CLEANED, 0) == DEPTH, "a call was not cleaned once");
+
+    let waiting: Task<unit> = wait_below(DEPTH - 1).start();
+
+    while core.atomic.load<u32, 1>(&REACHED) == 0
+    {
+        await std.task.yield_now();
+    }
+
+    std.testing.assert_cancelled<unit>(await waiting.cancel());
+
+    assert(core.atomic.exchange<usize, 3>(&CLEANED, 0) == DEPTH, "a cancelled call was not cleaned once");
+}

@@ -602,7 +602,6 @@ mod tests {
         [
             RuntimeAbiRole::StructuredShutdown,
             RuntimeAbiRole::RootTerminalObservation,
-            RuntimeAbiRole::RootCancellationRequest,
             RuntimeAbiRole::RootExecution,
             RuntimeAbiRole::RootCompletionResolution,
             RuntimeAbiRole::PanicReporting,

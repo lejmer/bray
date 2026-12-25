@@ -6,7 +6,6 @@ using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.activation;
 using internal bray.runtime.bootstrap.entry;
 using internal bray.runtime.bootstrap.pool;
-using core.memory;
 using std.memory;
 
 // The current run exclusively dispatches this parent and retains this exact
@@ -27,98 +26,6 @@ trusted internal predicate authorized(
     destination: usize,
     disposition: u8,
 );
-
-@abi(c)
-trusted internal func compose(
-    pos parent: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    pos token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-    pos state: u32,
-    pos origin: u64,
-    pos destination: usize,
-    pos disposition: u8,
-    pos ready: FunctionPointer<bray.runtime.bootstrap.activation.callback.Ready>
-) -> usize
-    requires(
-        disposition <= 1,
-        trusted authorized(
-            parent = parent,
-            token = token,
-            state = state,
-            origin = origin,
-            destination = destination,
-            disposition = disposition
-        ),
-        trusted bray.runtime.bootstrap.activation.execution.owned(pointer = parent),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Ready>(pointer = ready)
-    )
-    ensures(trusted bray.runtime.bootstrap.activation.execution.owned(pointer = parent))
-{
-    let acquire = trusted lambda(
-        pos parent: DataPointer<bray.runtime.bootstrap.activation.Header>,
-        pos token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-        pos state: u32,
-        pos origin: u64,
-        pos destination: usize,
-        pos disposition: u8,
-        pos ready: FunctionPointer<bray.runtime.bootstrap.activation.callback.Ready>
-    ) -> Composition
-        requires(
-            trusted authorized(
-                parent = parent,
-                token = token,
-                state = state,
-                origin = origin,
-                destination = destination,
-                disposition = disposition
-            ),
-            trusted bray.runtime.bootstrap.activation.execution.owned(pointer = parent),
-            trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Ready>(
-                pointer = ready
-            )
-        )
-        ensures(trusted composition_pending(owner = &result))
-        uses(raw_memory, layout_reinterpret)
-    {
-        let readable = trusted lambda(pos token: DataPointer<bray.runtime.bootstrap.activation.Inactive>)
-            ensures(
-                trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Inactive>(pointer = token, count = 1),
-                trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = token),
-                trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Inactive>(pointer = token)
-            )
-            executes(pure, total) {};
-
-        readable(token);
-
-        return
-        {
-            request = Request
-            {
-                acquisition = RequestAcquisition {},
-                producer = bray.runtime.bootstrap.activation.Producer
-                {
-                    acquisition = bray.runtime.bootstrap.activation.ProducerAcquisition {},
-                    token = trusted std.memory.read<bray.runtime.bootstrap.activation.Inactive>(token)
-                },
-                state = state,
-                destination = destination,
-                disposition = disposition,
-                ready = trusted std.memory.callable_from_pointer<bray.runtime.bootstrap.activation.callback.Ready>(
-                    ready
-                )
-            },
-            parent = bray.runtime.bootstrap.activation.run.Cursor
-            {
-                root = parent,
-                pointer = parent
-            },
-            origin = origin
-        };
-    };
-
-    return trusted compose_owned(trusted acquire(parent, token, state, origin, destination, disposition, ready));
-}
 
 trusted internal func compose_owned(pos mut owner: Composition) -> usize
     requires(

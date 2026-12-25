@@ -69,7 +69,6 @@ fn asynchronous_executable_hosts_emit_complete_deterministic_native_units() {
         RuntimeAbiRole::InactiveFrameResolution,
         RuntimeAbiRole::ActivationCallback,
         RuntimeAbiRole::ActivationActionReadiness,
-        RuntimeAbiRole::RootCancellationRequest,
         RuntimeAbiRole::RootTerminalObservation,
         RuntimeAbiRole::RootCompletionResolution,
         RuntimeAbiRole::PanicReporting,

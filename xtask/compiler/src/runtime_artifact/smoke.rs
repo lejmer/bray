@@ -12,10 +12,6 @@ use bray_tooling::llvm_tool_path;
 use super::command::{CommandError, Package, PackageComponent, RuntimeArchiveKind};
 
 const PANIC_REPORT_SOURCE: &str = include_str!("../../../fixtures/runtime-panic-report.rs");
-const SMOKE_SOURCE: &str = concat!(
-    include_str!("../../../fixtures/runtime-smoke-abi.rs"),
-    include_str!("../../../fixtures/runtime-smoke.rs"),
-);
 const SYNC_SMOKE_SOURCE: &str = include_str!("../../../fixtures/runtime-sync-smoke.rs");
 const ALLOCATION_PROBE_SMOKE_SOURCE: &str = concat!(
     include_str!("../../../fixtures/runtime-allocation-probe.c"),
@@ -26,7 +22,6 @@ const BOOTSTRAP_SMOKE_SOURCE: &str = concat!(
     include_str!("../../../fixtures/runtime-bootstrap-smoke.c"),
     include_str!("../../../fixtures/runtime-product-smoke.c"),
     include_str!("../../../fixtures/runtime-numeric-smoke.c"),
-    include_str!("../../../fixtures/runtime-root-smoke.c"),
 );
 
 pub(super) fn smoke_test(package: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
@@ -39,7 +34,6 @@ pub(super) fn smoke_test(package: &Package, target: NativeTarget, directory: &Pa
         target,
         directory,
         &[],
-        &[],
     )?;
 
     xtask::progress::message("Running the allocation probe smoke executable");
@@ -50,31 +44,6 @@ pub(super) fn smoke_test(package: &Package, target: NativeTarget, directory: &Pa
     print!("{}", String::from_utf8_lossy(&output.stdout));
 
     let archives = component_archives(package, &[RuntimeArchiveKind::Bootstrap])?;
-
-    xtask::progress::message("Compiling the asynchronous runtime smoke executable");
-
-    let executable = compile_smoke(
-        SMOKE_SOURCE,
-        "runtime-smoke",
-        &archives,
-        target,
-        directory,
-        None,
-        &package.native_links,
-    )?;
-
-    xtask::progress::message("Running the asynchronous runtime smoke executable");
-
-    let output = xtask::validation_process::success(Exec::cmd(&executable), xtask::validation_process::TIMEOUT)
-        .map_err(|error| CommandError::SmokeExecution { name: "asynchronous", error })?;
-
-    let stderr = String::from_utf8_lossy(&output.stderr);
-
-    // The smoke reports its contained panic itself. The later cleanup panic reaches no
-    // code, so the runtime reports it when it happens.
-    if stderr.lines().filter(|line| *line == "runtime smoke panic").count() != 2 {
-        return Err(CommandError::CleanupReportMissing);
-    }
 
     let map = directory.join("runtime-sync-smoke.map");
 
@@ -226,11 +195,6 @@ fn smoke_test_bootstrap(package: &Package, target: NativeTarget, directory: &Pat
         target,
         directory,
         &package.native_links,
-        if target.object_format() == bray_target::ObjectFormat::Elf {
-            &["-Wl,--wrap=pthread_create"]
-        } else {
-            &[]
-        },
     )?;
 
     xtask::progress::message("Running the bootstrap smoke executable");
@@ -286,7 +250,6 @@ pub(super) fn compile_c_smoke(
     target: NativeTarget,
     directory: &Path,
     native_links: &[NativeLinkRequirement],
-    linker_arguments: &[&str],
 ) -> Result<(PathBuf, PathBuf), CommandError> {
     let source = directory.join(format!("{name}.c"));
     let map = directory.join(format!("{name}.map"));
@@ -308,8 +271,7 @@ pub(super) fn compile_c_smoke(
         .arg(format!("--target={}", target.as_str()))
         .args(["-std=c11", "-O2", "-fuse-ld=lld"])
         .arg(&source)
-        .args(archives)
-        .args(linker_arguments);
+        .args(archives);
 
     if target.object_format() == bray_target::ObjectFormat::Elf {
         command.arg("-static-libgcc");
@@ -520,16 +482,6 @@ fn audit_bootstrap_link_map(map: &Path) -> Result<(), CommandError> {
     let contents = fs::read_to_string(map).map_err(|error| CommandError::read(map, error))?;
 
     let required = [
-        bray_runtime_abi::symbols::ACTIVATION_ENTRY_SYMBOL,
-        bray_runtime_abi::symbols::ACTIVATION_COMPOSITION_SYMBOL,
-        bray_runtime_abi::symbols::ACTIVATION_STEP_SYMBOL,
-        bray_runtime_abi::symbols::ACTIVATION_DISPATCH_SYMBOL,
-        bray_runtime_abi::symbols::FRAME_COMPLETION_MOVE_SYMBOL,
-        // The root smoke admits Bray-owned async roots and composes awaited frames directly.
-        bray_runtime_abi::symbols::ROOT_EXECUTION_SYMBOL,
-        bray_runtime_abi::symbols::AWAITED_FRAME_COMPOSITION_SYMBOL,
-        bray_runtime_abi::symbols::CLEANUP_STORAGE_ADMISSION_SYMBOL,
-        bray_runtime_abi::symbols::CLEANUP_STORAGE_ACTIVATION_SYMBOL,
         bray_runtime_abi::symbols::CLEANUP_STORAGE_RELEASE_SYMBOL,
         bray_runtime_abi::symbols::RUNTIME_INITIALIZATION_SYMBOL,
         bray_runtime_abi::symbols::PANIC_REPORT_CONSTRUCTION_SYMBOL,
@@ -549,6 +501,7 @@ fn audit_bootstrap_link_map(map: &Path) -> Result<(), CommandError> {
     ];
 
     let forbidden = [
+        bray_runtime_abi::symbols::ROOT_EXECUTION_SYMBOL,
         bray_runtime_abi::symbols::SYNCHRONOUS_ROOT_EXECUTION_SYMBOL,
         bray_runtime_abi::symbols::FOREIGN_CALLBACK_EXECUTION_SYMBOL,
         bray_runtime_abi::symbols::TASK_ALLOCATION_SYMBOL,

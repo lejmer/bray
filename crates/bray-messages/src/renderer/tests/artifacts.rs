@@ -178,7 +178,7 @@ fn runtime_roles_render_as_catalog_phrases_and_platform_roles_as_spellings() {
 
     let conflict = DiagnosticForeignQueryFailure::new(DiagnosticForeignQueryReason::ConflictingSourceRoles, [])
         .with_presented_values([
-            DiagnosticPresentedValue::RuntimeRole(DiagnosticRuntimeRole::RootCancellationRequest),
+            DiagnosticPresentedValue::RuntimeRole(DiagnosticRuntimeRole::RootExecution),
             DiagnosticPresentedValue::PlatformRole(crate::test_support::snippet("platform.context.identity")),
         ]);
 
@@ -194,7 +194,7 @@ fn runtime_roles_render_as_catalog_phrases_and_platform_roles_as_spellings() {
     assert_eq!(
         DiagnosticRenderer::english().render(&diagnostic).message(),
         "cannot prepare native product 'example.app' for target 'x86_64-unknown-linux-gnu': the same declaration \
-         cannot supply both a runtime role and a platform service. runtime role: root cancellation request. \
+         cannot supply both a runtime role and a platform service. runtime role: root execution. \
          platform role: 'platform.context.identity'"
     );
 }

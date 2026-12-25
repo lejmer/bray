@@ -36,7 +36,6 @@ pub(super) fn smoke_test(package: &Package, target: NativeTarget, directory: &Pa
         target,
         directory,
         &native_links,
-        &[],
     )?;
 
     let output = command_output(Exec::cmd(&executable), "generated entry")?;

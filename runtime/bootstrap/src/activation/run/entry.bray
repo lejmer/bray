@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.activation.run;
 
 using core.target;
 using internal bray.runtime.bootstrap;
-using core.memory;
 using std.memory;
 
 // The claim retains these two independent native output slots. Producer
@@ -13,93 +12,6 @@ trusted internal predicate destinations(
     output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
     records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
 );
-
-@abi(c)
-trusted internal func dispatch(
-    pos root: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    pos callback: FunctionPointer<bray.runtime.bootstrap.activation.callback.Invoke>,
-    pos ready: FunctionPointer<bray.runtime.bootstrap.activation.callback.Ready>,
-    pos cancellation: u8,
-    pos abandoning: u8,
-    pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
-    pos records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
-) -> u32
-    requires(
-        trusted owned(root = root),
-        trusted destinations(root = root, output = output, records = records),
-        trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Invoke>(
-            pointer = callback
-        ),
-        trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Ready>(pointer = ready),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-    )
-    ensures(trusted owned(root = root), trusted destinations(root = root, output = output, records = records))
-    uses(layout_reinterpret, raw_memory, unchecked_init)
-{
-    let invoke = trusted std.memory.callable_from_pointer<bray.runtime.bootstrap.activation.callback.Invoke>(callback);
-    let admit = trusted std.memory.callable_from_pointer<bray.runtime.bootstrap.activation.callback.Ready>(ready);
-
-    let dispatch_step = trusted lambda(
-        pos root: DataPointer<bray.runtime.bootstrap.activation.Header>,
-        pos invoke: bray.runtime.bootstrap.activation.callback.Invoke,
-        pos admit: bray.runtime.bootstrap.activation.callback.Ready,
-        pos cancellation: bool,
-        pos abandoning: bool,
-        pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
-        pos records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
-    ) -> (bray.runtime.bootstrap.activation.Progress, bray.runtime.bootstrap.ReportRecords, u32)
-        requires(
-            trusted owned(root = root),
-            trusted destinations(root = root, output = output, records = records),
-            trusted bray.runtime.bootstrap.entry.native_entry(),
-            trusted bray.runtime.bootstrap.pool.protocol_access(),
-        )
-        ensures(
-            trusted owned(root = root),
-            trusted core.memory.valid_write<bray.runtime.bootstrap.activation.Progress>(pointer = output, count = 1),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Progress>(pointer = output),
-            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportRecords>(pointer = records, count = 1),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = records),
-        )
-    {
-        let acquire = trusted lambda(pos root: DataPointer<bray.runtime.bootstrap.activation.Header>) -> Cursor
-            requires(trusted owned(root = root))
-            ensures(trusted selected(cursor = &result))
-            executes(pure, total)
-        {
-            return
-            {
-                root = root,
-                pointer = root
-            };
-        };
-
-        let mut cursor = trusted acquire(root);
-
-        if abandoning
-        {
-            trusted begin_abandonment(&mut cursor);
-        }
-
-        return trusted step(cursor, invoke, admit, cancellation);
-    };
-
-    let (progress, remaining, status) = trusted dispatch_step(
-        root,
-        invoke,
-        admit,
-        cancellation != 0,
-        abandoning != 0,
-        output,
-        records
-    );
-
-    trusted std.memory.write<bray.runtime.bootstrap.activation.Progress>(output, progress);
-    trusted std.memory.write<bray.runtime.bootstrap.ReportRecords>(records, remaining);
-
-    return status;
-}
 
 trusted internal func snapshot(
     pos root: DataPointer<bray.runtime.bootstrap.activation.Header>,

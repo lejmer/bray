@@ -1,0 +1,53 @@
+@target(target.platform.native_threads)
+module bray.runtime.bootstrap.tests.activation;
+
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.activation.requirements;
+
+const ANY: u32 = 0;
+
+const SAME_THREAD: u32 = 1;
+
+const MAIN_THREAD: u32 = 2;
+
+const MAIN_LANE: u32 = 1;
+
+@test
+func an_awaited_call_keeps_the_stricter_affinity()
+{
+    assert(combined(ANY, 5, ANY, 7) == (ANY, 0));
+    assert(combined(ANY, 5, SAME_THREAD, 7) == (SAME_THREAD, 0));
+    assert(combined(SAME_THREAD, 5, ANY, 7) == (SAME_THREAD, 0));
+    assert(combined(MAIN_THREAD, 5, ANY, 7) == (MAIN_THREAD, MAIN_LANE));
+    assert(combined(SAME_THREAD, 5, MAIN_THREAD, 7) == (SAME_THREAD, MAIN_LANE));
+}
+
+@test
+func calls_bound_to_two_threads_cannot_be_combined()
+{
+    assert(combined(SAME_THREAD, 5, SAME_THREAD, 5) == (SAME_THREAD, 0));
+    assert(combined(SAME_THREAD, 5, SAME_THREAD, 7) == (REFUSED, 0));
+}
+
+const REFUSED: u32 = 3;
+
+func combined(pos own: u32, pos origin: u64, pos retained: u32, pos retained_origin: u64) -> (u32, u32)
+{
+    let result = bray_runtime_bootstrap.bray.runtime.bootstrap.activation.requirements.combine(
+        {
+            affinity = own,
+            lanes = 0
+        },
+        origin,
+        {
+            affinity = retained,
+            lanes = 0
+        },
+        retained_origin
+    );
+
+    return match result
+    {
+        case ?state { yield (state.affinity, state.lanes); }
+        case none { yield (REFUSED, 0); }
+    };
+}

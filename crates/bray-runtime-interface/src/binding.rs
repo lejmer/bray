@@ -94,7 +94,6 @@ impl NativeEntryKind {
             | RuntimeAbiRole::MainThreadLaneDrive
             | RuntimeAbiRole::ExecutionWorkersStartup
             | RuntimeAbiRole::RootCompletionResolution
-            | RuntimeAbiRole::RootCancellationRequest
             | RuntimeAbiRole::TaskStart
             | RuntimeAbiRole::InactiveFrameExecution
             | RuntimeAbiRole::TaskDestruction

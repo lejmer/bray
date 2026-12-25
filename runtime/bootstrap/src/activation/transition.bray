@@ -113,49 +113,6 @@ trusted internal func attach(
     parent.child = child_address;
 }
 
-// Native admission has checked the run's lane and exact-thread requirements for
-// this token and retains its exclusive slot, backing and descriptor provider through
-// return. The native caller consumes its token only after a nonzero result.
-// This entry reads the slot before locking and never writes through its pointer.
-trusted internal predicate entry_slot_authorized(pointer: DataPointer<Inactive>, origin: u64);
-
-@abi(c)
-trusted internal func activate(pos pointer: DataPointer<Inactive>, pos origin: u64) -> usize
-    requires(
-        trusted producer_slot(pointer = pointer),
-        trusted entry_slot_authorized(pointer = pointer, origin = origin),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_read<Inactive>(pointer = pointer, count = 1),
-        trusted core.memory.initialized_as<Inactive>(pointer = pointer),
-        trusted core.memory.aligned_for<Inactive>(pointer = pointer),
-    )
-{
-    let read_entry = trusted lambda(pos pointer: DataPointer<Inactive>, pos origin: u64) -> Producer
-        requires(
-            trusted producer_slot(pointer = pointer),
-            trusted entry_slot_authorized(pointer = pointer, origin = origin),
-            trusted core.memory.valid_read<Inactive>(pointer = pointer, count = 1),
-            trusted core.memory.initialized_as<Inactive>(pointer = pointer),
-            trusted core.memory.aligned_for<Inactive>(pointer = pointer),
-        )
-        ensures(
-            trusted producer_owned(owner = &result.acquisition),
-            trusted entry_authorized(owner = &result.acquisition, origin = origin)
-        )
-        uses(raw_memory)
-    {
-        return
-        {
-            acquisition = ProducerAcquisition {},
-            token = trusted std.memory.read<Inactive>(pointer)
-        };
-    };
-
-    let token = trusted read_entry(pointer, origin);
-
-    return trusted begin(token, origin);
-}
-
 // The caller already holds the exact header borrow. This changes cleanup state,
 // without granting authority from fields or dispatching a callback.
 trusted internal func abandon(pos header: &mut Header) -> usize
