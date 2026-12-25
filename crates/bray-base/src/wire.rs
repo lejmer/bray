@@ -120,6 +120,7 @@ impl<'bytes> WireReader<'bytes> {
 }
 
 /// Writes fixed-width little-endian values to a binary record.
+#[derive(Default)]
 pub struct WireEncoder {
     bytes: Vec<u8>,
 }
