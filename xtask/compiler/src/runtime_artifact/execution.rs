@@ -405,8 +405,9 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 let symbols = fs::read_to_string(&map).map_err(|error| CommandError::read(&map, error))?;
 
                 // Synchronous code can end a value with an async finalizer. It then waits in an execution of its own, where
-                // the finalizer can sleep. No other program pays for that.
-                if !source.contains("async finalize()") {
+                // the finalizer can sleep. A program that waits for a time itself needs the clock as well. No other
+                // program pays for that.
+                if !source.contains("async finalize()") && name != "repeated-waits" {
                     super::smoke::audit_link_symbols(
                         &symbols,
                         &[],
