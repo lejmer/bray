@@ -1,5 +1,7 @@
 module std.order;
 
+using std.numeric;
+
 /// Searches and sorts a sequence whose elements have a total order and can be reached by index.
 trait OrderedSequence
 {
@@ -94,27 +96,39 @@ trait OrderedSequence
 
     /// Sorts the sequence without preserving the relative order of equal elements.
     ///
-    /// Sorting `n` elements takes `O(n log n)` comparisons and swaps, and no allocation.
+    /// Sorting `n` elements takes `O(n log n)` comparisons and swaps, and no allocation. A sequence that is already
+    /// sorted takes `O(n)` comparisons, and one with `k` distinct elements takes `O(n log k)`.
     mut func sort_unstable() -> unit
         with(Self: OrderedSequence)
     {
         let count: usize = self.order_length();
-        let mut parent: usize = count / 2;
 
-        while parent > 0
+        if internal ordered_run<Self>(&self, count = count, descending = false) == count
         {
-            parent -= 1;
-            internal sift_down<Self>(&mut self, start = parent, end = count);
+            return;
         }
 
-        let mut end: usize = count;
-
-        while end > 1
+        if internal ordered_run<Self>(&self, count = count, descending = true) == count
         {
-            end -= 1;
-            self.swap_indices(0, end);
-            internal sift_down<Self>(&mut self, start = 0, end = end);
+            for index in 0..count / 2
+            {
+                self.swap_indices(index, count - 1 - index);
+            }
+
+            return;
         }
+
+        // A good choice of pivots halves the parts, so twice that many steps say that the choices were bad.
+        let mut steps: usize = 0;
+        let mut remaining: usize = count;
+
+        while remaining > 1
+        {
+            remaining = remaining / 2;
+            steps += 2;
+        }
+
+        internal sort_part<Self>(&mut self, start = 0, end = count, steps = steps);
     }
 }
 
@@ -272,26 +286,296 @@ internal func swap_blocks<S>(pos sequence: &mut S, left: usize, right: usize, co
     }
 }
 
-internal func sift_down<S>(pos sequence: &mut S, start: usize, end: usize)
+/// Returns how many elements at the start are in ascending or in descending order.
+internal func ordered_run<S>(pos sequence: &S, count: usize, descending: bool) -> usize
     with(S: OrderedSequence)
 {
-    let mut root: usize = start;
+    let broken: Ordering = if descending { yield Ordering.Less; } else { yield Ordering.Greater; };
+    let mut index: usize = 1;
 
-    while root < end / 2
+    while index < count && sequence(OrderedSequence).compare_indices(index - 1, index) != broken
     {
-        let mut child: usize = root * 2 + 1;
+        index += 1;
+    }
 
-        if child + 1 < end && sequence(OrderedSequence).compare_indices(child, child + 1) == Ordering.Less
+    return index;
+}
+
+/// Sorts `start..end` by splitting it at a pivot, and by building a heap after `steps` splits.
+///
+/// No element of the part is less than the element in front of it.
+internal func sort_part<S>(pos sequence: &mut S, start: usize, end: usize, steps: usize)
+    with(S: OrderedSequence)
+{
+    let mut first: usize = start;
+    let mut last: usize = end;
+    let mut left_steps: usize = steps;
+
+    while last - first > SORTED_RUN_LENGTH
+    {
+        if left_steps == 0
+        {
+            heap_sort<S>(&mut sequence.*, start = first, end = last);
+
+            return;
+        }
+
+        left_steps -= 1;
+
+        move_pivot<S>(&mut sequence.*, start = first, end = last);
+
+        // The pivot is then the smallest element of the part, so every element equal to it has its final place in front.
+        if first > 0 && sequence(OrderedSequence).compare_indices(first - 1, first) != Ordering.Less
+        {
+            first = split_equal<S>(&mut sequence.*, start = first, end = last);
+
+            continue;
+        }
+
+        let pivot: usize = split_at_pivot<S>(&mut sequence.*, start = first, end = last);
+
+        // The call sorts the smaller part, so the calls nest at most logarithmically deep.
+        if pivot - first < last - pivot
+        {
+            sort_part<S>(&mut sequence.*, start = first, end = pivot, steps = left_steps);
+            first = pivot + 1;
+        }
+        else
+        {
+            sort_part<S>(&mut sequence.*, start = pivot + 1, end = last, steps = left_steps);
+            last = pivot;
+        }
+    }
+
+    sort_run<S>(&mut sequence.*, start = first, end = last);
+}
+
+/// Moves a pivot to `start`, the median of three elements or of three such medians.
+internal func move_pivot<S>(pos sequence: &mut S, start: usize, end: usize)
+    with(S: OrderedSequence)
+{
+    let step: usize = (end - start) / 8;
+    let middle: usize = start + step * 4;
+
+    let pivot: usize = if end - start < 128
+    {
+        yield median<S>(&sequence.*, first = start, second = middle, third = end - 1);
+    }
+    else
+    {
+        let low: usize = median<S>(&sequence.*, first = start, second = start + step, third = start + step * 2);
+        let center: usize = median<S>(&sequence.*, first = middle - step, second = middle, third = middle + step);
+        let high: usize = median<S>(&sequence.*, first = end - 1 - step * 2, second = end - 1 - step, third = end - 1);
+
+        yield median<S>(&sequence.*, first = low, second = center, third = high);
+    };
+
+    if pivot != start
+    {
+        sequence(OrderedSequence).swap_indices(start, pivot);
+    }
+}
+
+internal func median<S>(pos sequence: &S, first: usize, second: usize, third: usize) -> usize
+    with(S: OrderedSequence)
+{
+    let ascending: bool = sequence(OrderedSequence).compare_indices(first, second) == Ordering.Less;
+
+    if ascending != (sequence(OrderedSequence).compare_indices(first, third) == Ordering.Less)
+    {
+        return first;
+    }
+
+    if ascending == (sequence(OrderedSequence).compare_indices(second, third) == Ordering.Less)
+    {
+        return second;
+    }
+
+    return third;
+}
+
+/// Moves the elements that aren't greater than the pivot at `start` to the front. Returns where the others start.
+internal func split_equal<S>(pos sequence: &mut S, start: usize, end: usize) -> usize
+    with(S: OrderedSequence)
+{
+    let mut left: usize = start + 1;
+    let mut right: usize = end;
+
+    while true
+    {
+        while left < right && sequence(OrderedSequence).compare_indices(start, left) != Ordering.Less
+        {
+            left += 1;
+        }
+
+        while left < right && sequence(OrderedSequence).compare_indices(start, right - 1) == Ordering.Less
+        {
+            right -= 1;
+        }
+
+        if left >= right
+        {
+            break;
+        }
+
+        right -= 1;
+        sequence(OrderedSequence).swap_indices(left, right);
+        left += 1;
+    }
+
+    return left;
+}
+
+// The offsets in a block fit in a byte.
+internal const SPLIT_BLOCK_LENGTH: usize = 64;
+
+/// Moves the elements less than the pivot at `start` in front of it and the others behind it. Returns where the pivot is.
+///
+/// Whether an element is less than the pivot can't be predicted. The loops therefore note the offsets of the elements on
+/// the wrong side without a branch, one block at each end, and then exchange as many pairs as both blocks have.
+internal func split_at_pivot<S>(pos sequence: &mut S, start: usize, end: usize) -> usize
+    with(S: OrderedSequence)
+{
+    let mut left: usize = start + 1;
+    let mut right: usize = end;
+    let mut left_offsets: [u8; 64] = [0; 64];
+    let mut right_offsets: [u8; 64] = [0; 64];
+
+    let mut left_next: usize = 0;
+    let mut left_count: usize = 0;
+    let mut right_next: usize = 0;
+    let mut right_count: usize = 0;
+
+    while right - left > SPLIT_BLOCK_LENGTH * 2
+    {
+        if left_next == left_count
+        {
+            left_next = 0;
+            left_count = 0;
+
+            for offset in 0..SPLIT_BLOCK_LENGTH
+            {
+                left_offsets[left_count & 63] = std.numeric.truncate_to<u8>(offset);
+
+                let is_less: bool = sequence(OrderedSequence).compare_indices(left + offset, start) == Ordering.Less;
+
+                left_count += if is_less { yield 0; } else { yield 1; };
+            }
+        }
+
+        if right_next == right_count
+        {
+            right_next = 0;
+            right_count = 0;
+
+            for offset in 0..SPLIT_BLOCK_LENGTH
+            {
+                right_offsets[right_count & 63] = std.numeric.truncate_to<u8>(offset);
+
+                let is_less: bool = sequence(OrderedSequence).compare_indices(right - 1 - offset, start) == Ordering.Less;
+
+                right_count += if is_less { yield 1; } else { yield 0; };
+            }
+        }
+
+        while left_next < left_count && right_next < right_count
+        {
+            sequence(OrderedSequence).swap_indices(
+                left + left_offsets[left_next & 63] as usize,
+                right - 1 - right_offsets[right_next & 63] as usize,
+            );
+
+            left_next += 1;
+            right_next += 1;
+        }
+
+        if left_next == left_count
+        {
+            left += SPLIT_BLOCK_LENGTH;
+        }
+
+        if right_next == right_count
+        {
+            right -= SPLIT_BLOCK_LENGTH;
+        }
+    }
+
+    while true
+    {
+        while left < right && sequence(OrderedSequence).compare_indices(left, start) == Ordering.Less
+        {
+            left += 1;
+        }
+
+        while left < right && sequence(OrderedSequence).compare_indices(right - 1, start) != Ordering.Less
+        {
+            right -= 1;
+        }
+
+        if left >= right
+        {
+            break;
+        }
+
+        right -= 1;
+        sequence(OrderedSequence).swap_indices(left, right);
+        left += 1;
+    }
+
+    let pivot: usize = left - 1;
+
+    if pivot != start
+    {
+        sequence(OrderedSequence).swap_indices(start, pivot);
+    }
+
+    return pivot;
+}
+
+internal func heap_sort<S>(pos sequence: &mut S, start: usize, end: usize)
+    with(S: OrderedSequence)
+{
+    let count: usize = end - start;
+    let mut parent: usize = count / 2;
+
+    while parent > 0
+    {
+        parent -= 1;
+        sift_down<S>(&mut sequence.*, start = start, root = parent, count = count);
+    }
+
+    let mut left: usize = count;
+
+    while left > 1
+    {
+        left -= 1;
+        sequence(OrderedSequence).swap_indices(start, start + left);
+        sift_down<S>(&mut sequence.*, start = start, root = 0, count = left);
+    }
+}
+
+/// Moves the element at `root` down to its place in the heap of `count` elements behind `start`.
+internal func sift_down<S>(pos sequence: &mut S, start: usize, root: usize, count: usize)
+    with(S: OrderedSequence)
+{
+    let mut current: usize = root;
+
+    while current < count / 2
+    {
+        let mut child: usize = current * 2 + 1;
+
+        if child + 1 < count &&
+            sequence(OrderedSequence).compare_indices(start + child, start + child + 1) == Ordering.Less
         {
             child += 1;
         }
 
-        if sequence(OrderedSequence).compare_indices(root, child) != Ordering.Less
+        if sequence(OrderedSequence).compare_indices(start + current, start + child) != Ordering.Less
         {
             return;
         }
 
-        sequence(OrderedSequence).swap_indices(root, child);
-        root = child;
+        sequence(OrderedSequence).swap_indices(start + current, start + child);
+        current = child;
     }
 }
