@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::collection::SymbolTable;
 use crate::relationship::RelationshipIndex;
 use crate::{
     AnySymbolId, ImportedSymbolIdentity, ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError,
@@ -28,28 +29,25 @@ pub(super) fn build_imported_symbol_skeleton(
     validate_and_sort_inputs(&mut inputs)?;
 
     let assigned = assign_symbol_ids(first_symbol_id, &inputs)?;
-    let containers = remap_containers(&assigned.identities, &assigned.local_index)?;
+    let containers = remap_containers(first_symbol_id, &assigned.identities, &assigned.local_index)?;
 
-    let (relationship_index, provider_subjects) = build_relationships(&inputs, &assigned.local_index, &containers)?;
+    let (relationship_index, provider_subjects) =
+        build_relationships(first_symbol_id, &inputs, &assigned, &containers)?;
 
     let lookups = build_lookups(&inputs, &assigned.local_index, &assigned.external_index)?;
 
     // Lookup indexes retain Arc-backed declaration names after identity construction.
-    let member_names = assigned
-        .identities
-        .iter()
-        .filter_map(|assigned| {
-            let crate::ExternalSymbolKeyData::Declaration {
-                identity: crate::ExternalDeclarationIdentity::Name(name),
-                ..
-            } = assigned.identity.key().data()
-            else {
-                return None;
-            };
+    let mut member_names = SymbolTable::new(first_symbol_id);
 
-            Some((assigned.id, (name.clone(), assigned.identity.visibility())))
-        })
-        .collect();
+    for assigned in &assigned.identities {
+        if let crate::ExternalSymbolKeyData::Declaration {
+            identity: crate::ExternalDeclarationIdentity::Name(name),
+            ..
+        } = assigned.identity.key().data()
+        {
+            *member_names.entry(assigned.id.symbol_id()) = Some((name.clone(), assigned.identity.visibility()));
+        }
+    }
 
     let records =
         super::records::build_records(assigned.identities, &containers, &provider_subjects, &relationship_index)?;
@@ -82,6 +80,9 @@ fn validate_and_sort_inputs(
 
 /// The symbols of each interface, in the order of their interface-local IDs.
 type LocalSymbolIndex = BTreeMap<crate::ImportedInterfaceId, Vec<AnySymbolId>>;
+
+/// The symbol that contains each imported symbol.
+pub(super) type SymbolContainers = SymbolTable<Option<AnySymbolId>>;
 
 fn assign_symbol_ids(
     first_symbol_id: SymbolId,
@@ -149,27 +150,28 @@ fn assign_symbol_ids(
 }
 
 fn remap_containers(
+    first_symbol_id: SymbolId,
     assigned: &[AssignedIdentity],
     local_index: &LocalSymbolIndex,
-) -> Result<BTreeMap<AnySymbolId, Option<AnySymbolId>>, ImportedSymbolSkeletonBuildError> {
-    assigned
-        .iter()
-        .map(|assigned| {
-            let container = assigned
-                .identity
-                .container()
-                .map(|container| local_symbol(local_index, assigned.interface, container, true))
-                .transpose()?;
+) -> Result<SymbolContainers, ImportedSymbolSkeletonBuildError> {
+    let mut containers = SymbolContainers::new(first_symbol_id);
 
-            Ok((assigned.id, container))
-        })
-        .collect()
+    for assigned in assigned {
+        *containers.entry(assigned.id.symbol_id()) = assigned
+            .identity
+            .container()
+            .map(|container| local_symbol(local_index, assigned.interface, container, true))
+            .transpose()?;
+    }
+
+    Ok(containers)
 }
 
 fn build_relationships(
+    first_symbol_id: SymbolId,
     inputs: &[ImportedSymbolSkeletonInput],
-    local_index: &LocalSymbolIndex,
-    containers: &BTreeMap<AnySymbolId, Option<AnySymbolId>>,
+    assigned: &AssignedSymbols,
+    containers: &SymbolContainers,
 ) -> Result<(RelationshipIndex, BTreeMap<AnySymbolId, AnySymbolId>), ImportedSymbolSkeletonBuildError> {
     let mut relationships = inputs
         .iter()
@@ -181,8 +183,8 @@ fn build_relationships(
                 .map(move |relationship| (input.interface(), relationship))
         })
         .map(|(interface, relationship)| {
-            let owner = local_symbol(local_index, interface, relationship.owner(), true)?;
-            let member = local_symbol(local_index, interface, relationship.member(), true)?;
+            let owner = local_symbol(&assigned.local_index, interface, relationship.owner(), true)?;
+            let member = local_symbol(&assigned.local_index, interface, relationship.member(), true)?;
 
             Ok((relationship, owner, member))
         })
@@ -191,10 +193,11 @@ fn build_relationships(
     relationships
         .sort_by_key(|(relationship, owner, member)| (relationship.kind(), *owner, relationship.ordinal(), *member));
 
-    let mut index = RelationshipIndex::default();
+    let mut index = RelationshipIndex::new(first_symbol_id);
     let mut provider_subjects = BTreeMap::new();
-    let mut contained = BTreeSet::new();
-    let mut next_ordinals = BTreeMap::new();
+    let mut contained = SymbolTable::<bool>::new(first_symbol_id);
+    let mut previous = None;
+    let mut expected = 0_u64;
 
     for (relationship, owner, member) in relationships {
         if !relationship.kind().supports(owner.kind(), member.kind()) {
@@ -205,18 +208,24 @@ fn build_relationships(
             });
         }
 
-        let expected = next_ordinals.entry((relationship.kind(), owner)).or_insert(0_u64);
+        let group = (relationship.kind(), owner);
 
-        if u64::from(relationship.ordinal()) != *expected {
+        // The relationships of one kind and owner follow each other.
+        if previous != Some(group) {
+            previous = Some(group);
+            expected = 0;
+        }
+
+        if u64::from(relationship.ordinal()) != expected {
             return Err(ImportedSymbolSkeletonBuildError::NonCanonicalRelationshipOrdinal {
                 relationship: relationship.kind(),
                 owner,
-                expected: *expected,
+                expected,
                 actual: relationship.ordinal(),
             });
         }
 
-        *expected += 1;
+        expected += 1;
 
         if relationship.allows_mutation() {
             if !matches!(member, AnySymbolId::StructField(_) | AnySymbolId::UnionPayloadField(_)) {
@@ -243,11 +252,11 @@ fn build_relationships(
         }
 
         if relationship.kind() != SymbolRelationshipKind::OverloadArm {
-            if containers.get(&member).copied().flatten() != Some(owner) {
+            if containers.get(member.symbol_id()).copied().flatten() != Some(owner) {
                 return Err(ImportedSymbolSkeletonBuildError::RelationshipContainmentMismatch { owner, member });
             }
 
-            if !contained.insert(member) {
+            if std::mem::replace(contained.entry(member.symbol_id()), true) {
                 return Err(ImportedSymbolSkeletonBuildError::DuplicateContainment(member));
             }
         }
@@ -264,9 +273,11 @@ fn build_relationships(
         }
     }
 
-    for (symbol, container) in containers {
-        if container.is_some() && !contained.contains(symbol) {
-            return Err(ImportedSymbolSkeletonBuildError::MissingContainment(*symbol));
+    for assigned in &assigned.identities {
+        let symbol = assigned.id.symbol_id();
+
+        if assigned.identity.container().is_some() && !contained.get(symbol).is_some_and(|contained| *contained) {
+            return Err(ImportedSymbolSkeletonBuildError::MissingContainment(assigned.id));
         }
     }
 

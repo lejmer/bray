@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
 
 use crate::SymbolName;
@@ -248,14 +248,15 @@ where
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MemberLookupIndex<I> {
     members: Box<[MemberEntry<I>]>,
-    name_index: BTreeMap<SymbolName, Box<[usize]>>,
+    /// Positions of the members, by name and then in candidate order.
+    name_index: Box<[usize]>,
+    /// Positions of the members, by ID.
     id_index: Box<[usize]>,
 }
 
 impl<I: Hash> Hash for MemberLookupIndex<I> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.members.hash(state);
-        self.name_index.hash(state);
     }
 }
 
@@ -266,29 +267,21 @@ where
     /// Builds an ordinary-name index in canonical candidate order.
     pub fn new(members: impl IntoIterator<Item = MemberEntry<I>>) -> Result<Self, MemberCollectionBuildError<I>> {
         let members = members.into_iter().collect::<Vec<_>>().into_boxed_slice();
-        let mut name_index = BTreeMap::<SymbolName, Vec<usize>>::new();
-
-        validate_distinct_members(members.iter().map(MemberEntry::id))?;
-
-        let mut id_index = (0..members.len()).collect::<Vec<_>>();
+        let mut id_index: Box<[_]> = (0..members.len()).collect();
+        let mut name_index = id_index.clone();
 
         id_index.sort_unstable_by_key(|index| members[*index].id());
+        name_index.sort_by(|left, right| members[*left].name().cmp(members[*right].name()));
 
-        for (index, member) in members.iter().enumerate() {
-            // The lookup key and member entry share one immutable allocation.
-            name_index.entry(member.name.clone()).or_default().push(index);
+        for pair in id_index.windows(2) {
+            let id = members[pair[0]].id();
+
+            if id == members[pair[1]].id() {
+                return Err(MemberCollectionBuildError::DuplicateMember(id));
+            }
         }
 
-        let name_index = name_index
-            .into_iter()
-            .map(|(name, indexes)| (name, indexes.into_boxed_slice()))
-            .collect();
-
-        Ok(Self {
-            members,
-            name_index,
-            id_index: id_index.into_boxed_slice(),
-        })
+        Ok(Self { members, name_index, id_index })
     }
 
     /// Indexes direct members followed by canonical inherent-implementation contributions.
@@ -354,9 +347,17 @@ where
         name: &str,
         mut is_accessible: impl FnMut(I, MemberVisibility) -> bool,
     ) -> MemberLookupResult<I> {
-        let Some(indexes) = self.name_index.get(name) else {
+        let start = self
+            .name_index
+            .partition_point(|index| self.members[*index].name().as_str() < name);
+
+        let indexes = &self.name_index[start..];
+
+        let indexes = &indexes[..indexes.partition_point(|index| self.members[*index].name().as_str() == name)];
+
+        if indexes.is_empty() {
             return MemberLookupResult::NotFound;
-        };
+        }
 
         let mut accessible = Vec::with_capacity(indexes.len());
         let mut has_malformed_candidate = false;
@@ -466,7 +467,6 @@ mod tests {
         let mut actual_hash = DefaultHasher::new();
 
         collection.members.hash(&mut expected_hash);
-        collection.name_index.hash(&mut expected_hash);
         collection.hash(&mut actual_hash);
 
         assert_eq!(actual_hash.finish(), expected_hash.finish());
