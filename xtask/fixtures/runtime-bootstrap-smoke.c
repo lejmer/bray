@@ -1005,7 +1005,7 @@ enum
 // Mirrors bray.runtime.bootstrap.activation.callback.EXIT_COUNT.
 enum
 {
-    activation_exit_count = 8
+    activation_exit_count = 5
 };
 
 static atomic_uint concurrent_ready;
@@ -1806,7 +1806,8 @@ static int check_activation_snapshot(ActivationHeader* header)
         activation_queries != queries)
         return 131;
 
-    if (bray_runtime_activation_snapshot(header, 0, 3, 6, &execution) != 0 || activation_queries != queries + 1)
+    if (bray_runtime_activation_snapshot(header, 0, 3, activation_exit_count - 1, &execution) != 0 ||
+        activation_queries != queries + 1)
         return 131;
 
     header->state = 1;

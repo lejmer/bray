@@ -116,14 +116,14 @@ static void check_root_callback_readiness(RootFrame* frame)
     {
         ActivationExecution execution = {0};
 
-        if (bray_runtime_activation_snapshot(&frame->header, 0, operation, 6, &execution) != 0)
+        if (bray_runtime_activation_snapshot(&frame->header, 0, operation, activation_exit_count - 1, &execution) != 0)
             abort();
 
         ActivationInvocation invocation = {
             .execution = &execution,
             .descriptor = frame->header.descriptor,
             .context = (uintptr_t)frame,
-            .operation = {.tag = operation, .value.cleanup_exit = 6},
+            .operation = {.tag = operation, .value.cleanup_exit = activation_exit_count - 1},
         };
 
         bray_runtime_activation_action_readiness(&invocation);
