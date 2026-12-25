@@ -302,19 +302,7 @@ trusted internal func ensure(pos reference: &Reference, pos close_on_failure: bo
 
     if outcome.stage != 0 && close_on_failure
     {
-        let pointer = trusted scheduler_pointer(reference);
-
-        let authorize = trusted lambda(
-            pos reference: &Reference,
-            pos pointer: DataPointer<bray.runtime.bootstrap.scheduler.Reference>
-        )
-            requires(trusted retained(owner = &reference.marker))
-            ensures(trusted bray.runtime.bootstrap.scheduler.reference_slot(pointer = pointer))
-            executes(pure, total) {};
-
-        trusted authorize(reference, pointer);
-
-        _ = trusted bray.runtime.bootstrap.scheduler.worker_admission_state(pointer, 1);
+        trusted bray.runtime.bootstrap.scheduler.close_worker_admission(trusted scheduler_reference(reference));
     }
 
     return outcome;

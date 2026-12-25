@@ -400,15 +400,13 @@ fn assert_native_exercise(backend: &bray_codegen_llvm::LlvmCodeGenerator, compil
 #include <string.h>
 extern int {name}(void*);
 int main(void) {{
-    _Alignas({align}) unsigned char outcome[{size}] = {{0}};
+    _Alignas(8) unsigned char outcome[184] = {{0}};
     int result = {name}(outcome);
     uint32_t state;
     memcpy(&state, outcome, sizeof(state));
     return state == {completed} ? result : 2;
 }}
 "#,
-        align = std::mem::align_of::<bray_runtime_abi::NativeRunOutcome>(),
-        size = std::mem::size_of::<bray_runtime_abi::NativeRunOutcome>(),
         completed = bray_runtime_abi::NativeRunState::COMPLETED.code(),
     );
 

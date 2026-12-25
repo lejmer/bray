@@ -433,13 +433,7 @@ fn format_english_project_process_failure(failure: bray_diagnostics::DiagnosticP
 
     match failure {
         Failure::Io(error) => format!("I/O failure ({})", format_english_io_error_kind(error)),
-        Failure::InvalidSize => "an invalid size".to_owned(),
-        Failure::ThreadIdentityExhausted => "thread identity exhaustion".to_owned(),
-        Failure::EventGenerationExhausted => "event generation exhaustion".to_owned(),
-        Failure::InvalidEventIdentity => "an invalid event identity".to_owned(),
-        Failure::RuntimeThreadAlreadyInitialized => "an already initialized runtime thread".to_owned(),
         Failure::SynchronizationPoisoned => "poisoned synchronization state".to_owned(),
-        Failure::Unsupported => "an unsupported operation".to_owned(),
     }
 }
 

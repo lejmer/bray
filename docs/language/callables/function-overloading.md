@@ -91,7 +91,8 @@ An overload arm matches a call only when:
 - every parameter of the arm is supplied explicitly by the call,
 - each supplied argument meets [argument type matching](../expressions/arguments.md#argument-type-matching) for the
   corresponding parameter type,
-- every explicitly supplied generic argument forms a valid substitution,
+- every generic argument that the call writes forms a valid substitution, and its ordinary arguments
+  [decide](generic-functions.md#generic-arguments-that-a-call-leaves-out) the ones that it leaves out,
 - the arm's static generic constraints are satisfied,
 - the arm is available for the selected target profile.
 

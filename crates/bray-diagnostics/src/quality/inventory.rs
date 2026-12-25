@@ -792,6 +792,10 @@ impl DiagnosticKind {
                 &[ReferencedName, DeclarationName],
                 note_components!(&[ReferencedName, DeclarationName], DiagnosticNoteKind::NameTraitArguments),
             ),
+            Self::CheckingUndecidedGenericArgument => Self::quality_source(
+                &[ReferencedName],
+                note_components!(&[ReferencedName], DiagnosticNoteKind::WriteGenericArguments),
+            ),
             Self::CheckingCallRequired => Self::quality_source(
                 &[ReferencedName],
                 note_components!(

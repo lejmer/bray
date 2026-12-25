@@ -281,6 +281,14 @@ const COVERED_OPERATOR: &[MessageTemplatePart] = &[MessageTemplatePart::Text("th
 const CONTROL_TRANSFER_WITHOUT_TARGET: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("nothing around this can take it")];
 
+const UNDECIDED_GENERIC_ARGUMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this call needs its generic arguments",
+)];
+
+const UNSATISFIED_TYPE_CONDITION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this type condition doesn't hold",
+)];
+
 pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
     match kind {
         DiagnosticLabelKind::ContractConditionNotPortable => MessageTemplate::new(&[MessageTemplatePart::Text(
@@ -438,9 +446,8 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
             "this operation or its cleanup cannot establish the required execution guarantee",
         )]),
         DiagnosticLabelKind::InvalidDeclaration => MessageTemplate::new(INVALID_DECLARATION),
-        DiagnosticLabelKind::UnsatisfiedTypeCondition => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this type condition doesn't hold",
-        )]),
+        DiagnosticLabelKind::UnsatisfiedTypeCondition => MessageTemplate::new(UNSATISFIED_TYPE_CONDITION),
+        DiagnosticLabelKind::UndecidedGenericArgument => MessageTemplate::new(UNDECIDED_GENERIC_ARGUMENT),
         DiagnosticLabelKind::MainThreadOnlyType => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this type can only exist on the main thread",
         )]),

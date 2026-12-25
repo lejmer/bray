@@ -5,87 +5,44 @@
 #[cfg(test)]
 #[macro_use]
 mod layout;
-mod activation;
 mod catalog;
-mod event;
 mod numeric;
 mod panic;
 mod platform;
 mod process;
 mod product;
-mod provider;
-mod records;
 mod report_format;
-mod run_result;
 mod runtime;
-mod scheduler;
 mod signature;
-mod storage;
 pub mod symbols;
-mod task;
 mod temporal;
+mod worker;
 
-pub use event::{NativeEventCallback, NativeEventReference};
-pub use task::{NativeTaskObservationGlue, NativeValueCleanupFactory};
-
-pub use activation::{
-    NativeActivationDescriptor, NativeActivationExecution, NativeActivationInvocation, NativeActivationOperation,
-};
 pub use numeric::{NativeComplexBits, NativeRealBits};
-pub use panic::{
-    NativePanicCause, NativePanicMessage, NativePanicMessageCopy, NativePanicMessageRelease, NativePanicPrimary,
-    NativePanicReport, NativePanicReportConsumer, NativeSourceAnchor,
-};
+pub use panic::{NativePanicCause, NativeSourceAnchor};
 pub use platform::{
     NativePlatformEnvironmentEntry, NativePlatformEnvironmentList, NativePlatformFileMetadata,
     NativePlatformFileOptions, NativePlatformPath, NativePlatformSpanList, NativePlatformStatus, NativePlatformText,
 };
 pub use process::{NativePlatformChildRequest, NativePlatformExitStatus};
 pub use product::{
-    NativeCleanupIncident, NativeProductBinding, NativeProductHandle, NativeProductHostDescriptor,
-    NativeProductHostObservation, NativeProductHostOperation, NativeProductHostState, NativeProductHostStatus,
-    NativeProductIdentity, NativeProductLoadObservation, NativeProductProviderControl, NativeProductProviderFormation,
-    NativeProductProviderNotify, NativeProductProviderOperations, NativeProductProviderRetire,
-    NativeProductProviderRoot, NativeProductRetirement, NativeProviderDomain, NativeStaticAccessCallback,
-    NativeStaticAdmissionCallback, NativeStaticCleanupCallback, NativeStaticDuration, NativeStaticFinalizer,
-    NativeStaticHostEntry, NativeStaticIdentity, NativeStaticTransitionCallback, NativeThreadStaticCleanupRegistration,
-    NativeTypeIdentity, PRODUCT_HOST_ABI_VERSION, PROVIDER_HOST_SERVICES,
+    NativeProductHostOperation, NativeProductHostState, NativeProductHostStatus, NativeProductIdentity,
+    NativeStaticIdentity, PRODUCT_HOST_ABI_VERSION,
 };
-pub use provider::{
-    NativeProviderCallbacks, NativeProviderOwner, NativeProviderReference, NativeProviderReferences,
-    NativeProviderRelease, NativeProviderRetain,
-};
-pub use records::NativeReportRecords;
 pub use report_format::NativeReportFormat;
-pub use run_result::NativeRunResultLayout;
 pub use runtime::{
-    MAX_PERFORMANCE_OBSERVATION_RECORDS, NativeEntryFailure, NativeFrameActionCallback, NativeFrameAffinity,
-    NativeFrameCancellationCallback, NativeFrameCompletionMoveCallback, NativeFrameComposition, NativeFrameExit,
-    NativeFrameProgress, NativeFrameProgressKind, NativeFrameResolveCallback, NativeFrameResumeCallback,
-    NativeFrameState, NativeFrameStateCallback, NativeInactiveFrame, NativeInactiveFrameTransfer,
-    NativeLaneRequirements, NativeRootHandle, NativeRootStart, NativeRunOutcome, NativeRunState,
-    NativeRuntimeConfiguration, NativeRuntimeStatus, NativeStringView, NativeSynchronousRootCallback,
-    NativeTaskAllocation, NativeTaskHandle, NativeValueCleanupCallback, NativeWakeCallback,
+    MAX_PERFORMANCE_OBSERVATION_RECORDS, NativeEntryFailure, NativeFrameComposition, NativeFrameExit,
+    NativeFrameProgressKind, NativeLaneRequirements, NativeRunState, NativeRuntimeStatus,
     PERFORMANCE_OBSERVATION_HEADER, PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT,
 };
 pub use symbols::{
     MEMORY_ALLOCATION_OBSERVATION_SYMBOL, MEMORY_COPY_OBSERVATION_SYMBOL, MEMORY_OBSERVATION_BEGIN_SYMBOL,
     PERFORMANCE_INTERVAL_BEGIN_SYMBOL, PERFORMANCE_INTERVAL_END_SYMBOL,
 };
-pub use task::{NativeTaskDispatchServices, NativeTaskReference, NativeTaskSnapshot};
 pub use temporal::{
     NativePlatformDateTime, NativePlatformTemporalObservation, NativePlatformTemporalResolution,
     NativePlatformTemporalValue,
 };
 
 pub use signature::{PlatformAbiType, PlatformAbiValue, platform_signature_matches};
-
-pub use storage::{NativeCleanupStorageBundle, NativeCleanupStorageLease, NativeCleanupStorageShape};
-
-pub use scheduler::{
-    NativeDeadlineReference, NativeSchedulerLane, NativeSchedulerObservation, NativeSchedulerReference,
-    NativeSchedulerRequirements,
-};
-
-mod worker;
-pub use worker::{NativeWorkerCallback, NativeWorkerFailure, NativeWorkerReference, NativeWorkerScope};
+pub use worker::NativeWorkerFailure;

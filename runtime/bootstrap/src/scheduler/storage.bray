@@ -238,28 +238,14 @@ trusted internal func destroy_reference(pos reference: Reference)
     bray.runtime.bootstrap.heap.free_value_memory<Domain>(owner.pointer.address);
 }
 
-@abi(c)
-trusted internal func worker_admission_state(pos pointer: DataPointer<Reference>, pos close: u32) -> u32
-    requires(trusted reference_slot(pointer = pointer))
+trusted internal func close_worker_admission(pos owner: &Reference)
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
 {
-    let owner = trusted borrow_reference(&pointer, pointer);
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
-    let state = guard.get();
 
-    if close != 0
-    {
-        state.worker_closed = true;
-    }
-
-    return if state.worker_closed
-    {
-        yield 1;
-    }
-    else
-    {
-        yield 0;
-    };
+    guard.get().worker_closed = true;
 }
 
 trusted internal func worker_admission(pos owner: &Reference) -> bool

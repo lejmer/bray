@@ -533,11 +533,6 @@ fn erased_async_factories_preserve_constructor_backing() {
     assert!(ir.contains("frame.factory.member"));
     assert!(ir.contains("frame_factory"));
     assert!(ir.contains("bray_runtime_outgoing_admission"));
-
-    assert!(!plan.mappings().iter().flat_map(|mapping| mapping.symbols()).any(|symbol| {
-        matches!(symbol.key(), bray_codegen::CodegenSymbolKey::Runtime(runtime)
-            if runtime.role() == RuntimeAbiRole::FrameCreation)
-    }));
 }
 
 #[test]

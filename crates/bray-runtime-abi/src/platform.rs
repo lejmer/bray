@@ -211,11 +211,6 @@ impl NativePlatformFileMetadata {
         self.kind
     }
 
-    /// Returns whether the modified timestamp is present.
-    pub const fn modified_is_present(self) -> bool {
-        self.present == 1
-    }
-
     /// Returns the file byte length.
     pub const fn bytes(self) -> u64 {
         self.bytes

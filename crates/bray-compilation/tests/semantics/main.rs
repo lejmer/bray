@@ -70,6 +70,7 @@ mod field_borrows;
 mod finite_iteration;
 mod freed_memory;
 mod generator_borrows;
+mod generic_arguments;
 mod generic_cleanup;
 mod generic_constant_code;
 mod generic_constants;

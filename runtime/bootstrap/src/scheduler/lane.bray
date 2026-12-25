@@ -5,7 +5,6 @@ using core.atomic;
 using core.memory;
 using std.memory;
 using internal bray.runtime.bootstrap.host.product;
-using internal bray.runtime.bootstrap.worker;
 
 // Capability bits: cooperative, local, migratable, main. The only lane
 // requirement bit is the main thread.
@@ -75,32 +74,6 @@ internal func choose_lane(pos capabilities: u32, pos main: u64, pos requirements
     );
 }
 
-@abi(c)
-trusted internal func selection(
-    pos pointer: DataPointer<Reference>,
-    pos registration: u64,
-    pos requirements_pointer: DataPointer<Requirements>,
-    pos output: DataPointer<Lane>
-) -> u32
-    requires(
-        trusted reference_slot(pointer = pointer),
-        trusted requirements_slot(pointer = requirements_pointer),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-{
-    let requirements = trusted read_requirements(requirements_pointer);
-    let owner = trusted borrow_reference(&pointer, pointer);
-
-    let (lane, status) = trusted select(owner, registration, requirements);
-
-    if status == 0
-    {
-        trusted bray.runtime.bootstrap.host.product.publish_provider<Lane>(output, lane);
-    }
-
-    return status;
-}
-
 trusted internal func select(
     pos owner: &Reference,
     pos registration: u64,
@@ -140,25 +113,6 @@ trusted internal func select(
     }
 
     return (lane, status);
-}
-
-// The native caller owns a continuing root driver through resolution of this
-// registration. Its optional worker scope is live on this exact OS entry.
-trusted internal predicate driver_entry(scope: DataPointer<DataPointer<bray.runtime.bootstrap.worker.Scope>>);
-
-@abi(c)
-trusted internal func recovery(
-    pos pointer: DataPointer<Reference>,
-    pos registration: u64,
-    pos scope: DataPointer<DataPointer<bray.runtime.bootstrap.worker.Scope>>,
-    pos cleanup: u32
-)
-    requires(trusted reference_slot(pointer = pointer), trusted driver_entry(scope = scope), cleanup <= 1)
-{
-    let selected = trusted bray.runtime.bootstrap.worker.driver_scope(scope);
-    let owner = trusted borrow_reference(&pointer, pointer);
-
-    trusted retain_registration_driver(owner, registration, selected, cleanup != 0);
 }
 
 trusted internal func retain_registration_driver(
@@ -229,50 +183,17 @@ internal func same_lane(pos first: Lane, pos second: Lane) -> bool
 
 // The caller lends its active dispatch lane. Observing a thread identity alone
 // never creates main-lane authority.
-@abi(c)
-trusted internal func compatibility(
-    pos current_pointer: DataPointer<Lane>,
-    pos required_pointer: DataPointer<Requirements>,
-    pos thread: u64
-) -> u32
-    requires(trusted lane_slot(pointer = current_pointer), trusted requirements_slot(pointer = required_pointer))
+internal func compatible(pos current: Lane, pos required: Requirements, pos thread: u64) -> bool
 {
-    let required = trusted read_requirements(required_pointer);
-    let current = trusted read_lane(current_pointer);
-
     if required.affinity == 1 && (thread == 0 || required.origin != thread)
     {
-        return 0;
+        return false;
     }
 
     if required.affinity == 2 || required.lanes & 1 != 0
     {
-        if current.placement != 3 || current.thread != thread
-        {
-            return 0;
-        }
+        return current.placement == 3 && current.thread == thread;
     }
 
-    return 1;
-}
-
-trusted internal predicate requirements_slot(pointer: DataPointer<Requirements>);
-
-trusted internal func read_requirements(pos pointer: DataPointer<Requirements>) -> Requirements
-    requires(trusted requirements_slot(pointer = pointer))
-    executes(pure, total)
-    uses(raw_memory)
-{
-    let permit = trusted lambda(pos pointer: DataPointer<Requirements>)
-        requires(trusted requirements_slot(pointer = pointer))
-        ensures(
-            trusted core.memory.valid_read<Requirements>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<Requirements>(pointer = pointer),
-            trusted core.memory.initialized_as<Requirements>(pointer = pointer)
-        )
-        executes(pure, total) {};
-
-    trusted permit(pointer);
-
-    return trusted std.memory.read<Requirements>(pointer);
+    return true;
 }

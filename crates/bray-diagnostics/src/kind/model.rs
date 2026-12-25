@@ -362,6 +362,8 @@ define_diagnostic_categories! {
     CheckingImplementationNotImported,
     /// A use of a member leaves a parameter of the implementation that provides it without an argument.
     CheckingUndeterminedImplementationParameter,
+    /// A call leaves out a generic argument that none of its arguments decides.
+    CheckingUndecidedGenericArgument,
     /// A path to a method or an overload is used as a value, although only a call can use it.
     CheckingCallRequired,
     /// An internal checker contract failed for one exact source construct.
@@ -1055,6 +1057,7 @@ impl DiagnosticKind {
             Self::CheckingRefinementConstrainsSelf => 7224,
             Self::CheckingImplementationNotImported => 7200,
             Self::CheckingUndeterminedImplementationParameter => 7222,
+            Self::CheckingUndecidedGenericArgument => 7084,
             Self::CheckingCallRequired => 7280,
             Self::CheckingCapacityExceeded => 7114,
             Self::CheckingCannotInferExpressionType => 7002,
@@ -1495,6 +1498,7 @@ impl DiagnosticKind {
             Self::CheckingRefinementConstrainsSelf => "checking_refinement_constrains_self",
             Self::CheckingImplementationNotImported => "checking_implementation_not_imported",
             Self::CheckingUndeterminedImplementationParameter => "checking_undetermined_implementation_parameter",
+            Self::CheckingUndecidedGenericArgument => "checking_undecided_generic_argument",
             Self::CheckingCallRequired => "checking_call_required",
             Self::CheckingCapacityExceeded => "checking_capacity_exceeded",
             Self::CheckingCannotInferExpressionType => "checking_cannot_infer_expression_type",

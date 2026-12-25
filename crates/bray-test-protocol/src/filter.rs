@@ -142,9 +142,4 @@ impl TestSelection {
     pub const fn discovered_count(&self) -> usize {
         self.discovered_count
     }
-
-    /// Returns the number of entries excluded by the query.
-    pub fn filtered_out_count(&self) -> usize {
-        self.discovered_count - self.entries.len()
-    }
 }

@@ -75,7 +75,8 @@ Read the repository's [agent and development instructions](AGENTS.md) and the re
 - [Structured compiler diagnostics](docs/contributing/diagnostics.md).
 - [Compiler-known catalog](docs/contributing/compiler-known-catalog.md).
 - [Standard-library development](docs/contributing/standard-library.md),
-  [runtime artifacts](docs/contributing/runtime-artifacts.md), and [OS bindings](docs/contributing/os-bindings.md).
+  [runtime artifacts](docs/contributing/runtime-artifacts.md),
+  [numeric runtime](docs/contributing/numeric-runtime.md), and [OS bindings](docs/contributing/os-bindings.md).
 - [Performance workflow](docs/contributing/performance.md) and [compiler profiling](docs/contributing/profiling.md).
 
 The [language specification](docs/language/index.md) defines the intended language behavior. Keep implementation changes,

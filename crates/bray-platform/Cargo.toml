@@ -5,43 +5,8 @@ license.workspace = true
 version.workspace = true
 rust-version.workspace = true
 
-[features]
-# Each feature adds one family of platform operations, so that the runtime links only the families it uses.
-
-default = [
-    "clock",
-    "contract",
-    "entropy",
-    "event",
-    "memory",
-    "network",
-    "process",
-    "thread",
-]
-# Reads the clocks of the platform.
-clock = []
-# Describes the host platform.
-contract = []
-# Reads random bytes.
-entropy = ["dep:getrandom"]
-# Waits for timers, wakeups and native events.
-event = ["clock", "dep:mio", "mio/os-poll"]
-# Maps memory.
-memory = ["dep:memmap2"]
-# Adds sockets to the event loop.
-network = ["event", "mio/net"]
-# Starts and inspects processes.
-process = ["dep:system-interface"]
-# Sends the standard streams of each test run to its own output.
-test-output = []
-# Starts and names threads.
-thread = []
-
 [dependencies]
-getrandom = { version = "0.4.3", optional = true }
-memmap2 = { version = "0.9.11", optional = true }
-mio = { version = "1.2.2", default-features = false, optional = true }
-system-interface = { version = "0.27.3", optional = true }
+system-interface = "0.27.3"
 
 [lints]
 workspace = true

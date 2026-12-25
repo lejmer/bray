@@ -29,32 +29,6 @@ trusted internal predicate resolution_slot(owner: &DataPointer<Reference>);
 // A successful observation transfers one actual terminal outcome into this slot.
 trusted internal predicate terminal_output(pointer: DataPointer<bray.runtime.bootstrap.ReportOutcome>);
 
-@abi(c)
-trusted internal func observation(
-    pos pointer: DataPointer<Reference>,
-    pos output: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-) -> u32
-    requires(
-        trusted reference_slot(owner = &pointer),
-        trusted resolution_slot(owner = &pointer),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-    ensures(result != 0 || trusted terminal_output(pointer = output))
-{
-    let reference = trusted borrow_resolution_reference(&pointer);
-
-    match consume trusted observe_reference(reference)
-    {
-        case Ok(outcome)
-        {
-            trusted publish_terminal(output, outcome);
-
-            return 0;
-        }
-        case Error(status) { return status; }
-    }
-}
-
 // Observation transfers the terminal payload. The source claim still owns
 // frame retirement and cell destruction after that payload is consumed.
 trusted internal func observe_reference(pos reference: &Reference) -> Result<bray.runtime.bootstrap.ReportOutcome, u32>
