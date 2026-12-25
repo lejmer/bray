@@ -1,7 +1,7 @@
 name: Pull request format
 
-# Checks the title, description, labels and base branch against CONTRIBUTING.md. The check reads only the event
-# payload, so a label or description edit reruns it without new commits.
+# Checks the title, description, labels and base branch against CONTRIBUTING.md. The check reads the event payload and
+# the names of the changed files, so a label or description edit reruns it without new commits.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, labeled, unlabeled]
@@ -20,8 +20,13 @@ jobs:
     env:
       CARGO_INCREMENTAL: '0'
     steps:
+      # The merge commit and its parents are enough to list the changed files.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
       - name: Check the pull request format
-        run: cargo xtask pull-request check "$GITHUB_EVENT_PATH"
+        run: |
+          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
+          cargo xtask pull-request check "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/changed-files.txt"

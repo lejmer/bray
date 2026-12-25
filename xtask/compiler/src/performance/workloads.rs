@@ -322,3 +322,167 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     retention: NO_RETENTION_CONTRACT,
     storage: None,
 };
+
+pub(super) const BOXED_TREE: Workload = Workload {
+    id: "boxed_tree",
+    category: WorkloadCategory::CoreData,
+    scale: 4095,
+    units: "tree nodes",
+    batching: BatchingPolicy::SingleExecution,
+    source: r#"module boxed_tree;
+
+struct Node
+{
+    left: (box Node)?;
+    right: (box Node)?;
+}
+
+func build(pos depth: usize) -> box Node
+{
+    if depth == 0
+    {
+        return box(
+            Node
+            {
+                left = none,
+                right = none,
+            }
+        );
+    }
+
+    return box(
+        Node
+        {
+            left = build(depth - 1),
+            right = build(depth - 1),
+        }
+    );
+}
+
+func count(pos node: &Node) -> usize
+{
+    let mut total: usize = 1;
+
+    if let ?left = node.left
+    {
+        total += count(&left.*);
+    }
+
+    if let ?right = node.right
+    {
+        total += count(&right.*);
+    }
+
+    return total;
+}
+
+func main()
+{
+    let root: box Node = build(11);
+
+    assert(count(&root.*) == 4095);
+}
+"#,
+    expected_output: ExpectedOutput::Empty,
+    expected_side_effects: ExpectedSideEffects::None,
+    platform_operations: &[],
+    retention: NO_RETENTION_CONTRACT,
+    storage: None,
+};
+
+pub(super) const UNSTABLE_SORT: Workload = Workload {
+    id: "unstable_sort",
+    category: WorkloadCategory::CoreData,
+    scale: 16384,
+    units: "sorted values",
+    batching: BatchingPolicy::SingleExecution,
+    source: r#"module unstable_sort;
+
+using std.collection;
+using std.collection.ListElementIndex;
+using std.collection.ListOrderedSequence;
+using std.memory;
+using std.order;
+
+func main() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<u64> = std.collection.List<u64>();
+    let mut state: u64 = 88172645463325252;
+
+    while values.length() < 16384
+    {
+        state = state ^ (state << 13);
+        state = state ^ (state >> 7);
+        state = state ^ (state << 17);
+
+        try values.push(state);
+    }
+
+    values.sort_unstable();
+
+    let mut index: usize = 1;
+
+    while index < 16384
+    {
+        assert(values[index - 1] <= values[index]);
+
+        index += 1;
+    }
+
+    return Ok(unit);
+}
+"#,
+    expected_output: ExpectedOutput::Empty,
+    expected_side_effects: ExpectedSideEffects::None,
+    platform_operations: &[],
+    retention: NO_RETENTION_CONTRACT,
+    storage: None,
+};
+
+pub(super) const TEXT_CHARACTERS: Workload = Workload {
+    id: "text_characters",
+    category: WorkloadCategory::CoreData,
+    scale: 24320,
+    units: "characters",
+    batching: BatchingPolicy::SingleExecution,
+    source: r#"module text_characters;
+
+using std.string;
+using std.string.ScalarCursorIterator;
+
+func main()
+{
+    let text: string = "A donkey näher än ett träd walks över the grey bridge and sees 12 grüne Äpfel on the other side";
+    let mut words: usize = 0;
+    let mut round: usize = 0;
+    let mut inside: bool = false;
+
+    while round < 256
+    {
+        let mut cursor: std.string.ScalarCursor = text.characters();
+
+        while let ?character = cursor.next()
+        {
+            let letter: bool = character != ' ';
+
+            if letter && !inside
+            {
+                words += 1;
+            }
+
+            inside = letter;
+        }
+
+        inside = false;
+        round += 1;
+    }
+
+    assert(words == 5120);
+}
+"#,
+    expected_output: ExpectedOutput::Empty,
+    expected_side_effects: ExpectedSideEffects::None,
+    platform_operations: &[],
+    retention: NO_RETENTION_CONTRACT,
+    storage: None,
+};

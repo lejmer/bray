@@ -14,12 +14,13 @@ const HELLO_WORLD_ALLOWANCE_PERCENT: u64 = 5;
 /// The percentage by which any other Bray executable may exceed its smallest comparable peer.
 const WORKLOAD_ALLOWANCE_PERCENT: u64 = 25;
 
-/// Workloads whose C++ peers do little more than call the C library, so only their Rust peers do comparable work.
-const RUST_COMPARED_WORKLOADS: [&str; 4] = [
+/// Workloads whose C++ peers use little more than the C library, so only their Rust peers do comparable work.
+const RUST_COMPARED_WORKLOADS: [&str; 5] = [
     "file_output",
     "format_writer",
     "monotonic_clock",
     "process_context",
+    "text_characters",
 ];
 
 /// The Bray source of the size-bounded hello world, shared with the repository example.

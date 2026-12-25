@@ -63,9 +63,9 @@ Conformance also fails when a release executable is too large:
 - `hello_world`, which builds the `examples/hello_world` source, may be at most 5% larger than its Rust peer. The
   allowance absorbs the few hundred bytes that peer sizes move between Rust releases.
 - Every other workload may be at most 25% larger than the smaller of its Rust and C++ peers.
-- `file_output`, `format_writer`, `monotonic_clock` and `process_context` are compared only with Rust, because their C++
-  peers do little more than call the C library. On Windows, every workload is compared only with Rust, because the C++
-  peers load the C++ library from a DLL.
+- `file_output`, `format_writer`, `monotonic_clock`, `process_context` and `text_characters` are compared only with
+  Rust, because their C++ peers use little more than the C library. On Windows, every workload is compared only with
+  Rust, because the C++ peers load the C++ library from a DLL.
 - `async_output` and `contended_output` have no limit, because their executables contain the task scheduler.
 
 Pull requests do not run the corpus.
