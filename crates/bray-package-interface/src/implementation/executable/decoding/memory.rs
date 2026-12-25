@@ -669,8 +669,8 @@ mod tests {
                 .unwrap_or_else(|error| panic!("test protected type must intern: {error:?}"))
         };
 
-        let element = intern(TypeData::Error);
         let other = intern(TypeData::tuple([]));
+        let element = intern(TypeData::tuple([other]));
         let uninit = intern(TypeData::tuple([element]));
         let pointer = intern(TypeData::Nullable(element));
 
@@ -732,17 +732,17 @@ mod tests {
         let values = SemanticValueStore::try_new()
             .unwrap_or_else(|error| panic!("test semantic values must be available: {error:?}"));
 
+        let boolean = values
+            .intern_type(TypeData::tuple([]))
+            .unwrap_or_else(|error| panic!("test Boolean marker type must intern: {error:?}"));
+
         let element = values
-            .intern_type(TypeData::Error)
+            .intern_type(TypeData::tuple([boolean]))
             .unwrap_or_else(|error| panic!("test nullable element must intern: {error:?}"));
 
         let nullable = values
             .intern_type(TypeData::Nullable(element))
             .unwrap_or_else(|error| panic!("test nullable type must intern: {error:?}"));
-
-        let boolean = values
-            .intern_type(TypeData::tuple([]))
-            .unwrap_or_else(|error| panic!("test Boolean marker type must intern: {error:?}"));
 
         let other = values
             .intern_type(TypeData::tuple([element]))

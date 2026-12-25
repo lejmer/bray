@@ -46,7 +46,7 @@ fn types() -> Arc<ValueTypes> {
     let types = [
         error_type(),
         tuple_type([]),
-        nullable_type(error_type()),
+        nullable_type(nullable_type(tuple_type([]))),
         nullable_type(tuple_type([])),
     ];
 

@@ -102,7 +102,7 @@ mod tests {
         let context = SelfTypeContext::Trait(TraitSymbolId::from_symbol_id(SymbolId::new(1)));
 
         let replacement = store
-            .intern_type(TypeData::Error)
+            .intern_type(TypeData::tuple([]))
             .unwrap_or_else(|error| panic!("replacement type interning failed: {error:?}"));
 
         let contextual = store
