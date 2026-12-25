@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_ir::{
-    MirCallReportEdge, MirEdge, MirOperand, MirOperationKind, MirStorageId, MirStorageKind, MirTerminatorKind, MirUnit,
+    MirCallReportEdge, MirEdge, MirOperand, MirOperationKind, MirPlace, MirStorageId, MirStorageKind, MirStoreKind,
+    MirTerminatorKind, MirUnit,
 };
 
 /// Returns whether the caller receives the report of a panicked call without any other work.
@@ -46,7 +47,8 @@ fn propagated_call_report<'unit>(
 /// Follows a failure route that performs no work. Returns the terminator that ends it, and the operand that names the
 /// report there.
 ///
-/// Routes that share their cleanup select their exit with a constant, which a switch reads after the cleanup.
+/// Routes that share their cleanup move their reports into one temporary. They select their exit with a constant, which a
+/// switch reads after the cleanup.
 fn empty_route<'unit>(
     unit: &'unit MirUnit,
     mut edge: &'unit MirEdge,
@@ -66,6 +68,12 @@ fn empty_route<'unit>(
 
         for operation in block.operations() {
             let operation = unit.operation(*operation).expect("MIR block retains its operations");
+
+            if let Some(place) = moved_report(unit, operation.kind(), &report) {
+                report = MirOperand::Move(place.clone());
+
+                continue;
+            }
 
             let (storage, value) = selected_exit(unit, operation.kind(), &report)?;
 
@@ -101,6 +109,22 @@ fn empty_route<'unit>(
     None
 }
 
+/// Returns the temporary that receives the report, when an operation only moves it there.
+fn moved_report<'unit>(
+    unit: &MirUnit,
+    operation: &'unit MirOperationKind,
+    report: &MirOperand,
+) -> Option<&'unit MirPlace> {
+    match operation {
+        MirOperationKind::Store { kind: MirStoreKind::Initialize, destination, value }
+            if value == report && is_whole_temporary(unit, destination) =>
+        {
+            Some(destination)
+        }
+        _ => None,
+    }
+}
+
 /// Returns the exit that an operation selects, when it does nothing else.
 fn selected_exit(
     unit: &MirUnit,
@@ -117,12 +141,17 @@ fn selected_exit(
     };
 
     let storage = destination.storage();
-
-    // Only the unit itself can read a temporary, and it returns at the end of the route.
-    let private = matches!(unit.storage(storage)?.kind(), MirStorageKind::Temporary);
     let holds_report = matches!(report, MirOperand::Move(held) if held.storage() == storage);
 
-    (destination.projections().is_empty() && private && !holds_report).then_some((storage, *value))
+    (is_whole_temporary(unit, destination) && !holds_report).then_some((storage, *value))
+}
+
+/// Whether only the unit itself can read the place. A route without work ends the unit, so nothing reads it afterwards.
+fn is_whole_temporary(unit: &MirUnit, place: &MirPlace) -> bool {
+    place.projections().is_empty()
+        && unit
+            .storage(place.storage())
+            .is_some_and(|storage| matches!(storage.kind(), MirStorageKind::Temporary))
 }
 
 #[cfg(test)]
@@ -229,5 +258,49 @@ mod tests {
     #[test]
     fn a_store_outside_of_the_temporaries_keeps_its_route() {
         assert!(!shared_cleanup_is_direct(0, MirStorageKind::Return));
+    }
+
+    /// A route that moves the report into a storage of the given kind, and propagates it from there.
+    fn moved_report_is_direct(kind: MirStorageKind) -> bool {
+        let Fixture { mut builder, source, entry, report, .. } = fixture();
+
+        let route = builder
+            .push_block(source.clone(), MirBlockKind::Ordinary)
+            .expect("fixture block must fit its identity space");
+
+        let storage = builder
+            .push_storage(source.clone(), kind, report.ty())
+            .expect("fixture storage must fit its identity space");
+
+        let shared = MirPlace::new(storage, [], report.ty());
+
+        builder
+            .push_operation(
+                route,
+                source.clone(),
+                MirOperationKind::Store {
+                    kind: MirStoreKind::Initialize,
+                    destination: shared.clone(),
+                    value: MirOperand::Move(report.clone()),
+                },
+                None,
+            )
+            .expect("fixture operation must fit its identity space");
+
+        let runtime = MirRuntimeReference::new(RuntimeAbiRole::PanicPropagation, builder.target().runtime_abi());
+
+        builder.set_terminator(
+            route,
+            source,
+            MirTerminatorKind::PropagatePanic { report: MirOperand::Move(shared), runtime },
+        );
+
+        direct_panic_propagation(&builder.finish(entry), &MirCallReportEdge::new(MirEdge::new(route, []), report))
+    }
+
+    #[test]
+    fn a_report_that_only_moves_into_a_temporary_goes_straight_to_the_caller() {
+        assert!(moved_report_is_direct(MirStorageKind::Temporary));
+        assert!(!moved_report_is_direct(MirStorageKind::Return));
     }
 }

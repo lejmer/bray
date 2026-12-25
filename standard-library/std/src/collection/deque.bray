@@ -118,7 +118,7 @@ struct Deque<T>
     {
         if self.storage.occupancy.count == self.storage.slots.capacity
         {
-            return push_front_grown<T>(&mut self, value);
+            try reserve_deque<T>(&mut self, additional = 1, growth = internal std.memory.CapacityGrowth.Amortized);
         }
 
         internal std.collection.ring.store_front<T>(&mut self.storage, value);
@@ -130,7 +130,7 @@ struct Deque<T>
     {
         if self.storage.occupancy.count == self.storage.slots.capacity
         {
-            return push_back_grown<T>(&mut self, value);
+            try reserve_deque<T>(&mut self, additional = 1, growth = internal std.memory.CapacityGrowth.Amortized);
         }
 
         internal std.collection.ring.store_back<T>(&mut self.storage, value);
@@ -203,31 +203,6 @@ trusted internal func swap_deque_elements<T>(pos deque: &mut Deque<T>, left: usi
     let right_index: usize = internal std.collection.ring.slot_of<T>(&deque.storage, right);
 
     internal std.memory.swap_slots<T>(&mut deque.storage.slots, left = left_index, right = right_index);
-}
-
-/// Makes room before it stores the value, apart from the push itself, so that a push without growth stays small.
-trusted internal func push_front_grown<T>(
-    pos deque: &mut Deque<T>,
-    pos value: T
-) -> Result<unit, std.memory.MemoryLayoutError>
-{
-    try reserve_deque<T>(&mut deque.*, additional = 1, growth = internal std.memory.CapacityGrowth.Amortized);
-
-    internal std.collection.ring.store_front<T>(&mut deque.storage, value);
-
-    return Ok(unit);
-}
-
-trusted internal func push_back_grown<T>(
-    pos deque: &mut Deque<T>,
-    pos value: T
-) -> Result<unit, std.memory.MemoryLayoutError>
-{
-    try reserve_deque<T>(&mut deque.*, additional = 1, growth = internal std.memory.CapacityGrowth.Amortized);
-
-    internal std.collection.ring.store_back<T>(&mut deque.storage, value);
-
-    return Ok(unit);
 }
 
 trusted internal func reserve_deque<T>(
