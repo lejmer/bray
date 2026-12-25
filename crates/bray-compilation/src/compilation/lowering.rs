@@ -36,6 +36,7 @@ mod source_counts;
 mod terminal;
 mod trait_requirements;
 mod trusted_types;
+mod unread;
 mod visible;
 
 pub(in crate::compilation) use requirements::selected_invocations;

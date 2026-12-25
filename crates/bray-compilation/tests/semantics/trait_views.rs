@@ -234,7 +234,7 @@ fn borrowed_trait_view_rejects_missing_and_mismatched_implementations() {
 
         if valid {
             assert!(
-                compilation.check_diagnostics().is_empty(),
+                !compilation.check_diagnostics().has_errors(),
                 "{:?}",
                 compilation.check_diagnostics()
             );
@@ -371,7 +371,7 @@ fn borrowed_trait_view_rejects_members_outside_its_surface() {
 
         if call.is_empty() {
             assert!(
-                compilation.check_diagnostics().is_empty(),
+                !compilation.check_diagnostics().has_errors(),
                 "{:?}",
                 compilation.check_diagnostics()
             );
@@ -645,7 +645,7 @@ fn borrowed_trait_view_lowers_async_methods() {
     );
 
     assert!(
-        application.check_diagnostics().is_empty(),
+        !application.check_diagnostics().has_errors(),
         "{:?}",
         application.check_diagnostics()
     );
@@ -799,7 +799,7 @@ fn borrowed_trait_view_checks_cleanup_of_unused_default_providers() {
 
         if valid {
             assert!(
-                application.check_diagnostics().is_empty(),
+                !application.check_diagnostics().has_errors(),
                 "{:?}",
                 application.check_diagnostics()
             );
@@ -919,7 +919,7 @@ fn borrowed_trait_view_forms_inside_contextual_containers() {
         ));
 
         assert!(
-            application.check_diagnostics().is_empty(),
+            !application.check_diagnostics().has_errors(),
             "{statement}: {:?}",
             application.check_diagnostics()
         );

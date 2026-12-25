@@ -50,7 +50,7 @@ pub(in super::super) fn native_fixture_compilation(
     };
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -152,7 +152,7 @@ pub(in super::super) fn dependency_from_fixture_for_target(
     let compilation = crate::Compilation::load(request);
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );

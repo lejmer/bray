@@ -18,6 +18,7 @@ func add(pos left: i32, pos right: i32) -> i32
 func main()
 {
     let value: i32 = add(1, 2);
+    _ = value;
 }
 "#;
 

@@ -111,7 +111,7 @@ fn imported_defaults_pass_constant_arguments() {
         ))],
     );
 
-    assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
+    assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
     let imported =
         consumer.codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::ImportedExecutable(_)));

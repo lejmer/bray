@@ -36,9 +36,9 @@ fn raw_move_from_distinct_input_preserves_nullable_heap_refinement() {
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
-/// Returns the diagnostics of a module in the standard library package, checked with the standard memory sources.
+/// Returns the errors of a module in the standard library package, checked with the standard memory sources.
 pub(crate) fn std_memory_diagnostics(source: &str) -> Vec<bray_diagnostics::Diagnostic> {
-    std_memory_compilation(source).check_diagnostics().iter().cloned().collect()
+    std_memory_compilation(source).check_diagnostics().errors().cloned().collect()
 }
 
 /// Loads a module into the standard library package with the standard memory sources.

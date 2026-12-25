@@ -91,7 +91,7 @@ trusted internal func release() -> bool
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     {
-        let retired =
+        _ =
         {
             let mut guard = trusted lock();
             let pool = guard.get();

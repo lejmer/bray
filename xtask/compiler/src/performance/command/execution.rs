@@ -225,7 +225,7 @@ fn run_workload(
 
     let diagnostics = compilation.check_diagnostics();
 
-    if !diagnostics.is_empty() {
+    if diagnostics.has_errors() {
         return Err(format!(
             "workload {} did not pass compilation checks: {diagnostics:?}",
             workload.id,

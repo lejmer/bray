@@ -31,7 +31,7 @@ pub(in super::super) fn concrete_generic_specializations(
     compilation: &crate::Compilation,
 ) -> BTreeSet<CodegenSpecialization> {
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );

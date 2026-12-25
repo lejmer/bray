@@ -331,7 +331,7 @@ fn scoped_invocations_retain_distinct_inputs_and_clear_activity_before_exit() {
         ));
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{:?}",
             compilation.check_diagnostics()
         );
@@ -583,7 +583,7 @@ fn fallible_scoped_exit_preserves_pending_control_outcomes() {
         ));
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{:?}",
             compilation.check_diagnostics()
         );
@@ -654,7 +654,7 @@ fn scoped_exit_errors_with_a_body_result_check_and_lower() {
         let compilation = compilation(&source);
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{source}: {:?}",
             compilation.check_diagnostics()
         );
@@ -764,7 +764,7 @@ fn default_failure_keeps_initialized_inputs_in_cleanup() {
         let compilation = compilation(&source);
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{:?}",
             compilation.check_diagnostics()
         );
@@ -1160,7 +1160,7 @@ fn caught_replacement_lowers_cancellation_only_when_the_old_value_may_cancel() {
 
         let diagnostics = compilation.check_diagnostics();
 
-        assert!(diagnostics.is_empty(), "{finalizer}: {diagnostics:?}");
+        assert!(!diagnostics.has_errors(), "{finalizer}: {diagnostics:?}");
 
         let lowered = crate::test_support::source_function_lowering(&compilation, "replace");
 
@@ -1240,7 +1240,7 @@ fn caught_fallible_construction_checks_and_lowers() {
 
     let diagnostics = compilation.check_diagnostics();
 
-    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert!(!diagnostics.has_errors(), "{diagnostics:?}");
 
     let key = source_function_body_key(&compilation, "create");
 
@@ -3361,7 +3361,7 @@ fn scoped_exit_errors_replacing_a_caught_success_are_accepted() {
         let compilation = compilation(&source);
         let diagnostics = compilation.check_diagnostics();
 
-        assert!(diagnostics.is_empty(), "{body}: {diagnostics:?}");
+        assert!(!diagnostics.has_errors(), "{body}: {diagnostics:?}");
     }
 }
 
@@ -3385,7 +3385,7 @@ fn scoped_exit_error_cancels_displaced_task_before_waiting() {
 
     let diagnostics = compilation.check_diagnostics();
 
-    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert!(!diagnostics.has_errors(), "{diagnostics:?}");
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "caller");
 
@@ -3495,7 +3495,7 @@ fn reported_scoped_exit_errors_end_with_their_caller_continuation() {
 
             let diagnostics = compilation.check_diagnostics();
 
-            assert!(diagnostics.is_empty(), "{execution}, {body}: {diagnostics:?}");
+            assert!(!diagnostics.has_errors(), "{execution}, {body}: {diagnostics:?}");
 
             let key = source_function_body_key(&compilation, "caller");
 

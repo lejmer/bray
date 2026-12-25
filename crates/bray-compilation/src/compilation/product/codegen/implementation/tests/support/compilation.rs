@@ -13,7 +13,7 @@ pub(in super::super) fn codegen_compilation(
     let compilation = crate::Compilation::load_with_codegen(request, codegen);
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );

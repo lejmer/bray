@@ -845,7 +845,7 @@ fn repeated_scalar_expressions_in_one_large_block_share_one_result() {
         CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
     ));
 
-    assert!(compilation.check_diagnostics().is_empty());
+    assert!(!compilation.check_diagnostics().has_errors());
 
     let cancellation = CancellationToken::new();
 

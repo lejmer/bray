@@ -547,7 +547,10 @@ mod tests {
                 json!({"capabilities": {"workspace": {"didChangeWatchedFiles": {"dynamicRegistration": true}}}}),
             ),
             notification("initialized", json!({})),
-            open(&uri, "module app;\n\nfunc main()\n{\n    let value: i32 = helper();\n}\n"),
+            open(
+                &uri,
+                "module app;\n\nfunc main()\n{\n    let value: i32 = helper();\n    _ = value;\n}\n",
+            ),
             notification(
                 "workspace/didChangeWatchedFiles",
                 json!({ "changes": [{ "uri": helper_uri, "type": 1 }] }),

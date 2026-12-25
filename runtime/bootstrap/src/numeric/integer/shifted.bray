@@ -107,18 +107,19 @@ trusted internal func subtract_shifted(pos left: &mut [u64], pos right: &Natural
     {
         let a: u128 = left[index] as u128;
         let b: u128 = (shifted_word(right, index, shift, low_one) as u128) + borrow;
-        let mut difference: u128 = 0;
 
-        if a >= b
+        let difference: u128 = if a >= b
         {
-            difference = a - b;
             borrow = 0;
+
+            yield a - b;
         }
         else
         {
-            difference = base + a - b;
             borrow = 1;
-        }
+
+            yield base + a - b;
+        };
 
         left[index] = std.numeric.truncate_to<u64>(difference);
     }

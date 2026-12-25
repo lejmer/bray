@@ -123,7 +123,7 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
     ]);
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );

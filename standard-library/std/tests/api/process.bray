@@ -209,7 +209,9 @@ func required_wait(pos mut child: std.process.ChildProcess) -> std.process.ExitS
     let status = std.testing.assert_ok<std.process.ExitStatus, std.process.ChildError>(child.wait());
 
     assert(child.is_complete());
-    std.testing.assert_error<std.process.ExitStatus, std.process.ChildError>(child.wait());
+
+    _ = std.testing.assert_error<std.process.ExitStatus, std.process.ChildError>(child.wait());
+
     assert(child.is_complete());
 
     return status;

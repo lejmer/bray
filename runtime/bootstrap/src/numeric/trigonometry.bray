@@ -282,7 +282,6 @@ trusted internal func sine_cosine(
     let reduced = bray.runtime.bootstrap.numeric.number.scale_by(&remainder, -std.numeric.truncate_to<i64>(reductions));
 
     let step = bray.runtime.bootstrap.numeric.number.product(&reduced, &reduced, work);
-    let one = bray.runtime.bootstrap.numeric.number.integer(1);
 
     let mut sine = bray.runtime.bootstrap.numeric.number.round(
         bray.runtime.bootstrap.numeric.number.duplicate(&reduced),

@@ -28,6 +28,8 @@ internal struct HashTableTags
     func next_slot(pos position: usize, capacity: usize) -> usize
         executes(total)
     {
+        _ = capacity;
+
         return hash_table_previous_end(&self.groups, position);
     }
 

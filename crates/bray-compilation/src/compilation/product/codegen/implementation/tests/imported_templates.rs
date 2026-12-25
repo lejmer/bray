@@ -55,7 +55,7 @@ fn imported_generic_templates_specialize_with_private_helpers_in_the_consumer() 
     let compilation = generic_consumer(generic_dependency(true));
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -227,7 +227,7 @@ fn imported_trait_default_bodies_specialize_with_the_consumer_implementation() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -260,7 +260,7 @@ fn imported_implementation_members_dispatch_through_their_implementation_constra
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -321,7 +321,7 @@ fn only_calls_through_a_trait_run_the_checks_of_an_imported_implementation() {
         );
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{:#?}",
             compilation.check_diagnostics()
         );
@@ -362,7 +362,7 @@ fn imported_generic_template_families_merge_protected_frame_requirements() {
     let compilation = async_generic_consumer(generic_async_dependency());
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -537,7 +537,7 @@ fn an_imported_async_call_that_promises_a_value_takes_it_out_of_the_optional_res
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -662,7 +662,7 @@ fn imported_generic_body_without_an_implementation_template_is_diagnosed() {
     let compilation = generic_consumer(generic_dependency(false));
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );

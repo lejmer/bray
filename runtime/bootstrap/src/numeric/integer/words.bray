@@ -135,20 +135,19 @@ internal func combine_words(
     {
         let a: i128 = slice_word(left, index) as i128;
         let b: i128 = slice_word(right, index) as i128;
-        let mut combined: i128 = 0;
 
-        if left_negative == right_negative
+        let combined: i128 = if left_negative == right_negative
         {
-            combined = a + b + carry;
+            yield a + b + carry;
         }
         else if comparison >= 0
         {
-            combined = a - b + carry;
+            yield a - b + carry;
         }
         else
         {
-            combined = b - a + carry;
-        }
+            yield b - a + carry;
+        };
 
         destination[index] = std.numeric.truncate_to<u64>(combined);
         carry = combined >> 64;

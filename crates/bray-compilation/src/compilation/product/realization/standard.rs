@@ -235,7 +235,7 @@ mod tests {
         let compilation = Compilation::load(request);
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{:#?}",
             compilation.check_diagnostics()
         );

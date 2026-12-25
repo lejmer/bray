@@ -37,11 +37,8 @@ struct Arguments
 
         let entry: ProcessContextEntry = internal table_entry(self.state, index = index);
         let native: std.path.NativeText = internal required_native_slice(internal table_key(self.state, entry));
-        let mut result: std.path.NativeText? = none;
 
-        result = native;
-
-        return result;
+        return native;
     }
 }
 
@@ -75,11 +72,7 @@ struct Environment
                     internal table_value(self.state, entry)
                 );
 
-                let mut result: std.path.NativeText? = none;
-
-                result = native;
-
-                return result;
+                return native;
             }
         }
 
@@ -101,11 +94,7 @@ struct Environment
             value = internal required_native_slice(internal table_value(self.state, native_entry)),
         };
 
-        let mut result: EnvironmentEntry? = none;
-
-        result = entry;
-
-        return result;
+        return entry;
     }
 }
 
@@ -163,11 +152,7 @@ trusted func current_environment_value(pos key: &std.path.NativeText) -> Result<
                     &source[entry.value_start..entry.value_end]
                 );
 
-                let mut result: std.path.NativeText? = none;
-
-                result = native;
-
-                return Ok(result);
+                return Ok(native);
             }
 
             start = index + width;

@@ -1692,7 +1692,7 @@ fn imported_reported_scoped_exit_errors_end_with_their_continuation() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        assert!(diagnostics.is_empty(), "{execution}: {diagnostics:?}");
+        assert!(!diagnostics.has_errors(), "{execution}: {diagnostics:?}");
 
         let key = source_function_body_key(&consumer, "caller");
 
@@ -2430,7 +2430,7 @@ fn imported_recursive_runtime_defaults_keep_cleanup_summaries_finite() {
 
     let diagnostics = consumer.check_diagnostics();
 
-    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert!(!diagnostics.has_errors(), "{diagnostics:?}");
 }
 
 /// Checks a consumer and requires its first static to depend on the provider's first static.

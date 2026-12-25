@@ -38,7 +38,10 @@ internal callable ContextExitCallback =
 @abi(c)
 trusted internal func context_storage_exit(pos value: DataPointer<u8>)
     requires(trusted native_context_exit())
-    executes(total) {}
+    executes(total)
+{
+    _ = value;
+}
 
 trusted internal func context_destructor_address() -> FunctionPointer<std.os.unix.ThreadStorageDestructor>
     uses(layout_reinterpret)

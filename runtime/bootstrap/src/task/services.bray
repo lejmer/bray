@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.task;
 
 using core.memory;
 using std.memory;
-using std.memory.function;
 using core.target;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.activation;

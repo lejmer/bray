@@ -65,7 +65,7 @@ fn pattern_conditions_check_and_lower_structural_tests_and_bindings() {
         let compilation = pattern_compilation(body);
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{body}: {:?}",
             compilation.check_diagnostics()
         );
@@ -173,7 +173,7 @@ func main(pos choice: Choice, pos point: Point, pos optional: i32?, pos pair: (i
     let compilation = compilation(source);
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:?}",
         compilation.check_diagnostics()
     );
@@ -264,7 +264,7 @@ fn pattern_conditions_allow_initializers_that_terminate_execution() {
         let compilation = pattern_compilation(body);
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{body}: {:?}",
             compilation.check_diagnostics()
         );

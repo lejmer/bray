@@ -62,11 +62,7 @@ internal func combine(pos own: State, pos origin: u64, pos retained: State, pos 
         lanes = own.lanes | retained.lanes | main_lane
     };
 
-    let mut result: State? = none;
-
-    result = requirements;
-
-    return result;
+    return requirements;
 }
 
 internal func valid(pos requirements: State) -> bool
