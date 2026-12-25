@@ -150,6 +150,11 @@ impl Compilation {
 
         let declared = self.declared_type_representation_with_cancellation(definition, cancellation)?;
 
+        // A type with an error can hold itself, so its fields could lead on without end.
+        if declared.value().is_recovered() {
+            return Ok(false);
+        }
+
         let DeclaredStorageShape::Structure(members) = declared.value().storage() else {
             return Ok(false);
         };

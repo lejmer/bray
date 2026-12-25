@@ -517,7 +517,6 @@ const fn format_english_semantic_data(data: bray_diagnostics::DiagnosticSemantic
         Data::GenericConstraint => "generic constraints",
         Data::GenericSubstitution => "generic substitutions",
         Data::Implementation => "implementations",
-        Data::ImplementationCandidate => "implementation candidates",
         Data::ImplementationUsing => "implementation using clauses",
         Data::ImportedTemplate => "imported templates",
         Data::IterationProtocol => "iteration protocols",
@@ -533,7 +532,6 @@ const fn format_english_semantic_data(data: bray_diagnostics::DiagnosticSemantic
         Data::ContainingModule => "containing modules",
         Data::TraitApplication => "trait applications",
         Data::Type => "types",
-        Data::LifecycleMember => "lifecycle members",
         Data::TypeSurface => "type surfaces",
         Data::Diagnostic => "diagnostics",
     }

@@ -449,7 +449,8 @@ where
         Ok(selected.map(|predicate| (predicate, Some(implementation))))
     }
 
-    /// Returns the function of the implementation that a type and a trait select, with that implementation.
+    /// Returns the function of the implementation that a type and a trait select, with that implementation. Fails for an
+    /// implementation that lacks the function, which has its own diagnostics.
     pub(in crate::constant::template::evaluation) fn select_callable(
         &mut self,
         callable: CallableInstanceData,
@@ -462,13 +463,15 @@ where
             .intern_callable_instance(callable)
             .expect("checked abstract invocation retains valid arguments");
 
-        let (callable, _, witness) = self
+        let implementation = self.select_implementation(requirement, witnesses)?;
+
+        let (callable, ..) = self
             .context
             .witness_callable(declared, requirement, witnesses)
             .map_err(|error| self.record_query_failure(error))?
-            .expect("admitted concrete call retains its selected implementation");
+            .ok_or(TemplateEvaluationFailure::Diagnosed)?;
 
-        Ok((callable, witness))
+        Ok((callable, implementation))
     }
 
     fn instantiate_dispatch_requirement(
