@@ -1,5 +1,5 @@
 use super::context::{Substitution, SubstitutionMap};
-use crate::{SemanticValue, SymbolIds};
+use crate::{IdMap, SemanticValue, SymbolIds};
 
 use crate::value::{GenericSubstitutionId, SemanticValueStore, SemanticValueStoreError};
 
@@ -11,7 +11,7 @@ impl SemanticValueStore {
         types: &std::collections::BTreeMap<crate::TypeId, crate::TypeId>,
         constants: &std::collections::BTreeMap<crate::ConstantTermId, crate::ConstantTermId>,
     ) -> Result<crate::TypeId, SemanticValueStoreError> {
-        self.substitute_type_data(ty, &Substitution::Members { types, constants })
+        SubstitutionMap::new(self, &Substitution::Members { types, constants }).ty(&ty)
     }
 
     /// Rewrites type identities throughout a constant term without evaluating it.
@@ -20,7 +20,7 @@ impl SemanticValueStore {
         term: crate::ConstantTermId,
         types: &std::collections::BTreeMap<crate::TypeId, crate::TypeId>,
     ) -> Result<crate::ConstantTermId, SemanticValueStoreError> {
-        self.substitute_constant_term_data(term, &Substitution::Types(types))
+        SubstitutionMap::new(self, &Substitution::Types(types)).constant_term(&term)
     }
 
     /// Replaces constants throughout a constant term without evaluating it.
@@ -31,7 +31,7 @@ impl SemanticValueStore {
     ) -> Result<crate::ConstantTermId, SemanticValueStoreError> {
         let types = std::collections::BTreeMap::new();
 
-        self.substitute_constant_term_data(term, &Substitution::Members { types: &types, constants })
+        SubstitutionMap::new(self, &Substitution::Members { types: &types, constants }).constant_term(&term)
     }
 
     /// Replaces an argument or the result of a callable throughout the conditions of its contract. What replaces it

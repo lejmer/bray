@@ -1,12 +1,12 @@
 use super::context::{Substitution, SubstitutionMap};
 
 use crate::value::{
-    ConstantTermData, ConstantTermId, ConstantValueData, ConstantValueId, ConstantValueKind, GenericArgument,
-    GenericSubstitutionId, SemanticValueStore, SemanticValueStoreError, TargetSizedIntegerType, TypeData, TypeId,
+    ConstantTermData, ConstantTermId, ConstantValueId, GenericArgument, GenericSubstitutionId, SemanticValueStore,
+    SemanticValueStoreError, TypeData, TypeId,
 };
 use crate::{
-    ConstraintChoice, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, IdMap, SatisfiedConstraint,
-    SelfTypeContext, SemanticValue, StaticReferenceSelection, SymbolIds,
+    ConstraintChoice, GenericParameterSymbolId, GenericSubstitutionData, IdMap, SatisfiedConstraint, SemanticValue,
+    SymbolIds,
 };
 
 impl SemanticValueStore {
@@ -18,7 +18,7 @@ impl SemanticValueStore {
     ) -> Result<TypeId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_type_data(ty, &Substitution::Generic(substitution))
+        SubstitutionMap::new(self, &Substitution::Generic(substitution)).ty(&ty)
     }
 
     /// Applies one generic substitution throughout a canonical constant term.
@@ -29,7 +29,7 @@ impl SemanticValueStore {
     ) -> Result<ConstantTermId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_constant_term_data(term, &Substitution::Generic(substitution))
+        SubstitutionMap::new(self, &Substitution::Generic(substitution)).constant_term(&term)
     }
 
     /// Replaces every target-sized integer literal in a value, nested ones included, with a value of the selected
@@ -62,7 +62,7 @@ impl SemanticValueStore {
     ) -> Result<GenericSubstitutionId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_generic_substitution_data(nested, &Substitution::Generic(substitution))
+        SubstitutionMap::new(self, &Substitution::Generic(substitution)).substitution(&nested)
     }
 
     /// Applies one generic substitution to an exact callable instance.
@@ -73,7 +73,7 @@ impl SemanticValueStore {
     ) -> Result<crate::value::CallableInstanceId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_callable_instance_data(callable, &Substitution::Generic(substitution))
+        SubstitutionMap::new(self, &Substitution::Generic(substitution)).callable_instance(&callable)
     }
 
     /// Applies one generic substitution to an exact implementation witness.
@@ -84,7 +84,7 @@ impl SemanticValueStore {
     ) -> Result<crate::value::ImplementationInstanceId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_implementation_instance_data(implementation, &Substitution::Generic(substitution))
+        SubstitutionMap::new(self, &Substitution::Generic(substitution)).implementation_instance(&implementation)
     }
 
     /// Applies one generic substitution throughout a trait application.
@@ -95,92 +95,11 @@ impl SemanticValueStore {
     ) -> Result<crate::value::TraitApplicationId, SemanticValueStoreError> {
         let substitution = self.generic_substitution_data(substitution);
 
-        self.substitute_trait_application_data(application, &Substitution::Generic(substitution))
-    }
-
-    pub(super) fn substitute_trait_application_data(
-        &self,
-        application: crate::value::TraitApplicationId,
-        substitution: &Substitution<'_>,
-    ) -> Result<crate::value::TraitApplicationId, SemanticValueStoreError> {
-        let application = self.substitute_value_data(self.trait_application_data(application), substitution)?;
-
-        self.intern_trait_application(application)
-    }
-
-    pub(in crate::value) fn substitute_type_data(
-        &self,
-        ty: TypeId,
-        substitution: &Substitution<'_>,
-    ) -> Result<TypeId, SemanticValueStoreError> {
-        if matches!(substitution, Substitution::CallableArgument { .. }) {
-            return Ok(ty);
-        }
-
-        if let Some(replacement) = substitution.type_replacement(ty)
-            && replacement != ty
-        {
-            return Ok(replacement);
-        }
-
-        let data = self.type_data(ty);
-
-        if let TypeData::TypeParameter(parameter) = data
-            && let Some(GenericArgument::Type(argument)) =
-                substitution.argument_for(GenericParameterSymbolId::Type(*parameter))
-        {
-            return Ok(argument);
-        }
-
-        if let TypeData::ContextualSelf(context) = data
-            && let Some((replaced, subject)) = substitution.generic().and_then(GenericSubstitutionData::contextual_self)
-            && replaced == *context
-        {
-            return Ok(subject);
-        }
-
-        // A type's own members see its contextual `Self` as the substituted type.
-        if let TypeData::ContextualSelf(SelfTypeContext::NamedType(definition)) = data
-            && let Some(generic) = substitution.generic()
-            && Some(generic.owner()) == GenericOwnerId::try_new(definition.into_any())
-        {
-            return self.intern_type(TypeData::Named {
-                definition: *definition,
-                substitution: self.intern_generic_substitution(generic.clone())?,
-            });
-        }
-
-        let substituted = self.substitute_value_data(data, substitution)?;
-
-        if substituted == *data {
-            return Ok(ty);
-        }
-
-        let ty = self.intern_type(substituted)?;
-
-        Ok(substitution.type_replacement(ty).unwrap_or(ty))
-    }
-
-    pub(in crate::value) fn substitute_generic_substitution_data(
-        &self,
-        nested: GenericSubstitutionId,
-        substitution: &Substitution<'_>,
-    ) -> Result<GenericSubstitutionId, SemanticValueStoreError> {
-        let mut nested = self.substitute_value_data(self.generic_substitution_data(nested), substitution)?;
-
-        if !nested.choices().is_empty()
-            && let Some(outer) = substitution.generic()
-        {
-            let choices = self.substitute_choices(nested.choices(), outer);
-
-            nested = nested.with_choices(choices);
-        }
-
-        self.intern_generic_substitution(nested)
+        SubstitutionMap::new(self, &Substitution::Generic(substitution)).trait_application(&application)
     }
 
     /// Replaces the choices that refer to constraints for which `outer` has arguments.
-    fn substitute_choices(
+    pub(super) fn substitute_choices(
         &self,
         choices: &[SatisfiedConstraint],
         outer: &GenericSubstitutionData,
@@ -222,81 +141,6 @@ impl SemanticValueStore {
             }
         }
     }
-
-    pub(in crate::value) fn substitute_constant_term_data(
-        &self,
-        term: ConstantTermId,
-        substitution: &Substitution<'_>,
-    ) -> Result<ConstantTermId, SemanticValueStoreError> {
-        if let Some(replacement) = substitution.constant_replacement(term) {
-            return Ok(replacement);
-        }
-
-        let data = self.constant_term_data(term);
-
-        if let ConstantTermData::Parameter(parameter) = data
-            && let Some(GenericArgument::Constant(argument)) =
-                substitution.argument_for(GenericParameterSymbolId::Const(*parameter))
-        {
-            return Ok(argument);
-        }
-
-        if let ConstantTermData::IntegerLiteral { ty, value } = data
-            && let Substitution::TargetIntegers { isize, usize } = substitution
-        {
-            let ty = match ty {
-                TargetSizedIntegerType::Isize => *isize,
-                TargetSizedIntegerType::Usize => *usize,
-            };
-
-            let value =
-                self.intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Integer(value.clone())))?;
-
-            return self.intern_constant_term(ConstantTermData::Value(value));
-        }
-
-        let substituted = self.substitute_value_data(data, substitution)?;
-
-        self.intern_constant_term(substituted)
-    }
-
-    pub(in crate::value) fn substitute_static_reference(
-        &self,
-        selection: &StaticReferenceSelection,
-        substitution: &Substitution<'_>,
-    ) -> Result<StaticReferenceSelection, SemanticValueStoreError> {
-        if selection.closed_instance().is_some() {
-            return Ok(selection.clone());
-        }
-
-        let instance = self.substitute_value_data(selection.instance(), substitution)?;
-
-        Ok(match self.substitution_is_concrete(instance.substitution()) {
-            true => StaticReferenceSelection::closed(instance),
-            false => StaticReferenceSelection::open(instance),
-        })
-    }
-
-    pub(super) fn substitute_callable_instance_data(
-        &self,
-        callable: crate::value::CallableInstanceId,
-        substitution: &Substitution<'_>,
-    ) -> Result<crate::value::CallableInstanceId, SemanticValueStoreError> {
-        let callable = self.substitute_value_data(self.callable_instance_data(callable), substitution)?;
-
-        self.intern_callable_instance(callable)
-    }
-
-    pub(super) fn substitute_implementation_instance_data(
-        &self,
-        implementation: crate::value::ImplementationInstanceId,
-        substitution: &Substitution<'_>,
-    ) -> Result<crate::value::ImplementationInstanceId, SemanticValueStoreError> {
-        let implementation =
-            self.substitute_value_data(self.implementation_instance_data(implementation), substitution)?;
-
-        self.intern_implementation_instance(implementation)
-    }
 }
 
 #[cfg(test)]
@@ -309,7 +153,7 @@ mod tests {
     };
     use crate::{
         CallableExecution, CallableTypeData, ConstantTermData, ConstantValueData, ConstantValueKind, GenericArgument,
-        GenericSubstitutionData, SemanticValueStore, TypeData,
+        GenericSubstitutionData, GenericSubstitutionId, SemanticValueStore, TypeData,
     };
 
     #[test]
@@ -368,7 +212,7 @@ mod tests {
     fn open_type_and_constant_substitution(
         store: &SemanticValueStore,
     ) -> (
-        GenericSubstitutionData,
+        GenericSubstitutionId,
         (crate::TypeId, crate::ConstantTermId),
         (crate::TypeId, crate::ConstantTermId),
     ) {
@@ -414,6 +258,10 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("substitution construction failed: {error:?}"));
 
+        let substitution = store
+            .intern_generic_substitution(substitution)
+            .unwrap_or_else(|error| panic!("substitution interning failed: {error:?}"));
+
         (substitution, (source_type, source_const), (target_type, target_const))
     }
 
@@ -428,10 +276,6 @@ mod tests {
         let subject = store
             .intern_type(TypeData::Array { element: source_type, length: source_const })
             .unwrap_or_else(|error| panic!("subject type interning failed: {error:?}"));
-
-        let substitution = store
-            .intern_generic_substitution(substitution)
-            .unwrap_or_else(|error| panic!("substitution interning failed: {error:?}"));
 
         let substituted = store
             .substitute_type(subject, substitution)
@@ -508,7 +352,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("conversion interning failed: {error:?}"));
 
         let substituted = store
-            .substitute_constant_term_data(conversion, &super::Substitution::Generic(&substitution))
+            .substitute_constant_term(conversion, substitution)
             .unwrap_or_else(|error| panic!("constant substitution failed: {error:?}"));
 
         let substituted = store.constant_term_data(substituted);
