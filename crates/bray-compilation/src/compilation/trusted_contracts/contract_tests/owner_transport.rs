@@ -449,7 +449,7 @@ fn consuming_copyable_receivers_move_authority_and_retire_the_source() {
         ("let choice: u32 = 1; accept(choice);", None),
         (
             "let nested: Holder<u32> = { value = 1 }; require_nested(nested);",
-            Some(DiagnosticKind::CheckingNoApplicableCandidate),
+            Some(DiagnosticKind::CheckingIncompatibleExpressionType),
         ),
     ] {
         let source = r#"
