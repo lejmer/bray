@@ -39,65 +39,6 @@ trusted internal func new_arena_identity() -> u64
     return identity;
 }
 
-// Native callers own the returned arena reference independently of an executor.
-@abi(c)
-trusted internal func creation(pos output: DataPointer<ArenaReference>) -> u64
-    requires(trusted bray.runtime.bootstrap.host.product.native_host())
-{
-    let created = catch trusted create_arena();
-
-    let optional = match consume created
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { return 0; }
-    };
-
-    if optional matches none
-    {
-        return 0;
-    }
-
-    let owner = trusted take_arena(optional);
-    let identity = (trusted arena(&owner)).identity;
-
-    trusted bray.runtime.bootstrap.host.product.publish_provider<ArenaReference>(output, owner);
-
-    return identity;
-}
-
-// Admission creates the source claim before an inactive frame transfers.
-@abi(c)
-trusted internal func admission(pos input: DataPointer<ArenaReference>) -> u64
-    requires(trusted arena_reference_slot(owner = &input), trusted bray.runtime.bootstrap.host.product.native_host())
-{
-    // Generic buffer cleanup can require report backing before its fallible
-    // allocation is attempted. Keep that failure inside this native boundary;
-    // the source start operation still owns and resolves its inactive frame.
-    let directory = trusted borrow_arena_reference(&input);
-
-    let admitted = catch trusted admit(directory);
-
-    let reference = match consume admitted
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { return 0; }
-    };
-
-    if reference matches none
-    {
-        return 0;
-    }
-
-    let owner = trusted take_retained(reference);
-    let handle = owner.handle;
-
-    // The native handle receives the source claim. It does not retain the
-    // additional storage reference used by ordinary Source admission.
-    trusted dispose_reference(owner);
-
-    return handle;
-}
-
 trusted internal func admit(pos directory: &ArenaReference) -> Reference?
     requires(trusted arena_retained(owner = directory), trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(

@@ -46,15 +46,6 @@ trusted internal func close_cancellation(pos owner: &Reference)
     }
 }
 
-// The caller lends its retained task cell, with no source completion authority.
-// Bit zero reports a request/change; bit one requests an eligible wake.
-@abi(c)
-trusted internal func cancellation_control(pos pointer: DataPointer<Reference>, pos operation: u32) -> u32
-    requires(trusted reference_slot(owner = &pointer))
-{
-    return trusted cancellation_change(trusted borrow_reference(&pointer), operation);
-}
-
 trusted internal func cancellation_change(pos reference: &Reference, pos operation: u32) -> u32
     requires(trusted retained(owner = reference))
     ensures(trusted retained(owner = reference))

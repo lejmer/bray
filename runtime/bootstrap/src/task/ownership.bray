@@ -17,15 +17,6 @@ internal predicate resolution_owner(owner: &Reference) = source_resolution_acqui
 
 trusted internal predicate resolution_owner_option(owner: &(Reference?));
 
-trusted internal func borrow_resolution_reference(pos owner: &DataPointer<Reference>) -> &Reference
-    requires(trusted reference_slot(owner = owner), trusted resolution_slot(owner = owner))
-    ensures(trusted retained(owner = result), trusted resolution_owner(owner = result))
-{
-    return trusted borrow_reference(owner);
-}
-
-trusted internal predicate resolution_slot(owner: &DataPointer<Reference>);
-
 // A successful observation transfers one actual terminal outcome into this slot.
 trusted internal predicate terminal_output(pointer: DataPointer<bray.runtime.bootstrap.ReportOutcome>);
 
@@ -63,19 +54,6 @@ trusted internal func publish_terminal(
     ensures(trusted terminal_output(pointer = output))
 {
     trusted bray.runtime.bootstrap.host.product.publish_provider<bray.runtime.bootstrap.ReportOutcome>(output, outcome);
-}
-
-@abi(c)
-trusted internal func destruction(pos pointer: DataPointer<Reference>) -> u32
-    requires(
-        trusted reference_slot(owner = &pointer),
-        trusted resolution_slot(owner = &pointer),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-{
-    let reference = trusted borrow_resolution_reference(&pointer);
-
-    return trusted destroy_claim(reference);
 }
 
 // This cell transition retires the source-resolution claim. Its independent
