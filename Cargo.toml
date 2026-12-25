@@ -60,6 +60,8 @@ resolver = "3"
 # The command line tools share one command surface. `derive` keeps argument types beside the commands, `error-context`,
 # `help` and `usage` describe wrong arguments and render the help view, and `color` applies the terminal palette.
 clap = { version = "4", default-features = false, features = ["color", "derive", "error-context", "help", "std", "usage"] }
+# Version 2 of the allocator uses less memory at the start of a process, so short compilations end sooner.
+mimalloc = { version = "0.1", default-features = false, features = ["v2"] }
 # `derive` keeps every serialized format explicit in its own types.
 serde = { version = "1", features = ["derive"] }
 
