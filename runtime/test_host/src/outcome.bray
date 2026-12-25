@@ -6,8 +6,6 @@ using std.numeric;
 using internal bray.runtime.test_host.command;
 
 // The numbers of the protocol's fields that a bound can name.
-internal const FIELD_ERROR_TYPE: u8 = 10;
-
 internal const FIELD_SUPPRESSED_OUTCOMES: u8 = 12;
 
 internal const FIELD_PANIC_MESSAGE: u8 = 18;
@@ -21,19 +19,7 @@ internal const FIELD_CAPTURED_BYTES: u8 = 31;
 // The numbers of the infrastructure failures that a test process can report itself.
 internal const ERROR_WITHOUT_TYPE: u8 = 0;
 
-internal const TIMEOUT_RUNTIME: u8 = 7;
-
-internal const TIMEOUT_CALLBACK: u8 = 8;
-
-internal const TIMEOUT_OVERFLOW: u8 = 9;
-
-internal const TIMEOUT_CAPACITY: u8 = 10;
-
-internal const TIMEOUT_STORAGE: u8 = 11;
-
-internal const TIMEOUT_IDENTITY: u8 = 12;
-
-internal const TIMEOUT_CLOSED: u8 = 13;
+internal const THREAD_START: u8 = 7;
 
 internal const TIMEOUT_CLOCK: u8 = 14;
 
@@ -155,7 +141,7 @@ internal struct Report
     worker_native_code: i64;
 }
 
-/// How many cleanups of one kind failed, and the status of the first one.
+/// How many steps failed while the process left its entry, and the status of the first one.
 @copy
 internal struct CleanupFailure
 {
@@ -313,22 +299,16 @@ internal func encode_clock_failure(pos output: &mut Encoding, category: u32, nat
     encode_failure_end(output, none);
 }
 
-internal func encode_cleanup_failure(pos output: &mut Encoding, pos causes: &[CleanupFailure])
+internal func encode_cleanup_failure(pos output: &mut Encoding, pos failure: &CleanupFailure)
 {
     output.byte(7);
     output.byte(CLEANUP);
+    output.word(failure.count);
 
-    for index in 0..causes.length()
+    match failure.first_status
     {
-        let cause = &causes[index];
-
-        output.word(cause.count);
-
-        match cause.first_status
-        {
-            case ?status { output.optional(status as u64, 4); }
-            case none { output.byte(0); }
-        }
+        case ?status { output.optional(status as u64, 4); }
+        case none { output.byte(0); }
     }
 
     encode_failure_end(output, none);
