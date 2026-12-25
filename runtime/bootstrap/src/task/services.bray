@@ -38,39 +38,7 @@ internal struct Services
     cancel_wait: CancelWaitService;
 }
 
-// The native caller retains the whole table, its context and code providers
-// through dispatch and notification return. Scalar callback fields grant none
-// of that lifetime on their own.
-trusted internal predicate service_slot(owner: &DataPointer<Services>);
-
 trusted internal predicate native_services(owner: &Services);
-
-trusted internal func borrow_services(pos owner: &DataPointer<Services>) -> &Services
-    requires(trusted service_slot(owner = owner))
-    ensures(trusted native_services(owner = result))
-    writes()
-    uses(raw_memory, unchecked_alias)
-{
-    let pointer = trusted std.memory.read<DataPointer<Services>>(std.memory.address_of<DataPointer<Services>>(owner));
-
-    let permit = trusted lambda(pos owner: &DataPointer<Services>, pos pointer: DataPointer<Services>)
-        requires(trusted service_slot(owner = owner))
-        ensures(
-            trusted core.memory.valid_read<Services>(pointer = pointer, count = 1),
-            trusted core.memory.initialized_as<Services>(pointer = pointer),
-            trusted core.memory.aligned_for<Services>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<Services>(pointer = pointer, count = 1),
-            trusted core.memory.epoch_current<Services>(pointer = pointer, count = 1),
-            trusted core.memory.synchronized_access<Services>(pointer = pointer, count = 1),
-            trusted core.memory.movement_stable<Services>(pointer = pointer, count = 1),
-            trusted core.memory.finalization_pending<Services>(pointer = pointer, count = 1)
-        )
-        executes(pure, total) {};
-
-    trusted permit(owner, pointer);
-
-    return trusted &pointer.*;
-}
 
 trusted internal func activation_callbacks(
     pos owner: &Services

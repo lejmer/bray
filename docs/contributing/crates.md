@@ -123,9 +123,7 @@ Compiler libraries and installed Bray tools.
       contracts, compatibility validation, and executable-host integration.
 
 - `bray-platform`
-    - Safe typed ownership of native threads, waits, clocks, memory, processes, sockets, and other mechanisms used by
-      compiler-host tooling and trusted runtime layers. Resource features let runtime archives compile only the
-      mechanisms they own. Ordinary compiler-host consumers retain the complete default mechanism set.
+    - Typed ownership of the child processes that the compiler tools start, with their pipes, exit statuses and failures.
 
 - `bray-platform-abi`
     - Link integration that independently packages the temporal provider for standard-library products. The provider uses

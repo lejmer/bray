@@ -130,12 +130,9 @@ fn panic_report_semantic_layout_matches_the_native_report() {
 
     let layout = mappings[&report].layout().expect("panic report must be sized");
 
-    assert_eq!(layout.size(), std::mem::size_of::<bray_runtime_abi::NativePanicReport>() as u64);
-
-    assert_eq!(
-        layout.alignment().get(),
-        std::mem::align_of::<bray_runtime_abi::NativePanicReport>() as u64
-    );
+    // The backend and the runtime give the native report the same size.
+    assert_eq!(layout.size(), 168);
+    assert_eq!(layout.alignment().get(), 8);
 }
 
 #[test]

@@ -194,29 +194,6 @@ trusted internal func enqueue(pos state: &mut State, pos index: usize, pos cause
     queue(state, owner).tail = index;
 }
 
-@abi(c)
-trusted internal func wake(
-    pos pointer: DataPointer<Reference>,
-    pos registration: u64,
-    pos cause: u32,
-    pos now: u64
-) -> u32
-    requires(trusted reference_slot(pointer = pointer))
-{
-    let owner = trusted borrow_reference(&pointer, pointer);
-
-    return trusted wake_registration(owner, registration, cause, now);
-}
-
-@abi(c)
-trusted internal func withdrawal(pos pointer: DataPointer<Reference>, pos registration: u64)
-    requires(trusted reference_slot(pointer = pointer))
-{
-    let owner = trusted borrow_reference(&pointer, pointer);
-
-    trusted withdraw_registration(owner, registration);
-}
-
 trusted internal func wake_registration(
     pos owner: &Reference,
     pos registration: u64,

@@ -195,20 +195,8 @@ pub enum DiagnosticPathRequirement {
 pub enum DiagnosticProjectProcessFailure {
     /// The host reported a stable I/O failure category.
     Io(DiagnosticIoErrorKind),
-    /// A length or allocation request exceeded the platform representation.
-    InvalidSize,
-    /// The platform could not allocate another native thread identity.
-    ThreadIdentityExhausted,
-    /// The platform could not allocate another event generation.
-    EventGenerationExhausted,
-    /// An event identity did not belong to the active event set.
-    InvalidEventIdentity,
-    /// A native runtime thread had already been initialized.
-    RuntimeThreadAlreadyInitialized,
     /// A synchronization primitive was poisoned by a failed owner.
     SynchronizationPoisoned,
-    /// The selected platform does not support the requested operation.
-    Unsupported,
 }
 
 /// Standard stream owned by one compiler-host child tool.
@@ -227,13 +215,7 @@ impl DiagnosticProjectProcessFailure {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Io(_) => "io",
-            Self::InvalidSize => "invalid_size",
-            Self::ThreadIdentityExhausted => "thread_identity_exhausted",
-            Self::EventGenerationExhausted => "event_generation_exhausted",
-            Self::InvalidEventIdentity => "invalid_event_identity",
-            Self::RuntimeThreadAlreadyInitialized => "runtime_thread_already_initialized",
             Self::SynchronizationPoisoned => "synchronization_poisoned",
-            Self::Unsupported => "unsupported",
         }
     }
 }

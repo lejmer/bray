@@ -448,10 +448,10 @@ fn runtime_capabilities_and_selection_causes_render_as_phrases() {
         (
             Kind::RuntimeSelectionMissingRoleOwner(
                 DiagnosticNativeProductFailureDetail::new((), []).with_presented_values([
-                    DiagnosticPresentedValue::RuntimeRole(DiagnosticRuntimeRole::SchedulerAdmission),
+                    DiagnosticPresentedValue::RuntimeRole(DiagnosticRuntimeRole::TaskStart),
                 ]),
             ),
-            "the selected runtime has no owner for a required role. runtime role: scheduler admission",
+            "the selected runtime has no owner for a required role. runtime role: task start",
         ),
     ] {
         let diagnostic = Diagnostic::new(DiagnosticKind::NativeProductPreparationFailed, SeverityKind::Error)
@@ -676,7 +676,7 @@ fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context()
         ),
     ] {
         let detail = DiagnosticNativeProductFailureDetail::new(reason, []).with_presented_values([
-            DiagnosticPresentedValue::RuntimeRole(bray_diagnostics::DiagnosticRuntimeRole::SchedulerAdmission),
+            DiagnosticPresentedValue::RuntimeRole(bray_diagnostics::DiagnosticRuntimeRole::TaskStart),
             DiagnosticPresentedValue::ExpectedPanicReportContext(false),
             DiagnosticPresentedValue::ActualPanicReportContext(true),
         ]);
@@ -698,7 +698,7 @@ fn runtime_role_abi_failure_preserves_the_rejected_entry_and_signature_context()
             rendered.message(),
             format!(
                 "cannot prepare native product 'example.runtime' for target 'x86_64-unknown-linux-gnu': {expected}. \
-                 runtime role: scheduler admission. expected panic report context: false. actual panic report \
+                 runtime role: task start. expected panic report context: false. actual panic report \
                  context: true"
             )
         );

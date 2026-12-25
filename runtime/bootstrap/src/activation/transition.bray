@@ -113,29 +113,6 @@ trusted internal func attach(
     parent.child = child_address;
 }
 
-// Completion transfers into caller-owned storage before this transition. A
-// terminal child remains attached while its result or report is still owned.
-trusted internal func detach(
-    pos parent: &mut Header,
-    pos child: &mut Header,
-    pos parent_address: usize,
-    pos child_address: usize,
-)
-    uses(intrinsic)
-{
-    if parent.child != child_address || child.parent != parent_address || child.phase != COMMITTED || child.child != 0
-    {
-        trusted core.target.abort();
-    }
-
-    parent.child = 0;
-
-    child.parent = 0;
-    child.retained_affinity = 0;
-    child.retained_lanes = 0;
-    child.retained_origin = 0;
-}
-
 // Native admission has checked the run's lane and exact-thread requirements for
 // this token and retains its exclusive slot, backing and descriptor provider through
 // return. The native caller consumes its token only after a nonzero result.

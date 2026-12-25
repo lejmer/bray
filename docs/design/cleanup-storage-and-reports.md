@@ -49,6 +49,10 @@ The existing product dependency and lifecycle model supplies ordering and cycle 
 initialization planner. Failed formation keeps the services needed to clean up its accepted state, while independently
 live providers remain valid. Lazy source initialization retains its ordinary timing.
 
+Each load of an image has its own identity and static storage, even when two loads share the same bytes, and identities
+are never reused. A new load can depend only on loads that are already published, so provider dependencies cannot form a
+cycle.
+
 Every provider-dependent report, typed payload, symbol, callback and borrow retains code and product statics together.
 Entry closure rejects new admission while existing owners retain completion and disposal authority. Dependency edges
 govern cleanup eligibility, with static consumers preceding providers and exact-thread cleanup staying on its attachment.
@@ -66,7 +70,7 @@ services from execution services so synchronous products do not acquire a schedu
 
 The resident Bray implementation owns reservations, activations, terminal state and the run driver. Compiler-generated
 callbacks operate on admitted backing and use validated roles for context-sensitive operations, including cancellation,
-incidents, attachment, output and product execution. Linked Rust ownership is outside the intended architecture.
+incidents, attachment, output and product execution.
 
 Independent execution contexts retain their own scheduler, budgets, workers, and lane authority. Entry scopes and
 restores the entire root context, not only task identity. Cleanup retains its selected context after that host stops

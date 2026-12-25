@@ -43,7 +43,7 @@ cargo xtask runtime-artifact smoke-test
 ```
 
 This builds the host runtime, checks deterministic partitioning and exact component symbol boundaries, and exercises
-native adapters and ordinary emitted products. Synchronous executable cases cover direct entry, output, panic, returned
+the runtime entries and ordinary emitted products. Synchronous executable cases cover direct entry, output, panic, returned
 errors, product and thread statics, numeric arithmetic at all four IEEE widths, and cleanup with allocation denied through process shutdown. Development and release
 cases exercise source and native standard-library reuse.
 
@@ -54,8 +54,8 @@ and thread-local statics on every kind of thread. Every run must report the fail
 everything that it had acquired.
 
 The synchronous product audit checks the ordinary emitter's selected runtime units and their inclusion reasons against
-authenticated native units from the Bray implementation artifacts, then checks the actual linker map. An opaque Rust
-archive fails even when its member and symbol names do not identify Rust. Hosted products have a `.runtime-units`
+authenticated native units from the Bray implementation artifacts, then checks the actual linker map. An opaque
+archive fails even when its member and symbol names look like Bray units. Hosted products have a `.runtime-units`
 selection receipt and maps have a `.runtime-members` receipt listing retained Bray units. Product build time, process
 launch time and executable bytes are observations. The direct product must remain smaller than the hosted synchronous control.
 
@@ -116,53 +116,5 @@ Metadata assigns every runtime role and capability to exactly one component per 
 component dependencies, and names any platform-service roles explicitly overridden by a selected component. When
 investigating unexpected runtime size, inspect the [selected runtime artifacts in compiler
 profiles](profiling.md#selected-runtime-artifacts).
-
-## Synchronous footprint checkpoint
-
-The BRA-608 Linux x86-64 checkpoint compares matched release consumers against `96eca024`. Both use LLVM 22.1.8,
-the same source programs and native system libraries. Executable bytes include whatever metadata each producer emits.
-The separate LLVM size columns attribute loaded code/read-only data and writable data/BSS. The hosted-empty program
-calls `std.thread.is_main()`. The direct control has an empty ordinary Bray entry.
-
-| Consumer | Executable bytes, before → after | Code/read-only bytes, before → after | Data + BSS bytes, before → after | Full consumer build seconds, before → after |
-| --- | ---: | ---: | ---: | ---: |
-| Direct control | 6,053,024 → 5,768 | 1,725,276 → 1,185 | 26,944 → 2,257 | unrecorded → 0.46 |
-| Hosted empty | 6,053,672 → 486,736 | 1,725,668 → 418,407 | 26,528 → 3,224 | 0.75 → 0.48 |
-| Output | 6,118,872 → 552,072 | 1,787,156 → 479,932 | 26,460 → 3,140 | 0.87 → 0.52 |
-| Panic | 6,053,520 → 486,576 | 1,725,644 → 418,399 | 26,560 → 3,224 | 0.77 → 0.49 |
-| Product static | 6,122,352 → 905,648 | 1,788,428 → 816,060 | 25,216 → 2,888 | 0.93 → 0.55 |
-
-Full consumer build time includes source loading, checking, generation and linking with already delivered libraries.
-It excludes preparing the compiler and runtime bundle. Wall times are machine/load observations, not budgets.
-
-Twenty interleaved, uninstrumented launches of each retained before/after executable give these median process
-durations. They include process creation, entry, shutdown and reaping. They do not isolate runtime initialization.
-
-| Consumer | Process milliseconds, before → after |
-| --- | ---: |
-| Direct control | 0.876 → 0.693 |
-| Hosted empty | 0.939 → 0.695 |
-| Output | 0.944 → 0.735 |
-| Panic | 0.903 → 0.811 |
-| Product static | 1.019 → 0.892 |
-
-A Linux/glibc process allocator interposer observes the following traffic through shutdown. Requested bytes are
-cumulative allocation requests. Reserved values use `malloc_usable_size`, rather than OS virtual-memory reservation.
-Loader-internal allocation and bypasses of the intercepted entry points are outside this measurement.
-
-| Consumer | Allocation count, before → after | Requested bytes, before → after | Peak usable bytes, before → after | Live usable bytes at exit, before → after |
-| --- | ---: | ---: | ---: | ---: |
-| Direct control | 13 → 0 | 6,848 → 0 | 6,840 → 0 | 376 → 0 |
-| Hosted empty | 13 → 7 | 6,848 → 2,016 | 6,840 → 1,960 | 376 → 0 |
-| Output | 13 → 7 | 6,848 → 2,016 | 6,840 → 1,960 | 376 → 0 |
-| Panic | 14 → 8 | 6,864 → 2,032 | 6,840 → 1,984 | 376 → 0 |
-| Product static | 13 → 12 | 7,136 → 6,336 | 7,128 → 6,320 | 376 → 0 |
-
-The host owns three native TLS keys: identity, cleanup and the scoped execution-control projection. A static atomic
-reader count protects control-key lookups by unattached callers. Shutdown returns pending while a lookup is active.
-Formation, rollback, retry and concurrent retirement tests account for every accepted key. Allocation-denial tests
-separately require teardown to attempt no allocation and release all tracked runtime allocations. Final footprint and
-compilation acceptance remains with [BRA-404](https://linear.app/bray-lang/issue/BRA-404) and
-[BRA-406](https://linear.app/bray-lang/issue/BRA-406).
 
 Return to [repository tasks](xtask.md) to choose another workflow.

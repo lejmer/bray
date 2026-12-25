@@ -56,7 +56,7 @@ pub(super) fn build(
     )
     .map_err(CommandError::InputIdentity)?;
 
-    let existing_package = package(output, target)?;
+    let existing_package = package(output, target);
 
     let expected_archives = existing_package
         .components
@@ -86,7 +86,7 @@ pub(super) fn build(
 
     build_contents(target, publication.contents(), producer, inspections)?;
 
-    let archives = package(publication.contents(), target)?
+    let archives = package(publication.contents(), target)
         .components
         .into_iter()
         .map(|component| component.archive)
@@ -100,7 +100,7 @@ pub(super) fn build(
 
     let output = publication.publish().map_err(CommandError::Publication)?;
 
-    package(&output, target)
+    Ok(package(&output, target))
 }
 
 fn build_contents(
@@ -141,7 +141,7 @@ fn build_contents(
         .collect::<Vec<_>>();
 
     xtask::progress::run("Validating runtime archive exports", || {
-        super::super::archive::validate(&root, &package(output, target)?, target)
+        super::super::archive::validate(&root, &package(output, target), target)
     })?;
 
     let native_indexes = xtask::progress::run("Publishing runtime native indexes", || {

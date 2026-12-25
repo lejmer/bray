@@ -888,7 +888,7 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
 
         typedef struct
         {{
-            _Alignas({report_align}) unsigned char source[{source_size}];
+            _Alignas(8) unsigned char source[{source_size}];
             uint32_t cause;
             uint32_t primary_present;
             uint32_t worker_stage;
@@ -1148,7 +1148,6 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
         closed = bray_runtime_abi::NativeProductHostStatus::CLOSED.code(),
         represented = bray_runtime_abi::NativeRuntimeStatus::PANICKED.code(),
         unrepresented = bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE.code(),
-        report_align = std::mem::align_of::<bray_runtime_abi::NativePanicReport>(),
         source_size = std::mem::size_of::<bray_runtime_abi::NativeSourceAnchor>(),
         boundary = RuntimeAbiRole::ForeignCallbackExecution
             .native_symbol()
@@ -1300,7 +1299,7 @@ fn entry_cleanup_panic_preserves_completion_or_appends_after_the_body_panic() {
 
         typedef struct
         {{
-            _Alignas({align}) unsigned char source[{source_size}];
+            _Alignas(8) unsigned char source[{source_size}];
             uint32_t cause;
             uint32_t primary_present;
             uint32_t worker_stage;
@@ -1451,7 +1450,6 @@ fn entry_cleanup_panic_preserves_completion_or_appends_after_the_body_panic() {
         propagate_panic = RuntimeAbiRole::PanicPropagation
             .native_symbol()
             .expect("fixture runtime role must have a native symbol"),
-        align = std::mem::align_of::<bray_runtime_abi::NativePanicReport>(),
         source_size = std::mem::size_of::<bray_runtime_abi::NativeSourceAnchor>(),
         construct = RuntimeAbiRole::PanicReportConstruction
             .native_symbol()

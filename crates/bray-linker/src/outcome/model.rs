@@ -220,39 +220,16 @@ const fn stream_operation(
 
 const fn platform_operation(operation: PlatformOperation) -> DiagnosticExternalToolOperation {
     match operation {
-        PlatformOperation::ThreadSpawn => DiagnosticExternalToolOperation::ThreadSpawn,
-        PlatformOperation::ThreadJoin => DiagnosticExternalToolOperation::ThreadJoin,
-        PlatformOperation::ThreadRuntimeInitialization => DiagnosticExternalToolOperation::ThreadRuntimeInitialization,
-        PlatformOperation::Event => DiagnosticExternalToolOperation::Event,
-        PlatformOperation::EventPoll => DiagnosticExternalToolOperation::EventPoll,
-        PlatformOperation::EventRegistration => DiagnosticExternalToolOperation::EventRegistration,
-        PlatformOperation::VirtualMemory => DiagnosticExternalToolOperation::VirtualMemory,
         PlatformOperation::ProcessSpawn => DiagnosticExternalToolOperation::ProcessSpawn,
         PlatformOperation::ProcessSignal => DiagnosticExternalToolOperation::ProcessSignal,
         PlatformOperation::ProcessWait => DiagnosticExternalToolOperation::ProcessWait,
-        PlatformOperation::SocketAddressResolution => DiagnosticExternalToolOperation::SocketAddressResolution,
-        PlatformOperation::SocketAddress => DiagnosticExternalToolOperation::SocketAddress,
-        PlatformOperation::SocketBind => DiagnosticExternalToolOperation::SocketBind,
-        PlatformOperation::SocketConfiguration => DiagnosticExternalToolOperation::SocketConfiguration,
-        PlatformOperation::SocketConnect => DiagnosticExternalToolOperation::SocketConnect,
-        PlatformOperation::SocketAccept => DiagnosticExternalToolOperation::SocketAccept,
-        PlatformOperation::SocketReceive => DiagnosticExternalToolOperation::SocketReceive,
-        PlatformOperation::SocketSend => DiagnosticExternalToolOperation::SocketSend,
     }
 }
 
 const fn platform_failure(kind: PlatformErrorKind) -> DiagnosticExternalToolFailureKind {
     match kind {
         PlatformErrorKind::Io(_) => DiagnosticExternalToolFailureKind::Io,
-        PlatformErrorKind::InvalidSize => DiagnosticExternalToolFailureKind::InvalidSize,
-        PlatformErrorKind::ThreadIdentityExhausted => DiagnosticExternalToolFailureKind::ThreadIdentityExhausted,
-        PlatformErrorKind::EventGenerationExhausted => DiagnosticExternalToolFailureKind::EventGenerationExhausted,
-        PlatformErrorKind::InvalidEventIdentity => DiagnosticExternalToolFailureKind::InvalidEventIdentity,
-        PlatformErrorKind::RuntimeThreadAlreadyInitialized => {
-            DiagnosticExternalToolFailureKind::RuntimeThreadAlreadyInitialized
-        }
         PlatformErrorKind::SynchronizationPoisoned => DiagnosticExternalToolFailureKind::SynchronizationPoisoned,
-        PlatformErrorKind::Unsupported => DiagnosticExternalToolFailureKind::Unsupported,
     }
 }
 
@@ -939,15 +916,15 @@ mod tests {
 
         assert_goal_state_diagnostic_kind(process.diagnostics(), DiagnosticKind::LinkerExternalToolIoFailed);
 
-        let unsupported = LinkOutcome::from_external_tool_failure(
+        let poisoned = LinkOutcome::from_external_tool_failure(
             &plan,
             crate::ExternalToolFailure::Process(PlatformError::new(
                 PlatformOperation::ProcessSpawn,
-                PlatformErrorKind::Unsupported,
+                PlatformErrorKind::SynchronizationPoisoned,
             )),
         );
 
-        assert_goal_state_diagnostic_kind(unsupported.diagnostics(), DiagnosticKind::LinkerExternalToolContractFailed);
+        assert_goal_state_diagnostic_kind(poisoned.diagnostics(), DiagnosticKind::LinkerExternalToolContractFailed);
 
         let pipe = LinkOutcome::from_external_tool_failure(
             &plan,
