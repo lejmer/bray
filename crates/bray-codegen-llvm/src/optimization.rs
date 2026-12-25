@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use bray_codegen::{CodegenFailure, CodegenOptions, CodegenRequest, LinkableArtifactKind, SizePreference};
 use bray_symbols::ProductKind;
@@ -36,27 +36,26 @@ const SHORT_FUNCTION: usize = 40;
 /// The caller can then become too large for its own callers. So the first round inlines without the bonus. The pipeline
 /// gives it afterwards, but not in a short function that other units can call and may still copy.
 fn optimize_for_speed(module: &Module<'_>, machine: &LlvmTargetMachine, pipeline: &str) -> Result<(), CodegenFailure> {
-    let (local, public) = module
+    let local = module
         .get_functions()
-        .filter(|function| function.count_basic_blocks() > 0)
-        .partition::<Vec<_>, _>(|function| matches!(function.get_linkage(), Linkage::Internal | Linkage::Private));
-
-    let local = local
-        .into_iter()
         .map(|function| (function, function.get_linkage()))
-        .collect::<Vec<_>>();
+        .filter(|(function, linkage)| {
+            function.count_basic_blocks() > 0 && matches!(linkage, Linkage::Internal | Linkage::Private)
+        })
+        .collect::<HashMap<_, _>>();
 
     // LLVM can only know all callers of a function that is local.
-    for (function, _) in &local {
+    for function in local.keys() {
         function.set_linkage(Linkage::External);
         function.as_global_value().set_visibility(GlobalVisibility::Hidden);
     }
 
     machine.run_passes(module, INLINING)?;
 
-    let called = public
-        .into_iter()
-        .filter(|function| instructions(*function).nth(SHORT_FUNCTION).is_none())
+    // LLVM removes the copy of another unit's function when it has inlined all calls of it.
+    let called = module
+        .get_functions()
+        .filter(|function| !local.contains_key(function) && instructions(*function).nth(SHORT_FUNCTION).is_none())
         .flat_map(instructions)
         .filter_map(|instruction| CallSiteValue::try_from(instruction).ok()?.get_called_fn_value())
         .collect::<HashSet<_>>();
@@ -135,7 +134,7 @@ mod tests {
     use bray_target::NativeTarget;
     use inkwell::context::Context;
     use inkwell::memory_buffer::MemoryBuffer;
-    use inkwell::module::Linkage;
+    use inkwell::module::{Linkage, Module};
     use inkwell::values::CallSiteValue;
 
     use super::{LINK_TIME_PREPARATION, instructions, optimization_pipeline, optimize_for_speed};
@@ -180,6 +179,32 @@ mod tests {
             optimization_pipeline(options(OptimizationLevel::None, SizePreference::None), true),
             None
         );
+    }
+
+    #[test]
+    fn copies_of_functions_from_other_units_can_go_away_while_calls_are_inlined() {
+        let copies = (0..100)
+            .map(|index| {
+                format!(
+                    "define available_externally i64 @copy{index}(i64 %value) {{
+                        %next = add i64 %value, {index}
+                        ret i64 %next
+                    }}
+
+                    define i64 @caller{index}(i64 %value) {{
+                        %result = call i64 @copy{index}(i64 %value)
+                        ret i64 %result
+                    }}
+                    "
+                )
+            })
+            .collect::<String>();
+
+        let context = Context::create();
+        let module = optimized(&context, &copies);
+
+        assert!(module.get_function("copy0").is_none(), "its only caller holds the body");
+        assert_eq!(module.get_functions().count(), 100);
     }
 
     #[test]
@@ -230,13 +255,7 @@ mod tests {
         );
 
         let context = Context::create();
-        let buffer = MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "fixture");
-        let module = context.create_module_from_ir(buffer).expect("fixture IR is valid");
-        let target = CodegenTarget::for_native(NativeTarget::X86_64LinuxGnu);
-        let machine = LlvmTargetMachine::create(&target).expect("native target is supported");
-
-        machine.configure_module(&module);
-        optimize_for_speed(&module, &machine, "default<O2>").expect("the fixture optimizes");
+        let module = optimized(&context, &ir);
 
         assert!(module.get_function("push").is_none(), "both callers hold a copy");
 
@@ -255,6 +274,18 @@ mod tests {
             assert_eq!(calls, [callee]);
             assert_eq!(callee.get_linkage(), Linkage::Internal);
         }
+    }
+
+    fn optimized<'context>(context: &'context Context, ir: &str) -> Module<'context> {
+        let buffer = MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "fixture");
+        let module = context.create_module_from_ir(buffer).expect("fixture IR is valid");
+        let target = CodegenTarget::for_native(NativeTarget::X86_64LinuxGnu);
+        let machine = LlvmTargetMachine::create(&target).expect("native target is supported");
+
+        machine.configure_module(&module);
+        optimize_for_speed(&module, &machine, "default<O2>").expect("the fixture optimizes");
+
+        module
     }
 
     const fn options(optimization: OptimizationLevel, size_preference: SizePreference) -> CodegenOptions {
