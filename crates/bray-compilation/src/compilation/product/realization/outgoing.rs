@@ -283,7 +283,10 @@ impl Compilation {
 
         // The borrow that a storage hands out isn't an outcome that a caller would have to keep.
         let is_outcome = result != unit
-            && !matches!(self.semantic_value_store()?.type_data(result), bray_symbols::TypeData::Borrow { .. });
+            && !matches!(
+                self.semantic_value_store()?.type_data(result),
+                bray_symbols::TypeData::Borrow { .. }
+            );
 
         if execution != CallableExecution::Synchronous || is_outcome {
             return Ok(true);

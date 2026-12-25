@@ -90,8 +90,8 @@ impl ScalarCursorIterator = ScalarCursor(Iterator)
             return char.from_code_point(first);
         }
 
-        // The first byte of a longer character has as many leading ones as the character has bytes. Each other byte adds
-        // six bits.
+        // The first byte of a longer character has as many leading ones as the character has bytes. Every byte after it
+        // adds six bits.
         let second: u32 = bytes[start + 1] as u32 & 0x3f;
 
         if first < 0xe0

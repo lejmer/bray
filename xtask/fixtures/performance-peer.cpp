@@ -249,7 +249,8 @@ std::unique_ptr<Node> build(std::size_t depth)
 {
     auto node = std::make_unique<Node>();
 
-    if (depth > 0) {
+    if (depth > 0)
+    {
         node->left = build(depth - 1);
         node->right = build(depth - 1);
     }
@@ -276,7 +277,8 @@ bool workload()
     std::vector<std::uint64_t> values;
     std::uint64_t state = 88'172'645'463'325'252ULL;
 
-    while (values.size() < 16'384) {
+    while (values.size() < 16'384)
+    {
         state ^= state << 13;
         state ^= state >> 7;
         state ^= state << 17;
@@ -317,12 +319,14 @@ bool workload()
         "A donkey näher än ett träd walks över the grey bridge and sees 12 grüne Äpfel on the other side";
     std::size_t words = 0;
 
-    for (int round = 0; round < 256; ++round) {
+    for (int round = 0; round < 256; ++round)
+    {
         retain_work(text);
 
         bool inside = false;
 
-        for (char const* position = text.data(); position != text.data() + text.size();) {
+        for (char const* position = text.data(); position != text.data() + text.size();)
+        {
             const bool letter = next_character(position) != U' ';
 
             if (letter && !inside)

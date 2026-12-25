@@ -120,6 +120,7 @@ trait OrderedSequence
 
         // A good choice of pivots halves the parts, so twice that many steps say that the choices were bad.
         let mut steps: usize = 0;
+
         let mut remaining: usize = count;
 
         while remaining > 1
@@ -290,7 +291,15 @@ internal func swap_blocks<S>(pos sequence: &mut S, left: usize, right: usize, co
 internal func ordered_run<S>(pos sequence: &S, count: usize, descending: bool) -> usize
     with(S: OrderedSequence)
 {
-    let broken: Ordering = if descending { yield Ordering.Less; } else { yield Ordering.Greater; };
+    let broken: Ordering = if descending
+    {
+        yield Ordering.Less;
+    }
+    else
+    {
+        yield Ordering.Greater;
+    };
+
     let mut index: usize = 1;
 
     while index < count && sequence(OrderedSequence).compare_indices(index - 1, index) != broken
@@ -462,7 +471,14 @@ internal func split_at_pivot<S>(pos sequence: &mut S, start: usize, end: usize) 
                 let index: usize = left + offset;
                 let is_less: bool = sequence(OrderedSequence).compare_indices(index, start) == Ordering.Less;
 
-                left_count += if is_less { yield 0; } else { yield 1; };
+                left_count += if is_less
+                {
+                    yield 0;
+                }
+                else
+                {
+                    yield 1;
+                };
             }
         }
 
@@ -478,7 +494,14 @@ internal func split_at_pivot<S>(pos sequence: &mut S, start: usize, end: usize) 
                 let index: usize = right - 1 - offset;
                 let is_less: bool = sequence(OrderedSequence).compare_indices(index, start) == Ordering.Less;
 
-                right_count += if is_less { yield 1; } else { yield 0; };
+                right_count += if is_less
+                {
+                    yield 1;
+                }
+                else
+                {
+                    yield 0;
+                };
             }
         }
 
@@ -567,9 +590,9 @@ internal func sift_down<S>(pos sequence: &mut S, start: usize, root: usize, coun
     while current < count / 2
     {
         let mut child: usize = current * 2 + 1;
+        let left: usize = start + child;
 
-        if child + 1 < count &&
-            sequence(OrderedSequence).compare_indices(start + child, start + child + 1) == Ordering.Less
+        if child + 1 < count && sequence(OrderedSequence).compare_indices(left, left + 1) == Ordering.Less
         {
             child += 1;
         }

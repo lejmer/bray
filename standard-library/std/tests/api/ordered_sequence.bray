@@ -114,9 +114,29 @@ func shaped(shape: usize, index: usize) -> u32
         case 1 { yield count - position; }
         case 2 { yield 7; }
         case 3 { yield scrambled(position) % 3; }
-        case 4 { yield if position < count / 2 { yield position; } else { yield count - position; }; }
+        case 4
+        {
+            yield if position < count / 2
+            {
+                yield position;
+            }
+            else
+            {
+                yield count - position;
+            };
+        }
         case 5 { yield position % 40; }
-        case _ { yield if position == count - 1 { yield 0; } else { yield position + 1; }; }
+        case _
+        {
+            yield if position == count - 1
+            {
+                yield 0;
+            }
+            else
+            {
+                yield position + 1;
+            };
+        }
     };
 }
 
