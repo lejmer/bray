@@ -239,6 +239,11 @@ fn waived_report() -> GateReport {
 
     candidate.workloads[0].artifacts[0].bytes = 110;
 
+    // The waiver concerns the change, so the program must stay within the limit that its peers set.
+    for peer in candidate.workloads[0].peers.values_mut() {
+        peer.artifacts[0].bytes = 110;
+    }
+
     let mut gate = gate(&baseline, &candidate, None);
 
     gate.policy.waivers.push(waiver());
