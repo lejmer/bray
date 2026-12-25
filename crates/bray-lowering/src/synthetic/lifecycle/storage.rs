@@ -282,13 +282,14 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     .push_operation(block, source.clone(), MirOperationKind::Call(Box::new(call)), Some(status))
                     .map_err(|cause| self.capacity_error(cause))?;
             }
-            bray_bound_tree::LifecycleAction::Task => match role {
+            bray_bound_tree::LifecycleAction::Task(completion) => match role {
                 bray_ir::MirGeneratedLifecycleRole::Quiesce
                 | bray_ir::MirGeneratedLifecycleRole::StaticFinalize
                 | bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution) => {
                     let outcome = self.cleanup_outcome(builder, block, source)?;
 
-                    let block = self.push_task_resolution(builder, block, source, place.clone(), &outcome)?;
+                    let block =
+                        self.push_task_resolution(builder, block, source, place.clone(), completion, &outcome)?;
 
                     if matches!(role, bray_ir::MirGeneratedLifecycleRole::Cleanup(_)) {
                         if let Some(retirement) = retirement {

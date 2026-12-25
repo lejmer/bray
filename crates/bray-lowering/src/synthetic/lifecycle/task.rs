@@ -15,16 +15,13 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         block: bray_ir::MirBlockId,
         source: &MirSourceAnchor,
         task: MirPlace,
+        completion: bray_symbols::TypeId,
         outcome: &crate::cleanup_outcome::CleanupOutcome,
     ) -> Result<bray_ir::MirBlockId, C::Error> {
         let runtime_abi = builder.target().runtime_abi();
 
         let values = self.context.semantic_values();
         let symbols = self.context.compiler_known_symbols();
-
-        let completion = symbols
-            .unary_representation_argument(values, RepresentationRole::Task, task.ty())
-            .unwrap_or_else(|| panic!("task type {:?} must provide its completion argument", task.ty()));
 
         let result = symbols
             .unary_representation_type(values, RepresentationRole::RunResult, completion)

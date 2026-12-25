@@ -119,8 +119,8 @@ pub enum LifecycleAction {
     ReleaseString,
     /// Destroy an owned panic report.
     DestroyReport,
-    /// Resolve a task using the operation selected by the requested phase.
-    Task,
+    /// Resolve a task with this completion type, using the operation selected by the requested phase.
+    Task(TypeId),
     /// Resolve an inactive computation through its described captured state.
     Future,
 }
@@ -149,7 +149,7 @@ impl LifecycleAction {
             | Self::SlotBuffer(_)
             | Self::ReleaseString
             | Self::DestroyReport
-            | Self::Task
+            | Self::Task(_)
             | Self::Future => [None, None],
         };
 

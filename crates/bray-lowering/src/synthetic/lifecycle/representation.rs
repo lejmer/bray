@@ -192,7 +192,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             | LifecycleAction::RawBuffer(_)
             | LifecycleAction::ReleaseString
             | LifecycleAction::DestroyReport
-            | LifecycleAction::Task) => {
+            | LifecycleAction::Task(_)) => {
                 self.push_selected_runtime_lifecycle(builder, block, source, role, &place, action, retirement)
             }
         }

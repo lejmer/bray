@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bray_bound_tree::{LifecycleAction, LifecycleCallable, LifecyclePhase, SlotBufferLifecycle};
 use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
 use bray_symbols::{
-    DeclaredStorageShape, DeclaredTypeRepresentation, GenericSubstitutionId, NamedTypeSymbolId, SemanticValueStore,
-    TypeAssociatedLifecycleSlot, TypeData, TypeExpressionTemplate, TypeId,
+    DeclaredStorageShape, DeclaredTypeRepresentation, GenericArgument, GenericSubstitutionId, NamedTypeSymbolId,
+    SemanticValueStore, TypeAssociatedLifecycleSlot, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 /// Semantic queries required to select a local lifecycle action.
@@ -92,7 +92,17 @@ pub fn select_lifecycle_action<C: LifecycleSelectionContext + ?Sized>(
                     LifecycleAction::None
                 });
             }
-            Some(RepresentationRole::Task) => return Ok(LifecycleAction::Task),
+            Some(RepresentationRole::Task) => {
+                let [completion] = context.semantic_values().generic_substitution_data(*substitution).bindings() else {
+                    panic!("a task type has one completion argument");
+                };
+
+                let GenericArgument::Type(completion) = completion.argument() else {
+                    panic!("the completion argument of a task is a type");
+                };
+
+                return Ok(LifecycleAction::Task(completion));
+            }
             Some(RepresentationRole::Future) => {
                 return Ok(if phase == LifecyclePhase::Finalize {
                     LifecycleAction::None
