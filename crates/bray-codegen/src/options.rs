@@ -117,6 +117,16 @@ impl CodegenOptions {
         matches!(self.optimization, OptimizationLevel::Full) || !matches!(self.size_preference, SizePreference::None)
     }
 
+    /// Whether a product with these options can link code that a library published with the given options.
+    ///
+    /// Optimized code behaves like the unoptimized code of the same functions, so a development build links it instead
+    /// of compiling the functions again. The debug information of the product then doesn't cover these functions.
+    pub fn accepts_published(self, published: Self) -> bool {
+        let gains_optimization = !self.runs_backend_optimizations() && published.runs_backend_optimizations();
+
+        self == published || gains_optimization && self.runtime_observations == published.runtime_observations
+    }
+
     /// Returns the requested debug-information mode.
     pub const fn debug_information(self) -> DebugInformationMode {
         self.debug_information
@@ -130,5 +140,38 @@ impl CodegenOptions {
     /// Returns the requested generated-runtime observation mode.
     pub const fn runtime_observations(self) -> RuntimeObservationMode {
         self.runtime_observations
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CodegenOptions, DebugInformationMode, OptimizationLevel, RuntimeObservationMode, SizePreference};
+    use crate::ReproducibilityLevel;
+
+    #[test]
+    fn unoptimized_products_accept_optimized_code_without_other_observations() {
+        let development = options(OptimizationLevel::Basic, DebugInformationMode::LineTables);
+        let release = options(OptimizationLevel::Full, DebugInformationMode::None);
+
+        let observed = CodegenOptions {
+            runtime_observations: RuntimeObservationMode::Memory,
+            ..release
+        };
+
+        assert!(development.accepts_published(development));
+        assert!(development.accepts_published(release));
+        assert!(!release.accepts_published(development));
+        assert!(!development.accepts_published(observed));
+        assert!(!development.accepts_published(options(OptimizationLevel::Basic, DebugInformationMode::Full)));
+    }
+
+    const fn options(optimization: OptimizationLevel, debug_information: DebugInformationMode) -> CodegenOptions {
+        CodegenOptions::new(
+            optimization,
+            SizePreference::None,
+            debug_information,
+            ReproducibilityLevel::ByteForByte,
+            RuntimeObservationMode::None,
+        )
     }
 }

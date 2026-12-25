@@ -72,6 +72,10 @@ Native library contributions carry backend-neutral symbol summaries observed fro
 bound to those bytes by a content digest. Package publication reuses that evidence without inspecting native units
 again. Incomplete observations retain opaque selection with the physical definitions and references that are known.
 
+A product links the published code of a library when it was generated with the same options, and compiles the functions
+from their templates otherwise. A development build also links optimized code, because it behaves the same. It doesn't
+compile the standard library again, and its debug information leaves out the linked functions.
+
 Objects needed for native linking and optional inspection outputs share this boundary. Content stays in shared immutable
 memory, so passing it on does not copy it.
 
