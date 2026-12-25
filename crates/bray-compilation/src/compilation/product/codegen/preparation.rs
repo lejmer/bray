@@ -62,6 +62,9 @@ impl Compilation {
         let mut host_statics = Vec::new();
         let mut native_statics = Vec::new();
 
+        // The code of the product stays the same while its host is closed, so only another runtime changes its symbols.
+        let mut symbols = None;
+
         loop {
             let host =
                 self.profile_native_product_operation(bray_profile::ProfileOperation::NativeHostPreparation, || {
@@ -143,15 +146,24 @@ impl Compilation {
                 ));
             };
 
-            let (demands, selected) = self.mapped_product_runtime_demands(
-                product,
-                reachability,
-                options,
-                runtime_plan.as_ref(),
-                allow_bitcode,
-                target,
-                cancellation,
-            )?;
+            let platform_overrides = super::link::runtime_platform_services(runtime_plan.as_ref()).collect();
+
+            let current = match symbols.take() {
+                Some((overrides, symbols)) if overrides == platform_overrides => symbols,
+                _ => self.product_native_symbols(
+                    product,
+                    reachability,
+                    options,
+                    &platform_overrides,
+                    target,
+                    cancellation,
+                )?,
+            };
+
+            let (demands, selected) =
+                self.select_product_native_units(&current, options, runtime_plan.as_ref(), allow_bitcode, target)?;
+
+            symbols = Some((platform_overrides, current));
 
             let callable_effects = self.native_callable_effects(reachability, &selected, runtime, cancellation)?;
 
