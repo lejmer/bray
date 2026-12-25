@@ -61,7 +61,6 @@ pub(in super::super) fn development_native_plan(
 pub(in super::super) fn selected_codegen_target(compilation: &crate::Compilation) -> CodegenTarget {
     compilation
         .selected_target()
-        .target()
         .codegen_target()
         .expect("test target must support codegen")
 }

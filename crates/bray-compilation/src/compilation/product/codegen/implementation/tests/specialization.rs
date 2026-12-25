@@ -34,7 +34,6 @@ fn concrete_generic_instances_realize_signatures_and_layouts() {
 
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .unwrap_or_else(|error| panic!("test codegen target must validate: {error:?}"));
 
@@ -375,7 +374,6 @@ fn trait_owned_default_bodies_specialize_with_the_selected_implementation() {
 
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .unwrap_or_else(|error| panic!("test codegen target must validate: {error:?}"));
 
@@ -444,7 +442,6 @@ fn constrained_trait_owned_default_bodies_dispatch_required_members() {
 
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .unwrap_or_else(|error| panic!("test codegen target must validate: {error:?}"));
 
@@ -596,7 +593,6 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
 
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .unwrap_or_else(|error| panic!("test codegen target must validate: {error:?}"));
 

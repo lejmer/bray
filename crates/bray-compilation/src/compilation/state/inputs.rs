@@ -11,19 +11,16 @@ use crate::{CompilationOptions, CompilationProfileReport, WorkerBudget};
 
 use super::Compilation;
 
-pub(super) fn shared_catalog() -> Arc<CompilerKnownSymbolProvider> {
+fn shared_catalog() -> &'static Arc<CompilerKnownSymbolProvider> {
     // rust-style: allow(global-mutable-state, reason = "the generated catalog never changes, so all compilations share one")
     static PROVIDER: OnceLock<Arc<CompilerKnownSymbolProvider>> = OnceLock::new();
 
-    let provider = PROVIDER.get_or_init(|| {
+    PROVIDER.get_or_init(|| {
         let provider = CompilerKnownSymbolProvider::build()
             .unwrap_or_else(|error| panic!("compiler-known symbol provider is invalid: {error:?}"));
 
         Arc::new(provider)
-    });
-
-    // Compilation snapshots share the process-immutable generated catalog.
-    Arc::clone(provider)
+    })
 }
 
 /// Returns a tree that resolves only the declarations of the shared catalog.
@@ -80,16 +77,22 @@ impl Compilation {
         self.state.options.worker_budget()
     }
 
-    /// Returns the selected target and its available compiler-known declarations.
-    pub fn selected_target(&self) -> &crate::SelectedTargetContext {
+    /// Returns the selected target.
+    pub fn selected_target(&self) -> &crate::SelectedTarget {
         self.record_input(CompilationInputKey::SelectedTarget);
 
-        &self.state.selected_target
+        self.state.options.selected_target()
     }
 
     /// Returns the compiler-known symbols available for the selected target.
+    ///
+    /// The first request prepares them, so that work which needs none can start before.
     pub fn available_compiler_known_symbols(&self) -> &AvailableCompilerKnownSymbols {
-        self.selected_target().available_compiler_known_symbols()
+        let target = self.selected_target();
+
+        self.state
+            .available_compiler_known_symbols
+            .get_or_init(|| Arc::clone(shared_catalog()).available_symbols(|rule| target.supports(rule)))
     }
 
     /// Returns the loaded source snapshots.
@@ -209,6 +212,6 @@ impl Compilation {
     }
 
     pub(super) fn compiler_known_provider(&self) -> &Arc<CompilerKnownSymbolProvider> {
-        &self.state.compiler_known_symbols
+        shared_catalog()
     }
 }

@@ -3,7 +3,6 @@ use std::num::NonZeroU16;
 use bray_codegen::{CodegenTarget, CodegenTargetBuildError};
 use bray_compiler_known::AvailabilityRule;
 use bray_runtime_interface::RuntimeAbiVersion;
-use bray_symbols::AvailableCompilerKnownSymbols;
 use bray_target::{NativeTarget, TargetIdentity, TargetProfile};
 
 /// The target profile and product ABI selected for one compilation.
@@ -83,32 +82,6 @@ impl SelectedTarget {
 impl Default for SelectedTarget {
     fn default() -> Self {
         Self::baseline()
-    }
-}
-
-/// Target properties and compiler-known declarations available to one compilation.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct SelectedTargetContext {
-    target: SelectedTarget,
-    available_compiler_known_symbols: AvailableCompilerKnownSymbols,
-}
-
-impl SelectedTargetContext {
-    pub(crate) const fn new(
-        target: SelectedTarget,
-        available_compiler_known_symbols: AvailableCompilerKnownSymbols,
-    ) -> Self {
-        Self { target, available_compiler_known_symbols }
-    }
-
-    /// Returns the selected target properties and product ABI contract.
-    pub const fn target(&self) -> &SelectedTarget {
-        &self.target
-    }
-
-    /// Returns the compiler-known declarations available for this target.
-    pub const fn available_compiler_known_symbols(&self) -> &AvailableCompilerKnownSymbols {
-        &self.available_compiler_known_symbols
     }
 }
 

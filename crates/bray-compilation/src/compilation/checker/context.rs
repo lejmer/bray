@@ -226,7 +226,7 @@ struct CompilationTargetValidityContext<'compilation> {
 
 impl TargetValidityContext for CompilationTargetValidityContext<'_> {
     fn selected_target(&self) -> &TargetProfile {
-        self.compilation.selected_target().target().profile()
+        self.compilation.selected_target().profile()
     }
 
     fn source(&self, anchor: SyntaxAnchor) -> CheckerSource<'_> {

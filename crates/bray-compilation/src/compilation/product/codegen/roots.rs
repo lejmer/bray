@@ -242,7 +242,7 @@ impl Compilation {
             instance,
             specialization,
             &witnesses,
-            bray_ir::MirTargetContract::new(target.profile().clone(), self.selected_target().target().runtime_abi()),
+            bray_ir::MirTargetContract::new(target.profile().clone(), self.selected_target().runtime_abi()),
         )))
     }
 
