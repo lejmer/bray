@@ -64,7 +64,6 @@ pub fn lower_heap_storage<C: SyntheticLoweringContext + ?Sized>(
 ) -> Result<MirUnit, C::Error> {
     SyntheticLowerer {
         context,
-        abandoned: None,
         collection: None,
         frame: None,
         frame_states: Vec::new(),

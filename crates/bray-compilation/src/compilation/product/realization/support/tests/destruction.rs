@@ -14,87 +14,16 @@ use crate::CancellationToken;
 use crate::compilation::substitution::named_type;
 use crate::test_support::compilation;
 
-#[test]
-fn known_abandoned_destruction_excludes_async_receiver_cleanup() {
-    let compilation = compilation(
-        r#"
-        module app;
+/// Returns the projection of the part whose finalizer, destructor and parts `operation` runs.
+fn ended_part(operation: &MirOperationKind) -> &bray_ir::MirProjection {
+    let MirOperationKind::Cleanup {
+        phase: MirCleanupPhase::LifecycleResolution, place, ..
+    } = operation
+    else {
+        panic!("a destroyed owner leaves its parts to their own lifecycle: {operation:?}");
+    };
 
-        struct Owner
-        {
-            pending: Future<unit>;
-
-            destruct() {}
-        }
-
-        func main() {}
-    "#,
-    );
-
-    assert!(
-        !compilation.check_diagnostics().has_errors(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
-
-    let symbols = compilation
-        .symbol_graph()
-        .expect("fixture compilation must build its symbol graph");
-
-    let definition = symbols
-        .structures()
-        .iter()
-        .find(|value| value.origin() == SymbolOrigin::Source)
-        .expect("fixture lookup must find its expected value");
-
-    let ty = named_type(
-        compilation
-            .semantic_value_store()
-            .expect("fixture compilation must provide its semantic value store"),
-        NamedTypeSymbolId::Struct(definition.id()),
-    )
-    .expect("fixture `named_type` call must succeed");
-
-    let target = codegen_target(&compilation);
-
-    let destroyed = generated_lifecycle(
-        &compilation,
-        &target,
-        MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Abandoned),
-        192,
-    );
-
-    assert_eq!(destroyed.validate(), Ok(()));
-
-    assert!(destroyed.operations().iter().all(|operation| !matches!(
-        operation.kind(),
-        MirOperationKind::Cleanup { phase: MirCleanupPhase::LifecycleResolution, .. }
-            | MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame { .. })
-    )));
-
-    assert!(
-        destroyed
-            .blocks()
-            .iter()
-            .all(|block| !matches!(block.terminator().kind(), MirTerminatorKind::Suspend { .. }))
-    );
-
-    assert_eq!(
-        destroyed
-            .operations()
-            .iter()
-            .filter(|operation| matches!(operation.kind(),
-        MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Direct(_))))
-            .count(),
-        1,
-        "the source destructor body remains one shared invocation"
-    );
-
-    assert!(destroyed.operations().iter().any(|operation| matches!(operation.kind(),
-        MirOperationKind::Destroy { place, abandoned: Some(bray_ir::MirOperand::Immediate {
-            value: bray_ir::MirImmediateValue::Boolean(true), .. }), .. }
-            if compilation.available_compiler_known_symbols().unary_representation_argument(
-                compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store"), RepresentationRole::Future, place.ty()).is_some())));
+    place.projections().last().expect("a part is projected from its owner")
 }
 
 #[test]
@@ -113,10 +42,7 @@ fn generated_destruction_composes_parts_in_reverse_order() {
         .expect("aggregate type must intern");
 
     let instance = compilation
-        .concrete_codegen_lifecycle(
-            MirHelperReference::Destroy(aggregate, bray_ir::MirDestructionDisposition::Dynamic),
-            &target,
-        )
+        .concrete_codegen_lifecycle(MirHelperReference::Destroy(aggregate), &target)
         .expect("destruction instance must realize");
 
     let reference = instance
@@ -127,34 +53,21 @@ fn generated_destruction_composes_parts_in_reverse_order() {
         .codegen_generated_lifecycle_mir(instance.key(), reference, MirUnitId::new(77), &CancellationToken::new())
         .expect("represented-part destruction must generate");
 
-    let operations = generated
+    let ended = generated
         .operations()
         .iter()
         .map(|operation| operation.kind())
         .filter(|operation| matches!(operation, MirOperationKind::Cleanup { .. } | MirOperationKind::Destroy { .. }))
+        .map(|operation| ended_part(operation).kind())
         .collect::<Vec<_>>();
 
-    let expected = [
-        ("destroy", 1),
-        ("cleanup", 1),
-        ("destroy", 0),
-        ("cleanup", 0),
-    ];
-
-    assert_eq!(operations.len(), expected.len());
-
-    for (operation, (kind, field)) in operations.into_iter().zip(expected) {
-        let place = match operation {
-            MirOperationKind::Cleanup { place, .. } if kind == "cleanup" => place,
-            MirOperationKind::Destroy { place, .. } if kind == "destroy" => place,
-            other => panic!("unexpected lifecycle operation: {other:?}"),
-        };
-
-        assert!(matches!(
-            place.projections().last().map(|projection| projection.kind()),
-            Some(MirProjectionKind::TupleField(actual)) if *actual == field
-        ));
-    }
+    assert_eq!(
+        ended,
+        [
+            &MirProjectionKind::TupleField(1),
+            &MirProjectionKind::TupleField(0)
+        ]
+    );
 }
 
 #[test]
@@ -166,12 +79,7 @@ fn generated_panic_report_destruction_uses_the_non_reporting_runtime_role() {
         .compiler_known_type(RepresentationRole::PanicReport)
         .expect("panic report representation must resolve");
 
-    let generated = generated_lifecycle(
-        &compilation,
-        &target,
-        MirHelperReference::Destroy(report, bray_ir::MirDestructionDisposition::Dynamic),
-        78,
-    );
+    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Destroy(report), 78);
 
     let runtime_roles = generated.operations().iter().filter_map(|operation| {
         let MirOperationKind::Call(call) = operation.kind() else {
@@ -203,12 +111,7 @@ fn nullable_lifecycle_resolves_only_the_present_payload() {
         .intern_type(TypeData::Nullable(payload))
         .expect("nullable type must intern");
 
-    let generated = generated_lifecycle(
-        &compilation,
-        &target,
-        MirHelperReference::Destroy(nullable, bray_ir::MirDestructionDisposition::Dynamic),
-        78,
-    );
+    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Destroy(nullable), 78);
 
     let branch =
         bray_testing::nullable_presence_branch(&generated).expect("nullable destruction must branch on presence");
@@ -217,21 +120,13 @@ fn nullable_lifecycle_resolves_only_the_present_payload() {
 
     let operations = reachable_cleanup_operations(&generated, branch.0);
 
-    assert_eq!(operations.len(), 2);
     assert!(absent.operations().is_empty());
 
-    for (operation, expected) in operations.into_iter().zip(["destroy", "cleanup"]) {
-        let place = match (expected, operation) {
-            ("cleanup", MirOperationKind::Cleanup { place, .. })
-            | ("destroy", MirOperationKind::Destroy { place, .. }) => place,
-            other => panic!("unexpected nullable lifecycle operation: {other:?}"),
-        };
+    let [operation] = operations[..] else {
+        panic!("the payload ends once: {operations:?}");
+    };
 
-        assert!(matches!(
-            place.projections().last().map(|projection| projection.kind()),
-            Some(MirProjectionKind::NullableValue)
-        ));
-    }
+    assert_eq!(ended_part(operation).kind(), &MirProjectionKind::NullableValue);
 }
 
 #[test]
@@ -250,12 +145,7 @@ fn union_lifecycle_resolves_only_the_active_variant_payload() {
     let target = codegen_target(&compilation);
     let union = source_union_type(&compilation);
 
-    let generated = generated_lifecycle(
-        &compilation,
-        &target,
-        MirHelperReference::Destroy(union, bray_ir::MirDestructionDisposition::Dynamic),
-        79,
-    );
+    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Destroy(union), 79);
 
     let mut branches = generated
         .blocks()
@@ -279,20 +169,12 @@ fn union_lifecycle_resolves_only_the_active_variant_payload() {
         .map(|(_, block)| reachable_cleanup_operations(&generated, block))
         .collect::<Vec<_>>();
 
-    assert_eq!(payload_blocks.iter().map(Vec::len).collect::<Vec<_>>(), [2, 0]);
+    assert_eq!(payload_blocks.iter().map(Vec::len).collect::<Vec<_>>(), [1, 0]);
 
-    for (operation, expected) in payload_blocks[0].iter().zip(["destroy", "cleanup"]) {
-        let place = match (expected, operation) {
-            ("cleanup", MirOperationKind::Cleanup { place, .. })
-            | ("destroy", MirOperationKind::Destroy { place, .. }) => place,
-            other => panic!("unexpected union lifecycle operation: {other:?}"),
-        };
-
-        assert!(matches!(
-            place.projections().last().map(|projection| projection.kind()),
-            Some(MirProjectionKind::ActiveUnionPayloadElement { .. })
-        ));
-    }
+    assert!(matches!(
+        ended_part(payload_blocks[0][0]).kind(),
+        MirProjectionKind::ActiveUnionPayloadElement { .. }
+    ));
 
     assert!(
         generated
@@ -321,12 +203,7 @@ fn generator_destruction_reaches_required_element_lifecycle_and_releases_storage
         .intern_type(TypeData::Generator(element))
         .expect("outer generator type must intern");
 
-    let generated = generated_lifecycle(
-        &compilation,
-        &target,
-        MirHelperReference::Destroy(generator, bray_ir::MirDestructionDisposition::Dynamic),
-        80,
-    );
+    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Destroy(generator), 80);
 
     assert!(generated.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Memory(memory) if matches!(memory.kind(),
@@ -365,12 +242,7 @@ fn owned_indirection_uses_storage_policy_teardown() {
         .intern_type(TypeData::OwnedIndirection { storage, target: payload })
         .expect("owned indirection type must intern");
 
-    let generated = generated_lifecycle(
-        &compilation,
-        &target,
-        MirHelperReference::Destroy(owned, bray_ir::MirDestructionDisposition::Dynamic),
-        81,
-    );
+    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Destroy(owned), 81);
 
     assert_eq!(
         generated
@@ -381,7 +253,7 @@ fn owned_indirection_uses_storage_policy_teardown() {
         2
     );
 
-    let reference = MirHelperReference::Destroy(owned, bray_ir::MirDestructionDisposition::Dynamic);
+    let reference = MirHelperReference::Destroy(owned);
 
     let instance = compilation
         .concrete_codegen_lifecycle(reference.clone(), &target)
@@ -583,7 +455,7 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
 
         // An omitted finalizer leaves only ordinary destruction, so resolution shares its lifecycle.
         let selected = if calls == 0 {
-            MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Ordinary)
+            MirHelperReference::Destroy(ty)
         } else {
             resolution.clone()
         };
@@ -635,12 +507,7 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
             )));
         }
 
-        let destroyed = generated_lifecycle(
-            &compilation,
-            &target,
-            MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Dynamic),
-            191,
-        );
+        let destroyed = generated_lifecycle(&compilation, &target, MirHelperReference::Destroy(ty), 191);
 
         assert_eq!(destroyed.operations().iter().filter(|operation|
             matches!(operation.kind(), MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Direct(_)))).count(), 1);
@@ -673,7 +540,7 @@ fn cancelling_lifecycle_expansion_owner_preserves_waiters_and_cached_result() {
     )
     .expect("fixture `named_type` call must succeed");
 
-    let reference = MirHelperReference::Destroy(storage, bray_ir::MirDestructionDisposition::Dynamic);
+    let reference = MirHelperReference::Destroy(storage);
 
     let instance = compilation
         .concrete_codegen_lifecycle(reference.clone(), &target)
@@ -957,9 +824,7 @@ fn generated_finalizer_reports_a_returned_error_then_ends_it() {
         .operations()
         .iter()
         .filter_map(|operation| match operation.kind() {
-            MirOperationKind::Cleanup { place, collection, .. } | MirOperationKind::Quiesce { place, collection }
-                if place == payload =>
-            {
+            MirOperationKind::Cleanup { place, collection, .. } if place == payload => {
                 Some(collection.as_deref().expect("structural cleanup borrows its caller collection"))
             }
             _ => None,
@@ -986,13 +851,13 @@ fn generated_finalizer_reports_a_returned_error_then_ends_it() {
         .flat_map(|(id, block)| block.operations().iter().map(move |operation| (id, *operation)))
         .filter_map(|(id, operation)| {
             match generated.operation(operation).expect("fixture MIR operation must exist").kind() {
-                MirOperationKind::Destroy { place, abandoned, .. } if place.ty() == ty => Some((id, abandoned)),
+                MirOperationKind::Destroy { place, .. } if place.ty() == ty => Some(id),
                 _ => None,
             }
         })
         .collect::<Vec<_>>();
 
-    let [(destroy_id, None)] = destructions[..] else {
+    let [destroy_id] = destructions[..] else {
         panic!("one destruction ends the owner and its parts normally: {destructions:?}");
     };
 

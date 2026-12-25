@@ -118,7 +118,7 @@ define_executable_template_fields! {
     FrameStateCount => "Number of frame states.";
     FrameCompletionState => "Frame completion state.";
     FrameOptionalResult => "Whether a frame has an optional result.";
-    FrameCaptureCleanup => "Frame capture-cleanup states.";
+    FrameSynchronousDisposal => "Frame synchronous-disposal state.";
     FrameCompletionCleanup => "Frame completion-cleanup flag.";
     FrameInitializer => "Frame initializer category.";
     FrameComposition => "Frame composition category.";

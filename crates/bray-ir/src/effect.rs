@@ -119,7 +119,6 @@ impl MirOperationKind {
             Self::Borrow { kind, place } => visit_place(place, MirPlaceEffect::Borrow(*kind), &mut visit),
             Self::SliceLength(place) => visit_place(place, MirPlaceEffect::Measure, &mut visit),
             Self::ReportPanic { report: place, .. }
-            | Self::Quiesce { place, .. }
             | Self::ReleaseBuffer { place, .. }
             | Self::Cleanup {
                 phase: MirCleanupPhase::TaskCancellation, place, ..
@@ -250,9 +249,7 @@ fn visit_async_operation(
         | MirAsyncOperation::PublishTerminalState { .. }
         | MirAsyncOperation::BroadcastInactiveFrame { .. }
         | MirAsyncOperation::ResolveInactiveFrame { .. }
-        | MirAsyncOperation::QuiesceInactiveFrame { .. }
         | MirAsyncOperation::RunInactiveFrame { .. }
-        | MirAsyncOperation::DestroyInactiveFrame { .. }
         | MirAsyncOperation::DestroyTerminalTask { .. } => {}
     }
 }

@@ -96,7 +96,6 @@ fn collect_operation_values(operation: &MirOperationKind, demands: &mut Constant
         | MirOperationKind::ReportPanic { report: place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
         | MirOperationKind::ReleaseOwnedStorage { place, .. }
-        | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::Cleanup { place, .. } => collect_place_values(place, demands),
         MirOperationKind::TraitView { operand, .. }
         | MirOperationKind::TraitViewMethod { operand, .. }
@@ -128,13 +127,7 @@ fn collect_operation_values(operation: &MirOperationKind, demands: &mut Constant
             demands.values.extend(memory.kind().contract_constants());
             collect_operands(memory.operands(), demands);
         }
-        MirOperationKind::Destroy { place, abandoned, .. } => {
-            collect_place_values(place, demands);
-
-            if let Some(abandoned) = abandoned {
-                collect_operand_value(abandoned, demands);
-            }
-        }
+        MirOperationKind::Destroy { place, .. } => collect_place_values(place, demands),
         MirOperationKind::Text(text) => collect_operands(text.operands(), demands),
         MirOperationKind::PanicReport(cause) => collect_panic_values(cause, demands),
         MirOperationKind::Async(operation) => collect_async_values(operation, demands),
@@ -232,9 +225,7 @@ fn collect_async_values(operation: &MirAsyncOperation, demands: &mut ConstantDem
         | MirAsyncOperation::ObserveCurrentRunCancellation { .. } => {}
         MirAsyncOperation::BroadcastInactiveFrame { frame, .. }
         | MirAsyncOperation::ResolveInactiveFrame { frame, .. }
-        | MirAsyncOperation::QuiesceInactiveFrame { frame, .. }
-        | MirAsyncOperation::RunInactiveFrame { frame, .. }
-        | MirAsyncOperation::DestroyInactiveFrame { frame, .. } => {
+        | MirAsyncOperation::RunInactiveFrame { frame, .. } => {
             collect_operand_value(frame, demands);
         }
         MirAsyncOperation::ComposeAwaitedFrame { frame, .. } | MirAsyncOperation::StartTask { value: frame, .. } => {

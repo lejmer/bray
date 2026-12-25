@@ -111,9 +111,8 @@ trusted internal func form_state(
         cancelling = false,
         phase = PENDING,
         failure = 0,
-        disposition = 0,
-        helper = 0,
-        quiesce_admitted = owner.quiesce,
+        ending = false,
+        helping = false,
         resolve_admitted = owner.resolve
     };
 }

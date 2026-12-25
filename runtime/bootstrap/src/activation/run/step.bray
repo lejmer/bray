@@ -241,7 +241,7 @@ trusted internal func entry(
     pos header: &bray.runtime.bootstrap.activation.execution.Snapshot,
     pos cancellation: bool
 ) -> (u32, usize)
-    ensures(result.0 < 4, result.0 != 3 || result.1 < 6)
+    ensures(result.0 < 4, result.0 != 3 || result.1 < 4)
     writes()
     uses(intrinsic)
 {
@@ -249,17 +249,7 @@ trusted internal func entry(
     {
         if header.disposition != 0
         {
-            return (
-                3,
-                if header.disposition == 2
-                {
-                    yield 4;
-                }
-                else
-                {
-                    yield 3;
-                }
-            );
+            return (3, 3);
         }
 
         if header.kind < 1 || header.kind > 4

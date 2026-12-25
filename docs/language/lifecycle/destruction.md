@@ -21,13 +21,13 @@ reactivate them in the receiver, its represented parts, or dependencies through 
 This restriction applies on normal and abnormal exits, including operations through aliases and called helpers.
 
 A lifetime dependency alone does not transfer the referent's graceful ownership to the receiver. Destroying an owner
-that only retains a borrow does not abandon the independently owned referent. Relevant dependencies here are those
+that only retains a borrow does not end the independently owned referent. Relevant dependencies here are those
 supporting graceful obligations carried by the dying receiver. Aliases to its own represented storage remain subject
 to the terminal restriction, regardless of whether the receiver currently carries a graceful obligation.
 
-Losing a completion condition does not itself introduce a new obligation or undo abandonment of an inherited owner.
-Reactivation means restoring ordinary graceful ownership or acquiring new obligated ownership. It does not mean merely
-changing a predicate used to omit a finalizer. Foreign resource acquisition and transfer still follow their declared
+Losing a completion condition does not itself introduce a new obligation. Reactivation means restoring an obligation
+that was already consumed or acquiring new obligated ownership. It does not mean merely changing a predicate used to
+omit a finalizer. Foreign resource acquisition and transfer still follow their declared
 ownership contracts, even when an ABI represents the resource by a scalar handle.
 
 Installing a new owner that requires graceful cleanup is forbidden even when that owner is currently complete.
@@ -38,13 +38,12 @@ Ordinary local owners retain their own checked cleanup requirements. Their grace
 transferred into the dying receiver or reintroduced through its pointers, capabilities, or dependencies. Synchronous
 destruction duties alone do not constitute graceful-cleanup obligations. This distinction applies to the complete
 ownership contract, including represented parts and retained dependencies, not merely the presence of a finalizer
-declaration. Explicit operations retain their normal contracts. Abandonment does not grant permission to skip cleanup
-required by an explicit operation.
+declaration. Explicit operations retain their normal contracts, including the cleanup that they require.
 
 Copying or assigning a resource representation does not itself transfer ownership authority. Resource adoption and
 transfer must establish the complete owner contract under the ordinary ownership and trusted-witness rules. Mutating
-a representation invalidates affected evidence. It cannot manufacture resource ownership or reactivate abandoned
-graceful cleanup merely by changing the represented bits.
+a representation invalidates affected evidence. It cannot manufacture resource ownership or reactivate a consumed
+obligation merely by changing the represented bits.
 
 Calls made through destruction authority must establish that they preserve or consume the affected obligations on every
 outcome. This also applies to foreign calls. A postcondition that merely establishes initialized storage does not prove

@@ -59,7 +59,6 @@ pub(super) fn async_operation(
                 match composition {
                     bray_ir::MirFrameComposition::Completion(_) => "completion",
                     bray_ir::MirFrameComposition::Abandon => "abandonment",
-                    bray_ir::MirFrameComposition::Quiesce => "quiescence",
                 },
             );
 
@@ -141,23 +140,11 @@ pub(super) fn async_operation(
 
             "resolve_inactive_frame"
         }
-        MirAsyncOperation::QuiesceInactiveFrame { frame, runtime } => {
-            parts.operand("frame", frame, context)?;
-            runtime_reference("runtime", *runtime, parts);
-
-            "quiesce_inactive_frame"
-        }
         MirAsyncOperation::RunInactiveFrame { frame, runtime } => {
             parts.operand("frame", frame, context)?;
             runtime_reference("runtime", *runtime, parts);
 
             "run_inactive_frame"
-        }
-        MirAsyncOperation::DestroyInactiveFrame { frame, runtime } => {
-            parts.operand("frame", frame, context)?;
-            runtime_reference("runtime", *runtime, parts);
-
-            "destroy_inactive_frame"
         }
         MirAsyncOperation::ReportCleanupIncident { incident, declaration, runtime } => {
             runtime_reference("runtime", *runtime, parts);

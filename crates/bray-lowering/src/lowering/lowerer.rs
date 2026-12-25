@@ -127,7 +127,7 @@ pub(super) struct Lowerer<'unit> {
     pub(super) frame_states: Vec<MirFrameState>,
     pub(super) completion_cleanup: Option<bray_ir::MirPlace>,
     pub(super) initial_broadcast: Option<MirBlockId>,
-    pub(super) capture_cleanup: Option<bray_ir::MirCaptureCleanup>,
+    pub(super) synchronous_disposal: Option<bray_ir::MirFrameStateId>,
     /// Whether the frame can't suspend in the cleanup being lowered, because synchronous code runs it.
     pub(super) synchronous_cleanup: bool,
     pub(super) broadcast_outcome: Option<(crate::cleanup_outcome::CleanupOutcome, MirBlockId)>,
@@ -205,7 +205,7 @@ impl<'unit> Lowerer<'unit> {
             frame_states: Vec::new(),
             completion_cleanup: None,
             initial_broadcast: None,
-            capture_cleanup: None,
+            synchronous_disposal: None,
             synchronous_cleanup: false,
             broadcast_outcome: None,
             cleanup_outcome: None,
@@ -382,7 +382,7 @@ impl<'unit> Lowerer<'unit> {
                         self.input.semantic_values().type_data(result_type),
                         TypeData::Nullable(_)
                     ))
-                    .with_capture_cleanup(self.capture_cleanup),
+                    .with_synchronous_disposal(self.synchronous_disposal),
             );
         }
 

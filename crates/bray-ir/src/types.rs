@@ -122,17 +122,10 @@ fn collect_operation_types(operation: &MirOperationKind, types: &mut BTreeSet<Ty
         MirOperationKind::Borrow { place, .. }
         | MirOperationKind::SliceLength(place)
         | MirOperationKind::ReportPanic { report: place, .. }
-        | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
         | MirOperationKind::ReleaseOwnedStorage { place, .. }
+        | MirOperationKind::Destroy { place, .. }
         | MirOperationKind::Cleanup { place, .. } => collect_place_types(place, types),
-        MirOperationKind::Destroy { place, abandoned, .. } => {
-            collect_place_types(place, types);
-
-            if let Some(abandoned) = abandoned {
-                collect_operand_types(abandoned, types);
-            }
-        }
         MirOperationKind::TraitView { operand, owner, .. } => {
             collect_operand_types(operand, types);
             types.extend(owner.iter().map(|owner| owner.ty));
@@ -372,9 +365,7 @@ fn collect_async_types(operation: &MirAsyncOperation, types: &mut BTreeSet<TypeI
         | MirAsyncOperation::ObserveCurrentRunCancellation { .. } => {}
         MirAsyncOperation::BroadcastInactiveFrame { frame, .. }
         | MirAsyncOperation::ResolveInactiveFrame { frame, .. }
-        | MirAsyncOperation::QuiesceInactiveFrame { frame, .. }
-        | MirAsyncOperation::RunInactiveFrame { frame, .. }
-        | MirAsyncOperation::DestroyInactiveFrame { frame, .. } => {
+        | MirAsyncOperation::RunInactiveFrame { frame, .. } => {
             collect_operand_types(frame, types);
         }
         MirAsyncOperation::ComposeAwaitedFrame { frame, .. } | MirAsyncOperation::StartTask { value: frame, .. } => {

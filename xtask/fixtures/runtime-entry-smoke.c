@@ -45,7 +45,7 @@ typedef struct
     size_t (*access)(void);
     void (*prepare)(void);
     StaticFinalizer finalizer;
-    void (*destroy)(uint32_t, struct RunOutcome*);
+    void (*destroy)(struct RunOutcome*);
     void (*detach)(void);
     StaticIdentity (*dependency)(size_t);
     size_t dependency_count;

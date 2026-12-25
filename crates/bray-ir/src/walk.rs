@@ -139,17 +139,10 @@ impl MirOperationKind {
             Self::Borrow { place, .. }
             | Self::SliceLength(place)
             | Self::ReportPanic { report: place, .. }
-            | Self::Quiesce { place, .. }
             | Self::ReleaseBuffer { place, .. }
             | Self::ReleaseOwnedStorage { place, .. }
+            | Self::Destroy { place, .. }
             | Self::Cleanup { place, .. } => visit_place_operands(place, &mut visit),
-            Self::Destroy { place, abandoned, .. } => {
-                visit_place_operands(place, &mut visit);
-
-                if let Some(abandoned) = abandoned {
-                    visit_operand(abandoned, &mut visit);
-                }
-            }
             Self::TraitView { operand, .. }
             | Self::TraitViewMethod { operand, .. }
             | Self::Unary { operand, .. }
@@ -255,9 +248,7 @@ fn visit_async_operands(operation: &MirAsyncOperation, visit: &mut impl FnMut(&M
         | MirAsyncOperation::ObserveCurrentRunCancellation { .. } => {}
         MirAsyncOperation::BroadcastInactiveFrame { frame, .. }
         | MirAsyncOperation::ResolveInactiveFrame { frame, .. }
-        | MirAsyncOperation::QuiesceInactiveFrame { frame, .. }
-        | MirAsyncOperation::RunInactiveFrame { frame, .. }
-        | MirAsyncOperation::DestroyInactiveFrame { frame, .. } => {
+        | MirAsyncOperation::RunInactiveFrame { frame, .. } => {
             visit_operand(frame, visit);
         }
     }
@@ -379,7 +370,6 @@ pub fn for_each_operation_storage(operation: &MirOperationKind, mut visit: impl 
         MirOperationKind::Store { destination, .. }
         | MirOperationKind::Borrow { place: destination, .. }
         | MirOperationKind::SliceLength(destination)
-        | MirOperationKind::Quiesce { place: destination, .. }
         | MirOperationKind::ReportPanic { report: destination, .. }
         | MirOperationKind::ReleaseBuffer { place: destination, .. }
         | MirOperationKind::ReleaseOwnedStorage { place: destination, .. }

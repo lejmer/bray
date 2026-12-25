@@ -39,7 +39,7 @@ internal struct Observation
 internal struct Finalizer
 {
     admission: Admission;
-    run: Finalize;
+    run: End;
 }
 
 internal callable Admission =
@@ -48,8 +48,9 @@ internal callable Admission =
         requires(trusted native_host())
         ensures(trusted bray.runtime.bootstrap.report.incident.returned(pointer = outcome));
 
-// Runs the static's synchronous finalizer. A type without a finalizer gets one that does nothing.
-internal callable Finalize =
+// Runs one step of a static's end, its synchronous finalizer or its destruction.
+// A type without a finalizer gets one that does nothing.
+internal callable End =
     @abi(c)
     trusted func(pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
         requires(trusted native_host())
@@ -59,12 +60,6 @@ internal callable Transition =
     @abi(c)
     trusted func()
         requires(trusted native_host());
-
-internal callable Destroy =
-    @abi(c)
-    trusted func(pos abandoned: u32, pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
-        requires(trusted native_host())
-        ensures(trusted bray.runtime.bootstrap.report.incident.returned(pointer = outcome));
 
 internal callable Access =
     @abi(c)
@@ -88,7 +83,7 @@ internal struct Static
     access: Access;
     prepare: Transition;
     finalizer: Finalizer;
-    destroy: Destroy;
+    destroy: End;
     detach: Transition;
     dependency: Dependency;
     dependency_count: usize;

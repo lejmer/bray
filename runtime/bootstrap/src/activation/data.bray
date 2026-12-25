@@ -85,9 +85,6 @@ internal const COMMITTED: u32 = 4;
 // replacing the source outcome retained in progress.
 internal const RESOLVING: u32 = 5;
 
-// Child work is terminal, while the original future still owns its captures and lease.
-internal const RETAINED: u32 = 6;
-
 internal func empty_progress() -> Progress
     ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
     executes(pure, total)

@@ -121,7 +121,7 @@ where
     }
 
     /// Whether cancelling the tasks that a value owns can suspend, which holds for every value that owns tasks.
-    pub(crate) fn quiescence_requires_suspension(
+    pub(crate) fn cancellation_requires_suspension(
         &mut self,
         ty: TypeId,
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {

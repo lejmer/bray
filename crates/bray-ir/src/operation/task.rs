@@ -88,7 +88,7 @@ pub enum MirAsyncOperation {
         resume_state: MirFrameStateId,
         /// Inactive child frame value.
         frame: MirOperand,
-        /// Whether completion, complete abandonment or retained quiescence owns the child.
+        /// Whether the child completes or ends without running its body.
         composition: crate::MirFrameComposition,
     },
     /// Consume the transferred child outcome and its typed result storage.
@@ -156,28 +156,12 @@ pub enum MirAsyncOperation {
         /// Selected synchronous lifecycle ABI role.
         runtime: MirRuntimeReference,
     },
-    /// Quiesce an inactive future admitted at a synchronous cleanup boundary.
-    /// Its concrete captures must finish quiescence without suspension. The frame
-    /// stays owned and retained until its later destruction.
-    QuiesceInactiveFrame {
-        /// Retained inactive owner whose captures become quiescent.
-        frame: MirOperand,
-        /// Selected synchronous lifecycle ABI role.
-        runtime: MirRuntimeReference,
-    },
     /// Run an inactive computation to its end while the calling thread waits. Synchronous code uses it for an end that
     /// can wait, so the wait is no suspension point of the enclosing body.
     RunInactiveFrame {
         /// Inactive owner consumed exactly once with its backing and providers.
         frame: MirOperand,
         /// Selected execution ABI role.
-        runtime: MirRuntimeReference,
-    },
-    /// Destroy quiescent captures and release their inactive computation's storage.
-    DestroyInactiveFrame {
-        /// Quiescent owner consumed exactly once.
-        frame: MirOperand,
-        /// Selected private lifecycle ABI role.
         runtime: MirRuntimeReference,
     },
     /// Report a cleanup failure that no code receives. The report borrows the failure, which the body still owns and

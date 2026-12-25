@@ -100,8 +100,8 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
             return Ok(bray_bound_tree::LifecycleAction::None);
         }
 
-        // No type declares a quiescence of its own, so this names what the value consists of.
-        bray_checker::select_lifecycle_action(self, ty, bray_bound_tree::LifecyclePhase::Quiesce)
+        // No type declares a cancellation of its own, so this names what the value consists of.
+        bray_checker::select_lifecycle_action(self, ty, bray_bound_tree::LifecyclePhase::Cancel)
     }
 
     fn lifecycle_requires_frame(
@@ -307,7 +307,7 @@ impl Compilation {
             return Ok(reference);
         };
 
-        let ordinary = bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Ordinary);
+        let ordinary = bray_ir::MirGeneratedLifecycleRole::Destroy;
 
         let context = CompilationSyntheticLoweringContext::new(self, None, cancellation)?;
 
@@ -320,7 +320,7 @@ impl Compilation {
         ) && !self.lifecycle_requires_frame(ty, ordinary, cancellation)?;
 
         Ok(if destroys {
-            MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Ordinary)
+            MirHelperReference::Destroy(ty)
         } else {
             reference
         })

@@ -79,7 +79,7 @@ where
         shapes.prepare_lowering_types(expressions.selections(), expressions.types(), storage)?;
 
         if crate::asynchronous::context::is_synchronous(request) {
-            check_scoped_quiescence(request, &mut shapes, expressions)?;
+            check_scoped_cleanup(request, &mut shapes, expressions)?;
         }
 
         let mut types = Vec::with_capacity(shapes.cleanup_types.len());
@@ -129,7 +129,7 @@ where
 
 /// Reports each `with` in a synchronous callable whose failed exit has to wait for tasks or suspending cleanup. A
 /// suspending exit call is already reported where it is selected.
-fn check_scoped_quiescence<C>(
+fn check_scoped_cleanup<C>(
     request: CheckerUnitView<'_, C>,
     shapes: &mut CleanupShapeResolver<'_, C>,
     expressions: &bray_bound_tree::CheckedExpressionSemantics,
@@ -166,7 +166,7 @@ where
             _ => false,
         };
 
-        if body_suspends || shapes.quiescence_requires_suspension(error)? {
+        if body_suspends || shapes.cancellation_requires_suspension(error)? {
             crate::asynchronous::context::report_outside_async_callable(
                 request,
                 entry.expression(),

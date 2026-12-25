@@ -83,7 +83,7 @@ struct Failure
 
     destruct()
     {
-        assert(core.atomic.load<usize, 1>(&CAPTURES) == 0, "quiescence destroyed the returned future");
+        assert(core.atomic.load<usize, 1>(&CAPTURES) == 0, "the returned future ended before the error");
 
         _ = core.atomic.fetch_add<usize, 0>(&ERRORS, value = 1);
     }
@@ -242,7 +242,7 @@ trusted async func verify(pos outcome: Child, pos cancellation: bool, pos denied
         assert(attempts == 0, "retained observation cleanup requested fresh backing");
     }
 
-    assert(core.atomic.load<usize, 1>(&BODIES) == 0, "quiescence entered the returned future body");
+    assert(core.atomic.load<usize, 1>(&BODIES) == 0, "cleanup entered the returned future body");
     assert(core.atomic.load<usize, 1>(&OWNERS) == 1, "owner was not destroyed once");
     assert(core.atomic.load<usize, 1>(&ERRORS) == 1, "error was not destroyed once");
     assert(core.atomic.load<usize, 1>(&CAPTURES) == captures, "returned future was not destroyed once");

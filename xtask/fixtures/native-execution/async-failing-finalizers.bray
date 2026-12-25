@@ -129,6 +129,16 @@ trusted async func main()
 
     verify();
 
+    // The same with a generic async function, which learns only from its type argument that it holds a task.
+    _ = catch
+    {
+        await fail_later(child(open(Session {})).start());
+
+        yield unit;
+    };
+
+    verify();
+
     // The finalizer of a value that a panic ends can panic itself.
     _ = catch
     {

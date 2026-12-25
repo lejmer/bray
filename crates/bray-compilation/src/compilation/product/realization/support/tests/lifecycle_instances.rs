@@ -24,8 +24,7 @@ fn lifecycle_helpers_use_distinct_type_aware_instance_dependencies() {
 
     let references = [
         MirHelperReference::StaticFinalize(aggregate),
-        MirHelperReference::Quiesce(aggregate),
-        MirHelperReference::Destroy(aggregate, bray_ir::MirDestructionDisposition::Dynamic),
+        MirHelperReference::Destroy(aggregate),
         MirHelperReference::Cleanup {
             phase: MirCleanupPhase::TaskCancellation,
             ty: aggregate,
@@ -131,7 +130,7 @@ fn ordinary_lifecycle_resolution_shares_the_ordinary_destruction_lifecycle() {
     let resolution = |ty| MirHelperReference::Cleanup { phase: MirCleanupPhase::LifecycleResolution, ty };
 
     let leaf = structure(false);
-    let ordinary = MirHelperReference::Destroy(leaf, bray_ir::MirDestructionDisposition::Ordinary);
+    let ordinary = MirHelperReference::Destroy(leaf);
     let shared = realize(resolution(leaf));
 
     assert_eq!(shared.key(), realize(ordinary.clone()).key());
@@ -172,35 +171,23 @@ fn lifecycle_identity_is_stable_and_payload_remains_compilation_local() {
         .expect("second aggregate type must intern");
 
     let first = first
-        .concrete_codegen_lifecycle(
-            MirHelperReference::Destroy(first_type, bray_ir::MirDestructionDisposition::Dynamic),
-            &codegen_target(&first),
-        )
+        .concrete_codegen_lifecycle(MirHelperReference::Destroy(first_type), &codegen_target(&first))
         .expect("first lifecycle instance must realize");
 
     let second = second
-        .concrete_codegen_lifecycle(
-            MirHelperReference::Destroy(second_type, bray_ir::MirDestructionDisposition::Dynamic),
-            &codegen_target(&second),
-        )
+        .concrete_codegen_lifecycle(MirHelperReference::Destroy(second_type), &codegen_target(&second))
         .expect("second lifecycle instance must realize");
 
     assert_eq!(first.key(), second.key());
 
     assert_eq!(
         first.generated_lifecycle_reference(),
-        Some(&MirHelperReference::Destroy(
-            first_type,
-            bray_ir::MirDestructionDisposition::Dynamic
-        ))
+        Some(&MirHelperReference::Destroy(first_type))
     );
 
     assert_eq!(
         second.generated_lifecycle_reference(),
-        Some(&MirHelperReference::Destroy(
-            second_type,
-            bray_ir::MirDestructionDisposition::Dynamic
-        ))
+        Some(&MirHelperReference::Destroy(second_type))
     );
 }
 
@@ -220,11 +207,8 @@ fn lifecycle_payload_must_match_the_stable_key_role() {
         .expect("finalization instance must realize");
 
     assert!(
-        ConcreteCodegenInstance::try_generated_lifecycle(
-            finalize.key().clone(),
-            MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Dynamic),
-        )
-        .is_none()
+        ConcreteCodegenInstance::try_generated_lifecycle(finalize.key().clone(), MirHelperReference::Destroy(ty),)
+            .is_none()
     );
 }
 
@@ -313,7 +297,7 @@ fn lifecycles_without_cancellation_sources_are_cancellation_free() {
     };
 
     let realize = |ty, dependencies: Vec<CodegenInstanceKey>| {
-        let reference = MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Ordinary);
+        let reference = MirHelperReference::Destroy(ty);
 
         let owner = compilation
             .concrete_codegen_lifecycle(reference.clone(), &target)

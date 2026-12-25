@@ -25,8 +25,6 @@ pub enum MirFrameComposition {
     Completion(MirStorageId),
     /// Resolve inactive captures and retire the child without executing its body.
     Abandon,
-    /// Resolve child work but retain capture storage for later synchronous destruction.
-    Quiesce,
 }
 
 impl MirFrameComposition {
@@ -34,7 +32,7 @@ impl MirFrameComposition {
     pub const fn completion(self) -> Option<MirStorageId> {
         match self {
             Self::Completion(storage) => Some(storage),
-            Self::Abandon | Self::Quiesce => None,
+            Self::Abandon => None,
         }
     }
 }
@@ -97,7 +95,7 @@ impl MirFrameRetention {
     }
 
     /// Returns requirements for resume, cancellation or broadcast, in that order.
-    /// Abandonment enters cancellation. Moving a result and releasing empty backing
+    /// Ending a frame early enters cancellation. Moving a result and releasing empty backing
     /// execute no source lifecycle operation.
     pub fn operation_requirements(&self) -> &[&'static [ExecutionLaneRequirement]; 3] {
         &self.lane_requirements
@@ -145,60 +143,6 @@ impl MirFrameState {
     }
 }
 
-/// The entries that end the captures of a frame whose body never runs.
-///
-/// Quiescence keeps the storage of the captures for the later destruction.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub struct MirCaptureCleanup {
-    quiescence: MirFrameStateId,
-    destruction: MirFrameStateId,
-    synchronous: Option<(MirFrameStateId, MirFrameStateId)>,
-}
-
-impl MirCaptureCleanup {
-    /// Creates the entries for quiescence and destruction. They must differ.
-    pub fn new(quiescence: MirFrameStateId, destruction: MirFrameStateId) -> Self {
-        assert_ne!(
-            quiescence, destruction,
-            "capture quiescence and destruction are distinct entries"
-        );
-
-        Self { quiescence, destruction, synchronous: None }
-    }
-
-    /// Adds the entries for quiescence and disposal by synchronous code, which can't suspend the frame.
-    pub const fn with_synchronous(mut self, entries: Option<(MirFrameStateId, MirFrameStateId)>) -> Self {
-        self.synchronous = entries;
-
-        self
-    }
-
-    /// Returns the entry that quiesces the captures and may suspend.
-    pub const fn quiescence(&self) -> MirFrameStateId {
-        self.quiescence
-    }
-
-    /// Returns the entry that destroys quiescent captures.
-    pub const fn destruction(&self) -> MirFrameStateId {
-        self.destruction
-    }
-
-    /// Returns the entries that quiesce and dispose of the captures without suspending.
-    ///
-    /// `None` means that the end of no capture can wait, so the other entries never suspend either.
-    pub const fn synchronous(&self) -> Option<(MirFrameStateId, MirFrameStateId)> {
-        self.synchronous
-    }
-
-    fn entries(self) -> impl Iterator<Item = MirFrameStateId> {
-        [self.quiescence, self.destruction].into_iter().chain(
-            self.synchronous
-                .into_iter()
-                .flat_map(|(quiescence, disposal)| [quiescence, disposal]),
-        )
-    }
-}
-
 /// Hidden descriptor required to execute one protected async frame.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct MirFrameDescriptor {
@@ -208,7 +152,7 @@ pub struct MirFrameDescriptor {
     result_type: TypeId,
     has_optional_result: bool,
     completion_state: Option<MirFrameStateId>,
-    capture_cleanup: Option<MirCaptureCleanup>,
+    synchronous_disposal: Option<MirFrameStateId>,
     states: Arc<[MirFrameState]>,
 }
 
@@ -283,7 +227,7 @@ impl MirFrameDescriptor {
             result_type,
             has_optional_result: false,
             completion_state,
-            capture_cleanup: None,
+            synchronous_disposal: None,
             states: shared_slice(states),
         })
     }
@@ -300,23 +244,23 @@ impl MirFrameDescriptor {
         self.has_optional_result
     }
 
-    /// Records how the captures of a frame end when its body never runs.
-    pub fn with_capture_cleanup(mut self, entries: Option<MirCaptureCleanup>) -> Self {
-        for entry in entries.into_iter().flat_map(MirCaptureCleanup::entries) {
-            assert!(
-                self.states.iter().any(|state| state.state() == entry),
-                "capture cleanup identifies a described frame state"
-            );
-        }
+    /// Records the entry that ends the captures for synchronous code when the body never runs.
+    pub fn with_synchronous_disposal(mut self, entry: Option<MirFrameStateId>) -> Self {
+        assert!(
+            entry.is_none_or(|entry| self.states.iter().any(|state| state.state() == entry)),
+            "synchronous disposal identifies a described frame state"
+        );
 
-        self.capture_cleanup = entries;
+        self.synchronous_disposal = entry;
 
         self
     }
 
-    /// Returns the entries that end the captures of a frame whose body never runs.
-    pub const fn capture_cleanup(&self) -> Option<MirCaptureCleanup> {
-        self.capture_cleanup
+    /// Returns the entry that ends the captures without suspending when the body never runs.
+    ///
+    /// `None` means that the end of no capture can wait, so cancelling the frame never suspends either.
+    pub const fn synchronous_disposal(&self) -> Option<MirFrameStateId> {
+        self.synchronous_disposal
     }
 
     /// Returns the stable protected-frame identity.

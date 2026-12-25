@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use bray_bound_tree::LifecycleCallable;
 use bray_ir::{
-    MirBlockId, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind,
-    MirStoreKind, MirTerminatorKind, MirUnitBuilder, MirValueId,
+    MirBlockId, MirEdge, MirOperand, MirOperationKind, MirPlace, MirSourceAnchor, MirStorageKind, MirStoreKind,
+    MirTerminatorKind, MirUnitBuilder, MirValueId,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -198,43 +198,20 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .map_err(|cause| self.capacity_error(cause))?;
 
         let block = self.begin_receiver_resolution(builder, block, source)?;
-        let disposition = self.abandoned.clone().expect("destruction has its selected disposition");
-        let disposition_type = builder.operand_type(&disposition);
 
-        // Each disposition owns its copy of the tail. The source machine body is shared.
-        let tail = |builder: &mut MirUnitBuilder, abandoned: bool| {
-            let abandoned = abandoned.then_some(MirOperand::Immediate {
-                value: MirImmediateValue::Boolean(true),
-                ty: disposition_type,
-            });
+        let tail = bray_ir::append_cleanup_continuation(
+            builder,
+            &body.unit,
+            &body.types,
+            &body.callables,
+            places,
+            &outcome.collection(),
+            finish,
+            builder.block_kind(block),
+        )
+        .map_err(|cause| self.capacity_error(cause))?;
 
-            bray_ir::append_cleanup_continuation(
-                builder,
-                &body.unit,
-                &body.types,
-                &body.callables,
-                places.clone(),
-                abandoned.as_ref(),
-                &outcome.collection(),
-                finish,
-                builder.block_kind(block),
-            )
-            .map(|tail| MirEdge::new(tail, []))
-            .map_err(|cause| self.capacity_error(cause))
-        };
-
-        let terminator = match disposition {
-            MirOperand::Immediate { value: MirImmediateValue::Boolean(abandoned), .. } => {
-                MirTerminatorKind::Goto(tail(builder, abandoned)?)
-            }
-            condition => MirTerminatorKind::Branch {
-                condition,
-                then_edge: tail(builder, true)?,
-                else_edge: tail(builder, false)?,
-            },
-        };
-
-        builder.set_terminator(block, source.clone(), terminator);
+        builder.set_terminator(block, source.clone(), MirTerminatorKind::Goto(MirEdge::new(tail, [])));
 
         Ok(finish)
     }

@@ -239,9 +239,8 @@ static static_identity fake_dependency(size_t ordinal)
     abort();
 }
 
-static void fake_destroy(uint32_t abandoned, void* outcome)
+static void fake_destroy(void* outcome)
 {
-    (void)abandoned;
     (void)outcome;
     destroyed += 1;
 }

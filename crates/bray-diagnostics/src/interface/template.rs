@@ -120,7 +120,7 @@ define_executable_template_fields! {
     FrameStateCount => "frame_state_count";
     FrameOptionalResult => "frame_optional_result";
     FrameCompletionState => "frame_completion_state";
-    FrameCaptureCleanup => "frame_capture_cleanup";
+    FrameSynchronousDisposal => "frame_synchronous_disposal";
     FrameCompletionCleanup => "frame_completion_cleanup";
     FrameInitializer => "frame_initializer";
     FrameComposition => "frame_composition";

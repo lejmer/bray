@@ -160,14 +160,60 @@ trusted internal func observe(pos owner: &mut Invocation) -> bool
     // Move into the observation's stable result before child frame retirement.
     let transfer = trusted stage(&owner.*, output);
 
-    if transfer != 0 && transfer != 4
+    trusted set_observed(owner, transfer, outcome.payload);
+
+    return true;
+}
+
+// Observes and retires the task without suspending. The thread helps with other work while it waits.
+trusted internal func wait_with_thread(pos owner: &mut Invocation)
+    requires(
+        trusted invoked(owner = &owner.acquisition.claim),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted invoked(owner = &owner.acquisition.claim))
+    uses(intrinsic)
+{
+    let mut nested = std.memory.uninit<bray.runtime.bootstrap.execution.Context>();
+    let scope = trusted bray.runtime.bootstrap.execution.root_scope(&mut nested);
+
+    if scope.status != 0
     {
         trusted core.target.abort();
     }
 
+    let selected = trusted bray.runtime.bootstrap.execution.entry_current(&scope);
+
+    if selected.status != 0
+    {
+        trusted core.target.abort();
+    }
+
+    let mut outcome = bray.runtime.bootstrap.task.empty_outcome();
+    let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
+
+    trusted bray.runtime.bootstrap.task.publish_terminal(
+        output,
+        trusted bray.runtime.bootstrap.execution.observe_reference(selected, trusted task_reference(&owner.*))
+    );
+
+    let transfer = trusted stage(&owner.*, output);
+
     trusted set_observed(owner, transfer, outcome.payload);
 
-    return true;
+    if trusted bray.runtime.bootstrap.execution.retire_reference(selected, trusted task_reference(&owner.*)) != 0
+    {
+        trusted core.target.abort();
+    }
+
+    trusted set_retired(owner);
+
+    if trusted bray.runtime.bootstrap.execution.finish_entry_scope(scope) != 0
+    {
+        trusted core.target.abort();
+    }
 }
 
 trusted internal func poll(pos owner: &mut Invocation) -> bray.runtime.bootstrap.activation.Progress
@@ -234,16 +280,7 @@ trusted internal func poll(pos owner: &mut Invocation) -> bray.runtime.bootstrap
             trusted core.target.abort();
         }
 
-        let phase: u32 = if (trusted read_state(&owner.*)).phase == FAILED
-        {
-            yield FAILED_RETIRED;
-        }
-        else
-        {
-            yield RETIRED;
-        };
-
-        trusted set_phase(owner, phase);
+        trusted set_retired(owner);
     }
 
     if (trusted read_state(&owner.*)).phase == FAILED_RETIRED

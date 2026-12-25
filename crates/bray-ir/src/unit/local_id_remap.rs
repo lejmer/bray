@@ -62,17 +62,10 @@ pub(super) fn remap_operation(operation: &mut MirOperationKind, mappings: &impl 
         MirOperationKind::Borrow { place, .. }
         | MirOperationKind::SliceLength(place)
         | MirOperationKind::ReportPanic { report: place, .. }
-        | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
         | MirOperationKind::ReleaseOwnedStorage { place, .. }
+        | MirOperationKind::Destroy { place, .. }
         | MirOperationKind::Cleanup { place, .. } => place.remap_local_ids(mappings),
-        MirOperationKind::Destroy { place, abandoned, .. } => {
-            place.remap_local_ids(mappings);
-
-            if let Some(abandoned) = abandoned {
-                abandoned.remap_local_ids(mappings);
-            }
-        }
         MirOperationKind::TraitView { operand, .. }
         | MirOperationKind::TraitViewMethod { operand, .. }
         | MirOperationKind::Unary { operand, .. }
@@ -267,9 +260,7 @@ fn remap_async_operation(operation: &mut MirAsyncOperation, mappings: &impl MirL
         MirAsyncOperation::ObserveFrameCancellation | MirAsyncOperation::ObserveCurrentRunCancellation { .. } => {}
         MirAsyncOperation::BroadcastInactiveFrame { frame, .. }
         | MirAsyncOperation::ResolveInactiveFrame { frame, .. }
-        | MirAsyncOperation::QuiesceInactiveFrame { frame, .. }
-        | MirAsyncOperation::RunInactiveFrame { frame, .. }
-        | MirAsyncOperation::DestroyInactiveFrame { frame, .. } => frame.remap_local_ids(mappings),
+        | MirAsyncOperation::RunInactiveFrame { frame, .. } => frame.remap_local_ids(mappings),
     }
 }
 

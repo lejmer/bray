@@ -82,10 +82,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         };
 
         let phase = match role {
-            bray_ir::MirGeneratedLifecycleRole::Destroy(
-                bray_ir::MirDestructionDisposition::Ordinary | bray_ir::MirDestructionDisposition::Dynamic,
-            )
-            | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => bray_bound_tree::LifecyclePhase::Resolve,
+            bray_ir::MirGeneratedLifecycleRole::Destroy | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => {
+                bray_bound_tree::LifecyclePhase::Resolve
+            }
             role => role.phase(),
         };
 
@@ -123,7 +122,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let retained = if matches!(elements, StoredElements::All)
             && self.frame.is_some()
-            && matches!(role, bray_ir::MirGeneratedLifecycleRole::Destroy(_))
+            && matches!(role, bray_ir::MirGeneratedLifecycleRole::Destroy)
             && !matches!(
                 self.context
                     .lifecycle_action(element, bray_bound_tree::LifecyclePhase::Cancel)?,

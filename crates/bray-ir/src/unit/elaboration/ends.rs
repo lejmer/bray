@@ -263,9 +263,7 @@ impl Elaboration<'_> {
 
                 let operation = match single {
                     MirEndAction::Cleanup => MirOperationKind::Cleanup { phase, place: place.clone(), collection },
-                    MirEndAction::Destroy => {
-                        MirOperationKind::Destroy { collection, place: place.clone(), abandoned: None }
-                    }
+                    MirEndAction::Destroy => MirOperationKind::Destroy { collection, place: place.clone() },
                     MirEndAction::ReleaseStorage => {
                         MirOperationKind::ReleaseOwnedStorage { place: place.clone(), collection }
                     }

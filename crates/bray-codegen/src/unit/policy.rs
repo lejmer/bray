@@ -349,7 +349,6 @@ const fn operation_weight(operation: &MirOperationKind) -> u64 {
         | MirOperationKind::PatternProjection { .. }
         | MirOperationKind::ReleaseBuffer { .. }
         | MirOperationKind::ReleaseOwnedStorage { .. }
-        | MirOperationKind::Quiesce { .. }
         | MirOperationKind::Destroy { .. } => 2,
         MirOperationKind::AdmitOutgoing { .. }
         | MirOperationKind::SuppressReport { .. }

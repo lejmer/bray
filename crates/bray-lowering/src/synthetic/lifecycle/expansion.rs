@@ -45,7 +45,6 @@ pub fn expand_lifecycle_continuations<C: SyntheticLoweringContext + ?Sized>(
 
     let mut lowerer = SyntheticLowerer {
         context,
-        abandoned: None,
         collection: None,
         frame: Some(frame.frame()),
         // Expansion extends the enclosing descriptor once, not once per cleanup site.
@@ -89,7 +88,7 @@ pub fn expand_lifecycle_continuations<C: SyntheticLoweringContext + ?Sized>(
     builder.set_frame_descriptor(
         descriptor
             .with_optional_result(frame.has_optional_result())
-            .with_capture_cleanup(frame.capture_cleanup()),
+            .with_synchronous_disposal(frame.synchronous_disposal()),
     );
 
     Ok(Some(builder.finish(unit.entry())))
@@ -107,15 +106,10 @@ fn selected_cleanup(
         MirOperationKind::Cleanup { phase, place, collection } => {
             (MirGeneratedLifecycleRole::Cleanup(*phase), place, collection)
         }
-        MirOperationKind::Quiesce { place, collection } => (MirGeneratedLifecycleRole::Quiesce, place, collection),
         MirOperationKind::ReleaseBuffer { place, collection, .. } => {
             (MirGeneratedLifecycleRole::ReleaseBuffer, place, collection)
         }
-        MirOperationKind::Destroy { place, collection, abandoned } => (
-            MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::from_argument(abandoned.as_ref())),
-            place,
-            collection,
-        ),
+        MirOperationKind::Destroy { place, collection } => (MirGeneratedLifecycleRole::Destroy, place, collection),
         _ => return None,
     };
 
@@ -149,7 +143,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             return Ok(false);
         }
 
-        let discharge = matches!(role, MirGeneratedLifecycleRole::Destroy(_)) && (!indirect || buffer);
+        let discharge = matches!(role, MirGeneratedLifecycleRole::Destroy) && (!indirect || buffer);
 
         let (operation, terminal) = builder.take_last_effect(block);
 
@@ -198,18 +192,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             builder.target().runtime_abi(),
         ));
 
-        self.abandoned = match &kind {
-            MirOperationKind::ReleaseBuffer { .. } => Some(MirOperand::Immediate {
-                ty: self.context.representation_type(RepresentationRole::ScalarBool)?,
-                value: bray_ir::MirImmediateValue::Boolean(false),
-            }),
-            MirOperationKind::Destroy { abandoned, .. } => Some(abandoned.clone().unwrap_or(MirOperand::Immediate {
-                ty: self.context.representation_type(RepresentationRole::ScalarBool)?,
-                value: bray_ir::MirImmediateValue::Boolean(false),
-            })),
-            _ => None,
-        };
-
         let abi = builder.target().runtime_abi();
 
         let end = if indirect {
@@ -217,7 +199,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 builder,
                 block,
                 source,
-                if buffer && matches!(role, MirGeneratedLifecycleRole::Destroy(_)) {
+                if buffer && matches!(role, MirGeneratedLifecycleRole::Destroy) {
                     MirGeneratedLifecycleRole::ReleaseBuffer
                 } else {
                     role

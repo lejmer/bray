@@ -188,7 +188,7 @@ trusted internal func abandon(pos header: &mut Header) -> usize
         return header.child;
     }
 
-    header.disposition = bray.runtime.bootstrap.activation.composition.abandon(header.disposition);
+    header.disposition = 1;
 
     if header.phase == RUNNING
     {
