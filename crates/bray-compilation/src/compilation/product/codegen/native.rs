@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use bray_binder::BindingQueryContext;
 use bray_codegen::{
@@ -24,6 +24,8 @@ use crate::fact::{CancellationToken, FactQueryError};
 #[derive(Debug)]
 pub(in crate::compilation) struct NativeLibraries {
     pub(super) resolver: NativeUnitResolver,
+    /// The same units together with those of a runtime, for each runtime that a product selected.
+    with_runtime: Mutex<Vec<Arc<NativeUnitResolver>>>,
     artifacts: Vec<(PackageArtifactInput, PackageImplementationArtifact)>,
 }
 
@@ -526,6 +528,7 @@ impl Compilation {
 
         let libraries = Arc::new(NativeLibraries {
             resolver: NativeUnitResolver::new(indexes),
+            with_runtime: Mutex::new(Vec::new()),
             artifacts,
         });
 
@@ -542,6 +545,28 @@ impl NativeLibraries {
             .is_ok()
     }
 
+    /// Returns the resolver that also knows the units of a runtime. Its artifact follows those of the packages.
+    fn resolver_with_runtime(&self, runtime: &NativeArtifactIndex) -> Arc<NativeUnitResolver> {
+        let mut resolvers = self.with_runtime.lock().expect("runtime resolver mutex poisoned");
+
+        if let Some(resolver) = resolvers.iter().find(|resolver| {
+            let last = resolver.artifacts().last();
+
+            last.is_some_and(|index| index.is_same_index(runtime))
+        }) {
+            return Arc::clone(resolver);
+        }
+
+        // Shared summaries retain the identity of every independent producer.
+        let resolver = Arc::new(NativeUnitResolver::new(
+            self.resolver.artifacts().iter().cloned().chain([runtime.clone()]),
+        ));
+
+        resolvers.push(Arc::clone(&resolver));
+
+        resolver
+    }
+
     pub(super) fn select(
         &self,
         demands: impl IntoIterator<Item = bray_symbols::NativeSymbolContract>,
@@ -550,18 +575,8 @@ impl NativeLibraries {
         runtime: Option<&bray_runtime_interface::RuntimeArtifactPlan>,
         native_links: &[bray_symbols::NativeLinkRequirement],
     ) -> Result<bray_native_artifact::NativeUnitSelection, NativeProductPlanningError> {
-        let resolver = runtime.map(|runtime| {
-            // Shared summaries retain the identity of every independent producer.
-            NativeUnitResolver::new(
-                self.resolver
-                    .artifacts()
-                    .iter()
-                    .cloned()
-                    .chain([runtime.native_index().clone()]),
-            )
-        });
-
-        let resolver = resolver.as_ref().unwrap_or(&self.resolver);
+        let with_runtime = runtime.map(|runtime| self.resolver_with_runtime(runtime.native_index()));
+        let resolver = with_runtime.as_deref().unwrap_or(&self.resolver);
 
         let demands = demands
             .into_iter()
