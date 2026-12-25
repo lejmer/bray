@@ -435,3 +435,26 @@ fn a_fold_in_a_body_says_what_every_element_is() {
         );
     }
 }
+
+#[test]
+fn an_element_can_be_the_index_of_a_written_element() {
+    for (body, is_proven) in [
+        (
+            "let mut next: [usize; 2] = [0; 2]; \
+             while next[1] < values.length() { values[next[1]] = 0; next[1] += 1; }",
+            true,
+        ),
+        // Nothing says that the inner loop starts with the first element in each round of the outer one.
+        (
+            "let mut next: [usize; 2] = [0; 2]; \
+             for row in 0..3 { while next[1] < values.length() \
+             { if values[next[1]] != 0 { values[next[1]] = 0; } next[1] += 1; } }",
+            false,
+        ),
+    ] {
+        assert_body(
+            &format!("func fill(values: &mut [u8]) ensures(all_zero(values = &values.*)) {{ {body} }}"),
+            is_proven,
+        );
+    }
+}

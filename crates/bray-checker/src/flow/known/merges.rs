@@ -7,7 +7,7 @@ use bray_ir::MirBlockId;
 use bray_symbols::{SemanticValueStoreError, UnionVariantSymbolId};
 
 use super::cycles::CalculatedFrom;
-use super::find::{BodyPremises, Fact, KnownFacts};
+use super::find::{BlockFacts, BodyPremises, Fact, KnownFacts};
 use super::paths::{MetValues, equal_names, not};
 use super::promises::compare;
 use crate::execution_guarantees::Facts;
@@ -91,6 +91,9 @@ impl BodyPremises<'_> {
         // What holds where a loop starts is also what the merges inside the loop have to keep.
         let (loops, others) = merges.iter().partition::<Vec<_>, _>(|merge| merge.starts_loop);
 
+        // A merge that drops a candidate comes before those that needed it, except around a loop.
+        let in_order = others.iter().chain(loops.iter().rev()).copied().collect::<Vec<_>>();
+
         for merge in loops.into_iter().chain(others.into_iter().rev()) {
             let mut candidates = Candidates::default();
 
@@ -133,7 +136,7 @@ impl BodyPremises<'_> {
 
             let mut dropped = false;
 
-            for merge in merges {
+            for merge in &in_order {
                 let Some(candidates) = kept.get_mut(&block_index(merge.block)) else {
                     continue;
                 };
@@ -155,6 +158,11 @@ impl BodyPremises<'_> {
                 let failing = candidates
                     .extract_if(.., |_| established.next() == Some(false))
                     .collect::<Vec<_>>();
+
+                // What needed one of these fails in this round already.
+                known.blocks[block_index(merge.block)]
+                    .start
+                    .retain(|fact| !failing.contains(fact));
 
                 dropped |= !failing.is_empty();
 
@@ -265,11 +273,19 @@ impl BodyPremises<'_> {
 
         let mut results = CalculatedFrom::default();
 
-        for block in &known.blocks {
-            let operations = block.operations.iter().flat_map(|operation| operation.holding(true));
+        known
+            .blocks
+            .iter()
+            .flat_map(BlockFacts::facts)
+            .for_each(|fact| results.add(fact));
 
-            block.start.iter().chain(operations).for_each(|fact| results.add(fact));
-        }
+        let facts = known.blocks.iter().flat_map(BlockFacts::facts).map(|(condition, _)| condition);
+
+        let met = merges
+            .iter()
+            .flat_map(|merge| merge.edges.iter().flat_map(|(_, values)| values.iter()));
+
+        let indices = used_as_index(facts.chain(met.map(|(_, value)| value)).chain(goals));
 
         // What a loop has to establish in each round, a loop inside it can establish.
         let mut goals = Cow::Borrowed(goals);
@@ -282,14 +298,18 @@ impl BodyPremises<'_> {
                 let wanted = self.changing_integers(values, &goals, &results);
                 let tested = self.changing_integers(values, &conditions, &results);
 
-                let indices = element_indices(merges, &tested);
+                let mut counters = self.changing_integers(values, &indices, &results);
+
+                counters.retain(|counter, _| tested.contains_key(counter));
+
+                let indices = element_indices(merges, &counters);
                 let rounds = self.round_goals(values, &goals, indices.keys());
 
                 bounds.entry(merge.block).or_default().extend(self.visited_elements(
                     values,
                     &goals,
                     conditions.iter().chain(&rounds),
-                    &tested,
+                    &counters,
                     &indices,
                 ));
 
@@ -301,7 +321,8 @@ impl BodyPremises<'_> {
 
                     let of_others = tested
                         .iter()
-                        .filter(|(other, _)| *other != name)
+                        // Both bounds of a pair come from its smaller name, unless only one of the two was tested.
+                        .filter(|(other, _)| *other != name && (name < *other || !tested.contains_key(name)))
                         .flat_map(|(other, held)| self.distance_bounds((name, value), (other, held)));
 
                     bounds
@@ -586,6 +607,34 @@ fn payload_owners(condition: &ExecutionCondition) -> BTreeSet<(UnionVariantSymbo
     owners
 }
 
+/// Returns what some terms use as the index of an element or as a bound of a range.
+fn used_as_index<'term>(terms: impl Iterator<Item = &'term ExecutionCondition>) -> Vec<ExecutionCondition> {
+    let mut pending = terms.collect::<Vec<_>>();
+    let mut seen = HashSet::new();
+    let mut indices = BTreeSet::new();
+
+    while let Some(term) = pending.pop() {
+        if !seen.insert(term) {
+            continue;
+        }
+
+        match term.kind() {
+            ExecutionConditionKind::Element(_, index)
+            | ExecutionConditionKind::Offset(_, index)
+            | ExecutionConditionKind::Updated { index, .. } => indices.extend([index.as_ref()]),
+            ExecutionConditionKind::Every { start, end, .. } => indices.extend([start.as_ref(), end.as_ref()]),
+            ExecutionConditionKind::Slice { start, end, .. } => {
+                indices.extend(start.as_deref().into_iter().chain(end.as_deref()));
+            }
+            _ => {}
+        }
+
+        pending.extend(term.children());
+    }
+
+    indices.into_iter().cloned().collect()
+}
+
 /// Returns the indices that the element of a round can have, with what they are in the first round. Those are the
 /// `counters` of the loop, and what the body calculates from them to change an element.
 fn element_indices(
@@ -692,13 +741,27 @@ pub(super) fn replace(
 mod tests {
     use std::collections::HashSet;
 
-    use super::{Fact, still_equal};
+    use super::{Fact, still_equal, used_as_index};
     use crate::{ExecutionCondition, ExecutionConditionKind};
 
     fn equal(left: u32, right: u32) -> Fact {
         let [left, right] = [left, right].map(|name| ExecutionCondition::new(ExecutionConditionKind::JoinPath(name)));
 
         (ExecutionCondition::value_alias(left, right), true)
+    }
+
+    #[test]
+    fn only_what_selects_an_element_is_used_as_an_index() {
+        let [values, order, counter, other] =
+            [0, 1, 2, 3].map(|name| ExecutionCondition::new(ExecutionConditionKind::JoinPath(name)));
+
+        let inner = order.element(counter.clone());
+        let selected = ExecutionCondition::value_alias(values.element(inner.clone()), other);
+
+        let indices = used_as_index([&selected].into_iter());
+
+        assert_eq!(indices.len(), 2);
+        assert!(indices.contains(&inner) && indices.contains(&counter));
     }
 
     #[test]

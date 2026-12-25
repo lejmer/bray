@@ -479,7 +479,7 @@ impl ExecutionCondition {
         match self.kind() {
             K::Element(sequence, index) if index.names_position() => replace(sequence, index)
                 .unwrap_or_else(|| sequence.with_sequences(replace))
-                .element(index.as_ref().clone()),
+                .element(index.with_sequences(replace)),
             _ => self.map_children(|child| child.with_sequences(replace)),
         }
     }
