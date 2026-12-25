@@ -651,6 +651,7 @@ const fn query_phrase(query: ProfileQueryKind) -> &'static str {
         ProfileQueryKind::ForeignCallableValidation => "foreign callable validation",
         ProfileQueryKind::TypeAssociatedSurface => "type associated surface",
         ProfileQueryKind::DeclaredTypeRepresentation => "declared type representation",
+        ProfileQueryKind::TypeFields => "type fields",
         ProfileQueryKind::DeclaredTypeRequirements => "declared type requirements",
         ProfileQueryKind::TypeAssociatedImplementationIndex => "type-associated implementation index",
         ProfileQueryKind::ImportedSymbolSkeleton => "imported symbol outline",

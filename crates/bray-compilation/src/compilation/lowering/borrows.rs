@@ -3,13 +3,14 @@ use std::sync::Arc;
 
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    BorrowKind, CallableAbi, DeclaredStorageShape, GenericArgument, GenericSubstitutionId, NamedTypeSymbolId,
+    BorrowKind, CallableAbi, GenericArgument, GenericSubstitutionId, NamedTypeSymbolId,
     SelfTypeContext, SemanticValueStore, TypeCondition, TypeData, TypeId,
 };
 
 use super::super::Compilation;
 use super::super::basic_types::BasicType;
 use super::super::substitution::open_named_type;
+use super::super::type_parts::TypePart;
 use super::elaboration::is_plain;
 use crate::compilation::overlap::type_parameter_may_be;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -672,33 +673,22 @@ impl Compilation {
         Ok(self.may_contain(target, targets)? || self.may_contain_within(target, visiting, known)?)
     }
 
-    /// Returns the types of the fields of a named type, or nothing when its structure isn't known here.
-    pub(super) fn known_field_types(
+    /// Returns the fields of a named type, or nothing when its structure isn't known here.
+    pub(super) fn known_fields(
         &self,
         definition: NamedTypeSymbolId,
         substitution: GenericSubstitutionId,
         cancellation: &CancellationToken,
-    ) -> Result<Option<Vec<TypeId>>, FactQueryError> {
+    ) -> Result<Option<Arc<[TypePart]>>, FactQueryError> {
         let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;
         let declared = representation.value();
 
-        if declared.is_recovered() || declared.is_incomplete() || declared.opaque_size().is_some() {
+        // What an invalid declaration shows may not be all of it.
+        if declared.is_recovered() || declared.is_incomplete() {
             return Ok(None);
         }
 
-        let templates: Vec<_> = match declared.storage() {
-            DeclaredStorageShape::Structure(members) => members.iter().map(|member| member.ty()).collect(),
-            DeclaredStorageShape::Union(variants) => variants
-                .iter()
-                .flat_map(|variant| variant.members().iter().map(|member| member.ty()))
-                .collect(),
-        };
-
-        templates
-            .into_iter()
-            .map(|template| self.resolve_codegen_type(template, substitution, cancellation))
-            .collect::<Result<_, _>>()
-            .map(Some)
+        self.type_fields(definition, substitution, cancellation)
     }
 
     /// Returns whether some field of a named type can contain it. A type reached again through its own fields has the same
@@ -737,7 +727,7 @@ impl Compilation {
             }
         }
 
-        let Some(fields) = self.known_field_types(definition, substitution, cancellation)? else {
+        let Some(fields) = self.known_fields(definition, substitution, cancellation)? else {
             visiting.remove(&definition);
 
             return Ok(true);
@@ -745,8 +735,8 @@ impl Compilation {
 
         let mut contains = false;
 
-        for field in fields {
-            if self.may_contain_within(field, visiting, known)? {
+        for field in fields.iter() {
+            if self.may_contain_within(field.ty, visiting, known)? {
                 contains = true;
 
                 break;

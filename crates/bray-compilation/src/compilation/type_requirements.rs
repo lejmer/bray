@@ -174,7 +174,7 @@ impl Compilation {
                     if let Some((_, content)) = self.basic_content_of(*definition, *substitution)? {
                         walk.add_parts([content]);
                     } else if let Some(fields) = self.type_fields(*definition, *substitution, cancellation)? {
-                        walk.add_parts(fields.into_iter().map(|part| part.ty));
+                        walk.add_parts(fields.iter().map(|part| part.ty));
                     }
                 }
             }

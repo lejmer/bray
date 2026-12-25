@@ -119,7 +119,7 @@ impl Compilation {
 
             let mut parts = Vec::new();
 
-            for field in fields {
+            for field in fields.iter() {
                 if self.may_contain(field.ty, &mut borrows)? {
                     parts.push(field.selector);
                 }

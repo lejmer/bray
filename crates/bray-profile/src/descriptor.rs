@@ -553,6 +553,7 @@ define_profile_query_kinds! {
     BodySyntax = 1097 => "body_syntax",
     SourceBodies = 1098 => "source_bodies",
     GenericNeeds = 1099 => "generic_needs",
+    TypeFields = 1100 => "type_fields",
 }
 
 impl ProfileQueryKind {
