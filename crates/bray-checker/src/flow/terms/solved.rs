@@ -9,13 +9,13 @@ use bray_ir::{
 use bray_symbols::{SemanticValueStore, TypeData, TypeId};
 
 use super::analysis::{PredicateCondition, TermAnalysis, TermState};
-use super::names::{BodyValueName, body_value, borrow_name, value_id};
+use super::names::{BodyValueName, body_value, borrow_name, slot, value_id};
 use super::written::WrittenLoan;
 use crate::execution_guarantees::{ValueTypes, is_arithmetic};
 use crate::flow::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults};
 use crate::flow::facts::BodyFacts;
 use crate::flow::initialization::InitializationAnalysis;
-use crate::flow::loans::{BodyLoans, LoanAnalysis, Loans};
+use crate::flow::loans::{BodyLoans, Holder, LoanAnalysis, Loans};
 use crate::flow::paths::MovePathId;
 use crate::flow::writes::WriteSet;
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -135,6 +135,23 @@ impl<'body> BodyTerms<'body> {
             .replay(&InitializationAnalysis::new(unit, facts), unit, block, |_, state| {
                 visit(inputs.iter().copied().filter(|input| state.own_state(*input).1).collect());
             });
+    }
+
+    /// Returns each storage and each value of the body, with its type.
+    pub(in crate::flow) fn holders(&self) -> impl Iterator<Item = (Holder, TypeId)> {
+        let unit = self.analysis.unit;
+
+        let storages = unit
+            .storages_with_ids()
+            .map(|(storage, data)| (Holder::Storage(storage), data.ty()));
+
+        let values = unit
+            .values()
+            .iter()
+            .enumerate()
+            .map(|(index, data)| (Holder::Value(value_id(unit.unit(), index)), data.ty()));
+
+        storages.chain(values)
     }
 
     /// Returns the term of a value that the body can't compute from other values, such as the result of a call.
@@ -516,53 +533,15 @@ impl ArgumentTerm {
     }
 }
 
-/// What holds a value in a body.
-#[derive(Clone, Copy)]
-pub(in crate::flow) enum Holder {
-    Value(MirValueId),
-    Storage,
-    /// An input with a reference in it. Its term stays when the body moves it or ends it.
-    Input(MovePathId),
-}
-
 impl TermsAt<'_> {
-    /// Visits what each storage and each value of the body holds, with its type, as far as the holder is wanted.
-    pub(in crate::flow) fn visit_held(
-        &self,
-        is_wanted: impl Fn(Holder, TypeId) -> bool,
-        mut visit: impl FnMut(Holder, TypeId, ExecutionCondition),
-    ) {
-        let unit = self.analysis.unit;
+    /// Returns what a storage or a value of the body holds, when a term says it.
+    pub(in crate::flow) fn held(&self, holder: Holder) -> Option<ExecutionCondition> {
+        let term = match holder {
+            Holder::Storage(storage) => &self.state.storages[slot(storage.slot())],
+            Holder::Value(value) => &self.state.values[slot(value.slot())],
+        };
 
-        for ((id, storage), term) in unit.storages_with_ids().zip(self.state.storages.iter()) {
-            if let Some(term) = term {
-                let path = self.analysis.facts.move_paths().root(id);
-
-                let holder = if self.analysis.leads_outside(path) {
-                    Holder::Input(path)
-                } else {
-                    Holder::Storage
-                };
-
-                if is_wanted(holder, storage.ty()) {
-                    let term = self.analysis.without_inner_borrows(self.state, term.clone());
-
-                    visit(holder, storage.ty(), term);
-                }
-            }
-        }
-
-        for (index, (value, term)) in unit.values().iter().zip(self.state.values.iter()).enumerate() {
-            if let Some(term) = term {
-                let holder = Holder::Value(value_id(unit.unit(), index));
-
-                if is_wanted(holder, value.ty()) {
-                    let term = self.analysis.without_inner_borrows(self.state, term.clone());
-
-                    visit(holder, value.ty(), term);
-                }
-            }
-        }
+        term.clone().map(|term| self.analysis.without_inner_borrows(self.state, term))
     }
 
     /// Returns the term of an operand.
