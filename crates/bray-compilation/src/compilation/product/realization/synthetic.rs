@@ -145,7 +145,6 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
         let target = self
             .compilation
             .selected_target()
-            .target()
             .codegen_target()
             .expect("selected cleanup target supports native realization");
 

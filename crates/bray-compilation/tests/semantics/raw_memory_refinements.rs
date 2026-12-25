@@ -189,7 +189,11 @@ fn a_changed_element_of_a_buffer_keeps_what_its_type_requires_of_no_part() {
             trusted destruct() {}
         }
         struct Residency { epoch: u32; }
+        @link(name = "native")
+        @symbol(name = "pin")
         extern trusted func pin(pos provider: &Provider) -> u32;
+        @link(name = "native")
+        @symbol(name = "residency")
         extern trusted func residency(pos provider: &Provider) -> &Residency;
         struct Row { mut key: usize; mut provider: Provider?; }
         trusted func find(pos rows: &mut std.memory.RawBuffer<Row>, pos key: usize) -> (&mut Row)?
@@ -214,6 +218,8 @@ fn a_changed_element_of_a_buffer_keeps_what_its_type_requires_of_no_part() {
         }
         struct Host { mut rows: std.memory.RawBuffer<Row>?; }
         struct Anchor { marker: u32; }
+        @link(name = "native")
+        @symbol(name = "host_value")
         extern trusted func host_value(pos anchor: &mut Anchor) -> &mut Host;
         func probe(pos anchor: &mut Anchor, pos key: usize) -> u32
         {
@@ -666,6 +672,8 @@ fn a_buffer_keeps_its_requirement_through_calls_that_may_write_its_elements() {
 
             return none;
         }
+        @link(name = "native")
+        @symbol(name = "touch")
         extern trusted func touch(pos tag: &(u32?));
         trusted func select(pos host: &mut Host, pos key: u32) -> u32
         {

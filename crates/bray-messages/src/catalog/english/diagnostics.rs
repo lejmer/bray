@@ -1831,6 +1831,11 @@ const CHECKING_UNDETERMINED_IMPLEMENTATION_PARAMETER: &[MessageTemplatePart] = &
     MessageTemplatePart::Text(", a parameter of the selected implementation"),
 ];
 
+const CHECKING_UNDECIDED_GENERIC_ARGUMENT: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("the arguments of this call don't decide the generic parameter "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+];
+
 const CHECKING_INCOMPATIBLE_PATTERN: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("pattern is incompatible with "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -2471,6 +2476,10 @@ const NOTE_MEET_STATIC_CONSTRAINTS: &[MessageTemplatePart] = &[MessageTemplatePa
     "Pass arguments that meet every `with(...)` constraint of the static.",
 )];
 
+const NOTE_WRITE_GENERIC_ARGUMENTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "write the generic arguments after the name, as in `name<i32>(value)`. The type that the surrounding code expects doesn't decide them",
+)];
+
 const NOTE_CALL_NEEDS_TYPE_CONDITION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "The called declaration states this condition in its `with(...)` clause. Pass a value of a type that satisfies it. In generic code, state the condition for your own type parameters, as in `with(transferable<T>())`.",
 )];
@@ -2712,6 +2721,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::MeetStaticConstraints
         | DiagnosticNoteKind::StateConditionForTypeParameters
         | DiagnosticNoteKind::CallNeedsTypeCondition
+        | DiagnosticNoteKind::WriteGenericArguments
         | DiagnosticNoteKind::ChangeFieldTypeOrStateCondition
         | DiagnosticNoteKind::ImplementForSatisfyingTypes
         | DiagnosticNoteKind::MeetTypeConstraints
@@ -3039,6 +3049,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingUndeterminedImplementationParameter => {
             MessageTemplate::new(CHECKING_UNDETERMINED_IMPLEMENTATION_PARAMETER)
         }
+        DiagnosticKind::CheckingUndecidedGenericArgument => MessageTemplate::new(CHECKING_UNDECIDED_GENERIC_ARGUMENT),
         DiagnosticKind::CheckingCapacityExceeded => MessageTemplate::new(CHECKING_CAPACITY_EXCEEDED),
         DiagnosticKind::CheckingIncompatiblePattern => MessageTemplate::new(CHECKING_INCOMPATIBLE_PATTERN),
         DiagnosticKind::CheckingRefutablePattern => MessageTemplate::new(CHECKING_REFUTABLE_PATTERN),
@@ -4012,6 +4023,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::StoredTypeRequiresIndirection
         | DiagnosticNoteKind::StateConditionForTypeParameters
         | DiagnosticNoteKind::CallNeedsTypeCondition
+        | DiagnosticNoteKind::WriteGenericArguments
         | DiagnosticNoteKind::ChangeFieldTypeOrStateCondition
         | DiagnosticNoteKind::MeetTypeConstraints
         | DiagnosticNoteKind::StoreRecursiveFieldIndirectly => type_note_template(kind),
@@ -4130,6 +4142,7 @@ const fn type_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_STATE_CONDITION_FOR_TYPE_PARAMETERS)
         }
         DiagnosticNoteKind::CallNeedsTypeCondition => MessageTemplate::new(NOTE_CALL_NEEDS_TYPE_CONDITION),
+        DiagnosticNoteKind::WriteGenericArguments => MessageTemplate::new(NOTE_WRITE_GENERIC_ARGUMENTS),
         DiagnosticNoteKind::ChangeFieldTypeOrStateCondition => {
             MessageTemplate::new(NOTE_CHANGE_FIELD_TYPE_OR_STATE_CONDITION)
         }

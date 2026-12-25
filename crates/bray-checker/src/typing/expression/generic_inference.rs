@@ -19,6 +19,21 @@ pub(super) struct InferredArguments {
     pub(super) choices: Vec<SatisfiedConstraint>,
 }
 
+/// Why the arguments of a call don't select every generic argument that the call leaves out.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum InferenceFailure {
+    /// An argument still has no type, so it can't select anything.
+    UntypedArgument,
+    /// No argument selects this generic parameter.
+    Undecided(GenericParameterSymbolId),
+    /// An argument has another form than its parameter, such as a number for a parameter that takes an array.
+    Unmatched {
+        argument: BoundExpressionId,
+        parameter: TypeId,
+        actual: TypeId,
+    },
+}
+
 pub(super) fn infer_call_generic_arguments<C>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
@@ -26,12 +41,12 @@ pub(super) fn infer_call_generic_arguments<C>(
     parameters: &[GenericParameterSymbolId],
     types: &CheckedExpressionTypes,
     is_final: bool,
-) -> Option<InferredArguments>
+) -> Result<InferredArguments, InferenceFailure>
 where
     C: CheckerRequestContext + ?Sized,
 {
     if parameters.is_empty() {
-        return Some(InferredArguments::default());
+        return Ok(InferredArguments::default());
     }
 
     let Some(BoundExpression::Call(call)) = request.view().expression(expression) else {
@@ -52,11 +67,14 @@ where
         call.arguments(),
         callable.parameters(),
         callable.is_variadic(),
-    )?;
+    )
+    .ok_or(InferenceFailure::UntypedArgument)?;
 
     let inferable = parameters.iter().copied().collect::<BTreeSet<_>>();
     let mut inference = GenericArgumentInference::new(request, inferable);
     let mut without_value = Vec::new();
+    let mut has_untyped = false;
+    let mut unmatched = None;
 
     for (argument, parameter_index) in call.arguments().iter().zip(parameter_indices) {
         let Some(parameter_index) = parameter_index else {
@@ -76,11 +94,25 @@ where
             && is_never(request, actual)
         {
             without_value.push((parameter.ty(), actual.ty()));
+        } else {
+            has_untyped |= actual_types.is_empty();
         }
+
+        // The first argument that selects a generic argument decides it. The check of the call compares the others.
+        let is_single = actual_types.len() == 1;
 
         for actual in actual_types {
             if !inference.infer_argument(parameter.ty(), actual) {
-                return None;
+                // The values of one argument can differ from each other, which has its own error.
+                if !is_single {
+                    return Err(InferenceFailure::UntypedArgument);
+                }
+
+                unmatched.get_or_insert(InferenceFailure::Unmatched {
+                    argument: argument.expression(),
+                    parameter: parameter.ty(),
+                    actual,
+                });
             }
         }
     }
@@ -94,10 +126,18 @@ where
 
     let arguments = parameters
         .iter()
-        .map(|parameter| inference.arguments.get(parameter).copied())
-        .collect::<Option<Vec<_>>>()?;
+        .map(|parameter| {
+            inference.arguments.get(parameter).copied().ok_or_else(|| {
+                unmatched.unwrap_or(if has_untyped {
+                    InferenceFailure::UntypedArgument
+                } else {
+                    InferenceFailure::Undecided(*parameter)
+                })
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
 
-    Some(InferredArguments {
+    Ok(InferredArguments {
         arguments,
         choices: inference.choices.into_choices().collect(),
     })

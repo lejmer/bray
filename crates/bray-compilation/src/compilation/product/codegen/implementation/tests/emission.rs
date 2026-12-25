@@ -633,7 +633,7 @@ fn compile_only_emission_preserves_specialized_cleanup_mir() {
         )
         .expect("generic cleanup native plan must prepare");
 
-    let profile = compilation.selected_target().target().profile().clone();
+    let profile = compilation.selected_target().profile().clone();
 
     let name = bray_target::TargetOutputName::try_new(bray_target::TargetOutputKind::BackendIr, "", ".ll")
         .expect("backend IR output name must validate");

@@ -253,7 +253,7 @@ impl Compilation {
             ));
         }
 
-        let selected = self.selected_target().target().profile().identity();
+        let selected = self.selected_target().profile().identity();
 
         if request.target() != selected || target_outputs.profile().identity() != selected {
             // The boundary error owns both Arc-backed identities after the compilation borrow ends.
@@ -697,7 +697,7 @@ mod tests {
         let product = ProductIdentity::try_new(public_package, "tests")
             .unwrap_or_else(|| panic!("public test product identity must be valid"));
 
-        let selected = compilation.selected_target().target().profile().clone();
+        let selected = compilation.selected_target().profile().clone();
 
         let host = test_executable_host_contract_for(product.clone(), selected.identity().clone());
 

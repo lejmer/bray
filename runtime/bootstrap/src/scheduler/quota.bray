@@ -3,26 +3,6 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 
 using core.target;
 
-// Lending a slot does not release the exclusive dispatch claim. Only its
-// enclosing native callback can reacquire and return this continuation.
-@abi(c)
-trusted internal func slot_release(pos pointer: DataPointer<Reference>, pos registration: u64) -> u32
-    requires(trusted reference_slot(pointer = pointer))
-{
-    let owner = trusted borrow_reference(&pointer, pointer);
-
-    return trusted release_slot(owner, registration);
-}
-
-@abi(c)
-trusted internal func slot_acquisition(pos pointer: DataPointer<Reference>, pos registration: u64) -> u32
-    requires(trusted reference_slot(pointer = pointer))
-{
-    let owner = trusted borrow_reference(&pointer, pointer);
-
-    return trusted acquire_slot(owner, registration);
-}
-
 trusted internal func release_slot(pos owner: &Reference, pos registration: u64) -> u32
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))

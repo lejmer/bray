@@ -19,13 +19,7 @@ impl DiagnosticArg {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum DiagnosticExternalToolFailureKind {
     Io,
-    InvalidSize,
-    ThreadIdentityExhausted,
-    EventGenerationExhausted,
-    InvalidEventIdentity,
-    RuntimeThreadAlreadyInitialized,
     SynchronizationPoisoned,
-    Unsupported,
     OutputCapture,
 }
 
@@ -34,13 +28,7 @@ impl DiagnosticExternalToolFailureKind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Io => "io",
-            Self::InvalidSize => "invalid_size",
-            Self::ThreadIdentityExhausted => "thread_identity_exhausted",
-            Self::EventGenerationExhausted => "event_generation_exhausted",
-            Self::InvalidEventIdentity => "invalid_event_identity",
-            Self::RuntimeThreadAlreadyInitialized => "runtime_thread_already_initialized",
             Self::SynchronizationPoisoned => "synchronization_poisoned",
-            Self::Unsupported => "unsupported",
             Self::OutputCapture => "output_capture",
         }
     }

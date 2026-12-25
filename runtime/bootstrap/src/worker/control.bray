@@ -11,29 +11,6 @@ using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.pool;
 using internal std.thread;
 
-@abi(c)
-trusted internal func acquisition(
-    pos pointer: DataPointer<DataPointer<Scope>>,
-    pos lanes: u32,
-    pos output: DataPointer<bray.runtime.bootstrap.scheduler.Observation>
-) -> u32
-    requires(trusted scope_slot(pointer = pointer), trusted bray.runtime.bootstrap.host.product.native_host())
-{
-    let reference = trusted read_scope(&pointer, pointer);
-
-    if let ?selected = trusted acquire_ready(reference, lanes)
-    {
-        trusted bray.runtime.bootstrap.host.product.publish_provider<bray.runtime.bootstrap.scheduler.Observation>(
-            output,
-            selected
-        );
-
-        return 1;
-    }
-
-    return 0;
-}
-
 trusted internal func acquire_ready(pos owner: &Scope, pos lanes: u32) -> bray.runtime.bootstrap.scheduler.Observation?
     requires(trusted scope_live(owner = &owner.marker))
     ensures(trusted scope_live(owner = &owner.marker))

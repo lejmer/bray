@@ -23,6 +23,8 @@ fn ordinary_consequences_of_mixed_guarantees_do_not_restore_revoked_authority() 
                 }};
             }}
 
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque(pos owner: &mut Owner);
 
             func use_value(pos owner: &Owner)
@@ -613,6 +615,8 @@ fn established_observation_free_predicates_survive_opaque_execution() {
                 r#"
                 trusted module app;
                 trusted predicate permitted({arguments});
+                @link(name = "native")
+                @symbol(name = "opaque")
                 extern func opaque();
                 func restricted()
                     requires(trusted permitted({values}))

@@ -227,22 +227,6 @@ trusted internal func scheduler_reference(pos owner: &Reference) -> &bray.runtim
     return &(trusted domain(owner)).scheduler;
 }
 
-trusted internal func execution_reference(pos owner: &Reference) -> &bray.runtime.bootstrap.execution.Reference
-    requires(trusted retained(owner = owner))
-    ensures(trusted retained(owner = owner), trusted bray.runtime.bootstrap.execution.retained(owner = result))
-    writes()
-    uses(intrinsic)
-{
-    let execution = &(trusted domain(owner)).execution;
-
-    if !(execution matches ?_)
-    {
-        trusted core.target.abort();
-    }
-
-    return bray.runtime.bootstrap.execution.pin_reference(execution);
-}
-
 trusted internal func lock(pos owner: &Domain) -> std.sync.SpinLockGuard<State>
     requires(trusted domain_owned(owner = owner), trusted std.sync.spin_lock.valid(&owner.state.instance))
     ensures(

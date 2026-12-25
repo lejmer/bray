@@ -336,6 +336,8 @@ fn independent_pointer_return_alternatives_are_accepted() {
         r#"
         module app;
         using core.memory;
+        @link(name = "native")
+        @symbol(name = "opaque")
         extern func opaque() -> DataPointer<u32>;
 
         func selected(pos value: &u32, pos present: bool) -> DataPointer<u32>
@@ -456,6 +458,8 @@ fn optional_pointer_results_through_fallible_wrappers_and_moves_are_accepted() {
         using core.memory;
 
         struct Holder { pointer: DataPointer<u8>; }
+        @link(name = "native")
+        @symbol(name = "external")
         extern func external() -> DataPointer<u8>;
         func independent() -> Holder
         {

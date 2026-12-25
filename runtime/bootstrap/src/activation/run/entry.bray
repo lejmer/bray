@@ -101,20 +101,13 @@ trusted internal func dispatch(
     return status;
 }
 
-trusted internal predicate snapshot_destination(
-    root: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    output: DataPointer<bray.runtime.bootstrap.activation.requirements.Execution>,
-);
-
-@abi(c)
 trusted internal func snapshot(
     pos root: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    pos cancellation: u8,
-    pos output: DataPointer<bray.runtime.bootstrap.activation.requirements.Execution>,
-)
-    requires(trusted owned(root = root), trusted snapshot_destination(root = root, output = output))
-    ensures(trusted owned(root = root), trusted snapshot_destination(root = root, output = output))
-    uses(intrinsic, raw_memory, unchecked_init)
+    pos cancellation: bool
+) -> bray.runtime.bootstrap.activation.requirements.Execution
+    requires(trusted owned(root = root))
+    ensures(trusted owned(root = root))
+    uses(intrinsic)
 {
     let acquire = trusted lambda(pos root: DataPointer<bray.runtime.bootstrap.activation.Header>) -> Cursor
         requires(trusted owned(root = root))
@@ -159,7 +152,7 @@ trusted internal func snapshot(
     }
     else
     {
-        yield entry(&header, cancellation != 0);
+        yield entry(&header, cancellation);
     };
 
     let execution = match consume trusted bray.runtime.bootstrap.activation.requirements.active(
@@ -173,20 +166,11 @@ trusted internal func snapshot(
         case none { yield trusted core.target.abort(); }
     };
 
-    let retained = trusted lambda(
-        pos root: DataPointer<bray.runtime.bootstrap.activation.Header>,
-        pos output: DataPointer<bray.runtime.bootstrap.activation.requirements.Execution>
-    )
-        ensures(
-            trusted owned(root = root),
-            trusted core.memory.valid_write<bray.runtime.bootstrap.activation.requirements.Execution>(
-                pointer = output,
-                count = 1
-            ),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.requirements.Execution>(pointer = output),
-        )
+    let retained = trusted lambda(pos root: DataPointer<bray.runtime.bootstrap.activation.Header>)
+        ensures(trusted owned(root = root))
         executes(pure, total) {};
 
-    retained(root, output);
-    trusted std.memory.write<bray.runtime.bootstrap.activation.requirements.Execution>(output, execution);
+    retained(root);
+
+    return execution;
 }

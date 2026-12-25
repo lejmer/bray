@@ -628,166 +628,6 @@ macro_rules! runtime_role_catalog {
                 capabilities: [CooperativeExecution],
                 effects: []
             }
-            SchedulerSelection {
-                "Select a compatible lane from checked continuation requirements.", "scheduler_selection",
-                native: (SCHEDULER_SELECTION_SYMBOL = "bray_runtime_scheduler_selection", [Pointer, U64, Pointer, Pointer] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, U64, Pointer, Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("scheduler.selection"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            SchedulerRecovery {
-                "Retain an admitted driver for terminal or failed task cleanup.", "scheduler_recovery",
-                native: (SCHEDULER_RECOVERY_SYMBOL = "bray_runtime_scheduler_recovery", [Pointer, U64, Pointer, U32] -> Void),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, U64, Pointer, U32] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("scheduler.recovery"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            SchedulerCompatibility {
-                "Check an active dispatch lane against retained execution requirements.", "scheduler_compatibility",
-                native: (SCHEDULER_COMPATIBILITY_SYMBOL = "bray_runtime_scheduler_compatibility", [Pointer, Pointer, U64] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, Pointer, U64] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("scheduler.compatibility"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            SchedulerAdmission {
-                "Admit one independent run without charging simultaneous execution capacity.", "scheduler_admission",
-                native: (SCHEDULER_ADMISSION_SYMBOL = "bray_runtime_scheduler_admission", [Pointer, U64, Pointer, Pointer] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, U64, Pointer, Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("scheduler.admission"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            SchedulerWithdrawal {
-                "Withdraw an admitted run and release its queue and execution slot.", "scheduler_withdrawal",
-                native: (SCHEDULER_WITHDRAWAL_SYMBOL = "bray_runtime_scheduler_withdrawal", [Pointer, U64] -> Void),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, U64] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("scheduler.withdrawal"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            SchedulerWake {
-                "Coalesce readiness while preserving wakes racing dispatch release.", "scheduler_wake",
-                native: (SCHEDULER_WAKE_SYMBOL = "bray_runtime_scheduler_wake", [Pointer, U64, U32, U64] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, U64, U32, U64] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("scheduler.wake"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            SchedulerAcquisition {
-                "Acquire compatible ready work and one execution slot.", "scheduler_acquisition",
-                native: (SCHEDULER_ACQUISITION_SYMBOL = "bray_runtime_scheduler_acquisition", [Pointer, U64, U32, Pointer] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, U64, U32, Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("scheduler.acquisition"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            SchedulerRelease {
-                "Release a dispatch and commit pending readiness without allocating.", "scheduler_release",
-                native: (SCHEDULER_RELEASE_SYMBOL = "bray_runtime_scheduler_release", [Pointer, U64, Pointer, U32, U64] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, U64, Pointer, U32, U64] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("scheduler.release"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            SchedulerSnapshot {
-                "Observe one admitted scheduler run without acquiring its source outcome.", "scheduler_snapshot",
-                native: (SCHEDULER_SNAPSHOT_SYMBOL = "bray_runtime_scheduler_snapshot", [Pointer, U64, Pointer] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, U64, Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("scheduler.snapshot"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            SchedulerParkingRegistration {
-                "Register before rechecking work and entering a target wait.", "scheduler_parking_registration",
-                native: (SCHEDULER_PARKING_REGISTRATION_SYMBOL = "bray_runtime_scheduler_parking_registration", [Pointer] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("scheduler.parking_registration"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            SchedulerParkingWithdrawal {
-                "Acknowledge a parking registration before its group can reset.", "scheduler_parking_withdrawal",
-                native: (SCHEDULER_PARKING_WITHDRAWAL_SYMBOL = "bray_runtime_scheduler_parking_withdrawal", [Pointer, U32] -> Void),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, U32] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("scheduler.parking_withdrawal"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            SchedulerParking {
-                "Wait through the low-level Bray target atomic binding.", "scheduler_parking",
-                native: (SCHEDULER_PARKING_SYMBOL = "bray_runtime_scheduler_parking", [Pointer, U32, U32] -> Void),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, U32, U32] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("scheduler.parking"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            SchedulerNotification {
-                "Signal registered scheduler waiters without an event-handle registry.", "scheduler_notification",
-                native: (SCHEDULER_NOTIFICATION_SYMBOL = "bray_runtime_scheduler_notification", [Pointer] -> Void),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("scheduler.notification"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            SchedulerSlotRelease {
-                "Lend execution capacity while retaining exclusive callback ownership.", "scheduler_slot_release",
-                native: (SCHEDULER_SLOT_RELEASE_SYMBOL = "bray_runtime_scheduler_slot_release", [Pointer, U64] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, U64] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("scheduler.slot_release"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            SchedulerSlotAcquisition {
-                "Reacquire the parked callback execution slot before returning.", "scheduler_slot_acquisition",
-                native: (SCHEDULER_SLOT_ACQUISITION_SYMBOL = "bray_runtime_scheduler_slot_acquisition", [Pointer, U64] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, U64] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("scheduler.slot_acquisition"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            WorkerAdmissionState {
-                "Close or observe worker admission on the shared scheduler owner.", "worker_admission_state",
-                native: (WORKER_ADMISSION_STATE_SYMBOL = "bray_runtime_worker_admission_state", [Pointer, U32] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, U32] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("scheduler.worker_admission_state"), host_control: false,
-                capabilities: [],
-                effects: []
-            }
             WorkerFailureReporting {
                 "Preserve a target worker formation failure in the caller-owned outcome.", "worker_failure_reporting",
                 native: (WORKER_FAILURE_REPORTING_SYMBOL = "bray_runtime_worker_failure_reporting", [Pointer, Pointer] -> Void),
@@ -835,26 +675,6 @@ macro_rules! runtime_role_catalog {
                 call_hook: (),
                 compiler: C [Pointer] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("worker.stop"), host_control: false,
-                capabilities: [],
-                effects: []
-            }
-            WorkerAcquisition {
-                "Own demanded worker lifetime and exact-thread execution.", "worker_acquisition",
-                native: (WORKER_ACQUISITION_SYMBOL = "bray_runtime_worker_acquisition", [Pointer, U32, Pointer] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, U32, Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("worker.acquisition"), host_control: false,
-                capabilities: [],
-                effects: []
-            }
-            WorkerCompatibility {
-                "Own demanded worker lifetime and exact-thread execution.", "worker_compatibility",
-                native: (WORKER_COMPATIBILITY_SYMBOL = "bray_runtime_worker_compatibility", [Pointer, Pointer] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("worker.compatibility"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -1036,36 +856,6 @@ macro_rules! runtime_role_catalog {
                 capabilities: [CooperativeExecution],
                 effects: []
             }
-            TaskControlPublication {
-                "Transfer an activated frame into its admitted Bray control record.", "task_control_publication",
-                native: (TASK_CONTROL_PUBLICATION_SYMBOL = "bray_runtime_task_control_publication", [Pointer, Usize, Pointer] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, Usize, Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("task.publication"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: [TransferFrame, PublishWork]
-            }
-            TaskControlDispatch {
-                "Drive one exclusively claimed Bray task outside its cell lock.", "task_control_dispatch",
-                native: (TASK_CONTROL_DISPATCH_SYMBOL = "bray_runtime_task_control_dispatch", [Pointer, Pointer, Pointer, Pointer, Pointer] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, Pointer, Pointer, Pointer, Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("task.dispatch"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: [ExecuteCallbackRoot, PublishTerminalState]
-            }
-            TaskControlObservation {
-                "Move one terminal outcome from the sole Bray source claim.", "task_control_observation",
-                native: (TASK_CONTROL_OBSERVATION_SYMBOL = "bray_runtime_task_control_observation", [Pointer, Pointer] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("task.observation"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: [AcquireTerminalState, EstablishVisibility]
-            }
             TaskControlDestruction {
                 "Resolve the sole source claim after frame retirement.", "task_control_destruction",
                 native: (TASK_CONTROL_DESTRUCTION_SYMBOL = "bray_runtime_task_control_destruction", [Pointer] -> U32),
@@ -1086,26 +876,6 @@ macro_rules! runtime_role_catalog {
                 capabilities: [CooperativeExecution],
                 effects: [ReleaseCleanupStorage]
             }
-            TaskControlCallbackEntry {
-                "Enter the exact producer callback while retaining its dispatch context.", "task_control_callback_entry",
-                native: (TASK_CONTROL_CALLBACK_ENTRY_SYMBOL = "bray_runtime_task_control_callback_entry", [Pointer, Pointer, U8, Pointer] -> Usize),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, Pointer, U8, Pointer] -> Usize,
-                owner: Bootstrap, availability: All, bootstrap: ("task.callback_enter"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            TaskControlCallbackExit {
-                "Restore the prior producer callback after native return.", "task_control_callback_exit",
-                native: (TASK_CONTROL_CALLBACK_EXIT_SYMBOL = "bray_runtime_task_control_callback_exit", [Pointer, Usize, U8] -> Void),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, Usize, U8] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("task.callback_exit"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
             TaskControlWait {
                 "Register an admitted parent cell for terminal or retirement delivery.", "task_control_wait",
                 native: (TASK_CONTROL_WAIT_SYMBOL = "bray_runtime_task_control_wait", [Pointer, Pointer, U8] -> U32),
@@ -1115,26 +885,6 @@ macro_rules! runtime_role_catalog {
                 owner: Bootstrap, availability: All, bootstrap: ("task.wait"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [RegisterContinuation]
-            }
-            TaskControlRetirement {
-                "Request retirement after the sole outcome has moved.", "task_control_retirement",
-                native: (TASK_CONTROL_RETIREMENT_SYMBOL = "bray_runtime_task_control_retirement", [Pointer] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("task.request_retirement"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: [ReleaseCleanupStorage]
-            }
-            TaskControlComposition {
-                "Compose beneath the current authentic producer callback.", "task_control_composition",
-                native: (TASK_CONTROL_COMPOSITION_SYMBOL = "bray_runtime_task_control_composition", [Pointer, Pointer, U32, U64, Usize, U8, Pointer] -> U32),
-                service: Execution,
-                call_hook: (),
-                compiler: C [Pointer, Pointer, U32, U64, Usize, U8, Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("task.composition"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: [TransferFrame]
             }
             TaskAllocation {
                 "Allocate stable task-owned storage.", "task_allocation",
@@ -1335,15 +1085,6 @@ macro_rules! runtime_role_catalog {
                 owner: Bootstrap, availability: All, bootstrap: ("execution.task_resolution"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [AcquireTerminalState, EstablishVisibility]
-            }
-            TaskResultTransfer {
-                "Move one owned terminal outcome into its compiler-described result.", "task_result_transfer",
-                native: (TASK_RESULT_TRANSFER_SYMBOL = "bray_runtime_task_result_transfer", [Pointer, Pointer, Pointer] -> U32),
-                call_hook: (),
-                compiler: C [Pointer, Pointer, Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("task.result.transfer"), host_control: false,
-                capabilities: [],
-                effects: [MoveCompletion]
             }
             TerminalPublication {
                 "Publish one terminal run outcome.", "terminal_publication",
@@ -1593,24 +1334,6 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: [StructuredShutdown]
             }
-            FrameTaskBroadcast {
-                "Broadcast cancellation to tasks reachable from one frame.", "frame_task_broadcast",
-                native: (),
-                call_hook: (),
-                compiler: Bray [] -> Void,
-                owner: Compiler, availability: All, bootstrap: (), host_control: false,
-                capabilities: [],
-                effects: [BroadcastFrameTasks]
-            }
-            FrameLifecycleResolution {
-                "Resolve async and ordinary lifecycle state retained by one frame.", "frame_lifecycle_resolution",
-                native: (),
-                call_hook: (),
-                compiler: Bray [] -> Void,
-                owner: Compiler, availability: All, bootstrap: (), host_control: false,
-                capabilities: [],
-                effects: [ResolveFrameLifecycle]
-            }
             FrameCompletionMove {
                 "Move a frame's completed result into its destination.", "frame_completion_move",
                 native: (FRAME_COMPLETION_MOVE_SYMBOL = "bray_runtime_frame_completion_move", [Pointer, Pointer] -> Void),
@@ -1619,15 +1342,6 @@ macro_rules! runtime_role_catalog {
                 owner: Bootstrap, availability: All, bootstrap: ("activation.completion.take"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [MoveCompletion]
-            }
-            FrameDestruction {
-                "Infallibly destroy terminal frame storage.", "frame_destruction",
-                native: (),
-                call_hook: (),
-                compiler: Bray [] -> Void,
-                owner: Compiler, availability: All, bootstrap: (), host_control: false,
-                capabilities: [],
-                effects: [DestroyFrame]
             }
             PanicReportConstruction {
                 "Construct one owned panic report.", "panic_report_construction",
@@ -1647,24 +1361,6 @@ macro_rules! runtime_role_catalog {
                 owner: Bootstrap, availability: All, bootstrap: ("panic_propagation"), host_control: false,
                 capabilities: [],
                 effects: [PropagatePanic]
-            }
-            FrameCreation {
-                "Create one inactive erased protected frame.", "frame_creation",
-                native: (),
-                call_hook: (),
-                compiler: Bray [] -> Void,
-                owner: Compiler, availability: All, bootstrap: (), host_control: false,
-                capabilities: [],
-                effects: [CreateFrame]
-            }
-            InactiveFrameMove {
-                "Move one inactive erased protected frame before first resume.", "inactive_frame_move",
-                native: (),
-                call_hook: (),
-                compiler: Bray [] -> Void,
-                owner: Compiler, availability: All, bootstrap: (), host_control: false,
-                capabilities: [],
-                effects: [MoveFrame]
             }
             ActivationInspection {
                 "Inspect an inactive frame's requirements without consuming its registered lease.", "activation_inspection",
@@ -1701,15 +1397,6 @@ macro_rules! runtime_role_catalog {
                 owner: Bootstrap, availability: All, bootstrap: ("activation.composition.compose"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [ComposeAwaitedFrame]
-            }
-            ActivationRunSnapshot {
-                "Read the current run continuation for scheduler publication.", "activation_run_snapshot",
-                native: (ACTIVATION_RUN_SNAPSHOT_SYMBOL = "bray_runtime_activation_run_snapshot", [Pointer, U8, Pointer] -> Void),
-                call_hook: (),
-                compiler: C [Pointer, U8, Pointer] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("activation.run.snapshot"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
             }
             ActivationStep {
                 "Advance the exclusively owned activation chain by one producer transition.", "activation_step",

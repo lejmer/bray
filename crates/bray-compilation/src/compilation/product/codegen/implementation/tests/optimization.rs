@@ -666,7 +666,6 @@ fn scalar_and_nullable_branches_prune_native_demand_only_when_enabled() {
 
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .expect("test target must validate");
 
@@ -851,7 +850,6 @@ fn repeated_scalar_expressions_in_one_large_block_share_one_result() {
 
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .expect("fixture target must support code generation");
 
@@ -918,7 +916,6 @@ fn runtime_division_by_zero_panics_instead_of_dividing() {
 
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .expect("fixture target must support code generation");
 

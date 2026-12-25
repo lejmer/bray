@@ -242,7 +242,6 @@ mod tests {
 
         let target = compilation
             .selected_target()
-            .target()
             .codegen_target()
             .unwrap_or_else(|error| panic!("code generation target must resolve: {error:?}"));
 

@@ -102,15 +102,23 @@ fn completion_witnesses_require_proven_preservation_across_calls() {
         }
         trusted predicate live(owner: &Owner);
         trusted predicate done(owner: &Completed);
+        @link(name = "native")
+        @symbol(name = "owner")
         extern trusted func owner() -> Owner
             ensures(trusted live(owner = &result));
+        @link(name = "native")
+        @symbol(name = "acquire")
         extern func acquire() -> u64;
+        @link(name = "native")
+        @symbol(name = "mutate")
         extern func mutate(pos value: &mut Completed);
         func observe_completion(pos value: &Completed)
         {
             _ = acquire();
             _ = value.incidents;
         }
+        @link(name = "native")
+        @symbol(name = "publish_completion")
         extern func publish_completion(pos value: &Completed);
         func observe() -> u64
             executes(pure, total)
@@ -126,6 +134,8 @@ fn completion_witnesses_require_proven_preservation_across_calls() {
                 selected = selected, incidents = 0
             };
         }
+        @link(name = "native")
+        @symbol(name = "consume_completion")
         extern trusted func consume_completion(pos completed: Completed)
             requires(trusted done(owner = &completed));
         func caller()

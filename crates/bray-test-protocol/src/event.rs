@@ -1,7 +1,5 @@
 use std::sync::Arc;
 
-use bray_base::shared_slice;
-
 use crate::{TestIdentity, TestInfrastructureFailure, TestOutcome, TestStreamKind};
 
 /// Per-invocation monotonic event sequence assigned by the native host.
@@ -38,13 +36,6 @@ pub enum TestHostEventKind {
     CleanupComplete,
     /// Host infrastructure failed while owning this invocation.
     InfrastructureFailed(TestInfrastructureFailure),
-}
-
-impl TestHostEventKind {
-    /// Creates a stream event from one exact byte chunk.
-    pub fn stream_chunk(stream: TestStreamKind, bytes: impl IntoIterator<Item = u8>) -> Self {
-        Self::StreamChunk { stream, bytes: shared_slice(bytes) }
-    }
 }
 
 /// One test-identified event from a native product host.

@@ -64,7 +64,6 @@ fn imported_generic_templates_specialize_with_private_helpers_in_the_consumer() 
 
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .unwrap_or_else(|error| panic!("consumer target must validate: {error:?}"));
 
@@ -269,7 +268,6 @@ fn imported_implementation_members_dispatch_through_their_implementation_constra
 
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .unwrap_or_else(|error| panic!("consumer target must validate: {error:?}"));
 
@@ -386,7 +384,6 @@ fn imported_generic_template_families_merge_protected_frame_requirements() {
 
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .unwrap_or_else(|error| panic!("consumer target must validate: {error:?}"));
 
@@ -462,7 +459,6 @@ fn imported_completed_results_retain_concrete_cleanup_lanes() {
 
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .expect("fixture target must support code generation");
 
@@ -671,7 +667,6 @@ fn imported_generic_body_without_an_implementation_template_is_diagnosed() {
 
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .unwrap_or_else(|error| panic!("consumer target must validate: {error:?}"));
 
@@ -1209,7 +1204,6 @@ fn imported_generic_destructors_retain_their_receiver_continuations() {
 
     let target = consumer
         .selected_target()
-        .target()
         .codegen_target()
         .expect("fixture target must support code generation");
 

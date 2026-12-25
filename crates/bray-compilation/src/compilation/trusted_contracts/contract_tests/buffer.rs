@@ -126,6 +126,8 @@ fn nested_buffer_views_check_without_errors() {
 
         trusted predicate linked(owner: &LinkOwner);
 
+        @link(name = "native")
+        @symbol(name = "rewrite_link")
         extern trusted func rewrite_link(pos owner: &mut LinkOwner)
             ensures(trusted linked(&owner.*));
 
@@ -289,6 +291,8 @@ fn entry_slot_authority_preserves_its_pointer_without_granting_unowned_memory_ac
             using core.target;
             struct Slot {{ pointer: DataPointer<u32>; }}
             predicate slot(owner: &Slot) = core.memory.is_null<u32>(owner.pointer);
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque();
             func observe_slot(pos owner: &Slot)
                 requires(trusted slot(owner = owner))

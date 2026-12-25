@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
 use bray_binder::SymbolQueryProvider;
+use bray_checker::CheckerRequestContext;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     CallableAbi, CallableContractsQuery, CallableSignatureQuery, CallableSymbolId, DirectiveKind,
@@ -173,7 +174,17 @@ impl Compilation {
             return Ok(Arc::new(DiagnosticResult::new(None, diagnostics)));
         };
 
-        if abi == CallableAbi::Bray && symbol_directive.is_none() {
+        // The compiler provides these functions of the standard library itself.
+        if abi == CallableAbi::Bray
+            && platform_role.is_none()
+            && runtime_role.is_none()
+            && symbol_directive.is_none()
+            && self
+                .checker_context(cancellation)?
+                .implementation_hook(function.into())
+                .map_err(FactQueryError::from)?
+                .is_some()
+        {
             return Ok(Arc::new(DiagnosticResult::new(None, diagnostics)));
         }
 
@@ -852,22 +863,25 @@ extern trusted internal async func flush(pos handle: i32, pos extra: bool) -> i3
     }
 
     #[test]
-    fn ordinary_bray_externs_do_not_require_foreign_contracts() {
-        let compilation = compilation(
-            r#"module app;
+    fn an_extern_names_the_directives_that_it_lacks() {
+        for (directives, missing) in [
+            ("", 2),
+            ("@link(name = \"native\")", 1),
+            ("@symbol(name = \"external\")", 1),
+            ("@link(name = \"native\") @symbol(name = \"external\")", 0),
+        ] {
+            let compilation = compilation(&format!(
+                "module app;\n{directives}\nextern func external();\nfunc run() {{ external(); }}"
+            ));
 
-extern func supplied_elsewhere();
-"#,
-        );
+            let kinds = crate::test_support::diagnostic_kinds(compilation.check_diagnostics());
 
-        let function = source_function(&compilation, "supplied_elsewhere");
-
-        let result = compilation
-            .foreign_callable_contract(function)
-            .unwrap_or_else(|error| panic!("extern contract query must complete: {error:?}"));
-
-        assert!(result.diagnostics().is_empty());
-        assert!(result.value().is_none());
+            assert_eq!(
+                kinds,
+                vec![DiagnosticKind::CheckingMissingForeignCallableDirective; missing],
+                "{directives}"
+            );
+        }
     }
 
     #[test]

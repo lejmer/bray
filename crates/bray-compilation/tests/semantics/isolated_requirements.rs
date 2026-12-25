@@ -113,7 +113,7 @@ fn a_requirement_ends_when_the_body_may_have_stored_a_borrow() {
 #[test]
 fn a_value_without_a_known_origin_can_lead_anywhere() {
     let application = checked(
-        "extern trusted func found() -> &Bytes borrows();
+        "@link(name = \"native\") @symbol(name = \"found\") extern trusted func found() -> &Bytes borrows();
 
         func pass(pos slot: &Slot) { apart(trusted found(), slot); }",
     );
@@ -537,7 +537,7 @@ fn a_changed_reference_ends_what_is_required_of_the_storage_behind_it() {
 #[test]
 fn a_raw_pointer_given_to_outside_code_ends_the_isolation_of_storage_of_the_body() {
     assert_not_isolated(
-        "extern trusted func publish(pos pointer: DataPointer<Bytes>) writes(external);
+        "@link(name = \"native\") @symbol(name = \"publish\") extern trusted func publish(pos pointer: DataPointer<Bytes>) writes(external);
 
         func pass()
         {
@@ -611,7 +611,11 @@ fn an_address_that_other_code_got_can_come_back_in_a_value() {
         format!(
             "using core.atomic;
 
+            @link(name = \"native\")
+            @symbol(name = \"publish\")
             extern trusted func publish(pos pointer: DataPointer<Bytes>) writes(external);
+            @link(name = \"native\")
+            @symbol(name = \"fetch\")
             extern trusted func fetch() -> Raw borrows();
 
             func apart_atomic(pos item: &Bytes, pos slot: &core.atomic.Atomic<DataPointer<Bytes>>)
@@ -640,7 +644,7 @@ fn an_address_that_other_code_got_can_come_back_in_a_value() {
 #[test]
 fn an_address_stored_in_storage_from_elsewhere_can_lead_outside() {
     assert_not_isolated(
-        "extern trusted func shared() -> &mut Raw borrows();
+        "@link(name = \"native\") @symbol(name = \"shared\") extern trusted func shared() -> &mut Raw borrows();
 
         func pass(pos item: &Bytes, pos pointer: DataPointer<Bytes>)
             requires(isolated(storage = item.*, from = external))
@@ -658,6 +662,8 @@ fn a_promise_about_a_part_of_an_input_says_nothing_about_the_rest() {
             "struct Entry {{ mut item: &Bytes; mut count: usize; }}
             struct Log {{ mut last: &Entry; }}
 
+            @link(name = \"native\")
+            @symbol(name = \"watch\")
             extern trusted func watch(pos entry: &Entry, pos log: &mut Log)
                 ensures(isolated(storage = {storage}, from = log));
 
@@ -776,8 +782,14 @@ fn where_a_raw_pointer_from_a_caller_leads_is_only_known_from_a_requirement() {
             func aside_owned(pos item: &Bytes, pos boxed: Boxed)
                 requires(isolated(storage = item.*, from = boxed)) {{}}
 
+            @link(name = \"native\")
+            @symbol(name = \"at\")
             extern trusted func at(pos address: DataPointer<Bytes>) -> &Bytes;
+            @link(name = \"native\")
+            @symbol(name = \"behind\")
             extern trusted func behind(pos address: DataPointer<Bytes>) -> &Bytes borrows(address.*);
+            @link(name = \"native\")
+            @symbol(name = \"find\")
             extern trusted func find() -> &Bytes;
 
             static TABLE: Bytes = {{ count = 1 }};

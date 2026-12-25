@@ -182,10 +182,14 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
                     return std.memory.replace<ScalarReport>(&mut reports.left.report, fresh_report());
                 }}
 
+                @link(name = "native")
+                @symbol(name = "make_reports")
                 extern trusted func make_reports() -> ScalarReports
                     ensures(trusted reports_owned(owner = &result));
 
 
+                @link(name = "native")
+                @symbol(name = "change_report")
                 extern trusted func change_report(pos report: &mut ScalarReport);
 
                 trusted {asynchronous}func caller(pos marker: &Marker, pos choice: bool, pos replacement: ReportProgress)
@@ -372,7 +376,11 @@ fn mutable_slice_foreign_output_keeps_its_extent_authority() {
                 release();
             }
         }
+        @link(name = "native")
+        @symbol(name = "acquire")
         extern trusted func acquire() -> Result<Lock, u32>;
+        @link(name = "native")
+        @symbol(name = "release")
         extern trusted func release();
         trusted func caller(pos destination: &mut [u8]) -> Result<unit, u32>
         {
@@ -449,7 +457,7 @@ fn consuming_copyable_receivers_move_authority_and_retire_the_source() {
         ("let choice: u32 = 1; accept(choice);", None),
         (
             "let nested: Holder<u32> = { value = 1 }; require_nested(nested);",
-            Some(DiagnosticKind::CheckingNoApplicableCandidate),
+            Some(DiagnosticKind::CheckingIncompatibleExpressionType),
         ),
     ] {
         let source = r#"

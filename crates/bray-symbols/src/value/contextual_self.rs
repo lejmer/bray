@@ -1,7 +1,9 @@
+use super::substitution::{Substitution, SubstitutionMap};
 use super::{
     GenericSubstitutionId, SelfTypeContext, SemanticValueStore, SemanticValueStoreError, TraitApplicationData,
     TraitApplicationId, TypeData, TypeId,
 };
+use crate::IdMap;
 
 impl crate::SymbolGraph {
     /// Returns the nearest containing declaration that defines contextual `Self`.
@@ -31,7 +33,7 @@ impl SemanticValueStore {
         let contextual = self.intern_type(TypeData::ContextualSelf(context))?;
         let types = std::collections::BTreeMap::from([(contextual, replacement)]);
 
-        self.substitute_type_data(ty, &super::substitution::Substitution::Types(&types))
+        SubstitutionMap::new(self, &Substitution::Types(&types)).ty(&ty)
     }
 
     /// Replaces one declaration context's `Self` throughout a constant term and its types.
@@ -44,7 +46,7 @@ impl SemanticValueStore {
         let contextual = self.intern_type(TypeData::ContextualSelf(context))?;
         let types = std::collections::BTreeMap::from([(contextual, replacement)]);
 
-        self.substitute_constant_term_data(term, &super::substitution::Substitution::Types(&types))
+        SubstitutionMap::new(self, &Substitution::Types(&types)).constant_term(&term)
     }
 
     /// Replaces one declaration context's `Self` throughout every type of a semantic value.
@@ -57,7 +59,7 @@ impl SemanticValueStore {
         let contextual = self.intern_type(TypeData::ContextualSelf(context))?;
         let types = std::collections::BTreeMap::from([(contextual, replacement)]);
 
-        self.substitute_value_data(value, &super::substitution::Substitution::Types(&types))
+        self.substitute_value_data(value, &Substitution::Types(&types))
     }
 
     /// Replaces one declaration context's `Self` throughout a trait application.
@@ -85,7 +87,7 @@ impl SemanticValueStore {
         let contextual = self.intern_type(TypeData::ContextualSelf(context))?;
         let types = std::collections::BTreeMap::from([(contextual, replacement)]);
 
-        self.substitute_generic_substitution_data(substitution, &super::substitution::Substitution::Types(&types))
+        SubstitutionMap::new(self, &Substitution::Types(&types)).substitution(&substitution)
     }
 }
 

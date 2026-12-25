@@ -435,10 +435,20 @@ fn production_guard_cleanup_survives_loop_payload_transitions() {
                     self.value += 1;
                 }}
             }}
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern trusted func opaque();
+            @link(name = "native")
+            @symbol(name = "touch")
             extern trusted func touch<T>(pos value: &mut T);
+            @link(name = "native")
+            @symbol(name = "stop")
             extern trusted func stop() -> bool;
+            @link(name = "native")
+            @symbol(name = "take")
             extern trusted func take<T>(pos pending: &mut Pending<T>) -> T;
+            @link(name = "native")
+            @symbol(name = "suspend")
             extern trusted async func suspend();
             async func production_probe<T>(pos lock: &std.sync.SpinLock<Payload<T>>, pos mut pending: Pending<T>)
                 with(disposable<T>())

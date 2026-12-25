@@ -47,6 +47,8 @@ fn publishing_a_static_address_keeps_what_is_known_about_statics() {
                     {{
                         return publish(owner);
                     }}
+                    @link(name = "native")
+                    @symbol(name = "opaque")
                     extern func opaque();
                     trusted func observe(pos marker: &Marker)
                         requires(trusted live(marker)) executes(pure, total) {{}}
@@ -103,7 +105,11 @@ fn publishing_global_addresses_keeps_unpublished_input_ownership() {
                 {{
                     return trusted core.target.expose_address<Marker>(core.memory.address_of<Marker>({address}));
                 }}
+                @link(name = "native")
+                @symbol(name = "opaque")
                 extern func opaque();
+                @link(name = "native")
+                @symbol(name = "observe")
                 extern trusted func observe(pos owner: Owner)
                     requires(trusted live(&owner.marker));
                 func caller()

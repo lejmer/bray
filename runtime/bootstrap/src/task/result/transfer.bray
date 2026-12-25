@@ -111,17 +111,6 @@ trusted internal predicate transfer_acquired(owner: &bray.runtime.bootstrap.task
 
 internal predicate transferred(owner: &Transfer) = transfer_acquired(owner = &owner.acquisition);
 
-@abi(c)
-trusted internal func transfer(
-    pos mut outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-    pos destination: DataPointer<u8>,
-    pos layout_pointer: DataPointer<Layout>
-) -> u32
-    requires(trusted transfer_entry(outcome = &outcome, destination = &destination, layout = layout_pointer))
-{
-    return trusted finish_transfer(trusted take_transfer(&mut outcome, &destination, layout_pointer));
-}
-
 trusted internal func finish_transfer(pos owner: Transfer) -> u32
     requires(
         trusted transferred(owner = &owner),

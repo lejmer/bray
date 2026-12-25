@@ -184,26 +184,7 @@ trusted internal func readiness_status(pos owner: &bray.runtime.bootstrap.activa
         origin = snapshot.origin
     };
 
-    let current_lane_pointer = std.memory.address_of<bray.runtime.bootstrap.scheduler.Lane>(&lane);
-    let requirements = std.memory.address_of<bray.runtime.bootstrap.scheduler.Requirements>(&required);
-
-    let authorize = trusted lambda(
-        pos current: DataPointer<bray.runtime.bootstrap.scheduler.Lane>,
-        pos requirements: DataPointer<bray.runtime.bootstrap.scheduler.Requirements>
-    )
-        ensures(
-            trusted bray.runtime.bootstrap.scheduler.lane_slot(pointer = current),
-            trusted bray.runtime.bootstrap.scheduler.requirements_slot(pointer = requirements)
-        )
-        executes(pure, total) {};
-
-    authorize(current_lane_pointer, requirements);
-
-    let status: u32 = if trusted bray.runtime.bootstrap.scheduler.compatibility(
-        current_lane_pointer,
-        requirements,
-        thread
-    ) != 0
+    let status: u32 = if bray.runtime.bootstrap.scheduler.compatible(lane, required, thread)
     {
         yield 0;
     }
