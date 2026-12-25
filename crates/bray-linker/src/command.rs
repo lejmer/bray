@@ -44,8 +44,12 @@ fn gnu_compiler_arguments(
 
     arguments.extend(["-pthread".into(), "-static-libgcc".into()]);
 
-    if matches!(plan.policy().optimization(), LinkTimeOptimizationPolicy::ThinLto { .. }) {
+    // The toolchain ships LLD beside its compiler driver. Another system's driver may only have its own linker.
+    if !through_wsl {
         arguments.push("-fuse-ld=lld".into());
+    }
+
+    if matches!(plan.policy().optimization(), LinkTimeOptimizationPolicy::ThinLto { .. }) {
         arguments.push("-flto=thin".into());
     }
 
