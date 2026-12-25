@@ -223,18 +223,28 @@ impl TrustedConditions<'_, '_> {
                 let gone = gone.next().expect("every visit goes through the same locations");
                 let mut values = Vec::new();
 
-                terms.visit_held(|holder, ty, term| {
+                let has_owner = |holder, ty| {
+                    let is_live = match holder {
+                        Holder::Value(value) => live.is_value_live(value),
+                        Holder::Storage | Holder::Input(_) => true,
+                    };
+
                     let held = self.premises.constants.unborrowed_type(ty);
 
+                    is_live && !self.premises.trusted.copyable.contains(&held)
+                };
+
+                terms.visit_held(has_owner, |holder, ty, value| {
+                    if value.is_unknown() {
+                        return;
+                    }
+
                     let is_whole = match holder {
-                        Holder::Value(value) if !live.is_value_live(value) => return,
                         Holder::Value(_) | Holder::Storage => true,
                         Holder::Input(path) => !gone.contains(&path),
                     };
 
-                    if !term.is_unknown() && !self.premises.trusted.copyable.contains(&held) {
-                        values.push(HeldValue { value: term.clone(), ty, is_whole });
-                    }
+                    values.push(HeldValue { value, ty, is_whole });
                 });
 
                 // Most operations leave every owner as it is.

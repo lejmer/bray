@@ -76,7 +76,7 @@ impl MemoryOrigins<'_, '_> {
         &mut self,
         id: MirOperationId,
         operation: &MirOperation,
-        written: &Origins,
+        written: &Rc<Origins>,
         terms: &TermsAt<'_>,
     ) {
         let changes = self.changes(id, operation, terms);
@@ -86,7 +86,7 @@ impl MemoryOrigins<'_, '_> {
         if let MirOperationKind::Store { destination, value, .. } = operation.kind()
             && is_behind_reference(destination.projections())
         {
-            let stored = self.of_operand(value, terms);
+            let stored = Rc::new(self.of_operand(value, terms));
 
             for memory in self.of_term(&terms.place(destination)) {
                 store(&mut self.held.stored, memory, &stored);
@@ -99,7 +99,7 @@ impl MemoryOrigins<'_, '_> {
         &mut self,
         location: BodyLocation,
         mut changes: Vec<MemoryChange>,
-        written: &Origins,
+        written: &Rc<Origins>,
         terms: &TermsAt<'_>,
     ) {
         for change in &mut changes {
@@ -112,8 +112,9 @@ impl MemoryOrigins<'_, '_> {
 
                     (written, &mut self.held.stored_by_calls)
                 }
-                MemoryChangeKind::Store(_) => (&change.shared, &mut self.held.stored),
-                MemoryChangeKind::MoveOut(_) | MemoryChangeKind::End => (&Origins::new(), &mut self.held.stored),
+                // The change keeps its own set, because it outlives what is held here.
+                MemoryChangeKind::Store(_) => (&Rc::new(change.shared.clone()), &mut self.held.stored),
+                MemoryChangeKind::MoveOut(_) | MemoryChangeKind::End => (&Rc::default(), &mut self.held.stored),
             };
 
             if !stored.is_empty() {
@@ -122,7 +123,9 @@ impl MemoryOrigins<'_, '_> {
                 }
             }
 
-            share(&mut self.held.shared, &change.shared);
+            if !change.shared.is_subset(&self.held.shared) {
+                Rc::make_mut(&mut self.held.shared).extend(&change.shared);
+            }
         }
 
         self.changes.insert(location, changes);
@@ -130,7 +133,7 @@ impl MemoryOrigins<'_, '_> {
 }
 
 /// The pointers that some code may have stored in memory, by where a pointer to that memory came from.
-type StoredPointers = BTreeMap<Origin, Origins>;
+type StoredPointers = BTreeMap<Origin, Rc<Origins>>;
 
 /// The origins of what memory may hold at some point of a body. Most blocks add nothing, so they share what they hold.
 #[derive(Default)]
@@ -151,13 +154,13 @@ impl HeldPointers {
 
         for (place, stored) in &*self.stored {
             if memory.iter().any(|origin| origin.may_overlap(*place, &self.shared)) {
-                found.extend(stored);
+                found.extend(&**stored);
             }
         }
 
         for (place, stored) in &*self.stored_by_calls {
-            if is_handed_over(memory, &Origins::from([*place])) {
-                found.extend(stored);
+            if is_handed_over(memory, *place) {
+                found.extend(&**stored);
             }
         }
 
@@ -198,15 +201,25 @@ impl HeldPointers {
 }
 
 /// Adds the origins of pointers stored in some memory, and returns whether some are new.
-fn store(places: &mut Rc<StoredPointers>, memory: Origin, stored: &Origins) -> bool {
-    if places.get(&memory).is_some_and(|known| stored.is_subset(known)) {
+fn store(places: &mut Rc<StoredPointers>, memory: Origin, stored: &Rc<Origins>) -> bool {
+    let is_known = places
+        .get(&memory)
+        .is_some_and(|known| Rc::ptr_eq(known, stored) || stored.is_subset(known));
+
+    !is_known && share(Rc::make_mut(places).entry(memory).or_default(), stored)
+}
+
+/// Adds origins to others, which stay the same set as long as they can, and returns whether some are new.
+pub(super) fn share(known: &mut Rc<Origins>, origins: &Rc<Origins>) -> bool {
+    if Rc::ptr_eq(known, origins) || origins.is_subset(known) {
         return false;
     }
 
-    extend(Rc::make_mut(places).entry(memory).or_default(), stored)
-}
+    if known.is_empty() {
+        *known = Rc::clone(origins);
 
-/// Adds memory that other code got to know, and returns whether some is new.
-fn share(known: &mut Rc<Origins>, shared: &Origins) -> bool {
-    !shared.is_subset(known) && extend(Rc::make_mut(known), shared)
+        return true;
+    }
+
+    extend(Rc::make_mut(known), origins)
 }

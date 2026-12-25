@@ -14,7 +14,7 @@ use super::find::BodyPremises;
 use super::lent::lent_operands;
 use super::operations::ContractCall;
 use super::origins::{Origin, Origins};
-use super::stored::HeldPointers;
+use super::stored::{HeldPointers, share};
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::loans::{is_behind_reference, reference_depth};
 use crate::flow::paths::MovePathId;
@@ -30,7 +30,7 @@ pub(super) struct MemoryOrigins<'find, 'body> {
     /// The origins of what the values behind some borrows lead to, without where the borrows themselves point.
     behind: HashMap<BodyValueName, Origins>,
     /// The origins of what each location may leave in the places that it writes.
-    written: HashMap<BodyLocation, Origins>,
+    written: HashMap<BodyLocation, Rc<Origins>>,
     /// What memory may hold where the search is, and after each block.
     pub(super) held: HeldPointers,
     held_after: HashMap<MirBlockId, HeldPointers>,
@@ -121,7 +121,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                     if let Some(change) = self.change_between(terminator, terms) {
                         let written = change.changed.iter().copied().chain([Origin::Outside]).collect();
 
-                        self.add_changes(location, vec![change], &written, terms);
+                        self.add_changes(location, vec![change], &Rc::new(written), terms);
                     }
                 }
             });
@@ -305,7 +305,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 });
 
                 let origins = match name {
-                    BodyValueName::Written(location, _) => self.written.get(&location),
+                    BodyValueName::Written(location, _) => self.written.get(&location).map(|origins| &**origins),
                     name => self.names.get(&name),
                 };
 
@@ -538,6 +538,8 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             self.given.insert(id, given);
         }
 
+        let written = Rc::new(written);
+
         self.add_stored(id, operation, &written, terms);
 
         let mut changed = false;
@@ -566,7 +568,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             changed |= add(&mut self.names, name, result);
         }
 
-        changed | add(&mut self.written, BodyLocation::Operation(id), written)
+        changed | share(self.written.entry(BodyLocation::Operation(id)).or_default(), &written)
     }
 
     /// Returns the origins of what can still lead to memory after an operation that can't keep the borrows in `lent`.
