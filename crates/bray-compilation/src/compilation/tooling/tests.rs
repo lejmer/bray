@@ -1,5 +1,5 @@
-use bray_bound_tree::{BoundReferenceTarget, BoundUnitKind};
-use bray_diagnostics::DiagnosticKind;
+use bray_bound_tree::BoundReferenceTarget;
+use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_source::{SourceId, TextSize};
 
 use super::SemanticAvailability;
@@ -293,7 +293,39 @@ fn symbol_queries_do_not_use_enclosing_declarations_as_fallbacks() {
 }
 
 #[test]
-fn diagnostic_queries_preserve_source_unit_and_package_scope() {
+fn source_diagnostics_report_a_constant_cycle_where_the_check_does() {
+    let source = r#"
+        module app;
+
+        func main()
+        {
+            let value: i32 = SECOND;
+        }
+
+        const FIRST: i32 = SECOND;
+        const SECOND: i32 = FIRST;
+    "#;
+
+    let served = compilation(source)
+        .semantic_diagnostics_for_source(SourceId::new(0), &CancellationToken::new(), QueryPriority::Interactive)
+        .unwrap_or_else(|error| panic!("semantic diagnostics must complete: {error:?}"));
+
+    let cycles = |diagnostics: &DiagnosticBag| {
+        diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingCyclicConstantDefinition)
+            .map(|diagnostic| diagnostic.primary_span())
+            .collect::<Vec<_>>()
+    };
+
+    let served = cycles(&served);
+
+    assert_eq!(served.len(), 1);
+    assert_eq!(served, cycles(compilation(source).check_diagnostics()));
+}
+
+#[test]
+fn diagnostic_queries_preserve_source_and_package_scope() {
     let compilation = compilation(
         r#"
             module app
@@ -318,20 +350,12 @@ fn diagnostic_queries_preserve_source_unit_and_package_scope() {
 
     assert!(compilation.state.check_diagnostics.get().is_none());
 
-    let key = compilation
-        .declared_unit_keys()
-        .unwrap_or_else(|error| panic!("unit keys must be available: {error:?}"))
-        .iter()
-        .find(|key| key.kind() == BoundUnitKind::CallableBody)
-        .cloned()
-        .unwrap_or_else(|| panic!("callable body key must be available"));
-
-    let unit_diagnostics = compilation
-        .diagnostics_for_unit(key, &cancellation, QueryPriority::Interactive)
-        .unwrap_or_else(|error| panic!("unit diagnostics must complete: {error:?}"));
+    let semantic_diagnostics = compilation
+        .semantic_diagnostics_for_source(SourceId::new(0), &cancellation, QueryPriority::Interactive)
+        .unwrap_or_else(|error| panic!("semantic diagnostics must complete: {error:?}"));
 
     assert!(
-        unit_diagnostics
+        semantic_diagnostics
             .iter()
             .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::BindingUnresolvedName })
     );

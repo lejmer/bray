@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::BoundUnitKind;
+use bray_declarations::DeclarationRecord;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnyConstantDefinitionId, AnySymbolId, CallableContractSet, CallableContractsQuery, CallableDefinitionId,
@@ -160,7 +161,7 @@ impl Compilation {
             });
         }
 
-        self.evaluate_definitions_in_order(cancellation)?;
+        self.evaluate_definitions_in_order(self.product_source_graph()?.declarations().declarations(), cancellation)?;
 
         let source_graph = self.product_source_graph()?;
 
@@ -454,19 +455,20 @@ impl Compilation {
             .collect())
     }
 
-    /// Evaluates the definitions that can lead back to themselves, in source order.
+    /// Evaluates those of the declared definitions that can lead back to themselves, in source order.
     ///
     /// The reference that closes a cycle gets the error, so it depends on the definition that is evaluated first. This
     /// runs before several threads ask for definitions. A constant of a generic type or a trait has no value of its own,
     /// so its cycles are found where its type is used.
     pub(in crate::compilation) fn evaluate_definitions_in_order(
         &self,
+        declarations: &[DeclarationRecord],
         cancellation: &CancellationToken,
     ) -> Result<(), FactQueryError> {
         let binder = self.binding_context(cancellation)?;
         let symbols = self.symbol_graph()?;
 
-        for declaration in self.product_source_graph()?.declarations().declarations() {
+        for declaration in declarations {
             cancellation.check()?;
 
             let Some(symbol) = symbols.symbol_for_declaration(declaration.id()) else {
@@ -496,7 +498,7 @@ impl Compilation {
     }
 
     /// Checks declarations on all threads and returns the results in the order of the declarations.
-    fn check_each<T: Sync, R: Send>(
+    pub(in crate::compilation) fn check_each<T: Sync, R: Send>(
         &self,
         declarations: &[T],
         cancellation: &CancellationToken,

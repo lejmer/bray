@@ -110,6 +110,14 @@ impl ExecutionSlots {
         state.interactive_waiters == 0 || state.interactive_streak >= MAX_INTERACTIVE_STREAK
     }
 
+    /// Whether ordinary work should give its slot to an interactive request that waits for one.
+    pub(super) fn must_yield(&self, priority: &QueryPriorityDemand) -> bool {
+        priority.current() != QueryPriority::Interactive
+            && self
+                .state()
+                .is_ok_and(|state| state.active >= self.limit && state.interactive_waiters > 0)
+    }
+
     pub(super) fn state(&self) -> Result<MutexGuard<'_, SlotState>, FactQueryError> {
         self.state.lock().map_err(|_| {
             panic!(

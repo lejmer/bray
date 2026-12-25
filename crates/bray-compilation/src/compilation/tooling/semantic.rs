@@ -257,14 +257,12 @@ impl Compilation {
                 (source.full_range().start(), source.full_range().end(), key.kind())
             });
 
-            let mut units = Vec::new();
-
-            for key in keys {
+            let families = self.check_each(&keys, cancellation, |key| {
                 // Family traversal owns a shared identity while expanding nested units.
-                units.extend(self.bound_unit_family_with_cancellation(key, cancellation)?);
-            }
+                self.bound_unit_family_with_cancellation(key.clone(), cancellation)
+            })?;
 
-            Ok(units)
+            Ok(families.into_iter().flatten().collect())
         })
     }
 
