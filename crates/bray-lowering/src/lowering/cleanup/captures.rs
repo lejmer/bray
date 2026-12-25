@@ -173,6 +173,7 @@ impl Lowerer<'_> {
 
         Ok(state)
     }
+
     /// Ends the value in `place` as a body that isn't a frame does.
     fn push_synchronous_end(
         &mut self,

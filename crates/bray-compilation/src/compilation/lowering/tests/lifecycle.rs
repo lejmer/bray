@@ -1963,13 +1963,21 @@ fn ordinary_finalizers_keep_selected_execution_in_the_enclosing_cleanup() {
             .expect("`owner` has its parameter storage");
 
         // The normal and the panicking exit both resolve the owner, whose lifecycle helper runs the finalizer. An
-        // async finalizer suspends inside the enclosing frame, so its cleanup retains that frame.
+        // async finalizer suspends inside the enclosing frame, so its cleanup retains that frame. Only the entry for
+        // synchronous code that drops the unstarted frame can't suspend it.
         let retained = lifecycle_resolutions(mir, owner);
 
         assert!(retained.len() >= 2, "{source}: {mir:?}");
 
-        assert!(
-            retained.iter().all(|retained| *retained == !execution.is_empty()),
+        let expected = if execution.is_empty() {
+            0
+        } else {
+            retained.len() - 1
+        };
+
+        assert_eq!(
+            retained.iter().filter(|retained| **retained).count(),
+            expected,
             "{source}: {mir:?}"
         );
     }
@@ -2080,11 +2088,12 @@ fn ordinary_async_finalizers_suspend_with_live_owner_guards() {
         .map(|(id, _)| id)
         .expect("`owner` has its parameter storage");
 
-    // The owner's lifecycle helper drives the async finalizer in the enclosing frame, so its cleanup retains it.
+    // The owner's lifecycle helper drives the async finalizer in the enclosing frame, so its cleanup retains it. Only
+    // the entry for synchronous code that drops the unstarted frame can't suspend it.
     let resolutions = lifecycle_resolutions(mir, owner);
 
     assert!(
-        !resolutions.is_empty() && resolutions.iter().all(|retained| *retained),
+        resolutions.len() >= 2 && resolutions.iter().filter(|retained| !**retained).count() == 1,
         "{mir:?}"
     );
 }
