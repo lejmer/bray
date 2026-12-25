@@ -3,7 +3,8 @@
   "identity": "bray_runtime_bootstrap",
   "version": { "workspace": true },
   "source_roots": [
-    { "name": "runtime", "path": "src" }
+    { "name": "runtime", "path": "src" },
+    { "name": "tests", "path": "tests" }
   ],
   "products": [
     {
@@ -20,6 +21,21 @@
       ],
       "dependencies": [],
       "outputs": ["package_interface", "package_implementation", "package_native_implementation", "static_library"]
+    },
+    {
+      "name": "tests",
+      "kind": "test",
+      "tested_library": "runtime",
+      "source_roots": ["tests"],
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "aarch64-windows",
+        "x86-64-linux",
+        "x86-64-macos",
+        "x86-64-windows"
+      ],
+      "outputs": ["executable"]
     }
   ]
 }

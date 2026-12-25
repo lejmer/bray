@@ -124,7 +124,9 @@ pub(super) fn smoke_test(package: &Package, target: NativeTarget, directory: &Pa
         super::synchronous::smoke_test(package, target, directory)
     })?;
 
-    Ok(())
+    xtask::progress::run("Running the tests of the runtime package", || {
+        super::package_tests::run(package, target, directory)
+    })
 }
 
 pub(super) fn add_package_dependencies(
@@ -152,7 +154,7 @@ pub(super) fn add_package_dependencies(
         .collect::<Result<Vec<_>, _>>()?;
 
     let (inputs, links) =
-        crate::native_package::standard_library_inputs(&owned, target, standard_library.path(), [], directory)
+        crate::native_package::standard_library_inputs(&owned, target, standard_library.path(), directory)
             .map_err(CommandError::Bootstrap)?;
 
     package.native_links = links;
@@ -420,7 +422,7 @@ fn compile_smoke(
     }
 
     for link in native_links {
-        command.arg("-l").arg(crate::rust_native_link_argument(link));
+        command.arg("-l").arg(crate::native_archive::rust_native_link_argument(link));
     }
 
     if let Some(map) = map {

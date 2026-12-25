@@ -1,0 +1,486 @@
+@target(target.platform.native_threads)
+trusted module bray.runtime.bootstrap.tests.scheduler;
+
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host.product;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler;
+
+const THREAD: u64 = 7;
+
+const OTHER_THREAD: u64 = 8;
+
+// Every kind of lane that a thread can serve.
+const LANES: u32 = 15;
+
+const MIGRATABLE: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Lane =
+{
+    placement = 0,
+    thread = 0
+};
+
+@test
+trusted func ready_tasks_are_taken_in_the_order_of_their_wakes()
+{
+    let owner = scheduler(limit = 8);
+    let first = trusted admit(&owner, 1);
+    let second = trusted admit(&owner, 2);
+
+    assert(trusted wake(&owner, second) == 1);
+    assert(trusted wake(&owner, first) == 1);
+    assert(trusted taken_task(&owner) == 2);
+    assert(trusted taken_task(&owner) == 1);
+    assert(trusted taken_task(&owner) == 0);
+}
+
+@test
+trusted func a_yielding_task_goes_behind_the_ready_tasks()
+{
+    let owner = scheduler(limit = 8);
+    let yielding = trusted admit(&owner, 1);
+    let ready = trusted admit(&owner, 2);
+
+    assert(trusted wake(&owner, yielding) == 1);
+    assert(trusted wake(&owner, ready) == 1);
+    assert(trusted taken_task(&owner) == 1);
+    assert(trusted suspend(&owner, yielding) == 0);
+    assert(trusted wake(&owner, yielding) == 1);
+    assert(trusted taken_task(&owner) == 2);
+    assert(trusted taken_task(&owner) == 1);
+}
+
+@test
+trusted func repeated_wakes_of_a_queued_task_count_once()
+{
+    let owner = scheduler(limit = 8);
+    let task = trusted admit(&owner, 1);
+
+    assert(trusted wake(&owner, task) == 1);
+    assert(trusted wake(&owner, task) == 0);
+    assert(trusted taken_task(&owner) == 1);
+    assert(trusted suspend(&owner, task) == 0);
+    assert(trusted taken_task(&owner) == 0);
+}
+
+@test
+trusted func a_wake_during_a_run_queues_the_task_again()
+{
+    let owner = scheduler(limit = 8);
+    let task = trusted admit(&owner, 1);
+
+    assert(trusted wake(&owner, task) == 1);
+    assert(trusted taken_task(&owner) == 1);
+    assert(trusted wake(&owner, task) == 0);
+    assert(trusted taken_task(&owner) == 0);
+    assert(trusted suspend(&owner, task) == 0);
+
+    match trusted take(&owner)
+    {
+        case ?ready
+        {
+            assert(ready.registration == task);
+            assert(ready.cause == bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT);
+        }
+        case none { panic("the wake was lost"); }
+    }
+}
+
+@test
+trusted func a_task_keeps_the_cause_of_its_first_wake()
+{
+    let owner = scheduler(limit = 8);
+    let task = trusted admit(&owner, 1);
+
+    assert(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.wake_registration(
+            &owner,
+            task,
+            bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.WAKE_TIMER,
+            40
+        ) == 1
+    );
+
+    assert(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.wake_registration(
+            &owner,
+            task,
+            bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.WAKE_CANCELLATION,
+            50
+        ) == 0
+    );
+
+    match trusted take(&owner)
+    {
+        case ?ready
+        {
+            assert(ready.cause == bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.WAKE_TIMER);
+            assert(ready.queued_at == 40);
+            assert(ready.wakes == 1);
+        }
+        case none { panic("the task isn't ready"); }
+    }
+}
+
+@test
+trusted func cancellation_during_a_run_queues_the_suspended_task()
+{
+    let owner = scheduler(limit = 8);
+    let task = trusted admit(&owner, 1);
+
+    assert(trusted wake(&owner, task) == 1);
+    assert(trusted taken_task(&owner) == 1);
+
+    assert(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_registration(
+            &owner,
+            task,
+            MIGRATABLE,
+            bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.WAKE_CANCELLATION,
+            0
+        ) == 0
+    );
+
+    match trusted take(&owner)
+    {
+        case ?ready
+        {
+            assert(ready.cause == bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.WAKE_CANCELLATION);
+        }
+        case none { panic("the cancelled task isn't ready"); }
+    }
+}
+
+@test
+trusted func a_wake_cannot_reach_an_ended_task_or_its_successor()
+{
+    let owner = scheduler(limit = 8);
+    let ended = trusted admit(&owner, 1);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.withdraw_registration(&owner, ended);
+
+    let successor = trusted admit(&owner, 2);
+
+    assert(successor != ended);
+    assert(trusted wake(&owner, ended) == 2);
+    assert(trusted taken_task(&owner) == 0);
+    assert(trusted wake(&owner, successor) == 1);
+    assert(trusted taken_task(&owner) == 2);
+}
+
+@test
+trusted func withdrawal_removes_a_queued_task()
+{
+    let owner = scheduler(limit = 8);
+    let task = trusted admit(&owner, 1);
+
+    assert(trusted wake(&owner, task) == 1);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.withdraw_registration(&owner, task);
+
+    assert(trusted taken_task(&owner) == 0);
+}
+
+@test
+trusted func the_limit_counts_running_tasks_and_not_admitted_ones()
+{
+    let owner = scheduler(limit = 1);
+    let first = trusted admit(&owner, 1);
+    let second = trusted admit(&owner, 2);
+
+    assert(trusted wake(&owner, first) == 1);
+    assert(trusted wake(&owner, second) == 1);
+    assert(trusted taken_task(&owner) == 1);
+    assert(trusted taken_task(&owner) == 0);
+    assert(trusted suspend(&owner, first) == 0);
+    assert(trusted taken_task(&owner) == 2);
+}
+
+@test
+trusted func a_parked_task_lends_its_slot_and_stays_claimed()
+{
+    let owner = scheduler(limit = 1);
+    let parked = trusted admit(&owner, 1);
+    let other = trusted admit(&owner, 2);
+
+    assert(trusted wake(&owner, parked) == 1);
+    assert(trusted wake(&owner, other) == 1);
+    assert(trusted taken_task(&owner) == 1);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_slot(&owner, parked) == 1);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_slot(&owner, parked) == 0);
+    assert(trusted wake(&owner, parked) == 0);
+    assert(trusted taken_task(&owner) == 2);
+    assert(trusted taken_task(&owner) == 0);
+
+    // The other task uses the only slot, so the parked one can't continue yet.
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire_slot(&owner, parked) == 0);
+
+    assert(trusted suspend(&owner, other) == 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire_slot(&owner, parked) == 1);
+    assert(trusted taken_task(&owner) == 0);
+    assert(trusted suspend(&owner, parked) == 0);
+    assert(trusted taken_task(&owner) == 1);
+}
+
+@test
+trusted func a_task_bound_to_a_thread_waits_for_that_thread()
+{
+    let owner = scheduler(limit = 8);
+
+    let task = trusted admit_to(
+        &owner,
+        1,
+        {
+            placement = 2,
+            thread = OTHER_THREAD
+        }
+    );
+
+    assert(trusted wake(&owner, task) == 1);
+    assert(trusted taken_task(&owner) == 0);
+
+    match trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire(&owner, OTHER_THREAD, LANES, none)
+    {
+        case ?ready { assert(ready.registration == task); }
+        case none { panic("the thread of the task must receive it"); }
+    }
+}
+
+@test
+trusted func admission_grows_past_the_first_storage()
+{
+    let owner = scheduler(limit = 100);
+    let mut task: u64 = 1;
+
+    while task <= 100
+    {
+        assert(trusted wake(&owner, trusted admit(&owner, task)) == 1);
+
+        task += 1;
+    }
+
+    task = 1;
+
+    while task <= 100
+    {
+        assert(trusted taken_task(&owner) == task);
+
+        task += 1;
+    }
+}
+
+@test
+trusted func main_work_takes_its_turn_between_movable_tasks()
+{
+    let owner = scheduler(limit = 1);
+    let mut task: u64 = 1;
+    let mut first: u64 = 0;
+
+    while task <= 64
+    {
+        let registration = trusted admit(&owner, task);
+
+        assert(trusted wake(&owner, registration) == 1);
+
+        if task == 1
+        {
+            first = registration;
+        }
+
+        task += 1;
+    }
+
+    let main = trusted admit_to(
+        &owner,
+        100,
+        {
+            placement = 3,
+            thread = THREAD
+        }
+    );
+
+    assert(trusted wake(&owner, main) == 1);
+    assert(trusted taken_task(&owner) == 1);
+    assert(trusted suspend(&owner, first) == 0);
+    assert(trusted taken_task(&owner) == 100);
+}
+
+@test
+trusted func a_lane_needs_its_capability()
+{
+    // The bits are cooperative, local, migratable and main.
+    assert(lane_status(capabilities = 1, affinity = 2, lanes = 0) == 3);
+
+    assert(lane_status(capabilities = 1, affinity = 0, lanes = 1) == 3);
+    assert(lane_status(capabilities = 1, affinity = 1, lanes = 0) == 2);
+    assert(lane_status(capabilities = 14, affinity = 0, lanes = 0) == 1);
+}
+
+@test
+trusted func a_lane_follows_the_affinity_of_the_task()
+{
+    assert(lane_status(capabilities = LANES, affinity = 0, lanes = 0) == 0);
+
+    let (pinned, _) = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.choose_lane(
+        LANES,
+        THREAD,
+        {
+            affinity = 1,
+            lanes = 0,
+            origin = OTHER_THREAD
+        }
+    );
+
+    assert(pinned.placement == 2);
+    assert(pinned.thread == OTHER_THREAD);
+
+    let (main, _) = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.choose_lane(
+        LANES,
+        THREAD,
+        {
+            affinity = 2,
+            lanes = 0,
+            origin = OTHER_THREAD
+        }
+    );
+
+    assert(main.placement == 3);
+    assert(main.thread == THREAD);
+
+    // A task pinned to another thread can't also need the main thread.
+    assert(lane_status(capabilities = LANES, affinity = 1, lanes = 1) == 4);
+}
+
+func lane_status(capabilities: u32, affinity: u32, lanes: u32) -> u32
+{
+    let (_, status) = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.choose_lane(
+        capabilities,
+        THREAD,
+        {
+            affinity = affinity,
+            lanes = lanes,
+            origin = OTHER_THREAD
+        }
+    );
+
+    return status;
+}
+
+trusted func scheduler(limit: usize) -> bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference
+    ensures(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = &result),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.owned_reference(owner = &result)
+    )
+{
+    let permit = trusted lambda()
+        ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.host.product.native_host()) {};
+
+    permit();
+
+    match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.create(LANES, THREAD, limit)
+    {
+        case ?owner { return owner; }
+        case none { panic("no memory for the scheduler"); }
+    }
+}
+
+trusted func admit(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference, pos task: u64) -> u64
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+{
+    return trusted admit_to(owner, task, MIGRATABLE);
+}
+
+trusted func admit_to(
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference,
+    pos task: u64,
+    pos lane: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Lane
+) -> u64
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+{
+    let mut prepared: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Prepared =
+    {
+        entries = none,
+        queues = none
+    };
+
+    while true
+    {
+        match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.try_admit(
+            owner,
+            &mut prepared,
+            task,
+            0,
+            lane,
+            none
+        )
+        {
+            case Ok(registration)
+            {
+                assert(registration != 0);
+
+                return registration;
+            }
+            case Error(request)
+            {
+                assert(
+                    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.prepare_growth(
+                        owner,
+                        &mut prepared,
+                        request
+                    )
+                );
+            }
+        }
+    }
+}
+
+trusted func wake(
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference,
+    pos registration: u64
+) -> u32
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+{
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.wake_registration(
+        owner,
+        registration,
+        bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT,
+        0
+    );
+}
+
+trusted func take(
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference
+) -> bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Observation?
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+{
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire(owner, THREAD, LANES, none);
+}
+
+// Takes the next ready task. Zero means that none is ready.
+trusted func taken_task(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference) -> u64
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+{
+    return match trusted take(owner)
+    {
+        case ?ready { yield ready.task; }
+        case none { yield 0; }
+    };
+}
+
+trusted func suspend(
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference,
+    pos registration: u64
+) -> u32
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
+{
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_registration(
+        owner,
+        registration,
+        MIGRATABLE,
+        0,
+        0
+    );
+}

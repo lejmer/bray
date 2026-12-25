@@ -376,9 +376,42 @@ static void check_refused_thread_statics(void)
     assert(result.status == 2 && result.thread_attachments == 0);
 }
 
+// A product stays open while a thread is attached or an external owner exists. An attachment counts before the
+// thread has used any static.
+static void check_product_obligations(void)
+{
+    static const HostDescriptor attached = {.abi_version = 1, .identity = {8}};
+    static const HostDescriptor finished = {.abi_version = 1, .identity = {9}};
+    HostObservation result;
+
+    assert(bray_runtime_product_host_control((uintptr_t)&attached, 9, &result) == 0);
+    assert(result.status == 0 && result.thread_attachments == 1);
+    assert(bray_runtime_product_host_control((uintptr_t)&attached, 5, &result) == 0);
+    assert(result.status == 1 && result.state == 2);
+    assert(bray_runtime_product_host_control((uintptr_t)&attached, 10, &result) == 0);
+    assert(result.state == 3 && result.thread_attachments == 0);
+
+    // The root cannot finish for a thread that attached itself.
+    assert(bray_runtime_product_host_control((uintptr_t)&finished, 9, &result) == 0);
+    assert(bray_runtime_product_host_control((uintptr_t)&finished, 11, &result) == 0);
+    assert(result.status == 3 && result.thread_attachments == 1);
+
+    unsigned open = result.state;
+
+    assert(bray_runtime_product_host_control((uintptr_t)&finished, 10, &result) == 0);
+    assert(result.status == 0 && result.state == open && result.thread_attachments == 0);
+    assert(bray_runtime_product_host_control((uintptr_t)&finished, 3, &result) == 0);
+    assert(result.status == 0 && result.external_roots == 1);
+    assert(bray_runtime_product_host_control((uintptr_t)&finished, 11, &result) == 0);
+    assert(result.status == 1 && result.state == 2);
+    assert(bray_runtime_product_host_control((uintptr_t)&finished, 4, &result) == 0);
+    assert(result.state == 3 && result.external_roots == 0);
+}
+
 static void check_thread_product_teardown(void)
 {
     check_refused_thread_statics();
+    check_product_obligations();
 
     static const HostDescriptor descriptor = {1, {5}, thread_product_entry, 2, NULL};
     HostObservation result;

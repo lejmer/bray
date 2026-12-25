@@ -344,7 +344,6 @@ pub(super) fn compile_fixture(
         &[implementation],
         native.target,
         &standard_library,
-        [],
         output,
     )?;
 

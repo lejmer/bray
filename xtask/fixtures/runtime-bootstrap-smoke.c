@@ -79,6 +79,22 @@ static atomic_uint key_load_attempts;
 static atomic_uint live_keys;
 static atomic_bool reenter_key_creation;
 static atomic_uint recursive_key_status;
+static atomic_bool retire_control_on_load;
+static uint32_t control_retirement_status;
+static unsigned control_retirement_keys;
+
+static int before_control_load(void)
+{
+    atomic_fetch_add(&key_load_attempts, 1);
+
+    if (!atomic_exchange(&retire_control_on_load, 0))
+        return 1;
+
+    control_retirement_status = bray_runtime_structured_shutdown();
+    control_retirement_keys = atomic_load(&live_keys);
+
+    return control_retirement_keys != 0;
+}
 
 #ifdef _WIN32
 DWORD WINAPI FlsAlloc(PFLS_CALLBACK_FUNCTION callback)
@@ -130,7 +146,11 @@ BOOL(WINAPI* __imp_FlsFree)(DWORD) = FlsFree;
 
 PVOID WINAPI FlsGetValue(DWORD key)
 {
-    atomic_fetch_add(&key_load_attempts, 1);
+    if (!before_control_load())
+    {
+        SetLastError(ERROR_SUCCESS);
+        return NULL;
+    }
 
     PVOID(WINAPI * load)(DWORD) =
         (PVOID(WINAPI*)(DWORD))GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "FlsGetValue");
@@ -142,7 +162,8 @@ PVOID(WINAPI* __imp_FlsGetValue)(DWORD) = FlsGetValue;
 #else
 void* pthread_getspecific(pthread_key_t key)
 {
-    atomic_fetch_add(&key_load_attempts, 1);
+    if (!before_control_load())
+        return NULL;
 
     void* (*load)(pthread_key_t) = (void* (*)(pthread_key_t))dlsym(RTLD_NEXT, "pthread_getspecific");
 
@@ -297,6 +318,27 @@ extern uint32_t bray_runtime_initialization(void);
 extern void bray_runtime_cleanup_shield_enter(void);
 extern void bray_runtime_cleanup_shield_leave(void);
 extern uint8_t bray_runtime_current_run_cancellation_observation(void);
+extern uint8_t bray_runtime_current_run_cancellation_delivery(void);
+extern void bray_runtime_native_thread_control_registration(uint32_t (*control)(uint32_t));
+
+static atomic_uint cleanup_shield_balance;
+
+static uint32_t execution_control(uint32_t operation)
+{
+    if (operation == 0)
+        return atomic_load(&cleanup_shield_balance) == 0 ? 3 : 1;
+
+    if (operation == 1)
+    {
+        atomic_fetch_add(&cleanup_shield_balance, 1);
+        return 0;
+    }
+
+    if (operation != 2 || atomic_fetch_sub(&cleanup_shield_balance, 1) == 0)
+        abort();
+
+    return 0;
+}
 
 extern uint32_t bray_runtime_execution_shutdown(void);
 
@@ -543,6 +585,92 @@ static int consume_after_allocator_failure(void)
     return 0;
 }
 
+static uintptr_t next_nested_release;
+static uintptr_t nested_release_step;
+
+static void release_nested_report(uintptr_t message, uintptr_t length, RunOutcome* outcome)
+{
+    (void)length;
+    (void)outcome;
+
+    if (message != next_nested_release)
+        abort();
+
+    next_nested_release += nested_release_step;
+}
+
+static PanicReport nested_report(uintptr_t message)
+{
+    const CleanupBundle bundle = {1, NULL, 0};
+    RunOutcome outcome = {0};
+
+    bray_runtime_outgoing_admission(&bundle, &outcome);
+
+    if (outcome.state != 0)
+        abort();
+
+    uintptr_t record = bray_runtime_outgoing_activation(NULL, NULL);
+
+    outcome = (RunOutcome){
+        .state = 2,
+        .report = {
+            .primary_present = 1,
+            .message = message,
+            .release_message = release_nested_report,
+            .consume = bray_runtime_report_consumer,
+        },
+    };
+
+    bray_runtime_outgoing_retirement(record, NULL, &outcome);
+    bray_runtime_outgoing_discharge(&bundle);
+
+    return outcome.report;
+}
+
+// Reports release their primary panic before the suppressed ones, in the order in which these were added.
+static int release_nested_reports(void)
+{
+    PanicReport primary = nested_report(1);
+    PanicReport first = nested_report(2);
+    PanicReport child = nested_report(3);
+    PanicReport last = nested_report(4);
+
+    next_nested_release = 1;
+    nested_release_step = 1;
+
+    bray_runtime_panic_report_suppression(&first, &child);
+    bray_runtime_panic_report_suppression(&primary, &first);
+    bray_runtime_panic_report_suppression(&primary, &last);
+
+    if (bray_runtime_panic_report_destruction(&primary) != 0 || next_nested_release != 5)
+        return 15;
+
+    // A recursive release of this many levels overflows the stack of the main thread.
+    enum
+    {
+        LEVELS = 200000
+    };
+
+    PanicReport report = nested_report(1);
+
+    for (uintptr_t level = 2; level <= LEVELS; ++level)
+    {
+        PanicReport parent = nested_report(level);
+
+        bray_runtime_panic_report_suppression(&parent, &report);
+
+        report = parent;
+    }
+
+    next_nested_release = LEVELS;
+    nested_release_step = UINTPTR_MAX;
+
+    if (bray_runtime_panic_report_destruction(&report) != 0 || next_nested_release != 0)
+        return 16;
+
+    return 0;
+}
+
 static atomic_uint attachment_cleanup_calls;
 static atomic_uint attachment_cleanup_failures;
 static uint64_t previous_attachment;
@@ -679,7 +807,7 @@ static int check_partial_host_formation(unsigned failure_ordinal)
 }
 #endif
 
-static int check_unselected_control(void)
+static int check_execution_control(void)
 {
 #if defined(_WIN32) || defined(__linux__)
     unsigned loads = atomic_load(&key_load_attempts);
@@ -690,6 +818,57 @@ static int check_unselected_control(void)
 
     if (bray_runtime_current_run_cancellation_observation() != 0 || atomic_load(&key_load_attempts) != loads)
         return 78;
+#endif
+
+    if (bray_runtime_thread_attachment_enter() != 0)
+        return 78;
+
+    bray_runtime_native_thread_control_registration(execution_control);
+
+    if (bray_runtime_current_run_cancellation_observation() != 1 ||
+        bray_runtime_current_run_cancellation_delivery() != 1)
+        return 78;
+
+    bray_runtime_cleanup_shield_enter();
+    bray_runtime_cleanup_shield_enter();
+
+    // The request stays visible during cleanup, but it cannot take effect.
+    if (bray_runtime_current_run_cancellation_observation() != 1 ||
+        bray_runtime_current_run_cancellation_delivery() != 0)
+        return 78;
+
+    bray_runtime_cleanup_shield_leave();
+
+    if (bray_runtime_current_run_cancellation_delivery() != 0)
+        return 78;
+
+    bray_runtime_cleanup_shield_leave();
+
+    // The control of a native thread ends with its attachment.
+    if (bray_runtime_current_run_cancellation_delivery() != 1 ||
+        bray_runtime_thread_attachment_leave() != 0 ||
+        bray_runtime_current_run_cancellation_observation() != 0)
+        return 78;
+
+    return 0;
+}
+
+static int check_control_storage_retirement(void)
+{
+#if defined(_WIN32) || defined(__linux__)
+    unsigned destructions = atomic_load(&key_destruction_attempts);
+
+    if (bray_runtime_current_native_thread_identity() != 0 || atomic_load(&live_keys) != 3)
+        return 79;
+
+    atomic_store(&retire_control_on_load, 1);
+    bray_runtime_cleanup_shield_enter();
+
+    if (control_retirement_status != 4 ||
+        control_retirement_keys != 3 ||
+        atomic_load(&live_keys) != 3 ||
+        atomic_load(&key_destruction_attempts) != destructions)
+        return 79;
 #endif
 
     return 0;
@@ -2879,10 +3058,15 @@ int main(void)
     if (attachment_status != 0)
         return attachment_status;
 
-    int control_status = check_unselected_control();
+    int control_status = check_execution_control();
 
     if (control_status != 0)
         return control_status;
+
+    int control_retirement = check_control_storage_retirement();
+
+    if (control_retirement != 0)
+        return control_retirement;
 
     int concurrent_status = check_concurrent_attachments();
 
@@ -2972,6 +3156,11 @@ int main(void)
 
     if (allocation_status != 0)
         return allocation_status;
+
+    int nested_report_status = release_nested_reports();
+
+    if (nested_report_status != 0)
+        return nested_report_status;
 
     PanicReport pending = panic_report();
 

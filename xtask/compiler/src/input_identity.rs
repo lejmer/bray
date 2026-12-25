@@ -29,7 +29,12 @@ const COMMON_SOURCE_INPUTS: &[&str] = &[
     "xtask/src/workspace.rs",
 ];
 const RUNTIME_SOURCE_INPUTS: &[&str] = &[
-    "runtime",
+    // The tests of the runtime and the output of their builds don't affect the runtime artifacts.
+    "runtime/bray-workspace.json",
+    "runtime/bootstrap/bray-package.json",
+    "runtime/bootstrap/src",
+    "runtime/observation",
+    "runtime/test_host",
     "xtask/compiler/src/dependency_audit.rs",
     "xtask/compiler/src/link_map.rs",
     "xtask/compiler/src/native_product.rs",

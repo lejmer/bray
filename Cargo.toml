@@ -33,7 +33,6 @@ members = [
     "crates/bray-platform-abi-temporal",
     "crates/bray-project",
     "crates/bray-profile",
-    "crates/bray-runtime",
     "crates/bray-source",
     "crates/bray-standard-library",
     "crates/bray-symbols",
