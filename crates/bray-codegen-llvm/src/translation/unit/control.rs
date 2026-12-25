@@ -1,8 +1,9 @@
+use super::super::panic::build_failure_branch;
 use super::core::UnitTranslator;
 use super::merge::{SharedExit, is_aggregate};
 use super::support::{int_value, integer_constant, llvm, pointer_value};
 use bray_codegen::{CodegenFailure, CodegenResultMapping, CodegenSymbolKey, CodegenTypeKind};
-use bray_ir::{MirBlockId, MirOperand, MirPatternPredicate, MirTerminatorKind};
+use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPatternPredicate, MirTerminatorKind, MirValueOrigin};
 use inkwell::builder::Builder;
 use inkwell::values::{BasicValueEnum, IntValue, PointerValue, StructValue};
 use inkwell::{FloatPredicate, IntPredicate};
@@ -20,6 +21,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.translate_goto(cleanup.edge())?
             }
             MirTerminatorKind::Branch { condition, then_edge, else_edge } => {
+                let unlikely = self.tests_overflow(condition);
+
                 let condition = int_value(self.operand(condition)?)
                     .expect("checked MIR control translation requires an established mapping or value");
 
@@ -30,7 +33,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 self.builder.position_at_end(source);
 
-                llvm(self.builder.build_conditional_branch(condition, then_route, else_route))?;
+                if unlikely {
+                    build_failure_branch(self.types.context(), &self.builder, condition, then_route, else_route)?;
+                } else {
+                    llvm(self.builder.build_conditional_branch(condition, then_route, else_route))?;
+                }
             }
             MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
                 let discriminant = int_value(self.operand(discriminant)?)
@@ -164,6 +171,24 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         Ok(())
+    }
+
+    /// Returns whether a condition is the result of an overflow test, which is rarely true.
+    fn tests_overflow(&self, condition: &MirOperand) -> bool {
+        let MirOperand::Value(value) = condition else {
+            return false;
+        };
+
+        let unit = self.unit;
+
+        let MirValueOrigin::Operation(operation) = unit.value(*value).expect("valid MIR condition").origin() else {
+            return false;
+        };
+
+        matches!(
+            unit.operation(operation).expect("a value has a valid producer").kind(),
+            MirOperationKind::Binary { operator, .. } if operator.tests_overflow()
+        )
     }
 
     fn translate_suspension(

@@ -19,6 +19,7 @@ mod lifecycle_call;
 mod lowering;
 mod numeric;
 mod operand;
+mod overflow;
 mod predicate;
 mod realization;
 mod result;

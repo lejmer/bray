@@ -707,7 +707,7 @@
     },
     {
       "name": "MirBinaryOperator",
-      "variants": ["Add", "Subtract", "Multiply", "Exponentiate", "RealExponentiate", "ComplexMultiply", "ComplexDivide", "ComplexExponentiate", "Divide", "Remainder", "Equal", "NotEqual", "LessThan", "LessThanOrEqual", "GreaterThan", "GreaterThanOrEqual", "BitwiseAnd", "BitwiseOr", "BitwiseXor", "ShiftLeft", "ShiftRight"],
+      "variants": ["Add", "Subtract", "Multiply", "Exponentiate", "RealExponentiate", "ComplexMultiply", "ComplexDivide", "ComplexExponentiate", "Divide", "Remainder", "Equal", "NotEqual", "LessThan", "LessThanOrEqual", "GreaterThan", "GreaterThanOrEqual", "BitwiseAnd", "BitwiseOr", "BitwiseXor", "ShiftLeft", "ShiftRight", "AddOverflows", "SubtractOverflows", "MultiplyOverflows"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/scalar.rs",
         "item": "UnitTranslator::translate_binary"
