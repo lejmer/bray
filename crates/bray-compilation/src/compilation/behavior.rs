@@ -970,7 +970,7 @@ mod tests {
 
         let diagnostics = compilation.check_diagnostics();
 
-        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(!diagnostics.has_errors(), "{diagnostics:?}");
     }
 
     #[test]

@@ -111,10 +111,18 @@ Documentation-only changes do not require code checks. Read the rendered Markdow
 Keep each PR focused on one coherent change. Use a [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
 title in the form `type: description`, without a scope, such as `feat: add some feature`. Use brief, simple language.
 
-The pull request format check enforces the title form, the sections below and their order, issue link text, at least one
-label, the `develop` base branch and the [prose rules](docs/contributing/testing.md#documentation-tests). Set every label
-that applies, such as `documentation` when the PR changes the specification. A stacked PR targets the head branch of the
-PR below it instead of `develop`. Structure the PR description with these sections:
+The pull request format check enforces the title form, the sections below and their order, issue link text, labels, the
+`develop` base branch and the [prose rules](docs/contributing/testing.md#documentation-tests). Set every label that
+applies, not only the first one:
+
+- `bug` when the PR fixes a bug, also next to other work. The check requires it for `fix` titles.
+- `enhancement` when the PR adds a feature or makes something better or faster. The check requires it for `feat` and
+  `perf` titles.
+- `documentation` when the PR changes documentation. The check requires it for `docs` titles and for changes in `docs/`
+  or to Markdown files in the repository root.
+
+A stacked PR targets the head branch of the PR below it instead of `develop`. Structure the PR description with these
+sections:
 
 - `Problem`: Briefly explain why the PR exists. Make the problem easy to read and understand.
 - `Change Summary`: List the changes as imperative bullets, such as "Add feature" or "Fix bug".

@@ -1,6 +1,6 @@
 //! Checks a pull request's title, description, labels and base branch against the contribution rules.
 //!
-//! The check reads only the GitHub event payload, so it needs no token and no network access.
+//! The check reads the GitHub event payload and a list of the changed files, so it needs no token and no network access.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -8,9 +8,9 @@ use std::process::ExitCode;
 use prose_style::check_markdown_prose;
 use serde::Deserialize;
 
-use crate::command;
+use crate::{command, workspace};
 
-const USAGE: &str = "usage: cargo xtask pull-request check <event.json>";
+const USAGE: &str = "usage: cargo xtask pull-request check <event.json> <changed-files.txt>";
 
 /// Conventional Commits types that a title may use.
 const TITLE_TYPES: [&str; 11] = [
@@ -21,6 +21,10 @@ const PROBLEM: &str = "Problem";
 const CHANGE_SUMMARY: &str = "Change Summary";
 const RELATED_ISSUES: &str = "Related Issues";
 const LLM_CONTRIBUTIONS: &str = "LLM Contributions";
+
+const BUG: &str = "bug";
+const DOCUMENTATION: &str = "documentation";
+const ENHANCEMENT: &str = "enhancement";
 
 /// Imperative verbs that end like a past-tense or third-person form.
 const IMPERATIVE_EXCEPTIONS: [&str; 5] = ["alias", "bias", "embed", "shed", "shred"];
@@ -40,7 +44,9 @@ struct PullRequest {
 }
 
 #[derive(Deserialize)]
-struct Label {}
+struct Label {
+    name: String,
+}
 
 #[derive(Deserialize)]
 struct Branch {
@@ -56,9 +62,10 @@ struct Repository {
 
 pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     let result = match arguments.next().as_deref() {
-        Some("check") => match arguments.next() {
-            Some(event) => command::reject_trailing_argument(arguments).and_then(|()| check_event(Path::new(&event))),
-            None => Err(USAGE.to_owned()),
+        Some("check") => match (arguments.next(), arguments.next()) {
+            (Some(event), Some(changed_files)) => command::reject_trailing_argument(arguments)
+                .and_then(|()| check_event(Path::new(&event), Path::new(&changed_files))),
+            _ => Err(USAGE.to_owned()),
         },
         Some(action) => Err(format!("unexpected pull-request command: {action}\n{USAGE}")),
         None => Err(USAGE.to_owned()),
@@ -74,13 +81,18 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     }
 }
 
-fn check_event(path: &Path) -> Result<(), String> {
-    let payload = std::fs::read(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
+/// Checks the pull request of the event at `path`. The file at `changed_files` names one changed path per line.
+fn check_event(path: &Path, changed_files: &Path) -> Result<(), String> {
+    let payload = std::fs::read(path).map_err(|error| workspace::io_error("read", path, error))?;
+
+    let changed_files =
+        std::fs::read_to_string(changed_files).map_err(|error| workspace::io_error("read", changed_files, error))?;
 
     let event: Event = serde_json::from_slice(&payload)
         .map_err(|error| format!("{} is not a pull request event: {error}", path.display()))?;
 
-    let problems = check(&event.pull_request);
+    let changed_files = changed_files.lines().collect::<Vec<_>>();
+    let problems = check(&event.pull_request, &changed_files);
 
     if problems.is_empty() {
         return Ok(());
@@ -96,15 +108,13 @@ fn check_event(path: &Path) -> Result<(), String> {
     ))
 }
 
-fn check(pull_request: &PullRequest) -> Vec<String> {
+fn check(pull_request: &PullRequest, changed_files: &[&str]) -> Vec<String> {
     let mut problems = Vec::new();
 
     check_title(&pull_request.title, &mut problems);
     check_description(pull_request.body.as_deref().unwrap_or_default(), &mut problems);
 
-    if pull_request.labels.is_empty() {
-        problems.push("apply at least one label".to_owned());
-    }
+    check_labels(pull_request, changed_files, &mut problems);
 
     if !targets_allowed_base(&pull_request.base, &pull_request.head) {
         problems.push(format!(
@@ -122,14 +132,55 @@ fn targets_allowed_base(base: &Branch, head: &Branch) -> bool {
     base.name == "develop" || (base.name != "main" && base.repo.is_some() && base.repo == head.repo)
 }
 
+/// Requires the labels that follow from the title and the changed files. Whether another label applies needs a reader.
+fn check_labels(pull_request: &PullRequest, changed_files: &[&str], problems: &mut Vec<String>) {
+    let labels = &pull_request.labels;
+
+    if labels.is_empty() {
+        problems.push("apply at least one label".to_owned());
+    }
+
+    let label_of_title = match title_type(&pull_request.title) {
+        Some("fix") => Some(BUG),
+        Some("feat" | "perf") => Some(ENHANCEMENT),
+        Some("docs") => Some(DOCUMENTATION),
+        _ => None,
+    };
+
+    let is_missing = |name: &str| !labels.iter().any(|label| label.name == name);
+
+    if let Some(name) = label_of_title.filter(|name| is_missing(name)) {
+        problems.push(format!("apply the label `{name}`, which belongs to the type in the title"));
+    }
+
+    if label_of_title != Some(DOCUMENTATION)
+        && is_missing(DOCUMENTATION)
+        && let Some(path) = changed_files.iter().find(|path| is_documentation(path))
+    {
+        problems.push(format!(
+            "apply the label `{DOCUMENTATION}`, because the pull request changes `{path}`"
+        ));
+    }
+}
+
+/// Documentation is everything in `docs/` and the Markdown files in the repository root.
+fn is_documentation(path: &str) -> bool {
+    path.starts_with("docs/") || (!path.contains('/') && path.ends_with(".md"))
+}
+
+/// Returns the type of a title in the form `type: description`, without the mark of a breaking change.
+fn title_type(title: &str) -> Option<&str> {
+    let (kind, _) = title.split_once(": ")?;
+
+    Some(kind.strip_suffix('!').unwrap_or(kind))
+}
+
 fn check_title(title: &str, problems: &mut Vec<String>) {
-    let Some((kind, description)) = title.split_once(": ") else {
+    let (Some(kind), Some((_, description))) = (title_type(title), title.split_once(": ")) else {
         problems.push(format!("write the title as `type: description`, not `{title}`"));
 
         return;
     };
-
-    let kind = kind.strip_suffix('!').unwrap_or(kind);
 
     if !TITLE_TYPES.contains(&kind) {
         problems.push(format!(
@@ -318,7 +369,7 @@ fn sections(body: &str) -> Vec<Section<'_>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Branch, Label, PullRequest, Repository, check};
+    use super::{BUG, Branch, DOCUMENTATION, ENHANCEMENT, Label, PullRequest, Repository, check};
 
     const BODY: &str = "\
 ## Problem
@@ -353,14 +404,18 @@ Prose rules were enforced only by review.
         PullRequest {
             title: title.to_owned(),
             body: Some(body.to_owned()),
-            labels: vec![Label {}],
+            labels: labels(&[BUG, DOCUMENTATION, ENHANCEMENT]),
             base: branch("develop", "lejmer/bray"),
             head: branch("feature", "lejmer/bray"),
         }
     }
 
+    fn labels(names: &[&str]) -> Vec<Label> {
+        names.iter().map(|name| Label { name: (*name).to_owned() }).collect()
+    }
+
     fn problems_with(title: &str, body: &str) -> Vec<String> {
-        check(&pull_request(title, body))
+        check(&pull_request(title, body), &[])
     }
 
     #[test]
@@ -456,11 +511,62 @@ Prose rules were enforced only by review.
 
     #[test]
     fn a_label_is_required() {
-        let mut pull_request = pull_request("feat: check prose", BODY);
+        let mut pull_request = pull_request("refactor: check prose", BODY);
 
         pull_request.labels.clear();
 
-        assert_eq!(check(&pull_request), ["apply at least one label"]);
+        assert_eq!(check(&pull_request, &[]), ["apply at least one label"]);
+    }
+
+    #[test]
+    fn the_type_in_the_title_requires_its_label() {
+        for (title, label) in [
+            ("fix: check prose", BUG),
+            ("feat!: check prose", ENHANCEMENT),
+            ("perf: check prose", ENHANCEMENT),
+            ("docs: check prose", DOCUMENTATION),
+        ] {
+            let mut pull_request = pull_request(title, BODY);
+
+            pull_request.labels = labels(&[label]);
+
+            assert!(check(&pull_request, &[]).is_empty(), "{title}");
+
+            pull_request.labels = labels(&["question"]);
+
+            assert_eq!(
+                check(&pull_request, &[]),
+                [format!(
+                    "apply the label `{label}`, which belongs to the type in the title"
+                )]
+            );
+        }
+    }
+
+    #[test]
+    fn changed_documentation_requires_its_label() {
+        let mut pull_request = pull_request("fix: check prose", BODY);
+
+        pull_request.labels = labels(&[BUG]);
+
+        for path in [
+            "docs/language/types.md",
+            "docs/design/images/graph.svg",
+            "CONTRIBUTING.md",
+        ] {
+            assert_eq!(
+                check(&pull_request, &["xtask/src/lib.rs", path]),
+                [format!(
+                    "apply the label `documentation`, because the pull request changes `{path}`"
+                )]
+            );
+        }
+
+        assert!(check(&pull_request, &["xtask/src/lib.rs", "fuzz/README.md"]).is_empty());
+
+        pull_request.labels = labels(&[BUG, DOCUMENTATION]);
+
+        assert!(check(&pull_request, &["CONTRIBUTING.md"]).is_empty());
     }
 
     #[test]
@@ -469,14 +575,14 @@ Prose rules were enforced only by review.
 
         stacked.base = branch("bra-755-prose", "lejmer/bray");
 
-        assert!(check(&stacked).is_empty());
+        assert!(check(&stacked, &[]).is_empty());
 
         for (name, repository) in [("main", "lejmer/bray"), ("feature", "someone/fork")] {
             let mut pull_request = pull_request("feat: check prose", BODY);
 
             pull_request.base = branch(name, repository);
 
-            assert_eq!(check(&pull_request).len(), 1, "{name}");
+            assert_eq!(check(&pull_request, &[]).len(), 1, "{name}");
         }
     }
 }

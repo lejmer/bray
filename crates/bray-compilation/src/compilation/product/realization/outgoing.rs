@@ -281,7 +281,14 @@ impl Compilation {
     ) -> Result<bool, CodegenPreparationError> {
         let unit = self.codegen_representation_type(RepresentationRole::Unit)?;
 
-        if execution != CallableExecution::Synchronous || result != unit {
+        // The borrow that a storage hands out isn't an outcome that a caller would have to keep.
+        let is_outcome = result != unit
+            && !matches!(
+                self.semantic_value_store()?.type_data(result),
+                bray_symbols::TypeData::Borrow { .. }
+            );
+
+        if execution != CallableExecution::Synchronous || is_outcome {
             return Ok(true);
         }
 
@@ -377,6 +384,55 @@ async func abandon(pos owner: Owner) { panic("body"); }
                 format!("module app; struct Value {{ ready: bool; {destructor} }} func dispose(pos value: Value) {{}}");
 
             let compilation = crate::test_support::compilation(&source);
+
+            let ty = crate::test_support::source_function_parameter_type(&compilation, "dispose");
+
+            assert_eq!(
+                compilation
+                    .owner_outgoing_capacity(ty, &crate::CancellationToken::new())
+                    .expect("fixture `owner_outgoing_capacity` call must succeed"),
+                capacity,
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_box_requires_capacity_only_when_its_own_storage_can_fail() {
+        // The value in the box brings its own capacity.
+        for (storage, contract, value, capacity) in [
+            ("Heap", "", "Plain", 0),
+            ("Heap", "", "Failing", 0),
+            ("Policy", "", "Plain", 1),
+            ("Policy", "executes(total)", "Plain", 0),
+        ] {
+            let source = format!(
+                r#"
+                trusted module app;
+                struct Plain {{ number: u32; }}
+                struct Failing {{ number: u32; destruct() {{ panic("cleanup"); }} }}
+                struct Policy {{ mut value: Plain; }}
+
+                impl Policy(Storage<Plain>)
+                {{
+                    trusted static func create(pos value: Plain) -> Self {{ return {{ value = value }}; }}
+                    static func borrow(pos storage: &Self) -> &Plain executes(pure, total) {{ return &storage.value; }}
+
+                    static func borrow_mut(pos storage: &mut Self) -> &mut Plain executes(pure, total)
+                    {{
+                        return &mut storage.value;
+                    }}
+
+                    trusted static func release(pos storage: Self) {contract} {{}}
+                }}
+
+                func dispose(pos value: box[{storage}] {value}) {{}}
+                "#
+            );
+
+            let compilation = crate::test_support::compilation(&source);
+
+            bray_testing::assert_error_free(compilation.check_diagnostics(), true, &source);
 
             let ty = crate::test_support::source_function_parameter_type(&compilation, "dispose");
 

@@ -106,6 +106,8 @@ fn a_value_that_a_path_can_read_gives_no_warning() {
 fn an_unread_variable_or_parameter_gives_a_warning() {
     for (source, names) in [
         ("func main() { let value: i32 = 1; }", vec!["value"]),
+        // Freeing the memory of a box does nothing that a program can observe.
+        ("func main() { let value: box i32 = box(1); }", vec!["value"]),
         ("func main() { let mut value: i32 = 1; value = 2; }", vec!["value"]),
         (
             "struct Point { mut x: i32; }\n\nfunc run(pos given: Point) { let mut point: Point = given; point.x = 1; }",

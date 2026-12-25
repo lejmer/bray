@@ -167,7 +167,7 @@ impl Compilation {
         if let Some(codegen) = &self.state.codegen {
             let expected = native_producer_identity(
                 codegen.selected(),
-                &options,
+                &binding.producer_options(),
                 implementation.identity().configuration(),
                 index.target(),
             );

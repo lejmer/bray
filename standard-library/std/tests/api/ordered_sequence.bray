@@ -11,6 +11,7 @@ using std.collection.ListReadIterable;
 using std.memory;
 using std.numeric;
 using std.order;
+using internal std.order;
 using std.order.ArrayOrderedSequence;
 using std.order.SliceOrderedSequence;
 using std.testing;
@@ -97,6 +98,92 @@ trusted func sort_unstable_orders_a_large_list() -> Result<unit, std.memory.Memo
 
     assert(values.length() == LARGE_COUNT);
     assert_ascending(values.as_slice());
+
+    return Ok(unit);
+}
+
+/// Returns the element at `index` of a sequence with a shape that is hard for some ways to choose a pivot.
+func shaped(shape: usize, index: usize) -> u32
+{
+    let position: u32 = std.numeric.truncate_to<u32>(index);
+    let count: u32 = std.numeric.truncate_to<u32>(LARGE_COUNT);
+
+    return match shape
+    {
+        case 0 { yield position; }
+        case 1 { yield count - position; }
+        case 2 { yield 7; }
+        case 3 { yield scrambled(position) % 3; }
+        case 4
+        {
+            yield if position < count / 2
+            {
+                yield position;
+            }
+            else
+            {
+                yield count - position;
+            };
+        }
+        case 5 { yield position % 40; }
+        case _
+        {
+            yield if position == count - 1
+            {
+                yield 0;
+            }
+            else
+            {
+                yield position + 1;
+            };
+        }
+    };
+}
+
+@test
+trusted func sort_unstable_orders_sequences_of_every_shape() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let shapes: usize = 7;
+
+    for shape in 0..shapes
+    {
+        let mut values: std.collection.List<u32> = std.collection.List<u32>();
+        let mut expected: std.collection.List<u32> = std.collection.List<u32>();
+
+        for index in 0..LARGE_COUNT
+        {
+            try values.push(shaped(shape = shape, index = index));
+            try expected.push(shaped(shape = shape, index = index));
+        }
+
+        values.sort_unstable();
+        expected.sort_stable();
+
+        for index in 0..LARGE_COUNT
+        {
+            assert(values[index] == expected[index]);
+        }
+    }
+
+    return Ok(unit);
+}
+
+@test
+trusted func a_part_without_steps_left_is_sorted_as_a_heap() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<u32> = try scrambled_list();
+    let mut expected: std.collection.List<u32> = try scrambled_list();
+
+    internal std.order.sort_part<std.collection.List<u32>>(&mut values, start = 100, end = 900, steps = 0);
+
+    let part: &mut [u32] = &mut expected.as_slice_mut()[100..900];
+
+    part.sort_stable();
+
+    for index in 0..LARGE_COUNT
+    {
+        assert(values[index] == expected[index]);
+    }
 
     return Ok(unit);
 }

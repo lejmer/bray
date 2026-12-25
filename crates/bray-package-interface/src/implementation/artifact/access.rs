@@ -171,7 +171,9 @@ impl PackageImplementationArtifact {
 
         self.validate_native_binding(&binding)?;
 
-        Ok((binding.producer_options() == requested_options).then_some(binding))
+        Ok(requested_options
+            .accepts_published(binding.producer_options())
+            .then_some(binding))
     }
 
     /// Decodes and validates only the requested checked body payload.
