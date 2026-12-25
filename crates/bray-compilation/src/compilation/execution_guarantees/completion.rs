@@ -423,7 +423,11 @@ mod tests {
             let source = format!(
                 r#"
                 module app;
+                @link(name = "native")
+                @symbol(name = "more")
                 extern func more() -> bool;
+                @link(name = "native")
+                @symbol(name = "work")
                 extern func work();
                 struct Value
                 {{
@@ -732,6 +736,8 @@ mod tests {
                     }}
                 }}
 
+                @link(name = "native")
+                @symbol(name = "opaque")
                 extern func opaque();
 
                 {execution}func root(pos mut value: Value)

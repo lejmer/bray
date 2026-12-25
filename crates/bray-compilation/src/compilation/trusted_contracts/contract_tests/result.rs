@@ -221,6 +221,8 @@ fn forwarding_a_union_owner_preserves_the_checked_payload_projection() {
                 }};
             }}
             predicate retained(owner: &Backing) = owner matches Backing.Owned(_) && live(&backing_owner(owner).marker);
+            @link(name = "native")
+            @symbol(name = "native_allocate")
             extern trusted func native_allocate() -> DataPointer<u8>
                 ensures(trusted core.memory.owned_allocation(pointer = result, bytes = 1, align = 1));
             trusted func allocate(pos owner: &Backing) -> DataPointer<u8>
@@ -230,7 +232,11 @@ fn forwarding_a_union_owner_preserves_the_checked_payload_projection() {
             {{
                 return native_allocate();
             }}
+            @link(name = "native")
+            @symbol(name = "replace")
             extern func replace(pos owner: &mut Backing);
+            @link(name = "native")
+            @symbol(name = "resolve")
             extern trusted func resolve(pos memory: DataPointer<u8>)
                 ensures(trusted core.memory.cleanup_resolved(pointer = memory, count = 1))
                 executes(pure, total);
@@ -270,6 +276,8 @@ fn returned_owner_facts_follow_only_the_active_result_payload() {
                 pointer: DataPointer<u8>;
             }}
             trusted predicate held(owner: &Owner);
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern trusted func opaque(pos owner: &Owner) -> DataPointer<u8>
                 requires(trusted held(owner))
                 ensures(trusted held(owner));

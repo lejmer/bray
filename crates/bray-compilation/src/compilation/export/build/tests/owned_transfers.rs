@@ -195,6 +195,8 @@ fn published_nullable_payloads_survive_consumed_results_and_opaque_calls() {
             {{
             }}
 
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque() -> u32;
         "#
             );
@@ -298,6 +300,8 @@ fn produced_owned_results_survive_enclosing_scope_cleanup() {
                 }};
             }}
 
+            @link(name = "native")
+            @symbol(name = "release")
             extern func release();
 
             struct Guard
@@ -475,6 +479,8 @@ fn caught_nullable_results_preserve_container_evidence() {
         }
 
         trusted predicate optional(owner: &(Worker?));
+        @link(name = "native")
+        @symbol(name = "may_fail")
         extern func may_fail();
 
         trusted func create() -> Worker?

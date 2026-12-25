@@ -293,8 +293,12 @@ fn owned_exit_witnesses_move_into_their_consuming_operation() {
             value: u64;
         }
         trusted predicate valid(owner: &Owner);
+        @link(name = "native")
+        @symbol(name = "owner")
         extern trusted func owner() -> Owner
             ensures(trusted valid(owner = &result));
+        @link(name = "native")
+        @symbol(name = "consume_owner")
         extern trusted func consume_owner(pos owner: Owner)
             requires(trusted valid(owner = &owner));
         func caller()

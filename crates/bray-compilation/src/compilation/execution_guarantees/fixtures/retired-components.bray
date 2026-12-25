@@ -40,9 +40,13 @@ struct Cell
 predicate acquired(owner: &Cell) = live(marker = &owner.control.marker) &&
     optional_live(owner = &owner.execution) && live(marker = &owner.arena.marker);
 
+@link(name = "native")
+@symbol(name = "release_pin")
 extern trusted func release_pin(pos owner: Reference?) -> u32
     requires(trusted optional_live(owner = &owner));
 
+@link(name = "native")
+@symbol(name = "release_arena")
 extern trusted func release_arena(pos owner: Reference)
     requires(trusted live(marker = &owner.marker));
 
@@ -56,6 +60,8 @@ func dispose(pos owner: Cell) -> u32
     return status;
 }
 
+@link(name = "native")
+@symbol(name = "create")
 extern trusted func create() -> Cell
     ensures(trusted acquired(owner = &result));
 

@@ -30,6 +30,8 @@ fn releasing_a_plain_buffer_keeps_total_execution() {
 
         using std.memory;
 
+        @link(name = "native")
+        @symbol(name = "make_buffer")
         extern trusted func make_buffer() -> std.memory.RawBuffer<u8>
             executes(total);
 
@@ -64,10 +66,14 @@ fn absent_buffer_cleanup_preserves_unrelated_input_facts() {
 
             using std.memory;
 
+            @link(name = "native")
+            @symbol(name = "absent_buffer")
             extern trusted func absent_buffer() -> std.memory.RawBuffer<u8>?
                 ensures(result matches none)
                 executes(pure, total);
 
+            @link(name = "native")
+            @symbol(name = "observe")
             extern trusted func observe(pos pointer: DataPointer<u8>)
                 requires(trusted core.memory.valid_read<u8>(pointer = pointer, count = 1))
                 executes(pure, total);
@@ -488,6 +494,8 @@ fn allocation_disposal_retires_its_backing_without_reaching_another_owner() {
             using core.memory;
             using std.memory;
 
+            @link(name = "native")
+            @symbol(name = "observe")
             extern func observe(pos pointer: DataPointer<u8>)
                 requires(trusted core.memory.valid_write<u8>(pointer = pointer, count = 1))
                 executes(pure, total);

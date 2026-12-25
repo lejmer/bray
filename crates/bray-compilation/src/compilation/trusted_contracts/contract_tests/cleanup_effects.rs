@@ -600,6 +600,8 @@ fn nested_owner_cleanup_preserves_its_required_authority() {
     let application = compilation(
         r#"
         trusted module app;
+        @link(name = "native")
+        @symbol(name = "opaque")
         extern trusted func opaque();
         struct Marker
         {
@@ -625,6 +627,8 @@ fn nested_owner_cleanup_preserves_its_required_authority() {
             }
         }
         // Constructing the owner here could fail its admission before its authority exists.
+        @link(name = "native")
+        @symbol(name = "make")
         extern trusted func make() -> Outer
             ensures(trusted live(&result.owner.instance));
         func caller()
@@ -711,6 +715,8 @@ fn opaque_cleanup_preserves_independent_owner_authority() {
                     marker = Marker {{}}
                 }};
             }}
+            @link(name = "native")
+            @symbol(name = "work")
             extern trusted async func work();
             async func caller()
             {{
@@ -775,6 +781,8 @@ fn conditional_cleanup_requires_authority_for_the_selected_payload() {
                 mut operation: Owner?;
                 mut code: u32;
             }}
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque();
             func update(pos owner: &mut Pair)
                 requires(owner.code == 0)
@@ -797,9 +805,13 @@ fn conditional_cleanup_requires_authority_for_the_selected_payload() {
                     }}
                 }}
             }}
+            @link(name = "native")
+            @symbol(name = "make")
             extern trusted func make() -> Owner?
                 ensures(result matches none || trusted live(marker(&result)));
 
+            @link(name = "native")
+            @symbol(name = "pair")
             extern trusted func pair() -> Pair
                 ensures(trusted live(&result.current.marker), result.operation matches none || trusted live(marker(&result.operation)));
 

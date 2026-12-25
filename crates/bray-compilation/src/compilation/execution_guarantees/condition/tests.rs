@@ -33,9 +33,13 @@ fn nullable_borrow_contracts_keep_the_actual_contained_owner() {
                 struct Marker {{}}
                 struct Owner {{ acquisition: Marker; pointer: DataPointer<u32>; }}
                 trusted predicate held(owner: &Marker);
+                @link(name = "native")
+                @symbol(name = "lend")
                 extern func lend(pos owner: &Owner) -> &Owner
                     requires(trusted held(owner = &owner.acquisition))
                     ensures(trusted held(owner = &result.acquisition));
+                @link(name = "native")
+                @symbol(name = "fetch")
                 extern func fetch(pos owner: &Owner) -> (&Owner)?
                     requires(trusted held(owner = &owner.acquisition))
                     ensures(trusted held(owner = &owner.acquisition));
@@ -91,8 +95,14 @@ fn forwarded_shared_scalars_remain_protected_after_exposure() {
                 trusted module app;
                 using core.memory;
                 trusted predicate held(owner: &u64);
+                @link(name = "native")
+                @symbol(name = "change")
                 extern func change();
+                @link(name = "native")
+                @symbol(name = "replace")
                 extern func replace(pos pointer: DataPointer<u64>);
+                @link(name = "native")
+                @symbol(name = "observe")
                 extern trusted func observe(pos owner: &u64)
                     requires(trusted held(owner = owner));
                 trusted func forward(pos owner: &u64)
@@ -174,7 +184,11 @@ fn completion_after_opaque_execution_requires_a_terminal_state() {
             r#"
                 trusted module app;
                 struct Resource {{ mut open: bool; mut pending: bool; }}
+                @link(name = "native")
+                @symbol(name = "opaque")
                 extern trusted func opaque(pos value: &mut Resource);
+                @link(name = "native")
+                @symbol(name = "opaque_unrelated")
                 extern trusted func opaque_unrelated();
                 trusted func close(pos value: &mut Resource)
                     ensures(!value.open && !value.pending)
@@ -1483,6 +1497,8 @@ fn a_changed_field_does_not_change_facts_about_its_previous_value() {
                     mut length: usize;
                 }}
 
+                @link(name = "native")
+                @symbol(name = "fill")
                 extern func fill(pos buffer: &mut Buffer);
 
                 func shortened(pos buffer: &mut Buffer, limit: usize, refill: bool) -> bool
@@ -1533,8 +1549,12 @@ fn calls_change_the_variables_that_start_as_a_constant_but_not_the_constant() {
                     const MAX: u32;
                 }}
 
+                @link(name = "native")
+                @symbol(name = "wait")
                 extern func wait();
 
+                @link(name = "native")
+                @symbol(name = "change")
                 extern func change(pos left: &mut u32, pos right: &mut u32);
 
                 func unchanged<T, const N: u32>() -> bool

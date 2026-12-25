@@ -164,7 +164,7 @@ pub(super) fn compilation_from_sources_for_product_with_platform_services_and_wo
     let sources = test_source_inputs("test", sources);
 
     let options = CompilationOptions::new(worker_budget, product_kind, SelectedTarget::default())
-        .with_native_link_inputs(native_links);
+        .with_native_link_inputs(native_links.into_iter().chain([native_library()]));
 
     let request = CompilationRequest::with_options(package, sources, options)
         .with_platform_services(platform_services)
@@ -178,7 +178,7 @@ pub(super) fn compilation_from_sources_for_product_with_platform_services_and_wo
     Compilation::load(request)
 }
 
-pub(super) use crate::test_support::source_constant_value;
+pub(super) use crate::test_support::{native_library, source_constant_value};
 
 /// The standard-library memory sources in dependency order.
 pub(super) const MEMORY_SOURCES: [&str; 8] = [
@@ -198,7 +198,10 @@ pub(super) fn memory_library_compilation<'source>(sources: impl IntoIterator<Ite
 }
 
 pub(super) fn standard_library_compilation(sources: impl IntoIterator<Item = impl AsRef<str>>) -> Compilation {
-    standard_library_compilation_with_options(sources, CompilationOptions::default())
+    standard_library_compilation_with_options(
+        sources,
+        CompilationOptions::default().with_native_link_inputs([native_library()]),
+    )
 }
 
 pub(super) fn standard_library_compilation_with_options(

@@ -42,6 +42,8 @@ fn calls_that_write_outside_the_body_keep_storage_validity_of_input_memory() {
             func harmless()
             {{
             }}
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque();
             trusted func roundtrip(pos pointer: DataPointer<u8>) -> u8
                 requires(
