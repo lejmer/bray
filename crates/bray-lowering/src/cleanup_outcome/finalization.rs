@@ -23,11 +23,7 @@ impl CleanupOutcome {
         let value = value.expect("completed finalizer retains its result");
         let continuation = builder.push_block(source.clone(), builder.block_kind(block))?;
 
-        builder.set_terminator(
-            failed,
-            source.clone(),
-            MirTerminatorKind::Goto(MirEdge::new(continuation, [])),
-        );
+        builder.set_terminator(failed, source.clone(), MirTerminatorKind::Goto(MirEdge::new(continuation, [])));
 
         if let Some((finalizer, (types, representation))) = fallible {
             let (branch, [(success, _), (error, incident)]) =
@@ -38,11 +34,7 @@ impl CleanupOutcome {
             let error = self.report_incident(builder, error, source, incident, finalizer)?;
 
             for branch in [success, error] {
-                builder.set_terminator(
-                    branch,
-                    source.clone(),
-                    MirTerminatorKind::Goto(MirEdge::new(continuation, [])),
-                );
+                builder.set_terminator(branch, source.clone(), MirTerminatorKind::Goto(MirEdge::new(continuation, [])));
             }
         } else {
             builder.set_terminator(
