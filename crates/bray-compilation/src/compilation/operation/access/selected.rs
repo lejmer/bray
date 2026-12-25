@@ -40,10 +40,6 @@ type ParticipatingMember = (
 );
 
 impl Compilation {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "trait member selection retains raw and normalized receiver types, source identities, name, and diagnostics"
-    )]
     pub(super) fn resolve_participating_trait_member_operation(
         &self,
         site: &OperationSite<'_, '_>,
