@@ -147,7 +147,7 @@ struct RetainedCapture
 
 async func retained_body(pos capture: RetainedCapture)
 {
-    panic("quiescence entered an inactive body");
+    panic("cleanup entered an inactive body");
 }
 
 @layout(stable, align = 2048)

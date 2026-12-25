@@ -342,9 +342,9 @@ fn replacement_cleanup_helpers_emit_checked_outcomes() {
                 continue;
             };
 
-            let MirUnitKey::GeneratedLifecycle(lifecycle) = instance.template() else {
+            if !matches!(instance.template(), MirUnitKey::GeneratedLifecycle(_)) {
                 continue;
-            };
+            }
 
             let signature = symbol.signature();
 
@@ -352,11 +352,7 @@ fn replacement_cleanup_helpers_emit_checked_outcomes() {
 
             assert_eq!(
                 signature.parameters().len(),
-                if matches!(lifecycle.role(), bray_ir::MirGeneratedLifecycleRole::Destroy) {
-                    4
-                } else {
-                    3
-                },
+                3,
                 "structural cleanup borrows the enclosing state and report"
             );
         }

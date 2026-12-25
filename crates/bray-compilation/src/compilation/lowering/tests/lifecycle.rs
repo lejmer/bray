@@ -3501,7 +3501,7 @@ fn reported_scoped_exit_errors_end_with_their_caller_continuation() {
 }
 
 #[test]
-fn scoped_error_quiescence_requires_an_async_caller_even_for_sync_exit() {
+fn scoped_error_cleanup_requires_an_async_caller_even_for_sync_exit() {
     let compilation = compilation(
         r#"
         module app;
