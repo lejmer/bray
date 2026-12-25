@@ -1,0 +1,298 @@
+@target(target.platform.native_threads)
+trusted module bray.runtime.bootstrap.tests.deadline;
+
+using core.atomic;
+using core.target;
+using std.memory;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.deadline;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.event;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host.product;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler;
+
+const FAR: u64 = 1_000_000;
+
+const UNLIMITED: usize = 1_000_000;
+
+// Callbacks with these contexts do more than count. Any other context is the position that the callback expects.
+const FAILING: usize = 1_000_001;
+
+const WITHDRAWING: usize = 1_000_002;
+
+// Every test runs in its own process, so each one starts with zero.
+static WAKES: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+static RELEASES: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+static MISPLACED: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+// The store and the entry that a withdrawing callback uses.
+static STORE: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static ENTRY: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(0);
+
+@test
+trusted func deadlines_expire_in_the_order_of_their_times()
+{
+    let owner = deadlines(limit = UNLIMITED);
+    let mut position: usize = 256;
+
+    while position != 0
+    {
+        _ = trusted register(&owner, position as u64, 9, position);
+
+        position -= 1;
+    }
+
+    assert(trusted next(&owner) == 1);
+    assert(trusted dispatch(&owner, 0) == 0);
+    assert(wakes() == 0);
+    assert(trusted dispatch(&owner, 256) == 0);
+    assert(wakes() == 256);
+    assert(releases() == 256);
+    assert(core.atomic.load<u32, 0>(&MISPLACED) == 0);
+    assert(trusted next(&owner) == 0);
+}
+
+@test
+trusted func equal_deadlines_expire_in_the_order_of_their_registration()
+{
+    let owner = deadlines(limit = UNLIMITED);
+
+    _ = trusted register(&owner, 5, 7, 1);
+    _ = trusted register(&owner, 5, 8, 2);
+    _ = trusted register(&owner, 5, 7, 3);
+
+    assert(trusted dispatch(&owner, 5) == 0);
+    assert(wakes() == 3);
+    assert(core.atomic.load<u32, 0>(&MISPLACED) == 0);
+}
+
+@test
+trusted func a_failing_callback_does_not_keep_later_ones_from_running()
+{
+    let owner = deadlines(limit = UNLIMITED);
+
+    _ = trusted register(&owner, 5, 7, FAILING);
+    _ = trusted register(&owner, 5, 8, 2);
+
+    assert(trusted dispatch(&owner, 5) == 17);
+    assert(wakes() == 2);
+    assert(releases() == 2);
+}
+
+@test
+trusted func a_withdrawn_deadline_is_released_once_and_never_runs()
+{
+    let owner = deadlines(limit = UNLIMITED);
+    let entry = trusted register(&owner, 5, 7, 1);
+
+    assert(trusted withdraw(&owner, entry) == 1);
+    assert(trusted withdraw(&owner, entry) == 0);
+    assert(releases() == 1);
+    assert(trusted dispatch(&owner, FAR) == 0);
+    assert(wakes() == 0);
+}
+
+@test
+trusted func an_expired_deadline_cannot_be_withdrawn()
+{
+    let owner = deadlines(limit = UNLIMITED);
+    let entry = trusted register(&owner, 5, 7, 1);
+
+    assert(trusted dispatch(&owner, 5) == 0);
+    assert(trusted withdraw(&owner, entry) == 0);
+    assert(releases() == 1);
+}
+
+// The callback withdraws its own entry while it runs. It would also deadlock here if a lock were still held.
+@test
+trusted func a_running_callback_keeps_its_owner_until_it_returns()
+    uses(intrinsic)
+{
+    let owner = deadlines(limit = UNLIMITED);
+    let entry = trusted register(&owner, 0, 0, WITHDRAWING);
+
+    core.atomic.store<usize, 0>(
+        &STORE,
+        trusted core.target.expose_address<bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference>(
+            std.memory.address_of<bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference>(&owner)
+        )
+    );
+
+    core.atomic.store<u64, 0>(&ENTRY, entry);
+
+    assert(trusted dispatch(&owner, 0) == 0);
+    assert(wakes() == 1);
+    assert(releases() == 1);
+}
+
+@test
+trusted func a_full_store_rejects_the_next_deadline()
+{
+    let owner = deadlines(limit = 1);
+
+    _ = trusted register(&owner, 1, 0, 1);
+
+    assert((trusted try_register(&owner, 2, 0, 2)).0 == 2);
+    assert(releases() == 0);
+    assert(trusted dispatch(&owner, FAR) == 0);
+    assert(wakes() == 1);
+}
+
+trusted func deadlines(limit: usize) -> bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = &result))
+{
+    let permit = trusted lambda()
+        ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.host.product.native_host()) {};
+
+    permit();
+
+    match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.create(15, 7, 8)
+    {
+        case ?scheduler
+        {
+            match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.create(scheduler, none, limit)
+            {
+                case Ok(owner) { return owner; }
+                case Error(_) { panic("no memory for the deadlines"); }
+            }
+        }
+        case none { panic("no memory for the scheduler"); }
+    }
+}
+
+trusted func register(
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference,
+    pos deadline: u64,
+    pos scope: u64,
+    pos context: usize
+) -> u64
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
+{
+    let (status, entry) = trusted try_register(owner, deadline, scope, context);
+
+    assert(status == 0);
+
+    return entry;
+}
+
+trusted func try_register(
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference,
+    pos deadline: u64,
+    pos scope: u64,
+    pos context: usize
+) -> (u32, u64)
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
+{
+    let prepare = trusted lambda(pos context: usize) -> bray_runtime_bootstrap.bray.runtime.bootstrap.event.Callback
+        ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.callback_owned(owner = &result))
+        executes(pure, total)
+    {
+        return
+        {
+            context = context,
+            call = record
+        };
+    };
+
+    let callback = prepare(context);
+
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(owner, deadline, scope, &callback);
+}
+
+trusted func dispatch(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference, pos now: u64) -> u32
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
+{
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.dispatch_reference(owner, now);
+}
+
+trusted func withdraw(
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference,
+    pos entry: u64
+) -> u32
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
+{
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.withdraw(owner, entry);
+}
+
+// Returns the earliest time. Zero means that nothing is registered.
+trusted func next(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference) -> u64
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
+{
+    return match trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.next_deadline(owner)
+    {
+        case ?deadline { yield deadline; }
+        case none { yield 0; }
+    };
+}
+
+func wakes() -> u32
+{
+    return core.atomic.load<u32, 0>(&WAKES);
+}
+
+func releases() -> u32
+{
+    return core.atomic.load<u32, 0>(&RELEASES);
+}
+
+@abi(c)
+trusted func record(pos context: usize, pos notify: u32) -> u32
+{
+    if notify == 0
+    {
+        _ = core.atomic.fetch_add<u32, 0>(&RELEASES, 1);
+
+        return 0;
+    }
+
+    let position = core.atomic.fetch_add<u32, 0>(&WAKES, 1) + 1;
+
+    if context == FAILING
+    {
+        return 17;
+    }
+
+    if context == WITHDRAWING
+    {
+        withdraw_running_entry();
+
+        return 0;
+    }
+
+    if context != position as usize
+    {
+        _ = core.atomic.fetch_add<u32, 0>(&MISPLACED, 1);
+    }
+
+    return 0;
+}
+
+trusted func withdraw_running_entry()
+    uses(intrinsic)
+{
+    let pointer = trusted core.target.from_exposed_address<
+        bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference
+    >(address = core.atomic.load<usize, 0>(&STORE));
+
+    let permit = trusted lambda(
+        pos pointer: DataPointer<bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference>
+    )
+        ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.reference_slot(pointer = pointer))
+        executes(pure, total) {};
+
+    permit(pointer);
+
+    let status = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.withdrawal(
+        pointer,
+        core.atomic.load<u64, 0>(&ENTRY)
+    );
+
+    assert(status == 0);
+    assert(releases() == 0);
+}
