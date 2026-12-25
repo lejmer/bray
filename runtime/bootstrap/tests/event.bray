@@ -2,7 +2,9 @@
 trusted module bray.runtime.bootstrap.tests.event;
 
 using core.atomic;
+using std.memory;
 using std.numeric;
+using bray.runtime.bootstrap.tests.event_thread;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.event;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host.product;
@@ -29,6 +31,11 @@ static RELEASES: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
 // The name of the event that a destroying callback destroys.
 static NAME: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
+// The status of a signal that a foreign thread has not sent yet.
+const UNSENT: u32 = 1000;
+
+static SIGNAL_STATUS: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(UNSENT);
+
 @test
 trusted func the_name_of_a_destroyed_event_reaches_no_later_event()
 {
@@ -54,6 +61,28 @@ trusted func the_name_of_a_destroyed_event_reaches_no_later_event()
         earlier = second_name;
         round += 1;
     }
+}
+
+// A process can stop the runtime and start it again.
+@test
+trusted func a_name_stays_unknown_after_its_directory_ended()
+{
+    let (first, first_name) = event();
+
+    assert(!retire_directory());
+    assert(destroy(RUNTIME, first_name) == 0);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(first);
+
+    assert(retire_directory());
+
+    let (second, second_name) = event();
+
+    assert(second_name != first_name);
+    assert(signal(first_name) == UNKNOWN);
+    assert(destroy(RUNTIME, second_name) == 0);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(second);
 }
 
 @test
@@ -213,6 +242,72 @@ trusted func a_signal_keeps_its_event_until_every_callback_returned()
     trusted end_task(first);
     trusted end_task(second);
     trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_arena(tasks);
+}
+
+// The runtime does not know the thread that sends the signal.
+@test
+trusted func a_signal_from_a_foreign_thread_wakes_exactly_once()
+{
+    let tasks = arena();
+    let mut round: u32 = 1;
+
+    while round <= 64
+    {
+        let (owner, name) = event();
+        let waiter = trusted task(&tasks);
+
+        core.atomic.store<u32, 0>(&SIGNAL_STATUS, UNSENT);
+
+        assert(bray.runtime.bootstrap.tests.event_thread.start(name) == 0);
+
+        trusted wait(&owner, &waiter, 0, COUNTING);
+
+        while core.atomic.load<u32, 1>(&SIGNAL_STATUS) == UNSENT
+        {
+            core.atomic.wait<u32, 1>(&SIGNAL_STATUS, UNSENT);
+        }
+
+        assert(core.atomic.load<u32, 0>(&SIGNAL_STATUS) == 0);
+        assert(wakes() == round);
+        assert(releases() == round);
+
+        trusted end_task(waiter);
+
+        assert(destroy(RUNTIME, name) == 0);
+
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(owner);
+
+        round += 1;
+    }
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_arena(tasks);
+}
+
+internal func signal_from_thread(pos name: usize)
+{
+    core.atomic.store<u32, 2>(&SIGNAL_STATUS, signal(name));
+    core.atomic.notify_all<u32>(&SIGNAL_STATUS);
+}
+
+// Ends the directory of the host as a shutdown does. Returns false when a live name prevents it.
+trusted func retire_directory() -> bool
+{
+    let mut retired: std.memory.RawBuffer<bray_runtime_bootstrap.bray.runtime.bootstrap.event.DirectoryEntry>? = none;
+    let lease = bray_runtime_bootstrap.bray.runtime.bootstrap.host.host_access();
+
+    assert(lease.active);
+
+    let mut anchor = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.host.host_anchor(&lease);
+    let host = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
+
+    if bray_runtime_bootstrap.bray.runtime.bootstrap.event.names_live(&host.events)
+    {
+        return false;
+    }
+
+    bray_runtime_bootstrap.bray.runtime.bootstrap.event.retire_directory(host, &mut retired);
+
+    return true;
 }
 
 trusted func event() -> (bray_runtime_bootstrap.bray.runtime.bootstrap.event.Reference, usize)

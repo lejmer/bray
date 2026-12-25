@@ -172,6 +172,23 @@ trusted internal func names_live(pos directory: &(std.memory.RawBuffer<Directory
     return false;
 }
 
+// Takes the directory out of the host. A name of this directory stays invalid in every later one.
+internal func retire_directory(
+    pos host: &mut bray.runtime.bootstrap.host.HostOwner,
+    pos retired: &mut(std.memory.RawBuffer<DirectoryEntry>?)
+)
+    executes(total)
+{
+    if let ?directory = host.events
+    {
+        host.retired_events = std.numeric.saturating_add<usize>(host.retired_events, directory.initialized);
+    }
+
+    internal std.memory.swap_values<(std.memory.RawBuffer<DirectoryEntry>?)>(&mut host.events, retired);
+
+    host.empty_event = 0;
+}
+
 // Finds the event with a name. The runtime zero stands for every runtime.
 trusted internal func lookup(pos runtime: u64, pos identity: usize, pos remove: bool) -> Reference?
     borrows(
