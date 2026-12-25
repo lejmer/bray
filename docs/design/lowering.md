@@ -84,9 +84,13 @@ after merging reachable requirements.
 
 ## Async execution
 
-Async lowering emits explicit suspension, continuation, cancellation, task, and completion operations. Frame layout
-follows the flow checker, which establishes what is live and initialized at each suspension point and which affinity the
-retained state requires.
+Async lowering emits explicit suspension, continuation, cancellation, task, and completion operations. The flow checker
+establishes what is live and initialized at each suspension point and which affinity the retained state requires.
+
+A frame holds what outlives one run of the body between two suspensions: a value that a later run or a cleanup entry can
+read before writing it, and storage whose address can outlive the run. An analysis of the concrete MIR finds these
+storages. Everything else lives on the stack of the run that uses it. When the analysis cannot rule out a later use, the
+storage stays in the frame.
 
 Frame retention and initialization remain distinct. Specialization preserves the execution context at each operation,
 including context needed by cleanup that introduces suspension. Typed runtime roles connect execution to the runtime

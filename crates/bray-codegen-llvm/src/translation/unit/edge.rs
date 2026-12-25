@@ -149,7 +149,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         // Without an outcome to publish to, the same path consumes the report where it rests.
-        if direct && self.panic_report_context.is_none() && !self.frame_broadcast && self.frame_context.is_none() {
+        if direct && self.panic_report_context.is_none() && !self.frame_broadcast && self.frame_context().is_none() {
             let outcome_type = crate::native::run_outcome_type(self.types.context(), self.request.target());
 
             let report = llvm(self.builder.build_struct_gep(outcome_type, context, 2, "call.outcome.report"))?;

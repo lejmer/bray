@@ -3,10 +3,7 @@ use std::sync::Arc;
 
 use bray_bound_tree::StorageScope;
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{
-    MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirSourceAnchor, MirStorageKind,
-    MirTerminatorKind,
-};
+use bray_ir::{MirBlockId, MirBlockKind, MirCleanupEdge, MirCleanupPhase, MirEdge, MirSourceAnchor, MirTerminatorKind};
 
 use super::control::CleanupDestination;
 use super::ordinary::OrdinaryExit;
@@ -68,7 +65,6 @@ impl Lowerer<'_> {
             unit,
             self.input.target().runtime_abi(),
             states,
-            MirStorageKind::Temporary,
         )
         .map_err(Into::into)
     }

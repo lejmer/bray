@@ -601,7 +601,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 let outcome = self.checked_call_panic_report_context()?;
 
-                let frame_type = self.frame_context.expect("await belongs to a protected frame");
+                let frame_type = self.frame_context().expect("await belongs to a protected frame");
 
                 let frame = self.frame_context_pointer()?;
 

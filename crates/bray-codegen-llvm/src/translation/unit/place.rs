@@ -648,11 +648,21 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .storage(storage)
             .expect("checked MIR place translation requires an established mapping or value");
 
-        if !matches!(model.kind(), bray_ir::MirStorageKind::Static(_)) {
-            panic!("checked MIR place translation violated an established compiler contract");
+        if matches!(model.kind(), bray_ir::MirStorageKind::Static(_)) {
+            return self.static_storage_pointer(storage);
         }
 
-        self.static_storage_pointer(storage)
+        assert!(
+            self.frame_layout.is_some() && !matches!(model.kind(), bray_ir::MirStorageKind::BorrowedParameter(_)),
+            "only a frame leaves a storage to the function that uses it: {storage:?}"
+        );
+
+        let ty = self.types.map(model.ty())?;
+        let pointer = self.allocate_temporary(ty, &format!("storage.{}", storage.slot()))?;
+
+        self.storages.insert(storage, pointer);
+
+        Ok(pointer)
     }
 }
 

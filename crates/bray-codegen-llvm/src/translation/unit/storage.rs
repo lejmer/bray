@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use super::core::UnitTranslator;
 use super::support::{llvm, pointer_value};
-use crate::translation::frame::{FRAME_COMPLETION_FIELD, frame_storage_field_index};
+use crate::translation::frame::{FRAME_COMPLETION_FIELD, FrameLayout};
 
 impl<'context> UnitTranslator<'context, '_, '_, '_> {
     pub(super) fn initialize_native_static_storage(
@@ -79,56 +79,8 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
     }
 
     pub(super) fn create_storages(&mut self) -> Result<(), CodegenFailure> {
-        if let Some(frame_context) = self.frame_context {
-            let dispatch = self
-                .frame_dispatch
-                .expect("checked MIR translation requires an established mapping or value");
-
-            self.builder.position_at_end(dispatch);
-
-            let pointer = self.frame_context_pointer()?;
-
-            for (id, storage) in self.unit.storages_with_ids() {
-                if matches!(storage.kind(), MirStorageKind::Static(_) | MirStorageKind::BorrowedParameter(_)) {
-                    continue;
-                }
-
-                if !self.frame_broadcast && matches!(storage.kind(), MirStorageKind::BroadcastLocal) {
-                    continue;
-                }
-
-                let storage = if matches!(storage.kind(), MirStorageKind::FrameCompletion) {
-                    llvm(self.builder.build_struct_gep(
-                        frame_context,
-                        pointer,
-                        FRAME_COMPLETION_FIELD,
-                        "frame.completed.result",
-                    ))?
-                } else if matches!(storage.kind(), MirStorageKind::BroadcastLocal) {
-                    llvm(
-                        self.builder
-                            .build_alloca(self.types.map(storage.ty())?, &format!("storage.{}", id.slot())),
-                    )?
-                } else {
-                    llvm(self.builder.build_struct_gep(
-                        frame_context,
-                        pointer,
-                        frame_storage_field_index(id)?,
-                        &format!("storage.{}", id.slot()),
-                    ))?
-                };
-
-                self.storages.insert(id, storage);
-
-                if matches!(
-                    self.unit.storage(id).map(bray_ir::MirStorage::kind),
-                    Some(MirStorageKind::NativeStatic(_))
-                ) {
-                    self.initialize_native_static_storage(id, storage)?;
-                }
-            }
-
-            return Ok(());
+        if let Some(layout) = self.frame_layout {
+            return self.create_frame_storages(layout);
         }
 
         let entry = self.block(self.unit.entry());
@@ -174,8 +126,45 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
         Ok(())
     }
 
+    /// Locates the storages that the frame keeps. `storage` allocates the others where this function first uses them.
+    fn create_frame_storages(&mut self, layout: &FrameLayout<'context>) -> Result<(), CodegenFailure> {
+        let dispatch = self
+            .frame_dispatch
+            .expect("checked MIR translation requires an established mapping or value");
+
+        self.builder.position_at_end(dispatch);
+
+        let pointer = self.frame_context_pointer()?;
+
+        for (id, storage) in self.unit.storages_with_ids() {
+            let field = match storage.kind() {
+                MirStorageKind::FrameCompletion => Some(FRAME_COMPLETION_FIELD),
+                _ => layout.field(id),
+            };
+
+            if let Some(field) = field {
+                let storage = llvm(self.builder.build_struct_gep(
+                    layout.context_type(),
+                    pointer,
+                    field,
+                    &format!("storage.{}", id.slot()),
+                ))?;
+
+                self.storages.insert(id, storage);
+            }
+
+            if matches!(storage.kind(), MirStorageKind::NativeStatic(_)) {
+                let destination = self.storage(id)?;
+
+                self.initialize_native_static_storage(id, destination)?;
+            }
+        }
+
+        Ok(())
+    }
+
     pub(super) fn bind_parameters(&mut self) -> Result<(), CodegenFailure> {
-        if self.frame_context.is_some() {
+        if self.frame_context().is_some() {
             return Ok(());
         }
 

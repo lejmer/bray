@@ -158,6 +158,12 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 43] = [
         0,
     ),
     (
+        "async-kept-values",
+        include_str!("../../../fixtures/native-execution/async-kept-values.bray"),
+        0,
+        0,
+    ),
+    (
         "deep-calls",
         include_str!("../../../fixtures/native-execution/deep-calls.bray"),
         0,

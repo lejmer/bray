@@ -17,7 +17,6 @@ pub(crate) struct CleanupOutcome {
     pub(super) states: [bray_symbols::ConstantValueId; 3],
     pub(super) report: MirPlace,
     pub(super) incoming_report: Rc<Cell<Option<bray_ir::MirStorageId>>>,
-    pub(super) incoming_kind: MirStorageKind,
     pub(super) unit: TypeId,
     pub(super) runtime_abi: RuntimeAbiVersion,
 }
@@ -30,12 +29,11 @@ impl CleanupOutcome {
         unit: TypeId,
         runtime_abi: RuntimeAbiVersion,
         states: (TypeId, [bray_symbols::ConstantValueId; 3]),
-        kind: MirStorageKind,
     ) -> Result<Self, MirCapacityError> {
         // Every generated operation retains the same Arc-backed source provenance.
         let mut storage = |ty| {
             builder
-                .push_storage(source.clone(), kind.clone(), ty)
+                .push_storage(source.clone(), MirStorageKind::Temporary, ty)
                 .map(|id| MirPlace::new(id, [], ty))
         };
 
@@ -45,7 +43,6 @@ impl CleanupOutcome {
             states: states.1,
             report: storage(report)?,
             incoming_report: Rc::new(Cell::new(None)),
-            incoming_kind: kind,
             unit,
             runtime_abi,
         })
@@ -62,7 +59,6 @@ impl CleanupOutcome {
             retention: collection.retention().cloned(),
             report: collection.report().clone(),
             incoming_report: Rc::new(Cell::new(None)),
-            incoming_kind: MirStorageKind::Temporary,
             states,
             unit,
             runtime_abi,
@@ -77,7 +73,7 @@ impl CleanupOutcome {
         let storage = if let Some(storage) = self.incoming_report.get() {
             storage
         } else {
-            let storage = builder.push_storage(source.clone(), self.incoming_kind.clone(), self.report.ty())?;
+            let storage = builder.push_storage(source.clone(), MirStorageKind::Temporary, self.report.ty())?;
 
             self.incoming_report.set(Some(storage));
 

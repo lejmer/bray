@@ -2,6 +2,7 @@ use super::edge::{checked_call_operations, create_blocks, reachable_blocks};
 use super::merge::{MergedValue, SharedExit};
 use super::support::{llvm, physical_aggregate_element};
 use crate::mapping::{LlvmDebugInfo, LlvmTypeMappings, apply_instance_optimization_attributes};
+use crate::translation::frame::FrameLayout;
 use bray_codegen::{
     CodegenFailure, CodegenFieldLayout, CodegenInstance, CodegenLinkage, CodegenRequest, CodegenSymbolMapping,
     CodegenTypeKind, CodegenTypeMapping,
@@ -213,7 +214,7 @@ pub(crate) struct UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) host_selection_shutdown: Option<BasicBlock<'context>>,
     pub(super) host_selection_statuses: Vec<(inkwell::values::IntValue<'context>, BasicBlock<'context>)>,
     pub(super) frame_broadcast: bool,
-    pub(super) frame_context: Option<StructType<'context>>,
+    pub(super) frame_layout: Option<&'types FrameLayout<'context>>,
     pub(super) frame_dispatch: Option<BasicBlock<'context>>,
     pub(super) frame_progress: Option<BasicValueEnum<'context>>,
 }
@@ -438,7 +439,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             host_selection_shutdown: None,
             host_selection_statuses: Vec::new(),
             frame_broadcast: false,
-            frame_context: None,
+            frame_layout: None,
             frame_dispatch: None,
             frame_progress: None,
         })
@@ -454,7 +455,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         request: CodegenRequest<'request>,
         instance: &'request CodegenInstance,
         function: FunctionValue<'context>,
-        frame_context: StructType<'context>,
+        frame_layout: &'types FrameLayout<'context>,
         operation: bray_runtime_interface::ProtectedFrameOperation,
         types: &'types mut LlvmTypeMappings<'context, 'request>,
         debug: Option<&'types LlvmDebugInfo<'context>>,
@@ -533,7 +534,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             host_selection_shutdown: None,
             host_selection_statuses: Vec::new(),
             frame_broadcast,
-            frame_context: Some(frame_context),
+            frame_layout: Some(frame_layout),
             frame_dispatch: Some(dispatch),
             frame_progress: None,
         })
@@ -590,7 +591,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     fn translate_frame_dispatch(&mut self) -> Result<(), CodegenFailure> {
-        let (Some(frame_context), Some(dispatch)) = (self.frame_context, self.frame_dispatch) else {
+        let (Some(frame_context), Some(dispatch)) = (self.frame_context(), self.frame_dispatch) else {
             return Ok(());
         };
 
@@ -670,6 +671,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             ))
             .and_then(super::support::int_value)
             .expect("protected-frame resume function must carry its context argument")
+    }
+
+    /// Returns the type of the frame that this unit runs in.
+    pub(super) fn frame_context(&self) -> Option<StructType<'context>> {
+        self.frame_layout.map(FrameLayout::context_type)
     }
 
     pub(super) fn frame_context_pointer(&self) -> Result<PointerValue<'context>, CodegenFailure> {

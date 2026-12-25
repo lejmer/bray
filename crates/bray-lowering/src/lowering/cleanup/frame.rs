@@ -1,6 +1,5 @@
 use super::control::CleanupDestination;
 use super::steps::CleanupStep;
-use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirBlockId, MirBlockKind, MirCleanupPhase, MirEdge, MirOperand, MirPlace, MirSourceAnchor, MirTerminatorKind,
 };
@@ -273,19 +272,7 @@ impl Lowerer<'_> {
             return Ok((outcome.clone(), *finish));
         }
 
-        let report = self.representation_type(RepresentationRole::PanicReport)?;
-        let unit = self.representation_type(RepresentationRole::Unit)?;
-        let states = self.cleanup_state_constants()?;
-
-        let outcome = CleanupOutcome::allocate(
-            &mut self.builder,
-            source,
-            report,
-            unit,
-            self.input.target().runtime_abi(),
-            states,
-            bray_ir::MirStorageKind::BroadcastLocal,
-        )?;
+        let outcome = self.allocate_cleanup_outcome(source)?;
 
         let finish = self
             .builder

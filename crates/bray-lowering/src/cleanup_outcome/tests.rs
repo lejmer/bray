@@ -37,16 +37,8 @@ fn fixture() -> (MirUnitBuilder, MirSourceAnchor, CleanupOutcome, TypeId) {
 
     let runtime_abi = builder.target().runtime_abi();
 
-    let outcome = CleanupOutcome::allocate(
-        &mut builder,
-        &source,
-        ty,
-        ty,
-        runtime_abi,
-        (ty, states),
-        MirStorageKind::Temporary,
-    )
-    .expect("fixture outcome fits");
+    let outcome = CleanupOutcome::allocate(&mut builder, &source, ty, ty, runtime_abi, (ty, states))
+        .expect("fixture outcome fits");
 
     (builder, source, outcome, ty)
 }
