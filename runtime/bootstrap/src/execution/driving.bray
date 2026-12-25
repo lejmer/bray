@@ -164,7 +164,13 @@ trusted internal func dispatch_ready(pos selected: &Current, pos owner: &Referen
 
     let dispatched = trusted bray.runtime.bootstrap.task.take_retained(task);
     let reference = &dispatched;
-    let returned = trusted dispatch_task(selected, owner, reference, ready.registration, ready.lane);
+
+    if (trusted task_failure(reference)).stage != 0
+    {
+        trusted retain_ready_driver(driver, owner, ready.registration);
+    }
+
+    let returned = trusted dispatch_task(selected, reference, ready.registration, ready.lane);
 
     let (progress, execution, kind) = returned;
 

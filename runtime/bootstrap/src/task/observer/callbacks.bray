@@ -10,6 +10,7 @@ trusted internal func continue_observation(pos owner: &mut Invocation) -> bray.r
     requires(
         trusted invoked(owner = &owner.acquisition.claim),
         trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
