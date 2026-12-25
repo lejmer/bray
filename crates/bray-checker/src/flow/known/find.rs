@@ -121,7 +121,7 @@ impl KnownFacts {
 impl BodyPremises<'_> {
     /// Finds the facts of the whole body, and decides what its calls require and what its declaration promises.
     pub(in crate::flow) fn find(&self) -> Result<KnownFacts, SemanticValueStoreError> {
-        let known = self.find_keeping(&KeptFacts::new())?;
+        let known = self.find_keeping(self.facts.order(), &KeptFacts::new())?;
 
         // Most bodies prove everything without what their merges keep.
         if known.proves_everything() {
@@ -130,7 +130,7 @@ impl BodyPremises<'_> {
 
         let goals = known.failed.clone();
 
-        self.find_with_merges(known, &goals, |found| {
+        self.find_with_merges(self.facts.order(), known, &goals, |found| {
             if found.proves_everything() {
                 Vec::new()
             } else {
@@ -139,8 +139,13 @@ impl BodyPremises<'_> {
         })
     }
 
-    /// Finds the facts of the whole body in one pass, given what its merges keep.
-    pub(super) fn find_keeping(&self, kept: &KeptFacts) -> Result<KnownFacts, SemanticValueStoreError> {
+    /// Finds the facts of some blocks in one pass, given what their merges keep. `blocks` has every block that leads to one
+    /// of them, in order.
+    pub(super) fn find_keeping(
+        &self,
+        blocks: &[MirBlockId],
+        kept: &KeptFacts,
+    ) -> Result<KnownFacts, SemanticValueStoreError> {
         let mut known = KnownFacts {
             blocks: self.unit.blocks().iter().map(|_| BlockFacts::default()).collect(),
             unproven: Vec::new(),
@@ -153,7 +158,7 @@ impl BodyPremises<'_> {
         };
 
         // The dominator of a block and the blocks that lead to it, other than through a loop, come before it.
-        for block in self.facts.order() {
+        for block in blocks {
             let mut start = if *block == self.unit.entry() {
                 self.entry_facts()?
             } else if self.facts.entry_count(*block) == 1 {
