@@ -34,8 +34,8 @@ to the ordinary declaration contract and its clauses.
 Generic constraints use `with(...)` clauses containing static predicate expressions. They form part of the
 declaration's semantic contract, so changing them changes which uses and implementations are accepted.
 
-Generic arguments for callable calls are explicit. They are not inferred from ordinary arguments, result type,
-assignment target type, return type, or constraints.
+A call can leave out generic arguments that its ordinary arguments
+[decide](../callables/generic-functions.md#generic-arguments-that-a-call-leaves-out).
 
 Implementation declarations instead infer generic parameters from otherwise unresolved generic names in the implementing
 subject and, for a trait implementation, the trait application. They have no explicit generic parameter list. Their

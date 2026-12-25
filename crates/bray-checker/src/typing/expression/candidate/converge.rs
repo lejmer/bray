@@ -5,11 +5,12 @@ use bray_bound_tree::{
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticType, SeverityKind,
 };
 use bray_symbols::{CallableSignatureQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData};
 
 use super::super::built_in_operator::{self};
+use super::super::generic_inference::InferenceFailure;
 use super::super::pattern_reference::PreparedPatternReferences;
 use crate::typing::inference::{ExpressionTypeSession, SessionProgress, has_reported_part};
 use crate::typing::representation::is_unsized;
@@ -259,11 +260,8 @@ where
                 let is_explained = has_reported_argument || has_recovered_member(request, types, prepared_call);
 
                 // The error about the argument also says why the call doesn't give its callee a type.
-                if has_reported_argument
-                    && !matches!(selection, CandidateSelection::Selected(_))
-                    && let Some(BoundExpression::Call(call)) = request.view().expression(prepared_call.expression)
-                {
-                    remove_missing_types(request, type_diagnostics, [call.callee()]);
+                if has_reported_argument && !matches!(selection, CandidateSelection::Selected(_)) {
+                    remove_missing_types(request, type_diagnostics, call_callee(request, prepared_call));
                 }
 
                 // No candidate can take an argument without a fixed size. The argument has its own error.
@@ -281,12 +279,21 @@ where
                     }
 
                     // Nothing says what the call needs while its callee or an argument has no type.
-                    if materialized.rejection_hint.is_none() && is_rejected && is_explained {
+                    let is_unexplained = matches!(
+                        materialized.rejection_hint,
+                        None | Some(CandidateRejection::GenericArguments(_))
+                    );
+
+                    if is_unexplained && is_rejected && is_explained {
                         continue;
                     }
 
-                    // The call would have given its arguments their types.
-                    remove_missing_types(request, type_diagnostics, call_arguments(request, prepared_call));
+                    // The call would have given its callee and its arguments their types.
+                    remove_missing_types(
+                        request,
+                        type_diagnostics,
+                        call_callee(request, prepared_call).chain(call_arguments(request, prepared_call)),
+                    );
 
                     diagnostics.add(match materialized.rejection_hint {
                         Some(rejection) => explained(request, diagnostic, rejection)?,
@@ -337,6 +344,21 @@ fn remove_missing_types<C>(
             .filter(|diagnostic| !is_missing_type(diagnostic))
             .collect();
     }
+}
+
+fn call_callee<C>(
+    request: CheckerUnitView<'_, C>,
+    prepared: &PreparedCall,
+) -> impl Iterator<Item = bray_bound_tree::BoundExpressionId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let callee = match request.view().expression(prepared.expression) {
+        Some(BoundExpression::Call(call)) => Some(call.callee()),
+        _ => None,
+    };
+
+    callee.into_iter()
 }
 
 fn call_arguments<'unit, C>(
@@ -440,6 +462,34 @@ where
                 .with_primary_span(span)
                 .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeCondition, span))
                 .with_note(DiagnosticNote::new(DiagnosticNoteKind::CallNeedsTypeCondition))
+        }
+        CandidateRejection::GenericArguments(InferenceFailure::UntypedArgument) => diagnostic,
+        CandidateRejection::GenericArguments(InferenceFailure::Undecided(parameter)) => {
+            let span = diagnostic.primary_span().expect("a call without candidates has a span");
+
+            let DiagnosticType::TypeParameter(name) =
+                crate::diagnostic::diagnostic_generic_parameter(request.context(), parameter.into_any())?
+            else {
+                return Ok(diagnostic);
+            };
+
+            Diagnostic::new(DiagnosticKind::CheckingUndecidedGenericArgument, SeverityKind::Error)
+                .with_arg(DiagnosticArg::referenced_name(name))
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UndecidedGenericArgument, span))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::WriteGenericArguments))
+        }
+        CandidateRejection::GenericArguments(InferenceFailure::Unmatched { argument, parameter, actual }) => {
+            let span = crate::diagnostic::expression_span(request, argument);
+
+            Diagnostic::new(DiagnosticKind::CheckingIncompatibleExpressionType, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatibleExpressionType, span))
+                .with_arg(DiagnosticArg::expected_type(crate::diagnostic_type(
+                    request.context(),
+                    parameter,
+                )?))
+                .with_arg(DiagnosticArg::actual_type(crate::diagnostic_type(request.context(), actual)?))
         }
     })
 }
