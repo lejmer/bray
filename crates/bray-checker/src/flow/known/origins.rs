@@ -41,10 +41,8 @@ impl Origin {
 
 /// Whether a pointer to some memory was made from a pointer that other code got. Other code changes only what it
 /// reaches through the pointers that it got, even where another pointer leads to the same memory.
-pub(super) fn is_handed_over(memory: &Origins, handed: &Origins) -> bool {
-    !memory.is_disjoint(handed)
-        || !memory.is_empty() && handed.contains(&Origin::Anywhere)
-        || !handed.is_empty() && memory.contains(&Origin::Anywhere)
+pub(super) fn is_handed_over(memory: &Origins, handed: Origin) -> bool {
+    memory.contains(&handed) || memory.contains(&Origin::Anywhere) || !memory.is_empty() && handed == Origin::Anywhere
 }
 
 /// Whether two pointers may lead to the same memory, after the body has handed `shared` to other code.
