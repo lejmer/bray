@@ -12,7 +12,8 @@ use inkwell::module::Module;
 use inkwell::types::StructType;
 use inkwell::values::{BasicValueEnum, FunctionValue, PointerValue};
 
-use super::{cleanup::translate_action_callbacks, support::frame_storage_field_index};
+use super::cleanup::translate_action_callbacks;
+use super::layout::FrameLayout;
 
 pub(crate) fn translate_protected_instance<'context, 'request>(
     context: &'context Context,
@@ -32,7 +33,8 @@ pub(crate) fn translate_protected_instance<'context, 'request>(
         .symbol(&CodegenSymbolKey::CleanupStorage(instance.key().clone()))
         .expect("protected frame must publish its cleanup storage descriptor");
 
-    let context_type = frame_context_type(context, storage.name().as_str(), instance, types)?;
+    let layout = FrameLayout::new(storage.name().as_str(), instance, types)?;
+    let context_type = layout.context_type();
 
     let identity = instance
         .protected_frame_identity()
@@ -55,7 +57,7 @@ pub(crate) fn translate_protected_instance<'context, 'request>(
 
     let activation = super::description::declare(module, request, instance, context_type, types)?;
 
-    translate_constructor(module, request, instance, context_type, activation.as_pointer_value(), types)?;
+    translate_constructor(module, request, instance, &layout, activation.as_pointer_value(), types)?;
 
     super::description::translate_state_callback(context, module, request, instance, context_type)?;
     translate_cancellation_entry(module, request, instance, context_type, types)?;
@@ -82,7 +84,7 @@ pub(crate) fn translate_protected_instance<'context, 'request>(
         request,
         instance,
         resume,
-        context_type,
+        &layout,
         ProtectedFrameOperation::Resume,
         types,
         debug,
@@ -98,7 +100,7 @@ pub(crate) fn translate_protected_instance<'context, 'request>(
         request,
         instance,
         broadcast,
-        context_type,
+        &layout,
         ProtectedFrameOperation::TaskBroadcast,
         types,
         None,
@@ -113,46 +115,11 @@ pub(crate) fn translate_protected_instance<'context, 'request>(
     Ok(())
 }
 
-fn frame_context_type<'context>(
-    context: &'context Context,
-    name: &str,
-    instance: &CodegenInstance,
-    types: &mut LlvmTypeMappings<'context, '_>,
-) -> Result<StructType<'context>, CodegenFailure> {
-    let descriptor = instance
-        .mir()
-        .frame_descriptor()
-        .expect("protected-frame translation requires an established mapping or value");
-
-    let mut fields = Vec::with_capacity(instance.mir().storages().len() + 5);
-
-    fields.extend(super::support::frame_prefix(context, types.map(descriptor.result_type())?));
-
-    for (_, storage) in instance.mir().storages_with_ids() {
-        fields.push(
-            if matches!(storage.kind(), MirStorageKind::BroadcastLocal | MirStorageKind::FrameCompletion) {
-                // Preserve storage indexing without reserving callback scratch bytes in each frame.
-                context.i8_type().array_type(0).into()
-            } else {
-                types.map(storage.ty())?
-            },
-        );
-    }
-
-    fields.push(crate::native::activation::header_type(context, types.target()).into());
-
-    let context_type = context.opaque_struct_type(&format!("{name}.context"));
-
-    context_type.set_body(&fields, false);
-
-    Ok(context_type)
-}
-
 fn translate_constructor<'context>(
     module: &Module<'context>,
     request: CodegenRequest<'_>,
     instance: &CodegenInstance,
-    context_type: StructType<'context>,
+    layout: &FrameLayout<'context>,
     activation: PointerValue<'context>,
     types: &mut LlvmTypeMappings<'context, '_>,
 ) -> Result<(), CodegenFailure> {
@@ -171,11 +138,11 @@ fn translate_constructor<'context>(
 
     builder.position_at_end(block);
 
-    let storage = super::storage::claim(module, request, instance, context_type, activation, &builder, types)?;
+    let storage = super::storage::claim(module, request, instance, layout, activation, &builder, types)?;
 
-    initialize_parameters(&builder, function, symbol.signature(), instance, context_type, storage, types)?;
+    initialize_parameters(&builder, function, symbol.signature(), instance, layout, storage, types)?;
 
-    super::storage::publish(module, request, context_type, storage, activation, &builder, types)?;
+    super::storage::publish(module, request, layout.context_type(), storage, activation, &builder, types)?;
 
     let result_type = match symbol.signature().result() {
         CodegenResultMapping::Direct { ty, .. } | CodegenResultMapping::Indirect { pointee: ty, .. } => {
@@ -233,7 +200,7 @@ fn initialize_parameters(
     function: FunctionValue<'_>,
     signature: &bray_codegen::CodegenCallableSignature,
     instance: &CodegenInstance,
-    context_type: StructType<'_>,
+    layout: &FrameLayout<'_>,
     context: PointerValue<'_>,
     types: &mut LlvmTypeMappings<'_, '_>,
 ) -> Result<(), CodegenFailure> {
@@ -263,12 +230,13 @@ fn initialize_parameters(
 
         parameter_index += 1;
 
-        let Some(storage) = storage else {
+        // The body never reads a parameter that has no field.
+        let Some(field) = storage.and_then(|storage| layout.field(storage)) else {
             continue;
         };
 
         let destination = builder
-            .build_struct_gep(context_type, context, frame_storage_field_index(storage)?, "frame.parameter")
+            .build_struct_gep(layout.context_type(), context, field, "frame.parameter")
             .map_err(CodegenFailure::backend_library)?;
 
         match mapping {

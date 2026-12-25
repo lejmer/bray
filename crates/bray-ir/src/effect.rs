@@ -72,6 +72,14 @@ impl<'unit> MirSuccessor<'unit> {
         self.arguments
     }
 
+    /// Returns the storage whose whole contents the outcome report of a call replaces on this edge, before the edge reads
+    /// its arguments.
+    pub fn replaced_storage(&self) -> Option<MirStorageId> {
+        self.written
+            .filter(|place| place.projections().is_empty())
+            .map(MirPlace::storage)
+    }
+
     /// Visits the effects that happen only on this edge: the edge arguments it reads or moves, the outcome report a
     /// call writes for this successor, and the input that a failed operation hands back.
     pub fn for_each_place_effect(&self, mut visit: impl FnMut(MirStorageId, &[MirProjection], MirPlaceEffect)) {

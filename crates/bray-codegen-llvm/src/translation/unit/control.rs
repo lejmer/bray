@@ -199,7 +199,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         registration: bray_ir::MirRuntimeReference,
         wake: bray_ir::MirRuntimeReference,
     ) -> Result<(), CodegenFailure> {
-        if let Some(frame_context) = self.frame_context {
+        if let Some(frame_context) = self.frame_context() {
             let pointer = self.frame_context_pointer()?;
 
             let state_pointer = llvm(self.builder.build_struct_gep(frame_context, pointer, 0, "frame.state.pointer"))?;
@@ -479,7 +479,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     pub(super) fn translate_return(&mut self, value: Option<&MirOperand>) -> Result<(), CodegenFailure> {
-        if self.frame_context.is_some() {
+        if self.frame_context().is_some() {
             if value.is_some() {
                 panic!("checked MIR control translation violated an established compiler contract");
             }

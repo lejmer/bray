@@ -95,16 +95,8 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         )
         .map_err(super::super::SyntheticLoweringError::SemanticValue)?;
 
-        CleanupOutcome::allocate(
-            builder,
-            source,
-            report,
-            unit,
-            builder.target().runtime_abi(),
-            states,
-            bray_ir::MirStorageKind::Temporary,
-        )
-        .map_err(|cause| self.capacity_error(cause))
+        CleanupOutcome::allocate(builder, source, report, unit, builder.target().runtime_abi(), states)
+            .map_err(|cause| self.capacity_error(cause))
     }
 
     pub(in crate::synthetic) fn finish_cleanup_outcome(

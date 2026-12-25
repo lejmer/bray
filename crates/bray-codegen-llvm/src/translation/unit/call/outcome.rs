@@ -59,7 +59,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return self.return_forwarded_outcome(context);
         }
 
-        if self.panic_report_context.is_none() && !self.frame_broadcast && self.frame_context.is_none() {
+        if self.panic_report_context.is_none() && !self.frame_broadcast && self.frame_context().is_none() {
             return self.consume_boundary_failure(context);
         }
 
@@ -269,7 +269,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<PointerValue<'context>, CodegenFailure> {
         use inkwell::values::BasicValue;
 
-        if self.frame_context.is_some() {
+        if self.frame_context().is_some() {
             return self.allocate_panic_report_context();
         }
 

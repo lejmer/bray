@@ -1,6 +1,7 @@
 mod builder;
 mod elaboration;
 mod error;
+mod frame_storages;
 mod kind;
 pub(crate) mod local_id_remap;
 mod model;
@@ -21,6 +22,7 @@ pub use elaboration::{
     possible_routes, predicate_borrows, prune_cleanup,
 };
 pub use error::MirCapacityError;
+pub use frame_storages::MirFrameStorages;
 pub use kind::MirUnitKind;
 pub use model::{
     MirExecutableTemplateId, MirGeneratedLifecycleKey, MirGeneratedLifecycleRole, MirImportedExecutableKey, MirUnit,

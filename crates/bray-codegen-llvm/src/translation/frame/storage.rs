@@ -2,18 +2,20 @@ use bray_codegen::{CodegenFailure, CodegenInstance, CodegenRequest};
 use bray_runtime_interface::{ProtectedFrameOperation, RuntimeAbiRole};
 use inkwell::{AddressSpace, builder::Builder, module::Module, types::StructType, values::PointerValue};
 
+use super::layout::FrameLayout;
 use crate::mapping::LlvmTypeMappings;
 
 pub(super) fn claim<'context>(
     module: &Module<'context>,
     request: CodegenRequest<'_>,
     instance: &CodegenInstance,
-    context_type: StructType<'context>,
+    layout: &FrameLayout<'context>,
     activation: PointerValue<'context>,
     builder: &Builder<'context>,
     types: &LlvmTypeMappings<'context, '_>,
 ) -> Result<PointerValue<'context>, CodegenFailure> {
     let context = types.context();
+    let context_type = layout.context_type();
     let lease_type = crate::mapping::cleanup::lease_type(context, request.target());
 
     let lease = crate::translation::allocate_temporary(context, builder, lease_type, "frame.lease")?;
@@ -45,20 +47,37 @@ pub(super) fn claim<'context>(
         .build_int_to_ptr(address, context.ptr_type(AddressSpace::default()), "frame.storage")
         .map_err(CodegenFailure::backend_library)?;
 
-    // A first-class zero store of the whole context makes instruction selection expand
-    // every padded field. Over-aligned members make that expansion crash the backend.
+    // A first-class zero store of the fields makes instruction selection expand every
+    // padded one. Over-aligned members make that expansion crash the backend.
     let target_data = types.target_data();
 
-    let size = context.i64_type().const_int(target_data.get_abi_size(&context_type), false);
+    let offset = |field| {
+        target_data
+            .offset_of_element(&context_type, field)
+            .expect("a frame layout names its own fields")
+    };
 
-    builder
-        .build_memset(
-            storage,
-            target_data.get_abi_alignment(&context_type),
-            context.i8_type().const_zero(),
-            size,
-        )
-        .map_err(CodegenFailure::backend_library)?;
+    for (first, end) in layout.cleared() {
+        let start = offset(first);
+        let end = end.map_or_else(|| target_data.get_abi_size(&context_type), offset);
+
+        let destination = builder
+            .build_struct_gep(context_type, storage, first, "frame.cleared")
+            .map_err(CodegenFailure::backend_library)?;
+
+        // The alignment of the frame holds at its start, and at an offset only as far as the offset keeps it.
+        let frame_alignment = target_data.get_abi_alignment(&context_type);
+        let alignment = 1 << u64::from(frame_alignment).trailing_zeros().min(start.trailing_zeros());
+
+        builder
+            .build_memset(
+                destination,
+                alignment,
+                context.i8_type().const_zero(),
+                context.i64_type().const_int(end - start, false),
+            )
+            .map_err(CodegenFailure::backend_library)?;
+    }
 
     let header = header_pointer(builder, context_type, storage)?;
     let header_type = crate::native::activation::header_type(context, request.target());

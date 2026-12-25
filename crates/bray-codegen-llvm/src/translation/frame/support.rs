@@ -1,14 +1,11 @@
 use bray_codegen::CodegenFailure;
-use bray_ir::MirStorageId;
 
 /// Whether the owner of the future takes the `T` out of a completed `T?`. Its offset is the same in every frame.
 const FRAME_PRESENT_COMPLETION_FIELD: u32 = 1;
-/// The completed result.
-pub(crate) const FRAME_COMPLETION_FIELD: u32 = 2;
 /// Whether cancellation is requested.
-pub(crate) const FRAME_CANCELLATION_FIELD: u32 = 3;
-/// The first of the fields that hold the storages of the body.
-const FRAME_STORAGE_FIELD: u32 = 4;
+pub(crate) const FRAME_CANCELLATION_FIELD: u32 = 2;
+/// The completed result.
+pub(crate) const FRAME_COMPLETION_FIELD: u32 = 3;
 
 /// Returns the fields before the storages of a frame that completes with `completion`.
 pub(super) fn frame_prefix<'context>(
@@ -18,8 +15,8 @@ pub(super) fn frame_prefix<'context>(
     [
         context.i32_type().into(),
         context.i8_type().into(),
-        completion,
         context.i8_type().into(),
+        completion,
     ]
 }
 
@@ -51,15 +48,6 @@ pub(crate) fn present_completion_value(
         }
         _ => (result_type, 0),
     }
-}
-
-pub(crate) fn frame_storage_field_index(storage: MirStorageId) -> Result<u32, CodegenFailure> {
-    storage.slot().checked_add(FRAME_STORAGE_FIELD).ok_or_else(|| {
-        CodegenFailure::resource_limit(
-            bray_diagnostics::DiagnosticCodegenResource::FrameStorageFieldIndex,
-            u128::from(storage.slot()) + u128::from(FRAME_STORAGE_FIELD),
-        )
-    })
 }
 
 pub(crate) fn terminal_state<'context>(

@@ -103,7 +103,6 @@ pub(super) fn storage_kind(kind: &MirStorageKind) -> &'static str {
         MirStorageKind::BorrowedParameter(_) => "borrowed_parameter",
         MirStorageKind::Local => "local",
         MirStorageKind::Temporary => "temporary",
-        MirStorageKind::BroadcastLocal => "broadcast_local",
         MirStorageKind::FrameCompletion => "frame_completion",
         MirStorageKind::Return => "return",
         MirStorageKind::InactiveFrame => "inactive_frame",

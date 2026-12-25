@@ -420,7 +420,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     pub(in crate::translation::unit::effect) fn observe_frame_cancellation(
         &self,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let context_type = self.frame_context.expect("frame cancellation requires a protected frame");
+        let context_type = self.frame_context().expect("frame cancellation requires a protected frame");
 
         let pointer = self.frame_context_pointer()?;
 
@@ -433,7 +433,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         state: &bray_ir::MirTaskTerminalState,
     ) -> Result<(), CodegenFailure> {
         let frame_context = self
-            .frame_context
+            .frame_context()
             .expect("checked MIR effect translation requires an established mapping or value");
 
         let pointer = self.frame_context_pointer()?;

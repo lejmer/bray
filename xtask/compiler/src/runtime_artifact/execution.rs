@@ -18,7 +18,7 @@ use super::smoke::{command_output, standard_library};
 
 // Each fixture is built in development and release modes and must exit with its code. It must write one report line
 // for each cleanup failure that no code receives or for its failed entry, and nothing else.
-const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 43] = [
+const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 44] = [
     (
         "async-panicked-entry",
         include_str!("../../../fixtures/native-execution/async-panicked-entry.bray"),
@@ -154,6 +154,12 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 43] = [
     (
         "blocked-tasks",
         include_str!("../../../fixtures/native-execution/blocked-tasks.bray"),
+        0,
+        0,
+    ),
+    (
+        "async-kept-values",
+        include_str!("../../../fixtures/native-execution/async-kept-values.bray"),
         0,
         0,
     ),

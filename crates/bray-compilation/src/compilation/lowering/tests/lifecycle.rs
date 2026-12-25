@@ -1826,6 +1826,8 @@ fn frame_broadcast_visits_captures_during_shielded_scoped_exit() {
 
     assert!(shielded);
 
+    let storages = bray_ir::MirFrameStorages::find(mir);
+
     for state in frame.states() {
         let mut pending = vec![state.retention().broadcast()];
         let mut seen = BTreeSet::new();
@@ -1863,12 +1865,7 @@ fn frame_broadcast_visits_captures_during_shielded_scoped_exit() {
                     mir.operation(*id).expect("fixture MIR operation must exist").kind()
                 {
                     assert!(
-                        matches!(
-                            mir.storage(destination.storage())
-                                .expect("fixture `storage` call must succeed")
-                                .kind(),
-                            bray_ir::MirStorageKind::BroadcastLocal
-                        ),
+                        !storages.kept().contains(&destination.storage()),
                         "broadcast preserves the suspended frame's pending state"
                     );
                 }
@@ -1908,12 +1905,6 @@ fn frames_without_cancellation_obligations_have_empty_broadcasts() {
 
         assert!(matches!(block.terminator().kind(), MirTerminatorKind::Return { value: None }));
     }
-
-    assert!(
-        !mir.storages()
-            .iter()
-            .any(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::BroadcastLocal))
-    );
 }
 
 #[test]

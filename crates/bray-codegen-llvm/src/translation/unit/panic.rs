@@ -181,7 +181,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         let Some(context) = self.panic_report_context else {
-            if self.frame_context.is_some() {
+            if self.frame_context().is_some() {
                 return Ok(false);
             }
 
@@ -275,7 +275,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
     /// Returns whether direct panics publish straight into the incoming outcome.
     pub(in crate::translation::unit) fn outcome_receives_direct_panics(&self) -> bool {
-        self.panic_report_context.is_some() && !self.frame_broadcast && self.frame_context.is_none()
+        self.panic_report_context.is_some() && !self.frame_broadcast && self.frame_context().is_none()
     }
 
     /// Returns the incoming outcome report when a direct panic can construct into it.

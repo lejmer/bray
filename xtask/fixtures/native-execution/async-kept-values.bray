@@ -1,0 +1,138 @@
+module async_kept_values;
+
+using core.atomic;
+using std.task;
+using std.testing;
+
+// Values that an async function uses again after it waited. Each wait is followed by a call that writes over the stack
+// that the function used before.
+const COUNT: usize = 64;
+
+static WAITING: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+static ENDED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+struct Values
+{
+    mut items: [usize; 64];
+
+    mut func add(pos amount: usize)
+    {
+        for index in 0..COUNT
+        {
+            self.items[index] += amount;
+        }
+    }
+
+    func check(pos amount: usize)
+    {
+        for index in 0..COUNT
+        {
+            assert(self.items[index] == amount, "a kept value changed");
+        }
+    }
+}
+
+struct Guard
+{
+    values: Values;
+
+    async finalize()
+    {
+        await wait();
+        self.values.check(5);
+        core.atomic.store<usize, 2>(&ENDED, self.values.items[0]);
+    }
+}
+
+func filled(pos amount: usize) -> Values
+{
+    return
+    {
+        items = [amount; 64]
+    };
+}
+
+func overwrite_stack(pos depth: usize) -> usize
+{
+    let values = filled(depth + 1000);
+
+    if depth == 0
+    {
+        return values.items[0];
+    }
+
+    return values.items[depth] + overwrite_stack(depth - 1);
+}
+
+async func wait()
+{
+    await std.task.yield_now();
+    assert(overwrite_stack(16) != 0);
+}
+
+async func change(pos values: &mut Values)
+{
+    values.add(1);
+    await wait();
+    values.add(1);
+}
+
+async func keep() -> usize
+{
+    let mut values = filled(1);
+    let mut rounds: usize = 0;
+
+    while rounds != 4
+    {
+        let expected = 1 + rounds * 2;
+        let before = filled(expected);
+
+        await change(&mut values);
+        before.check(expected);
+        values.check(expected + 2);
+        rounds += 1;
+    }
+
+    // After the wait, only the borrow still names this value.
+    let last = filled(9);
+
+    let lent = &last;
+
+    await wait();
+    lent.check(9);
+
+    return lent.items[COUNT - 1];
+}
+
+async func hold()
+{
+    let guard: Guard =
+    {
+        values = filled(5)
+    };
+
+    core.atomic.store<u32, 2>(&WAITING, 1);
+
+    loop
+    {
+        await wait();
+    }
+}
+
+async func main()
+{
+    let kept: usize = await keep();
+
+    assert(kept == 9);
+
+    let held: Task<unit> = hold().start();
+
+    while core.atomic.load<u32, 1>(&WAITING) == 0
+    {
+        await wait();
+    }
+
+    std.testing.assert_cancelled<unit>(await held.cancel());
+    assert(core.atomic.load<usize, 1>(&ENDED) == 5, "a cancelled function lost a value");
+}
