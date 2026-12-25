@@ -60,13 +60,16 @@ internal struct Entry
     mut generation: u32;
     mut phase: u32;
     mut task: u64;
-    // The live rows that `set_parent` links. The parent is the task that started this one.
+    // The live rows that `set_parent` links. The parent is the task that started this one, or that
+    // received it from an ended one.
     mut parent: usize;
     mut first_child: usize;
     mut previous_sibling: usize;
     mut next_sibling: usize;
     // The registration of the task that this one waits for. It can have ended.
     mut awaited: u64;
+    // The registration of the last task that waited for this one.
+    mut waiter: u64;
     // The last walk that reached this row, and the row that it visits next.
     mut walk: u64;
     mut reached_next: usize;
@@ -140,6 +143,7 @@ internal func empty_entry(pos next: usize) -> Entry
         previous_sibling = 0,
         next_sibling = 0,
         awaited = 0,
+        waiter = 0,
         walk = 0,
         reached_next = 0,
         lane =

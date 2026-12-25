@@ -226,11 +226,11 @@ async func bound_handed()
     core.atomic.store<usize, 2>(&HANDED_ENDED, 1);
 }
 
-// The mutex can hold only values that can end anywhere, so the task travels in storage that ends nothing.
-trusted func offer(pos slot: &std.sync.Mutex<Uninit<Task<unit>>>, pos task: Task<unit>)
+// The mutex can hold only values that can end anywhere, so a task travels in storage that ends nothing.
+trusted func offer<T>(pos slot: &std.sync.Mutex<Uninit<T>>, pos task: T)
 {
-    let take_over = trusted lambda(pos task: &Task<unit>)
-        ensures(trusted core.memory.cleanup_taken_over<Task<unit>>(value = task))
+    let take_over = trusted lambda(pos task: &T)
+        ensures(trusted core.memory.cleanup_taken_over<T>(value = task))
         executes(pure, total) {};
 
     take_over(&task);
@@ -238,7 +238,7 @@ trusted func offer(pos slot: &std.sync.Mutex<Uninit<Task<unit>>>, pos task: Task
     {
         let mut guard = slot.lock();
 
-        _ = trusted std.memory.uninit_write<Task<unit>>(guard.get_mut(), task);
+        _ = trusted std.memory.uninit_write<T>(guard.get_mut(), task);
 
         guard.keep();
     }
@@ -247,19 +247,19 @@ trusted func offer(pos slot: &std.sync.Mutex<Uninit<Task<unit>>>, pos task: Task
 }
 
 // The caller waited for the end of `offer`, which filled the storage, and takes the task only once.
-trusted func take_offered(pos slot: &std.sync.Mutex<Uninit<Task<unit>>>) -> Task<unit>
+trusted func take_offered<T>(pos slot: &std.sync.Mutex<Uninit<T>>) -> T
     uses(unchecked_init)
 {
     let mut guard = slot.lock();
     let storage = guard.get_mut();
 
-    let filled = trusted lambda(pos storage: &Uninit<Task<unit>>)
-        ensures(trusted core.memory.uninit_initialized<Task<unit>>(storage = storage))
+    let filled = trusted lambda(pos storage: &Uninit<T>)
+        ensures(trusted core.memory.uninit_initialized<T>(storage = storage))
         executes(pure, total) {};
 
     filled(&storage.*);
 
-    let task = trusted std.memory.move_initialized<Task<unit>>(storage);
+    let task = trusted std.memory.move_initialized<T>(storage);
 
     guard.keep();
 
@@ -270,7 +270,7 @@ async func join_handed(pos slot: &std.sync.Mutex<Uninit<Task<unit>>>)
 {
     await wait_until_set(&OFFERED);
 
-    let task = take_offered(slot);
+    let task = take_offered<Task<unit>>(slot);
 
     core.atomic.store<usize, 2>(&HANDED, 1);
 
@@ -284,7 +284,7 @@ struct Handing
 
     async finalize()
     {
-        offer(self.slot, bound_handed().start());
+        offer<Task<unit>>(self.slot, bound_handed().start());
 
         await wait_until_set(&HANDED);
 
@@ -320,6 +320,36 @@ async func hand_over()
     _ = end_handing(&slot);
 
     try await joining.join();
+}
+
+// Joins a task that it didn't start, and needs the effect of the task that it receives from it.
+struct Receiving
+{
+    slot: &std.sync.Mutex<Uninit<Task<Task<unit>>>>;
+
+    async finalize()
+    {
+        let received: Task<unit> = try await take_offered<Task<Task<unit>>>(self.slot).join();
+
+        while core.atomic.load<usize, 1>(&CHILDREN) != 3
+        {
+            await std.task.yield_now();
+        }
+
+        try await received.join();
+
+        _ = core.atomic.fetch_add<usize, 3>(&ENDED, value = 1);
+    }
+}
+
+func end_receiving(pos slot: &std.sync.Mutex<Uninit<Task<Task<unit>>>>) -> Result<unit, i32>
+{
+    let receiving: Receiving =
+    {
+        slot = slot
+    };
+
+    return Error(1);
 }
 
 struct Stopping
@@ -476,4 +506,12 @@ async func main()
     await hand_over();
 
     assert(core.atomic.load<usize, 1>(&ENDED) == 10, "a finalizer that hands over a task did not end");
+
+    let slot = std.sync.Mutex<Uninit<Task<Task<unit>>>>(std.memory.uninit<Task<Task<unit>>>());
+
+    offer<Task<Task<unit>>>(&slot, start_child().start());
+
+    _ = end_receiving(&slot);
+
+    assert(core.atomic.load<usize, 1>(&ENDED) == 11, "a finalizer that receives a task did not end");
 }

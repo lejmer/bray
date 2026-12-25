@@ -28,7 +28,7 @@ trusted internal func set_parent(pos state: &mut State, pos index: usize, pos pa
         entry(state, next).previous_sibling = previous;
     }
 
-    if parent == 0
+    if parent == 0 || parent == index
     {
         return;
     }
@@ -48,10 +48,23 @@ trusted internal func set_parent(pos state: &mut State, pos index: usize, pos pa
     child.next_sibling = first;
 }
 
-// The children of a task that ends move to its parent, so a wait still reaches them.
+// A task that outlives its starter has left it through another owner. That is normally the task that waited for the
+// starter and received its result, so the remaining children move there.
 trusted internal func leave_family(pos state: &mut State, pos index: usize)
 {
-    let parent = entry(state, index).parent;
+    let row = entry(state, index);
+    let waiter = row.waiter;
+    let starter = row.parent;
+    let receiver = index_of(state, waiter);
+
+    let parent = if receiver == 0
+    {
+        yield starter;
+    }
+    else
+    {
+        yield receiver;
+    };
 
     set_parent(state, index, 0);
 
@@ -149,6 +162,13 @@ trusted internal func link_registration(pos owner: &Reference, pos registration:
         }
 
         entry(state, index).awaited = registration;
+
+        let waited = index_of(state, registration);
+
+        if waited != 0
+        {
+            entry(state, waited).waiter = waiter;
+        }
 
         if !state.selective
         {
