@@ -14,21 +14,16 @@ trusted internal func continue_observation(pos owner: &mut Invocation) -> bray.r
     )
     ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
 {
-    if (trusted read_state(&owner.*)).helper != 0
+    if (trusted read_state(&owner.*)).helping
     {
         return trusted finish_helper(owner);
     }
 
-    if (trusted read_state(&owner.*)).phase == QUIESCENT || (trusted read_state(&owner.*)).phase == DISPOSED ||
-        (trusted read_state(&owner.*)).phase == MOVED
-    {
-        return trusted cleanup_result(owner);
-    }
+    let ending = (trusted read_state(&owner.*)).ending;
 
-    let disposition = (trusted read_state(&owner.*)).disposition;
     let polled = trusted poll(owner);
 
-    if polled.kind == 0 || disposition == 0
+    if polled.kind == 0 || !ending
     {
         return polled;
     }
@@ -36,6 +31,7 @@ trusted internal func continue_observation(pos owner: &mut Invocation) -> bray.r
     return trusted cleanup_result(owner);
 }
 
+// Ends an observation that nothing receives. Its result ends like any other owner.
 trusted internal func cleanup_result(pos owner: &mut Invocation) -> bray.runtime.bootstrap.activation.Progress
     requires(
         trusted invoked(owner = &owner.acquisition.claim),
@@ -44,28 +40,61 @@ trusted internal func cleanup_result(pos owner: &mut Invocation) -> bray.runtime
     )
     ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
 {
+    if (trusted read_state(&owner.*)).phase == RETIRED
+    {
+        // The result only exists now, so nothing has asked its tasks to stop yet.
+        trusted broadcast_result(owner);
+
+        return trusted begin_helper(owner);
+    }
+
     if (trusted read_state(&owner.*)).phase == FAILED_RETIRED
     {
         trusted set_phase(owner, DISPOSED);
-
-        return progress(1);
     }
 
-    if (trusted read_state(&owner.*)).phase == DISPOSED || (trusted read_state(&owner.*)).phase == MOVED ||
-        (trusted read_state(&owner.*)).phase == QUIESCENT && (trusted read_state(&owner.*)).disposition == 4
+    return progress(1);
+}
+
+// Asks the tasks that the result owns to stop. Repeating it changes nothing.
+trusted internal func broadcast_result(pos owner: &mut Invocation)
+    requires(trusted invoked(owner = &owner.acquisition.claim), trusted bray.runtime.bootstrap.pool.protocol_access())
+    ensures(trusted invoked(owner = &owner.acquisition.claim))
+{
+    let callback = (trusted read_state(&owner.*)).glue.broadcast.address;
+
+    trusted synchronous_cleanup(owner, callback);
+}
+
+// Ends an observation that never ran for synchronous code. The task was already
+// asked to stop. The thread waits for its end and then for the end of its result.
+trusted internal func dispose(pos owner: &mut Invocation) -> bray.runtime.bootstrap.activation.Progress
+    requires(
+        trusted invoked(owner = &owner.acquisition.claim),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
+{
+    trusted wait_with_thread(owner);
+
+    let retired = (trusted read_state(&owner.*)).phase == RETIRED;
+
+    trusted set_phase(owner, DISPOSED);
+
+    if !retired
     {
         return progress(1);
     }
 
-    if (trusted read_state(&owner.*)).phase == QUIESCENT || (trusted read_state(&owner.*)).disposition == 5 ||
-        (trusted read_state(&owner.*)).disposition == 6
-    {
-        trusted set_phase(owner, DISPOSED);
+    trusted broadcast_result(owner);
 
-        return trusted synchronous_cleanup(owner, true);
-    }
+    let end = (trusted read_state(&owner.*)).glue.end.address;
 
-    return trusted begin_helper(owner);
+    trusted synchronous_cleanup(owner, end);
+
+    return trusted collected(owner);
 }
 
 @abi(c)
@@ -114,10 +143,11 @@ trusted internal func broadcast(pos output: DataPointer<bray.runtime.bootstrap.a
 
     // An active typed helper broadcasts its own retained graph. The parent must
     // not project that value while the helper owns its mutable borrow.
-    let result = if (trusted read_state(&owner.*)).helper == 0 && ((trusted read_state(&owner.*)).phase == RETIRED ||
-        (trusted read_state(&owner.*)).phase == QUIESCENT)
+    let result = if !(trusted read_state(&owner.*)).helping && (trusted read_state(&owner.*)).phase == RETIRED
     {
-        yield trusted synchronous_cleanup(owner, false);
+        trusted broadcast_result(owner);
+
+        yield trusted collected(owner);
     }
     else
     {
@@ -151,7 +181,19 @@ trusted internal func resolve(
         return;
     }
 
-    trusted set_disposition(owner, disposition);
+    if disposition as usize == bray.runtime.bootstrap.activation.callback.SYNCHRONOUS_DISPOSAL
+    {
+        let disposed = trusted dispose(owner);
+
+        trusted bray.runtime.bootstrap.host.product.publish_provider<bray.runtime.bootstrap.activation.Progress>(
+            output,
+            disposed
+        );
+
+        return;
+    }
+
+    trusted set_ending(owner);
 
     if (trusted read_state(&owner.*)).phase == PENDING
     {
@@ -182,8 +224,9 @@ trusted internal func move_completion(pos context: usize, pos destination: usize
     let mut invocation = trusted acquire_invocation(context, 4);
     let owner = &mut invocation;
 
-    if (trusted read_state(&owner.*)).phase != RETIRED || (trusted read_state(&owner.*)).helper != 0 ||
-        (trusted read_state(&owner.*)).disposition != 0
+    if (trusted read_state(&owner.*)).phase != RETIRED || (trusted read_state(&owner.*)).helping || (trusted read_state(
+        &owner.*
+    )).ending
     {
         trusted core.target.abort();
     }
@@ -237,8 +280,7 @@ trusted internal func destroy(pos context: usize)
 {
     let mut invocation = trusted acquire_invocation(context, 5);
 
-    trusted discharge_helper(&mut invocation, true);
-    trusted discharge_helper(&mut invocation, false);
+    trusted discharge_helper(&mut invocation);
 
     let selected = bray.runtime.bootstrap.execution.current();
 
@@ -249,7 +291,7 @@ trusted internal func destroy(pos context: usize)
 
     let mut owner = trusted take_state(invocation);
 
-    if owner.phase != MOVED && owner.phase != DISPOSED || owner.helper != 0
+    if owner.phase != MOVED && owner.phase != DISPOSED || owner.helping
     {
         trusted core.target.abort();
     }

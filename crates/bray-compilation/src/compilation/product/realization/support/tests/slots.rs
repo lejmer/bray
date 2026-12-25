@@ -1,6 +1,5 @@
 use bray_ir::{
-    MirCallTarget, MirDestructionDisposition, MirGeneratedLifecycleRole, MirHelperReference, MirOperationKind,
-    MirOutgoingOwner,
+    MirAsyncOperation, MirCallTarget, MirGeneratedLifecycleRole, MirHelperReference, MirOperationKind, MirOutgoingOwner,
 };
 
 use super::lifecycle_fixtures::{generated_lifecycle, standard_memory_request};
@@ -96,17 +95,15 @@ fn a_slot_buffer_gives_up_a_slot_before_its_element_ends_and_gives_back_all_capa
     let target = codegen_target(&compilation);
     let buffer = crate::test_support::source_function_parameter_type(&compilation, "inspect");
 
-    let destruction = generated_lifecycle(
-        &compilation,
-        &target,
-        MirHelperReference::Destroy(buffer, MirDestructionDisposition::Abandoned),
-        140,
-    );
+    let destruction = generated_lifecycle(&compilation, &target, MirHelperReference::Destroy(buffer), 140);
 
     assert_eq!(destruction.validate(), Ok(()));
 
     let ends_element = |operation: &MirOperationKind| {
-        matches!(operation, MirOperationKind::Destroy { .. } | MirOperationKind::Cleanup { .. })
+        matches!(
+            operation,
+            MirOperationKind::Cleanup { .. } | MirOperationKind::Async(MirAsyncOperation::CreateFrame { .. })
+        )
     };
 
     let element_block = destruction

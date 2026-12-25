@@ -1257,7 +1257,7 @@ mod tests {
     #[derive(Clone)]
     struct FramePayload {
         completion: Option<u32>,
-        capture: Option<(u32, u32)>,
+        synchronous_disposal: Option<u32>,
         /// State identity and entry block slot.
         states: Vec<(u32, u32)>,
     }
@@ -1366,11 +1366,10 @@ mod tests {
                         wire.write_u32(0);
                     }
 
-                    match frame.capture {
-                        Some((quiescence, destruction)) => {
+                    match frame.synchronous_disposal {
+                        Some(disposal) => {
                             wire.write_u32(1);
-                            wire.write_u32(quiescence);
-                            wire.write_u32(destruction);
+                            wire.write_u32(disposal);
                         }
                         None => wire.write_u32(0),
                     }
@@ -1579,10 +1578,10 @@ mod tests {
 
     #[test]
     fn frame_states_must_be_numbered_distinct_and_cover_their_references() {
-        let frame = |completion, capture, states| {
+        let frame = |completion, synchronous_disposal, states| {
             Payload::valid().with(|payload| {
                 payload.blocks = vec![(0, Vec::new(), vec![0]), (0, Vec::new(), Vec::new())];
-                payload.frame = Some(FramePayload { completion, capture, states });
+                payload.frame = Some(FramePayload { completion, synchronous_disposal, states });
             })
         };
 
@@ -1615,18 +1614,11 @@ mod tests {
                 },
             ),
             (
-                frame(None, Some((0, 3)), vec![(0, 0), (1, 1)]),
+                frame(None, Some(3), vec![(0, 0), (1, 1)]),
                 InterfaceMalformedCause::InvalidReference {
-                    field: ExecutableTemplateField::FrameCaptureCleanup.into(),
+                    field: ExecutableTemplateField::FrameSynchronousDisposal.into(),
                     index: 3,
                     available: 2,
-                },
-            ),
-            (
-                frame(None, Some((1, 1)), vec![(0, 0), (1, 1)]),
-                InterfaceMalformedCause::Duplicate {
-                    field: ExecutableTemplateField::FrameCaptureCleanup.into(),
-                    index: 1,
                 },
             ),
         ];
@@ -1662,7 +1654,7 @@ mod tests {
 
                     payload.frame = Some(FramePayload {
                         completion: Some(0),
-                        capture: None,
+                        synchronous_disposal: None,
                         states: vec![(0, 0)],
                     });
                 }),

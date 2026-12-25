@@ -1,28 +1,13 @@
-use std::sync::Arc;
-
 use bray_bound_tree::StorageAccessId;
 use bray_ir::{
-    MirBlockId, MirBlockKind, MirCaptureCleanup, MirCleanupPhase, MirFrameRetention, MirFrameState, MirFrameStateId,
-    MirOperationKind, MirPlace, MirSourceAnchor,
+    MirBlockId, MirBlockKind, MirCleanupPhase, MirFrameRetention, MirFrameState, MirFrameStateId, MirPlace,
+    MirSourceAnchor,
 };
 
 use super::control::CleanupDestination;
 use crate::cleanup_outcome::CleanupOutcome;
 use crate::lowering::LoweringError;
 use crate::lowering::lowerer::Lowerer;
-
-/// How the captures of a frame end when its body never runs.
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum CaptureExit {
-    /// Finishes the captures and keeps their storage. The frame may suspend.
-    Quiescence,
-    /// Finishes the captures and keeps their storage, for synchronous code.
-    SynchronousQuiescence,
-    /// Ends the captures, for synchronous code.
-    Disposal,
-    /// Ends quiescent captures.
-    Destruction,
-}
 
 impl Lowerer<'_> {
     pub(in crate::lowering) fn initial_frame_retention(&self) -> MirFrameRetention {
@@ -32,45 +17,28 @@ impl Lowerer<'_> {
         )
     }
 
-    pub(in crate::lowering) fn frame_capture_cleanup(
+    /// Pushes the entry that ends the captures of a frame whose body never runs, for synchronous code.
+    ///
+    /// Returns `None` if the end of no capture can wait, because cancelling the frame doesn't suspend then either.
+    pub(in crate::lowering) fn synchronous_disposal(
         &mut self,
         source: &MirSourceAnchor,
-    ) -> Result<Option<MirCaptureCleanup>, LoweringError> {
-        let ending = self.entry_owners(MirCleanupPhase::LifecycleResolution);
-
-        if ending.is_empty() {
-            return Ok(None);
-        }
-
-        let quiescing = self.entry_owners(MirCleanupPhase::TaskCancellation);
+    ) -> Result<Option<MirFrameStateId>, LoweringError> {
+        let captures = self.entry_owners(MirCleanupPhase::LifecycleResolution);
 
         let mut suspends = false;
 
-        for access in &ending {
+        for access in &captures {
             let owner = self.place_for_access(*access, false)?.ty();
 
             suspends |= self.end_may_suspend(owner);
         }
 
-        let retention = Arc::new(self.initial_frame_retention());
+        if !suspends {
+            return Ok(None);
+        }
 
-        let mut entry =
-            |accesses: &[StorageAccessId], exit| self.capture_cleanup_entry(source, accesses, exit, &retention);
-
-        let quiescence = entry(&quiescing, CaptureExit::Quiescence)?;
-        let destruction = entry(&ending, CaptureExit::Destruction)?;
-
-        let synchronous = match suspends {
-            true => Some((
-                entry(&quiescing, CaptureExit::SynchronousQuiescence)?,
-                entry(&ending, CaptureExit::Disposal)?,
-            )),
-            false => None,
-        };
-
-        Ok(Some(
-            MirCaptureCleanup::new(quiescence, destruction).with_synchronous(synchronous),
-        ))
+        self.synchronous_disposal_entry(source, &captures).map(Some)
     }
 
     /// Returns the root accesses of the owners that hold a value when the frame starts and need a cleanup phase, the
@@ -97,12 +65,10 @@ impl Lowerer<'_> {
             .collect()
     }
 
-    fn capture_cleanup_entry(
+    fn synchronous_disposal_entry(
         &mut self,
         source: &MirSourceAnchor,
-        accesses: &[StorageAccessId],
-        exit: CaptureExit,
-        retention: &Arc<MirFrameRetention>,
+        captures: &[StorageAccessId],
     ) -> Result<MirFrameStateId, LoweringError> {
         let entry = self
             .builder
@@ -110,44 +76,19 @@ impl Lowerer<'_> {
 
         let state = self.next_frame_state()?;
 
-        // Every entry retains the same capture identities established before publication.
         self.frame_states
-            .push(MirFrameState::new(state, entry, retention.as_ref().clone()));
+            .push(MirFrameState::new(state, entry, self.initial_frame_retention()));
 
-        let outcome = self
-            .create_cleanup_outcome(entry, source)?
-            .with_retention((exit == CaptureExit::Quiescence).then(|| Arc::clone(retention)));
+        let outcome = self.create_cleanup_outcome(entry, source)?;
 
         outcome.initialize_cancellation(&mut self.builder, entry, source, None)?;
 
         let mut block = entry;
 
-        for access in accesses {
+        for access in captures {
             let place = self.place_for_access(*access, false)?;
 
-            let operation = match exit {
-                CaptureExit::Quiescence | CaptureExit::SynchronousQuiescence => {
-                    MirOperationKind::Quiesce { place, collection: None }
-                }
-                CaptureExit::Destruction => MirOperationKind::Destroy {
-                    place,
-                    abandoned: Some(bray_ir::MirOperand::Immediate {
-                        ty: self.representation_type(bray_compiler_known::RepresentationRole::ScalarBool)?,
-                        value: bray_ir::MirImmediateValue::Boolean(true),
-                    }),
-                    collection: None,
-                },
-                CaptureExit::Disposal => {
-                    block = self.push_synchronous_end(block, source, place, &outcome)?;
-
-                    continue;
-                }
-            };
-
-            self.builder
-                .push_operation(block, Self::retained_source(source), operation, None)?;
-
-            block = outcome.check(&mut self.builder, block, source)?;
+            block = self.push_synchronous_end(block, source, place, &outcome)?;
         }
 
         let panicked = self

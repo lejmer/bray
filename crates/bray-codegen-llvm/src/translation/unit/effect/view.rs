@@ -156,32 +156,27 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.borrowed_view(self.operation_result_type(operation), data, witnesses)
     }
 
-    /// Ends the box that a box of a trait view hides, which starts at the same address. A destruction, which knows whether
-    /// the owner was `abandoned`, ends the value too. A release ends a box whose value has left.
+    /// Ends the box that a box of a trait view hides, which starts at the same address. A destruction
+    /// ends the value too. A release ends a box whose value has left.
     pub(super) fn invoke_hidden_end(
         &mut self,
         owner: &MirPlace,
-        abandoned: Option<TypeId>,
+        end: &bray_ir::MirHelperReference,
         arguments: &[BasicValueEnum<'context>],
     ) -> Result<(), CodegenFailure> {
         let storage = self.place(owner)?;
 
-        let entry = match abandoned {
-            Some(_) => HiddenEntry::Destroy,
-            None => HiddenEntry::Release,
+        let entry = match end {
+            bray_ir::MirHelperReference::Destroy(_) => HiddenEntry::Destroy,
+            _ => HiddenEntry::Release,
         };
 
         let (_, function) = self.hidden_entry(storage, owner.ty(), entry)?;
 
         let pointer = self.witnesses_field(owner.ty()).ty();
 
-        let parameters = [Some(pointer), abandoned, Some(pointer), Some(pointer)];
-
         let signature = CodegenCallableSignature::new(
-            parameters
-                .into_iter()
-                .flatten()
-                .map(|ty| CodegenParameterMapping::direct(ty, None, [])),
+            [pointer; 3].map(|ty| CodegenParameterMapping::direct(ty, None, [])),
             CodegenResultMapping::Void,
             CallableAbi::Bray,
             false,

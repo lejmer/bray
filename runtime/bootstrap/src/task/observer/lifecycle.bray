@@ -21,8 +21,6 @@ trusted internal predicate factory_returned(
     outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 );
 
-trusted internal predicate cleanup_returned(outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>);
-
 internal callable Factory =
     @abi(c)
     trusted func(
@@ -42,8 +40,7 @@ trusted internal predicate cleanup_entry(
 internal callable Cleanup =
     @abi(c)
     trusted func(pos value: DataPointer<u8>, pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
-        requires(trusted cleanup_entry(value = value, outcome = outcome))
-        ensures(trusted cleanup_returned(outcome = outcome));
+        requires(trusted cleanup_entry(value = value, outcome = outcome));
 
 trusted internal func cleanup_shape(
     pos owner: &Invocation,
@@ -70,7 +67,7 @@ trusted internal func cleanup_shape(
     return trusted std.memory.read<bray.runtime.bootstrap.storage.Descriptor>(pointer);
 }
 
-trusted internal func discharge_helper(pos owner: &mut Invocation, pos quiescence: bool)
+trusted internal func discharge_helper(pos owner: &mut Invocation)
     requires(trusted invoked(owner = &owner.acquisition.claim), trusted bray.runtime.bootstrap.pool.protocol_access())
     ensures(trusted invoked(owner = &owner.acquisition.claim))
     when(owner.acquisition.operation == 5)
@@ -78,29 +75,12 @@ trusted internal func discharge_helper(pos owner: &mut Invocation, pos quiescenc
         ensures(owner.acquisition.operation == 5)
     }
 {
-    let admitted = if quiescence
-    {
-        yield (trusted read_state(&owner.*)).quiesce_admitted;
-    }
-    else
-    {
-        yield (trusted read_state(&owner.*)).resolve_admitted;
-    };
-
-    if !admitted
+    if !(trusted read_state(&owner.*)).resolve_admitted
     {
         return;
     }
 
-    let pointer = if quiescence
-    {
-        yield (trusted read_state(&owner.*)).glue.quiesce_storage.address;
-    }
-    else
-    {
-        yield (trusted read_state(&owner.*)).glue.resolve_storage.address;
-    };
-
+    let pointer = (trusted read_state(&owner.*)).glue.resolve_storage.address;
     let shapes = [trusted cleanup_shape(&owner.*, pointer)];
 
     let bundle: bray.runtime.bootstrap.storage.Bundle =
@@ -109,62 +89,37 @@ trusted internal func discharge_helper(pos owner: &mut Invocation, pos quiescenc
         descriptors = &shapes[..]
     };
 
-    if quiescence
-    {
-        trusted set_quiesce_admitted(owner, false);
-    }
-    else
-    {
-        trusted set_resolve_admitted(owner, false);
-    }
+    trusted set_resolve_admitted(owner, false);
 
     trusted bray.runtime.bootstrap.outgoing.discharge(
         std.memory.address_of<bray.runtime.bootstrap.storage.Bundle>(&bundle)
     );
 }
 
-trusted internal func synchronous_cleanup(
-    pos owner: &mut Invocation,
-    pos destruction: bool
-) -> bray.runtime.bootstrap.activation.Progress
+// Runs one lifecycle operation on the result. Its failures join those that earlier operations collected.
+trusted internal func synchronous_cleanup(pos owner: &mut Invocation, pos pointer: DataPointer<u8>)
     requires(trusted invoked(owner = &owner.acquisition.claim), trusted bray.runtime.bootstrap.pool.protocol_access())
-    ensures(
-        trusted invoked(owner = &owner.acquisition.claim),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report)
-    )
+    ensures(trusted invoked(owner = &owner.acquisition.claim))
     uses(intrinsic, layout_reinterpret, foreign_call)
 {
-    let pointer = if destruction
-    {
-        yield (trusted read_state(&owner.*)).glue.destroy.address;
-    }
-    else
-    {
-        yield (trusted read_state(&owner.*)).glue.broadcast.address;
-    };
-
     if std.memory.is_null<u8>(pointer)
     {
-        return progress(1);
+        return;
     }
 
-    let mut outcome = bray.runtime.bootstrap.task.empty_outcome();
-
-    outcome.state = 0;
-
     let value = trusted core.target.from_exposed_address<u8>(address = (trusted read_state(&owner.*)).result);
-    let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
+    let collection = trusted outcome_pointer(&owner.*, false);
 
     let authorize = trusted lambda(
         pos owner: &Invocation,
         pos callback: DataPointer<u8>,
         pos value: DataPointer<u8>,
-        pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+        pos collection: DataPointer<bray.runtime.bootstrap.ReportOutcome>
     ) -> FunctionPointer<Cleanup>
         requires(trusted invoked(owner = &owner.acquisition.claim))
         ensures(
             trusted core.memory.callable_address_valid<Cleanup>(pointer = result),
-            trusted cleanup_entry(value = value, outcome = outcome)
+            trusted cleanup_entry(value = value, outcome = collection)
         )
         uses(layout_reinterpret)
     {
@@ -172,56 +127,10 @@ trusted internal func synchronous_cleanup(
     };
 
     let callback = trusted std.memory.callable_from_pointer<Cleanup>(
-        trusted authorize(&owner.*, pointer, value, output)
+        trusted authorize(&owner.*, pointer, value, collection)
     );
 
-    trusted callback(value, output);
-
-    return trusted cleanup_output(output);
-}
-
-// The callable producer owns this actual output slot. Reading it moves the
-// report before clearing the sender, rather than certifying a decoded argument.
-trusted internal func cleanup_output(
-    pos output: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-) -> bray.runtime.bootstrap.activation.Progress
-    requires(trusted cleanup_returned(outcome = output))
-    ensures(
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report),
-        !trusted cleanup_returned(outcome = output),
-    )
-    uses(raw_memory, unchecked_init)
-{
-    let permit = trusted lambda(pos output: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
-        requires(trusted cleanup_returned(outcome = output))
-        ensures(
-            trusted core.memory.valid_read<bray.runtime.bootstrap.ReportOutcome>(pointer = output, count = 1),
-            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = output, count = 1),
-            trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportOutcome>(pointer = output),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = output)
-        )
-        executes(pure, total) {};
-
-    trusted permit(output);
-
-    let outcome = trusted std.memory.read<bray.runtime.bootstrap.ReportOutcome>(output);
-
-    trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(
-        output,
-        {
-            state = 0,
-            payload = 0,
-            report = bray.runtime.bootstrap.empty_panic_report()
-        }
-    );
-
-    return
-    {
-        kind = outcome.state + 1,
-        state = 0,
-        payload = 0,
-        report = outcome.report
-    };
+    trusted callback(value, collection);
 }
 
 trusted internal func begin_helper(pos owner: &mut Invocation) -> bray.runtime.bootstrap.activation.Progress
@@ -233,51 +142,22 @@ trusted internal func begin_helper(pos owner: &mut Invocation) -> bray.runtime.b
     ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
     uses(intrinsic)
 {
-    let quiescence = (trusted read_state(&owner.*)).disposition == 4;
-
-    let pointer = if quiescence
-    {
-        yield (trusted read_state(&owner.*)).glue.quiesce.address;
-    }
-    else
-    {
-        yield (trusted read_state(&owner.*)).glue.resolve.address;
-    };
+    let pointer = (trusted read_state(&owner.*)).glue.resolve.address;
 
     if std.memory.is_null<u8>(pointer)
     {
-        trusted set_phase(
-            owner,
-            if quiescence
-            {
-                yield QUIESCENT;
-            }
-            else
-            {
-                yield DISPOSED;
-            }
-        );
+        trusted set_phase(owner, DISPOSED);
 
         return progress(1);
     }
 
     trusted shield(&owner.*, true);
 
-    let token = trusted construct_helper(&owner.*, quiescence);
+    let token = trusted construct_helper(&owner.*);
 
-    trusted discharge_helper(owner, quiescence);
+    trusted discharge_helper(owner);
 
-    trusted set_helper(
-        owner,
-        if quiescence
-        {
-            yield 1;
-        }
-        else
-        {
-            yield 2;
-        }
-    );
+    trusted set_helping(owner, true);
 
     let destination = trusted core.target.expose_address<bray.runtime.bootstrap.ReportOutcome>(
         trusted outcome_pointer(&owner.*, true)
@@ -315,17 +195,8 @@ trusted internal func finish_helper(pos owner: &mut Invocation) -> bray.runtime.
     trusted receive_helper(&owner.*);
     trusted shield(&owner.*, false);
 
-    let phase: u32 = if (trusted read_state(&owner.*)).helper == 1
-    {
-        yield QUIESCENT;
-    }
-    else
-    {
-        yield DISPOSED;
-    };
-
-    trusted set_phase(owner, phase);
-    trusted set_helper(owner, 0);
+    trusted set_phase(owner, DISPOSED);
+    trusted set_helping(owner, false);
 
     return trusted collected(owner);
 }
@@ -341,11 +212,11 @@ trusted internal func collected(pos owner: &mut Invocation) -> bray.runtime.boot
     let report = trusted take_collected_report(&mut outcomes, false);
     let incoming = trusted take_collected_report(&mut outcomes, true);
 
-    let kind: u32 = if outcomes.collection.state == 3 || outcomes.incoming.state == 2
+    let kind: u32 = if outcomes.collection.state == 2 || outcomes.incoming.state == 2
     {
         yield 3;
     }
-    else if outcomes.collection.state == 2 || outcomes.incoming.state == 1
+    else if outcomes.collection.state == 1 || outcomes.incoming.state == 1
     {
         yield 2;
     }
@@ -404,7 +275,7 @@ trusted internal func access_outcomes(pos owner: &mut Invocation) -> &mut Outcom
     ensures(trusted invoked(owner = &owner.acquisition.claim))
     uses(intrinsic, raw_memory, unchecked_alias)
 {
-    if (trusted read_state(&owner.*)).helper != 0
+    if (trusted read_state(&owner.*)).helping
     {
         trusted core.target.abort();
     }
@@ -490,10 +361,7 @@ trusted internal func shield(pos owner: &Invocation, pos entering: bool)
 
 // The native invocation keeps the coallocated borrow live while this actual
 // constructor consumes its preadmitted shape and writes its result slots.
-trusted internal func construct_helper(
-    pos owner: &Invocation,
-    pos quiescence: bool
-) -> bray.runtime.bootstrap.activation.Inactive
+trusted internal func construct_helper(pos owner: &Invocation) -> bray.runtime.bootstrap.activation.Inactive
     requires(trusted invoked(owner = &owner.acquisition.claim))
     ensures(
         trusted invoked(owner = &owner.acquisition.claim),
@@ -502,15 +370,7 @@ trusted internal func construct_helper(
     borrows()
     uses(intrinsic, layout_reinterpret, foreign_call)
 {
-    let pointer = if quiescence
-    {
-        yield (trusted read_state(owner)).glue.quiesce.address;
-    }
-    else
-    {
-        yield (trusted read_state(owner)).glue.resolve.address;
-    };
-
+    let pointer = (trusted read_state(owner)).glue.resolve.address;
     let mut token = empty_token();
 
     let mut outcome: bray.runtime.bootstrap.ReportOutcome =

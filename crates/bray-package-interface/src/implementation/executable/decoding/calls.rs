@@ -21,10 +21,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         let target = match read_u32(&mut self.reader, field)? {
             5 => MirCallTarget::Lifecycle {
                 role: match read_u32(&mut self.reader, ExecutableTemplateField::GeneratedLifecycleRole)? {
-                    0 => bray_ir::MirGeneratedLifecycleRole::Quiesce,
-                    2 => bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer,
-                    1 => bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic),
-                    3 => bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution),
+                    0 => bray_ir::MirGeneratedLifecycleRole::Destroy,
+                    1 => bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer,
+                    2 => bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution),
                     other => return Err(unknown_tag(ExecutableTemplateField::GeneratedLifecycleRole, other)),
                 },
                 ty: self.ty()?,

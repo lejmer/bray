@@ -189,7 +189,6 @@ internal struct Prepared
     input: Input;
     lease: bray.runtime.bootstrap.storage.Lease;
     mut records: bray.runtime.bootstrap.ReportRecords;
-    mut quiesce: bool;
     mut resolve: bool;
     mut provider: bray.runtime.bootstrap.provider.Reference;
 }
@@ -226,8 +225,7 @@ trusted internal func release_prepared(pos mut owner: Prepared)
 {
     trusted prepared_access(&owner);
 
-    trusted discharge_prepared(&owner, true);
-    trusted discharge_prepared(&owner, false);
+    trusted discharge_prepared(&owner);
     trusted prepared_access(&owner);
 
     let provider = trusted take_provider(&mut owner);
@@ -244,35 +242,18 @@ trusted internal func release_prepared(pos mut owner: Prepared)
     }
 }
 
-trusted internal func discharge_prepared(pos owner: &Prepared, pos quiescence: bool)
+trusted internal func discharge_prepared(pos owner: &Prepared)
     requires(trusted prepared(owner = owner), trusted bray.runtime.bootstrap.pool.protocol_access())
     ensures(trusted prepared(owner = owner))
 {
-    let admitted = if quiescence
-    {
-        yield owner.quiesce;
-    }
-    else
-    {
-        yield owner.resolve;
-    };
-
-    if !admitted
+    if !owner.resolve
     {
         return;
     }
 
     trusted prepared_access(owner);
 
-    let pointer = if quiescence
-    {
-        yield owner.input.glue.quiesce_storage.address;
-    }
-    else
-    {
-        yield owner.input.glue.resolve_storage.address;
-    };
-
+    let pointer = owner.input.glue.resolve_storage.address;
     let shapes = [trusted input_shape(&owner.input, pointer)];
 
     let bundle: bray.runtime.bootstrap.storage.Bundle =

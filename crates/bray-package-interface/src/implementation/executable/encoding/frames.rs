@@ -34,19 +34,9 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             None => self.wire.write_u32(0),
         }
 
-        match frame.capture_cleanup() {
-            Some(cleanup) => {
-                self.wire.write_u32(1 + u32::from(cleanup.synchronous().is_some()));
-                self.wire.write_u32(cleanup.quiescence().raw());
-                self.wire.write_u32(cleanup.destruction().raw());
-
-                if let Some((quiescence, disposal)) = cleanup.synchronous() {
-                    self.wire.write_u32(quiescence.raw());
-                    self.wire.write_u32(disposal.raw());
-                }
-            }
-            None => self.wire.write_u32(0),
-        }
+        write_optional(&mut self.wire, frame.synchronous_disposal(), |wire, state| {
+            wire.write_u32(state.raw());
+        });
 
         write_count(&mut self.wire, frame.states().len());
 
@@ -139,7 +129,6 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                         self.wire.write_u32(storage.slot());
                     }
                     bray_ir::MirFrameComposition::Abandon => self.wire.write_u32(1),
-                    bray_ir::MirFrameComposition::Quiesce => self.wire.write_u32(2),
                 }
             }
             Operation::CommitAwaitedCompletion { child, completion } => {
@@ -201,17 +190,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.operand(frame)?;
                 self.runtime_reference(*runtime);
             }
-            Operation::QuiesceInactiveFrame { frame, runtime } => {
-                self.wire.write_u32(16);
-                self.operand(frame)?;
-                self.runtime_reference(*runtime);
-            }
             Operation::RunInactiveFrame { frame, runtime } => {
-                self.wire.write_u32(17);
-                self.operand(frame)?;
-                self.runtime_reference(*runtime);
-            }
-            Operation::DestroyInactiveFrame { frame, runtime } => {
                 self.wire.write_u32(11);
                 self.operand(frame)?;
                 self.runtime_reference(*runtime);

@@ -104,18 +104,11 @@ pub(super) fn validate_operation(
             validate_place(unit, place.target_owner().as_ref().unwrap_or(place), block, Some(id))?;
         }
         MirOperationKind::SliceLength(place)
-        | MirOperationKind::Quiesce { place, .. }
         | MirOperationKind::ReleaseBuffer { place, .. }
         | MirOperationKind::ReleaseOwnedStorage { place, .. }
+        | MirOperationKind::Destroy { place, .. }
         | MirOperationKind::Cleanup { place, .. } => {
             validate_place(unit, place, block, Some(id))?;
-        }
-        MirOperationKind::Destroy { place, abandoned, .. } => {
-            validate_place(unit, place, block, Some(id))?;
-
-            if let Some(abandoned) = abandoned {
-                validate_operand(unit, abandoned, block, Some(id))?;
-            }
         }
         MirOperationKind::TraitView { operand, .. }
         | MirOperationKind::TraitViewMethod { operand, .. }
@@ -204,10 +197,7 @@ fn allows_operation(block_kind: MirBlockKind, kind: &MirOperationKind) -> bool {
             block_kind == MirBlockKind::CleanupBroadcast
         }
         MirOperationKind::Async(
-            MirAsyncOperation::ResolveInactiveFrame { .. }
-            | MirAsyncOperation::QuiesceInactiveFrame { .. }
-            | MirAsyncOperation::RunInactiveFrame { .. }
-            | MirAsyncOperation::DestroyInactiveFrame { .. },
+            MirAsyncOperation::ResolveInactiveFrame { .. } | MirAsyncOperation::RunInactiveFrame { .. },
         ) => block_kind != MirBlockKind::CleanupBroadcast,
         MirOperationKind::Async(MirAsyncOperation::RequestTaskCancellation { .. }) => {
             block_kind != MirBlockKind::LifecycleResolution
@@ -224,7 +214,6 @@ fn allows_operation(block_kind: MirBlockKind, kind: &MirOperationKind) -> bool {
         MirOperationKind::Host(_) => block_kind == MirBlockKind::Ordinary,
         MirOperationKind::ReleaseBuffer { .. }
         | MirOperationKind::ReleaseOwnedStorage { .. }
-        | MirOperationKind::Quiesce { .. }
         | MirOperationKind::Destroy { .. } => block_kind != MirBlockKind::CleanupBroadcast,
         MirOperationKind::Cleanup { phase, .. } => match phase {
             crate::MirCleanupPhase::TaskCancellation => block_kind == MirBlockKind::CleanupBroadcast,
@@ -302,7 +291,6 @@ fn validate_operation_result(
             | MirOperationKind::ReportPanic { .. }
             | MirOperationKind::ReleaseBuffer { .. }
             | MirOperationKind::ReleaseOwnedStorage { .. }
-            | MirOperationKind::Quiesce { .. }
             | MirOperationKind::Destroy { .. }
             | MirOperationKind::Cleanup { .. }
             | MirOperationKind::Host(_)
@@ -314,9 +302,7 @@ fn validate_operation_result(
                     | MirAsyncOperation::RequestTaskCancellation { .. }
                     | MirAsyncOperation::PublishTerminalState { .. }
                     | MirAsyncOperation::BroadcastInactiveFrame { .. }
-                    | MirAsyncOperation::DestroyInactiveFrame { .. }
                     | MirAsyncOperation::ResolveInactiveFrame { .. }
-                    | MirAsyncOperation::QuiesceInactiveFrame { .. }
                     | MirAsyncOperation::RunInactiveFrame { .. }
                     | MirAsyncOperation::ReportCleanupIncident { .. }
                     | MirAsyncOperation::DestroyTerminalTask { .. }
@@ -380,10 +366,9 @@ fn validate_call(
 
             if !matches!(
                 role,
-                crate::MirGeneratedLifecycleRole::Quiesce
-                    | crate::MirGeneratedLifecycleRole::Cleanup(crate::MirCleanupPhase::LifecycleResolution)
+                crate::MirGeneratedLifecycleRole::Cleanup(crate::MirCleanupPhase::LifecycleResolution)
                     | crate::MirGeneratedLifecycleRole::ReleaseBuffer
-                    | crate::MirGeneratedLifecycleRole::Destroy(crate::MirDestructionDisposition::Dynamic)
+                    | crate::MirGeneratedLifecycleRole::Destroy
             ) {
                 return Err(site.error(Rule::LifecycleCallRole));
             }
@@ -604,17 +589,9 @@ fn validate_async_operation(
             validate_operand(unit, frame, block, Some(operation_id))?;
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameResolution, site)?;
         }
-        MirAsyncOperation::QuiesceInactiveFrame { frame, runtime } => {
-            validate_operand(unit, frame, block, Some(operation_id))?;
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameQuiescence, site)?;
-        }
         MirAsyncOperation::RunInactiveFrame { frame, runtime } => {
             validate_operand(unit, frame, block, Some(operation_id))?;
             validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameExecution, site)?;
-        }
-        MirAsyncOperation::DestroyInactiveFrame { frame, runtime } => {
-            validate_operand(unit, frame, block, Some(operation_id))?;
-            validate_runtime_role(unit, *runtime, RuntimeAbiRole::InactiveFrameDestruction, site)?;
         }
         MirAsyncOperation::ReportCleanupIncident { incident, runtime, .. } => {
             validate_place(unit, incident, block, Some(operation_id))?;

@@ -48,7 +48,7 @@ struct Failure
     destruct()
     {
         assert(core.atomic.load<usize, 1>(&OWNERS) == 0, "reported error ended after its owner");
-        assert(core.atomic.load<usize, 1>(&CAPTURES) == 0, "quiescence destroyed the retained future");
+        assert(core.atomic.load<usize, 1>(&CAPTURES) == 0, "cleanup destroyed the retained future");
 
         _ = core.atomic.fetch_add<usize, 0>(&ERRORS, value = 1);
     }
@@ -102,7 +102,7 @@ func grow_records(pos count: usize)
     }
 }
 
-// Synchronous panic cleanup quiesces the error inside the async root's resumed task. The owner
+// Synchronous panic cleanup ends the error inside the async root's resumed task. The owner
 // and its prepared future secure their cleanup capacity before allocation is denied. The body of
 // the finalizer is ordinary code, so the values that it moves need spare records of their own.
 trusted func fail()
@@ -142,7 +142,7 @@ trusted func verify()
     };
 
     assert(caught, "panic cleanup did not reach the catch boundary");
-    assert(core.atomic.load<usize, 1>(&BODIES) == 0, "quiescence entered the retained future body");
+    assert(core.atomic.load<usize, 1>(&BODIES) == 0, "cleanup entered the retained future body");
     assert(core.atomic.load<usize, 1>(&CAPTURES) == 1, "retained future was not destroyed once");
 }
 

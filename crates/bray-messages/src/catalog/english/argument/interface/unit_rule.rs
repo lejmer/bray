@@ -96,7 +96,7 @@ pub(super) const fn format_english_mir_validation_rule(rule: Rule) -> &'static s
         Rule::LifecycleCallCleanup => "calls a lifecycle step outside cleanup",
         Rule::LifecycleCallResult => "calls a lifecycle step that does not produce a lazy future",
         Rule::LifecycleCallRole => {
-            "calls a lifecycle step other than quiescence, buffer release or dynamic destruction"
+            "calls a lifecycle step other than destruction, buffer release or lifecycle resolution"
         }
         Rule::CallContractOwner => "attaches a call contract that belongs to a different function than the call target",
         Rule::PredicateCallResult => "calls a predicate that does not produce an immediate result",

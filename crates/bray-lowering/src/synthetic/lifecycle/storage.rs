@@ -148,7 +148,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let elements = if matches!(
             role,
-            bray_ir::MirGeneratedLifecycleRole::Destroy(_) | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer
+            bray_ir::MirGeneratedLifecycleRole::Destroy | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer
         ) {
             StoredElements::Counted(MirOperand::Copy(buffer_place))
         } else {
@@ -226,8 +226,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             | bray_bound_tree::LifecycleAction::Generator(element)
                 if matches!(
                     role,
-                    bray_ir::MirGeneratedLifecycleRole::Quiesce
-                        | bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::TaskCancellation)
+                    bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::TaskCancellation)
                 ) =>
             {
                 return self.push_buffer_prefix_lifecycle(builder, block, source, role, place, element);
@@ -282,28 +281,25 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     .push_operation(block, source.clone(), MirOperationKind::Call(Box::new(call)), Some(status))
                     .map_err(|cause| self.capacity_error(cause))?;
             }
-            bray_bound_tree::LifecycleAction::Task => match role {
-                bray_ir::MirGeneratedLifecycleRole::Quiesce
-                | bray_ir::MirGeneratedLifecycleRole::StaticFinalize
-                | bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution) => {
+            bray_bound_tree::LifecycleAction::Task(completion) => match role {
+                bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution) => {
                     let outcome = self.cleanup_outcome(builder, block, source)?;
 
-                    let block = self.push_task_resolution(builder, block, source, place.clone(), &outcome)?;
+                    let block =
+                        self.push_task_resolution(builder, block, source, place.clone(), completion, &outcome)?;
 
-                    if matches!(role, bray_ir::MirGeneratedLifecycleRole::Cleanup(_)) {
-                        if let Some(retirement) = retirement {
-                            self.push_lifecycle_operation(builder, block, source, retirement)?;
-                        }
-
-                        self.push_lifecycle_operation(
-                            builder,
-                            block,
-                            source,
-                            MirOperationKind::Async(MirAsyncOperation::DestroyTerminalTask {
-                                task: MirOperand::Move(place.clone()),
-                            }),
-                        )?;
+                    if let Some(retirement) = retirement {
+                        self.push_lifecycle_operation(builder, block, source, retirement)?;
                     }
+
+                    self.push_lifecycle_operation(
+                        builder,
+                        block,
+                        source,
+                        MirOperationKind::Async(MirAsyncOperation::DestroyTerminalTask {
+                            task: MirOperand::Move(place.clone()),
+                        }),
+                    )?;
 
                     return self.finish_cleanup_outcome(builder, block, source, &outcome, &mut None);
                 }
@@ -313,15 +309,8 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 bray_ir::MirGeneratedLifecycleRole::ReleaseOwnedStorage => {
                     unreachable!("owned storage release selects its owned indirection representation")
                 }
-                bray_ir::MirGeneratedLifecycleRole::Destroy(_) => {
-                    self.push_lifecycle_operation(
-                        builder,
-                        block,
-                        source,
-                        MirOperationKind::Async(MirAsyncOperation::DestroyTerminalTask {
-                            task: MirOperand::Move(place.clone()),
-                        }),
-                    )?;
+                bray_ir::MirGeneratedLifecycleRole::Destroy | bray_ir::MirGeneratedLifecycleRole::StaticFinalize => {
+                    unreachable!("a task ends in its lifecycle resolution")
                 }
                 bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::TaskCancellation) => {
                     self.push_lifecycle_operation(

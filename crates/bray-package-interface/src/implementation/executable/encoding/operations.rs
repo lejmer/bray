@@ -184,15 +184,9 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.place(place)?;
                 self.cleanup_collection(operation.cleanup_collection())?;
             }
-            MirOperationKind::Quiesce { place, .. } => {
-                self.wire.write_u32(25);
-                self.place(place)?;
-                self.cleanup_collection(operation.cleanup_collection())?;
-            }
-            MirOperationKind::Destroy { place, abandoned, .. } => {
+            MirOperationKind::Destroy { place, .. } => {
                 self.wire.write_u32(16);
                 self.place(place)?;
-                self.optional_operand(abandoned.as_ref())?;
                 self.cleanup_collection(operation.cleanup_collection())?;
             }
             MirOperationKind::Cleanup { phase, place, .. } => {

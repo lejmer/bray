@@ -35,7 +35,6 @@ trusted internal func prepare(pos input: Input, pos shape: bray.runtime.bootstra
         input = input,
         lease = lease,
         records = bray.runtime.bootstrap.empty_records(),
-        quiesce = false,
         resolve = false,
         provider = bray.runtime.bootstrap.provider.resident_reference()
     };
@@ -50,18 +49,11 @@ trusted internal func prepared_access(pos owner: &Prepared)
     )
     executes(pure, total) {}
 
-trusted internal func reserve_helper(pos owner: &mut Prepared, pos quiescence: bool) -> bool
+trusted internal func reserve_helper(pos owner: &mut Prepared) -> bool
     requires(trusted prepared(owner = &owner.*), trusted bray.runtime.bootstrap.pool.protocol_access())
     ensures(trusted prepared(owner = &owner.*))
 {
-    let pointer = if quiescence
-    {
-        yield owner.input.glue.quiesce_storage.address;
-    }
-    else
-    {
-        yield owner.input.glue.resolve_storage.address;
-    };
+    let pointer = owner.input.glue.resolve_storage.address;
 
     if std.memory.is_null<bray.runtime.bootstrap.storage.Descriptor>(pointer)
     {
@@ -83,14 +75,7 @@ trusted internal func reserve_helper(pos owner: &mut Prepared, pos quiescence: b
         return false;
     }
 
-    if quiescence
-    {
-        owner.quiesce = true;
-    }
-    else
-    {
-        owner.resolve = true;
-    }
+    owner.resolve = true;
 
     return true;
 }
@@ -199,8 +184,8 @@ trusted internal func create(
 
     let mut owner = trusted prepare(input, shape);
 
-    if owner.lease.slot == 0 || !(trusted reserve_records(&mut owner)) || !(trusted reserve_helper(&mut owner, true)) ||
-        !(trusted reserve_helper(&mut owner, false)) || !trusted acquire_provider(&mut owner)
+    if owner.lease.slot == 0 || !(trusted reserve_records(&mut owner)) || !(trusted reserve_helper(&mut owner)) ||
+        !trusted acquire_provider(&mut owner)
     {
         return trusted reject(owner);
     }

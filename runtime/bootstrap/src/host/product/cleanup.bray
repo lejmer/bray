@@ -15,8 +15,8 @@ internal struct AdmittedStatic
     identity: Identity;
     prepare: Transition;
     admission: Admission;
-    run_finalizer: Finalize;
-    destroy: Destroy;
+    run_finalizer: End;
+    destroy: End;
     detach: Transition;
     mut live: bool;
     mut source: bool;
@@ -92,8 +92,8 @@ trusted internal func clean_static(pos owner: &mut AdmittedStatic) -> usize
 // Cleans one static and returns how many of its two cleanup steps failed.
 trusted internal func run_static_cleanup(
     pos prepare: Transition,
-    pos finalizer: Finalize,
-    pos destroy: Destroy,
+    pos finalizer: End,
+    pos destroy: End,
     pos detach: Transition
 ) -> usize
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
@@ -111,16 +111,7 @@ trusted internal func run_static_cleanup(
     let mut outcome = completed_outcome();
     let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
 
-    let abandoned: u32 = if incidents == 0
-    {
-        yield 0;
-    }
-    else
-    {
-        yield 1;
-    };
-
-    trusted destroy(abandoned, output);
+    trusted destroy(output);
 
     incidents += trusted drain_outcome(output, reporting = 1);
 

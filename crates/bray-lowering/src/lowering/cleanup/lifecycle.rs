@@ -45,7 +45,7 @@ impl Lowerer<'_> {
                 block,
                 source,
                 owner,
-                MirOperationKind::Destroy { collection: None, place, abandoned: None },
+                MirOperationKind::Destroy { collection: None, place },
             );
         }
 
@@ -206,7 +206,7 @@ impl Lowerer<'_> {
         self.builder.push_operation(
             block,
             Self::retained_source(source),
-            MirOperationKind::Destroy { collection: None, place, abandoned: None },
+            MirOperationKind::Destroy { collection: None, place },
             None,
         )?;
 

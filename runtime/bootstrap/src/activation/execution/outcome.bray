@@ -166,7 +166,7 @@ trusted internal func accept_progress(
         if progress.kind == 3 && header.progress.kind != 4
         {
             header.progress = trusted merge_panic(&mut header.progress, progress);
-            header.disposition = bray.runtime.bootstrap.activation.composition.abandon(header.disposition);
+            header.disposition = 1;
             header.phase = bray.runtime.bootstrap.activation.CLEANUP;
         }
         else
@@ -222,7 +222,7 @@ trusted internal func accept_progress(
         if completed
         {
             // The failed resolver left the completed value owned by this frame.
-            header.disposition = bray.runtime.bootstrap.activation.composition.abandon(header.disposition);
+            header.disposition = 1;
 
             header.phase = bray.runtime.bootstrap.activation.CLEANUP;
 
@@ -279,12 +279,9 @@ trusted internal func take_terminal(
 }
 
 // Commit a detached frame only after its selected synchronous capture cleanup.
-// The caller retains the original inactive or quiescent state through the callback.
-trusted internal func commit(pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor, pos phase: u32)
-    requires(
-        trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
-        phase == bray.runtime.bootstrap.activation.INACTIVE || phase == bray.runtime.bootstrap.activation.RETAINED,
-    )
+// The caller retains the original inactive state through the callback.
+trusted internal func commit(pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor)
+    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     ensures(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
         trusted retiring(pointer = cursor.pointer),
@@ -293,7 +290,7 @@ trusted internal func commit(pos cursor: &mut bray.runtime.bootstrap.activation.
 {
     let header = trusted access(cursor);
 
-    if header.phase != phase || header.parent != 0 || header.child != 0
+    if header.phase != bray.runtime.bootstrap.activation.INACTIVE || header.parent != 0 || header.child != 0
     {
         trusted core.target.abort();
     }

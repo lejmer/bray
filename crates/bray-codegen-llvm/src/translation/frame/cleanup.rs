@@ -1,6 +1,7 @@
 use crate::mapping::LlvmTypeMappings;
 use crate::native::frame_operation_function;
 use bray_codegen::{CodegenFailure, CodegenInstance, CodegenRequest, CodegenSymbolKey};
+use bray_runtime_abi::NativeFrameExit;
 use bray_runtime_interface::ProtectedFrameOperation;
 use inkwell::module::Module;
 use inkwell::types::StructType;
@@ -50,50 +51,50 @@ fn translate_failure_cleanup<'context>(
         })
         .expect("protected-frame translation requires an established mapping or value");
 
-    let captures =
-        super::support::capture_exits(instance.mir().frame_descriptor().expect("source frame has its descriptor"))
-            .collect::<Vec<_>>();
+    let descriptor = instance.mir().frame_descriptor().expect("source frame has its descriptor");
 
-    if !captures.is_empty() {
+    if let Some(entry) = descriptor.synchronous_disposal() {
         let ordinary = types.context().append_basic_block(resolve, "frame.failure.ordinary");
+        let disposal = types.context().append_basic_block(resolve, "frame.disposal");
 
-        let mut cases = Vec::with_capacity(captures.len());
-
-        for (exit_kind, entry) in captures {
-            let capture = types.context().append_basic_block(resolve, "frame.capture.cleanup");
-
-            cases.push((exit.get_type().const_int(exit_kind, false), capture));
-            builder.position_at_end(capture);
-
-            let context = integer_pointer(&builder, resolve, 1, types)?;
-
-            let state = builder
-                .build_struct_gep(context_type, context, 0, "frame.capture.state")
-                .map_err(CodegenFailure::backend_library)?;
-
-            builder
-                .build_store(state, types.context().i32_type().const_int(u64::from(entry.raw()), false))
-                .map_err(CodegenFailure::backend_library)?;
-
-            invoke_cleanup_entry(
-                module,
-                request,
-                instance,
-                types,
-                &builder,
-                resolve,
-                ProtectedFrameOperation::Resume,
-            )?;
-
-            builder
-                .build_unconditional_branch(done)
-                .map_err(CodegenFailure::backend_library)?;
-        }
-
-        builder.position_at_end(block);
+        let disposing = builder
+            .build_int_compare(
+                inkwell::IntPredicate::EQ,
+                exit,
+                exit.get_type()
+                    .const_int(u64::from(NativeFrameExit::SYNCHRONOUS_DISPOSAL.code()), false),
+                "frame.disposing",
+            )
+            .map_err(CodegenFailure::backend_library)?;
 
         builder
-            .build_switch(exit, ordinary, &cases)
+            .build_conditional_branch(disposing, disposal, ordinary)
+            .map_err(CodegenFailure::backend_library)?;
+
+        builder.position_at_end(disposal);
+
+        let context = integer_pointer(&builder, resolve, 1, types)?;
+
+        let state = builder
+            .build_struct_gep(context_type, context, 0, "frame.disposal.state")
+            .map_err(CodegenFailure::backend_library)?;
+
+        builder
+            .build_store(state, types.context().i32_type().const_int(u64::from(entry.raw()), false))
+            .map_err(CodegenFailure::backend_library)?;
+
+        invoke_cleanup_entry(
+            module,
+            request,
+            instance,
+            types,
+            &builder,
+            resolve,
+            ProtectedFrameOperation::Resume,
+        )?;
+
+        builder
+            .build_unconditional_branch(done)
             .map_err(CodegenFailure::backend_library)?;
 
         builder.position_at_end(ordinary);
@@ -103,7 +104,8 @@ fn translate_failure_cleanup<'context>(
         .build_int_compare(
             inkwell::IntPredicate::EQ,
             exit,
-            exit.get_type().const_int(3, false),
+            exit.get_type()
+                .const_int(u64::from(NativeFrameExit::RUNTIME_FAILURE.code()), false),
             "frame.runtime.failed",
         )
         .map_err(CodegenFailure::backend_library)?;
@@ -112,7 +114,8 @@ fn translate_failure_cleanup<'context>(
         .build_int_compare(
             inkwell::IntPredicate::EQ,
             exit,
-            exit.get_type().const_int(6, false),
+            exit.get_type()
+                .const_int(u64::from(NativeFrameExit::SYNCHRONOUS_DISPOSAL.code()), false),
             "frame.inactive.disposal",
         )
         .map_err(CodegenFailure::backend_library)?;

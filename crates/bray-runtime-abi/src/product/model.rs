@@ -174,13 +174,9 @@ impl NativeProductHostOperation {
 /// Compiler-generated callback returning the address of one static instance.
 pub type NativeStaticAccessCallback = extern "C" fn() -> usize;
 
-/// Compiler-generated callback cleaning one initialized static instance.
-/// The first argument is one when inherited graceful cleanup was abandoned, otherwise zero.
-pub type NativeStaticCleanupCallback = extern "C" fn(u32, &mut crate::NativeRunOutcome);
-
-/// Compiler-generated callback running one static's synchronous finalizer.
-/// A static's type is disposable, so finalization returns no error. A panic leaves its report in the outcome.
-pub type NativeStaticFinalizeCallback = extern "C" fn(&mut crate::NativeRunOutcome);
+/// Compiler-generated callback running one step of a static's end, its synchronous finalizer or its destruction.
+/// A static's type is disposable, so its end returns no error. A panic leaves its report in the outcome.
+pub type NativeStaticCleanupCallback = extern "C" fn(&mut crate::NativeRunOutcome);
 
 /// A cleanup failure that no code receives, described for its report. The caller keeps the failure and ends it after
 /// the report returns.
@@ -213,12 +209,12 @@ pub type NativeStaticAdmissionCallback = extern "C" fn(u32, &mut crate::NativeRu
 #[derive(Clone, Copy, Debug)]
 pub struct NativeStaticFinalizer {
     admission: NativeStaticAdmissionCallback,
-    finalize: NativeStaticFinalizeCallback,
+    finalize: NativeStaticCleanupCallback,
 }
 
 impl NativeStaticFinalizer {
     /// Creates one immutable compiler-generated finalizer contract.
-    pub const fn new(admission: NativeStaticAdmissionCallback, finalize: NativeStaticFinalizeCallback) -> Self {
+    pub const fn new(admission: NativeStaticAdmissionCallback, finalize: NativeStaticCleanupCallback) -> Self {
         Self { admission, finalize }
     }
 
@@ -228,7 +224,7 @@ impl NativeStaticFinalizer {
     }
 
     /// Returns the callback running the finalizer. It does nothing for a type without one.
-    pub const fn finalize(self) -> NativeStaticFinalizeCallback {
+    pub const fn finalize(self) -> NativeStaticCleanupCallback {
         self.finalize
     }
 }

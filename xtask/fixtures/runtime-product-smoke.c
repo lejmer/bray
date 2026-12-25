@@ -39,7 +39,7 @@ typedef struct
     size_t (*access)(void);
     void (*prepare)(void);
     StaticFinalizer finalizer;
-    void (*destroy)(uint32_t, struct RunOutcome*);
+    void (*destroy)(struct RunOutcome*);
     void (*detach)(void);
     StaticIdentity (*dependency)(size_t);
     size_t dependency_count;
@@ -111,9 +111,8 @@ static void product_finalize(RunOutcome* outcome)
     }
 }
 
-static void product_destroy(uint32_t abandoned, RunOutcome* outcome)
+static void product_destroy(RunOutcome* outcome)
 {
-    assert(abandoned == (uint32_t)(product_node == 0 && product_failure == 2));
     ++product_destroyed;
     product_sequence = product_sequence * 10 + product_node + 3;
     *outcome = (RunOutcome){0};

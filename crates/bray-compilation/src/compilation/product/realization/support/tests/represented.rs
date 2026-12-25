@@ -323,9 +323,7 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
 
         assert_eq!(
             frames,
-            [MirGeneratedLifecycleRole::Destroy(
-                bray_ir::MirDestructionDisposition::Dynamic
-            )],
+            [MirGeneratedLifecycleRole::Destroy],
             "retain storage-policy call allowances and only the selected consuming traversal frame"
         );
 
@@ -392,7 +390,7 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
             .expect("successful fixture query must contain its expected result");
 
         // Source guards select an ownership end. Expanded paths discharge in the
-        // caller. Synchronous abandoned callbacks retain their own discharge.
+        // caller. Synchronous callbacks retain their own discharge.
         let consumes = |operation: &MirOperationKind| {
             matches!(operation,
             MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, .. }

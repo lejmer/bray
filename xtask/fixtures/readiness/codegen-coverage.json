@@ -216,15 +216,6 @@
       }
     },
     {
-      "name": "Quiesce",
-      "disposition": "translated",
-      "production": {
-        "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "item": "UnitTranslator::translate_operation",
-        "handles": "MirOperationKind::Quiesce"
-      }
-    },
-    {
       "name": "ReleaseBuffer",
       "disposition": "translated",
       "production": {
@@ -416,30 +407,12 @@
       }
     },
     {
-      "name": "QuiesceInactiveFrame",
-      "disposition": "translated",
-      "production": {
-        "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "item": "UnitTranslator::translate_async_operation",
-        "handles": "MirAsyncOperation::QuiesceInactiveFrame"
-      }
-    },
-    {
       "name": "RunInactiveFrame",
       "disposition": "translated",
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
         "item": "UnitTranslator::translate_async_operation",
         "handles": "MirAsyncOperation::RunInactiveFrame"
-      }
-    },
-    {
-      "name": "DestroyInactiveFrame",
-      "disposition": "translated",
-      "production": {
-        "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
-        "item": "UnitTranslator::translate_async_operation",
-        "handles": "MirAsyncOperation::DestroyInactiveFrame"
       }
     },
     {

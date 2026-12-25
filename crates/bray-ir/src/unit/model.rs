@@ -13,12 +13,10 @@ use crate::{
 /// Stable role of one generated lifecycle definition.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum MirGeneratedLifecycleRole {
-    /// Resolves child runs without consuming the retained incident.
-    Quiesce,
     /// Runs semantic finalization while preserving its completion.
     StaticFinalize,
     /// Runs semantic destruction.
-    Destroy(crate::MirDestructionDisposition),
+    Destroy,
     /// Resolves buffer contents while retaining the live buffer's local allowance.
     ReleaseBuffer,
     /// Releases an owned indirection's storage without cleaning its moved-out target.
@@ -34,10 +32,9 @@ impl MirGeneratedLifecycleRole {
 
         match self {
             MirGeneratedLifecycleRole::StaticFinalize => LifecyclePhase::Finalize,
-            MirGeneratedLifecycleRole::Destroy(_)
+            MirGeneratedLifecycleRole::Destroy
             | MirGeneratedLifecycleRole::ReleaseBuffer
             | MirGeneratedLifecycleRole::ReleaseOwnedStorage => LifecyclePhase::Destroy,
-            MirGeneratedLifecycleRole::Quiesce => LifecyclePhase::Quiesce,
             MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::TaskCancellation) => LifecyclePhase::Cancel,
             MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::LifecycleResolution) => LifecyclePhase::Resolve,
         }
@@ -46,9 +43,8 @@ impl MirGeneratedLifecycleRole {
     /// Returns the stable role represented by an exact lifecycle helper reference.
     pub const fn from_reference(reference: &MirHelperReference) -> Option<Self> {
         match reference {
-            MirHelperReference::Quiesce(_) => Some(Self::Quiesce),
             MirHelperReference::StaticFinalize(_) => Some(Self::StaticFinalize),
-            MirHelperReference::Destroy(_, disposition) => Some(Self::Destroy(*disposition)),
+            MirHelperReference::Destroy(_) => Some(Self::Destroy),
             MirHelperReference::ReleaseBuffer(_) => Some(Self::ReleaseBuffer),
             MirHelperReference::ReleaseOwnedStorage(_) => Some(Self::ReleaseOwnedStorage),
             MirHelperReference::Cleanup { phase, .. } => Some(Self::Cleanup(*phase)),
@@ -89,10 +85,7 @@ mod tests {
 
         let finalize = MirGeneratedLifecycleKey::new(MirGeneratedLifecycleRole::StaticFinalize, identity);
 
-        let destroy = MirGeneratedLifecycleKey::new(
-            MirGeneratedLifecycleRole::Destroy(crate::MirDestructionDisposition::Dynamic),
-            identity,
-        );
+        let destroy = MirGeneratedLifecycleKey::new(MirGeneratedLifecycleRole::Destroy, identity);
 
         let cleanup = MirGeneratedLifecycleKey::new(
             MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::LifecycleResolution),

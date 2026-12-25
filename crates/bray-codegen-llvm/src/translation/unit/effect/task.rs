@@ -34,7 +34,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let disposition = match composition {
             bray_ir::MirFrameComposition::Completion(_) => bray_runtime_abi::NativeFrameComposition::Completion,
             bray_ir::MirFrameComposition::Abandon => bray_runtime_abi::NativeFrameComposition::Abandon,
-            bray_ir::MirFrameComposition::Quiesce => bray_runtime_abi::NativeFrameComposition::Quiesce,
         };
 
         let disposition = self.types.context().i8_type().const_int(u64::from(disposition.code()), false);
@@ -274,9 +273,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         result: bray_symbols::TypeId,
         variants: MirRunResultVariants,
         cancellation: &CodegenHelperMapping,
-        quiesce: &CodegenHelperMapping,
         lifecycle: &CodegenHelperMapping,
-        destruction: &CodegenHelperMapping,
+        end: &CodegenHelperMapping,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let Some(CodegenSymbolKey::Runtime(runtime)) = creation.symbol() else {
             panic!("checked MIR effect translation violated an established compiler contract");
@@ -290,15 +288,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let callback_type = self.types.context().ptr_type(inkwell::AddressSpace::default());
 
-        let requirements = bray_runtime_interface::ExecutionLaneRequirement::set(
-            [cancellation, destruction].into_iter().flat_map(|helper| {
+        let requirements =
+            bray_runtime_interface::ExecutionLaneRequirement::set([cancellation, end].into_iter().flat_map(|helper| {
                 helper
                     .execution_requirements()
                     .expect("observation cleanup has concrete checked execution requirements")
                     .iter()
                     .copied()
-            }),
-        );
+            }));
 
         let (affinity, lanes) = crate::native::activation::frame_placement(requirements);
 
@@ -306,17 +303,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             crate::mapping::frame::cleanup_callback(self.module, self.request.mappings(), cancellation, self.types)?
                 .unwrap_or_else(|| callback_type.const_null());
 
-        let destruction =
-            crate::mapping::frame::cleanup_callback(self.module, self.request.mappings(), destruction, self.types)?
-                .unwrap_or_else(|| callback_type.const_null());
-
-        let (quiesce, quiesce_storage) = crate::mapping::frame::lifecycle_factory_callback(
-            self.module,
-            self.request.mappings(),
-            quiesce,
-            self.types,
-        )?
-        .unwrap_or_else(|| (callback_type.const_null(), callback_type.const_null()));
+        let end = crate::mapping::frame::cleanup_callback(self.module, self.request.mappings(), end, self.types)?
+            .unwrap_or_else(|| callback_type.const_null());
 
         let (lifecycle, lifecycle_storage) = crate::mapping::frame::lifecycle_factory_callback(
             self.module,
@@ -331,8 +319,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let glue_type = context.struct_type(
             &[
-                callback_type.into(),
-                callback_type.into(),
                 callback_type.into(),
                 callback_type.into(),
                 callback_type.into(),
@@ -353,12 +339,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let provider = crate::mapping::provider::key(self.module, &self.builder, self.types)?;
         let mut value = glue_type.const_zero();
 
-        let fields: [BasicValueEnum<'context>; 8] = [
-            quiesce.into(),
+        let fields: [BasicValueEnum<'context>; 6] = [
             lifecycle.into(),
             cancellation.into(),
-            destruction.into(),
-            quiesce_storage.into(),
+            end.into(),
             lifecycle_storage.into(),
             state.into(),
             provider.into(),
@@ -624,14 +608,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     },
                 );
 
-                let quiesce = next_helper(
-                    &mut helpers,
-                    &MirHelperReference::LifecycleFrame {
-                        role: bray_ir::MirGeneratedLifecycleRole::Quiesce,
-                        ty: result.completion_type(),
-                    },
-                );
-
                 let lifecycle = next_helper(
                     &mut helpers,
                     &MirHelperReference::LifecycleFrame {
@@ -642,12 +618,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     },
                 );
 
-                let destruction = next_helper(
+                let end = next_helper(
                     &mut helpers,
-                    &MirHelperReference::Destroy(
-                        result.completion_type(),
-                        bray_ir::MirDestructionDisposition::Abandoned,
-                    ),
+                    &MirHelperReference::Cleanup {
+                        phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                        ty: result.completion_type(),
+                    },
                 );
 
                 let creation = next_helper(&mut helpers, &MirHelperReference::CreateFrame(frame));
@@ -662,9 +638,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     result.completion_type(),
                     *variants,
                     cancellation,
-                    quiesce,
                     lifecycle,
-                    destruction,
+                    end,
                 )?;
 
                 if helpers.next().is_some() {

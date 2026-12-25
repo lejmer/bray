@@ -59,12 +59,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             self.push_lifecycle_operation(builder, block, source, retirement)?;
         }
 
-        self.push_lifecycle_operation(
-            builder,
-            block,
-            source,
-            MirOperationKind::Destroy { collection: None, place, abandoned: None },
-        )?;
+        self.push_lifecycle_operation(builder, block, source, MirOperationKind::Destroy { collection: None, place })?;
 
         let end = outcome
             .check(builder, block, source)

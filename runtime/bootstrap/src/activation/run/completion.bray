@@ -88,7 +88,7 @@ trusted internal func transfer(
 
         trusted bray.runtime.bootstrap.activation.execution.report_unreceived(previous);
 
-        updated.disposition = bray.runtime.bootstrap.activation.composition.abandon(updated.disposition);
+        updated.disposition = 1;
         updated.phase = bray.runtime.bootstrap.activation.CLEANUP;
     }
 

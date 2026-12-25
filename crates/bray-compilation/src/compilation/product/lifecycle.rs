@@ -19,15 +19,9 @@ impl CodegenLifecycleNeeds {
     const DESTROY: Self = Self(1 << 1);
     const TASK_CANCELLATION: Self = Self(1 << 2);
     const LIFECYCLE_RESOLUTION: Self = Self(1 << 3);
-    const QUIESCE: Self = Self(1 << 4);
-    const SUSPEND: Self = Self(1 << 5);
+    const SUSPEND: Self = Self(1 << 4);
     const ALL: Self = Self(
-        Self::FINALIZE.0
-            | Self::DESTROY.0
-            | Self::TASK_CANCELLATION.0
-            | Self::LIFECYCLE_RESOLUTION.0
-            | Self::QUIESCE.0
-            | Self::SUSPEND.0,
+        Self::FINALIZE.0 | Self::DESTROY.0 | Self::TASK_CANCELLATION.0 | Self::LIFECYCLE_RESOLUTION.0 | Self::SUSPEND.0,
     );
 
     const fn contains(self, other: Self) -> bool {
@@ -38,7 +32,6 @@ impl CodegenLifecycleNeeds {
         let required = match phase {
             bray_bound_tree::LifecyclePhase::Finalize => Self::FINALIZE,
             bray_bound_tree::LifecyclePhase::Destroy => Self::DESTROY,
-            bray_bound_tree::LifecyclePhase::Quiesce => Self::QUIESCE,
             bray_bound_tree::LifecyclePhase::Cancel => Self::TASK_CANCELLATION,
             bray_bound_tree::LifecyclePhase::Resolve => Self::LIFECYCLE_RESOLUTION,
         };
@@ -63,10 +56,6 @@ impl CodegenLifecycleNeeds {
 
         if children.contains(Self::TASK_CANCELLATION) {
             represented = represented.with(Self::TASK_CANCELLATION);
-        }
-
-        if children.contains(Self::QUIESCE) {
-            represented = represented.with(Self::QUIESCE);
         }
 
         if represented.contains(Self::DESTROY) {
@@ -120,12 +109,9 @@ impl Compilation {
     ) -> Result<bool, CodegenPreparationError> {
         if !matches!(
             role,
-            MirGeneratedLifecycleRole::Quiesce
-                | MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::LifecycleResolution)
+            MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::LifecycleResolution)
                 | MirGeneratedLifecycleRole::ReleaseBuffer
-                | MirGeneratedLifecycleRole::Destroy(
-                    bray_ir::MirDestructionDisposition::Ordinary | bray_ir::MirDestructionDisposition::Dynamic
-                )
+                | MirGeneratedLifecycleRole::Destroy
         ) {
             return Ok(false);
         }
@@ -497,7 +483,7 @@ mod tests {
         let cancellation = CancellationToken::new();
 
         for reference in [
-            MirHelperReference::Destroy(report, bray_ir::MirDestructionDisposition::Dynamic),
+            MirHelperReference::Destroy(report),
             MirHelperReference::Cleanup {
                 phase: MirCleanupPhase::LifecycleResolution,
                 ty: report,
@@ -566,19 +552,13 @@ mod tests {
 
         assert!(
             compilation
-                .codegen_lifecycle_is_trivial(
-                    &MirHelperReference::Destroy(leaf, bray_ir::MirDestructionDisposition::Dynamic),
-                    &cancellation,
-                )
+                .codegen_lifecycle_is_trivial(&MirHelperReference::Destroy(leaf), &cancellation,)
                 .unwrap_or_else(|error| panic!("leaf lifecycle must resolve: {error:?}"))
         );
 
         assert!(
             !compilation
-                .codegen_lifecycle_is_trivial(
-                    &MirHelperReference::Destroy(container, bray_ir::MirDestructionDisposition::Dynamic),
-                    &cancellation,
-                )
+                .codegen_lifecycle_is_trivial(&MirHelperReference::Destroy(container), &cancellation,)
                 .unwrap_or_else(|error| panic!("container lifecycle must resolve: {error:?}"))
         );
 
@@ -631,10 +611,7 @@ mod tests {
 
         assert!(
             !compilation
-                .codegen_lifecycle_is_trivial(
-                    &MirHelperReference::Destroy(resource, bray_ir::MirDestructionDisposition::Dynamic),
-                    &cancellation,
-                )
+                .codegen_lifecycle_is_trivial(&MirHelperReference::Destroy(resource), &cancellation,)
                 .unwrap_or_else(|error| panic!("resource destruction must resolve: {error:?}"))
         );
     }

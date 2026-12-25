@@ -1844,20 +1844,6 @@ macro_rules! runtime_role_catalog {
                 owner: Bootstrap, availability: All, bootstrap: ("activation.inactive.dispose"), host_control: false,
                 capabilities: [CooperativeExecution], effects: []
             }
-            InactiveFrameQuiescence {
-                "Quiesce synchronously admitted inactive captures and retain their computation for destruction.", "inactive_frame_quiescence",
-                native: (INACTIVE_FRAME_QUIESCENCE_SYMBOL = "bray_runtime_inactive_frame_quiescence", [Pointer, Pointer, Pointer, Pointer] -> Void),
-                call_hook: (), compiler: C [Pointer, Pointer, Pointer, Pointer] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("activation.inactive.quiesce"), host_control: false,
-                capabilities: [CooperativeExecution], effects: []
-            }
-            InactiveFrameDestruction {
-                "Destroy quiescent captures and consume their inactive computation's backing.", "inactive_frame_destruction",
-                native: (INACTIVE_FRAME_DESTRUCTION_SYMBOL = "bray_runtime_inactive_frame_destruction", [Pointer, Pointer, Pointer, Pointer] -> Void),
-                call_hook: (), compiler: C [Pointer, Pointer, Pointer, Pointer] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("activation.inactive.destroy"), host_control: false,
-                capabilities: [CooperativeExecution], effects: []
-            }
             InactiveFrameExecution {
                 "Run one inactive computation to its end while the calling thread waits.", "inactive_frame_execution",
                 native: (INACTIVE_FRAME_EXECUTION_SYMBOL = "bray_runtime_inactive_frame_execution", [Usize, Pointer] -> U32),

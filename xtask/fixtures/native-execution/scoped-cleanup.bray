@@ -68,7 +68,7 @@ struct Capture
 async func inactive(pos capture: Capture)
 {
     core.atomic.store<bool, 4>(&ENTERED_INACTIVE, true);
-    panic("scoped error quiescence entered an inactive body");
+    panic("scoped error cleanup entered an inactive body");
 }
 
 @layout(stable, align = 2048)
@@ -717,7 +717,7 @@ trusted async func main()
 
     assert(!core.atomic.load<bool, 1>(&ABNORMAL_ENTRY_BODY), "failed entry ran its body");
     assert(!core.atomic.load<bool, 1>(&INVALID_ORDER), "body locals ended before their selected exit");
-    assert(!core.atomic.load<bool, 1>(&ENTERED_INACTIVE), "quiescence entered an inactive Future body");
+    assert(!core.atomic.load<bool, 1>(&ENTERED_INACTIVE), "cleanup entered an inactive Future body");
     assert(core.atomic.load<usize, 1>(&ENTRIES) == 23);
     assert(core.atomic.load<usize, 1>(&EXITS) == 17);
 

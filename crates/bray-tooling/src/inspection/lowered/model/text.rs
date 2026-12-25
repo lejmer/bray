@@ -86,9 +86,8 @@ pub(super) fn mir_unit_kind(kind: &MirUnitKind) -> &'static str {
 
 pub(super) const fn generated_lifecycle_role(role: bray_ir::MirGeneratedLifecycleRole) -> &'static str {
     match role {
-        bray_ir::MirGeneratedLifecycleRole::Quiesce => "quiesce",
         bray_ir::MirGeneratedLifecycleRole::StaticFinalize => "static_finalize",
-        bray_ir::MirGeneratedLifecycleRole::Destroy(_) => "destroy",
+        bray_ir::MirGeneratedLifecycleRole::Destroy => "destroy",
         bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => "release_buffer",
         bray_ir::MirGeneratedLifecycleRole::ReleaseOwnedStorage => "release_owned_storage",
         bray_ir::MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::TaskCancellation) => "cleanup_task_cancellation",

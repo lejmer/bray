@@ -1078,7 +1078,7 @@ mod tests {
             .push_operation(
                 lifecycle,
                 source.clone(),
-                MirOperationKind::Quiesce { place, collection: Some(Box::new(collection)) },
+                MirOperationKind::Destroy { place, collection: Some(Box::new(collection)) },
                 None,
             )
             .expect("fixture operation must fit its identity space")

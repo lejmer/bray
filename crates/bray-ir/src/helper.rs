@@ -10,87 +10,6 @@ use crate::{
     MirOperationKind,
 };
 
-/// Destruction choice established before a lifecycle helper is realized.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum MirDestructionDisposition {
-    /// An erased callback's caller selects the disposition at invocation.
-    Dynamic,
-    /// Graceful represented-part obligations remain eligible.
-    Ordinary,
-    /// Graceful obligations have already been abandoned.
-    Abandoned,
-}
-
-impl MirDestructionDisposition {
-    /// Retains a known MIR disposition before helper realization.
-    pub fn from_argument(argument: Option<&crate::MirOperand>) -> Self {
-        match argument {
-            None
-            | Some(crate::MirOperand::Immediate {
-                value: crate::MirImmediateValue::Boolean(false), ..
-            }) => Self::Ordinary,
-            Some(crate::MirOperand::Immediate { value: crate::MirImmediateValue::Boolean(true), .. }) => {
-                Self::Abandoned
-            }
-            Some(_) => Self::Dynamic,
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{MirDestructionDisposition, MirHelperReference};
-    use crate::{
-        MirGeneratedLifecycleKey, MirGeneratedLifecycleRole, MirImmediateValue, MirOperand, MirPlace, MirStorageId,
-        MirUnitId,
-    };
-
-    #[test]
-    fn destruction_identity_retains_known_and_erased_dispositions() {
-        let ty = crate::test_support::test_type();
-
-        let dynamic = MirOperand::Copy(MirPlace::new(MirStorageId::from_slot(MirUnitId::new(0), 0), [], ty));
-
-        let literal = |value| MirOperand::Immediate { value: MirImmediateValue::Boolean(value), ty };
-
-        assert_eq!(
-            MirDestructionDisposition::from_argument(None),
-            MirDestructionDisposition::Ordinary
-        );
-
-        assert_eq!(
-            MirDestructionDisposition::from_argument(Some(&literal(false))),
-            MirDestructionDisposition::Ordinary
-        );
-
-        assert_eq!(
-            MirDestructionDisposition::from_argument(Some(&literal(true))),
-            MirDestructionDisposition::Abandoned
-        );
-
-        assert_eq!(
-            MirDestructionDisposition::from_argument(Some(&dynamic)),
-            MirDestructionDisposition::Dynamic
-        );
-
-        let keys = [
-            MirDestructionDisposition::Dynamic,
-            MirDestructionDisposition::Ordinary,
-            MirDestructionDisposition::Abandoned,
-        ]
-        .map(|disposition| {
-            let reference = MirHelperReference::Destroy(ty, disposition);
-
-            let role = MirGeneratedLifecycleRole::from_reference(&reference)
-                .expect("fixture reference must form a valid value");
-
-            MirGeneratedLifecycleKey::new(role, [7; 32])
-        });
-
-        assert_eq!(keys.into_iter().collect::<std::collections::BTreeSet<_>>().len(), 3);
-    }
-}
-
 /// Exact semantic role of one callable helper required to realize MIR.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum MirHelperReference {
@@ -112,12 +31,10 @@ pub enum MirHelperReference {
     PanicReport,
     /// Invoke one compiler-recognized standard-library implementation.
     StandardLibrary(MirStandardLibraryHelper),
-    /// Resolve child runs while retaining the initialized incident representation.
-    Quiesce(TypeId),
     /// Invoke one static finalizer and preserve its completion value.
     StaticFinalize(TypeId),
     /// Destroy a value of the retained type.
-    Destroy(TypeId, MirDestructionDisposition),
+    Destroy(TypeId),
     /// Resolve buffer contents without ending the borrowed buffer owner's allowance.
     ReleaseBuffer(TypeId),
     /// Release an owned indirection's storage after its target has been moved out.
@@ -164,9 +81,8 @@ impl MirHelperReference {
             | Self::Conversion(_)
             | Self::PanicReport
             | Self::StandardLibrary(_)
-            | Self::Quiesce(_)
             | Self::StaticFinalize(_)
-            | Self::Destroy(_, _)
+            | Self::Destroy(_)
             | Self::ReleaseBuffer(_)
             | Self::ReleaseOwnedStorage(_)
             | Self::Cleanup { .. }
@@ -181,9 +97,8 @@ impl MirHelperReference {
     /// Returns the semantic value type retained by a lifecycle helper.
     pub const fn lifecycle_type(&self) -> Option<TypeId> {
         match self {
-            Self::Quiesce(ty)
-            | Self::StaticFinalize(ty)
-            | Self::Destroy(ty, _)
+            Self::StaticFinalize(ty)
+            | Self::Destroy(ty)
             | Self::ReleaseBuffer(ty)
             | Self::ReleaseOwnedStorage(ty)
             | Self::Cleanup { ty, .. }
@@ -219,9 +134,8 @@ impl MirHelperReference {
             | Self::TypeForm(_)
             | Self::Conversion(_)
             | Self::StandardLibrary(_)
-            | Self::Quiesce(_)
             | Self::StaticFinalize(_)
-            | Self::Destroy(_, _)
+            | Self::Destroy(_)
             | Self::ReleaseBuffer(_)
             | Self::ReleaseOwnedStorage(_)
             | Self::Cleanup { .. }
@@ -249,7 +163,7 @@ impl MirOperationKind {
                         MirHelperReference::TraitViewEntry(Arc::new(crate::MirTraitViewEntry::Callable(borrow)))
                     }));
 
-                    helpers.push(MirHelperReference::Destroy(owner.ty, MirDestructionDisposition::Dynamic));
+                    helpers.push(MirHelperReference::Destroy(owner.ty));
                     helpers.push(MirHelperReference::ReleaseOwnedStorage(owner.ty));
                 }
 
@@ -287,15 +201,11 @@ impl MirOperationKind {
                     helpers.push(MirHelperReference::LifecycleFrame { role: *role, ty: *ty });
                 }
             }
-            Self::Quiesce { place, .. } => helpers.push(MirHelperReference::Quiesce(place.ty())),
             Self::ReleaseBuffer { place, .. } => helpers.push(MirHelperReference::ReleaseBuffer(place.ty())),
             Self::ReleaseOwnedStorage { place, .. } => {
                 helpers.push(MirHelperReference::ReleaseOwnedStorage(place.ty()))
             }
-            Self::Destroy { place, abandoned, .. } => helpers.push(MirHelperReference::Destroy(
-                place.ty(),
-                MirDestructionDisposition::from_argument(abandoned.as_ref()),
-            )),
+            Self::Destroy { place, .. } => helpers.push(MirHelperReference::Destroy(place.ty())),
             Self::Cleanup { phase, place, .. } => {
                 helpers.push(MirHelperReference::Cleanup { phase: *phase, ty: place.ty() })
             }
@@ -312,16 +222,11 @@ impl MirOperationKind {
                     helpers.push(MirHelperReference::Cleanup { phase: MirCleanupPhase::TaskCancellation, ty });
 
                     helpers.push(MirHelperReference::LifecycleFrame {
-                        role: crate::MirGeneratedLifecycleRole::Quiesce,
-                        ty,
-                    });
-
-                    helpers.push(MirHelperReference::LifecycleFrame {
                         role: crate::MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::LifecycleResolution),
                         ty,
                     });
 
-                    helpers.push(MirHelperReference::Destroy(ty, MirDestructionDisposition::Abandoned));
+                    helpers.push(MirHelperReference::Cleanup { phase: MirCleanupPhase::LifecycleResolution, ty });
                     helpers.push(MirHelperReference::CreateFrame(*frame));
                 }
             }

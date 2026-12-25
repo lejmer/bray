@@ -493,8 +493,6 @@ pub enum NativeFrameComposition {
     Completion = 0,
     /// Resolve captures and retire the child without entering its body.
     Abandon = 1,
-    /// Resolve child work while retaining capture storage for destruction.
-    Quiesce = 2,
 }
 
 impl NativeFrameComposition {
@@ -503,7 +501,6 @@ impl NativeFrameComposition {
         match code {
             0 => Some(Self::Completion),
             1 => Some(Self::Abandon),
-            2 => Some(Self::Quiesce),
             _ => None,
         }
     }
@@ -528,14 +525,13 @@ impl NativeFrameExit {
     pub const PANICKED: Self = Self(2);
     /// Runtime infrastructure could not continue execution.
     pub const RUNTIME_FAILURE: Self = Self(3);
-    /// Resolve child work without executing or destroying inactive captures.
-    pub const QUIESCENCE: Self = Self(4);
-    /// Synchronously destroy captures whose child work has already quiesced.
-    pub const RETAINED_DESTRUCTION: Self = Self(5);
     /// Resolve checked inactive captures synchronously without a task continuation.
-    pub const SYNCHRONOUS_DISPOSAL: Self = Self(6);
-    /// Quiesce checked inactive captures synchronously without a task continuation.
-    pub const SYNCHRONOUS_QUIESCENCE: Self = Self(7);
+    pub const SYNCHRONOUS_DISPOSAL: Self = Self(4);
+
+    /// Returns the native boundary code.
+    pub const fn code(self) -> u32 {
+        self.0
+    }
 }
 
 /// Requirements for one continuation and callback operation, using activation's

@@ -305,9 +305,8 @@ impl Compilation {
             MirHelperReference::StandardLibrary(helper) => {
                 self.concrete_standard_library_helper(*helper, target, cancellation)?
             }
-            MirHelperReference::Quiesce(_)
-            | MirHelperReference::StaticFinalize(_)
-            | MirHelperReference::Destroy(_, _)
+            MirHelperReference::StaticFinalize(_)
+            | MirHelperReference::Destroy(_)
             | MirHelperReference::ReleaseBuffer(_)
             | MirHelperReference::ReleaseOwnedStorage(_)
             | MirHelperReference::Cleanup { .. }
@@ -339,19 +338,15 @@ impl Compilation {
         let substitution = owner.substitution();
 
         Ok(match reference {
-            MirHelperReference::Quiesce(ty) => {
-                MirHelperReference::Quiesce(self.concrete_codegen_type(*ty, substitution, Some(owner), cancellation)?)
-            }
             MirHelperReference::StaticFinalize(ty) => MirHelperReference::StaticFinalize(self.concrete_codegen_type(
                 *ty,
                 substitution,
                 Some(owner),
                 cancellation,
             )?),
-            MirHelperReference::Destroy(ty, disposition) => MirHelperReference::Destroy(
-                self.concrete_codegen_type(*ty, substitution, Some(owner), cancellation)?,
-                *disposition,
-            ),
+            MirHelperReference::Destroy(ty) => {
+                MirHelperReference::Destroy(self.concrete_codegen_type(*ty, substitution, Some(owner), cancellation)?)
+            }
             MirHelperReference::ReleaseBuffer(ty) => MirHelperReference::ReleaseBuffer(self.concrete_codegen_type(
                 *ty,
                 substitution,

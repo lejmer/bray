@@ -52,10 +52,9 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_u32(5);
 
                 self.wire.write_u32(match role {
-                    bray_ir::MirGeneratedLifecycleRole::Quiesce => 0,
-                    bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => 2,
-                    bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic) => 1,
-                    bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution) => 3,
+                    bray_ir::MirGeneratedLifecycleRole::Destroy => 0,
+                    bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => 1,
+                    bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution) => 2,
                     role => panic!("validated MIR has no cleanup frame for {role:?}"),
                 });
 
