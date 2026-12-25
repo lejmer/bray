@@ -173,6 +173,8 @@ where
         | ImplementationHook::TaskEventCreation
         | ImplementationHook::TaskEventSignal
         | ImplementationHook::TaskEventDestruction
+        | ImplementationHook::TaskEventDeadlineRegistration
+        | ImplementationHook::TaskEventDeadlineWithdrawal
         | ImplementationHook::TaskEventWait
         | ImplementationHook::TaskYield
         | ImplementationHook::SequenceLength

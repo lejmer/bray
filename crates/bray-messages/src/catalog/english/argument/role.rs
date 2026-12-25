@@ -53,6 +53,8 @@ pub(super) const fn format_english_runtime_role(role: DiagnosticRuntimeRole) -> 
         Role::TaskEventCreation => "task event creation",
         Role::TaskEventSignal => "task event signal",
         Role::TaskEventDestruction => "task event destruction",
+        Role::TaskEventDeadlineRegistration => "task event deadline registration",
+        Role::TaskEventDeadlineWithdrawal => "task event deadline withdrawal",
         Role::ThreadAttachmentIdentity => "thread attachment identity",
         Role::ThreadStaticCleanupRegistration => "thread static cleanup registration",
         Role::ProductHostControl => "product host control",

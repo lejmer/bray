@@ -234,6 +234,10 @@ define_catalog_enum! {
         TaskEventSignal => "TaskEventSignal",
         /// Releases one runtime-owned task event.
         TaskEventDestruction => "TaskEventDestruction",
+        /// Signals one runtime-owned task event when a deadline passes.
+        TaskEventDeadlineRegistration => "TaskEventDeadlineRegistration",
+        /// Withdraws the pending deadline of a task event.
+        TaskEventDeadlineWithdrawal => "TaskEventDeadlineWithdrawal",
         /// Suspends the current task until a runtime task event is signaled.
         TaskEventWait => "TaskEventWait",
         /// Cooperatively yields the current task.
@@ -649,6 +653,8 @@ mod tests {
             ImplementationHook::TaskEventCreation,
             ImplementationHook::TaskEventSignal,
             ImplementationHook::TaskEventDestruction,
+            ImplementationHook::TaskEventDeadlineRegistration,
+            ImplementationHook::TaskEventDeadlineWithdrawal,
             ImplementationHook::TaskEventWait,
             ImplementationHook::TaskYield,
             ImplementationHook::SequenceLength,
