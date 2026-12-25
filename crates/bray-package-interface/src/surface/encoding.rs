@@ -9,7 +9,7 @@ use super::{InterfaceSymbolReference, PackageInterfaceIdentity, PackageInterface
 use crate::InterfaceSectionTag;
 use crate::semantic::encode_value;
 use crate::tag::WireTag;
-use crate::wire::WireEncoder;
+use bray_base::WireEncoder;
 
 pub(crate) struct EncodedSurfaceSection {
     pub(crate) tag: InterfaceSectionTag,

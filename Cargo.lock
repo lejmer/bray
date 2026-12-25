@@ -525,8 +525,6 @@ dependencies = [
  "bray-target",
  "bray-testing",
  "object",
- "serde",
- "serde_json",
 ]
 
 [[package]]

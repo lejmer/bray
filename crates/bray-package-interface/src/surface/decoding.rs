@@ -11,12 +11,12 @@ use crate::decode::{DecodeBudget, read_optional_u32, read_u32, wire_error};
 use crate::semantic::decode_variant;
 use crate::tag::WireTag;
 use crate::validation::is_strictly_sorted;
-use crate::wire::WireReader;
 use crate::{
     InterfaceContentHash, InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceSectionTag,
     InterfaceUtf8Failure, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
     InterfaceValidationLimits, ValidatedInterfaceSection, ValidatedPackageInterface,
 };
+use bray_base::WireReader;
 
 pub(crate) fn decode_surface(
     interface: &ValidatedPackageInterface,

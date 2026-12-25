@@ -8,11 +8,11 @@ use crate::hash::{
 use crate::header::{BYTE_ORDER_MARKER, InterfaceHeader, MAGIC};
 use crate::section::DirectoryEntry;
 use crate::surface::{EncodedSurfaceSection, encode_surface};
-use crate::wire::WireEncoder;
 use crate::{
     CURRENT_FORMAT_REVISION, InterfaceLanguageRevision, InterfaceRequiredFlags, InterfaceSectionTag,
     InterfaceValidationError, PackageInterfaceExportBundle, PackageInterfaceIdentity,
 };
+use bray_base::WireEncoder;
 
 /// Complete immutable artifact for one encoded package interface.
 #[derive(Clone, Debug, Eq, PartialEq)]

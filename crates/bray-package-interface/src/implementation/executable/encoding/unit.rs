@@ -17,11 +17,11 @@ use bray_ir::MirProjectionKind;
 #[cfg(test)]
 use bray_symbols::CallablePhaseBehaviors;
 
-use crate::wire::WireEncoder;
 use crate::{
     InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,
     InterfaceImplementationInstanceId, InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId,
 };
+use bray_base::WireEncoder;
 
 use super::super::support::{ExecutableTemplateReferences, FORMAT_VERSION, TemplateTable, write_count, write_optional};
 

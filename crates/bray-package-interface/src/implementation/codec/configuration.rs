@@ -11,8 +11,8 @@ use std::hash::Hasher;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use crate::decode::DecodeBudget;
-use crate::wire::{WireEncoder, WireReader};
 use crate::{InterfaceLimit, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField};
+use bray_base::{WireEncoder, WireReader};
 use bray_diagnostics::DiagnosticSemanticValueDefect as Defect;
 
 use super::super::{

@@ -196,7 +196,7 @@ fn packed_storage_above_interface_ceiling_keeps_metadata_and_payload_bounds() {
 
         entry.checksum = compute_payload_hash(&entry, &payload);
 
-        let mut encoded = crate::wire::WireEncoder::new();
+        let mut encoded = bray_base::WireEncoder::new();
 
         encoded.write_u32(entry.owner.raw());
         encoded.write_u8(entry.raw_kind);
@@ -418,7 +418,7 @@ fn packed_native_index_above_sixteen_mib_has_its_own_bounded_metadata_budget() {
 
     let definitions = (0..100_000u32)
         .map(|number| {
-            let name = NonEmptySharedStr::try_new(format!("bray_instance_{number:064x}"))
+            let name = NonEmptySharedStr::try_new(format!("bray_instance_{number:0160x}"))
                 .expect("fixture non empty shared str must be valid");
 
             NativeDefinition::new(

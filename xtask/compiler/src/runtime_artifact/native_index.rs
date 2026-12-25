@@ -75,7 +75,7 @@ pub(super) fn publish(
 
             let bytes = index.encode().map_err(CommandError::RuntimePartitionIndex)?;
 
-            let file_name = format!("runtime-{}-native-index.json", purpose.as_str());
+            let file_name = format!("runtime-{}-native-index.bin", purpose.as_str());
             let path = output.join(&file_name);
 
             fs::write(&path, &bytes).map_err(|error| CommandError::write(&path, error))?;

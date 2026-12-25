@@ -3,11 +3,11 @@ use bray_symbols::PackageVersion;
 use std::hash::Hasher;
 
 use crate::decode::DecodeBudget;
-use crate::wire::{WireEncoder, WireReader};
 use crate::{
     InterfaceContentHash, InterfaceLimit, InterfaceProductIdentity, InterfaceValidationContext,
     InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits, PackageInterfaceIdentity,
 };
+use bray_base::{WireEncoder, WireReader};
 
 use super::super::{
     CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, ImplementationSpecializationWitness,

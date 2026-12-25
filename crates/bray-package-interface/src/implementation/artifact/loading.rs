@@ -4,11 +4,11 @@ use std::sync::{Arc, OnceLock};
 use crate::decode::{DecodeBudget, wire_error};
 use crate::implementation::codec::decode_identity;
 use crate::implementation::hash::{compute_content_hash, compute_metadata_hash};
-use crate::wire::WireReader;
 use crate::{
     InterfaceContentHash, InterfaceLanguageRevision, InterfaceLimit, InterfaceValidationContext,
     InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits, PackageImplementationIdentity,
 };
+use bray_base::WireReader;
 
 use super::decoding::{decode_directory_entry, decode_entry_payload};
 use super::{
