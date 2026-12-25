@@ -371,7 +371,16 @@ static int check_worker_self_stop(void)
         return 252;
 #endif
 
-    if (shutdown_product() != 0)
+    // A pool is released before its last worker leaves the host. Until then the host refuses to shut down.
+    uint32_t shutdown = shutdown_product();
+
+    for (unsigned attempt = 0; shutdown == 4 && attempt < 1000000; ++attempt)
+    {
+        yield_thread();
+        shutdown = shutdown_product();
+    }
+
+    if (shutdown != 0)
         return 253;
 
     fprintf(stdout, "worker self stop: pools=%u\n", POOLS);
