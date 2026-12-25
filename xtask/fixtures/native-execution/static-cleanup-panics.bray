@@ -10,7 +10,7 @@ struct Counter
     trusted destruct()
         uses(intrinsic)
     {
-        if core.atomic.load<usize, 1>(&self.visits) != 6
+        if core.atomic.load<usize, 1>(&self.visits) != 12
         {
             trusted core.target.abort();
         }
@@ -29,8 +29,24 @@ func record_cleanup()
     core.atomic.store<usize, 4>(&COUNTER.visits, previous + 1);
 }
 
+// A part ends in full, although it and its owner's finalizer and destructor all panic.
+struct Part
+{
+    finalize()
+    {
+        record_cleanup();
+        panic("static part finalizer panic");
+    }
+
+    destruct()
+    {
+        record_cleanup();
+    }
+}
+
 struct Guard
 {
+    part: Part;
     value: usize;
 
     finalize()
@@ -48,17 +64,20 @@ struct Guard
 
 static FIRST: Guard = Guard
 {
+    part = {},
     value = 1
 };
 
 static SECOND: Guard = Guard
 {
+    part = {},
     value = 2
 };
 
 @thread_local
 static THREAD: Guard = Guard
 {
+    part = {},
     value = 4
 };
 
