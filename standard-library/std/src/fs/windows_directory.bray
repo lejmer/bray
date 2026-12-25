@@ -251,11 +251,7 @@ trusted internal func native_directory_next(
             metadata = entry_metadata,
         };
 
-        let mut result: NativeDirectoryEntry? = none;
-
-        result = entry;
-
-        return Ok(result);
+        return Ok(entry);
     }
 }
 

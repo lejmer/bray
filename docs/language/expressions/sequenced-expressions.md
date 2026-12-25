@@ -31,6 +31,28 @@ _ = compute_value();
 Explicit discards preserve the ordinary ownership and lifecycle requirements of the value. They do not resolve pending
 finalization obligations by ignoring them.
 
+A conforming implementation should also warn about a local variable or a parameter that nothing reads, and about a
+stored value that is replaced or dropped before anything reads it. A pattern can use `_` instead of a name for a value
+that the program doesn't need. An explicit discard reads the value, so it acknowledges an intentionally unused parameter
+or value:
+
+```bray
+func handle(pos event: Event, pos time: Instant)
+{
+    _ = time;
+
+    record(event);
+}
+```
+
+Such a warning isn't useful where other code decides that the variable exists or where the value has a use without being
+read. That applies to:
+
+- the parameters of a trait member and of its implementations
+- the parameters of a lambda
+- the parameter of an `exit`, which gets the value of a scoped use
+- a value whose end can run a declared finalizer or destructor
+
 A `return` expression used in a sequence is terminated with a semicolon.
 
 ```bray

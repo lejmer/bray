@@ -274,8 +274,6 @@ trusted internal func state(pos owner: &Domain, pos guard: &mut std.sync.SpinLoc
 trusted internal func notify(pos owner: &Reference)
     requires(trusted retained(owner = owner))
 {
-    let value = trusted domain(owner);
-
     trusted bray.runtime.bootstrap.scheduler.notify_ready(trusted scheduler_reference(owner));
 }
 

@@ -219,7 +219,7 @@ fn construction_inputs_retain_identity_and_one_nullable_insertion() {
     );
 
     assert!(
-        application.check_diagnostics().is_empty(),
+        !application.check_diagnostics().has_errors(),
         "{:?}",
         application.check_diagnostics()
     );
@@ -292,7 +292,7 @@ fn construction_inputs_adapt_array_literals_to_their_field_types() {
     );
 
     assert!(
-        application.check_diagnostics().is_empty(),
+        !application.check_diagnostics().has_errors(),
         "{:?}",
         application.check_diagnostics()
     );
@@ -450,7 +450,7 @@ fn empty_braces_construct_the_expected_struct() {
     let compilation = compilation(source);
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );

@@ -111,6 +111,10 @@ define_diagnostic_categories! {
     ModuleDependencyRequiresUsing,
     /// Remove a dependency declaration that has no source references.
     RemoveUnusedUsing,
+    /// Remove an unread variable or state that the program does not need it.
+    DiscardUnreadVariable,
+    /// Remove a store whose value nothing reads.
+    RemoveUnreadStore,
     /// Supply type syntax to a generic type parameter.
     GenericArgumentRequiresType,
     /// Supply a constant to a generic constant parameter.
@@ -477,6 +481,8 @@ impl DiagnosticNoteKind {
             Self::KeywordCoversWholeExpression => "keyword_covers_whole_expression",
             Self::ModuleDependencyRequiresUsing => "module_dependency_requires_using",
             Self::RemoveUnusedUsing => "remove_unused_using",
+            Self::DiscardUnreadVariable => "discard_unread_variable",
+            Self::RemoveUnreadStore => "remove_unread_store",
             Self::GenericArgumentRequiresType => "generic_argument_requires_type",
             Self::GenericArgumentRequiresConstant => "generic_argument_requires_constant",
             Self::GenericApplicationRequiresDeclaredName => "generic_application_requires_declared_name",

@@ -53,9 +53,8 @@ struct Mutex<T>
         ensures(trusted std.sync.mutex.acquired(&result.acquisition), !result.changing)
     {
         let mut observed = core.atomic.load<u32, 1>(&self.tickets);
-        let mut ticket: u32 = 0;
 
-        while true
+        let ticket: u32 = loop
         {
             let next = observed & std.sync.tickets.MASK;
             let serving = observed >> std.sync.tickets.SHIFT;
@@ -82,13 +81,11 @@ struct Mutex<T>
 
             if admitted
             {
-                ticket = next;
-
-                break;
+                break next;
             }
 
             observed = current;
-        }
+        };
 
         observed = core.atomic.load<u32, 1>(&self.tickets);
 

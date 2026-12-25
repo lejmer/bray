@@ -18,7 +18,7 @@ fn standalone_shared_generator_next_demands_its_buffer_layout() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:?}",
         compilation.check_diagnostics()
     );

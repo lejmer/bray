@@ -107,11 +107,8 @@ struct List<T>
         }
 
         let value: T = take_last<T>(&mut self);
-        let mut result: T? = none;
 
-        result = value;
-
-        return result;
+        return value;
     }
 
     /// Inserts an element before the element at `index`.

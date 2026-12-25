@@ -325,6 +325,23 @@ fn source_diagnostics_report_a_constant_cycle_where_the_check_does() {
 }
 
 #[test]
+fn source_diagnostics_report_unread_variables_only_without_errors() {
+    for (statement, expected) in [("", 1), ("missing;", 0)] {
+        let source = format!("module app;\n\nfunc main()\n{{\n    let value = 1;\n    {statement}\n}}\n");
+
+        let served = compilation(&source)
+            .semantic_diagnostics_for_source(SourceId::new(0), &CancellationToken::new(), QueryPriority::Interactive)
+            .unwrap_or_else(|error| panic!("semantic diagnostics must complete: {error:?}"));
+
+        assert_eq!(
+            served.by_kind(DiagnosticKind::BindingUnreadVariable).count(),
+            expected,
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn diagnostic_queries_preserve_source_and_package_scope() {
     let compilation = compilation(
         r#"

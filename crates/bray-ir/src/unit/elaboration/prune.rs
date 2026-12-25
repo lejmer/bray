@@ -88,10 +88,15 @@ fn edited(
 }
 
 /// The temporaries that hold a cleanup state: only constants are stored to them, only switches read them, and only
-/// operations that report into a collection change them otherwise.
+/// operations that report into a collection change them otherwise. What the flow checker has to prove reads none of them.
 fn state_storages(unit: &MirUnit) -> BTreeSet<MirStorageId> {
     let mut states = BTreeSet::new();
-    let mut other = BTreeSet::new();
+
+    let mut other = unit
+        .required_proofs()
+        .iter()
+        .filter_map(|(_, proof)| proof.storage())
+        .collect::<BTreeSet<_>>();
 
     for operation in unit.operations() {
         let kind = operation.kind();

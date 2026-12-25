@@ -22,6 +22,8 @@ module api
     {
         return value > 0;
     }
+
+    static COUNT: i32 = 1;
 }
 
 module api.child
@@ -121,6 +123,13 @@ func run(pos value: i32 = PREFIXapi.read()) {}
 "#,
             r#"
 export PREFIXapi.Value;
+"#,
+            r#"
+func run(pos value: &i32) -> &i32
+    borrows(value, &PREFIXapi.COUNT)
+{
+    return value;
+}
 "#,
         ] {
             let source = format!(

@@ -268,6 +268,14 @@ const SELF_MEMBER: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "only `old` in `ensures(...)` has this member",
 )];
 
+const UNREAD_VARIABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("nothing reads this")];
+
+const EARLIER_VALUE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this stands for the inputs before the call",
+)];
+
+const UNREAD_STORE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("nothing reads this value")];
+
 const COVERED_OPERATOR: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this operation comes first")];
 
 const CONTROL_TRANSFER_WITHOUT_TARGET: &[MessageTemplatePart] =
@@ -319,11 +327,11 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::GenericApplication => {
             MessageTemplate::new(&[MessageTemplatePart::Text("generic application")])
         }
-        DiagnosticLabelKind::EarlierValue => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this stands for the inputs before the call",
-        )]),
+        DiagnosticLabelKind::EarlierValue => MessageTemplate::new(EARLIER_VALUE),
         DiagnosticLabelKind::SelfMember => MessageTemplate::new(SELF_MEMBER),
         DiagnosticLabelKind::CoveredOperator => MessageTemplate::new(COVERED_OPERATOR),
+        DiagnosticLabelKind::UnreadVariable => MessageTemplate::new(UNREAD_VARIABLE),
+        DiagnosticLabelKind::UnreadStore => MessageTemplate::new(UNREAD_STORE),
         DiagnosticLabelKind::ControlTransferWithoutTarget => MessageTemplate::new(CONTROL_TRANSFER_WITHOUT_TARGET),
         DiagnosticLabelKind::PanicArguments => MessageTemplate::new(&[MessageTemplatePart::Text("panic arguments")]),
         DiagnosticLabelKind::DirectiveArgument => MessageTemplate::new(DIRECTIVE_ARGUMENT),

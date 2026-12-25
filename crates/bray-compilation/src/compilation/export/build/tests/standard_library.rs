@@ -2470,7 +2470,7 @@ fn raw_allocation_address_copies_preserve_whole_owner_transfer() {
         "#]);
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -3043,7 +3043,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
 
     assert!(!product.value().is_recovered());
 
-    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     let adapter = provider
         .lowered_unit(source_named_trait_callable_fulfillment_body_key(

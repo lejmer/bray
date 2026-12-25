@@ -202,11 +202,8 @@ struct Buffer
         }
 
         let value: u8 = std.memory.take_last<u8>(&mut self.storage);
-        let mut result: u8? = none;
 
-        result = value;
-
-        return result;
+        return value;
     }
 }
 

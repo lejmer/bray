@@ -41,6 +41,8 @@ internal struct Ring
     mut func vacate(pos index: usize)
         executes(total)
     {
+        _ = index;
+
         self.count = std.numeric.wrapping_subtract<usize>(self.count, 1);
     }
 }

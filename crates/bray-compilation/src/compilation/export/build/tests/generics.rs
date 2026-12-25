@@ -44,7 +44,7 @@ fn imported_generic_references_preserve_declared_argument_counts() {
 
             func check()
             {{
-                let value: {ty} = {expression};
+                let _: {ty} = {expression};
             }}
         "#
         );
@@ -106,7 +106,7 @@ fn generic_application_recovery_preserves_imported_parameter_counts() {
         let diagnostics = consumer.check_diagnostics();
 
         if valid {
-            assert!(diagnostics.is_empty(), "{source}\n{diagnostics:?}");
+            assert!(!diagnostics.has_errors(), "{source}\n{diagnostics:?}");
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 diagnostics,
@@ -680,7 +680,11 @@ fn imported_generic_type_members_reuse_the_receiver_substitution() {
 
     let consumer = Compilation::load(request);
 
-    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 
     let lowered = consumer
         .lowered_unit(source_function_body_key(&consumer, "run"))

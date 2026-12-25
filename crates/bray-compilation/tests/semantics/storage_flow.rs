@@ -2,7 +2,7 @@ use crate::support::fixtures::{assert_storage_flow_error_free, custom_index_stor
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_diagnostics::{
     DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticRelatedLocationKind, DiagnosticStorageProjection,
-    DiagnosticStorageRoot,
+    DiagnosticStorageRoot, SeverityKind,
 };
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -846,7 +846,7 @@ fn iteration_source_recovery_preserves_syntax_diagnostics() {
                 continue;
             }
 
-            assert!(diagnostics.is_empty(), "{source}: {diagnostics:?}");
+            assert!(!diagnostics.has_errors(), "{source}: {diagnostics:?}");
 
             let lowered = compilation
                 .lowered_unit(source_callable_body_key(&compilation))
@@ -915,6 +915,7 @@ fn recovered_scoped_bodies_report_only_their_body_diagnostic() {
                 let kinds = compilation
                     .check_diagnostics()
                     .iter()
+                    .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
                     .map(bray_diagnostics::Diagnostic::kind)
                     .collect::<Vec<_>>();
 

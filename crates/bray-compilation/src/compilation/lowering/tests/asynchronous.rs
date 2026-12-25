@@ -657,7 +657,7 @@ fn unfinished_arrays_of_nullable_elements_end_their_elements_on_cancellation() {
     );
 
     assert!(
-        application.check_diagnostics().is_empty(),
+        !application.check_diagnostics().has_errors(),
         "{:?}",
         application.check_diagnostics()
     );

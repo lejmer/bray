@@ -3,7 +3,6 @@
 use bray_diagnostics::DiagnosticKind;
 
 use super::fixtures::{compilation, execution_consumer};
-use crate::test_support::diagnostic_kinds;
 
 const PROVIDER: &str = r#"
     module tools;
@@ -39,7 +38,7 @@ fn errors(body: &str) -> Vec<DiagnosticKind> {
         &format!("module app; using example.package.tools; func run(pos bytes: &[u8], pos number: &u8) {{ {body} }}"),
     );
 
-    diagnostic_kinds(consumer.check_diagnostics())
+    consumer.check_diagnostics().errors().map(|error| error.kind()).collect()
 }
 
 #[test]

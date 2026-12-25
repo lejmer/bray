@@ -66,6 +66,8 @@ internal struct OrderedTreeNodes
     func next_slot(pos position: usize, capacity: usize) -> usize
         executes(total)
     {
+        _ = capacity;
+
         return ordered_tree_previous_end(&self.nodes, position);
     }
 

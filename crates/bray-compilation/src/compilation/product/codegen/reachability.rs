@@ -344,81 +344,92 @@ impl Compilation {
         }
         .unwrap_or_else(|cause| panic!("native InvalidReachability construction failed: {cause:?}"));
 
-        let mut completed = self
-            .state
-            .fact_runtime
-            .complete_batch(root_instances, cancellation, |realization| {
-                self.profile_native_product_operation(bray_profile::ProfileOperation::NativeReachability, || {
-                    cancellation.check()?;
+        let discover = |bodies: CodegenOptions, roots: Vec<ConcreteCodegenInstance>| {
+            self.state
+                .fact_runtime
+                .complete_batch(roots, cancellation, |realization| {
+                    self.profile_native_product_operation(bray_profile::ProfileOperation::NativeReachability, || {
+                        cancellation.check()?;
 
-                    let key = realization.key();
+                        let key = realization.key();
 
-                    if matches!(
-                        key.template(),
-                        MirUnitKey::ExternalCallable(_) | MirUnitKey::ExternalRuntimeDefault(_)
-                    ) {
-                        return Ok(BatchWork::leaf(ReachabilityEvaluation::External(None)));
-                    }
-
-                    if let Some(selected) =
-                        self.selected_imported_native_unit(key, options, allow_bitcode, cancellation)?
-                    {
-                        return Ok(BatchWork::leaf(ReachabilityEvaluation::External(Some(selected))));
-                    }
-
-                    let host = generated_host
-                        .as_ref()
-                        .and_then(|(host_key, mir, _)| (key == host_key).then_some(mir));
-
-                    let mir = self.optimized_mir_for_plan(realization, host, options, target, cancellation)?;
-
-                    let mut concrete_dependencies =
-                        self.concrete_codegen_dependencies_for_mir(realization, &mir, target, cancellation)?;
-
-                    if let Some((host_key, _, source_roots)) = &generated_host
-                        && key == host_key
-                    {
-                        for root in source_roots {
-                            concrete_dependencies
-                                .push(ConcreteCodegenDemand::definition(root.instance().clone(), root.reason()));
+                        if matches!(
+                            key.template(),
+                            MirUnitKey::ExternalCallable(_) | MirUnitKey::ExternalRuntimeDefault(_)
+                        ) {
+                            return Ok(BatchWork::leaf(ReachabilityEvaluation::External(None)));
                         }
-                    }
 
-                    concrete_dependencies.sort_unstable();
-                    concrete_dependencies.dedup();
+                        if let Some(selected) =
+                            self.selected_imported_native_unit(key, options, allow_bitcode, cancellation)?
+                        {
+                            return Ok(BatchWork::leaf(ReachabilityEvaluation::External(Some(selected))));
+                        }
 
-                    let dependencies = concrete_dependencies
-                        .iter()
-                        .map(|dependency| {
-                            CodegenInstanceDependency::new(dependency.scheduling(), dependency.key().clone())
-                        })
-                        .collect::<BTreeSet<_>>()
-                        .into_iter()
-                        .collect::<Vec<_>>();
+                        let host = generated_host
+                            .as_ref()
+                            .and_then(|(host_key, mir, _)| (key == host_key).then_some(mir));
 
-                    let instance = CodegenInstance::try_new(key.clone(), mir, dependencies)
-                        .unwrap_or_else(|cause| panic!("native InvalidCodegenInstance construction failed: {cause:?}"));
+                        let mir = self.optimized_mir_for_plan(realization, host, bodies, target, cancellation)?;
 
-                    let scheduled = concrete_dependencies
-                        .iter()
-                        .filter(|dependency| {
-                            previous
-                                .as_ref()
-                                .is_none_or(|previous| previous.instance(dependency.key()).is_none())
-                        })
-                        .map(ConcreteCodegenDemand::instance)
-                        .cloned()
-                        .collect::<BTreeSet<_>>()
-                        .into_iter()
-                        .collect::<Vec<_>>();
+                        let mut concrete_dependencies =
+                            self.concrete_codegen_dependencies_for_mir(realization, &mir, target, cancellation)?;
 
-                    Ok(BatchWork::new(
-                        ReachabilityEvaluation::Instance { instance, demands: concrete_dependencies },
-                        scheduled,
-                    ))
+                        if let Some((host_key, _, source_roots)) = &generated_host
+                            && key == host_key
+                        {
+                            for root in source_roots {
+                                concrete_dependencies
+                                    .push(ConcreteCodegenDemand::definition(root.instance().clone(), root.reason()));
+                            }
+                        }
+
+                        concrete_dependencies.sort_unstable();
+                        concrete_dependencies.dedup();
+
+                        let dependencies = concrete_dependencies
+                            .iter()
+                            .map(|dependency| {
+                                CodegenInstanceDependency::new(dependency.scheduling(), dependency.key().clone())
+                            })
+                            .collect::<BTreeSet<_>>()
+                            .into_iter()
+                            .collect::<Vec<_>>();
+
+                        let instance =
+                            CodegenInstance::try_new(key.clone(), mir, dependencies).unwrap_or_else(|cause| {
+                                panic!("native InvalidCodegenInstance construction failed: {cause:?}")
+                            });
+
+                        let scheduled = concrete_dependencies
+                            .iter()
+                            .filter(|dependency| {
+                                previous
+                                    .as_ref()
+                                    .is_none_or(|previous| previous.instance(dependency.key()).is_none())
+                            })
+                            .map(ConcreteCodegenDemand::instance)
+                            .cloned()
+                            .collect::<BTreeSet<_>>()
+                            .into_iter()
+                            .collect::<Vec<_>>();
+
+                        Ok(BatchWork::new(
+                            ReachabilityEvaluation::Instance { instance, demands: concrete_dependencies },
+                            scheduled,
+                        ))
+                    })
                 })
-            })
-            .map_err(native_batch_error)?;
+                .map_err(native_batch_error)
+        };
+
+        // Inlining asks for the bodies of the functions that a body calls one after the other. Discovering them first
+        // prepares them on all workers.
+        if inline_site_policy(options).is_some() {
+            discover(options.with_optimization(OptimizationLevel::Basic), root_instances.clone())?;
+        }
+
+        let mut completed = discover(options, root_instances)?;
 
         let current = completed.iter().filter_map(|(owner, evaluation)| match evaluation {
             ReachabilityEvaluation::Instance { instance, .. } => Some((instance, owner)),

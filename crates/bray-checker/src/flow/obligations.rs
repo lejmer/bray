@@ -697,6 +697,7 @@ mod tests {
             let mut body = Body::new();
             let parameter = body.storage(MirStorageKind::Parameter(0));
             let variable = body.storage(MirStorageKind::Local);
+            let sink = body.storage(MirStorageKind::Temporary);
 
             let [entry, positive, large, small, join] = [
                 body.block(),
@@ -723,6 +724,7 @@ mod tests {
             body.end(positive, branch_on(is_large, large, small));
             body.end(large, goto(join));
             body.end(small, goto(join));
+            body.store(join, &sink, MirOperand::Copy(variable.clone()));
             body.end(join, RETURN);
             body.end(elsewhere, RETURN);
 

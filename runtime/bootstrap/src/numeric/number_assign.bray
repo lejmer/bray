@@ -1,7 +1,6 @@
 trusted internal module bray.runtime.bootstrap.numeric.number;
 
 using std.numeric;
-using std.memory;
 using internal bray.runtime.bootstrap.numeric.integer;
 
 // Reuse initialized mantissa storage in iterative arithmetic. Common guarded
@@ -203,18 +202,13 @@ trusted internal func divide_small_assign(pos value: &mut Number, pos divisor: u
 
     let count: usize = (bits + shift + 63) / 64;
     let mut scratch: [u64; 32] = [0; 32];
-    let mut inexact: bool = false;
 
+    let inexact: bool =
     {
         let source = bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
 
-        inexact = bray.runtime.bootstrap.numeric.integer.divide_word_slice(
-            source,
-            shift,
-            divisor,
-            &mut scratch[0..count]
-        );
-    }
+        yield bray.runtime.bootstrap.numeric.integer.divide_word_slice(source, shift, divisor, &mut scratch[0..count]);
+    };
 
     if inexact
     {

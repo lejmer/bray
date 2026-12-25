@@ -302,7 +302,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
 
         let diagnostics = compilation.check_diagnostics();
 
-        if !diagnostics.is_empty() {
+        if diagnostics.has_errors() {
             return Err(CommandError::EntrySmoke(format!(
                 "{name} did not pass compilation checks: {diagnostics:?}"
             )));

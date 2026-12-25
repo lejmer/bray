@@ -411,7 +411,7 @@ fn abandoned_propagated_errors_retain_only_the_error_dependencies() {
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();
 
-        assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
+        assert!(!diagnostics.has_errors(), "{source}\n{diagnostics:#?}");
     }
 
     let source = format!(

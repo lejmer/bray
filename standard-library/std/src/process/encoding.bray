@@ -5,7 +5,6 @@ using internal std.platform;
 using internal std.process.context_order;
 using std.memory;
 using std.path;
-using std.order;
 
 trusted internal func context_table(pos storage: std.memory.RawBuffer<u8>, environment: bool) -> ProcessContextTable
     uses(raw_memory)

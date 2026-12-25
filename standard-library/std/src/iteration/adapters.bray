@@ -42,11 +42,7 @@ impl TakeIterator = Take<I, E>(Iterator)
             {
                 self.remaining -= 1;
 
-                let mut result: E? = none;
-
-                result = value;
-
-                return result;
+                return value;
             }
             case none
             {

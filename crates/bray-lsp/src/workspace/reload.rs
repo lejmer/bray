@@ -92,8 +92,8 @@ mod tests {
     fn a_created_source_file_takes_effect_without_a_restart() {
         let fixture = ProjectFixture::new();
 
-        let (mut workspace, uri) =
-            fixture.open_workspace("module app;\n\nfunc main()\n{\n    let value: i32 = helper();\n}\n");
+        let (mut workspace, uri) = fixture
+            .open_workspace("module app;\n\nfunc main()\n{\n    let value: i32 = helper();\n    _ = value;\n}\n");
 
         assert!(!diagnostic_codes(&workspace, &uri).is_empty());
 
@@ -128,7 +128,7 @@ mod tests {
     fn an_added_dependency_takes_effect_without_a_restart() {
         let fixture = ProjectFixture::new();
 
-        let (mut workspace, uri) = fixture.open_workspace("module app;\n\nusing example.math;\n\nfunc main()\n{\n    let value: i32 = example.math.math.answer();\n}\n",
+        let (mut workspace, uri) = fixture.open_workspace("module app;\n\nusing example.math;\n\nfunc main()\n{\n    let value: i32 = example.math.math.answer();\n    _ = value;\n}\n",
         );
 
         assert!(!diagnostic_codes(&workspace, &uri).is_empty());
