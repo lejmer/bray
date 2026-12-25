@@ -6,12 +6,12 @@ use bray_source::{SourceId, SourceVersion, TextRange, TextSize, TextSpan};
 use bray_symbols::AnySymbolId;
 
 use crate::semantic::SemanticDecodeContext;
-use crate::wire::WireReader;
 use crate::{
     ExecutableTemplateField, ImportedSemantics, InterfaceExecutableTemplate, InterfaceMalformedCause,
     InterfaceSemanticInternError, InterfaceSymbolResolver, InterfaceValidationContext, InterfaceValidationError,
     InterfaceValidationField, InterfaceValidationLimits,
 };
+use bray_base::WireReader;
 
 use super::super::support::{
     ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, broken_rule, malformed, read_count,
@@ -786,11 +786,11 @@ mod tests {
     use bray_symbols::{SemanticDecoder, SemanticValueStore, SymbolIds};
 
     use super::{BlockRecord, ExecutableTemplateDecodeError, ValueRecord, ValueRecordOrigin};
-    use crate::wire::{WireEncoder, WireReader};
     use crate::{
         ExecutableTemplateField, ExecutableTemplateSlots, InterfaceMalformedCause, InterfaceSemanticInternError,
         InterfaceSymbolReference, InterfaceValidationContext, InterfaceValidationError,
     };
+    use bray_base::{WireEncoder, WireReader};
 
     struct ProjectionSymbols(bray_symbols::AnySymbolId);
 
@@ -881,7 +881,7 @@ mod tests {
             .expect("fixture `intern` call must succeed");
 
         decode(&mut super::Decoder {
-            reader: crate::wire::WireReader::new(bytes),
+            reader: bray_base::WireReader::new(bytes),
             semantic: crate::semantic::SemanticDecodeContext::in_context(
                 crate::InterfaceValidationLimits::default(),
                 InterfaceValidationContext::ExecutableTemplate,

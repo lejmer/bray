@@ -1,9 +1,9 @@
 use super::{contract, declaration, directory, model::EncodedSemanticSection, surface, template, value};
-use crate::wire::WireEncoder;
 use crate::{
     InterfaceSectionTag, InterfaceSemantics, InterfaceValidationError, InterfaceValidationLimits,
     PackageInterfaceSurface,
 };
+use bray_base::WireEncoder;
 
 /// Encodes one validated semantic record bundle into canonical interface sections.
 ///

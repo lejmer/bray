@@ -532,9 +532,7 @@ pub(in crate::output::diagnostic::json) fn native_artifact_cause_json(
         Cause::IndexSizeLimitExceeded
         | Cause::IndexUnsupportedSchema
         | Cause::IndexInvalidTarget
-        | Cause::IndexInvalidDigest
         | Cause::IndexInvalidSymbol
-        | Cause::IndexInvalidLink
         | Cause::IndexDigestMismatch
         | Cause::PayloadDigestMismatch
         | Cause::WrongTarget

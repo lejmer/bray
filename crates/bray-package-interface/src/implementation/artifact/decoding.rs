@@ -3,11 +3,11 @@ use std::sync::Arc;
 use bray_symbols::InterfaceSymbolId;
 
 use crate::decode::wire_error;
-use crate::wire::WireReader;
 use crate::{
     InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceValidationContext,
     InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
 };
+use bray_base::WireReader;
 
 use crate::implementation::hash::{compute_payload_content_hash, compute_payload_hash};
 

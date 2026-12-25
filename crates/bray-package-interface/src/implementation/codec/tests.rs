@@ -6,12 +6,12 @@ use super::configuration::{read_configuration, read_ordinals, write_configuratio
 use super::contract::{decode_specialization_key, encode_specialization_key};
 use super::wire::read_arguments;
 use crate::decode::DecodeBudget;
-use crate::wire::{WireEncoder, WireReader};
 use crate::{
     CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, ImplementationSpecializationArgument,
     ImplementationSpecializationArgumentKind, ImplementationSpecializationWitness, InterfaceValidationError,
     InterfaceValidationLimits, PackageImplementationSpecializationKey,
 };
+use bray_base::{WireEncoder, WireReader};
 
 #[test]
 fn specialization_keys_round_trip_complete_structured_symbol_keys() {

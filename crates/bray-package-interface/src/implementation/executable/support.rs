@@ -1,8 +1,8 @@
-use crate::wire::{WireDecodeError, WireEncoder, WireReader};
 use crate::{
     ExecutableTemplateField, InterfaceLimit, InterfaceMalformedCause, InterfaceValidationContext,
     InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
 };
+use bray_base::{WireDecodeError, WireEncoder, WireReader};
 
 pub(super) const FORMAT_VERSION: u32 = 1;
 
@@ -204,11 +204,11 @@ impl ExecutableTemplateSlots {
 #[cfg(test)]
 mod tests {
     use super::{ExecutableTemplateReferences, FORMAT_VERSION, TemplateTable, read_bool, read_count, read_optional};
-    use crate::wire::{WireEncoder, WireReader};
     use crate::{
         ExecutableTemplateField, InterfaceLimit, InterfaceMalformedCause, InterfaceValidationContext,
         InterfaceValidationError, InterfaceValidationLimits,
     };
+    use bray_base::{WireEncoder, WireReader};
 
     #[test]
     fn executable_template_markers_preserve_invalid_discriminants() {

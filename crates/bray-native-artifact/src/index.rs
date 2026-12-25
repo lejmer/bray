@@ -8,7 +8,7 @@ use crate::model::{
     NativeCoRetentionGroup, NativeContentDigest, NativeDefinitionSelection, NativeUnit, NativeUnitKind,
     NativeUnitSummary,
 };
-use crate::wire::{IndexWire, WireError};
+use crate::wire::WireError;
 
 /// Immutable, target-specific description of independently selectable native units.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -147,9 +147,7 @@ impl NativeArtifactIndex {
 
     /// Encodes the validated index in stable unit order.
     pub fn encode(&self) -> Result<Vec<u8>, NativeIndexError> {
-        let mut bytes = serde_json::to_vec(&IndexWire::from_index(self)).expect("native indexes serialize to JSON");
-
-        bytes.push(b'\n');
+        let bytes = crate::wire::encode(self);
 
         if bytes.len() > Self::MAXIMUM_BYTES {
             return Err(NativeIndexError::SizeLimitExceeded);
@@ -187,10 +185,7 @@ impl NativeArtifactIndex {
             return Err(NativeIndexError::SizeLimitExceeded);
         }
 
-        let wire: IndexWire =
-            serde_json::from_slice(bytes).map_err(|error| NativeIndexError::Malformed((&error).into()))?;
-
-        let index = wire.into_index()?;
+        let index = crate::wire::decode(bytes)?;
 
         if index.target != expected_target {
             return Err(NativeIndexError::WrongTarget { expected: expected_target, actual: index.target });
@@ -402,14 +397,18 @@ impl std::hash::Hash for ValidatedNativeArtifact {
     }
 }
 
+impl From<WireError> for NativeIndexError {
+    fn from(error: WireError) -> Self {
+        Self::Wire(error)
+    }
+}
+
 /// Typed native artifact import or construction failure.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum NativeIndexError {
     /// Index exceeds its bounded wire limit.
     SizeLimitExceeded,
-    /// Invalid or truncated index encoding.
-    Malformed(bray_base::JsonDecodeFailure),
-    /// Index wire value is unsupported or invalid.
+    /// Index encoding is unsupported or invalid.
     Wire(WireError),
     /// Index bytes do not match the external artifact commitment.
     IndexDigestMismatch {
@@ -912,7 +911,7 @@ mod tests {
                 index.producer(),
                 directory.path(),
             ),
-            Err(NativeIndexError::Malformed(_))
+            Err(NativeIndexError::Wire(crate::wire::WireError::Truncated))
         ));
 
         assert!(matches!(
@@ -972,45 +971,55 @@ mod tests {
     }
 
     #[test]
-    fn import_rejects_malformed_ids_and_cross_unit_edges() {
+    fn decoding_rejects_every_truncated_index() {
         let (index, _) = index();
 
         let bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
 
-        let mut wire: serde_json::Value =
-            serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("index must be JSON: {error}"));
+        for length in 0..bytes.len() {
+            assert!(matches!(
+                NativeArtifactIndex::decode_authenticated(&bytes[..length], index.target()),
+                Err(NativeIndexError::Wire(
+                    crate::wire::WireError::UnsupportedSchema | crate::wire::WireError::Truncated
+                ))
+            ));
+        }
+    }
 
-        wire["units"][0]["digest"] = serde_json::Value::String("not-a-digest".to_owned());
+    #[test]
+    fn import_rejects_malformed_encodings_and_cross_unit_edges() {
+        let (index, _) = index();
 
-        let malformed = serde_json::to_vec(&wire).unwrap_or_else(|error| panic!("test JSON must encode: {error}"));
+        let bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
 
-        assert!(matches!(
+        let import = |bytes: &[u8]| {
             NativeArtifactIndex::import(
-                &malformed,
-                digest(&malformed),
+                bytes,
+                digest(bytes),
                 index.target(),
                 index.producer(),
                 bray_testing::temporary_directory().path(),
-            ),
-            Err(NativeIndexError::Wire(crate::wire::WireError::InvalidDigest))
-        ));
+            )
+        };
 
-        wire["units"][0]["digest"] = serde_json::Value::String(index.units()[0].digest().to_string());
+        let mut unknown_target = bytes.clone();
 
-        wire["object_format"] = serde_json::Value::String("coff".to_owned());
+        // The name of the target follows the magic bytes, the revision and its length.
+        unknown_target[14] = b'?';
 
-        let wrong_format = serde_json::to_vec(&wire).unwrap_or_else(|error| panic!("test JSON must encode: {error}"));
-
-        assert!(matches!(
-            NativeArtifactIndex::import(
-                &wrong_format,
-                digest(&wrong_format),
-                index.target(),
-                index.producer(),
-                bray_testing::temporary_directory().path(),
-            ),
+        assert_eq!(
+            import(&unknown_target),
             Err(NativeIndexError::Wire(crate::wire::WireError::InvalidTarget))
-        ));
+        );
+
+        let mut trailing = bytes;
+
+        trailing.push(0);
+
+        assert_eq!(
+            import(&trailing),
+            Err(NativeIndexError::Wire(crate::wire::WireError::InvalidValue))
+        );
 
         let absent = digest(b"absent unit");
         let unit = exact(digest(b"unit"), Vec::new(), Vec::new(), Vec::new());
@@ -1087,14 +1096,9 @@ mod tests {
     fn import_rejects_unsupported_schema_without_loading_payloads() {
         let (index, _) = index();
 
-        let bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
+        let mut bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
 
-        let mut wire: serde_json::Value =
-            serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("index must be JSON: {error}"));
-
-        wire["revision"] = serde_json::Value::from(2);
-
-        let bytes = serde_json::to_vec(&wire).unwrap_or_else(|error| panic!("test JSON must encode: {error}"));
+        bytes[crate::wire::MAGIC.len()] += 1;
 
         assert!(matches!(
             NativeArtifactIndex::import(

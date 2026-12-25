@@ -11,11 +11,11 @@ use bray_symbols::{
     NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence, StaticStorageDuration,
 };
 
-use crate::wire::{WireEncoder, WireReader};
 use crate::{
     InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceUtf8Failure, InterfaceValidationContext,
     InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
 };
+use bray_base::{WireEncoder, WireReader};
 
 use super::codec::{decode_specialization_key, encode_specialization_key};
 use super::{
@@ -488,9 +488,7 @@ const fn invalid_discriminant(field: InterfaceValidationField, actual: u8) -> In
     }
 }
 
-fn wire_error(
-    field: InterfaceValidationField,
-) -> impl FnOnce(crate::wire::WireDecodeError) -> InterfaceValidationError {
+fn wire_error(field: InterfaceValidationField) -> impl FnOnce(bray_base::WireDecodeError) -> InterfaceValidationError {
     move |error| crate::decode::map_wire_error(InterfaceValidationContext::Artifact, field, error)
 }
 

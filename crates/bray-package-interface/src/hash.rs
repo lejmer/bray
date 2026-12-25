@@ -5,7 +5,7 @@ use blake3::Hasher;
 use crate::InterfaceSectionTag;
 use crate::header::InterfaceHeader;
 use crate::section::DirectoryEntry;
-use crate::wire::WireEncoder;
+use bray_base::WireEncoder;
 
 const CONTENT_HASH_DOMAIN: &[u8] = b"bray.package-interface.content.v1";
 const SECTION_CONTENT_HASH_DOMAIN: &[u8] = b"bray.package-interface.section-content.v1";

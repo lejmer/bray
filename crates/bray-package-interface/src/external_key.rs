@@ -6,11 +6,11 @@ use bray_symbols::{
 
 use crate::decode::{DecodeBudget, wire_error};
 use crate::tag::WireTag;
-use crate::wire::{WireEncoder, WireReader};
 use crate::{
     InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceUtf8Failure, InterfaceValidationContext,
     InterfaceValidationError, InterfaceValidationField,
 };
+use bray_base::{WireEncoder, WireReader};
 
 pub(crate) fn write_external_key(encoder: &mut WireEncoder, key: &ExternalSymbolKey) {
     let mut components = Vec::new();
@@ -444,11 +444,11 @@ mod tests {
     use super::{read_external_key, read_external_module_key, write_string};
     use crate::decode::DecodeBudget;
     use crate::tag::WireTag;
-    use crate::wire::{WireEncoder, WireReader};
     use crate::{
         InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
         InterfaceValidationLimits,
     };
+    use bray_base::{WireEncoder, WireReader};
 
     #[test]
     fn module_paths_without_segments_are_rejected() {

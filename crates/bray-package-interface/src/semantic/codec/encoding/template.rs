@@ -3,8 +3,8 @@ use super::model::EncodedSemanticSection;
 use crate::semantic::codec::record::encode_record_table;
 use crate::semantic::codec::traversal::encode_value;
 use crate::semantic::model::InterfaceCheckedTemplate;
-use crate::wire::WireEncoder;
 use crate::{InterfaceSectionTag, InterfaceSemantics};
+use bray_base::WireEncoder;
 
 pub(super) fn encode_templates(semantics: &InterfaceSemantics) -> EncodedSemanticSection {
     let mut encoder = WireEncoder::new();

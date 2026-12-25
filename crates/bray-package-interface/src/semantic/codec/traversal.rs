@@ -8,13 +8,13 @@ use super::common::{
     read_symbol_reference, read_u32, write_count, write_symbol_reference,
 };
 use crate::validation::is_strictly_sorted;
-use crate::wire::{WireEncoder, WireReader};
 use crate::{
     InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,
     InterfaceIds, InterfaceImplementationInstanceId, InterfaceLimit, InterfaceStaticReference,
     InterfaceSymbolReference, InterfaceTraitApplicationId, InterfaceTypeId, InterfaceValidationError,
     InterfaceValidationField, InterfaceValidationLimits,
 };
+use bray_base::{WireEncoder, WireReader};
 
 type Ids = InterfaceIds;
 
@@ -280,12 +280,12 @@ mod tests {
 
     use super::{decode_value, encode_value};
     use crate::semantic::codec::common::SemanticDecodeContext;
-    use crate::wire::{WireEncoder, WireReader};
     use crate::{
         InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceGenericSubstitutionId, InterfaceIds,
         InterfaceImplementationInstanceId, InterfaceStaticReference, InterfaceSymbolReference,
         InterfaceTraitApplicationId, InterfaceTypeId, InterfaceValidationError, InterfaceValidationLimits,
     };
+    use bray_base::{WireEncoder, WireReader};
 
     fn symbol(raw: u32) -> InterfaceSymbolReference {
         InterfaceSymbolReference::Local(InterfaceSymbolId::new(raw))

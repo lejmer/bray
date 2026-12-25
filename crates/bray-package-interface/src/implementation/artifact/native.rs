@@ -268,15 +268,16 @@ impl PackageNativeArtifactError {
             }
             Self::Index(error) => match error {
                 NativeIndexError::SizeLimitExceeded => Cause::IndexSizeLimitExceeded,
-                NativeIndexError::Malformed(failure) => {
-                    Cause::IndexMalformed(bray_diagnostics::DiagnosticDocumentParseKind::from(failure.kind()))
-                }
                 NativeIndexError::Wire(wire) => match wire {
                     WireError::UnsupportedSchema => Cause::IndexUnsupportedSchema,
+                    WireError::Truncated => {
+                        Cause::IndexMalformed(bray_diagnostics::DiagnosticDocumentParseKind::UnexpectedEnd)
+                    }
+                    WireError::InvalidValue | WireError::InvalidText { .. } => {
+                        Cause::IndexMalformed(bray_diagnostics::DiagnosticDocumentParseKind::Schema)
+                    }
                     WireError::InvalidTarget => Cause::IndexInvalidTarget,
-                    WireError::InvalidDigest => Cause::IndexInvalidDigest,
                     WireError::InvalidSymbol => Cause::IndexInvalidSymbol,
-                    WireError::InvalidLink => Cause::IndexInvalidLink,
                 },
                 NativeIndexError::IndexDigestMismatch { expected: declared, actual: computed } => {
                     expected = Some(declared.bytes());

@@ -1,5 +1,5 @@
 use crate::hash::{InterfaceArtifactHash, InterfaceContentHash};
-use crate::wire::{WireDecodeError, WireReader};
+use bray_base::{WireDecodeError, WireReader};
 
 pub(crate) const BYTE_ORDER_MARKER: u32 = 0x0102_0304;
 pub(crate) const MAGIC: [u8; 8] = *b"BRAYI\0\r\n";

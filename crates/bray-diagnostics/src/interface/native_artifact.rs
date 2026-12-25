@@ -9,12 +9,8 @@ pub enum DiagnosticNativeArtifactCause {
     IndexUnsupportedSchema,
     /// index invalid target in the native package artifact.
     IndexInvalidTarget,
-    /// index invalid digest in the native package artifact.
-    IndexInvalidDigest,
     /// index invalid symbol in the native package artifact.
     IndexInvalidSymbol,
-    /// index invalid link in the native package artifact.
-    IndexInvalidLink,
     /// index digest mismatch in the native package artifact.
     IndexDigestMismatch,
     /// payload digest mismatch in the native package artifact.
@@ -61,9 +57,7 @@ impl DiagnosticNativeArtifactCause {
             Self::IndexMalformed(_) => "index_malformed",
             Self::IndexUnsupportedSchema => "index_unsupported_schema",
             Self::IndexInvalidTarget => "index_invalid_target",
-            Self::IndexInvalidDigest => "index_invalid_digest",
             Self::IndexInvalidSymbol => "index_invalid_symbol",
-            Self::IndexInvalidLink => "index_invalid_link",
             Self::IndexDigestMismatch => "index_digest_mismatch",
             Self::PayloadDigestMismatch => "payload_digest_mismatch",
             Self::WrongTarget => "wrong_target",

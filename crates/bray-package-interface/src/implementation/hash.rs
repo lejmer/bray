@@ -2,7 +2,7 @@ use blake3::Hasher;
 use bray_symbols::InterfaceSymbolId;
 
 use crate::InterfaceLanguageRevision;
-use crate::wire::WireEncoder;
+use bray_base::WireEncoder;
 
 use super::artifact::{ARTIFACT_HASH_OFFSET, ImplementationDirectoryEntry, REQUIRED_FLAGS};
 

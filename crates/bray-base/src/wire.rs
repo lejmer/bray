@@ -1,54 +1,70 @@
 use std::array::TryFromSliceError;
 
+/// Why a binary record could not be read.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum WireDecodeError {
+pub enum WireDecodeError {
+    /// The record ends within a value.
     Truncated {
+        /// Position of the value.
         offset: usize,
+        /// Bytes that the value needs.
         expected_length: usize,
+        /// Bytes that the record still has.
         actual_length: usize,
     },
+    /// The record continues after its last value.
     TrailingBytes {
+        /// Position after the last value.
         offset: usize,
+        /// Bytes that follow it.
         count: usize,
     },
 }
 
 impl WireDecodeError {
-    pub(crate) const fn offset(self) -> usize {
+    /// Returns the position of the failure in the record.
+    pub const fn offset(self) -> usize {
         match self {
             Self::Truncated { offset, .. } | Self::TrailingBytes { offset, .. } => offset,
         }
     }
 }
 
+/// Reads fixed-width little-endian values from a binary record.
 #[derive(Clone, Copy)]
-pub(crate) struct WireReader<'bytes> {
+pub struct WireReader<'bytes> {
     bytes: &'bytes [u8],
     position: usize,
 }
 
 impl<'bytes> WireReader<'bytes> {
-    pub(crate) const fn new(bytes: &'bytes [u8]) -> Self {
+    /// Starts at the first byte of a record.
+    pub const fn new(bytes: &'bytes [u8]) -> Self {
         Self { bytes, position: 0 }
     }
 
-    pub(crate) fn read_u8(&mut self) -> Result<u8, WireDecodeError> {
+    /// Reads one `u8`.
+    pub fn read_u8(&mut self) -> Result<u8, WireDecodeError> {
         Ok(u8::from_le_bytes(self.read_array()?))
     }
 
-    pub(crate) fn read_u16(&mut self) -> Result<u16, WireDecodeError> {
+    /// Reads one `u16`.
+    pub fn read_u16(&mut self) -> Result<u16, WireDecodeError> {
         Ok(u16::from_le_bytes(self.read_array()?))
     }
 
-    pub(crate) fn read_u32(&mut self) -> Result<u32, WireDecodeError> {
+    /// Reads one `u32`.
+    pub fn read_u32(&mut self) -> Result<u32, WireDecodeError> {
         Ok(u32::from_le_bytes(self.read_array()?))
     }
 
-    pub(crate) fn read_u64(&mut self) -> Result<u64, WireDecodeError> {
+    /// Reads one `u64`.
+    pub fn read_u64(&mut self) -> Result<u64, WireDecodeError> {
         Ok(u64::from_le_bytes(self.read_array()?))
     }
 
-    pub(crate) fn read_bytes(&mut self, length: usize) -> Result<&'bytes [u8], WireDecodeError> {
+    /// Reads a number of bytes without copying them.
+    pub fn read_bytes(&mut self, length: usize) -> Result<&'bytes [u8], WireDecodeError> {
         let Some(remaining) = self.bytes.get(self.position..) else {
             return Err(WireDecodeError::Truncated {
                 offset: self.position,
@@ -68,15 +84,18 @@ impl<'bytes> WireReader<'bytes> {
         Ok(bytes)
     }
 
-    pub(crate) const fn remaining(&self) -> usize {
+    /// Returns the number of bytes after the current position.
+    pub const fn remaining(&self) -> usize {
         self.bytes.len() - self.position
     }
 
-    pub(crate) const fn position(&self) -> usize {
+    /// Returns the current position in the record.
+    pub const fn position(&self) -> usize {
         self.position
     }
 
-    pub(crate) fn finish(self) -> Result<(), WireDecodeError> {
+    /// Requires that every byte was read.
+    pub fn finish(self) -> Result<(), WireDecodeError> {
         if self.position == self.bytes.len() {
             Ok(())
         } else {
@@ -87,7 +106,8 @@ impl<'bytes> WireReader<'bytes> {
         }
     }
 
-    pub(crate) fn read_array<const LENGTH: usize>(&mut self) -> Result<[u8; LENGTH], WireDecodeError> {
+    /// Reads an array of bytes.
+    pub fn read_array<const LENGTH: usize>(&mut self) -> Result<[u8; LENGTH], WireDecodeError> {
         let offset = self.position;
         let bytes = self.read_bytes(LENGTH)?;
 
@@ -99,47 +119,58 @@ impl<'bytes> WireReader<'bytes> {
     }
 }
 
-pub(crate) struct WireEncoder {
+/// Writes fixed-width little-endian values to a binary record.
+#[derive(Default)]
+pub struct WireEncoder {
     bytes: Vec<u8>,
 }
 
 impl WireEncoder {
-    pub(crate) const fn new() -> Self {
+    /// Starts an empty record.
+    pub const fn new() -> Self {
         Self { bytes: Vec::new() }
     }
 
-    pub(crate) fn write_u8(&mut self, value: u8) {
+    /// Writes one `u8`.
+    pub fn write_u8(&mut self, value: u8) {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
-    pub(crate) fn write_u16(&mut self, value: u16) {
+    /// Writes one `u16`.
+    pub fn write_u16(&mut self, value: u16) {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
-    pub(crate) fn write_u32(&mut self, value: u32) {
+    /// Writes one `u32`.
+    pub fn write_u32(&mut self, value: u32) {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
-    pub(crate) fn write_u64(&mut self, value: u64) {
+    /// Writes one `u64`.
+    pub fn write_u64(&mut self, value: u64) {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
-    pub(crate) fn write_count(&mut self, count: usize) {
+    /// Writes the number of items in a collection as a `u32`.
+    pub fn write_count(&mut self, count: usize) {
         let count =
             u32::try_from(count).unwrap_or_else(|_| unreachable!("validated artifact counts fit the wire format"));
 
         self.write_u32(count);
     }
 
-    pub(crate) fn write_bytes(&mut self, bytes: &[u8]) {
+    /// Writes bytes as they are.
+    pub fn write_bytes(&mut self, bytes: &[u8]) {
         self.bytes.extend_from_slice(bytes);
     }
 
-    pub(crate) fn bytes(&self) -> &[u8] {
+    /// Returns the bytes written so far.
+    pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
 
-    pub(crate) fn into_bytes(self) -> Vec<u8> {
+    /// Returns the finished record.
+    pub fn into_bytes(self) -> Vec<u8> {
         self.bytes
     }
 }

@@ -4,8 +4,8 @@ use std::sync::Arc;
 use bray_symbols::InterfaceSymbolId;
 
 use crate::semantic::encode_template_payload;
-use crate::wire::WireEncoder;
 use crate::{InterfaceLanguageRevision, InterfaceValidationError};
+use bray_base::WireEncoder;
 
 use crate::implementation::codec::encode_identity;
 use crate::implementation::hash::{

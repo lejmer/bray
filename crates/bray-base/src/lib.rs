@@ -1,5 +1,5 @@
-//! Small foundational filesystem, cancellation, collection, and text helpers shared across Bray
-//! compiler crates.
+//! Small foundational filesystem, cancellation, collection, text, and binary encoding helpers shared
+//! across Bray compiler crates.
 
 #![forbid(unsafe_code)]
 
@@ -16,6 +16,7 @@ mod slice;
 #[cfg(test)]
 mod test_support;
 mod text;
+mod wire;
 
 pub use cancellation::Cancellation;
 pub use digest::{Sha256Reader, StableDigestHasher, sha256_file, sha256_reader};
@@ -31,3 +32,4 @@ pub use path::is_canonical_relative_path;
 pub use persistent::{Difference, Entry, Iter, PersistentMap, PersistentSet};
 pub use slice::{shared_slice, sorted_unique_shared_slice};
 pub use text::{NonEmptySharedStr, shared_str};
+pub use wire::{WireDecodeError, WireEncoder, WireReader};

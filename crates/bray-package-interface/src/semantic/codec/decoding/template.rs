@@ -3,8 +3,8 @@ use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read
 use crate::semantic::codec::record::RecordTable;
 use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::{InterfaceCheckedTemplate, InterfaceSemantics};
-use crate::wire::WireReader;
 use crate::{InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection};
+use bray_base::WireReader;
 
 pub(super) fn decode_template_table<'bytes>(
     section: ValidatedInterfaceSection<'bytes>,
