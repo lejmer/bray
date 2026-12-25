@@ -424,6 +424,8 @@ define_diagnostic_categories! {
     StateConditionForTypeParameters,
     /// Pass a value whose type satisfies the type condition that the called declaration states.
     CallNeedsTypeCondition,
+    /// A call has to write the generic arguments that its arguments don't decide.
+    WriteGenericArguments,
     ChangeFieldTypeOrStateCondition,
     ImplementForSatisfyingTypes,
     MeetTypeConstraints,
@@ -647,6 +649,7 @@ impl DiagnosticNoteKind {
             Self::MeetStaticConstraints => "meet_static_constraints",
             Self::StateConditionForTypeParameters => "state_condition_for_type_parameters",
             Self::CallNeedsTypeCondition => "call_needs_type_condition",
+            Self::WriteGenericArguments => "write_generic_arguments",
             Self::ChangeFieldTypeOrStateCondition => "change_field_type_or_state_condition",
             Self::ImplementForSatisfyingTypes => "implement_for_satisfying_types",
             Self::MeetTypeConstraints => "meet_type_constraints",
