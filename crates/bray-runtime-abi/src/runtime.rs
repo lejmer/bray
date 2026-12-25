@@ -146,6 +146,32 @@ impl NativeFrameProgressKind {
     }
 }
 
+/// Ownership disposition selected before a child enters its enclosing run.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum NativeFrameComposition {
+    /// Transfer the produced result and retire the child.
+    Completion = 0,
+    /// Resolve captures and retire the child without entering its body.
+    Abandon = 1,
+}
+
+impl NativeFrameComposition {
+    /// Decodes the composition boundary's ownership disposition.
+    pub const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::Completion),
+            1 => Some(Self::Abandon),
+            _ => None,
+        }
+    }
+
+    /// Returns the native boundary code.
+    pub const fn code(self) -> u8 {
+        self as u8
+    }
+}
+
 /// ABI-safe protected-frame lifecycle exit category.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

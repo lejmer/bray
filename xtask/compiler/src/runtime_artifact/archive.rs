@@ -46,9 +46,14 @@ fn validate_exports(kind: RuntimeArchiveKind, strong: &[String], weak: &[String]
         .iter()
         .chain(weak)
         .filter(|symbol| {
-            ["__rust_", "rust_", "bray_runtime_string_", "bray_runtime_character_"]
-                .iter()
-                .any(|prefix| symbol.starts_with(prefix))
+            [
+                "__rust_",
+                "rust_",
+                "bray_runtime_string_",
+                "bray_runtime_character_",
+            ]
+            .iter()
+            .any(|prefix| symbol.starts_with(prefix))
                 || kind != RuntimeArchiveKind::Observation && symbol.starts_with("bray_runtime_memory_")
         })
         .collect::<BTreeSet<_>>()

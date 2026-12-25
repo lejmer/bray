@@ -35,6 +35,29 @@ impl NativeStaticIdentity {
     }
 }
 
+/// Product-host lifecycle state.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct NativeProductHostState(u32);
+
+impl NativeProductHostState {
+    /// The descriptor has not been formed by the runtime.
+    pub const UNFORMED: Self = Self(0);
+    /// New entries and provider roots may be acquired.
+    pub const OPEN: Self = Self(1);
+    /// New acquisitions are closed while existing obligations drain.
+    pub const CLOSING: Self = Self(2);
+    /// Cleanup finished and the product may be unloaded.
+    pub const CLOSED: Self = Self(3);
+    /// Descriptor validation or lifecycle execution failed.
+    pub const FAILED: Self = Self(4);
+
+    /// Returns the stable integer representation.
+    pub const fn code(self) -> u32 {
+        self.0
+    }
+}
+
 /// Result category returned by one product-host control operation.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

@@ -391,7 +391,12 @@ struct StreamCapture {
 
 impl StreamCapture {
     const fn new(pipe: NativePipeReader) -> Self {
-        Self { pipe: Some(pipe), bytes: Vec::new(), discarded_byte_count: 0, failure: None }
+        Self {
+            pipe: Some(pipe),
+            bytes: Vec::new(),
+            discarded_byte_count: 0,
+            failure: None,
+        }
     }
 
     fn drain(&mut self, byte_limit: usize, remaining_bytes: &mut usize) -> bool {

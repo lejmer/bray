@@ -19,21 +19,21 @@ mod temporal;
 mod worker;
 
 pub use numeric::{NativeComplexBits, NativeRealBits};
-pub use panic::NativeSourceAnchor;
+pub use panic::{NativePanicCause, NativeSourceAnchor};
 pub use platform::{
     NativePlatformEnvironmentEntry, NativePlatformEnvironmentList, NativePlatformFileMetadata,
     NativePlatformFileOptions, NativePlatformPath, NativePlatformSpanList, NativePlatformStatus, NativePlatformText,
 };
 pub use process::{NativePlatformChildRequest, NativePlatformExitStatus};
 pub use product::{
-    NativeProductHostOperation, NativeProductHostStatus, NativeProductIdentity, NativeStaticIdentity,
-    PRODUCT_HOST_ABI_VERSION,
+    NativeProductHostOperation, NativeProductHostState, NativeProductHostStatus, NativeProductIdentity,
+    NativeStaticIdentity, PRODUCT_HOST_ABI_VERSION,
 };
 pub use report_format::NativeReportFormat;
 pub use runtime::{
-    MAX_PERFORMANCE_OBSERVATION_RECORDS, NativeEntryFailure, NativeFrameExit, NativeFrameProgressKind,
-    NativeLaneRequirements, NativeRunState, NativeRuntimeStatus, PERFORMANCE_OBSERVATION_HEADER,
-    PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT,
+    MAX_PERFORMANCE_OBSERVATION_RECORDS, NativeEntryFailure, NativeFrameComposition, NativeFrameExit,
+    NativeFrameProgressKind, NativeLaneRequirements, NativeRunState, NativeRuntimeStatus,
+    PERFORMANCE_OBSERVATION_HEADER, PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT,
 };
 pub use symbols::{
     MEMORY_ALLOCATION_OBSERVATION_SYMBOL, MEMORY_COPY_OBSERVATION_SYMBOL, MEMORY_OBSERVATION_BEGIN_SYMBOL,
