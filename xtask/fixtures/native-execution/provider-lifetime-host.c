@@ -106,12 +106,7 @@ typedef struct
     const void* shapes;
     size_t shape_count;
 } provider_bundle;
-typedef struct
-{
-    uint32_t state;
-    provider_report report;
-} provider_outcome;
-extern void bray_runtime_outgoing_admission(const provider_bundle*, provider_outcome*);
+extern void bray_runtime_outgoing_admission(const provider_bundle*, struct provider_outcome*);
 extern uintptr_t bray_runtime_outgoing_activation(const void*, void*);
 extern void bray_runtime_outgoing_discharge(const provider_bundle*);
 
@@ -302,7 +297,7 @@ static void check_mixed_reports(const char* first, const char* second)
 
         if (index == 1)
         {
-            provider_outcome admission = {0};
+            struct provider_outcome admission = {0};
 
             bray_runtime_outgoing_admission(&bundle, &admission);
             assert(admission.state == 0);

@@ -4,7 +4,6 @@ trusted module bray.runtime.bootstrap.tests.event_thread;
 using core.target;
 using internal std.platform;
 using std.memory;
-using std.memory.function;
 using std.os.windows;
 using internal bray.runtime.bootstrap.tests.event;
 
