@@ -324,7 +324,7 @@ internal func sort_part<S>(pos sequence: &mut S, start: usize, end: usize, steps
 
         move_pivot<S>(&mut sequence.*, start = first, end = last);
 
-        // The pivot is then the smallest element of the part, so every element equal to it has its final place in front.
+        // The pivot is then the smallest element of the part, so every element equal to it stays in front.
         if first > 0 && sequence(OrderedSequence).compare_indices(first - 1, first) != Ordering.Less
         {
             first = split_equal<S>(&mut sequence.*, start = first, end = last);
@@ -429,17 +429,19 @@ internal func split_equal<S>(pos sequence: &mut S, start: usize, end: usize) -> 
 // The offsets in a block fit in a byte.
 internal const SPLIT_BLOCK_LENGTH: usize = 64;
 
-/// Moves the elements less than the pivot at `start` in front of it and the others behind it. Returns where the pivot is.
+/// Moves the elements less than the pivot at `start` in front of it and the others behind it.
 ///
-/// Whether an element is less than the pivot can't be predicted. The loops therefore note the offsets of the elements on
-/// the wrong side without a branch, one block at each end, and then exchange as many pairs as both blocks have.
+/// Returns where the pivot is.
+///
+/// Whether an element is less than the pivot can't be predicted. The loops therefore note the offsets of the elements
+/// on the wrong side without a branch, one block at each end, and then exchange as many pairs as both blocks have.
 internal func split_at_pivot<S>(pos sequence: &mut S, start: usize, end: usize) -> usize
     with(S: OrderedSequence)
 {
     let mut left: usize = start + 1;
     let mut right: usize = end;
-    let mut left_offsets: [u8; 64] = [0; 64];
-    let mut right_offsets: [u8; 64] = [0; 64];
+    let mut left_offsets: [u8; SPLIT_BLOCK_LENGTH] = [0; SPLIT_BLOCK_LENGTH];
+    let mut right_offsets: [u8; SPLIT_BLOCK_LENGTH] = [0; SPLIT_BLOCK_LENGTH];
 
     let mut left_next: usize = 0;
     let mut left_count: usize = 0;
@@ -455,9 +457,10 @@ internal func split_at_pivot<S>(pos sequence: &mut S, start: usize, end: usize) 
 
             for offset in 0..SPLIT_BLOCK_LENGTH
             {
-                left_offsets[left_count & 63] = std.numeric.truncate_to<u8>(offset);
+                left_offsets[left_count % SPLIT_BLOCK_LENGTH] = std.numeric.truncate_to<u8>(offset);
 
-                let is_less: bool = sequence(OrderedSequence).compare_indices(left + offset, start) == Ordering.Less;
+                let index: usize = left + offset;
+                let is_less: bool = sequence(OrderedSequence).compare_indices(index, start) == Ordering.Less;
 
                 left_count += if is_less { yield 0; } else { yield 1; };
             }
@@ -470,9 +473,10 @@ internal func split_at_pivot<S>(pos sequence: &mut S, start: usize, end: usize) 
 
             for offset in 0..SPLIT_BLOCK_LENGTH
             {
-                right_offsets[right_count & 63] = std.numeric.truncate_to<u8>(offset);
+                right_offsets[right_count % SPLIT_BLOCK_LENGTH] = std.numeric.truncate_to<u8>(offset);
 
-                let is_less: bool = sequence(OrderedSequence).compare_indices(right - 1 - offset, start) == Ordering.Less;
+                let index: usize = right - 1 - offset;
+                let is_less: bool = sequence(OrderedSequence).compare_indices(index, start) == Ordering.Less;
 
                 right_count += if is_less { yield 1; } else { yield 0; };
             }
@@ -481,8 +485,8 @@ internal func split_at_pivot<S>(pos sequence: &mut S, start: usize, end: usize) 
         while left_next < left_count && right_next < right_count
         {
             sequence(OrderedSequence).swap_indices(
-                left + left_offsets[left_next & 63] as usize,
-                right - 1 - right_offsets[right_next & 63] as usize,
+                left + left_offsets[left_next % SPLIT_BLOCK_LENGTH] as usize,
+                right - 1 - right_offsets[right_next % SPLIT_BLOCK_LENGTH] as usize,
             );
 
             left_next += 1;
