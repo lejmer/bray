@@ -59,9 +59,7 @@ pub(super) fn format_english_native_artifact_problem(cause: bray_diagnostics::Di
         }
         Cause::IndexUnsupportedSchema => "native index schema is unsupported",
         Cause::IndexInvalidTarget => "native index target is invalid",
-        Cause::IndexInvalidDigest => "native index digest is invalid",
         Cause::IndexInvalidSymbol => "native index symbol is invalid",
-        Cause::IndexInvalidLink => "native index link requirement is invalid",
         Cause::IndexDigestMismatch => "native index digest differs from published bytes",
         Cause::PayloadDigestMismatch => "native unit digest differs from published bytes",
         Cause::WrongTarget => "native index targets another platform",

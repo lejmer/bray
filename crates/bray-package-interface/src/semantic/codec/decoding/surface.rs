@@ -9,8 +9,8 @@ use crate::semantic::model::{
     InterfaceImplementationRecord, InterfaceRuntimeRequirement, InterfaceSemantics, InterfaceSourceProvenance,
 };
 use crate::tag::WireTag;
-use crate::wire::WireReader;
 use crate::{InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection};
+use bray_base::WireReader;
 use bray_runtime_interface::{
     ExecutionLaneRequirement, PanicAbiIdentity, ProtectedAsyncFrameId, ProtectedFrameAbiVersions, RuntimeAbiVersion,
     RuntimeCapability, RuntimeRequirements,
@@ -369,10 +369,10 @@ mod tests {
     use bray_runtime_interface::RuntimeCapability;
 
     use crate::semantic::codec::common::SemanticDecodeContext;
-    use crate::wire::{WireEncoder, WireReader};
     use crate::{
         InterfaceMalformedCause, InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
     };
+    use bray_base::{WireEncoder, WireReader};
 
     fn read(tags: &[u32]) -> Result<Vec<RuntimeCapability>, InterfaceValidationError> {
         let mut encoder = WireEncoder::new();

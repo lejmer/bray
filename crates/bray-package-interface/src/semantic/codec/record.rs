@@ -1,11 +1,11 @@
 use super::common::{SemanticDecodeContext, read_count, write_count};
 use super::index::RecordTableFrame;
 use crate::decode::wire_error;
-use crate::wire::{WireEncoder, WireReader};
 use crate::{
     InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceSectionTag, InterfaceValidationContext,
     InterfaceValidationError, InterfaceValidationField,
 };
+use bray_base::{WireEncoder, WireReader};
 
 pub(super) struct RecordTable<'bytes> {
     payload: &'bytes [u8],
@@ -270,8 +270,8 @@ mod tests {
 
     use super::{RecordTable, encode_record_table};
     use crate::semantic::codec::common::SemanticDecodeContext;
-    use crate::wire::{WireEncoder, WireReader};
     use crate::{InterfaceValidationError, InterfaceValidationLimits};
+    use bray_base::{WireEncoder, WireReader};
 
     #[test]
     fn record_addressing_does_not_allocate_duplicate_ranges() {

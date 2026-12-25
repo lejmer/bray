@@ -1,7 +1,7 @@
 use bray_bound_tree::{InlineAssemblyContract, InlineAssemblyOperandKind};
 use bray_symbols::TypeId;
 
-use crate::wire::WireEncoder;
+use bray_base::WireEncoder;
 
 use super::super::support::{write_count, write_optional};
 use super::unit::{Encoder, ExecutableTemplateEncodeContext, ExecutableTemplateEncodeError};

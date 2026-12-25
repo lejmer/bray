@@ -70,7 +70,7 @@ pub fn test_runtime_native_index<S: AsRef<str>>(
 
     let digest = NativeContentDigest::new(sha256_reader(&bytes[..]).expect("test index bytes must hash"));
 
-    let file_name = format!("runtime-{}-native-index.json", purpose.as_str());
+    let file_name = format!("runtime-{}-native-index.bin", purpose.as_str());
 
     std::fs::write(directory.join(&file_name), &bytes).expect("test native index must be written");
 

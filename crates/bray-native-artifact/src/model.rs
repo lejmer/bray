@@ -405,6 +405,11 @@ impl NativeUnit {
 }
 
 fn sorted<T: Clone + Ord>(items: Arc<[T]>) -> Arc<[T]> {
+    // A decoded summary is already in order.
+    if items.is_sorted() {
+        return items;
+    }
+
     // Summary construction is a one-time publication boundary. Sorting a copy leaves shared
     // inputs immutable and makes the index independent of producer traversal order.
     let mut items = items.to_vec();

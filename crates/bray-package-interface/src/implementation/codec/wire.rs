@@ -4,12 +4,12 @@ use std::sync::Arc;
 use bray_symbols::PackageIdentity;
 
 use crate::decode::DecodeBudget;
-use crate::wire::{WireEncoder, WireReader};
 use crate::{
     InterfaceContentHash, InterfaceDependency, InterfaceLimit, InterfaceMalformedCause, InterfaceProductIdentity,
     InterfaceProductKind, InterfaceUtf8Failure, InterfaceValidationContext, InterfaceValidationError,
     InterfaceValidationField, InterfaceValidationLimits,
 };
+use bray_base::{WireEncoder, WireReader};
 
 use super::super::{ImplementationSpecializationArgument, ImplementationSpecializationArgumentKind};
 
@@ -217,6 +217,6 @@ pub(super) const fn invalid_discriminant(field: InterfaceValidationField, actual
 
 pub(super) fn wire_error(
     field: InterfaceValidationField,
-) -> impl FnOnce(crate::wire::WireDecodeError) -> InterfaceValidationError {
+) -> impl FnOnce(bray_base::WireDecodeError) -> InterfaceValidationError {
     move |error| crate::decode::map_wire_error(InterfaceValidationContext::Artifact, field, error)
 }

@@ -5,8 +5,8 @@ use crate::semantic::codec::common::{write_count, write_string, write_symbol_ref
 use crate::semantic::codec::record::encode_record_table;
 use crate::semantic::codec::traversal::encode_value;
 use crate::tag::WireTag;
-use crate::wire::WireEncoder;
 use crate::{InterfaceSectionTag, InterfaceSemantics};
+use bray_base::WireEncoder;
 use bray_runtime_interface::{ProtectedFrameAbiOperation, RuntimeAbiVersion};
 
 pub(super) fn encode_implementations(semantics: &InterfaceSemantics) -> EncodedSemanticSection {

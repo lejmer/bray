@@ -8,11 +8,11 @@ use bray_symbols::{
 use super::decoding::{invalid_discriminant, malformed, package_identity, read_string, read_tag, symbol_name};
 use super::model::MAXIMUM_COMPILER_KNOWN_KEY_COMPONENTS;
 use crate::decode::{DecodeBudget, read_optional_u32, read_u32};
-use crate::wire::WireReader;
 use crate::{
     InterfaceIntegerTarget, InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError,
     InterfaceValidationField,
 };
+use bray_base::WireReader;
 
 pub(super) fn decode_local_key_component(
     reader: &mut WireReader<'_>,
@@ -436,11 +436,11 @@ mod tests {
     use super::decode_external_key;
     use crate::decode::DecodeBudget;
     use crate::tag::WireTag;
-    use crate::wire::{WireEncoder, WireReader};
     use crate::{
         InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
         InterfaceValidationLimits,
     };
+    use bray_base::{WireEncoder, WireReader};
 
     /// Decodes a package, module and function key whose parts are the given strings.
     fn decode_function_key(

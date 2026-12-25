@@ -611,7 +611,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("test runtime identity must be valid")),
             bray_runtime_interface::RuntimeArtifactPurpose::Product,
             bray_runtime_interface::RuntimeArtifactDigest::new([9; 32]),
-            std::path::PathBuf::from("runtime/runtime-product-native-index.json"),
+            std::path::PathBuf::from("runtime/runtime-product-native-index.bin"),
         );
 
         let linker = bray_linker::LinkerDriverIdentity::try_new(

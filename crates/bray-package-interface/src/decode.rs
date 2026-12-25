@@ -1,8 +1,8 @@
-use crate::wire::{WireDecodeError, WireReader};
 use crate::{
     InterfaceLimit, InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError,
     InterfaceValidationField, InterfaceValidationLimits,
 };
+use bray_base::{WireDecodeError, WireReader};
 
 pub(crate) fn read_optional_u32(
     reader: &mut WireReader<'_>,

@@ -8,12 +8,12 @@ use bray_symbols::{
 use crate::decode::{DecodeBudget, read_optional_u32 as decode_optional_u32, read_u32 as decode_u32, wire_error};
 pub(super) use crate::external_key::write_external_key;
 use crate::tag::WireTag;
-use crate::wire::{WireEncoder, WireReader};
 use crate::{
     DependencyInterfaceId, InterfaceIntegerTarget, InterfaceLimit, InterfaceMalformedCause, InterfaceSectionTag,
     InterfaceSymbolReference, InterfaceUtf8Failure, InterfaceValidationContext, InterfaceValidationError,
     InterfaceValidationField, InterfaceValidationLimits,
 };
+use bray_base::{WireEncoder, WireReader};
 
 pub(in crate::semantic) const DECLARATION_SEMANTICS_FORMAT_VERSION: u32 = 1;
 pub(in crate::semantic) const DECLARATION_TEMPLATE_FORMAT_VERSION: u32 = 1;
@@ -356,7 +356,7 @@ pub(super) fn read_optional_u32(
     )
 }
 
-pub(super) fn map_wire_error(error: crate::wire::WireDecodeError) -> InterfaceValidationError {
+pub(super) fn map_wire_error(error: bray_base::WireDecodeError) -> InterfaceValidationError {
     crate::decode::map_wire_error(
         InterfaceValidationContext::Section(InterfaceSectionTag::SemanticRecordDirectory),
         InterfaceValidationField::RecordPayload,

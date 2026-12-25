@@ -3,7 +3,7 @@ use std::ops::Range;
 use crate::diagnostic::{
     InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
 };
-use crate::wire::WireDecodeError;
+use bray_base::WireDecodeError;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum CheckedRangeError {

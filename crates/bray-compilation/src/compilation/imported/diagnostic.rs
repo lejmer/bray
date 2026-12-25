@@ -149,14 +149,15 @@ pub fn diagnostic_native_artifact_cause(
 
     match error {
         Error::SizeLimitExceeded => Cause::IndexSizeLimitExceeded,
-        Error::Malformed(failure) => {
-            Cause::IndexMalformed(bray_diagnostics::DiagnosticDocumentParseKind::from(failure.kind()))
-        }
         Error::Wire(WireError::UnsupportedSchema) => Cause::IndexUnsupportedSchema,
+        Error::Wire(WireError::Truncated) => {
+            Cause::IndexMalformed(bray_diagnostics::DiagnosticDocumentParseKind::UnexpectedEnd)
+        }
+        Error::Wire(WireError::InvalidValue | WireError::InvalidText { .. }) => {
+            Cause::IndexMalformed(bray_diagnostics::DiagnosticDocumentParseKind::Schema)
+        }
         Error::Wire(WireError::InvalidTarget) => Cause::IndexInvalidTarget,
-        Error::Wire(WireError::InvalidDigest) => Cause::IndexInvalidDigest,
         Error::Wire(WireError::InvalidSymbol) => Cause::IndexInvalidSymbol,
-        Error::Wire(WireError::InvalidLink) => Cause::IndexInvalidLink,
         Error::IndexDigestMismatch { .. } => Cause::IndexDigestMismatch,
         Error::PayloadDigestMismatch { .. } => Cause::PayloadDigestMismatch,
         Error::WrongTarget { .. } => Cause::WrongTarget,

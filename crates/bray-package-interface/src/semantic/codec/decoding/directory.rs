@@ -1,10 +1,10 @@
 use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read_symbol_reference, read_u32};
 use crate::tag::WireTag;
-use crate::wire::WireReader;
 use crate::{
     InterfaceLimit, InterfaceSectionTag, InterfaceSemanticRecord, InterfaceSemanticRecordKind,
     InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection,
 };
+use bray_base::WireReader;
 use std::sync::Arc;
 
 use crate::semantic::codec::index::SemanticDirectory;
@@ -175,11 +175,11 @@ mod tests {
     use crate::semantic::SemanticRecordIndex;
     use crate::semantic::codec::common::{SemanticDecodeContext, read_symbol_reference, write_symbol_reference};
     use crate::tag::WireTag;
-    use crate::wire::{WireEncoder, WireReader};
     use crate::{
         InterfaceSectionTag, InterfaceSemanticRecordKind, InterfaceSymbolReference, InterfaceValidationLimits,
         ValidatedInterfaceSection,
     };
+    use bray_base::{WireEncoder, WireReader};
 
     #[test]
     fn shared_directory_keeps_query_allocation_and_external_reference_limits() {
