@@ -493,8 +493,10 @@ pub struct CompilationProfileCodegenUnit {
     pub id: u32,
     /// Deterministic estimated generation work.
     pub work: u64,
-    /// Report-local instance identities contained by the unit.
+    /// Report-local identities of the instances that the unit defines.
     pub instances: Vec<u32>,
+    /// Report-local identities of instances of other units that the backend can inline into this one.
+    pub copies: Vec<u32>,
     /// Canonical demand indices explaining why this unit is retained.
     pub inclusion_path: Vec<u32>,
     /// Distinct packages represented by unit members.

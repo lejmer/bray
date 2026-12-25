@@ -26,3 +26,11 @@ internal func has_execution(pos selected: &Current) -> bool
 {
     return trusted binding_storage(selected) matches ?_;
 }
+
+trusted internal func same_execution(pos first: &Reference, pos second: &Reference) -> bool
+    uses(intrinsic)
+{
+    let selected = trusted core.target.expose_address<Domain>(first.pointer.address);
+
+    return selected == trusted core.target.expose_address<Domain>(second.pointer.address);
+}

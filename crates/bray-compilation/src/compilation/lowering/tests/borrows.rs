@@ -17,6 +17,29 @@ const BORROW_LOWERING_SOURCE: &str = concat!(
 );
 
 #[test]
+fn a_rejected_atomic_operation_keeps_the_operand_before_it() {
+    let compilation = compilation(
+        r#"module app;
+
+using core.atomic;
+
+func sum(pos counter: &core.atomic.Atomic<usize>) -> usize
+{
+    return core.atomic.load<usize, 1>(counter) + core.atomic.load<usize, 2>(counter);
+}
+"#,
+    );
+
+    let kinds = compilation
+        .check_diagnostics()
+        .iter()
+        .map(|diagnostic| diagnostic.kind())
+        .collect::<Vec<_>>();
+
+    assert_eq!(kinds, [bray_diagnostics::DiagnosticKind::CheckingInvalidAtomicMemoryOrder]);
+}
+
+#[test]
 fn borrowed_atomic_lock_loop_lowers() {
     let compilation = compilation(
         r#"module app;

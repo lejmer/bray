@@ -43,7 +43,9 @@ pub use control::{
     MirSwitchCase, MirTerminator, MirTerminatorKind,
 };
 pub use effect::{MirPlaceEffect, MirSuccessor};
-pub use frame::{MirFrameComposition, MirFrameDescriptor, MirFrameReference, MirFrameRetention, MirFrameState};
+pub use frame::{
+    MirCaptureCleanup, MirFrameComposition, MirFrameDescriptor, MirFrameReference, MirFrameRetention, MirFrameState,
+};
 pub use helper::{MirDestructionDisposition, MirHelperReference, MirStandardLibraryHelper};
 pub use id::{MirBlockId, MirFrameStateId, MirOperationId, MirStorageId, MirUnitId, MirValueId};
 pub use nullable::{MirNullableQuery, MirNullableQueryKind};

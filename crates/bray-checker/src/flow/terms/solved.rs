@@ -732,6 +732,7 @@ mod tests {
             ];
 
             let local = body.storage(MirStorageKind::Local);
+            let sink = body.storage(MirStorageKind::Temporary);
 
             let [entry, left, right, join] = [body.block(), body.block(), body.block(), body.block()];
 
@@ -751,6 +752,7 @@ mod tests {
             );
 
             body.end(right, goto(join));
+            body.store(join, &sink, MirOperand::Copy(local.clone()));
             body.end(join, RETURN);
 
             let (unit, constants) = body.finish_with_constants(entry);

@@ -194,7 +194,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         self.collection = Some(CleanupOutcome::from_collection(
             collection.clone(),
             states.1,
-            self.context.representation_type(RepresentationRole::ScalarBool)?,
             self.context.representation_type(RepresentationRole::Unit)?,
             builder.target().runtime_abi(),
         ));

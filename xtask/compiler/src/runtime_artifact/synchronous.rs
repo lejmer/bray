@@ -143,6 +143,28 @@ const SYNCHRONOUS_FIXTURES: &[(&str, &str, i32, &str, &str)] = &[
             "cleanup failed: error { code = -9223372036854775807, limit = 18446744073709551615, ready = true, mark = 'é', newline = '\\n', text = \"\", note = 5, missing = none, pair = (255, -32768), values = [1, 2, 3], ratio = <r64> } of type sync_cleanup_reports.Details from sync_cleanup_reports.Everything.finalize at cleanup-reports:63\n",
         ),
     ),
+    // The parts of a value end after its finalizer, also when that fails.
+    (
+        "part-reports",
+        include_str!("../../../fixtures/native-execution/sync-part-reports.bray"),
+        0,
+        "",
+        concat!(
+            "cleanup failed: error 10 of type i32 from sync_part_reports.Owner.finalize at part-reports:26\n",
+            "cleanup failed: error 12 of type i32 from sync_part_reports.Part.finalize at part-reports:8\n",
+            "cleanup failed: error 11 of type i32 from sync_part_reports.Part.finalize at part-reports:8\n",
+            "cleanup failed: error 20 of type i32 from sync_part_reports.Holder.finalize at part-reports:37\n",
+            "cleanup failed: error 21 of type i32 from sync_part_reports.Holder.finalize at part-reports:37\n",
+            "cleanup failed: error 22 of type i32 from sync_part_reports.Part.finalize at part-reports:8\n",
+            "cleanup failed: error 30 of type i32 from sync_part_reports.Holder.finalize at part-reports:37\n",
+            "cleanup failed: error 32 of type i32 from sync_part_reports.Part.finalize at part-reports:8\n",
+            "cleanup failed: error 31 of type i32 from sync_part_reports.Part.finalize at part-reports:8\n",
+            "cleanup failed: error 35 of type i32 from sync_part_reports.Holder.finalize at part-reports:37\n",
+            "cleanup failed: error 40 of type i32 from sync_part_reports.Moving.finalize at part-reports:47\n",
+            "cleanup failed: error 41 of type i32 from sync_part_reports.Part.finalize at part-reports:8\n",
+            "cleanup failed: error 51 of type i32 from sync_part_reports.Part.finalize at part-reports:8\n",
+        ),
+    ),
     ("hello-world", crate::performance::HELLO_WORLD_SOURCE, 0, "Hello world!", ""),
 ];
 

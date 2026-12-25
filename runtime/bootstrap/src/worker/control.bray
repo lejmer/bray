@@ -49,7 +49,7 @@ trusted internal func acquire_ready(pos owner: &Scope, pos lanes: u32) -> bray.r
 
     let scheduler = trusted scheduler_reference(&row.pool);
 
-    return trusted bray.runtime.bootstrap.scheduler.acquire(scheduler, owner.attachment, lanes);
+    return trusted bray.runtime.bootstrap.scheduler.acquire(scheduler, owner.attachment, lanes, none);
 }
 
 @abi(c)
@@ -150,6 +150,12 @@ trusted internal func stop_reference(pos reference: &Reference, pos defer: bool 
                 }
             }
         }
+
+        // A worker can't wait for peers that may depend on its callback.
+        if !from_worker
+        {
+            state.joining = true;
+        }
     }
 
     if retire
@@ -159,6 +165,11 @@ trusted internal func stop_reference(pos reference: &Reference, pos defer: bool 
     }
 
     trusted notify_scheduler(reference);
+
+    if from_worker
+    {
+        return;
+    }
 
     for index in 0..count
     {
@@ -192,29 +203,17 @@ trusted internal func stop_reference(pos reference: &Reference, pos defer: bool 
             core.atomic.wait<u32, 1>(&row.formation, 0);
         }
 
-        if !from_worker
+        while core.atomic.load<u32, 1>(&row.terminal) == 0
         {
-            while core.atomic.load<u32, 1>(&row.terminal) == 0
-            {
-                core.atomic.wait<u32, 1>(&row.terminal, 0);
-            }
+            core.atomic.wait<u32, 1>(&row.terminal, 0);
         }
 
         let handle = core.atomic.exchange<u64, 3>(&row.handle, 0);
 
+        // A worker that ended before this stop has detached itself.
         if handle != 0
         {
-            // A worker cannot wait for peers that may depend on its callback.
-            // Descriptor ownership keeps every detached worker and provider live
-            // until its exact-thread cleanup and terminal acknowledgement.
-            let status = if from_worker
-            {
-                yield internal std.thread.platform_thread_detach(handle);
-            }
-            else
-            {
-                yield internal std.thread.platform_thread_join(handle);
-            };
+            let status = internal std.thread.platform_thread_join(handle);
 
             if status.category != 0
             {

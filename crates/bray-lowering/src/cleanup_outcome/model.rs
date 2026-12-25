@@ -15,7 +15,6 @@ pub(crate) struct CleanupOutcome {
     pub(super) state: MirPlace,
     pub(super) retention: Option<std::sync::Arc<bray_ir::MirFrameRetention>>,
     pub(super) states: [bray_symbols::ConstantValueId; 3],
-    pub(super) boolean: TypeId,
     pub(super) report: MirPlace,
     pub(super) incoming_report: Rc<Cell<Option<bray_ir::MirStorageId>>>,
     pub(super) incoming_kind: MirStorageKind,
@@ -24,14 +23,9 @@ pub(crate) struct CleanupOutcome {
 }
 
 impl CleanupOutcome {
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "cleanup storage retains its semantic types, state constants, ABI and callback lifetime"
-    )]
     pub(crate) fn allocate(
         builder: &mut MirUnitBuilder,
         source: &MirSourceAnchor,
-        boolean: TypeId,
         report: TypeId,
         unit: TypeId,
         runtime_abi: RuntimeAbiVersion,
@@ -49,7 +43,6 @@ impl CleanupOutcome {
             state: storage(states.0)?,
             retention: None,
             states: states.1,
-            boolean,
             report: storage(report)?,
             incoming_report: Rc::new(Cell::new(None)),
             incoming_kind: kind,
@@ -61,7 +54,6 @@ impl CleanupOutcome {
     pub(crate) fn from_collection(
         collection: bray_ir::MirCleanupCollection,
         states: [bray_symbols::ConstantValueId; 3],
-        boolean: TypeId,
         unit: TypeId,
         runtime_abi: RuntimeAbiVersion,
     ) -> Self {
@@ -72,7 +64,6 @@ impl CleanupOutcome {
             incoming_report: Rc::new(Cell::new(None)),
             incoming_kind: MirStorageKind::Temporary,
             states,
-            boolean,
             unit,
             runtime_abi,
         }

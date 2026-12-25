@@ -37,7 +37,8 @@ pub(in super::super) fn assert_native_callback_entry(
 
     assert_eq!(compatibility.linkage(), CodegenLinkage::LinkOnce);
 
-    assert_eq!(compatibility.visibility(), bray_codegen::CodegenDefinitionVisibility::Product);
+    // Foreign code reaches the body through the entry, so the callers in the product are not the only ones.
+    assert_eq!(compatibility.visibility(), bray_codegen::CodegenDefinitionVisibility::Public);
 
     let host = plan
         .executable_host()

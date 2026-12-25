@@ -21,9 +21,14 @@ impl Lowerer<'_> {
             .with_completion_cleanup(self.completion_cleanup.is_some()))
     }
 
-    /// Whether ending a value of `ty` here may suspend. Only a frame can, so cleanup elsewhere runs to its end.
+    /// Whether cleanup here can suspend. Only a frame can, so cleanup elsewhere runs to its end.
+    pub(super) fn cleanup_can_suspend(&self) -> bool {
+        self.input.unit_kind().protected_frame().is_some() && !self.synchronous_cleanup
+    }
+
+    /// Whether ending a value of `ty` here may suspend.
     pub(in crate::lowering) fn end_may_suspend(&self, ty: bray_symbols::TypeId) -> bool {
-        self.input.unit_kind().protected_frame().is_some()
+        self.cleanup_can_suspend()
             && self
                 .input
                 .cleanup_type(ty)
@@ -268,7 +273,6 @@ impl Lowerer<'_> {
             return Ok((outcome.clone(), *finish));
         }
 
-        let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
         let report = self.representation_type(RepresentationRole::PanicReport)?;
         let unit = self.representation_type(RepresentationRole::Unit)?;
         let states = self.cleanup_state_constants()?;
@@ -276,7 +280,6 @@ impl Lowerer<'_> {
         let outcome = CleanupOutcome::allocate(
             &mut self.builder,
             source,
-            boolean,
             report,
             unit,
             self.input.target().runtime_abi(),

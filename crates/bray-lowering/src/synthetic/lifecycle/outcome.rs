@@ -55,7 +55,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         Ok(CleanupOutcome::from_collection(
             collection,
             states.1,
-            self.context.representation_type(RepresentationRole::ScalarBool)?,
             self.context.representation_type(RepresentationRole::Unit)?,
             builder.target().runtime_abi(),
         ))
@@ -86,8 +85,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         builder: &mut MirUnitBuilder,
         source: &MirSourceAnchor,
     ) -> Result<CleanupOutcome, C::Error> {
-        let boolean = self.context.representation_type(RepresentationRole::ScalarBool)?;
-
         let report = self.context.representation_type(RepresentationRole::PanicReport)?;
 
         let unit = self.context.representation_type(RepresentationRole::Unit)?;
@@ -101,7 +98,6 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         CleanupOutcome::allocate(
             builder,
             source,
-            boolean,
             report,
             unit,
             builder.target().runtime_abi(),

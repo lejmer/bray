@@ -1,0 +1,190 @@
+module async_part_reports;
+
+using core.atomic;
+using std.task;
+
+// The codes of the finalizers that ended, as decimal digits in their order.
+static ENDED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+func record(pos code: usize)
+{
+    let ended = core.atomic.load<usize, 0>(&ENDED);
+
+    core.atomic.store<usize, 0>(&ENDED, ended * 10 + code);
+}
+
+func verify(pos expected: usize)
+{
+    assert(core.atomic.exchange<usize, 0>(&ENDED, value = 0) == expected, "the parts did not end once in their order");
+}
+
+struct Part
+{
+    code: usize;
+
+    async finalize() -> Result<unit, usize>
+    {
+        await std.task.yield_now();
+
+        record(self.code);
+
+        return Error(self.code);
+    }
+}
+
+struct Plain
+{
+    finalize() -> Result<unit, usize>
+    {
+        record(6);
+
+        return Error(6);
+    }
+}
+
+union Payload
+{
+    Empty;
+    Full(value: Part);
+}
+
+struct Holder<T>
+{
+    value: T;
+
+    finalize() -> Result<unit, usize>
+    {
+        record(1);
+
+        return Error(1);
+    }
+}
+
+struct Pausing<T>
+{
+    value: T;
+
+    async finalize() -> Result<unit, usize>
+    {
+        await std.task.yield_now();
+
+        record(2);
+
+        return Error(2);
+    }
+}
+
+struct Moving
+{
+    value: Plain;
+
+    async finalize() -> Result<unit, usize>
+    {
+        await std.task.yield_now();
+
+        record(3);
+
+        return Error(3);
+    }
+
+    destruct()
+    {
+        let moved = self.value;
+    }
+}
+
+func part(pos code: usize) -> Part
+{
+    return Part
+    {
+        code = code
+    };
+}
+
+func fail<T>(pos value: T) -> Result<unit, i32>
+{
+    return Error(1);
+}
+
+async func fail_later<T>(pos value: T) -> Result<unit, i32>
+{
+    await std.task.yield_now();
+
+    return Error(1);
+}
+
+async func main()
+{
+    _ = fail(
+        Holder<Part>
+        {
+            value = part(4)
+        }
+    );
+
+    verify(14);
+
+    _ = await fail_later(
+        Holder<Part>
+        {
+            value = part(4)
+        }
+    );
+
+    verify(14);
+
+    _ = fail(
+        Pausing<Part>
+        {
+            value = part(4)
+        }
+    );
+
+    verify(24);
+
+    _ = await fail_later(
+        Pausing<Part>
+        {
+            value = part(4)
+        }
+    );
+
+    verify(24);
+
+    _ = fail(
+        Holder<Payload>
+        {
+            value = Payload.Full(value = part(5))
+        }
+    );
+
+    verify(15);
+
+    _ = await fail_later(
+        Pausing<Payload>
+        {
+            value = Payload.Full(value = part(5))
+        }
+    );
+
+    verify(25);
+
+    // The destructor takes the part, so it ends there and only once.
+    _ = fail(
+        Moving
+        {
+            value = Plain {}
+        }
+    );
+
+    verify(36);
+
+    _ = await fail_later(
+        Moving
+        {
+            value = Plain {}
+        }
+    );
+
+    verify(36);
+}

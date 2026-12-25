@@ -244,6 +244,8 @@ trusted internal func observe_reference(
         ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
     }
 {
+    trusted link_nested_wait(selected, reference);
+
     loop
     {
         let group = trusted register_waiter(reference);
@@ -360,6 +362,8 @@ trusted internal func retire_reference(
         ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
     }
 {
+    trusted link_nested_wait(selected, reference);
+
     loop
     {
         let group = trusted register_waiter(reference);
@@ -417,6 +421,46 @@ trusted internal func withdraw_waiter(pos reference: &bray.runtime.bootstrap.tas
     trusted bray.runtime.bootstrap.scheduler.withdraw_parking(trusted scheduler_reference(execution), group);
 }
 
+// The task below a nested wait depends on the awaited one, so an outer wait can reach it through both.
+trusted internal func link_nested_wait(pos selected: &Current, pos reference: &bray.runtime.bootstrap.task.Reference)
+    requires(
+        selected.status == 0,
+        trusted view_owned(owner = &selected.acquisition),
+        trusted bray.runtime.bootstrap.task.retained(owner = reference)
+    )
+    ensures(
+        trusted view_owned(owner = &selected.acquisition),
+        trusted bray.runtime.bootstrap.task.retained(owner = reference)
+    )
+    when(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
+    {
+        ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
+    }
+    when(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
+    {
+        ensures(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
+    }
+{
+    let waiter = (trusted context(selected)).waiter;
+
+    if waiter == 0
+    {
+        return;
+    }
+
+    let execution = trusted bray.runtime.bootstrap.task.execution_reference(reference);
+
+    // The registrations of different executions can't be compared.
+    if trusted same_execution(execution, trusted bound_execution(selected))
+    {
+        trusted bray.runtime.bootstrap.scheduler.link_registration(
+            trusted scheduler_reference(execution),
+            trusted bray.runtime.bootstrap.task.scheduler_registration(reference),
+            waiter
+        );
+    }
+}
+
 // The waiter borrows the source claim while driving its retained execution.
 // Dispatch can advance the task without consuming this caller's resolution right.
 trusted internal func wait_for_task(
@@ -443,5 +487,14 @@ trusted internal func wait_for_task(
         ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
     }
 {
-    trusted wait_ready(selected, trusted bray.runtime.bootstrap.task.execution_reference(reference), group);
+    let within: u64? = if (trusted context(selected)).nested
+    {
+        yield trusted bray.runtime.bootstrap.task.scheduler_registration(reference);
+    }
+    else
+    {
+        yield none;
+    };
+
+    trusted wait_ready(selected, trusted bray.runtime.bootstrap.task.execution_reference(reference), group, within);
 }

@@ -908,16 +908,8 @@ func check_finalization(pos fails: bool) -> i32
         return 23;
     }
 
-    let expected: usize = if fails
-    {
-        yield 0;
-    }
-    else
-    {
-        yield 2;
-    };
-
-    if core.atomic.load<usize, 1>(&FINALIZATIONS) != expected
+    // The parts end like any others, also after the finalizer of their owner failed.
+    if core.atomic.load<usize, 1>(&FINALIZATIONS) != 2
     {
         return 24;
     }

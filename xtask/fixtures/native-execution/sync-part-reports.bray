@@ -1,0 +1,139 @@
+module sync_part_reports;
+
+// Each finalizer fails, so the reports show which values ended and in which order.
+struct Part
+{
+    code: i32;
+
+    finalize() -> Result<unit, i32>
+    {
+        return Error(self.code);
+    }
+}
+
+union Payload
+{
+    Empty;
+    Full(first: Part, second: Part);
+}
+
+struct Owner<T>
+{
+    code: i32;
+    first: T;
+    second: T;
+
+    finalize() -> Result<unit, i32>
+    {
+        return Error(self.code);
+    }
+}
+
+struct Holder<T>
+{
+    code: i32;
+    value: T;
+
+    finalize() -> Result<unit, i32>
+    {
+        return Error(self.code);
+    }
+}
+
+struct Moving
+{
+    value: Part;
+
+    finalize() -> Result<unit, i32>
+    {
+        return Error(40);
+    }
+
+    destruct()
+    {
+        let moved = self.value;
+    }
+}
+
+struct Panicking
+{
+    value: Part;
+
+    finalize()
+    {
+        panic("finalizer");
+    }
+}
+
+func part(pos code: i32) -> Part
+{
+    return Part
+    {
+        code = code
+    };
+}
+
+func fail<T>(pos value: T) -> Result<unit, i32>
+{
+    return Error(1);
+}
+
+func main()
+{
+    _ = fail(
+        Owner<Part>
+        {
+            code = 10,
+            first = part(11),
+            second = part(12)
+        }
+    );
+
+    _ = fail(
+        Holder<Holder<Part>>
+        {
+            code = 20,
+            value =
+            {
+                code = 21,
+                value = part(22)
+            }
+        }
+    );
+
+    _ = fail(
+        Holder<Payload>
+        {
+            code = 30,
+            value = Payload.Full(first = part(31), second = part(32))
+        }
+    );
+
+    _ = fail(
+        Holder<Payload>
+        {
+            code = 35,
+            value = Payload.Empty
+        }
+    );
+
+    // The destructor takes the part, so it ends there and only once.
+    _ = fail(
+        Moving
+        {
+            value = part(41)
+        }
+    );
+
+    _ = catch
+    {
+        _ = fail(
+            Panicking
+            {
+                value = part(51)
+            }
+        );
+
+        yield unit;
+    };
+}

@@ -50,18 +50,16 @@ fn translate_failure_cleanup<'context>(
         })
         .expect("protected-frame translation requires an established mapping or value");
 
-    if let Some((quiescence, destruction)) = instance
-        .mir()
-        .frame_descriptor()
-        .expect("source frame has its descriptor")
-        .capture_cleanup()
-    {
+    let captures =
+        super::support::capture_exits(instance.mir().frame_descriptor().expect("source frame has its descriptor"))
+            .collect::<Vec<_>>();
+
+    if !captures.is_empty() {
         let ordinary = types.context().append_basic_block(resolve, "frame.failure.ordinary");
 
-        let mut cases = Vec::with_capacity(3);
+        let mut cases = Vec::with_capacity(captures.len());
 
-        // Asynchronous and synchronous quiescence select the same capture entry.
-        for (exit_kind, entry) in [(4, quiescence), (7, quiescence), (5, destruction)] {
+        for (exit_kind, entry) in captures {
             let capture = types.context().append_basic_block(resolve, "frame.capture.cleanup");
 
             cases.push((exit.get_type().const_int(exit_kind, false), capture));

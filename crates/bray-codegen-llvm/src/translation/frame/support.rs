@@ -10,6 +10,34 @@ pub(crate) const FRAME_CANCELLATION_FIELD: u32 = 3;
 /// The first of the fields that hold the storages of the body.
 const FRAME_STORAGE_FIELD: u32 = 4;
 
+/// Returns the state that each kind of lifecycle resolution enters to end the captures of a frame whose body never runs.
+///
+/// Frames without `capture_cleanup` have nothing to end. Disposal without an entry of its own enters cancellation.
+pub(super) fn capture_exits(
+    descriptor: &bray_ir::MirFrameDescriptor,
+) -> impl Iterator<Item = (u64, bray_ir::MirFrameStateId)> {
+    const COMPOSED_QUIESCENCE: u64 = 4;
+    const DESTRUCTION: u64 = 5;
+    const DISPOSAL: u64 = 6;
+    const QUIESCENCE: u64 = 7;
+
+    descriptor.capture_cleanup().into_iter().flat_map(|cleanup| {
+        let synchronous = cleanup.synchronous();
+
+        [
+            Some((COMPOSED_QUIESCENCE, cleanup.quiescence())),
+            Some((DESTRUCTION, cleanup.destruction())),
+            Some((
+                QUIESCENCE,
+                synchronous.map_or(cleanup.quiescence(), |(quiescence, _)| quiescence),
+            )),
+            synchronous.map(|(_, disposal)| (DISPOSAL, disposal)),
+        ]
+        .into_iter()
+        .flatten()
+    })
+}
+
 /// Returns the fields before the storages of a frame that completes with `completion`.
 pub(super) fn frame_prefix<'context>(
     context: &'context inkwell::context::Context,

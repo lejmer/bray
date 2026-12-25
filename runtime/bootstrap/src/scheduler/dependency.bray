@@ -1,0 +1,183 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.scheduler;
+
+// A nested wait runs only its own task and the tasks that this one depends on. A task depends on the tasks that it
+// started, which are its children, and on the task that it waits for.
+trusted internal func set_parent(pos state: &mut State, pos index: usize, pos parent: usize)
+{
+    let row = entry(state, index);
+    let former = row.parent;
+    let previous = row.previous_sibling;
+    let next = row.next_sibling;
+
+    row.parent = 0;
+    row.previous_sibling = 0;
+    row.next_sibling = 0;
+
+    if previous != 0
+    {
+        entry(state, previous).next_sibling = next;
+    }
+    else if former != 0
+    {
+        entry(state, former).first_child = next;
+    }
+
+    if next != 0
+    {
+        entry(state, next).previous_sibling = previous;
+    }
+
+    if parent == 0 || parent == index
+    {
+        return;
+    }
+
+    let first = entry(state, parent).first_child;
+
+    entry(state, parent).first_child = index;
+
+    if first != 0
+    {
+        entry(state, first).previous_sibling = index;
+    }
+
+    let child = entry(state, index);
+
+    child.parent = parent;
+    child.next_sibling = first;
+}
+
+// A task that outlives its starter has left it in the result of the starter, so it now belongs to the task that waited
+// for the starter. The borrow rules let no safe code pass it on in another way while an older task waits for the
+// starter.
+trusted internal func leave_family(pos state: &mut State, pos index: usize)
+{
+    let row = entry(state, index);
+    let waiter = row.waiter;
+    let starter = row.parent;
+    let receiver = index_of(state, waiter);
+
+    let parent = if receiver == 0
+    {
+        yield starter;
+    }
+    else
+    {
+        yield receiver;
+    };
+
+    set_parent(state, index, 0);
+
+    loop
+    {
+        let child = entry(state, index).first_child;
+
+        if child == 0
+        {
+            return;
+        }
+
+        set_parent(state, child, parent);
+    }
+}
+
+// Selects the task that became ready first, from `root` and all tasks that it depends on.
+trusted internal func first_dependency(pos state: &mut State, pos root: usize, pos thread: u64, pos lanes: u32) -> usize
+{
+    let walk = state.walks + 1;
+    let mut selected: usize = 0;
+    let mut order: u64 = 0;
+    let mut reached = reach(state, root, walk, 0);
+
+    state.walks = walk;
+
+    while reached != 0
+    {
+        let index = reached;
+        let row = entry(state, index);
+
+        if row.phase == 1 && serves(row.lane, thread, lanes) && (selected == 0 || row.order < order)
+        {
+            selected = index;
+            order = row.order;
+        }
+
+        let awaited = row.awaited;
+        let mut child = row.first_child;
+
+        reached = row.reached_next;
+
+        let waited = index_of(state, awaited);
+
+        reached = reach(state, waited, walk, reached);
+
+        while child != 0
+        {
+            reached = reach(state, child, walk, reached);
+            child = entry(state, child).next_sibling;
+        }
+    }
+
+    return selected;
+}
+
+// Puts a row that this walk hasn't reached yet in front of the remaining ones.
+trusted internal func reach(pos state: &mut State, pos index: usize, pos walk: u64, pos remaining: usize) -> usize
+{
+    if index == 0
+    {
+        return remaining;
+    }
+
+    let row = entry(state, index);
+
+    if row.walk == walk
+    {
+        return remaining;
+    }
+
+    row.walk = walk;
+    row.reached_next = remaining;
+
+    return index;
+}
+
+// Records that a task waits for the end of another one. The record needs no withdrawal, because the next wait
+// replaces it and a task that has ended no longer matches it.
+trusted internal func link_registration(pos owner: &Reference, pos registration: u64, pos waiter: u64)
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    let value = trusted domain(owner);
+
+    let notifications: u32 =
+    {
+        let mut guard = trusted lock(value);
+        let state = guard.get();
+        let index = index_of(state, waiter);
+
+        if index == 0 || entry(state, index).awaited == registration
+        {
+            return;
+        }
+
+        entry(state, index).awaited = registration;
+
+        let waited = index_of(state, registration);
+
+        if waited != 0
+        {
+            entry(state, waited).waiter = waiter;
+        }
+
+        if !state.selective
+        {
+            return;
+        }
+
+        yield prepare_signal(value, &state.*);
+    };
+
+    notify(value, notifications);
+}

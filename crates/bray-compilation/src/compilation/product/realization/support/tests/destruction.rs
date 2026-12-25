@@ -981,60 +981,32 @@ fn generated_finalizer_reports_a_returned_error_then_ends_it() {
         assert!(!reachable(target).contains(&report_block), "only a returned Error is reported");
     }
 
-    let (destroy_id, destroyed, abandoned) = generated
+    let destructions = generated
         .blocks_with_ids()
-        .find_map(|(id, block)| {
-            block.operations().iter().find_map(|operation| {
-                match generated
-                    .operation(*operation)
-                    .expect("fixture MIR operation must exist")
-                    .kind()
-                {
-                    MirOperationKind::Destroy { place, abandoned: Some(abandoned), .. } if place.ty() == ty => {
-                        Some((id, place, abandoned))
-                    }
-                    _ => None,
-                }
-            })
-        })
-        .expect("owner is destroyed after finalization");
-
-    let (pending, ordinary) = generated
-        .blocks()
-        .iter()
-        .find_map(|block| match block.terminator().kind() {
-            MirTerminatorKind::Branch { then_edge, else_edge, .. } if else_edge.target() == destroy_id => {
-                Some((then_edge.target(), else_edge.target()))
+        .flat_map(|(id, block)| block.operations().iter().map(move |operation| (id, *operation)))
+        .filter_map(|(id, operation)| {
+            match generated.operation(operation).expect("fixture MIR operation must exist").kind() {
+                MirOperationKind::Destroy { place, abandoned, .. } if place.ty() == ty => Some((id, abandoned)),
+                _ => None,
             }
-            _ => None,
         })
-        .expect("finalizer disposition selects abandonment");
+        .collect::<Vec<_>>();
 
-    assert_eq!(ordinary, destroy_id, "successful finalization proceeds directly to destruction");
+    let [(destroy_id, None)] = destructions[..] else {
+        panic!("one destruction ends the owner and its parts normally: {destructions:?}");
+    };
 
-    assert_eq!(
-        abandoned,
-        &bray_ir::MirOperand::Value(generated.block(destroy_id).expect("fixture MIR block must exist").parameters()[0]),
-        "each outcome passes its disposition into destruction"
-    );
-
-    let quiescence = generated
-        .blocks_with_ids()
-        .find_map(|(id, block)| {
-            block
-                .operations()
-                .iter()
-                .any(|operation| {
-                    matches!(generated.operation(*operation).expect("fixture `iter` call must succeed").kind(),
-            MirOperationKind::Quiesce { place, .. } if place == destroyed)
-                })
-                .then_some(id)
-        })
-        .expect("abandonment resolves the owner's current child graph");
-
-    assert!(reachable(pending).contains(&quiescence));
-    assert!(reachable(quiescence).contains(&destroy_id));
-    assert!(!reachable(ordinary).contains(&quiescence));
+    for target in [
+        panicked.target(),
+        cancelled.target(),
+        matched.target(),
+        unmatched.target(),
+    ] {
+        assert!(
+            reachable(target).contains(&destroy_id),
+            "the owner is destroyed after every outcome of its finalizer"
+        );
+    }
 
     assert!(success.operations().iter().all(|id| !matches!(
         generated.operation(*id).expect("fixture MIR operation must exist").kind(),
