@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
+use bray_base::ContentHashBuilder;
 use bray_declarations::{DeclarationChunk, DeclarationKind, DiscoveredDeclaration, DiscoveredModulePart, SyntaxAnchor};
 use bray_syntax::{
     LambdaExpressionSyntax, SourceSyntaxNode, SourceUnitSyntax, SyntaxCast, SyntaxKind, SyntaxNodeView,
@@ -96,7 +97,7 @@ impl SemanticSyntaxIndex {
 
                 (node, *anchor)
             })
-            .collect::<HashMap<_, _>>();
+            .collect::<HashMap<_, _, ContentHashBuilder>>();
 
         let mut trusted_lambdas = Vec::new();
         let mut active = Vec::new();

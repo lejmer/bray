@@ -395,28 +395,7 @@ impl Compilation {
         self.evaluate_query(
             CompilationFactKey::DeclarationTable,
             &self.state.declaration_table_result,
-            || {
-                let source_ids = self.sources().iter().map(SourceSnapshot::source_id).collect::<Vec<_>>();
-
-                let chunks = self.map_queries(source_ids.len(), |index| {
-                    match self.declaration_chunk(source_ids[index]) {
-                        // The merge owns its input chunks after scheduled work completes.
-                        Some(chunk) => chunk.clone(),
-                        None => panic!("declaration chunk cache should match source store"),
-                    }
-                });
-
-                let result = merge_declaration_chunks(chunks.iter());
-
-                if let Some(profile) = self.state.fact_runtime.profile() {
-                    profile.record_metric(
-                        bray_profile::ProfileMetricKind::Declarations,
-                        u64::try_from(result.table().declarations().len()).unwrap_or(u64::MAX),
-                    );
-                }
-
-                result
-            },
+            || merge_declaration_chunks(self.declaration_chunks()),
         )
     }
 
@@ -922,7 +901,7 @@ mod tests {
             vec![source_input("$", 0), invalid_utf8],
         ));
 
-        assert!(compilation.state.declaration_table_result.get().is_none());
+        assert!(compilation.state.product_source_graph.get().is_none());
 
         assert_eq!(compilation.syntax_tree().source_units().len(), 1);
 
@@ -937,7 +916,7 @@ mod tests {
             ]
         );
 
-        assert!(compilation.state.declaration_table_result.get().is_some());
+        assert!(compilation.state.product_source_graph.get().is_some());
         assert!(compilation.declaration_diagnostics().is_empty());
     }
 

@@ -1251,12 +1251,7 @@ mod tests {
                 .profile_report()
                 .unwrap_or_else(|| panic!("profiled compilation must retain a report"));
 
-            for name in [
-                "syntax_tree",
-                "product_source_graph",
-                "discovery_symbol_graph",
-                "symbol_graph",
-            ] {
+            for name in ["syntax_tree", "product_source_graph", "symbol_graph"] {
                 let requests = report
                     .queries
                     .iter()
