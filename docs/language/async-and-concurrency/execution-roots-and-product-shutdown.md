@@ -75,10 +75,10 @@ later thread does not make the identities equal.
 
 ## Current-process facilities
 
-The current process is observed through the `std.process` identity, arguments, environment, and
-startup-working-directory declarations defined by [I/O and platform services](../io-and-platform-services.md). These
-operations do not manufacture an owning `std.process.Process<T>` for the current process and do not grant child-process
-creation, termination, raw-handle, or shared-memory authority.
+The current process is observed through the `std.process` identity, arguments, environment, and working-directory
+declarations defined by [I/O and platform services](../io-and-platform-services.md#process-context). These operations
+do not manufacture an owning `std.process.Process<T>` for the current process and do not grant child-process creation,
+termination, raw-handle, or shared-memory authority.
 
 Normal process termination occurs only after the executable root run and its owned lifecycle obligations resolve. A safe
 ordinary process-exit operation cannot silently bypass structured cleanup. A platform may expose an explicitly aborting

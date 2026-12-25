@@ -19,8 +19,9 @@ These modules reuse core data, formatting, and memory contracts. Pure values can
 service. Service operations follow ordinary target-conditional checking.
 
 Byte transfer and text interpretation stay separate. Paths and process text preserve native units rather than assuming
-UTF-8. Process context is an immutable startup snapshot, while standard streams have separate process-root owners.
-Resource-specific types retain lifecycle and release authority even when native representations happen to match.
+UTF-8. Process context is an immutable snapshot of each product instance, while standard streams have separate
+process-root owners. Resource-specific types retain lifecycle and release authority even when native representations
+happen to match.
 
 ## Policy and mechanisms
 
