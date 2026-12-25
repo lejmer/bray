@@ -70,6 +70,16 @@ pub enum MirRequiredProof {
     },
 }
 
+impl MirRequiredProof {
+    /// Returns the storage whose value the proof reads at the end of its block.
+    pub const fn storage(&self) -> Option<MirStorageId> {
+        match self {
+            Self::SourceFillsArray { cursor: storage, .. } | Self::OneYield { yields: storage, .. } => Some(*storage),
+            Self::NoElseBody | Self::NoResult | Self::NoBreak { .. } => None,
+        }
+    }
+}
+
 /// How control leaves the scopes whose owners a cleanup candidate ends.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum MirCleanupExit {
