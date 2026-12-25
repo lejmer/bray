@@ -160,7 +160,7 @@ async func started_task() -> Task<Waiting>
 async func verify_nested<T>(pos task: Task<T>, pos waiting: bool)
     requires(same_thread_execution())
 {
-    for turn in 0..20
+    for _ in 0..20
     {
         await std.task.yield_now();
     }
