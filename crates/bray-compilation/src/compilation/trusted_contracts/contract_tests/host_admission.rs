@@ -224,11 +224,7 @@ fn production_storage_retirement_consumes_the_lease_of_its_slot() {
     for (owned, body, rejection) in [
         ("pointer", "return retire(pointer);", None),
         ("other", "return retire(pointer);", missing),
-        (
-            "pointer",
-            "_ = retire(pointer); return retire(pointer);",
-            missing,
-        ),
+        ("pointer", "_ = retire(pointer); return retire(pointer);", missing),
     ] {
         let caller = format!(
             r#"

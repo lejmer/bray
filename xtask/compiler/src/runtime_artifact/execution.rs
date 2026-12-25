@@ -334,7 +334,9 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 | "sync-async-finalizers"
                 | "async-failing-finalizers" => vec![probe.clone()],
                 "foreign-owners" => vec![owners.clone(), probe.clone()],
-                "blocked-tasks" | "nested-native-entry" | "foreign-entry-cancellation" | "foreign-entry-cleanup" => vec![caller.clone()],
+                "blocked-tasks" | "nested-native-entry" | "foreign-entry-cancellation" | "foreign-entry-cleanup" => {
+                    vec![caller.clone()]
+                }
                 _ => Vec::new(),
             }),
         )

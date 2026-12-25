@@ -146,10 +146,7 @@ trusted internal func close_owner(pos owner: Owner) -> Reference
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
-    ensures(
-        trusted retained(owner = &result),
-        trusted pinned(owner = &result)
-    )
+    ensures(trusted retained(owner = &result), trusted pinned(owner = &result))
     borrows(owner.execution)
     uses(raw_memory, intrinsic)
 {

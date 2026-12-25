@@ -83,7 +83,9 @@ trusted internal func worker_execution(pos scope: &bray.runtime.bootstrap.worker
     requires(trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker))
     ensures(trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker), trusted retained(owner = result))
 {
-    return trusted bray.runtime.bootstrap.worker.execution_reference(&(trusted bray.runtime.bootstrap.worker.worker(scope)).pool);
+    return trusted bray.runtime.bootstrap.worker.execution_reference(
+        &(trusted bray.runtime.bootstrap.worker.worker(scope)).pool
+    );
 }
 
 trusted internal func acquire_worker_ready(

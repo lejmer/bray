@@ -70,13 +70,12 @@ trusted internal func admit(pos count: usize) -> Owner
 
     trusted permit(&owner);
 
-    let (status, records): (u32, bray.runtime.bootstrap.ReportRecords) = match consume trusted bray.runtime.bootstrap.admit_records(
-        count
-    )
-    {
-        case ?records { yield (0, records); }
-        case none { yield (1, bray.runtime.bootstrap.empty_records()); }
-    };
+    let (status, records): (u32, bray.runtime.bootstrap.ReportRecords) =
+        match consume trusted bray.runtime.bootstrap.admit_records(count)
+        {
+            case ?records { yield (0, records); }
+            case none { yield (1, bray.runtime.bootstrap.empty_records()); }
+        };
 
     commit(&mut owner, status, records);
 

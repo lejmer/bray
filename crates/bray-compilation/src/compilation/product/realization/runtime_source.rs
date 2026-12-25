@@ -190,13 +190,11 @@ pub(super) fn runtime_source_contract_matches(
     }
 
     // A worker thread establishes no execution predicate for the entries it runs.
-    if matches!(
-        role,
-        RuntimeAbiRole::WorkerPointerEntry | RuntimeAbiRole::WorkerWordEntry
-    ) && conditions
-        .value()
-        .iter()
-        .any(|(_, domain, _)| *domain == bray_symbols::PredicateDomain::Execution)
+    if matches!(role, RuntimeAbiRole::WorkerPointerEntry | RuntimeAbiRole::WorkerWordEntry)
+        && conditions
+            .value()
+            .iter()
+            .any(|(_, domain, _)| *domain == bray_symbols::PredicateDomain::Execution)
     {
         return Ok(false);
     }

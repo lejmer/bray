@@ -681,8 +681,7 @@ static int attach_new_thread(void)
 
     previous_attachment = identity;
 
-    if (bray_runtime_thread_attachment_enter() != 0 ||
-        bray_runtime_current_native_thread_identity() != identity)
+    if (bray_runtime_thread_attachment_enter() != 0 || bray_runtime_current_native_thread_identity() != identity)
         return 22;
 
     return 0;

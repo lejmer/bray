@@ -73,4 +73,3 @@ trusted internal func release_descriptor_resources(pos descriptor: &Descriptor)
         trusted release_execution(&row.pool);
     }
 }
-

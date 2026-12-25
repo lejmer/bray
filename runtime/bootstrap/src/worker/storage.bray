@@ -393,4 +393,3 @@ trusted internal func release_execution(pos owner: &Reference)
         trusted bray.runtime.bootstrap.execution.take_pin(trusted take(owner))
     );
 }
-
