@@ -834,7 +834,7 @@ func platform_path_override_test()
 
 #[test]
 #[ignore = "tier:native"]
-fn bray_platform_service_implementations_are_native_fallbacks() {
+fn a_program_replaces_the_platform_service_that_it_implements() {
     let source = r#"
         trusted module app;
 
@@ -887,8 +887,8 @@ fn bray_platform_service_implementations_are_native_fallbacks() {
     let provided = crate::compilation::product::codegen::link::product_native_definitions(plan.mappings());
 
     assert!(
-        provided.get(symbol) == Some(&bray_symbols::NativeSymbolBinding::Weak),
-        "a weak platform fallback must not suppress a strong provider"
+        provided.get(symbol) == Some(&bray_symbols::NativeSymbolBinding::Strong),
+        "the service of a program must take the place of the standard library's fallback"
     );
 
     let runtime_reference = plan
@@ -946,7 +946,7 @@ fn assert_direct_platform_service(plan: &crate::compilation::product::codegen::N
     assert!(plan.mappings().iter().any(|mappings| {
         mappings.symbols().iter().any(|mapping| {
             mapping.name().as_str() == symbol
-                && mapping.linkage() == CodegenLinkage::Fallback
+                && mapping.linkage() == CodegenLinkage::Export
                 && mapping.native_entry().is_none()
         })
     }));
@@ -980,7 +980,7 @@ fn platform_source_bindings_export_and_retain_the_canonical_role_symbol() {
         mappings
             .symbols()
             .iter()
-            .any(|mapping| mapping.name().as_str() == symbol && mapping.linkage() == CodegenLinkage::Fallback)
+            .any(|mapping| mapping.name().as_str() == symbol && mapping.linkage() == CodegenLinkage::Export)
     }));
 
     assert!(plan.preservation_roots().any(|root| root.as_str() == symbol));
