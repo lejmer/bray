@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{BoundExpression, BoundExpressionId, SelectionKind, SemanticSelection, SemanticSelectionEntry};
@@ -19,6 +20,7 @@ use bray_bound_tree::{
 use super::constraints::admit_candidate;
 use super::expectation::{defer_callable_selection, nested_callable_target};
 use super::materialize::dependency_progress;
+use super::resolved::ResolvedTemplates;
 
 pub(super) fn invalid_selection_input<Upstream>() -> CheckerQueryError<Upstream> {
     panic!(
@@ -35,6 +37,8 @@ pub(super) struct PreparedCall {
     /// The hint for a call whose candidates were all left out, from the first candidate whose disproven constraints
     /// have one, such as an integer arithmetic policy called with a type that isn't an integer type.
     pub(super) rejection_hint: Option<super::constraints::CandidateRejection>,
+    /// What the earlier checks of the call resolved.
+    pub(super) resolved: RefCell<ResolvedTemplates>,
 }
 
 /// The calls and operators of one unit. Every check of the unit or of a part of it uses them.
@@ -238,6 +242,7 @@ where
                             &immutable_initializers,
                         )?,
                         rejection_hint,
+                        resolved: RefCell::default(),
                     });
                 }
             }
@@ -251,6 +256,7 @@ where
                 values: Vec::new(),
                 anonymous_target: None,
                 rejection_hint: None,
+                resolved: RefCell::default(),
             }),
             ExpressionCandidateSet::Callable(CallableCandidateTemplates::Absent {
                 expression,
@@ -270,6 +276,7 @@ where
                     )],
                     anonymous_target: None,
                     rejection_hint: None,
+                    resolved: RefCell::default(),
                 });
             }
             ExpressionCandidateSet::Callable(CallableCandidateTemplates::Absent { expression, .. }) => {
