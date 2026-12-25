@@ -92,3 +92,44 @@ func stable_hashing_reduces_components_around_the_modulus()
 
     assert_stable_hash(170141183460469231716991322676537449689, 170141183460469231731687302616372477516);
 }
+
+func assert_string_hash(pos value: string, pos expected: u128)
+{
+    assert(std.hash.stable_hash(&value) == expected);
+}
+
+@test
+func strings_contribute_blocks_of_fifteen_bytes()
+{
+    assert_string_hash("", 16158402040730025834900042659807);
+    assert_string_hash("a", 67790643943432750248120101635558104245);
+    assert_string_hash("abcdefg", 134252043764679289162020613612657304265);
+    assert_string_hash("abcdefgh", 31901496328969671691804133984091366093);
+    assert_string_hash("abcdefghijklmn", 71975905825699457987701089367985405370);
+    assert_string_hash("abcdefghijklmno", 68524809169719518183791125460501967670);
+    assert_string_hash("abcdefghijklmnop", 136315436954750227701885408688691835273);
+    assert_string_hash("abcdefghijklmnopqrstuvw", 100426290533370067479452018362868004001);
+    assert_string_hash("abcdefghijklmnopqrstuvwxyz012", 159985861840559156603299148587014018838);
+    assert_string_hash("abcdefghijklmnopqrstuvwxyz0123", 32619625298415498582339436060489448529);
+    assert_string_hash("abcdefghijklmnopqrstuvwxyz0123456789", 99081025087730466470275240588734555073);
+    assert_string_hash("Grüße, 世界", 135829655533418224702230798103467790647);
+}
+
+@test
+func adjacent_strings_keep_their_boundary()
+{
+    let mut first: std.hash.StableHasher = std.hash.StableHasher();
+    let mut second: std.hash.StableHasher = std.hash.StableHasher();
+
+    let whole: string = "abcdefghijklmnop";
+    let block: string = "abcdefghijklmno";
+    let last: string = "p";
+    let empty: string = "";
+
+    whole(std.hash.Hashable<std.hash.StableHasher>).contribute(&mut first);
+    empty(std.hash.Hashable<std.hash.StableHasher>).contribute(&mut first);
+    block(std.hash.Hashable<std.hash.StableHasher>).contribute(&mut second);
+    last(std.hash.Hashable<std.hash.StableHasher>).contribute(&mut second);
+
+    assert(first.finish() != second.finish());
+}

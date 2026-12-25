@@ -1,6 +1,7 @@
 trusted internal module std.runtime.text;
 
 using core.memory;
+using std.bytes;
 using std.memory;
 using std.numeric;
 
@@ -43,6 +44,32 @@ trusted internal func scalar_count(pos data: DataPointer<u8>, pos length: usize)
     return count;
 }
 
+/// Borrows the bytes of a string. The caller vouches that the string outlives the borrow.
+trusted internal func text_bytes(pos data: DataPointer<u8>, pos length: usize) -> &[u8]
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = data, count = length),
+        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
+    )
+    borrows(data)
+    executes(pure, total)
+    uses(raw_memory, unchecked_alias)
+{
+    let vouch = trusted lambda(pos data: DataPointer<u8>, pos length: usize)
+        ensures(
+            trusted core.memory.aligned_for<u8>(pointer = data),
+            trusted core.memory.shared_alias_valid<u8>(pointer = data, count = length),
+            trusted core.memory.epoch_current<u8>(pointer = data, count = length),
+            trusted core.memory.synchronized_access<u8>(pointer = data, count = length),
+            trusted core.memory.movement_stable<u8>(pointer = data, count = length),
+            trusted core.memory.finalization_pending<u8>(pointer = data, count = length),
+        )
+        executes(pure, total) {};
+
+    vouch(data, length);
+
+    return trusted &data[0..length];
+}
+
 trusted internal func equals(
     pos left_data: DataPointer<u8>,
     pos left_length: usize,
@@ -61,23 +88,8 @@ trusted internal func equals(
         trusted core.memory.valid_read<u8>(pointer = right_data, count = right_length),
         trusted core.memory.initialized_range_as<u8>(pointer = right_data, count = right_length),
     )
-    uses(raw_memory)
 {
-    if left_length != right_length
-    {
-        return false;
-    }
-
-    for index in 0..left_length
-    {
-        if trusted internal std.memory.byte_buffer_read(left_data, index = index) !=
-            trusted internal std.memory.byte_buffer_read(right_data, index = index)
-        {
-            return false;
-        }
-    }
-
-    return true;
+    return std.bytes.equals(trusted text_bytes(left_data, left_length), trusted text_bytes(right_data, right_length));
 }
 
 trusted internal func compare(

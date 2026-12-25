@@ -91,6 +91,10 @@ without intermediate machine overflow. Compound values contribute semantic compo
 contributions produce equal hashes across processes and targets. Changing this algorithm requires a separately named
 API.
 
+A string contributes its UTF-8 bytes in blocks of 15. Each component holds the bytes of one block, with the first byte
+in the lowest eight bits, and the number of bytes in the block from bit 120 on. The last block always has fewer than 15
+bytes. It is empty when the byte length is a multiple of 15.
+
 Stable and unstable sorting are distinct policies. Comparisons must use one consistent ordering with transitive results.
 Reversing a comparison must reverse `Less` and `Greater` and preserve `Equal`. Algorithms do not repair inconsistent
 callbacks. Formatting or tests cannot assume stable order for an unordered container.
