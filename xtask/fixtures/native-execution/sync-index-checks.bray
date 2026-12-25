@@ -76,6 +76,58 @@ internal func outcome(pos access: usize, pos first: usize, pos second: usize) ->
     };
 }
 
+/// Takes an element and leaves a zero, or returns `none` for a zero.
+internal func take(pos items: &mut [i64], pos at: usize) -> i64?
+{
+    let item: i64 = items[at];
+
+    if item == 0
+    {
+        return none;
+    }
+
+    items[at] = 0;
+
+    return item;
+}
+
+/// Takes one element after the other until an access panics, and returns how many rounds succeeded.
+///
+/// Every round uses the same outcome slot, also after the call before it wrote to memory.
+internal func rounds_before_failure(pos rounds: usize) -> usize
+{
+    let mut items: [i64; 4] = [5, 0, 6, 7];
+    let mut finished: usize = 0;
+    let mut sum: i64 = 0;
+
+    let result: Result<unit, PanicReport> = catch
+    {
+        while finished < rounds
+        {
+            match take(&mut items[..], finished)
+            {
+                case ?item { sum += item; }
+                case none { sum += 100; }
+            }
+
+            finished += 1;
+        }
+
+        yield unit;
+    };
+
+    let succeeded: bool = match consume result
+    {
+        case Ok(_) { yield true; }
+        case Error(_) { yield false; }
+    };
+
+    assert(succeeded == (rounds <= 4), "the outcome of the loop was wrong");
+    assert(finished < 4 || sum == 118, "the loop lost the result of a round");
+
+    return finished;
+}
+
 func main()
 {
     let mut access: usize = 0;
@@ -95,6 +147,10 @@ func main()
     assert(!outcome(3, 2, 1), "a range that starts after its end was accepted");
     assert(!outcome(3, 0, 4), "a range past the end was accepted");
     assert(!outcome(3, 4, 4), "an empty range past the end was accepted");
+
+    assert(rounds_before_failure(3) == 3, "a loop without a failure stopped early");
+    assert(rounds_before_failure(4) == 4, "a loop to the last element stopped early");
+    assert(rounds_before_failure(9) == 4, "a failure in a later round did not end the loop");
 
     // Every access cleans up once, whether it panics or not.
     assert(core.atomic.load<usize, 1>(&CLEANUPS) == 17, "an access did not clean up exactly once");
