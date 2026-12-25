@@ -43,7 +43,7 @@ impl MirFrameStorages {
 
             let kept = uses.awaited
                 || (!starts_written && runs.reads_first(storage, uses, &mut walk))
-                || runs.lends_beyond(uses, &mut walk);
+                || runs.lends_beyond(uses);
 
             if !kept {
                 continue;
@@ -51,7 +51,10 @@ impl MirFrameStorages {
 
             found.kept.insert(storage);
 
-            if !matches!(data.kind(), MirStorageKind::Parameter(_)) && runs.reads_unwritten(storage, uses, &mut walk) {
+            // The constructor writes parameters, and the body reads an awaited result only after the call wrote it.
+            let written_elsewhere = matches!(data.kind(), MirStorageKind::Parameter(_)) || uses.awaited;
+
+            if !written_elsewhere && runs.reads_unwritten(storage, uses, &mut walk) {
                 found.cleared.insert(storage);
             }
         }
@@ -114,13 +117,12 @@ struct FrameRuns {
     arrivals: Vec<Vec<Arrival>>,
     /// The blocks that end the run before the one that a block can start.
     preceding: Vec<Vec<usize>>,
-    successors: Vec<Vec<usize>>,
     /// Blocks where a run starts.
     entries: Vec<bool>,
     /// Blocks where the first run can start.
     first_entries: Vec<bool>,
-    /// Blocks that end a run after which another one can follow.
-    ends: Vec<bool>,
+    /// Blocks from which a run can reach an end after which another run can follow.
+    before_end: Vec<bool>,
 }
 
 impl FrameRuns {
@@ -131,18 +133,15 @@ impl FrameRuns {
         let mut runs = Self {
             arrivals: std::iter::repeat_with(Vec::new).take(count).collect(),
             preceding: vec![Vec::new(); count],
-            successors: vec![Vec::new(); count],
             entries: vec![false; count],
             first_entries: vec![false; count],
-            ends: vec![false; count],
+            before_end: vec![false; count],
         };
 
         let entries = |state: MirFrameStateId| {
-            let state = descriptor
-                .states()
-                .iter()
-                .find(|described| described.state() == state)
-                .expect("a frame describes each of its states");
+            // The descriptor numbers its states by position.
+            let position = usize::try_from(state.raw()).expect("a frame state fits the address space");
+            let state = &descriptor.states()[position];
 
             [state.entry(), state.retention().broadcast()].map(index)
         };
@@ -162,35 +161,49 @@ impl FrameRuns {
         let broadcasts = descriptor.states().iter().map(|state| state.retention().broadcast());
         let broadcast_blocks = reachable_blocks(unit, broadcasts, &BTreeMap::new());
 
+        let mut ends = Vec::new();
+
         for (id, block) in unit.blocks_with_ids() {
             let from = index(id);
 
+            // A broadcast leaves the frame in its state, however it ends.
+            let broadcasts = broadcast_blocks.contains(&id);
+
             match block.terminator().kind() {
                 MirTerminatorKind::Suspend { resume_state, .. } => {
-                    runs.ends[from] = true;
+                    ends.push(from);
 
                     for entry in entries(*resume_state) {
                         runs.preceding[entry].push(from);
                     }
                 }
                 MirTerminatorKind::Return { .. } => {
-                    // A broadcast leaves the frame in its state, and only a return of the body completes it.
-                    let broadcasts = broadcast_blocks.contains(&id);
                     let completed = descriptor.completion_state().filter(|_| !broadcasts);
 
-                    runs.ends[from] = broadcasts || completed.is_some();
+                    if broadcasts || completed.is_some() {
+                        ends.push(from);
+                    }
 
                     for entry in completed.into_iter().flat_map(entries) {
                         runs.preceding[entry].push(from);
                     }
                 }
+                MirTerminatorKind::PropagatePanic { .. } | MirTerminatorKind::PropagateCancellation { .. }
+                    if broadcasts =>
+                {
+                    ends.push(from);
+                }
                 terminator => terminator.for_each_successor_edge(|successor| {
                     let to = index(successor.target());
 
-                    runs.successors[from].push(to);
-
                     runs.arrivals[to].push(Arrival { from, replaced: successor.replaced_storage() });
                 }),
+            }
+        }
+
+        while let Some(block) = ends.pop() {
+            if !std::mem::replace(&mut runs.before_end[block], true) {
+                ends.extend(runs.arrivals[block].iter().map(|arrival| arrival.from));
             }
         }
 
@@ -223,12 +236,8 @@ impl FrameRuns {
 
     /// Returns whether a run can end after it took the address of a storage. Something can still use that address
     /// later, also through a pointer that the body no longer names.
-    fn lends_beyond(&self, uses: &StorageUses, walk: &mut Walk) -> bool {
-        walk.reaches(
-            &uses.borrows,
-            |block| self.ends[block],
-            |block, pending| pending.extend(&self.successors[block]),
-        )
+    fn lends_beyond(&self, uses: &StorageUses) -> bool {
+        uses.borrows.iter().any(|block| self.before_end[*block])
     }
 
     fn push_unwritten_arrivals(
@@ -396,6 +405,7 @@ mod tests {
         after: MirBlockId,
         broadcasts: [MirBlockId; 2],
         completed: Option<MirBlockId>,
+        disposal: Option<MirBlockId>,
         ends: BTreeMap<MirBlockId, MirTerminatorKind>,
     }
 
@@ -428,6 +438,7 @@ mod tests {
                 after,
                 broadcasts: [first, second],
                 completed: None,
+                disposal: None,
                 ends: BTreeMap::new(),
             };
 
@@ -529,7 +540,7 @@ mod tests {
 
             let states = [(self.before, first), (self.after, second)]
                 .into_iter()
-                .chain(self.completed.map(|completed| (completed, second)))
+                .chain(self.completed.or(self.disposal).map(|entry| (entry, second)))
                 .zip(0..)
                 .map(|((entry, broadcast), state)| {
                     MirFrameState::new(MirFrameStateId::new(state), entry, MirFrameRetention::new(broadcast, []))
@@ -543,7 +554,8 @@ mod tests {
                 self.completed.map(|_| MirFrameStateId::new(2)),
                 states,
             )
-            .expect("a test frame has few states");
+            .expect("a test frame has few states")
+            .with_synchronous_disposal(self.disposal.map(|_| MirFrameStateId::new(2)));
 
             self.builder.set_frame_descriptor(descriptor);
 
@@ -657,6 +669,44 @@ mod tests {
     }
 
     #[test]
+    fn the_disposal_of_a_frame_that_never_ran_reads_what_nothing_wrote() {
+        let mut frame = Frame::new();
+        let value = frame.slot(MirStorageKind::Local);
+        let disposal = frame.block();
+
+        frame.disposal = Some(disposal);
+        frame.end(disposal, MirTerminatorKind::Return { value: None });
+        frame.write(frame.before, &value);
+        frame.read(disposal, &value);
+
+        let storages = frame.storages();
+
+        assert!(storages.kept().contains(&value.storage()));
+        assert!(storages.starts_cleared(value.storage()));
+    }
+
+    #[test]
+    fn a_broadcast_that_fails_leaves_the_frame_suspended() {
+        let mut frame = Frame::new();
+
+        let [lent, report] = std::array::from_fn(|_| frame.slot(MirStorageKind::Temporary));
+
+        frame.write(frame.broadcasts[1], &lent);
+        frame.borrow(frame.broadcasts[1], &lent);
+        frame.write(frame.broadcasts[1], &report);
+
+        frame.end(
+            frame.broadcasts[1],
+            MirTerminatorKind::PropagatePanic {
+                report: MirOperand::Move(report),
+                runtime: MirRuntimeReference::new(RuntimeAbiRole::PanicPropagation, Frame::ABI),
+            },
+        );
+
+        assert_eq!(frame.storages().kept().iter().collect::<Vec<_>>(), [&lent.storage()]);
+    }
+
+    #[test]
     fn a_borrowed_storage_stays_in_the_frame_while_a_suspension_can_follow() {
         let mut frame = Frame::new();
 
@@ -748,6 +798,7 @@ mod tests {
         let storages = frame.storages();
 
         assert_eq!(storages.kept().iter().collect::<Vec<_>>(), [&completion.storage()]);
+        assert!(!storages.starts_cleared(completion.storage()));
     }
 
     #[test]
