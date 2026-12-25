@@ -3,6 +3,8 @@ use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
+use crate::ContentHasher;
+
 pub(super) type Link<K, V> = Option<Arc<Node<K, V>>>;
 
 #[derive(Clone)]
@@ -43,52 +45,7 @@ pub(super) fn size<K, V>(link: &Link<K, V>) -> usize {
 
 /// A deterministic key hash. Only the tree shape depends on it.
 pub(super) fn priority<K: Hash + ?Sized>(key: &K) -> u64 {
-    struct Mix(u64);
-
-    impl Hasher for Mix {
-        fn finish(&self) -> u64 {
-            // Finalize so that every input bit affects the priority order.
-            let mut hash = self.0;
-
-            hash ^= hash >> 33;
-            hash = hash.wrapping_mul(0xff51_afd7_ed55_8ccd);
-            hash ^= hash >> 33;
-            hash = hash.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
-
-            hash ^ hash >> 33
-        }
-
-        fn write(&mut self, bytes: &[u8]) {
-            for chunk in bytes.chunks(8) {
-                let mut word = [0; 8];
-
-                word[..chunk.len()].copy_from_slice(chunk);
-                self.write_u64(u64::from_le_bytes(word));
-            }
-        }
-
-        fn write_u64(&mut self, word: u64) {
-            self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x517c_c1b7_2722_0a95);
-        }
-
-        fn write_u8(&mut self, word: u8) {
-            self.write_u64(u64::from(word));
-        }
-
-        fn write_u16(&mut self, word: u16) {
-            self.write_u64(u64::from(word));
-        }
-
-        fn write_u32(&mut self, word: u32) {
-            self.write_u64(u64::from(word));
-        }
-
-        fn write_usize(&mut self, word: usize) {
-            self.write_u64(word as u64);
-        }
-    }
-
-    let mut hasher = Mix(0);
+    let mut hasher = ContentHasher::default();
 
     key.hash(&mut hasher);
 

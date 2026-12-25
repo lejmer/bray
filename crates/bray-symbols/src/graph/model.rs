@@ -1,6 +1,7 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+use bray_base::ContentHashBuilder;
 use bray_declarations::{DeclarationId, ModulePartId, SyntaxAnchor};
 use bray_syntax::SyntaxTree;
 
@@ -74,7 +75,7 @@ macro_rules! map_callable_symbol {
 macro_rules! define_symbol_graph {
     ($($record:ident, $id:ident, $variant:ident, $singular:ident, $plural:ident, $relationships:ty;)+) => {
         /// An immutable deterministic identity graph for compilation-wide surface symbols.
-        #[derive(Clone, Debug, Eq, Hash, PartialEq)]
+        #[derive(Clone, Debug, Eq, PartialEq)]
         pub struct SymbolGraph {
             pub(super) roots: SymbolGraphRoots,
             pub(super) next_symbol_index: usize,
@@ -85,7 +86,7 @@ macro_rules! define_symbol_graph {
                 BTreeMap<ModuleOwnerId, BTreeMap<ModulePathKey, ModuleSymbolId>>,
             pub(super) module_part_index: BTreeMap<ModulePartId, ModuleSymbolId>,
             pub(super) member_indexes: BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
-            pub(super) symbol_index: BTreeMap<crate::SymbolKey, AnySymbolId>,
+            pub(super) symbol_index: HashMap<crate::SymbolKey, AnySymbolId, ContentHashBuilder>,
             pub(super) declaration_index: BTreeMap<DeclarationId, AnySymbolId>,
             pub(super) completion_children: BTreeMap<AnySymbolId, Box<[AnySymbolId]>>,
             pub(super) callable_parameter_default_providers: TypedSymbolRecords<

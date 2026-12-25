@@ -61,7 +61,7 @@ impl SemanticValueId {
 
     /// Digests `data`, where referenced values contribute their own digests.
     pub(super) fn digest(data: &impl std::hash::Hash) -> u64 {
-        let mut digest = std::hash::DefaultHasher::new();
+        let mut digest = bray_base::ContentHasher::default();
 
         data.hash(&mut digest);
 
