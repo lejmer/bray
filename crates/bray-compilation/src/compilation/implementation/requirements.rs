@@ -15,6 +15,8 @@ use crate::fact::{CancellationToken, FactQueryError};
 /// An implementation that a constraint of a declaration needs.
 #[derive(Clone, Copy)]
 pub(in crate::compilation) struct ConstraintRequirement {
+    /// The position of the constraint among the trait constraints of the declaration.
+    pub(in crate::compilation) position: u32,
     /// What the constraint asks for, in terms of the declaration's own generic parameters.
     pub(in crate::compilation) constraint: ImplementationRequirementKey,
     /// The same for some generic arguments.
@@ -72,11 +74,16 @@ impl Compilation {
 
         let context = CompilationCheckerContext::new(binding_context);
         let mut requirements = Vec::new();
+        let mut positions = 0..;
 
         // The constraint of a built-in implementation for tuples asks one requirement of each element.
         for substitution in self.element_substitutions(owner.symbol(), substitution)? {
             for (subject, application) in asked.iter().copied() {
                 let constraint = ImplementationRequirementKey::new(subject, application);
+
+                let position = positions
+                    .next()
+                    .expect("a declaration has fewer constraints than `u32` can count");
 
                 let subject = values
                     .substitute_type(subject, substitution)
@@ -95,6 +102,7 @@ impl Compilation {
                 }
 
                 requirements.push(ConstraintRequirement {
+                    position,
                     constraint,
                     required: ImplementationRequirementKey::new(subject, application),
                 });

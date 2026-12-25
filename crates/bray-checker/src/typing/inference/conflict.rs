@@ -4,7 +4,7 @@ use bray_bound_tree::{
     BoundExpression, BoundExpressionId, SelectedOperation, SemanticSelection, SemanticSelectionEntry,
 };
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType, SeverityKind,
 };
 use bray_source::SourceSpan;
@@ -13,7 +13,7 @@ use bray_symbols::{AnySymbolId, TypeData, TypeId};
 use crate::diagnostic::{block_span, expression_span};
 use crate::{
     CheckerQueryError, CheckerRequestContext, CheckerUnitView, callable_contract_conversion_is_valid,
-    conversion_hides_end,
+    conversion_hides_end, declaration_path,
 };
 
 use super::check::diagnostic_type;
@@ -116,6 +116,24 @@ where
             diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::ConvertCallableContract));
         } else if conversion_hides_end(request.context(), conflict.value.ty, conflict.expected) {
             diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::StateEndInCallableType));
+        }
+
+        let implementations = request
+            .context()
+            .differing_implementations(conflict.value.ty, conflict.expected)?;
+
+        if let Some([value, expected]) = implementations {
+            let [value, expected] = [
+                declaration_path(request.context(), value.into_any())?,
+                declaration_path(request.context(), expected.into_any())?,
+            ]
+            .map(|path| DiagnosticName::qualified(&path));
+
+            diagnostic = diagnostic.with_note(
+                DiagnosticNote::new(DiagnosticNoteKind::UseSameImplementation)
+                    .with_arg(DiagnosticArg::referenced_name(value))
+                    .with_arg(DiagnosticArg::declaration_name(expected)),
+            );
         }
 
         if lacks_present_trait_result(request, &conflict, selections) {

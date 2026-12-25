@@ -425,7 +425,8 @@ pub(in crate::compilation) fn instantiate_fulfillment(
     member_substitution: GenericSubstitutionId,
 ) -> Result<GenericSubstitutionId, FactQueryError> {
     let values = binding_context.semantic_values();
-    let member_substitution = values.generic_substitution_data(member_substitution);
+    let member = member_substitution;
+    let member_substitution = values.generic_substitution_data(member);
     let selected_substitution = values.generic_substitution_data(substitution);
 
     let member_parameters = binding_context
@@ -466,7 +467,25 @@ pub(in crate::compilation) fn instantiate_fulfillment(
         .intern_generic_substitution(own)
         .map_err(FactQueryError::SemanticValueStore)?;
 
-    super::super::substitution::substitution_for_owner(values, selected, [substitution, own])
+    let fulfillment = super::super::substitution::substitution_for_owner(values, selected, [substitution, own])?;
+
+    let choices =
+        binding_context
+            .compilation()
+            .fulfillment_choices(member, fulfillment, binding_context.cancellation())?;
+
+    if choices.is_empty() {
+        return Ok(fulfillment);
+    }
+
+    let data = values.generic_substitution_data(fulfillment);
+
+    // The nested choices are shared.
+    let choices = data.choices().iter().cloned().chain(choices).collect::<Vec<_>>();
+
+    values
+        .intern_generic_substitution(data.clone().with_choices(choices))
+        .map_err(FactQueryError::SemanticValueStore)
 }
 
 pub(in crate::compilation) fn callable_instance(

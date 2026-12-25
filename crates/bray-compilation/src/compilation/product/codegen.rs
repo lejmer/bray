@@ -12,6 +12,8 @@ mod preparation;
 mod reachability;
 pub(in crate::compilation) mod reuse;
 mod roots;
+#[cfg(test)]
+pub(in crate::compilation::product) mod test_support;
 
 pub(in crate::compilation::product) use content_identity::mir_content_identity;
 pub(crate) use demand::{ConcreteCodegenDemand, ConcreteCodegenRoot, NativeDemand, NativeDemandReason};

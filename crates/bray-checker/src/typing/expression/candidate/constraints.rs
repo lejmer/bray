@@ -715,6 +715,19 @@ where
             .semantic_values()
             .substitute_trait_application(application, substitution).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in generic_constraint_implementation_selections: {error:?}"));
 
+        let stated = request
+            .context()
+            .stated_implementation(substitution, ImplementationRequirementKey::new(subject, application))?;
+
+        if let Some(stated) = stated {
+            selections.push(crate::ImplementationSelectionEvidence::new(
+                ImplementationRequirementKey::new(subject, application),
+                ImplementationSelection::Selected(stated),
+            ));
+
+            continue;
+        }
+
         let subject = normalizer.normalize_type(subject)?;
         let application = normalizer.normalize_trait_application(application)?;
 

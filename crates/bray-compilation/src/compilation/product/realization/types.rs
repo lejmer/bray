@@ -301,12 +301,9 @@ impl Compilation {
             return Err(CodegenPreparationError::Diagnostics(diagnostics));
         }
 
-        let substitution = bray_symbols::GenericSubstitutionData::try_new(
-            data.owner(),
-            data.bindings().iter().map(|binding| binding.parameter()),
-            arguments,
-        )
-        .expect("normalizing callable arguments preserves selected parameter kinds");
+        let substitution = data
+            .with_arguments(arguments)
+            .expect("normalizing callable arguments preserves selected parameter kinds");
 
         let substitution = values
             .intern_generic_substitution(substitution)

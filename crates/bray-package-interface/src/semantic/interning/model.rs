@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_bound_tree::CheckedTemplate;
@@ -633,18 +634,26 @@ impl ImportedSemantics {
 }
 
 impl InterfaceSemantics {
-    /// Resolves and validates this complete semantic graph into canonical semantic values.
+    /// Returns whether a generic instance in this graph states what satisfies its trait constraints.
+    pub fn states_choices(&self) -> bool {
+        self.substitutions.iter().any(|substitution| !substitution.choices().is_empty())
+    }
+
+    /// Resolves and validates this complete semantic graph into canonical semantic values. A generic
+    /// instance keeps the implementations that it states for its trait constraints, except those that are
+    /// `participating` in the package that reads it, because that package selects them anyway.
     pub fn intern(
         &self,
         store: &SemanticValueStore,
         symbols: &impl InterfaceSymbolResolver,
+        participating: &BTreeSet<ImplementationSymbolId>,
     ) -> Result<ImportedSemantics, InterfaceSemanticInternError> {
         let mut state = InternState::new(self, store);
 
         while state.has_pending() {
             let before = state.resolved_count();
 
-            state.intern_pass(self, store, symbols)?;
+            state.intern_pass(self, store, symbols, participating)?;
 
             if state.resolved_count() == before {
                 return Err(InterfaceSemanticInternError::UnresolvedValueGraph);

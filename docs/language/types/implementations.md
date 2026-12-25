@@ -1426,6 +1426,10 @@ visible according to module and implementation coherence rules.
 [Built-in implementations](../built-ins-and-standard-library/built-in-trait-implementations.md) participate in every
 coherence domain without a `using` declaration.
 
+A generic type of a dependency keeps the implementations that the dependency selected for its trait constraints. They
+don't have to participate in the dependent coherence domain, as
+[generic argument matching](generic-types.md#generic-argument-matching-and-variance) states.
+
 For each exact coherence key, Bray requires at most one participating implementation in a coherence domain. A source
 implementation therefore can't have the exact coherence key of a built-in implementation.
 

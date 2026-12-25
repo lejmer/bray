@@ -1,6 +1,8 @@
 module app;
 
+using fixture.base.marks;
 using fixture.base.numbers;
+using fixture.middle.marks;
 using fixture.middle.numbers;
 
 func main() -> i32
@@ -25,5 +27,28 @@ func main() -> i32
     fixture.middle.numbers.verify_generated(1);
     fixture.middle.numbers.verify_generated(3);
 
+    verify_marks();
+
     return 0;
+}
+
+// Each value keeps the implementation of the package that made its type. This package can select neither of them.
+func verify_marks()
+{
+    assert(fixture.base.marks.own_mark() == 2, "the base package mixes in another implementation");
+    assert(fixture.middle.marks.own_mark() == 20, "the middle package uses another implementation");
+    assert(fixture.middle.marks.base_mark() == 2, "an imported value lost its implementation");
+    assert(fixture.base.marks.ended_marks() == 12, "a finalizer used another implementation");
+
+    {
+        let base = fixture.base.marks.hold_key();
+        let middle = fixture.middle.marks.hold_key();
+
+        assert(base.mark() == 1);
+        assert(middle.mark() == 10);
+        assert(fixture.base.marks.shared_mark(&base) == 2);
+        assert(fixture.base.marks.shared_mark(&middle) == 20);
+    }
+
+    assert(fixture.base.marks.ended_marks() == 23, "the finalizer of an imported value used another implementation");
 }

@@ -157,7 +157,7 @@ mod tests {
         let resolver = resolver(&surface);
 
         let imported = decoded
-            .intern(&store, &resolver)
+            .intern(&store, &resolver, &std::collections::BTreeSet::new())
             .unwrap_or_else(|error| panic!("semantic interning failed: {error:?}"));
 
         assert_eq!(imported.types().len(), 4);
@@ -270,7 +270,7 @@ mod tests {
             SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
 
         let imported = decoded
-            .intern(&store, &resolver(&surface))
+            .intern(&store, &resolver(&surface), &std::collections::BTreeSet::new())
             .unwrap_or_else(|error| panic!("semantic interning failed: {error:?}"));
 
         let term = store.constant_term_data(imported.constant_terms()[0]);
@@ -319,7 +319,7 @@ mod tests {
             SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
 
         let imported = decoded
-            .intern(&store, &resolver(&surface))
+            .intern(&store, &resolver(&surface), &std::collections::BTreeSet::new())
             .unwrap_or_else(|error| panic!("semantic interning failed: {error:?}"));
 
         let term = store.constant_term_data(imported.constant_terms()[1]);
@@ -382,7 +382,7 @@ mod tests {
             SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
 
         let imported = decoded
-            .intern(&store, &resolver(&surface))
+            .intern(&store, &resolver(&surface), &std::collections::BTreeSet::new())
             .unwrap_or_else(|error| panic!("aggregate semantic interning failed: {error:?}"));
 
         let product = store.constant_value_data(imported.constant_values()[1]);
@@ -429,7 +429,7 @@ mod tests {
         resolver.replace_symbol(function_id, StructSymbolId::from_symbol_id(SymbolId::new(99)).into());
 
         assert_eq!(
-            semantics.intern(&store, &resolver),
+            semantics.intern(&store, &resolver, &std::collections::BTreeSet::new()),
             Err(InterfaceSemanticInternError::InvalidSymbolKind(function))
         );
     }
@@ -470,7 +470,7 @@ mod tests {
             );
 
         assert_eq!(
-            semantics.intern(&store, &resolver),
+            semantics.intern(&store, &resolver, &std::collections::BTreeSet::new()),
             Err(InterfaceSemanticInternError::InvalidSymbolKind(implementation))
         );
     }
@@ -712,7 +712,7 @@ mod tests {
                 let store = SemanticValueStore::try_new().expect("fixture semantic store");
 
                 let imported = decoded
-                    .intern(&store, &resolver(&surface))
+                    .intern(&store, &resolver(&surface), &std::collections::BTreeSet::new())
                     .expect("guarded callable domains intern");
 
                 let ty = store.type_data(*imported.types().last().expect("new callable type"));

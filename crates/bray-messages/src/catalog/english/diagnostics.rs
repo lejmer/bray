@@ -2837,6 +2837,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::LimitCallableWrites
         | DiagnosticNoteKind::ConvertCallableContract
         | DiagnosticNoteKind::StateEndInCallableType
+        | DiagnosticNoteKind::UseSameImplementation
         | DiagnosticNoteKind::WriteMovedValueBack
         | DiagnosticNoteKind::KeepIsolatedStorageUnreached
         | DiagnosticNoteKind::VouchInTrustedPostcondition
@@ -3867,6 +3868,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::LimitCallableWrites
         | DiagnosticNoteKind::ConvertCallableContract
         | DiagnosticNoteKind::StateEndInCallableType
+        | DiagnosticNoteKind::UseSameImplementation
         | DiagnosticNoteKind::WriteMovedValueBack
         | DiagnosticNoteKind::KeepIsolatedStorageUnreached
         | DiagnosticNoteKind::VouchInTrustedPostcondition
@@ -4314,6 +4316,15 @@ const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             "The callable ends a condition from its `requires(...)`, and callers through this type would still rely on it. State the same in the `ensures(...)` of the callable type.",
         )]),
         DiagnosticNoteKind::ConvertCallableContract => MessageTemplate::new(NOTE_CONVERT_CALLABLE_CONTRACT),
+        DiagnosticNoteKind::UseSameImplementation => MessageTemplate::new(&[
+            MessageTemplatePart::Text("a constraint of the type uses "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(" for the value and "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+            MessageTemplatePart::Text(
+                " here, and types with different implementations are different types. Use one implementation in both packages. A `using` declaration imports the one of the other package",
+            ),
+        ]),
         DiagnosticNoteKind::WriteMovedValueBack => MessageTemplate::new(NOTE_WRITE_MOVED_VALUE_BACK),
         DiagnosticNoteKind::PassIsolatedStorage => MessageTemplate::new(NOTE_PASS_ISOLATED_STORAGE),
         DiagnosticNoteKind::RequireStatedIsolation => MessageTemplate::new(NOTE_REQUIRE_STATED_ISOLATION),

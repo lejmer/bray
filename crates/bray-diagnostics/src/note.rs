@@ -363,6 +363,8 @@ define_diagnostic_categories! {
     ConvertCallableContract,
     /// State in a callable type that a required condition doesn't hold after a call.
     StateEndInCallableType,
+    /// Two types differ only in an implementation that satisfies a trait constraint.
+    UseSameImplementation,
     /// Storage gets a value back after one moved out through a raw pointer.
     WriteMovedValueBack,
     /// Keep a value with its own storage or cleanup in a static.
@@ -607,6 +609,7 @@ impl DiagnosticNoteKind {
             Self::LimitCallableWrites => "limit_callable_writes",
             Self::StateEndInCallableType => "state_end_in_callable_type",
             Self::ConvertCallableContract => "convert_callable_contract",
+            Self::UseSameImplementation => "use_same_implementation",
             Self::WriteMovedValueBack => "write_moved_value_back",
             Self::KeepUniqueValueInStatic => "keep_unique_value_in_static",
             Self::BreakConstantCycle => "break_constant_cycle",

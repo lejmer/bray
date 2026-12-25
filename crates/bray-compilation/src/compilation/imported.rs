@@ -1,6 +1,7 @@
 mod body;
 mod construction;
 mod diagnostic;
+mod interning;
 mod model;
 mod query;
 

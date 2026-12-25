@@ -76,18 +76,12 @@ impl Compilation {
 
         let declaration = values.generic_substitution_data(substitution).owner();
 
-        let requirements = self.concrete_codegen_constraint_requirements(declaration, substitution, cancellation)?;
-
-        let witnesses = requirements
-            .into_iter()
-            .map(|requirement| {
-                self.concrete_codegen_requirement_witness(
-                    owner.implementation_witnesses().iter().copied(),
-                    requirement,
-                    cancellation,
-                )
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let witnesses = self.concrete_codegen_constraint_witnesses(
+            declaration,
+            substitution,
+            owner.implementation_witnesses(),
+            cancellation,
+        )?;
 
         let witnesses = self.concrete_codegen_witnesses(witnesses, cancellation)?;
         let specialization = self.codegen_specialization(substitution)?;
