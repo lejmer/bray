@@ -276,20 +276,13 @@ impl TrustedConditions<'_, '_> {
         self.evidence = evidence;
     }
 
-    /// Returns what a carrier is called after the edges from a block to another one, when the second block still has it.
-    pub(super) fn carried_over(
+    /// Returns the name that a block gives a carrier where the edges from another block enter it.
+    pub(super) fn met_name(
         &self,
         carrier: &Carrier,
         from: MirBlockId,
         to: MirBlockId,
     ) -> Option<ExecutionCondition> {
-        let held = self.held.at_start.get(&to)?;
-
-        // A name that the second block gives belongs to a value from before the edge.
-        if !self.is_named_at_start(&carrier.value, to) && self.holds(held, carrier) {
-            return Some(carrier.value.clone());
-        }
-
         let mut edges = self
             .edges
             .get(&to)?
