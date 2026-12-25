@@ -85,10 +85,16 @@ pub(in crate::compilation::product::realization) fn atomic_representation_for_ty
 
     let role = crate::compilation::foreign::compiler_known_representation(compilation, *definition);
 
-    if let Some(representation) = role
-        .and_then(|role| bray_checker::atomic_target_representation(role, target.machine().pointer_width_bits().get()))
-    {
-        return Ok(Some(representation));
+    if let Some(role) = role {
+        return Ok(bray_checker::atomic_target_representation(
+            role,
+            target.machine().pointer_width_bits().get(),
+        ));
+    }
+
+    // The size of an open type isn't known.
+    if !values.type_is_concrete(ty) {
+        return Ok(None);
     }
 
     let representation = compilation.declared_type_representation_with_cancellation(*definition, cancellation)?;

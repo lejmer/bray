@@ -73,7 +73,7 @@ pub enum PredicateDomain {
     Execution,
 }
 
-/// What a type condition states about a type. It follows from the parts of the type, and no declaration implements it.
+/// What a type condition states about a type. It follows from the type, and no declaration implements it.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
 #[semantic(family = Declaration)]
 pub enum TypeCondition {
@@ -86,6 +86,12 @@ pub enum TypeCondition {
     /// A value of the type can end anywhere.
     #[semantic(tag = 3)]
     Disposable,
+    /// The target reads, writes and replaces a value of the type in one atomic step.
+    #[semantic(tag = 4)]
+    Atomic,
+    /// The type is an integer type.
+    #[semantic(tag = 5)]
+    Integer,
 }
 
 impl TypeCondition {
@@ -95,6 +101,8 @@ impl TypeCondition {
             bray_compiler_known::ImplementationHook::TransferableCondition => Some(Self::Transferable),
             bray_compiler_known::ImplementationHook::SelfContainedCondition => Some(Self::SelfContained),
             bray_compiler_known::ImplementationHook::DisposableCondition => Some(Self::Disposable),
+            bray_compiler_known::ImplementationHook::AtomicCondition => Some(Self::Atomic),
+            bray_compiler_known::ImplementationHook::IntegerCondition => Some(Self::Integer),
             _ => None,
         }
     }
@@ -105,7 +113,14 @@ impl TypeCondition {
             Self::Transferable => "transferable",
             Self::SelfContained => "self_contained",
             Self::Disposable => "disposable",
+            Self::Atomic => "atomic",
+            Self::Integer => "integer",
         }
+    }
+
+    /// Whether the condition is about how the target represents a value, instead of what the value contains.
+    pub const fn is_about_representation(self) -> bool {
+        matches!(self, Self::Atomic | Self::Integer)
     }
 }
 

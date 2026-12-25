@@ -13,25 +13,6 @@ pub(crate) fn can_lower_directly(
     hook == ImplementationHook::NumericTruncate || values.substitution_is_concrete(callable.substitution())
 }
 
-/// Answers a numeric policy's question about its type arguments, for a call whose type arguments are concrete.
-pub(crate) fn type_query(
-    values: &SemanticValueStore,
-    symbols: &AvailableCompilerKnownSymbols,
-    callable: CallableInstanceData,
-    hook: ImplementationHook,
-    pointer_width: u16,
-) -> bool {
-    match hook {
-        ImplementationHook::NumericInteger => {
-            bray_symbols::integer_policy_representation(values, symbols, callable).is_some()
-        }
-        ImplementationHook::NumericTruncationSupported => {
-            NumericTruncation::for_instance(values, symbols, callable, pointer_width).is_some()
-        }
-        _ => panic!("numeric policy {hook:?} isn't a question about its type arguments"),
-    }
-}
-
 #[expect(
     clippy::too_many_arguments,
     reason = "a numeric value joins semantic stores, the checked callable, its hook, target width, input and emission"
@@ -52,13 +33,12 @@ pub(crate) fn lower_numeric_value<E>(
         ty: result,
     };
 
-    if matches!(
-        hook,
-        ImplementationHook::NumericTruncationSupported | ImplementationHook::NumericInteger
-    ) {
+    if hook == ImplementationHook::NumericTruncationSupported {
         assert!(input.is_none(), "numeric type query has no value arguments");
 
-        return Ok(boolean(type_query(values, symbols, callable, hook, pointer_width)));
+        let truncation = NumericTruncation::for_instance(values, symbols, callable, pointer_width);
+
+        return Ok(boolean(truncation.is_some()));
     }
 
     let Some((input, ty)) = input else {

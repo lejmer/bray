@@ -66,79 +66,10 @@ impl TargetAtomicRepresentation {
     }
 }
 
-/// Operations natively available for one atomic representation.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct TargetAtomicOperations {
-    load_store: bool,
-    exchange: bool,
-    compare_exchange: bool,
-    fetch_arithmetic: bool,
-    fetch_bitwise: bool,
-}
-
-impl TargetAtomicOperations {
-    /// Creates the exact operation matrix for one representation.
-    pub const fn new(
-        load_store: bool,
-        exchange: bool,
-        compare_exchange: bool,
-        fetch_arithmetic: bool,
-        fetch_bitwise: bool,
-    ) -> Self {
-        Self {
-            load_store,
-            exchange,
-            compare_exchange,
-            fetch_arithmetic,
-            fetch_bitwise,
-        }
-    }
-
-    /// Returns the complete integer operation matrix.
-    pub const fn integer() -> Self {
-        Self::new(true, true, true, true, true)
-    }
-
-    /// Returns the raw-pointer operation matrix.
-    pub const fn pointer() -> Self {
-        Self::new(true, true, true, false, false)
-    }
-
-    /// Returns whether any operation is available.
-    pub const fn any(self) -> bool {
-        self.load_store || self.exchange || self.compare_exchange || self.fetch_arithmetic || self.fetch_bitwise
-    }
-
-    /// Returns whether atomic loads and stores are available.
-    pub const fn load_store(self) -> bool {
-        self.load_store
-    }
-
-    /// Returns whether atomic exchange is available.
-    pub const fn exchange(self) -> bool {
-        self.exchange
-    }
-
-    /// Returns whether strong and weak compare-exchange are available.
-    pub const fn compare_exchange(self) -> bool {
-        self.compare_exchange
-    }
-
-    /// Returns whether arithmetic fetch operations are available.
-    pub const fn fetch_arithmetic(self) -> bool {
-        self.fetch_arithmetic
-    }
-
-    /// Returns whether bitwise fetch operations are available.
-    pub const fn fetch_bitwise(self) -> bool {
-        self.fetch_bitwise
-    }
-}
-
 /// Availability and guarantees for one atomic representation.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct TargetAtomicRepresentationSupport {
-    operations: TargetAtomicOperations,
+    is_available: bool,
     required_alignment: NonZeroU64,
     always_lock_free: bool,
     wait_notify: bool,
@@ -146,34 +77,28 @@ pub struct TargetAtomicRepresentationSupport {
 }
 
 impl TargetAtomicRepresentationSupport {
-    /// Creates internally consistent representation properties.
-    pub const fn try_new(
-        operations: TargetAtomicOperations,
+    /// Creates the properties of a representation that the target can read, write and replace in one atomic step.
+    pub const fn available(
         required_alignment: NonZeroU64,
         always_lock_free: bool,
         wait_notify: bool,
         cross_process: bool,
-    ) -> Option<Self> {
-        if !required_alignment.is_power_of_two()
-            || ((!operations.any()) && (always_lock_free || wait_notify || cross_process))
-            || (wait_notify && !operations.load_store())
-        {
-            return None;
-        }
+    ) -> Self {
+        assert!(required_alignment.is_power_of_two(), "an atomic alignment is a power of two");
 
-        Some(Self {
-            operations,
+        Self {
+            is_available: true,
             required_alignment,
             always_lock_free,
             wait_notify,
             cross_process,
-        })
+        }
     }
 
     /// Creates an unavailable representation with its natural alignment.
     pub const fn unavailable(required_alignment: NonZeroU64) -> Self {
         Self {
-            operations: TargetAtomicOperations::new(false, false, false, false, false),
+            is_available: false,
             required_alignment,
             always_lock_free: false,
             wait_notify: false,
@@ -181,9 +106,9 @@ impl TargetAtomicRepresentationSupport {
         }
     }
 
-    /// Returns the exact operation matrix.
-    pub const fn operations(self) -> TargetAtomicOperations {
-        self.operations
+    /// Returns whether the target has atomic operations for the representation.
+    pub const fn is_available(self) -> bool {
+        self.is_available
     }
 
     /// Returns the alignment required for protected atomic storage.
@@ -240,32 +165,32 @@ impl TargetAtomicSupport {
 
     /// Returns whether atomic `u8` operations are available.
     pub const fn u8(self) -> bool {
-        self.representation(TargetAtomicRepresentation::U8).operations().any()
+        self.representation(TargetAtomicRepresentation::U8).is_available()
     }
 
     /// Returns whether atomic `u16` operations are available.
     pub const fn u16(self) -> bool {
-        self.representation(TargetAtomicRepresentation::U16).operations().any()
+        self.representation(TargetAtomicRepresentation::U16).is_available()
     }
 
     /// Returns whether atomic `u32` operations are available.
     pub const fn u32(self) -> bool {
-        self.representation(TargetAtomicRepresentation::U32).operations().any()
+        self.representation(TargetAtomicRepresentation::U32).is_available()
     }
 
     /// Returns whether atomic `u64` operations are available.
     pub const fn u64(self) -> bool {
-        self.representation(TargetAtomicRepresentation::U64).operations().any()
+        self.representation(TargetAtomicRepresentation::U64).is_available()
     }
 
     /// Returns whether atomic `u128` operations are available.
     pub const fn u128(self) -> bool {
-        self.representation(TargetAtomicRepresentation::U128).operations().any()
+        self.representation(TargetAtomicRepresentation::U128).is_available()
     }
 
     /// Returns whether atomic pointer operations are available.
     pub const fn pointer(self) -> bool {
-        self.representation(TargetAtomicRepresentation::Pointer).operations().any()
+        self.representation(TargetAtomicRepresentation::Pointer).is_available()
     }
 }
 
@@ -292,9 +217,7 @@ const fn unavailable(alignment: u64) -> TargetAtomicRepresentationSupport {
 
 #[cfg(test)]
 mod tests {
-    use std::num::NonZeroU64;
-
-    use super::{TargetAtomicOperations, TargetAtomicRepresentation, TargetAtomicRepresentationSupport};
+    use super::TargetAtomicRepresentation;
 
     #[test]
     fn plain_storage_sizes_map_only_to_supported_integer_representations() {
@@ -305,16 +228,5 @@ mod tests {
 
         assert_eq!(TargetAtomicRepresentation::for_storage_size(3), None);
         assert_eq!(TargetAtomicRepresentation::for_storage_size(0), None);
-    }
-
-    #[test]
-    fn wait_requires_atomic_load_support() {
-        let alignment = NonZeroU64::new(4).unwrap_or(NonZeroU64::MIN);
-        let exchange_only = TargetAtomicOperations::new(false, true, false, false, false);
-
-        assert_eq!(
-            TargetAtomicRepresentationSupport::try_new(exchange_only, alignment, false, true, false,),
-            None
-        );
     }
 }

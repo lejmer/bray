@@ -69,6 +69,7 @@ func entry()
 }
 
 func initialize<T>(pos value: T) -> core.atomic.Atomic<T>
+    with(atomic<T>())
 {
     return core.atomic.initialize<T>(value);
 }
@@ -84,6 +85,7 @@ const ATOMIC_LIBRARY_SOURCE: &str = r#"module app;
 using core.atomic;
 
 func initialize<T>(pos value: T) -> core.atomic.Atomic<T>
+    with(atomic<T>())
 {
     return core.atomic.initialize<T>(value);
 }

@@ -373,14 +373,7 @@ mod tests {
         let atomic = |kind| properties.atomics().representation(kind);
         let alignment = std::num::NonZeroU64::new(16).expect("fixture alignment is nonzero");
 
-        let over_aligned = TargetAtomicRepresentationSupport::try_new(
-            bray_target::TargetAtomicOperations::integer(),
-            alignment,
-            false,
-            false,
-            false,
-        )
-        .expect("fixture target supports an over-aligned atomic representation");
+        let over_aligned = TargetAtomicRepresentationSupport::available(alignment, false, false, false);
 
         let properties = bray_target::TargetProperties::new(
             properties.identity().clone(),

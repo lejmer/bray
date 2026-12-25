@@ -519,8 +519,8 @@ pub trait CheckerRequestContext: Sync {
         substitution: bray_symbols::GenericSubstitutionId,
     ) -> CheckerQueryResult<Option<TypeId>, Self::UpstreamError>;
 
-    /// Returns the target atomic representation selected for one concrete plain-storage type.
-    fn plain_storage_atomic_representation(
+    /// Returns how the target represents an atomic value of a type, if it is atomic and not open.
+    fn atomic_representation(
         &self,
         _ty: TypeId,
     ) -> CheckerQueryResult<Option<bray_target::TargetAtomicRepresentation>, Self::UpstreamError> {

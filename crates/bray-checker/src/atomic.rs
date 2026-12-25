@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use bray_bound_tree::{
     AtomicFetchKind, BoundExpressionId, CheckedMemoryOperationKind, CheckedMemoryOperations, MemoryOrder,
 };
@@ -8,9 +6,7 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticMemoryOperation, SeverityKind,
 };
-use bray_symbols::{
-    DeclaredLayoutMode, DeclaredStorageShape, GenericArgument, GenericSubstitutionId, TypeData, TypeId,
-};
+use bray_symbols::{GenericArgument, TypeId};
 use bray_target::TargetAtomicRepresentation;
 
 use crate::diagnostic::expression_span;
@@ -88,23 +84,10 @@ where
         }
     };
 
-    let Some(representation) = operation_representation(request, &parsed, diagnostics)? else {
-        add_unavailable_atomic_operation_diagnostic(request, expression, operation, diagnostics)?;
-
-        return Ok(None);
-    };
-
-    let available = match representation {
-        AtomicRepresentationResolution::Known(representation) => {
-            value_operation_allowed(hook, representation) && operation_available(request, hook, representation.target)
-        }
-        // Not every element type can park a thread, and an open one does not show whether it can.
-        AtomicRepresentationResolution::OpenGeneric => {
-            !matches!(hook, Hook::AtomicWait | Hook::AtomicNotifyOne | Hook::AtomicNotifyAll)
-        }
-    };
-
-    if !available {
+    // The conditions of the call show that the other operations are available for the type.
+    if matches!(hook, Hook::AtomicWait | Hook::AtomicNotifyOne | Hook::AtomicNotifyAll)
+        && !can_park_a_thread(request, &parsed)?
+    {
         add_unavailable_atomic_operation_diagnostic(request, expression, operation, diagnostics)?;
 
         return Ok(None);
@@ -221,33 +204,6 @@ pub const fn atomic_target_representation(
     }
 }
 
-const fn value_operation_allowed(hook: ImplementationHook, representation: AtomicValueRepresentation) -> bool {
-    if !matches!(
-        hook,
-        ImplementationHook::AtomicFetchAdd
-            | ImplementationHook::AtomicFetchSub
-            | ImplementationHook::AtomicFetchAnd
-            | ImplementationHook::AtomicFetchOr
-            | ImplementationHook::AtomicFetchXor
-    ) {
-        return true;
-    }
-
-    representation.integer
-}
-
-#[derive(Clone, Copy)]
-struct AtomicValueRepresentation {
-    target: TargetAtomicRepresentation,
-    integer: bool,
-}
-
-#[derive(Clone, Copy)]
-enum AtomicRepresentationResolution {
-    Known(AtomicValueRepresentation),
-    OpenGeneric,
-}
-
 #[derive(Clone, Copy)]
 enum AtomicGenericArgument {
     Type(TypeId),
@@ -277,136 +233,26 @@ where
         .collect()
 }
 
-fn operation_representation<C>(
+/// Whether the target can wait for a change of an atomic value. An open type doesn't show whether it can.
+fn can_park_a_thread<C>(
     request: CheckerUnitView<'_, C>,
     arguments: &[AtomicGenericArgument],
-    diagnostics: &mut DiagnosticBag,
-) -> Result<Option<AtomicRepresentationResolution>, CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>>
+) -> Result<bool, CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>>
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(value) = atomic_value_type(arguments) else {
-        return Ok(Some(AtomicRepresentationResolution::Known(AtomicValueRepresentation {
-            target: TargetAtomicRepresentation::U8,
-            integer: false,
-        })));
-    };
-
-    atomic_value_representation(request, value, diagnostics, &mut BTreeSet::new())
-}
-
-fn atomic_value_representation<C>(
-    request: CheckerUnitView<'_, C>,
-    value: TypeId,
-    diagnostics: &mut DiagnosticBag,
-    pending: &mut BTreeSet<TypeId>,
-) -> Result<Option<AtomicRepresentationResolution>, CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    if !pending.insert(value) {
-        return Ok(None);
-    }
-
-    let role = crate::representation::type_representation(request, value);
-
-    if let Some(role) = role {
-        pending.remove(&value);
-
-        return Ok(
-            atomic_target_representation(role, request.selected_target().machine().pointer_width_bits().get()).map(
-                |target| {
-                    AtomicRepresentationResolution::Known(AtomicValueRepresentation {
-                        target,
-                        integer: role.integer_representation().is_some(),
-                    })
-                },
-            ),
-        );
-    }
-
-    let data = request.semantic_values().type_data(value);
-
-    if matches!(data, TypeData::TypeParameter(_)) {
-        pending.remove(&value);
-
-        return Ok(Some(AtomicRepresentationResolution::OpenGeneric));
-    }
-
-    let TypeData::Named { definition, substitution } = data else {
-        pending.remove(&value);
-
-        return Ok(None);
+    let Some(AtomicGenericArgument::Type(value)) = arguments.first() else {
+        panic!("waiting and notifying name the type of the atomic value first");
     };
 
     let representation = request
-        .declared_type_representation(*definition)
+        .context()
+        .atomic_representation(*value)
         .map_err(CheckerOutcome::from_query_error)?;
 
-    // The support remains available to other consumers, so retain its diagnostics here.
-    diagnostics.add_range(representation.diagnostics().clone());
+    let atomics = request.selected_target().properties().atomics();
 
-    let representation = representation.value();
-
-    if representation.is_recovered() || !representation.has_finite_size() {
-        pending.remove(&value);
-
-        return Ok(None);
-    }
-
-    let result = if representation.layout() == DeclaredLayoutMode::Transparent {
-        transparent_atomic_representation(request, representation.storage(), *substitution, diagnostics, pending)?
-    } else if representation.is_plain_storage() {
-        request
-            .plain_storage_atomic_representation(value)
-            .map_err(CheckerOutcome::from_query_error)?
-            .map(|target| AtomicRepresentationResolution::Known(AtomicValueRepresentation { target, integer: false }))
-    } else {
-        None
-    };
-
-    pending.remove(&value);
-
-    Ok(result)
-}
-
-fn transparent_atomic_representation<C>(
-    request: CheckerUnitView<'_, C>,
-    storage: &DeclaredStorageShape,
-    substitution: GenericSubstitutionId,
-    diagnostics: &mut DiagnosticBag,
-    pending: &mut BTreeSet<TypeId>,
-) -> Result<Option<AtomicRepresentationResolution>, CheckerOutcome<CheckedMemoryOperations, C::UpstreamError>>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let DeclaredStorageShape::Structure(members) = storage else {
-        return Ok(None);
-    };
-
-    let [member] = members.as_ref() else {
-        return Ok(None);
-    };
-
-    let checked = crate::constant::checked_substituted_type(request.context(), member.ty(), substitution)
-        .map_err(CheckerOutcome::from_query_error)?;
-
-    let (member_type, checked_diagnostics) = checked.into_parts();
-
-    diagnostics.add_range(checked_diagnostics);
-
-    let Some(member_type) = member_type else {
-        return Ok(None);
-    };
-
-    atomic_value_representation(request, member_type, diagnostics, pending)
-}
-
-fn atomic_value_type(arguments: &[AtomicGenericArgument]) -> Option<TypeId> {
-    arguments.iter().find_map(|argument| match argument {
-        AtomicGenericArgument::Type(value) => Some(*value),
-        AtomicGenericArgument::Order(_) => None,
-    })
+    Ok(representation.is_some_and(|representation| atomics.representation(representation).wait_notify()))
 }
 
 const fn fetch_kind(hook: ImplementationHook) -> AtomicFetchKind {
@@ -417,32 +263,6 @@ const fn fetch_kind(hook: ImplementationHook) -> AtomicFetchKind {
         ImplementationHook::AtomicFetchOr => AtomicFetchKind::Or,
         ImplementationHook::AtomicFetchXor => AtomicFetchKind::Xor,
         _ => panic!("atomic fetch hook required"),
-    }
-}
-
-fn operation_available<C>(
-    request: CheckerUnitView<'_, C>,
-    hook: ImplementationHook,
-    representation: TargetAtomicRepresentation,
-) -> bool
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    use ImplementationHook as Hook;
-
-    let support = request.selected_target().properties().atomics().representation(representation);
-
-    let operations = support.operations();
-
-    match hook {
-        Hook::AtomicInitialize | Hook::AtomicLoad | Hook::AtomicStore => operations.load_store(),
-        Hook::AtomicExchange => operations.exchange(),
-        Hook::AtomicCompareExchange | Hook::AtomicCompareExchangeWeak => operations.compare_exchange(),
-        Hook::AtomicFetchAdd | Hook::AtomicFetchSub => operations.fetch_arithmetic(),
-        Hook::AtomicFetchAnd | Hook::AtomicFetchOr | Hook::AtomicFetchXor => operations.fetch_bitwise(),
-        Hook::AtomicWait | Hook::AtomicNotifyOne | Hook::AtomicNotifyAll => support.wait_notify(),
-        Hook::AtomicFence | Hook::AtomicSingleThreadFence => request.selected_target().properties().atomics().any(),
-        _ => false,
     }
 }
 
