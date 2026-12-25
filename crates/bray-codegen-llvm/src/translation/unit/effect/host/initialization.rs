@@ -32,6 +32,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let context = self.types.context();
         let usize = crate::native::pointer_integer_type(context, self.request.target());
 
+        let capacity = host
+            .capacity_limits()
+            .tasks()
+            .map_or(u64::MAX, |capacity| u64::from(capacity.get()));
+
         // Local and migratable placement are queue capabilities. Actual worker
         // service demand remains separate from these scalar selection bits.
         // Reachable task lanes select the main-thread bit.
@@ -57,7 +62,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let configuration_type = crate::native::runtime_configuration_type(context, self.request.target());
 
         let configuration = configuration_type.const_named_struct(&[
-            usize.const_all_ones().into(),
+            usize.const_int(capacity, false).into(),
             usize.const_all_ones().into(),
             context.i32_type().const_int(capabilities, false).into(),
         ]);

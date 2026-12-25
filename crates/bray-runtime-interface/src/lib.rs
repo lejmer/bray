@@ -30,7 +30,7 @@ pub use bray_runtime_model::{
 pub use compatibility::{RuntimeRequirements, RuntimeRequirementsMergeError};
 pub use contract::{
     ExecutableEntryResult, ExecutableHostContract, ExecutableHostContractBuildError, ExecutableHostContractBuilder,
-    ExecutableHostEntry, ExecutableHostEntryId, RootExecution, selected_runtime_role_symbol,
+    ExecutableHostEntry, ExecutableHostEntryId, ExecutionCapacityLimits, RootExecution, selected_runtime_role_symbol,
 };
 pub use family::PlatformServiceFamily;
 pub use platform::{PlatformAbiType, PlatformServiceBinding, PlatformServiceRole, PlatformServiceSignature};
