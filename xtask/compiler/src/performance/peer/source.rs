@@ -3,6 +3,8 @@ use super::super::model::PeerLanguage;
 pub(super) const RUST_SOURCE: &str = concat!(
     include_str!("../../../../fixtures/performance-peer.rs"),
     "\n",
+    include_str!("../../../../fixtures/performance-collections.rs"),
+    "\n",
     include_str!("../../../../fixtures/performance-real-formatting.rs")
 );
 pub(super) const CPP_SOURCE: &str = concat!(
