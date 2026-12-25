@@ -352,11 +352,6 @@ fn operation_parts(
                 "outgoing_discharge"
             }
         }
-        MirOperationKind::Quiesce { place, .. } => {
-            parts.place("place", place, context)?;
-
-            "quiesce"
-        }
         MirOperationKind::ReleaseBuffer { place, .. } => {
             parts.place("place", place, context)?;
 
@@ -367,10 +362,8 @@ fn operation_parts(
 
             "release_owned_storage"
         }
-        MirOperationKind::Destroy { place, abandoned, .. } => {
+        MirOperationKind::Destroy { place, .. } => {
             parts.place("place", place, context)?;
-
-            parts.optional_operand("abandoned", abandoned.as_ref(), context)?;
 
             "destroy"
         }

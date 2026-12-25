@@ -52,7 +52,7 @@ fn scoped_selected_calls_emit_native_artifacts() {
 
 #[test]
 #[ignore = "tier:native"]
-fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
+fn buffer_destruction_emits_element_paths() {
     let source = r#"
         trusted module std.test;
         using internal std.memory;
@@ -352,10 +352,7 @@ fn replacement_cleanup_helpers_emit_checked_outcomes() {
 
             assert_eq!(
                 signature.parameters().len(),
-                if matches!(
-                    lifecycle.role(),
-                    bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic)
-                ) {
+                if matches!(lifecycle.role(), bray_ir::MirGeneratedLifecycleRole::Destroy) {
                     4
                 } else {
                     3

@@ -400,7 +400,6 @@ impl<'body> PromiseScan<'body> {
             MirOperationKind::Async(MirAsyncOperation::PublishTerminalState { .. }) => true,
             MirOperationKind::Async(_)
             | MirOperationKind::Host(_)
-            | MirOperationKind::Quiesce { .. }
             | MirOperationKind::ReleaseBuffer { .. }
             | MirOperationKind::ReleaseOwnedStorage { .. }
             | MirOperationKind::Destroy { .. } => false,

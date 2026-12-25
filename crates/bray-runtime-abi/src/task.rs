@@ -19,16 +19,12 @@ pub type NativeValueCleanupFactory = extern "C" fn(
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct NativeTaskObservationGlue {
-    /// Resolves child work while retaining the represented result.
-    pub quiesce: Option<NativeValueCleanupFactory>,
-    /// Resolves an abandoned result, including asynchronous finalization.
+    /// Creates the inactive computation that ends the result, including asynchronous finalization.
     pub resolve: Option<NativeValueCleanupFactory>,
     /// Broadcasts cancellation to the result's child runs.
     pub broadcast: Option<NativeValueCleanupCallback>,
-    /// Destroys the already quiescent result synchronously as abandoned.
-    pub destroy: Option<NativeValueCleanupCallback>,
-    /// Concrete backing required by the quiescence factory, or null if trivial.
-    pub quiesce_storage: *const NativeCleanupStorageShape,
+    /// Ends the result for synchronous code, which waits for asynchronous finalization with its thread.
+    pub end: Option<NativeValueCleanupCallback>,
     /// Concrete backing required by the resolution factory, or null if trivial.
     pub resolve_storage: *const NativeCleanupStorageShape,
     /// Checked requirements of synchronous result disposal.
@@ -107,15 +103,13 @@ mod tests {
 
     #[test]
     fn observation_glue_matches_bray_metadata() {
-        assert_abi_layout!(NativeTaskObservationGlue, size: 64, align: 8, fields: {
-            quiesce: 0,
-            resolve: 8,
-            broadcast: 16,
-            destroy: 24,
-            quiesce_storage: 32,
-            resolve_storage: 40,
-            requirements: 48,
-            provider: 56,
+        assert_abi_layout!(NativeTaskObservationGlue, size: 48, align: 8, fields: {
+            resolve: 0,
+            broadcast: 8,
+            end: 16,
+            resolve_storage: 24,
+            requirements: 32,
+            provider: 40,
         });
     }
 

@@ -483,17 +483,9 @@ impl Compilation {
         .then(|| self.concrete_codegen_lifecycle(bray_ir::MirHelperReference::StaticFinalize(ty), target))
         .transpose()?;
 
-        let destroy = (!self.codegen_lifecycle_is_trivial(
-            &bray_ir::MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Dynamic),
-            cancellation,
-        )?)
-        .then(|| {
-            self.concrete_codegen_lifecycle(
-                bray_ir::MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Dynamic),
-                target,
-            )
-        })
-        .transpose()?;
+        let destroy = (!self.codegen_lifecycle_is_trivial(&bray_ir::MirHelperReference::Destroy(ty), cancellation)?)
+            .then(|| self.concrete_codegen_lifecycle(bray_ir::MirHelperReference::Destroy(ty), target))
+            .transpose()?;
 
         let evaluated = self.evaluate_static_initializer(
             declaration,

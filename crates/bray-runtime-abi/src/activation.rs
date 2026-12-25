@@ -99,11 +99,7 @@ impl NativeActivationOperation {
     pub fn is_resumable(self) -> bool {
         match self {
             Self::Resume | Self::Cancel => true,
-            Self::Resolve(exit) => {
-                exit != NativeFrameExit::RETAINED_DESTRUCTION
-                    && exit != NativeFrameExit::SYNCHRONOUS_DISPOSAL
-                    && exit != NativeFrameExit::SYNCHRONOUS_QUIESCENCE
-            }
+            Self::Resolve(exit) => exit != NativeFrameExit::SYNCHRONOUS_DISPOSAL,
             Self::Broadcast | Self::Move(_) | Self::Destroy => false,
         }
     }

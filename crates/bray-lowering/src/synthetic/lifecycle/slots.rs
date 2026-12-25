@@ -44,7 +44,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let ends = matches!(
             role,
-            MirGeneratedLifecycleRole::Destroy(_) | MirGeneratedLifecycleRole::ReleaseBuffer
+            MirGeneratedLifecycleRole::Destroy | MirGeneratedLifecycleRole::ReleaseBuffer
         );
 
         let (sequence, capacity) = self.push_slot_sequence(builder, block, source, &slots, lifecycle.element)?;

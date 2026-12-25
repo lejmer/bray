@@ -17,14 +17,14 @@ internal union Exit
     Cancelled;
     Panicked;
     RuntimeFailure;
-    Quiescence;
-    RetainedDestruction;
     SynchronousDisposal;
-    SynchronousQuiescence;
 }
 
 // The number of `Exit` cases. Every resolve-argument bound uses it.
-internal const EXIT_COUNT: usize = 8;
+internal const EXIT_COUNT: usize = 5;
+
+// The resolve argument that ends a frame which never ran without suspending.
+internal const SYNCHRONOUS_DISPOSAL: usize = 4;
 
 @copy
 @layout(c, tag = u32)
@@ -332,10 +332,7 @@ trusted internal func selected_operation(pos operation: u32, pos argument: usize
                 case 1 { yield Operation.Resolve(Exit.Cancelled); }
                 case 2 { yield Operation.Resolve(Exit.Panicked); }
                 case 3 { yield Operation.Resolve(Exit.RuntimeFailure); }
-                case 4 { yield Operation.Resolve(Exit.Quiescence); }
-                case 5 { yield Operation.Resolve(Exit.RetainedDestruction); }
-                case 6 { yield Operation.Resolve(Exit.SynchronousDisposal); }
-                case 7 { yield Operation.Resolve(Exit.SynchronousQuiescence); }
+                case 4 { yield Operation.Resolve(Exit.SynchronousDisposal); }
                 case _ { yield trusted core.target.abort(); }
             };
         }
@@ -354,10 +351,7 @@ internal func exit_code(pos cleanup_exit: Exit) -> u32
         case Cancelled { yield 1; }
         case Panicked { yield 2; }
         case RuntimeFailure { yield 3; }
-        case Quiescence { yield 4; }
-        case RetainedDestruction { yield 5; }
-        case SynchronousDisposal { yield 6; }
-        case SynchronousQuiescence { yield 7; }
+        case SynchronousDisposal { yield 4; }
     };
 }
 
@@ -367,11 +361,7 @@ internal func resumable(pos operation: Operation) -> bool
     return match operation
     {
         case Resume | Cancel { yield true; }
-        case Resolve(cleanup_exit)
-        {
-            yield !(cleanup_exit matches Exit.RetainedDestruction | Exit.SynchronousDisposal |
-                Exit.SynchronousQuiescence);
-        }
+        case Resolve(cleanup_exit) { yield !(cleanup_exit matches Exit.SynchronousDisposal); }
         case Broadcast | Move(_) | Destroy { yield false; }
     };
 }

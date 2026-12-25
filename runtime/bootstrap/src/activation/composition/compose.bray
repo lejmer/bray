@@ -18,9 +18,7 @@ using std.memory;
 // parent-frame destination large enough for this exact child result. The parent
 // retains it until the transferred outcome is consumed before cancellation.
 //
-// Abandonment and retained quiescence require destination zero and never enter
-// the body. Quiescence returns terminal capture ownership to the original future.
-// Its source slot and resident provider remain owned until synchronous destruction.
+// Abandonment requires destination zero and never enters the body.
 trusted internal predicate authorized(
     parent: DataPointer<bray.runtime.bootstrap.activation.Header>,
     token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
@@ -41,7 +39,7 @@ trusted internal func compose(
     pos ready: FunctionPointer<bray.runtime.bootstrap.activation.callback.Ready>
 ) -> usize
     requires(
-        disposition <= 2,
+        disposition <= 1,
         trusted authorized(
             parent = parent,
             token = token,
@@ -130,7 +128,7 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
     )
     uses(intrinsic)
 {
-    if owner.request.disposition > 2
+    if owner.request.disposition > 1
     {
         return 0;
     }
@@ -161,11 +159,7 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
         yield 0;
     };
 
-    let argument: usize = if disposition == 2
-    {
-        yield 4;
-    }
-    else if disposition != 0
+    let argument: usize = if disposition != 0
     {
         yield 3;
     }
@@ -348,20 +342,6 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
     trusted connect(&mut admitted, child, execution, address);
 
     return address;
-}
-
-// Abandonment cannot revoke the retained owner's later destruction obligation.
-internal func abandon(pos disposition: u32) -> u32
-    executes(pure, total)
-{
-    if disposition == 0
-    {
-        return 1;
-    }
-    else
-    {
-        return disposition;
-    }
 }
 
 // The metadata protocol retains both owners through provider reentry.

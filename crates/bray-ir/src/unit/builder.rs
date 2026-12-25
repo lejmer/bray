@@ -1391,7 +1391,7 @@ mod tests {
             let report = MirPlace::new(report_storage, [], ty);
 
             let operation = if fallible {
-                MirOperationKind::Destroy { collection: None, place, abandoned: None }
+                MirOperationKind::Destroy { collection: None, place }
             } else {
                 MirOperationKind::Store {
                     kind: crate::MirStoreKind::Initialize,

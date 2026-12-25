@@ -70,7 +70,7 @@ trusted internal func cleanup_shape(
     return trusted std.memory.read<bray.runtime.bootstrap.storage.Descriptor>(pointer);
 }
 
-trusted internal func discharge_helper(pos owner: &mut Invocation, pos quiescence: bool)
+trusted internal func discharge_helper(pos owner: &mut Invocation)
     requires(trusted invoked(owner = &owner.acquisition.claim), trusted bray.runtime.bootstrap.pool.protocol_access())
     ensures(trusted invoked(owner = &owner.acquisition.claim))
     when(owner.acquisition.operation == 5)
@@ -78,29 +78,12 @@ trusted internal func discharge_helper(pos owner: &mut Invocation, pos quiescenc
         ensures(owner.acquisition.operation == 5)
     }
 {
-    let admitted = if quiescence
-    {
-        yield (trusted read_state(&owner.*)).quiesce_admitted;
-    }
-    else
-    {
-        yield (trusted read_state(&owner.*)).resolve_admitted;
-    };
-
-    if !admitted
+    if !(trusted read_state(&owner.*)).resolve_admitted
     {
         return;
     }
 
-    let pointer = if quiescence
-    {
-        yield (trusted read_state(&owner.*)).glue.quiesce_storage.address;
-    }
-    else
-    {
-        yield (trusted read_state(&owner.*)).glue.resolve_storage.address;
-    };
-
+    let pointer = (trusted read_state(&owner.*)).glue.resolve_storage.address;
     let shapes = [trusted cleanup_shape(&owner.*, pointer)];
 
     let bundle: bray.runtime.bootstrap.storage.Bundle =
@@ -109,14 +92,7 @@ trusted internal func discharge_helper(pos owner: &mut Invocation, pos quiescenc
         descriptors = &shapes[..]
     };
 
-    if quiescence
-    {
-        trusted set_quiesce_admitted(owner, false);
-    }
-    else
-    {
-        trusted set_resolve_admitted(owner, false);
-    }
+    trusted set_resolve_admitted(owner, false);
 
     trusted bray.runtime.bootstrap.outgoing.discharge(
         std.memory.address_of<bray.runtime.bootstrap.storage.Bundle>(&bundle)
@@ -125,7 +101,7 @@ trusted internal func discharge_helper(pos owner: &mut Invocation, pos quiescenc
 
 trusted internal func synchronous_cleanup(
     pos owner: &mut Invocation,
-    pos destruction: bool
+    pos pointer: DataPointer<u8>
 ) -> bray.runtime.bootstrap.activation.Progress
     requires(trusted invoked(owner = &owner.acquisition.claim), trusted bray.runtime.bootstrap.pool.protocol_access())
     ensures(
@@ -134,15 +110,6 @@ trusted internal func synchronous_cleanup(
     )
     uses(intrinsic, layout_reinterpret, foreign_call)
 {
-    let pointer = if destruction
-    {
-        yield (trusted read_state(&owner.*)).glue.destroy.address;
-    }
-    else
-    {
-        yield (trusted read_state(&owner.*)).glue.broadcast.address;
-    };
-
     if std.memory.is_null<u8>(pointer)
     {
         return progress(1);
@@ -233,51 +200,22 @@ trusted internal func begin_helper(pos owner: &mut Invocation) -> bray.runtime.b
     ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
     uses(intrinsic)
 {
-    let quiescence = (trusted read_state(&owner.*)).disposition == 4;
-
-    let pointer = if quiescence
-    {
-        yield (trusted read_state(&owner.*)).glue.quiesce.address;
-    }
-    else
-    {
-        yield (trusted read_state(&owner.*)).glue.resolve.address;
-    };
+    let pointer = (trusted read_state(&owner.*)).glue.resolve.address;
 
     if std.memory.is_null<u8>(pointer)
     {
-        trusted set_phase(
-            owner,
-            if quiescence
-            {
-                yield QUIESCENT;
-            }
-            else
-            {
-                yield DISPOSED;
-            }
-        );
+        trusted set_phase(owner, DISPOSED);
 
         return progress(1);
     }
 
     trusted shield(&owner.*, true);
 
-    let token = trusted construct_helper(&owner.*, quiescence);
+    let token = trusted construct_helper(&owner.*);
 
-    trusted discharge_helper(owner, quiescence);
+    trusted discharge_helper(owner);
 
-    trusted set_helper(
-        owner,
-        if quiescence
-        {
-            yield 1;
-        }
-        else
-        {
-            yield 2;
-        }
-    );
+    trusted set_helping(owner, true);
 
     let destination = trusted core.target.expose_address<bray.runtime.bootstrap.ReportOutcome>(
         trusted outcome_pointer(&owner.*, true)
@@ -315,17 +253,8 @@ trusted internal func finish_helper(pos owner: &mut Invocation) -> bray.runtime.
     trusted receive_helper(&owner.*);
     trusted shield(&owner.*, false);
 
-    let phase: u32 = if (trusted read_state(&owner.*)).helper == 1
-    {
-        yield QUIESCENT;
-    }
-    else
-    {
-        yield DISPOSED;
-    };
-
-    trusted set_phase(owner, phase);
-    trusted set_helper(owner, 0);
+    trusted set_phase(owner, DISPOSED);
+    trusted set_helping(owner, false);
 
     return trusted collected(owner);
 }
@@ -404,7 +333,7 @@ trusted internal func access_outcomes(pos owner: &mut Invocation) -> &mut Outcom
     ensures(trusted invoked(owner = &owner.acquisition.claim))
     uses(intrinsic, raw_memory, unchecked_alias)
 {
-    if (trusted read_state(&owner.*)).helper != 0
+    if (trusted read_state(&owner.*)).helping
     {
         trusted core.target.abort();
     }
@@ -490,10 +419,7 @@ trusted internal func shield(pos owner: &Invocation, pos entering: bool)
 
 // The native invocation keeps the coallocated borrow live while this actual
 // constructor consumes its preadmitted shape and writes its result slots.
-trusted internal func construct_helper(
-    pos owner: &Invocation,
-    pos quiescence: bool
-) -> bray.runtime.bootstrap.activation.Inactive
+trusted internal func construct_helper(pos owner: &Invocation) -> bray.runtime.bootstrap.activation.Inactive
     requires(trusted invoked(owner = &owner.acquisition.claim))
     ensures(
         trusted invoked(owner = &owner.acquisition.claim),
@@ -502,15 +428,7 @@ trusted internal func construct_helper(
     borrows()
     uses(intrinsic, layout_reinterpret, foreign_call)
 {
-    let pointer = if quiescence
-    {
-        yield (trusted read_state(owner)).glue.quiesce.address;
-    }
-    else
-    {
-        yield (trusted read_state(owner)).glue.resolve.address;
-    };
-
+    let pointer = (trusted read_state(owner)).glue.resolve.address;
     let mut token = empty_token();
 
     let mut outcome: bray.runtime.bootstrap.ReportOutcome =

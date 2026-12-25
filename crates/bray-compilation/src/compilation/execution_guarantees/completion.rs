@@ -865,10 +865,9 @@ mod tests {
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
-        // A frame abandoned before it starts destroys its captures whatever their finalizers promise.
-        let destroys_owner = executing_operations(mir).iter().any(|operation| {
-            matches!(operation, MirOperationKind::Destroy { place, abandoned: None, .. } if place.ty() == ty)
-        });
+        let destroys_owner = executing_operations(mir)
+            .iter()
+            .any(|operation| matches!(operation, MirOperationKind::Destroy { place, .. } if place.ty() == ty));
 
         assert_eq!(
             destroys_owner, completed,

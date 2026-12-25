@@ -41,7 +41,7 @@ mod tests {
 
     use bray_runtime_abi::{
         NativeProductHostDescriptor, NativeProductHostOperation, NativeProductHostState, NativeProductHostStatus,
-        NativeProductIdentity, NativeStaticDuration, NativeStaticFinalizeCallback, NativeStaticFinalizer,
+        NativeProductIdentity, NativeStaticCleanupCallback, NativeStaticDuration, NativeStaticFinalizer,
         NativeStaticHostEntry, NativeStaticIdentity, NativeThreadStaticCleanupRegistration,
     };
 
@@ -130,18 +130,16 @@ mod tests {
 
     extern "C" fn admit_no_backing(_: u32, _: &mut bray_runtime_abi::NativeRunOutcome) {}
 
-    const fn finalizer(finalize: NativeStaticFinalizeCallback) -> NativeStaticFinalizer {
+    const fn finalizer(finalize: NativeStaticCleanupCallback) -> NativeStaticFinalizer {
         NativeStaticFinalizer::new(admit_no_backing, finalize)
     }
 
     extern "C" fn detach_thread_static() {}
 
-    extern "C" fn no_cleanup(_: u32, _: &mut bray_runtime_abi::NativeRunOutcome) {}
+    extern "C" fn no_cleanup(_: &mut bray_runtime_abi::NativeRunOutcome) {}
 
-    extern "C" fn record_product_destruction(abandoned: u32, _: &mut bray_runtime_abi::NativeRunOutcome) {
-        let previous = PRODUCT_DESTRUCTIONS.fetch_add(1, Ordering::SeqCst);
-
-        assert_eq!(abandoned, u32::from(previous == 0));
+    extern "C" fn record_product_destruction(_: &mut bray_runtime_abi::NativeRunOutcome) {
+        PRODUCT_DESTRUCTIONS.fetch_add(1, Ordering::SeqCst);
         record_product_phase(2);
     }
 

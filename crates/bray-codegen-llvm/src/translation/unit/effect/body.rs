@@ -208,14 +208,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
             MirOperationKind::ReleaseBuffer { place, .. }
             | MirOperationKind::ReleaseOwnedStorage { place, .. }
-            | MirOperationKind::Quiesce { place, .. }
+            | MirOperationKind::Destroy { place, .. }
             | MirOperationKind::Cleanup { place, .. } => {
-                self.translate_lifecycle_helper(id, place, None)?;
-
-                None
-            }
-            MirOperationKind::Destroy { place, abandoned, .. } => {
-                self.translate_lifecycle_helper(id, place, abandoned.as_ref())?;
+                self.translate_lifecycle_helper(id, place)?;
 
                 None
             }
@@ -496,7 +491,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
         operation: bray_ir::MirOperationId,
         place: &MirPlace,
-        abandoned: Option<&bray_ir::MirOperand>,
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
         let helpers = self.operation_helpers(operation)?;
 
@@ -524,18 +518,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let mut arguments = vec![self.place(place)?.into()];
 
-        // A box of a trait view keeps the destruction that learns at run time whether its owner was abandoned.
-        if matches!(
-            helper.reference(),
-            MirHelperReference::Destroy(_, disposition)
-                if helper.is_hidden() || *disposition == bray_ir::MirDestructionDisposition::Dynamic
-        ) {
-            arguments.push(match abandoned {
-                Some(value) => self.operand(value)?,
-                None => self.types.context().bool_type().const_zero().into(),
-            });
-        }
-
         let collection = mir_operation.kind().cleanup_collection();
 
         let owned = if collection.is_none() {
@@ -561,7 +543,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         arguments.extend(slots.map(BasicValueEnum::from));
 
         let result = if helper.is_hidden() {
-            self.invoke_hidden_end(place, abandoned.map(|value| self.operand_type(value)), &arguments)?;
+            self.invoke_hidden_end(place, helper.reference(), &arguments)?;
 
             None
         } else {
@@ -712,9 +694,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 Ok(None)
             }
             MirAsyncOperation::BroadcastInactiveFrame { frame, runtime }
-            | MirAsyncOperation::ResolveInactiveFrame { frame, runtime }
-            | MirAsyncOperation::QuiesceInactiveFrame { frame, runtime }
-            | MirAsyncOperation::DestroyInactiveFrame { frame, runtime } => {
+            | MirAsyncOperation::ResolveInactiveFrame { frame, runtime } => {
                 self.cleanup_inactive_frame(frame, *runtime)?;
 
                 Ok(None)

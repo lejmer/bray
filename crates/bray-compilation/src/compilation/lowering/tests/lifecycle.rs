@@ -3025,8 +3025,7 @@ fn a_destructor_tail_leaves_how_an_inactive_future_ends_to_the_owner() {
 
     assert!(!mir.operations().iter().any(|operation| matches!(
         operation.kind(),
-        MirOperationKind::Destroy { abandoned: Some(_), .. }
-            | MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveInactiveFrame { .. })
+        MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveInactiveFrame { .. })
     )));
 }
 
@@ -3184,13 +3183,6 @@ fn retained_capture_cleanup_publishes_frame_outcomes() {
 
     let mir = lowered_mir(&lowered);
 
-    assert!(
-        mir.frame_descriptor()
-            .expect("fixture `frame_descriptor` call must succeed")
-            .capture_cleanup()
-            .is_some()
-    );
-
     let mut cancellation_entries = 0;
 
     for block in mir.blocks() {
@@ -3226,7 +3218,7 @@ fn retained_capture_cleanup_publishes_frame_outcomes() {
 }
 
 #[test]
-fn only_captures_whose_end_can_wait_need_synchronous_entries() {
+fn only_captures_whose_end_can_wait_need_a_synchronous_entry() {
     let application = compilation(
         r#"
         module app;
@@ -3253,13 +3245,12 @@ fn only_captures_whose_end_can_wait_need_synchronous_entries() {
     ] {
         let lowered = crate::test_support::source_function_lowering(&application, name);
 
-        let cleanup = lowered_mir(&lowered)
+        let disposal = lowered_mir(&lowered)
             .frame_descriptor()
             .expect("an async body has a frame")
-            .capture_cleanup()
-            .expect("every fixture captures a value that ends");
+            .synchronous_disposal();
 
-        assert_eq!(cleanup.synchronous().is_some(), waits, "{name}");
+        assert_eq!(disposal.is_some(), waits, "{name}");
     }
 }
 

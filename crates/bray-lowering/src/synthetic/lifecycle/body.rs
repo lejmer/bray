@@ -18,7 +18,6 @@ pub fn lower_lifecycle<C: SyntheticLoweringContext + ?Sized>(
 ) -> Result<MirUnit, C::Error> {
     SyntheticLowerer {
         context,
-        abandoned: None,
         collection: None,
         frame: None,
         frame_states: Vec::new(),
@@ -87,46 +86,8 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             ty,
         );
 
-        let destruction = match role {
-            bray_ir::MirGeneratedLifecycleRole::Destroy(disposition) => Some(disposition),
-            bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => Some(if framed {
-                bray_ir::MirDestructionDisposition::Dynamic
-            } else {
-                bray_ir::MirDestructionDisposition::Ordinary
-            }),
-            _ => None,
-        };
-
-        if let Some(disposition) = destruction {
-            let boolean = self.context.representation_type(RepresentationRole::ScalarBool)?;
-
-            self.abandoned = Some(match disposition {
-                bray_ir::MirDestructionDisposition::Dynamic => {
-                    let argument = builder
-                        .push_storage(source.clone(), MirStorageKind::Parameter(1), boolean)
-                        .map_err(|cause| self.capacity_error(cause))?;
-
-                    MirOperand::Copy(MirPlace::new(argument, [], boolean))
-                }
-                disposition => MirOperand::Immediate {
-                    value: bray_ir::MirImmediateValue::Boolean(
-                        disposition == bray_ir::MirDestructionDisposition::Abandoned,
-                    ),
-                    ty: boolean,
-                },
-            });
-        }
-
         if !matches!(reference, MirHelperReference::StaticFinalize(_)) {
-            self.collection = Some(self.borrow_collection(
-                &mut builder,
-                &source,
-                if destruction == Some(bray_ir::MirDestructionDisposition::Dynamic) {
-                    2
-                } else {
-                    1
-                },
-            )?);
+            self.collection = Some(self.borrow_collection(&mut builder, &source, 1)?);
         }
 
         if framed {
@@ -170,8 +131,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 builder.set_terminator(end, source.clone(), MirTerminatorKind::Return { value: return_value });
             }
             bray_ir::MirGeneratedLifecycleRole::Cleanup(_)
-            | bray_ir::MirGeneratedLifecycleRole::Quiesce
-            | bray_ir::MirGeneratedLifecycleRole::Destroy(_)
+            | bray_ir::MirGeneratedLifecycleRole::Destroy
             | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => {
                 let end = self.push_generated_lifecycle_operations(&mut builder, entry, &source, reference, place)?;
 
@@ -188,7 +148,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         // like a destruction does. The destruction that a box of a trait view hides discharges the hidden owner.
         if matches!(
             role,
-            bray_ir::MirGeneratedLifecycleRole::Destroy(_) | bray_ir::MirGeneratedLifecycleRole::ReleaseOwnedStorage
+            bray_ir::MirGeneratedLifecycleRole::Destroy | bray_ir::MirGeneratedLifecycleRole::ReleaseOwnedStorage
         ) && !self.context.semantic_values().is_owned_view(ty)
         {
             super::outgoing::discharge_owner(&mut builder, ty).map_err(|cause| self.capacity_error(cause))?;
@@ -287,7 +247,7 @@ mod tests {
         type Error = SyntheticLoweringError;
 
         fn contained_owners(&self, ty: TypeId) -> Result<bray_bound_tree::LifecycleAction, Self::Error> {
-            self.lifecycle_action(ty, bray_bound_tree::LifecyclePhase::Quiesce)
+            self.lifecycle_action(ty, bray_bound_tree::LifecyclePhase::Cancel)
         }
 
         fn lifecycle_requires_frame(
@@ -395,10 +355,10 @@ mod tests {
                 .intern_type(TypeData::Array { element: leaf, length })
                 .expect("fixture type must be interned");
 
-            let reference = MirHelperReference::Destroy(array, bray_ir::MirDestructionDisposition::Dynamic);
+            let reference = MirHelperReference::Destroy(array);
 
             let key = MirUnitKey::GeneratedLifecycle(MirGeneratedLifecycleKey::new(
-                MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic),
+                MirGeneratedLifecycleRole::Destroy,
                 [9; 32],
             ));
 
@@ -425,7 +385,7 @@ mod tests {
                         MirOperationKind::Cleanup { .. } | MirOperationKind::Destroy { .. }
                     ))
                     .count(),
-                2
+                1
             );
         }
 
@@ -446,12 +406,10 @@ mod tests {
             .intern_type(TypeData::tuple([leaf, leaf]))
             .expect("fixture type must be interned");
 
-        let reference = MirHelperReference::Destroy(pair, bray_ir::MirDestructionDisposition::Dynamic);
+        let reference = MirHelperReference::Destroy(pair);
 
-        let key = MirUnitKey::GeneratedLifecycle(MirGeneratedLifecycleKey::new(
-            MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic),
-            [4; 32],
-        ));
+        let key =
+            MirUnitKey::GeneratedLifecycle(MirGeneratedLifecycleKey::new(MirGeneratedLifecycleRole::Destroy, [4; 32]));
 
         let mir = lower_lifecycle(
             &context,
@@ -468,9 +426,9 @@ mod tests {
             .operations()
             .iter()
             .filter_map(|operation| {
-                let (finalize, place) = match operation.kind() {
-                    MirOperationKind::Cleanup { place, .. } => (true, place),
-                    MirOperationKind::Destroy { place, .. } => (false, place),
+                let (phase, place) = match operation.kind() {
+                    MirOperationKind::Cleanup { phase, place, .. } => (*phase, place),
+                    MirOperationKind::Destroy { .. } => panic!("an element ends with its own finalizer"),
                     _ => return None,
                 };
 
@@ -483,11 +441,17 @@ mod tests {
                     panic!("tuple teardown must retain the element projection");
                 };
 
-                Some((finalize, *index))
+                Some((phase, *index))
             })
             .collect::<Vec<_>>();
 
-        assert_eq!(operations, [(false, 1), (true, 1), (false, 0), (true, 0)]);
+        assert_eq!(
+            operations,
+            [
+                (MirCleanupPhase::LifecycleResolution, 1),
+                (MirCleanupPhase::LifecycleResolution, 0),
+            ]
+        );
     }
 
     #[test]

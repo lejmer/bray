@@ -60,22 +60,6 @@ impl Compilation {
 
         let mut parameters = vec![CodegenParameterMapping::direct(pointer, None, [])];
 
-        if matches!(
-            reference,
-            MirHelperReference::Destroy(_, bray_ir::MirDestructionDisposition::Dynamic)
-                | MirHelperReference::LifecycleFrame {
-                    role: bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic)
-                        | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer,
-                    ..
-                }
-        ) {
-            parameters.push(CodegenParameterMapping::direct(
-                self.codegen_representation_type(RepresentationRole::ScalarBool)?,
-                None,
-                [],
-            ));
-        }
-
         if !matches!(reference, MirHelperReference::StaticFinalize(_)) {
             for role in [
                 RepresentationRole::ScalarU32,

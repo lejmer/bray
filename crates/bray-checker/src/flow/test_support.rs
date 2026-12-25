@@ -241,11 +241,7 @@ impl Body {
             .push_operation(
                 block,
                 self.source.clone(),
-                MirOperationKind::Destroy {
-                    place: place.clone(),
-                    collection: None,
-                    abandoned: None,
-                },
+                MirOperationKind::Destroy { place: place.clone(), collection: None },
                 None,
             )
             .expect("test operation fits");
@@ -362,7 +358,7 @@ impl Body {
     fn lifecycle_call(&self, arguments: impl IntoIterator<Item = MirOperand>, result: TypeId) -> bray_ir::MirCall {
         bray_ir::MirCall::protocol(
             bray_ir::MirCallTarget::Lifecycle {
-                role: bray_ir::MirGeneratedLifecycleRole::Quiesce,
+                role: bray_ir::MirGeneratedLifecycleRole::Destroy,
                 ty: self.ty,
             },
             bray_bound_tree::BoundCallResult::Immediate(result),

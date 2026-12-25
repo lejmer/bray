@@ -526,7 +526,6 @@ fn other_code(
         }
         MirOperationKind::Async(operation) => runs_other_code(operation),
         MirOperationKind::Host(_)
-        | MirOperationKind::Quiesce { .. }
         | MirOperationKind::ReleaseBuffer { .. }
         | MirOperationKind::ReleaseOwnedStorage { .. } => true,
         _ => false,

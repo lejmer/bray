@@ -171,10 +171,7 @@ mod tests {
         extern "C-unwind" fn resolve(destination: &mut NativeFrameProgress, context: usize, exit: NativeFrameExit) {
             CALLS.with_borrow_mut(|calls| calls.push((3, context, usize::from(exit == NativeFrameExit::PANICKED))));
 
-            if exit != NativeFrameExit::RETAINED_DESTRUCTION
-                && exit != NativeFrameExit::SYNCHRONOUS_DISPOSAL
-                && exit != NativeFrameExit::SYNCHRONOUS_QUIESCENCE
-            {
+            if exit != NativeFrameExit::SYNCHRONOUS_DISPOSAL {
                 *destination = NativeFrameProgress::new(NativeFrameProgressKind::SUSPENDED, 9, 0);
             }
         }
@@ -344,9 +341,7 @@ mod tests {
 
         for operation in [
             NativeActivationOperation::Broadcast,
-            NativeActivationOperation::Resolve(NativeFrameExit::RETAINED_DESTRUCTION),
             NativeActivationOperation::Resolve(NativeFrameExit::SYNCHRONOUS_DISPOSAL),
-            NativeActivationOperation::Resolve(NativeFrameExit::SYNCHRONOUS_QUIESCENCE),
             NativeActivationOperation::Move(37),
             NativeActivationOperation::Destroy,
         ] {
@@ -368,17 +363,7 @@ mod tests {
         }
 
         CALLS.with_borrow(|calls| {
-            assert_eq!(
-                calls.as_slice(),
-                [
-                    (2, 17, 0),
-                    (3, 17, 0),
-                    (3, 17, 0),
-                    (3, 17, 0),
-                    (4, 17, 37),
-                    (5, 17, 0)
-                ]
-            );
+            assert_eq!(calls.as_slice(), [(2, 17, 0), (3, 17, 0), (4, 17, 37), (5, 17, 0)]);
         });
 
         assert_eq!((records.head, records.tail, records.count), (0, 0, 0));

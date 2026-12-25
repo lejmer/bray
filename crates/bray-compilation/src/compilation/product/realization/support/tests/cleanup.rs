@@ -18,12 +18,7 @@ fn string_release_needs_no_outcome_check() {
         .compiler_known_type(RepresentationRole::String)
         .expect("string representation must resolve");
 
-    let generated = generated_lifecycle(
-        &compilation,
-        &target,
-        MirHelperReference::Destroy(string, bray_ir::MirDestructionDisposition::Dynamic),
-        79,
-    );
+    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Destroy(string), 79);
 
     assert_eq!(generated.validate(), Ok(()));
 
@@ -39,7 +34,7 @@ fn string_release_needs_no_outcome_check() {
 }
 
 #[test]
-fn inactive_frame_broadcast_and_destruction_keep_valid_outcome_checks() {
+fn inactive_frame_broadcast_and_resolution_keep_valid_outcome_checks() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
@@ -57,14 +52,12 @@ fn inactive_frame_broadcast_and_destruction_keep_valid_outcome_checks() {
         .expect("fixture unary representation must resolve")
         .expect("successful fixture query must contain its expected result");
 
-    for reference in [
-        MirHelperReference::Cleanup {
-            phase: MirCleanupPhase::TaskCancellation,
-            ty: future,
-        },
-        MirHelperReference::Destroy(future, bray_ir::MirDestructionDisposition::Abandoned),
+    for phase in [
+        MirCleanupPhase::TaskCancellation,
+        MirCleanupPhase::LifecycleResolution,
     ] {
-        let generated = generated_lifecycle(&compilation, &target, reference, 130);
+        let generated =
+            generated_lifecycle(&compilation, &target, MirHelperReference::Cleanup { phase, ty: future }, 130);
 
         assert_eq!(
             generated.validate(),
@@ -295,12 +288,7 @@ using std.memory;
         0
     );
 
-    let cleanup = generated_lifecycle(
-        &compilation,
-        &codegen_target(&compilation),
-        MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Dynamic),
-        83,
-    );
+    let cleanup = generated_lifecycle(&compilation, &codegen_target(&compilation), MirHelperReference::Destroy(ty), 83);
 
     assert!(cleanup.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Memory(memory)
@@ -350,12 +338,7 @@ fn imported_standard_buffer_cleanup_uses_structural_allowance() {
         0
     );
 
-    let cleanup = generated_lifecycle(
-        &compilation,
-        &codegen_target(&compilation),
-        MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Dynamic),
-        84,
-    );
+    let cleanup = generated_lifecycle(&compilation, &codegen_target(&compilation), MirHelperReference::Destroy(ty), 84);
 
     assert!(cleanup.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Memory(memory)
@@ -559,7 +542,7 @@ fn imported_raw_storage_cannot_adopt_an_allocation_twice() {
 }
 
 #[test]
-fn cancellation_and_quiescence_retain_terminal_task_ownership() {
+fn cancellation_retains_terminal_task_ownership() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
@@ -577,44 +560,41 @@ fn cancellation_and_quiescence_retain_terminal_task_ownership() {
         .expect("fixture unary representation must resolve")
         .expect("successful fixture query must contain its expected result");
 
-    for reference in [
-        MirHelperReference::Quiesce(task),
-        MirHelperReference::Cleanup {
-            phase: bray_ir::MirCleanupPhase::TaskCancellation,
-            ty: task,
-        },
-    ] {
-        let generated = generated_lifecycle(&compilation, &target, reference, 92);
+    let generated = generated_lifecycle(
+        &compilation,
+        &target,
+        MirHelperReference::Cleanup { phase: MirCleanupPhase::TaskCancellation, ty: task },
+        92,
+    );
 
-        let resolved = generated
-            .operations()
-            .iter()
-            .filter_map(|operation| match operation.kind() {
-                MirOperationKind::Async(
-                    bray_ir::MirAsyncOperation::ResolveTask { task, .. }
-                    | bray_ir::MirAsyncOperation::RequestTaskCancellation { task, .. },
-                ) => Some(task),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
+    let resolved = generated
+        .operations()
+        .iter()
+        .filter_map(|operation| match operation.kind() {
+            MirOperationKind::Async(
+                bray_ir::MirAsyncOperation::ResolveTask { task, .. }
+                | bray_ir::MirAsyncOperation::RequestTaskCancellation { task, .. },
+            ) => Some(task),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
 
-        assert_eq!(resolved.len(), 1);
-        assert_eq!(resolved[0].ty(), task);
+    assert_eq!(resolved.len(), 1);
+    assert_eq!(resolved[0].ty(), task);
 
-        for operation in generated.operations() {
-            operation.kind().for_each_operand(|operand| {
-                assert!(!matches!(operand, bray_ir::MirOperand::Move(place) if place == resolved[0]));
-            });
-        }
-
-        assert!(!generated.operations().iter().any(|operation| matches!(
-            operation.kind(),
-            MirOperationKind::Async(bray_ir::MirAsyncOperation::DestroyTerminalTask { .. })
-                | MirOperationKind::DischargeOutgoing { .. }
-        )));
-
-        assert_eq!(generated.validate(), Ok(()));
+    for operation in generated.operations() {
+        operation.kind().for_each_operand(|operand| {
+            assert!(!matches!(operand, bray_ir::MirOperand::Move(place) if place == resolved[0]));
+        });
     }
+
+    assert!(!generated.operations().iter().any(|operation| matches!(
+        operation.kind(),
+        MirOperationKind::Async(bray_ir::MirAsyncOperation::DestroyTerminalTask { .. })
+            | MirOperationKind::DischargeOutgoing { .. }
+    )));
+
+    assert_eq!(generated.validate(), Ok(()));
 }
 
 #[test]
@@ -761,7 +741,7 @@ fn implicit_task_resolution_propagates_an_unobserved_child_panic() {
 }
 
 #[test]
-fn incident_quiescence_visits_children_without_parent_finalization_or_destruction() {
+fn cancellation_visits_children_without_parent_finalization_or_destruction() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
@@ -787,7 +767,12 @@ fn incident_quiescence_visits_children_without_parent_finalization_or_destructio
         .intern_type(TypeData::tuple([task, nullable]))
         .expect("fixture type must be interned");
 
-    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Quiesce(pair), 93);
+    let generated = generated_lifecycle(
+        &compilation,
+        &target,
+        MirHelperReference::Cleanup { phase: MirCleanupPhase::TaskCancellation, ty: pair },
+        93,
+    );
 
     let report = compilation
         .codegen_representation_type(RepresentationRole::PanicReport)
@@ -802,7 +787,9 @@ fn incident_quiescence_visits_children_without_parent_finalization_or_destructio
         .operations()
         .iter()
         .filter_map(|operation| match operation.kind() {
-            MirOperationKind::Quiesce { place, .. } => Some(place),
+            MirOperationKind::Cleanup {
+                phase: MirCleanupPhase::TaskCancellation, place, ..
+            } => Some(place),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -818,7 +805,10 @@ fn incident_quiescence_visits_children_without_parent_finalization_or_destructio
 
     assert!(
         !compilation
-            .codegen_lifecycle_is_trivial(&MirHelperReference::Quiesce(pair), &crate::CancellationToken::new())
+            .codegen_lifecycle_is_trivial(
+                &MirHelperReference::Cleanup { phase: MirCleanupPhase::TaskCancellation, ty: pair },
+                &crate::CancellationToken::new()
+            )
             .expect("fixture lifecycle triviality must resolve")
     );
 
@@ -826,7 +816,7 @@ fn incident_quiescence_visits_children_without_parent_finalization_or_destructio
 }
 
 #[test]
-fn incident_quiescence_does_not_select_declared_graceful_or_destructive_calls() {
+fn cancellation_does_not_select_declared_graceful_or_destructive_calls() {
     let compilation = compilation(
         r"
         module app;
@@ -858,58 +848,15 @@ fn incident_quiescence_does_not_select_declared_graceful_or_destructive_calls() 
     .expect("fixture `crate::compilation::substitution::named_type` call must succeed");
 
     let target = codegen_target(&compilation);
-    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Quiesce(ty), 94);
 
-    assert!(generated.operations().is_empty());
-    assert_eq!(generated.validate(), Ok(()));
-}
-
-#[test]
-fn synchronous_incident_quiescence_retains_the_inactive_future() {
-    // A synchronous panic cleanup quiesces a finalizer error that owns an inactive future.
-    // The helper has no frame to suspend, so the runtime quiesces the retained captures.
-    let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
-
-    let values = compilation
-        .semantic_value_store()
-        .expect("fixture compilation must provide its semantic value store");
-
-    let unit = compilation
-        .codegen_representation_type(RepresentationRole::Unit)
-        .expect("fixture type must have a code-generation representation");
-
-    let future = compilation
-        .available_compiler_known_symbols()
-        .unary_representation_type(values, RepresentationRole::Future, unit)
-        .expect("fixture unary representation must resolve")
-        .expect("successful fixture query must contain its expected result");
-
-    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Quiesce(future), 95);
-
-    let quiescence = generated
-        .operations()
-        .iter()
-        .filter_map(|operation| match operation.kind() {
-            MirOperationKind::Async(bray_ir::MirAsyncOperation::QuiesceInactiveFrame { frame, runtime }) => {
-                Some((frame, runtime))
-            }
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-
-    let [(frame, runtime)] = quiescence.as_slice() else {
-        panic!("one synchronous quiescence: {:?}", generated.operations());
-    };
-
-    assert!(
-        matches!(frame, bray_ir::MirOperand::Copy(_)),
-        "quiescence retains the future for its later destruction"
+    let generated = generated_lifecycle(
+        &compilation,
+        &target,
+        MirHelperReference::Cleanup { phase: MirCleanupPhase::TaskCancellation, ty },
+        94,
     );
 
-    assert_eq!(runtime.role(), bray_runtime_interface::RuntimeAbiRole::InactiveFrameQuiescence);
-
-    assert!(generated.frame_descriptor().is_none());
+    assert!(generated.operations().is_empty());
     assert_eq!(generated.validate(), Ok(()));
 }
 
@@ -964,7 +911,7 @@ fn synchronous_resolution_runs_only_an_async_finalizer_in_its_own_frame() {
 }
 
 #[test]
-fn incident_quiescence_keeps_erased_capture_work_nontrivial() {
+fn cancellation_keeps_erased_capture_work_nontrivial() {
     let compilation = compilation("module app; func main() {}");
 
     let values = compilation
@@ -992,7 +939,10 @@ fn incident_quiescence_keeps_erased_capture_work_nontrivial() {
     for ty in [future, nullable, pair] {
         assert!(
             !compilation
-                .codegen_lifecycle_is_trivial(&MirHelperReference::Quiesce(ty), &crate::CancellationToken::new())
+                .codegen_lifecycle_is_trivial(
+                    &MirHelperReference::Cleanup { phase: MirCleanupPhase::TaskCancellation, ty },
+                    &crate::CancellationToken::new()
+                )
                 .expect("fixture lifecycle triviality must resolve")
         );
     }
@@ -1069,82 +1019,73 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
         let target = codegen_target(&compilation);
         let cancellation = crate::CancellationToken::new();
 
-        for reference in [
-            MirHelperReference::Quiesce(buffer),
-            MirHelperReference::Cleanup {
-                phase: MirCleanupPhase::TaskCancellation,
-                ty: buffer,
-            },
-        ] {
-            assert!(
-                !compilation
-                    .codegen_lifecycle_is_trivial(&reference, &cancellation)
-                    .expect("fixture lifecycle triviality must resolve"),
-                "{reference:?}"
-            );
+        let reference = MirHelperReference::Cleanup {
+            phase: MirCleanupPhase::TaskCancellation,
+            ty: buffer,
+        };
 
-            let generated = generated_lifecycle(&compilation, &target, reference.clone(), 97);
+        assert!(
+            !compilation
+                .codegen_lifecycle_is_trivial(&reference, &cancellation)
+                .expect("fixture lifecycle triviality must resolve"),
+            "{reference:?}"
+        );
 
-            assert_eq!(generated.validate(), Ok(()), "{generated:?}");
+        let generated = generated_lifecycle(&compilation, &target, reference.clone(), 97);
 
-            let memory = generated
-                .operations()
-                .iter()
-                .filter_map(|operation| match operation.kind() {
-                    MirOperationKind::Memory(memory) => Some(memory.kind()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>();
+        assert_eq!(generated.validate(), Ok(()), "{generated:?}");
 
-            assert_eq!(
-                memory,
-                [
-                    &CheckedMemoryOperationKind::RawBufferInitializedSliceMut,
-                    &CheckedMemoryOperationKind::SequenceLength
-                ]
-            );
+        let memory = generated
+            .operations()
+            .iter()
+            .filter_map(|operation| match operation.kind() {
+                MirOperationKind::Memory(memory) => Some(memory.kind()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
 
-            let children = generated
-                .operations()
-                .iter()
-                .filter_map(|operation| match operation.kind() {
-                    MirOperationKind::Quiesce { place, .. } => {
-                        assert!(matches!(reference, MirHelperReference::Quiesce(_)));
+        assert_eq!(
+            memory,
+            [
+                &CheckedMemoryOperationKind::RawBufferInitializedSliceMut,
+                &CheckedMemoryOperationKind::SequenceLength
+            ]
+        );
 
-                        Some(place)
-                    }
-                    MirOperationKind::Cleanup { phase, place, .. } => {
-                        assert_eq!(*phase, MirCleanupPhase::TaskCancellation);
-                        assert!(matches!(reference, MirHelperReference::Cleanup { .. }));
+        let children = generated
+            .operations()
+            .iter()
+            .filter_map(|operation| match operation.kind() {
+                MirOperationKind::Cleanup { phase, place, .. } => {
+                    assert_eq!(*phase, MirCleanupPhase::TaskCancellation);
 
-                        Some(place)
-                    }
-                    MirOperationKind::Destroy { .. } | MirOperationKind::DischargeOutgoing { .. } => {
-                        panic!("prefix traversal must retain its owner and elements")
-                    }
-                    _ => None,
-                })
-                .collect::<Vec<_>>();
+                    Some(place)
+                }
+                MirOperationKind::Destroy { .. } | MirOperationKind::DischargeOutgoing { .. } => {
+                    panic!("prefix traversal must retain its owner and elements")
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
 
-            assert_eq!(children.len(), 1, "one indexed body serves every initialized element");
+        assert_eq!(children.len(), 1, "one indexed body serves every initialized element");
 
-            assert!(matches!(
-                children[0]
-                    .projections()
-                    .last()
-                    .expect("fixture sequence must contain its last item")
-                    .kind(),
-                MirProjectionKind::Index(_)
-            ));
+        assert!(matches!(
+            children[0]
+                .projections()
+                .last()
+                .expect("fixture sequence must contain its last item")
+                .kind(),
+            MirProjectionKind::Index(_)
+        ));
 
-            assert!(
-                generated.operations().iter().any(|operation| matches!(
-                    operation.kind(),
-                    MirOperationKind::Binary { operator: bray_ir::MirBinaryOperator::Subtract, .. }
-                )),
-                "prefix traversal follows reverse destruction order"
-            );
-        }
+        assert!(
+            generated.operations().iter().any(|operation| matches!(
+                operation.kind(),
+                MirOperationKind::Binary { operator: bray_ir::MirBinaryOperator::Subtract, .. }
+            )),
+            "prefix traversal follows reverse destruction order"
+        );
     }
 }
 

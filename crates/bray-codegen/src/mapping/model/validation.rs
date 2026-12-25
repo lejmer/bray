@@ -229,9 +229,7 @@ fn operation_runtime_references(
         | MirOperationKind::ReportPanic { runtime, .. } => [Some(*runtime), None, None],
         MirOperationKind::Async(
             MirAsyncOperation::BroadcastInactiveFrame { runtime, .. }
-            | MirAsyncOperation::ResolveInactiveFrame { runtime, .. }
-            | MirAsyncOperation::QuiesceInactiveFrame { runtime, .. }
-            | MirAsyncOperation::DestroyInactiveFrame { runtime, .. },
+            | MirAsyncOperation::ResolveInactiveFrame { runtime, .. },
         ) => [
             Some(*runtime),
             Some(MirRuntimeReference::new(
@@ -321,7 +319,6 @@ fn operation_runtime_references(
         | MirOperationKind::PanicReport(_)
         | MirOperationKind::ReleaseBuffer { .. }
         | MirOperationKind::ReleaseOwnedStorage { .. }
-        | MirOperationKind::Quiesce { .. }
         | MirOperationKind::Destroy { .. }
         | MirOperationKind::Cleanup { .. }
         | MirOperationKind::Host(

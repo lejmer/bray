@@ -166,10 +166,9 @@ impl MirOperationKind {
     /// Returns the place whose value an operation ends.
     pub const fn ended_place(&self) -> Option<&MirPlace> {
         match self {
-            Self::Cleanup { place, .. }
-            | Self::Quiesce { place, .. }
-            | Self::ReleaseBuffer { place, .. }
-            | Self::Destroy { place, .. } => Some(place),
+            Self::Cleanup { place, .. } | Self::ReleaseBuffer { place, .. } | Self::Destroy { place, .. } => {
+                Some(place)
+            }
             _ => None,
         }
     }
@@ -643,7 +642,6 @@ mod tests {
                     MirOperationKind::Destroy {
                         place: self.owner.clone(),
                         collection: Some(Box::new(collection)),
-                        abandoned: None,
                     },
                 );
             }
@@ -751,7 +749,6 @@ mod tests {
             MirOperationKind::Destroy {
                 place: MirPlace::new(receiver, [], exit.owner.ty()),
                 collection: None,
-                abandoned: None,
             },
         );
 

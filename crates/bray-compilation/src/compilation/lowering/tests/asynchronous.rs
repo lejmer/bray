@@ -409,19 +409,22 @@ fn task_operations_retain_normal_completion_before_await() {
             helpers.iter().any(|helper| matches!(
                 helper,
                 bray_ir::MirHelperReference::LifecycleFrame {
-                    role: bray_ir::MirGeneratedLifecycleRole::Quiesce,
+                    role: bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution),
                     ..
                 }
             )),
-            "retained observation quiesces its represented result"
+            "an observation in async code ends its result in a frame"
         );
 
         assert!(
             helpers.iter().any(|helper| matches!(
                 helper,
-                bray_ir::MirHelperReference::Destroy(_, bray_ir::MirDestructionDisposition::Abandoned)
+                bray_ir::MirHelperReference::Cleanup {
+                    phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                    ..
+                }
             )),
-            "later retained disposal destroys its already quiescent result"
+            "synchronous disposal ends the result without a frame"
         );
 
         assert!(

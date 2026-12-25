@@ -62,10 +62,7 @@ pub fn select_lifecycle_action<C: LifecycleSelectionContext + ?Sized>(
     let data = context.semantic_values().type_data(ty);
 
     if let TypeData::Named { definition, substitution } = data {
-        if matches!(
-            phase,
-            LifecyclePhase::Destroy | LifecyclePhase::Cancel | LifecyclePhase::Quiesce
-        ) {
+        if matches!(phase, LifecyclePhase::Destroy | LifecyclePhase::Cancel) {
             if let Some(element) = context.raw_buffer_element(*definition, *substitution)? {
                 return Ok(LifecycleAction::RawBuffer(element));
             }
@@ -117,7 +114,7 @@ pub fn select_lifecycle_action<C: LifecycleSelectionContext + ?Sized>(
     let slot = match phase {
         LifecyclePhase::Finalize => Some(TypeAssociatedLifecycleSlot::Finalizer),
         LifecyclePhase::Destroy => Some(TypeAssociatedLifecycleSlot::Destructor),
-        LifecyclePhase::Cancel | LifecyclePhase::Quiesce | LifecyclePhase::Resolve => None,
+        LifecyclePhase::Cancel | LifecyclePhase::Resolve => None,
     };
 
     if let Some(slot) = slot
@@ -129,9 +126,7 @@ pub fn select_lifecycle_action<C: LifecycleSelectionContext + ?Sized>(
     match phase {
         LifecyclePhase::Finalize => Ok(LifecycleAction::None),
         LifecyclePhase::Resolve => Ok(LifecycleAction::Resolve),
-        LifecyclePhase::Destroy | LifecyclePhase::Cancel | LifecyclePhase::Quiesce => {
-            select_represented_action(context, ty, phase, data)
-        }
+        LifecyclePhase::Destroy | LifecyclePhase::Cancel => select_represented_action(context, ty, phase, data),
     }
 }
 
@@ -365,12 +360,11 @@ mod tests {
             LifecycleAction::Members([leaf, leaf, leaf].into())
         );
 
-        for phase in [LifecyclePhase::Cancel, LifecyclePhase::Quiesce] {
-            assert_eq!(
-                select_lifecycle_action(&context, ty, phase).expect("fixture lifecycle action must resolve"),
-                LifecycleAction::Members([leaf, leaf, leaf].into())
-            );
-        }
+        assert_eq!(
+            select_lifecycle_action(&context, ty, LifecyclePhase::Cancel)
+                .expect("fixture lifecycle action must resolve"),
+            LifecycleAction::Members([leaf, leaf, leaf].into())
+        );
     }
 
     #[test]

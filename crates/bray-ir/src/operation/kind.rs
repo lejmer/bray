@@ -209,13 +209,6 @@ pub enum MirOperationKind {
         /// Runtime discharge boundary.
         runtime: MirRuntimeReference,
     },
-    /// Resolve child runs without finalizing or destroying the retained incident payload.
-    Quiesce {
-        /// Owner whose current child graph is resolved.
-        place: MirPlace,
-        /// Enclosing collection, or a collection owned by this call boundary.
-        collection: Option<Box<crate::MirCleanupCollection>>,
-    },
     /// Resolves buffer contents while retaining the live buffer's local allowance.
     ReleaseBuffer {
         /// Borrowed buffer whose contents and allocation are released.
@@ -241,9 +234,6 @@ pub enum MirOperationKind {
         place: MirPlace,
         /// Enclosing collection, or a collection owned by this call boundary.
         collection: Option<Box<crate::MirCleanupCollection>>,
-        /// Whether inherited graceful cleanup has been abandoned. None selects ordinary cleanup.
-        /// This applies only to the implicit represented tail, not explicit operations or locals.
-        abandoned: Option<MirOperand>,
     },
     /// Perform one checked cleanup phase for a storage place.
     Cleanup {
@@ -356,8 +346,7 @@ impl MirOperationKind {
     /// Whether this operation introduces an owning cleanup boundary.
     pub fn owns_cleanup_collection(&self) -> bool {
         match self {
-            Self::Quiesce { collection, .. }
-            | Self::ReleaseBuffer { collection, .. }
+            Self::ReleaseBuffer { collection, .. }
             | Self::ReleaseOwnedStorage { collection, .. }
             | Self::Destroy { collection, .. }
             | Self::Cleanup { collection, .. } => collection.is_none(),
@@ -368,8 +357,7 @@ impl MirOperationKind {
     /// Returns the enclosing collection borrowed by structural cleanup.
     pub fn cleanup_collection(&self) -> Option<&crate::MirCleanupCollection> {
         match self {
-            Self::Quiesce { collection, .. }
-            | Self::ReleaseBuffer { collection, .. }
+            Self::ReleaseBuffer { collection, .. }
             | Self::ReleaseOwnedStorage { collection, .. }
             | Self::Destroy { collection, .. }
             | Self::Cleanup { collection, .. } => collection.as_deref(),
@@ -379,8 +367,7 @@ impl MirOperationKind {
 
     pub(crate) fn cleanup_collection_slot(&mut self) -> Option<&mut Option<Box<crate::MirCleanupCollection>>> {
         match self {
-            Self::Quiesce { collection, .. }
-            | Self::ReleaseBuffer { collection, .. }
+            Self::ReleaseBuffer { collection, .. }
             | Self::ReleaseOwnedStorage { collection, .. }
             | Self::Destroy { collection, .. }
             | Self::Cleanup { collection, .. } => Some(collection),

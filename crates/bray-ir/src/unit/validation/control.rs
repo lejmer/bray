@@ -258,13 +258,10 @@ fn validate_call_outcome_check(
             crate::MirAsyncOperation::CommitAwaitedCompletion { .. }
             | crate::MirAsyncOperation::BroadcastInactiveFrame { .. }
             | crate::MirAsyncOperation::ResolveInactiveFrame { .. }
-            | crate::MirAsyncOperation::QuiesceInactiveFrame { .. }
-            | crate::MirAsyncOperation::RunInactiveFrame { .. }
-            | crate::MirAsyncOperation::DestroyInactiveFrame { .. },
+            | crate::MirAsyncOperation::RunInactiveFrame { .. },
         )
         | crate::MirOperationKind::AdmitOutgoing { .. }
         | crate::MirOperationKind::Cleanup { .. }
-        | crate::MirOperationKind::Quiesce { .. }
         | crate::MirOperationKind::ReleaseBuffer { .. }
         | crate::MirOperationKind::ReleaseOwnedStorage { .. }
         | crate::MirOperationKind::Destroy { .. } => true,

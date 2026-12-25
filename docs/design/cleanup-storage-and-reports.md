@@ -57,7 +57,7 @@ The caller owns graceful shutdown. A blocked attempt returns with that owner ins
 dependencies. The resident Bray host owns product storage and admitted fallback cleanup from formation. Both use one
 terminal state. Bound services retain execution, affinity and reporting through fallback completion, so retaining bytes
 alone cannot satisfy the duty. The language shutdown chapter defines
-[ordinary finalization and abnormal abandonment](../language/async-and-concurrency/execution-roots-and-product-shutdown.md#shutdown-ownership-and-normal-finalization).
+[shutdown ownership and normal finalization](../language/async-and-concurrency/execution-roots-and-product-shutdown.md#shutdown-ownership-and-normal-finalization).
 
 ## Resident services and execution contexts
 

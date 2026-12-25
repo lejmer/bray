@@ -47,8 +47,7 @@ fn incident(receiver: usize) -> NativeRunOutcome {
 extern "C" fn finalize(output: &mut NativeRunOutcome) {
     *output = incident(1);
 }
-extern "C" fn destroy(abandoned: u32, output: &mut NativeRunOutcome) {
-    assert_eq!(abandoned, 1);
+extern "C" fn destroy(output: &mut NativeRunOutcome) {
     assert_eq!(OBSERVATIONS.get(), 1);
     RECEIVER.set(2);
     *output = incident(2);
@@ -106,7 +105,7 @@ fn foreign_callback_during_thread_cleanup_restores_the_execution() {
         NativeStaticIdentity::new([0; 32])
     }
 
-    extern "C" fn no_destruction(_: u32, _: &mut NativeRunOutcome) {}
+    extern "C" fn no_destruction(_: &mut NativeRunOutcome) {}
 
     fn executing() -> bool {
         crate::native::retain_current_runtime()

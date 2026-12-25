@@ -66,7 +66,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let place = MirPlace::new(owner, [], pointer).project(bray_ir::MirProjectionKind::Dereference, target);
 
-        let (work, finished) = if matches!(role, MirGeneratedLifecycleRole::Destroy(_))
+        let (work, finished) = if matches!(role, MirGeneratedLifecycleRole::Destroy)
             && matches!(
                 self.context.semantic_values().type_data(target),
                 TypeData::OwnedIndirection { .. }
@@ -289,23 +289,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         role: MirGeneratedLifecycleRole,
         place: MirPlace,
     ) -> Result<MirBlockId, C::Error> {
-        let role = match role {
-            MirGeneratedLifecycleRole::Destroy(_) => {
-                MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic)
-            }
-            role => role,
-        };
-
         let ty = place.ty();
         let outcome = self.cleanup_outcome(builder, block, source)?;
         let mut arguments = vec![self.borrow_frame_argument(builder, block, source, place)?];
-
-        if matches!(
-            role,
-            MirGeneratedLifecycleRole::Destroy(_) | MirGeneratedLifecycleRole::ReleaseBuffer
-        ) {
-            arguments.push(self.abandoned.clone().expect("destruction keeps its disposition"));
-        }
 
         for place in outcome.collection().places() {
             arguments.push(self.borrow_frame_argument(builder, block, source, place.clone())?);

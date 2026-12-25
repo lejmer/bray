@@ -1,4 +1,5 @@
 use bray_codegen::{CodegenFailure, CodegenInstance, CodegenRequest};
+use bray_runtime_abi::NativeFrameExit;
 use bray_runtime_interface::ProtectedFrameOperation;
 use inkwell::{
     context::Context,
@@ -147,7 +148,7 @@ pub(super) fn translate_state_callback<'context>(
     let operation = callback_entry(context, &builder, function, context_type, storage, operation)?;
 
     // Capture resolution overrides the ordinary cancellation routing.
-    let (state, operation) = capture_entry(context, &builder, function, descriptor, state, operation)?;
+    let (state, operation) = disposal_entry(context, &builder, function, descriptor, state, operation)?;
 
     for state in descriptor.states() {
         let block = context.append_basic_block(function, "frame.state.known");
@@ -257,7 +258,9 @@ fn callback_entry<'context>(
         .build_int_compare(
             inkwell::IntPredicate::EQ,
             argument,
-            argument.get_type().const_int(3, false),
+            argument
+                .get_type()
+                .const_int(u64::from(NativeFrameExit::RUNTIME_FAILURE.code()), false),
             "frame.abandoning",
         )
         .map_err(CodegenFailure::backend_library)?;
@@ -266,7 +269,9 @@ fn callback_entry<'context>(
         .build_int_compare(
             inkwell::IntPredicate::EQ,
             argument,
-            argument.get_type().const_int(6, false),
+            argument
+                .get_type()
+                .const_int(u64::from(NativeFrameExit::SYNCHRONOUS_DISPOSAL.code()), false),
             "frame.inactive.disposal",
         )
         .map_err(CodegenFailure::backend_library)?;
@@ -294,7 +299,7 @@ fn callback_entry<'context>(
         .map(|value| value.into_int_value())
 }
 
-fn capture_entry<'context>(
+fn disposal_entry<'context>(
     context: &'context Context,
     builder: &inkwell::builder::Builder<'context>,
     function: inkwell::values::FunctionValue<'context>,
@@ -302,6 +307,10 @@ fn capture_entry<'context>(
     state: inkwell::values::IntValue<'context>,
     operation: inkwell::values::IntValue<'context>,
 ) -> Result<(inkwell::values::IntValue<'context>, inkwell::values::IntValue<'context>), CodegenFailure> {
+    let Some(entry) = descriptor.synchronous_disposal() else {
+        return Ok((state, operation));
+    };
+
     let argument = function
         .get_nth_param(3)
         .expect("state query retains its operation argument")
@@ -317,47 +326,44 @@ fn capture_entry<'context>(
             inkwell::IntPredicate::EQ,
             requested_operation,
             context.i32_type().const_int(3, false),
-            "frame.capture.resolve",
+            "frame.disposal.resolve",
         )
         .map_err(CodegenFailure::backend_library)?;
 
-    let mut selected = state;
-    let mut selected_operation = operation;
+    let requested = builder
+        .build_int_compare(
+            inkwell::IntPredicate::EQ,
+            argument,
+            argument
+                .get_type()
+                .const_int(u64::from(NativeFrameExit::SYNCHRONOUS_DISPOSAL.code()), false),
+            "frame.disposing",
+        )
+        .map_err(CodegenFailure::backend_library)?;
 
-    for (exit, entry) in super::support::capture_exits(descriptor) {
-        let requested = builder
-            .build_int_compare(
-                inkwell::IntPredicate::EQ,
-                argument,
-                argument.get_type().const_int(exit, false),
-                "frame.capture.exit",
-            )
-            .map_err(CodegenFailure::backend_library)?;
+    let requested = builder
+        .build_and(resolving, requested, "frame.disposal.requested")
+        .map_err(CodegenFailure::backend_library)?;
 
-        let requested = builder
-            .build_and(resolving, requested, "frame.capture.requested")
-            .map_err(CodegenFailure::backend_library)?;
+    let selected = builder
+        .build_select(
+            requested,
+            state.get_type().const_int(u64::from(entry.raw()), false),
+            state,
+            "frame.disposal.entry",
+        )
+        .map_err(CodegenFailure::backend_library)?
+        .into_int_value();
 
-        selected = builder
-            .build_select(
-                requested,
-                state.get_type().const_int(u64::from(entry.raw()), false),
-                selected,
-                "frame.capture.entry",
-            )
-            .map_err(CodegenFailure::backend_library)?
-            .into_int_value();
-
-        selected_operation = builder
-            .build_select(
-                requested,
-                operation.get_type().const_zero(),
-                selected_operation,
-                "frame.capture.operation",
-            )
-            .map_err(CodegenFailure::backend_library)?
-            .into_int_value();
-    }
+    let selected_operation = builder
+        .build_select(
+            requested,
+            operation.get_type().const_zero(),
+            operation,
+            "frame.disposal.operation",
+        )
+        .map_err(CodegenFailure::backend_library)?
+        .into_int_value();
 
     Ok((selected, selected_operation))
 }

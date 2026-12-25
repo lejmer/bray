@@ -12,7 +12,7 @@ pub use descriptor::NativeProductHostDescriptor;
 pub use model::{
     NativeCleanupIncident, NativeProductHostObservation, NativeProductHostOperation, NativeProductHostState,
     NativeProductHostStatus, NativeProductIdentity, NativeStaticAccessCallback, NativeStaticAdmissionCallback,
-    NativeStaticCleanupCallback, NativeStaticDuration, NativeStaticFinalizeCallback, NativeStaticFinalizer,
-    NativeStaticHostEntry, NativeStaticIdentity, NativeStaticTransitionCallback, NativeThreadStaticCleanupRegistration,
-    NativeTypeIdentity, PRODUCT_HOST_ABI_VERSION,
+    NativeStaticCleanupCallback, NativeStaticDuration, NativeStaticFinalizer, NativeStaticHostEntry,
+    NativeStaticIdentity, NativeStaticTransitionCallback, NativeThreadStaticCleanupRegistration, NativeTypeIdentity,
+    PRODUCT_HOST_ABI_VERSION,
 };

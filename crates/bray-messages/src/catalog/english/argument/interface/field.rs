@@ -230,7 +230,7 @@ const fn format_english_executable_template_field(field: DiagnosticExecutableTem
         Field::FrameStateCount => "frame state count",
         Field::FrameCompletionState => "frame completion state",
         Field::FrameOptionalResult => "frame optional-result flag",
-        Field::FrameCaptureCleanup => "frame capture-cleanup state",
+        Field::FrameSynchronousDisposal => "frame synchronous-disposal state",
         Field::FrameCompletionCleanup => "frame completion-cleanup flag",
         Field::FrameInitializer => "frame initializer",
         Field::FrameComposition => "frame composition",

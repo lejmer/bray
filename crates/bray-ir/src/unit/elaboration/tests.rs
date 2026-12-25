@@ -253,10 +253,7 @@ fn an_exit_ends_its_values_in_order_and_runs_a_flagged_end_only_while_its_flag_i
 
     let (operations, terminator) = block(&elaborated, else_edge.target());
 
-    assert_eq!(
-        operations,
-        [MirOperationKind::Destroy { collection: None, place: kept, abandoned: None }]
-    );
+    assert_eq!(operations, [MirOperationKind::Destroy { collection: None, place: kept }]);
 
     assert_eq!(block(&elaborated, successor(&terminator)), (Vec::new(), RETURN));
 }
@@ -286,7 +283,6 @@ fn a_cleanup_that_can_suspend_follows_the_stores_of_its_block() {
     let cleanup = MirOperationKind::Destroy {
         place: owner.clone(),
         collection: Some(Box::new(collection)),
-        abandoned: None,
     };
 
     body.push(ending, cleanup.clone());

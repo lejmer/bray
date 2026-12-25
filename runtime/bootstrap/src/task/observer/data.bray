@@ -8,11 +8,9 @@ using internal bray.runtime.bootstrap;
 @layout(c)
 internal struct Glue
 {
-    quiesce: core.memory.SharedPointer<u8>;
     resolve: core.memory.SharedPointer<u8>;
     broadcast: core.memory.SharedPointer<u8>;
-    destroy: core.memory.SharedPointer<u8>;
-    quiesce_storage: core.memory.SharedPointer<bray.runtime.bootstrap.storage.Descriptor>;
+    end: core.memory.SharedPointer<u8>;
     resolve_storage: core.memory.SharedPointer<bray.runtime.bootstrap.storage.Descriptor>;
     requirements: bray.runtime.bootstrap.activation.requirements.State;
     provider: usize;
@@ -50,9 +48,8 @@ internal struct State
     mut cancelling: bool;
     mut phase: u32;
     mut failure: usize;
-    mut disposition: u32;
-    mut helper: u32;
-    mut quiesce_admitted: bool;
+    mut ending: bool;
+    mut helping: bool;
     mut resolve_admitted: bool;
 }
 
@@ -64,13 +61,11 @@ internal const RETIRED: u32 = 2;
 
 internal const MOVED: u32 = 3;
 
-internal const QUIESCENT: u32 = 4;
+internal const DISPOSED: u32 = 4;
 
-internal const DISPOSED: u32 = 5;
+internal const FAILED: u32 = 5;
 
-internal const FAILED: u32 = 6;
-
-internal const FAILED_RETIRED: u32 = 7;
+internal const FAILED_RETIRED: u32 = 6;
 
 // Each acquisition belongs to its complete observer owner. Projection APIs
 // accept that owner and derive its context. None accepts a detached claim.

@@ -215,7 +215,7 @@ impl Compilation {
 
         for helper in [
             MirHelperReference::StaticFinalize(ty),
-            MirHelperReference::Destroy(ty, bray_ir::MirDestructionDisposition::Dynamic),
+            MirHelperReference::Destroy(ty),
             MirHelperReference::Cleanup { phase: MirCleanupPhase::TaskCancellation, ty },
         ] {
             if self.codegen_lifecycle_is_trivial(&helper, cancellation)? {
@@ -229,21 +229,18 @@ impl Compilation {
             if matches!(helper, MirHelperReference::Destroy(..))
                 && (action.visits_buffer() || matches!(action, bray_bound_tree::LifecycleAction::Owned { .. }))
             {
-                for role in [
-                    if action.visits_buffer() {
-                        bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer
-                    } else {
-                        bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic)
-                    },
-                    bray_ir::MirGeneratedLifecycleRole::Quiesce,
-                ] {
-                    if self.lifecycle_requires_frame(ty, role, cancellation)? {
-                        requirements.push((
-                            self.concrete_codegen_lifecycle(MirHelperReference::LifecycleFrame { role, ty }, &target)?,
-                            self.codegen_representation_type(RepresentationRole::Unit)?,
-                            CallableExecution::Asynchronous,
-                        ));
-                    }
+                let role = if action.visits_buffer() {
+                    bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer
+                } else {
+                    bray_ir::MirGeneratedLifecycleRole::Destroy
+                };
+
+                if self.lifecycle_requires_frame(ty, role, cancellation)? {
+                    requirements.push((
+                        self.concrete_codegen_lifecycle(MirHelperReference::LifecycleFrame { role, ty }, &target)?,
+                        self.codegen_representation_type(RepresentationRole::Unit)?,
+                        CallableExecution::Asynchronous,
+                    ));
                 }
             }
 
