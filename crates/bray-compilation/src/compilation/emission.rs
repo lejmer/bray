@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -62,12 +63,10 @@ impl Compilation {
 
         let inputs = CodegenUnitLookup::new(units, mappings);
 
-        let outcomes = self
-            .state
-            .fact_runtime
-            .map_indexed(requests.len(), |index| {
-                let request = &requests[index];
-
+        let mut planned = requests
+            .iter()
+            .enumerate()
+            .map(|(index, request)| {
                 let unit = inputs
                     .unit(request.unit())
                     .unwrap_or_else(|| panic!("emission plan must retain unit for {:?}", request.unit()));
@@ -76,13 +75,33 @@ impl Compilation {
                     .mappings(request.unit())
                     .unwrap_or_else(|| panic!("emission plan must retain mappings for {:?}", request.unit()));
 
-                self.codegen_artifact_with_cancellation(unit, mappings, target, options, request, cancellation)
+                (index, request, unit, mappings)
+            })
+            .collect::<Vec<_>>();
+
+        // Workers claim the units in this order. A large unit that starts last would run alone at the end.
+        planned.sort_by_key(|(_, _, unit, _)| Reverse(unit.estimated_work()));
+
+        let mut outcomes = self
+            .state
+            .fact_runtime
+            .map_indexed(planned.len(), |position| {
+                let (index, request, unit, mappings) = planned[position];
+
+                let outcome = self
+                    .codegen_artifact_with_cancellation(unit, mappings, target, options, request, cancellation)
                     .map_err(|error| EmissionCodegenErrorKind::Request {
                         unit: request.unit().clone(),
                         error: Box::new(error),
-                    })
+                    });
+
+                (index, outcome)
             })
             .map_err(|error| EmissionCodegenError::new(EmissionCodegenErrorKind::Query(error), DiagnosticBag::new()))?;
+
+        outcomes.sort_unstable_by_key(|(index, _)| *index);
+
+        let outcomes = outcomes.into_iter().map(|(_, outcome)| outcome).collect::<Vec<_>>();
 
         finish_backend_contributions(plan, requests, &outcomes, cancellation)
     }
