@@ -270,11 +270,11 @@ trusted internal func collected(pos owner: &mut Invocation) -> bray.runtime.boot
     let report = trusted take_collected_report(&mut outcomes, false);
     let incoming = trusted take_collected_report(&mut outcomes, true);
 
-    let kind: u32 = if outcomes.collection.state == 3 || outcomes.incoming.state == 2
+    let kind: u32 = if outcomes.collection.state == 2 || outcomes.incoming.state == 2
     {
         yield 3;
     }
-    else if outcomes.collection.state == 2 || outcomes.incoming.state == 1
+    else if outcomes.collection.state == 1 || outcomes.incoming.state == 1
     {
         yield 2;
     }

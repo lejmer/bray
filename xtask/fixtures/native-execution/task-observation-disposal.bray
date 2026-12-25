@@ -41,6 +41,21 @@ struct Waiting
     }
 }
 
+struct Failing
+{
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        panic("the finalizer of a dropped result failed");
+    }
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 0>(&DESTROYED, value = 1);
+    }
+}
+
 async func finished<T>(pos value: T) -> T
 {
     core.atomic.store<bool, 2>(&STARTED, true);
@@ -112,14 +127,30 @@ async func dispose<T>(pos value: T, pos running: bool, pos cancelling: bool, pos
 async func verify<T>(pos value: T, pos running: bool, pos cancelling: bool, pos waiting: bool)
     requires(same_thread_execution())
 {
-    core.atomic.store<usize, 4>(&FINALIZED, 0);
-    core.atomic.store<usize, 4>(&DESTROYED, 0);
-    core.atomic.store<bool, 2>(&STARTED, false);
+    reset();
 
     await dispose<T>(value, running, cancelling, waiting);
 
     assert(core.atomic.load<usize, 1>(&FINALIZED) == 1, "the result was not finalized once");
     assert(core.atomic.load<usize, 1>(&DESTROYED) == 1, "the result was not destroyed once");
+}
+
+func reset()
+{
+    core.atomic.store<usize, 4>(&FINALIZED, 0);
+    core.atomic.store<usize, 4>(&DESTROYED, 0);
+    core.atomic.store<bool, 2>(&STARTED, false);
+}
+
+async func verify_panic(pos waiting: bool)
+    requires(same_thread_execution())
+{
+    reset();
+
+    let outcome = await dispose<Failing>(Failing {}, false, false, waiting).start().join();
+
+    assert(outcome matches Panicked(_), "the panic of a dropped result's finalizer was lost");
+    assert(core.atomic.load<usize, 1>(&DESTROYED) == 1, "the failing result was not destroyed once");
 }
 
 async func main()
@@ -133,5 +164,12 @@ async func main()
 
         await verify<Plain>(Plain {}, running, cancelling, waiting);
         await verify<Waiting>(Waiting {}, running, cancelling, waiting);
+    }
+
+    for mode in 0..2
+    {
+        let waiting = mode == 1;
+
+        await verify_panic(waiting);
     }
 }
