@@ -206,10 +206,7 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
         memory: MirMemoryOperation,
     ) -> Result<(MirBlockId, Option<bray_ir::MirValueId>), LoweringError> {
-        if !matches!(
-            memory.kind(),
-            CheckedMemoryOperationKind::RawBufferRelease { .. } | CheckedMemoryOperationKind::RawBufferReplace { .. }
-        ) {
+        if !memory.kind().releases_buffer() {
             let result = memory.result_type();
 
             let commit = self.builder.push_operation(

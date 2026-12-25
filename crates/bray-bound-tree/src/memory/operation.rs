@@ -783,6 +783,11 @@ impl CheckedMemoryOperationKind {
     pub const fn requires_checked_outcome(&self) -> bool {
         matches!(self, Self::RawAllocate | Self::RawBufferAllocate | Self::Allocate)
     }
+
+    /// Returns whether this operation releases the memory of a buffer, which first ends the values in it.
+    pub const fn releases_buffer(&self) -> bool {
+        matches!(self, Self::RawBufferRelease { .. } | Self::RawBufferReplace { .. })
+    }
 }
 
 #[cfg(test)]

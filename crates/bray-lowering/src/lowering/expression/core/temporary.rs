@@ -1,10 +1,10 @@
 use bray_bound_tree::{
     BoundCallResult, BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind,
-    SemanticSelection,
+    CheckedMemoryOperation, CheckedMemoryOperationKind, SelectedCall, SemanticSelection,
 };
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{MirOperand, MirOperationKind, MirPlace, MirStorageKind, MirStoreKind};
-use bray_symbols::{CallableAbi, TypeId};
+use bray_symbols::TypeId;
 
 use super::super::super::LoweringError;
 use super::super::super::block::LoweredExpression;
@@ -52,15 +52,7 @@ impl Lowerer<'_> {
             }
 
             let may_change_block = match self.input.semantic_selections().expression(expression) {
-                Some(SemanticSelection::Call(selection)) => {
-                    selection.evaluates_defaults()
-                        || (selection.abi() == CallableAbi::Bray
-                            && matches!(selection.resolution().result(), BoundCallResult::Immediate(_))
-                            && selection.implementation_hook().is_none())
-                        // A call of a compiler-provided function whose operation was rejected stays a call.
-                        || (selection.may_enter_current_run_cancellation()
-                            && self.input.memory_operation(expression).is_none())
-                }
+                Some(SemanticSelection::Call(selection)) => self.call_may_change_block(expression, selection),
                 Some(SemanticSelection::Operation(operation)) => {
                     let constructs = matches!(operation, bray_bound_tree::SelectedOperation::Construction(_))
                         || matches!(operation, bray_bound_tree::SelectedOperation::Member(member)
@@ -96,6 +88,24 @@ impl Lowerer<'_> {
         }
 
         false
+    }
+
+    /// Whether the evaluation of a call can go on in another block than the one it starts in.
+    fn call_may_change_block(&self, expression: BoundExpressionId, selection: &SelectedCall) -> bool {
+        if selection.evaluates_defaults() {
+            return true;
+        }
+
+        match self.input.memory_operation(expression).map(CheckedMemoryOperation::kind) {
+            Some(CheckedMemoryOperationKind::InlineAssembly { labels, .. }) => labels.is_some(),
+            Some(kind) => kind.requires_checked_outcome() || kind.releases_buffer(),
+            // Only a compiler-provided function that can neither fail nor create a future is lowered as plain operations.
+            None => {
+                selection.implementation_hook().is_none()
+                    || !matches!(selection.resolution().result(), BoundCallResult::Immediate(_))
+                    || selection.may_enter_current_run_cancellation()
+            }
+        }
     }
 
     pub(in crate::lowering) fn materialize_temporary(
