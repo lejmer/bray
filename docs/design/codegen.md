@@ -44,8 +44,8 @@ wherever the unit boundaries fall. Exported functions stay selectable on their o
 An optimized unit also receives copies of the small functions that it calls in other units. The backend uses a copy only
 to inline it. A function that no other unit refers to is local to its unit, so the backend can remove it after inlining.
 
-The backend inlines by size before it looks at how many callers a function has. A rare large part, such as the growth of
-a buffer, then stays a call and doesn't keep the short function around it out of other functions.
+A rare large part, such as the growth of a buffer, stays apart from the short function that calls it. The backend can
+then still copy the short function into its callers. A longer function takes in a part that nothing else calls.
 
 When a product is linked with link-time optimization, its units are only prepared for it. The linker runs the full
 optimization once, with the rest of the program in view.
