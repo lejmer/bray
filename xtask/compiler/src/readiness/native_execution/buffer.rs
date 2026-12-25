@@ -7,7 +7,7 @@ use bray_target::NativeTarget;
 use bray_tooling::{load_llvm_compilation, source_inputs_from_file_arguments};
 
 use super::core::{NativeAuditTarget, execute_product};
-use super::fixtures::{PRODUCT_NAME, STANDARD_MEMORY_SOURCE};
+use super::fixtures::{PRODUCT_NAME, STANDARD_CHARACTER_SOURCE, STANDARD_MEMORY_SOURCE, STANDARD_STRING_SOURCE};
 
 const STANDARD_BUFFER_FIXTURES: &[&str] = &[
     "xtask/fixtures/native-execution/standard-raw-buffer.bray",
@@ -24,7 +24,6 @@ const STANDARD_BUFFER_FIXTURES: &[&str] = &[
 const STANDARD_ROOT_SOURCE: &str = "standard-library/std/src/std.bray";
 const STANDARD_BYTES_ROOT_SOURCE: &str = "standard-library/std/src/bytes.bray";
 const STANDARD_BYTES_SOURCE: &str = "standard-library/std/src/bytes/buffer.bray";
-const STANDARD_CHARACTER_SOURCE: &str = "standard-library/std/src/character.bray";
 const STANDARD_NUMERIC_LIMITS_SOURCE: &str = "standard-library/std/src/numeric/limits.bray";
 const STANDARD_FORMAT_ROOT_SOURCE: &str = "standard-library/std/src/format.bray";
 const STANDARD_FORMAT_OPTIONS_SOURCE: &str = "standard-library/std/src/format/options.bray";
@@ -34,7 +33,6 @@ const STANDARD_FORMAT_INTEGER_WIDTH_SOURCE: &str = "standard-library/std/src/for
 const STANDARD_FORMAT_RENDERING_SOURCE: &str = "standard-library/std/src/format/rendering.bray";
 const STANDARD_FORMAT_FIXTURE: &str = "xtask/fixtures/native-execution/standard-format.bray";
 const STANDARD_PLATFORM_FIXTURE: &str = "xtask/fixtures/native-execution/standard-platform.bray";
-const STANDARD_STRING_SOURCE: &str = "standard-library/std/src/string.bray";
 const STANDARD_FORMAT_FIXTURES: &[&str] = &[
     STANDARD_ROOT_SOURCE,
     STANDARD_MEMORY_SOURCE,

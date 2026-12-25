@@ -248,7 +248,7 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
 
     let next_key = source_trait_callable_fulfillment_body_key(&compilation, "next");
 
-    assert!(implementation_hooks_for_key(&compilation, "next", next_key).is_empty());
+    assert_eq!(implementation_hooks_for_key(&compilation, "next", next_key), []);
 
     for (name, key, expected) in [
         (

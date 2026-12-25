@@ -176,10 +176,7 @@ trusted func c_strings_reject_invalid_contents() -> Result<unit, std.ffi.c.Strin
 @test
 func foreign_errors_preserve_structured_categories_and_codes()
 {
-    let mut code: i64? = none;
-    let native_code: i64 = 13;
-
-    code = native_code;
+    let code: i64? = 13;
 
     let error: std.ffi.ForeignError = std.ffi.foreign_error(
         kind = std.ffi.ForeignErrorKind.PermissionDenied,
