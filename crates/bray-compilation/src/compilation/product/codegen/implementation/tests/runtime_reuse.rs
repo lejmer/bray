@@ -343,7 +343,7 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
                 &test_product_identity(),
                 &reachability,
                 CodegenOptions::default(),
-                &BTreeSet::new(),
+                &std::collections::BTreeSet::new(),
                 &target,
                 &cancellation,
             )
