@@ -58,10 +58,18 @@ The nightly and manual `Compiler tests` workflow runs the whole corpus with one 
 Windows, with the `xtask-compiler`, compiler tools and bundles of the [`build` job](testing.md#local-and-ci-verification). A workload failure, a failed peer build or a conformance failure fails the job, and the job retains the
 candidate report. Shared runners make the timings noisy, so CI does not compare them.
 
-The `hello_world` workload builds the `examples/hello_world` source. Its release executable may be at most 5% larger than
-its Rust peer on every host, and conformance fails when it is larger. The allowance absorbs the few hundred bytes that peer
-sizes move between Rust releases. Pull requests do not run the corpus.
-They check the same bound in the [runtime artifact smoke test](runtime-artifacts.md#verify-packaging-and-native-linking).
+Conformance also fails when a release executable is too large:
+
+- `hello_world`, which builds the `examples/hello_world` source, may be at most 5% larger than its Rust peer. The
+  allowance absorbs the few hundred bytes that peer sizes move between Rust releases.
+- Every other workload may be at most 25% larger than the smaller of its Rust and C++ peers.
+- `file_output`, `format_writer`, `monotonic_clock` and `process_context` are compared only with Rust, because their C++
+  peers do little more than call the C library. On Windows, every workload is compared only with Rust, because the C++
+  peers load the C++ library from a DLL.
+- `async_output` and `contended_output` have no limit, because their executables contain the task scheduler.
+
+Pull requests do not run the corpus.
+They check the `hello_world` bound in the [runtime artifact smoke test](runtime-artifacts.md#verify-packaging-and-native-linking).
 
 ## Compare a change
 

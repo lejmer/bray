@@ -4,7 +4,7 @@ use super::super::corpus::WORKLOADS;
 use super::super::model::{
     ArtifactKind, ArtifactReport, PeerLanguage, PerformanceReport, RuntimeLinkage, WorkloadReport,
 };
-use super::super::size_bound::{RUST_SIZE_BOUNDED_WORKLOAD, validate_rust_size_bound};
+use super::super::size_bound::validate_size_bound;
 use super::measurements::{measured_value, validate_identity};
 
 #[cfg(test)]
@@ -53,9 +53,7 @@ pub(in crate::performance) fn conformance_failures(report: &PerformanceReport) -
             failures.push(format!("workload {} storage work differs from the corpus contract: expected {expected:?}, measured allocations {:?}, allocated bytes {:?}, copied bytes {:?}", workload.id, measured_value(&workload.observations.allocation_count), measured_value(&workload.observations.allocated_bytes), measured_value(&workload.observations.copied_bytes)));
         }
 
-        if workload.id == RUST_SIZE_BOUNDED_WORKLOAD
-            && let Err(error) = validate_rust_peer_size(workload)
-        {
+        if let Err(error) = validate_executable_size(workload, report.identity.runtime_linkage) {
             failures.push(format!("workload {}: {error}", workload.id));
         }
     }
@@ -141,23 +139,30 @@ fn validate_dynamic_windows_crt(artifact: &ArtifactReport) -> Result<(), String>
     Ok(())
 }
 
-fn validate_rust_peer_size(workload: &WorkloadReport) -> Result<(), String> {
-    let executable_bytes = |artifacts: &[ArtifactReport]| {
+fn validate_executable_size(workload: &WorkloadReport, linkage: RuntimeLinkage) -> Result<(), String> {
+    let executable_bytes = |owner: &str, artifacts: Option<&[ArtifactReport]>| {
         artifacts
-            .iter()
+            .into_iter()
+            .flatten()
             .find(|artifact| artifact.kind == ArtifactKind::Executable)
             .map(|artifact| artifact.bytes)
+            .ok_or_else(|| format!("the {owner} executable is missing"))
     };
 
-    let bray = executable_bytes(&workload.artifacts).ok_or_else(|| "the Bray executable is missing".to_owned())?;
+    let peer_bytes = |language| {
+        let peer = workload.peers.get(&language);
 
-    let rust = workload
-        .peers
-        .get(&PeerLanguage::Rust)
-        .and_then(|peer| executable_bytes(&peer.artifacts))
-        .ok_or_else(|| "the Rust peer executable is missing".to_owned())?;
+        executable_bytes(&format!("{language:?} peer"), peer.map(|peer| peer.artifacts.as_slice()))
+    };
 
-    validate_rust_size_bound(bray, rust)
+    validate_size_bound(
+        &workload.id,
+        workload.category,
+        linkage,
+        executable_bytes("Bray", Some(&workload.artifacts))?,
+        peer_bytes(PeerLanguage::Rust)?,
+        peer_bytes(PeerLanguage::Cpp)?,
+    )
 }
 
 const fn artifact_kind_name(kind: ArtifactKind) -> &'static str {
