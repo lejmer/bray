@@ -85,9 +85,9 @@ func destructure(
 ### Literals, constants, paths, and name resolution
 
 ```bray
-func literal_patterns(integer: i32, real: r64, imaginary: c128, flag: bool, character: char, text: string)
+func literal_patterns(number: i32, real: r64, imaginary: c128, flag: bool, character: char, text: string)
 {
-    match integer
+    match number
     {
         case 0 { record("zero"); }
         case Limits.DEFAULT { record("default"); }

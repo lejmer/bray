@@ -466,7 +466,7 @@ impl Compilation {
         ))
     }
 
-    pub(in crate::compilation) fn plain_storage_atomic_representation(
+    pub(super) fn plain_storage_atomic_representation(
         &self,
         ty: TypeId,
         cancellation: &CancellationToken,
@@ -505,9 +505,7 @@ impl Compilation {
         let target = self.selected_target().profile();
 
         match atomic_representation_for_type(self, ty, target, cancellation) {
-            Ok(Some(representation))
-                if target.properties().atomics().representation(representation).operations().any() =>
-            {
+            Ok(Some(representation)) if target.properties().atomics().representation(representation).is_available() => {
                 Ok(Some(representation))
             }
             Ok(_) => Ok(None),

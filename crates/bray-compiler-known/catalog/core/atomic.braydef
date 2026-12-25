@@ -5,14 +5,17 @@ scope CoreAtomic at core.atomic {
         availability Atomics;
         representation Atomic;
 
-        surface { struct Atomic<T> {} }
+        surface { struct Atomic<T> with(atomic<T>()) {} }
     }
 
     declaration AtomicInitialize {
         availability Atomics;
         implementation AtomicInitialize;
 
-        surface { const func initialize<T>(pos value: T) -> Atomic<T>; }
+        surface {
+            const func initialize<T>(pos value: T) -> Atomic<T>
+                with(atomic<T>());
+        }
     }
 
     declaration AtomicLoad {
@@ -20,7 +23,8 @@ scope CoreAtomic at core.atomic {
         implementation AtomicLoad;
 
         surface {
-            func load<T, const ORDER: usize>(pos storage: &Atomic<T>) -> T;
+            func load<T, const ORDER: usize>(pos storage: &Atomic<T>) -> T
+                with(atomic<T>());
         }
     }
 
@@ -32,7 +36,8 @@ scope CoreAtomic at core.atomic {
             func store<T, const ORDER: usize>(
                 pos storage: &Atomic<T>,
                 pos value: T,
-            ) -> unit;
+            ) -> unit
+                with(atomic<T>());
         }
     }
 
@@ -44,7 +49,8 @@ scope CoreAtomic at core.atomic {
             func exchange<T, const ORDER: usize>(
                 pos storage: &Atomic<T>,
                 pos value: T,
-            ) -> T;
+            ) -> T
+                with(atomic<T>());
         }
     }
 
@@ -57,7 +63,8 @@ scope CoreAtomic at core.atomic {
                 pos storage: &Atomic<T>,
                 pos expected: T,
                 pos desired: T,
-            ) -> (T, bool);
+            ) -> (T, bool)
+                with(atomic<T>());
         }
     }
 
@@ -70,7 +77,8 @@ scope CoreAtomic at core.atomic {
                 pos storage: &Atomic<T>,
                 pos expected: T,
                 pos desired: T,
-            ) -> (T, bool);
+            ) -> (T, bool)
+                with(atomic<T>());
         }
     }
 
@@ -82,7 +90,8 @@ scope CoreAtomic at core.atomic {
             func fetch_add<T, const ORDER: usize>(
                 pos storage: &Atomic<T>,
                 pos value: T,
-            ) -> T;
+            ) -> T
+                with(atomic<T>(), integer<T>());
         }
     }
 
@@ -94,7 +103,8 @@ scope CoreAtomic at core.atomic {
             func fetch_sub<T, const ORDER: usize>(
                 pos storage: &Atomic<T>,
                 pos value: T,
-            ) -> T;
+            ) -> T
+                with(atomic<T>(), integer<T>());
         }
     }
 
@@ -106,7 +116,8 @@ scope CoreAtomic at core.atomic {
             func fetch_and<T, const ORDER: usize>(
                 pos storage: &Atomic<T>,
                 pos value: T,
-            ) -> T;
+            ) -> T
+                with(atomic<T>(), integer<T>());
         }
     }
 
@@ -118,7 +129,8 @@ scope CoreAtomic at core.atomic {
             func fetch_or<T, const ORDER: usize>(
                 pos storage: &Atomic<T>,
                 pos value: T,
-            ) -> T;
+            ) -> T
+                with(atomic<T>(), integer<T>());
         }
     }
 
@@ -130,7 +142,8 @@ scope CoreAtomic at core.atomic {
             func fetch_xor<T, const ORDER: usize>(
                 pos storage: &Atomic<T>,
                 pos value: T,
-            ) -> T;
+            ) -> T
+                with(atomic<T>(), integer<T>());
         }
     }
 
@@ -156,7 +169,8 @@ scope CoreAtomic at core.atomic {
             func wait<T, const ORDER: usize>(
                 pos storage: &Atomic<T>,
                 pos expected: T,
-            ) -> unit;
+            ) -> unit
+                with(atomic<T>());
         }
     }
 
@@ -164,13 +178,19 @@ scope CoreAtomic at core.atomic {
         availability Atomics;
         implementation AtomicNotifyOne;
 
-        surface { func notify_one<T>(pos storage: &Atomic<T>) -> unit; }
+        surface {
+            func notify_one<T>(pos storage: &Atomic<T>) -> unit
+                with(atomic<T>());
+        }
     }
 
     declaration AtomicNotifyAll {
         availability Atomics;
         implementation AtomicNotifyAll;
 
-        surface { func notify_all<T>(pos storage: &Atomic<T>) -> unit; }
+        surface {
+            func notify_all<T>(pos storage: &Atomic<T>) -> unit
+                with(atomic<T>());
+        }
     }
 }

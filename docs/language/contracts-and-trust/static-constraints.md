@@ -62,15 +62,17 @@ Result type and expected type do not infer missing static constraints.
 
 ## Type conditions
 
-A type condition states what is true of a type. It follows from the parts of the type, and no declaration implements it.
+A type condition states what is true of a type. It follows from the type, and no declaration implements it.
 
 | Condition | Meaning |
 | --- | --- |
 | `transferable<T>()` | A value of type `T` can move to another thread. |
 | `self_contained<T>()` | A value of type `T` holds no borrow and hides nothing that could hold one. |
 | `disposable<T>()` | A value of type `T` can end anywhere. Its end is synchronous and returns no error. |
+| `atomic<T>()` | The target can read, write and replace a value of type `T` in one atomic step. |
+| `integer<T>()` | `T` is an integer type. |
 
-The three conditions are ambient predicates that are valid in static constraint context. They have no package path and
+The conditions are ambient predicates that are valid in static constraint context. They have no package path and
 need no `using`.
 
 In a generic declaration, a condition about a type parameter holds only when a `with(...)` clause states it or when it
@@ -133,6 +135,18 @@ Threads can also share a value of a transferable type.
 - `Future<T>` and `Task<T>` are not disposable, because someone has to finish them.
 - A `box` of a trait view is disposable. Forming one requires the type of the stored value to be disposable.
 - Every other type is disposable when everything it ends is. Borrows and raw pointers end nothing.
+
+### Atomic types
+
+- `bool`, integers, raw pointers and function pointers are atomic when the target has atomic operations for their size.
+- A transparent structure is atomic when its field is.
+- Another structure is atomic when it is plain storage and the target has atomic operations for its size.
+- No other type is atomic.
+
+### Integer types
+
+The [signed, unsigned and machine-sized integer types](../types/scalar-types.md) satisfy `integer<T>()`. A structure
+around an integer doesn't. The condition gives generic code no operators, because those come from traits.
 
 ## Navigation
 

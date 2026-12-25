@@ -206,7 +206,7 @@ impl Compilation {
             .atomics()
             .representation(representation);
 
-        if !binding_context.operations().any() {
+        if !binding_context.is_available() {
             return Err(CodegenPreparationError::UnsupportedType(value));
         }
 

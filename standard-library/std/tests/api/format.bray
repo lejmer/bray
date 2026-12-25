@@ -100,10 +100,10 @@ func formatting_options_are_available()
 trusted func scalar_formatting_is_deterministic() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 0);
-    let integer: i32 = -42;
+    let number: i32 = -42;
     let character: char = 'A';
 
-    try std.format.Argument<i32>(&integer).write_to<std.format.ByteSink>(&mut sink);
+    try std.format.Argument<i32>(&number).write_to<std.format.ByteSink>(&mut sink);
 
     let expected_integer: bytes = b"-42";
 

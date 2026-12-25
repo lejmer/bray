@@ -87,16 +87,6 @@ scope StandardNumeric at std.numeric {
         }
     }
 
-    declaration StandardInteger {
-        identity name integer;
-        implementation NumericInteger;
-
-        surface {
-            extern const func integer<T>() -> bool
-                executes(pure, total);
-        }
-    }
-
     declaration StandardWrappingAdd {
         identity name wrapping_add;
         implementation IntegerWrappingAdd;

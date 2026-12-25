@@ -63,7 +63,8 @@ declaration.
 
 These operations give integer arithmetic a result where the operators have an
 [asserted requirement](../expressions/unary-and-binary-expressions.md#integer-arithmetic). Each takes two operands of
-the same type `T`, has `with(integer<T>())`, and is `pure` and `total`.
+the same type `T`, has [`with(integer<T>())`](../contracts-and-trust/static-constraints.md#integer-types), and is `pure`
+and `total`.
 
 - `wrapping_add(left, right)`, `wrapping_subtract(left, right)`, and `wrapping_multiply(left, right)` return the exact
   result reduced modulo two to the power of the bit width of `T`, read in the two's complement range of `T`.
@@ -73,9 +74,6 @@ the same type `T`, has `with(integer<T>())`, and is `pure` and `total`.
   `checked_divide(left, right)`, `checked_remainder(left, right)`, `checked_shift_left(left, right)`, and
   `checked_shift_right(left, right)` return a `T?`. It holds the operator's result when the operator's requirement
   holds, and is absent otherwise.
-
-`std.numeric.integer<T>()` is a `const` function that reports whether `T` is a fixed-width or machine-sized
-[integer type](../types/scalar-types.md).
 
 ## Navigation
 

@@ -126,8 +126,8 @@ func main() -> i32
     let (borrowed_present, borrowed_absent) = borrowed_state<OwnedValue>(&present);
     let (empty_present, empty_absent) = borrowed_state<OwnedValue>(&absent);
 
-    let integer: i32? = 7;
-    let (integer_present, integer_absent) = borrowed_state<i32>(&integer);
+    let number: i32? = 7;
+    let (integer_present, integer_absent) = borrowed_state<i32>(&number);
 
     if !present_is_present || present_is_absent
     {

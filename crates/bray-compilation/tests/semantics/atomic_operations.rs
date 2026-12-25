@@ -1,9 +1,6 @@
-use crate::test_support::{
-    compilation, compilation_with_target_operations, source_callable_body_key, source_function_body_key,
-};
+use crate::test_support::{compilation, source_callable_body_key, source_function_body_key};
 use bray_bound_tree::CheckedMemoryOperationKind;
-use bray_compilation::Compilation;
-use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
+use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
@@ -27,112 +24,6 @@ func main()
     assert_eq!(operations.value().operations().len(), 1);
 
     assert_goal_state_diagnostic_kind(operations.diagnostics(), DiagnosticKind::CheckingInvalidAtomicMemoryOrder);
-}
-
-#[test]
-fn open_generic_atomic_operations_defer_representation_validation() {
-    let compilation = compilation(
-        r#"module app;
-
-using core.atomic;
-func initialize<T>(pos value: T) -> core.atomic.Atomic<T>
-{
-    return core.atomic.initialize<T>(value);
-}
-"#,
-    );
-
-    let operations = compilation
-        .memory_operations(source_function_body_key(&compilation, "initialize"))
-        .unwrap_or_else(|error| panic!("open generic atomic operation must publish: {error:?}"));
-
-    assert!(operations.diagnostics().is_empty(), "{:#?}", operations.diagnostics());
-
-    assert_eq!(operations.value().operations().len(), 1);
-
-    assert!(matches!(
-        operations.value().operations()[0].kind(),
-        CheckedMemoryOperationKind::AtomicInitialize { .. }
-    ));
-}
-
-#[test]
-fn unavailable_atomic_representations_fail_before_lowering() {
-    let compilation = compilation_with_target_operations(
-        r#"module app;
-
-using core.atomic;
-func main()
-{
-    let storage = core.atomic.initialize<u128>(1);
-}
-"#,
-        true,
-        true,
-    );
-
-    assert_goal_state_diagnostic_kind(
-        &rejected_memory_operation_diagnostics(&compilation),
-        DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
-    );
-}
-
-#[test]
-fn non_atomic_scalar_representations_fail_before_lowering() {
-    let compilation = compilation_with_target_operations(
-        r#"module app;
-
-using core.atomic;
-func main()
-{
-    let storage = core.atomic.initialize<r32>(1.0);
-}
-"#,
-        true,
-        true,
-    );
-
-    assert_goal_state_diagnostic_kind(
-        &rejected_memory_operation_diagnostics(&compilation),
-        DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
-    );
-}
-
-#[test]
-fn transparent_integer_representations_support_atomic_fetch_operations() {
-    let compilation = compilation_with_target_operations(
-        r#"module app;
-
-using core.atomic;
-@copy
-@layout(transparent)
-struct Counter
-{
-    value: u32;
-}
-func main()
-{
-    let storage = core.atomic.initialize<Counter>(Counter { value = 1 });
-    let previous = core.atomic.fetch_add<Counter, 0>(
-        &storage, Counter { value = 2 });
-}
-"#,
-        true,
-        true,
-    );
-
-    let operations = compilation
-        .memory_operations(source_callable_body_key(&compilation))
-        .unwrap_or_else(|error| panic!("transparent atomic operations must publish: {error:?}"));
-
-    assert!(operations.diagnostics().is_empty(), "{:#?}", operations.diagnostics());
-
-    assert_eq!(operations.value().operations().len(), 2);
-
-    assert!(matches!(
-        operations.value().operations()[1].kind(),
-        CheckedMemoryOperationKind::AtomicFetch { kind: bray_bound_tree::AtomicFetchKind::Add, .. }
-    ));
 }
 
 #[test]
@@ -196,61 +87,6 @@ func main()
 }
 
 #[test]
-fn padded_plain_storage_atomic_representations_fail_before_lowering() {
-    let compilation = compilation(
-        r#"module app;
-
-using core.atomic;
-@copy
-@layout(stable)
-struct Padded
-{
-    first: u8;
-    second: u32;
-}
-func main()
-{
-    let storage = core.atomic.initialize<Padded>(
-        Padded { first = 1, second = 2 });
-}
-"#,
-    );
-
-    assert_goal_state_diagnostic_kind(
-        &rejected_memory_operation_diagnostics(&compilation),
-        DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
-    );
-}
-
-#[test]
-fn unsupported_atomic_plain_storage_sizes_fail_before_lowering() {
-    let compilation = compilation(
-        r#"module app;
-
-using core.atomic;
-@copy
-@layout(stable)
-struct Triple
-{
-    first: u8;
-    second: u8;
-    third: u8;
-}
-func main()
-{
-    let storage = core.atomic.initialize<Triple>(
-        Triple { first = 1, second = 2, third = 3 });
-}
-"#,
-    );
-
-    assert_goal_state_diagnostic_kind(
-        &rejected_memory_operation_diagnostics(&compilation),
-        DiagnosticKind::CheckingTargetMemoryOperationUnavailable,
-    );
-}
-
-#[test]
 fn atomic_value_initialization_is_pure_but_observation_and_mutation_are_not() {
     for (operation, valid) in [
         ("return core.atomic.initialize<u32>(7);", true),
@@ -306,6 +142,7 @@ fn only_known_32_bit_values_can_park_a_thread() {
 using core.atomic;
 
 func probe{parameters}(pos word: &core.atomic.Atomic<{element}>, pos value: {element})
+    with(atomic<{element}>(), disposable<{element}>())
 {{
     core.atomic.{operation};
 }}"#
@@ -324,14 +161,114 @@ func probe{parameters}(pos word: &core.atomic.Atomic<{element}>, pos value: {ele
     }
 }
 
-/// Asserts that the only source callable admits no memory operations and returns their diagnostics.
+const ATOMIC_TYPES: &str = r#"module app;
+
+using core.atomic;
+
+@layout(transparent) @copy struct Counter { value: u32; }
+@layout(transparent) @copy struct Temperature { degrees: r32; }
+@layout(transparent) @copy struct Same<T> { value: T; }
+@layout(stable) @copy struct Pair { low: u16; high: u16; }
+@layout(stable) @copy struct Padded { first: u8; second: u32; }
+@layout(stable) @copy struct Triple { first: u8; second: u8; third: u8; }
+
+func kept<T>(pos value: &T) with(atomic<T>()) {}
+func counted<T>(pos value: &T) with(integer<T>()) {}
+"#;
+
+#[test]
+fn a_type_is_atomic_when_its_representation_is() {
+    for (element, is_atomic, is_integer) in [
+        ("bool", true, false),
+        ("i8", true, true),
+        ("u64", true, true),
+        ("usize", true, true),
+        ("u128", false, true),
+        ("r32", false, false),
+        ("char", false, false),
+        ("string", false, false),
+        ("&u32", false, false),
+        ("u32?", false, false),
+        ("[u8; 4]", false, false),
+        ("func(pos value: u32) -> u32", false, false),
+        ("DataPointer<u8>", true, false),
+        ("Counter", true, false),
+        ("Temperature", false, false),
+        ("Same<u32>", true, false),
+        ("Same<Padded>", false, false),
+        ("Pair", true, false),
+        ("Padded", false, false),
+        ("Triple", false, false),
+    ] {
+        for (callable, holds) in [("kept", is_atomic), ("counted", is_integer)] {
+            let source =
+                format!("{ATOMIC_TYPES}func check(pos value: &{element}) {{ {callable}<{element}>(value); }}\n");
+
+            assert_condition(&source, holds);
+        }
+    }
+}
+
+#[test]
+fn generic_code_states_that_its_type_is_atomic() {
+    for (declaration, holds) in [
+        (
+            "func f<T>(pos value: T) -> core.atomic.Atomic<T> with(atomic<T>()) { return core.atomic.initialize<T>(value); }",
+            true,
+        ),
+        ("func f<T>(pos value: &T) with(atomic<T>()) { kept<T>(value); }", true),
+        (
+            "func f<T>(pos value: &Same<T>) with(atomic<T>()) { kept<Same<T>>(value); }",
+            true,
+        ),
+        ("func f<T>(pos value: &T) { kept<T>(value); }", false),
+        ("func f<T>(pos value: &Same<T>) { kept<Same<T>>(value); }", false),
+        ("func f<T>(pos value: &T) with(integer<T>()) { kept<T>(value); }", false),
+        ("func f<T>(pos value: &T) with(atomic<T>()) { counted<T>(value); }", false),
+        (
+            "func f<T>(pos storage: &core.atomic.Atomic<T>, pos value: T) -> T with(atomic<T>(), integer<T>())
+             { return core.atomic.fetch_add<T, 0>(storage, value); }",
+            true,
+        ),
+        (
+            "func f<T>(pos storage: &core.atomic.Atomic<T>, pos value: T) -> T with(atomic<T>(), disposable<T>())
+             { return core.atomic.fetch_add<T, 0>(storage, value); }",
+            false,
+        ),
+        (
+            "func f(pos storage: &core.atomic.Atomic<Counter>, pos value: Counter) -> Counter
+             { return core.atomic.fetch_add<Counter, 0>(storage, value); }",
+            false,
+        ),
+    ] {
+        assert_condition(&format!("{ATOMIC_TYPES}{declaration}\n"), holds);
+    }
+}
+
+#[test]
+fn atomic_storage_needs_an_atomic_type() {
+    for (element, holds) in [
+        ("u32", true),
+        ("Counter", true),
+        ("r32", false),
+        ("Padded", false),
+    ] {
+        let source = format!("{ATOMIC_TYPES}struct Stored {{ value: core.atomic.Atomic<{element}>; }}\n");
+        let application = compilation(&source);
+        let diagnostics = application.check_diagnostics();
+
+        assert_eq!(!diagnostics.has_errors(), holds, "{source}\n{diagnostics:?}");
+    }
+}
+
+/// Checks that the only error, if any, is a type that doesn't satisfy a condition.
 #[track_caller]
-fn rejected_memory_operation_diagnostics(compilation: &Compilation) -> DiagnosticBag {
-    let operations = compilation
-        .memory_operations(source_callable_body_key(compilation))
-        .unwrap_or_else(|error| panic!("atomic memory operations must publish: {error:?}"));
+fn assert_condition(source: &str, holds: bool) {
+    let application = compilation(source);
 
-    assert!(operations.value().operations().is_empty());
-
-    operations.diagnostics().clone()
+    bray_testing::assert_goal_state_diagnostic_outcome(
+        application.check_diagnostics(),
+        (!holds).then_some(DiagnosticKind::CheckingTypeConditionNotSatisfied),
+        source,
+    );
 }
