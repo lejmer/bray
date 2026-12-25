@@ -106,7 +106,6 @@ trusted internal predicate snapshot_destination(
     output: DataPointer<bray.runtime.bootstrap.activation.requirements.Execution>,
 );
 
-@abi(c)
 trusted internal func snapshot(
     pos root: DataPointer<bray.runtime.bootstrap.activation.Header>,
     pos cancellation: u8,

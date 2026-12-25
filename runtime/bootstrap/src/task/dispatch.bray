@@ -15,67 +15,6 @@ using internal bray.runtime.bootstrap.host.product;
 // This output slot is disjoint from the retained native input owners.
 trusted internal predicate dispatch_failure(pointer: DataPointer<bray.runtime.bootstrap.worker.Failure>);
 
-@abi(c)
-trusted internal func dispatch(
-    pos pointer: DataPointer<Reference>,
-    pos service_pointer: DataPointer<Services>,
-    pos failure_pointer: DataPointer<bray.runtime.bootstrap.worker.Failure>,
-    pos progress: DataPointer<bray.runtime.bootstrap.activation.Progress>,
-    pos execution: DataPointer<bray.runtime.bootstrap.activation.requirements.Execution>
-) -> u32
-    requires(
-        trusted reference_slot(owner = &pointer),
-        trusted service_slot(owner = &service_pointer),
-        trusted dispatch_failure(pointer = failure_pointer),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-    uses(raw_memory)
-{
-    let reference = trusted borrow_reference(&pointer);
-    let services = trusted borrow_services(&service_pointer);
-
-    let permit = trusted lambda(pos pointer: DataPointer<bray.runtime.bootstrap.worker.Failure>)
-        requires(trusted dispatch_failure(pointer = pointer))
-        ensures(
-            trusted core.memory.valid_read<bray.runtime.bootstrap.worker.Failure>(pointer = pointer, count = 1),
-            trusted core.memory.initialized_as<bray.runtime.bootstrap.worker.Failure>(pointer = pointer),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.worker.Failure>(pointer = pointer)
-        )
-        executes(pure, total) {};
-
-    trusted permit(failure_pointer);
-
-    let mut failure = trusted std.memory.read<bray.runtime.bootstrap.worker.Failure>(failure_pointer);
-    let claim = trusted acquire_dispatch(reference, services, failure.stage != 0);
-
-    if !claim.active
-    {
-        return 6;
-    }
-
-    let (returned, final_execution, kind) = trusted advance_dispatch(&claim, &mut failure);
-
-    trusted release_dispatch(claim, &failure);
-
-    trusted bray.runtime.bootstrap.host.product.publish_provider<bray.runtime.bootstrap.worker.Failure>(
-        failure_pointer,
-        failure
-    );
-
-    trusted bray.runtime.bootstrap.host.product.publish_provider<bray.runtime.bootstrap.activation.Progress>(
-        progress,
-        returned
-    );
-
-    trusted bray.runtime.bootstrap.host.product.publish_provider<
-        bray.runtime.bootstrap.activation.requirements.Execution
-    >(execution, final_execution);
-
-    return kind;
-}
-
 trusted internal func frame_snapshot(
     pos owner: &Dispatch,
     pos cancellation: bool

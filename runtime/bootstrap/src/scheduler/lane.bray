@@ -75,32 +75,6 @@ internal func choose_lane(pos capabilities: u32, pos main: u64, pos requirements
     );
 }
 
-@abi(c)
-trusted internal func selection(
-    pos pointer: DataPointer<Reference>,
-    pos registration: u64,
-    pos requirements_pointer: DataPointer<Requirements>,
-    pos output: DataPointer<Lane>
-) -> u32
-    requires(
-        trusted reference_slot(pointer = pointer),
-        trusted requirements_slot(pointer = requirements_pointer),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-{
-    let requirements = trusted read_requirements(requirements_pointer);
-    let owner = trusted borrow_reference(&pointer, pointer);
-
-    let (lane, status) = trusted select(owner, registration, requirements);
-
-    if status == 0
-    {
-        trusted bray.runtime.bootstrap.host.product.publish_provider<Lane>(output, lane);
-    }
-
-    return status;
-}
-
 trusted internal func select(
     pos owner: &Reference,
     pos registration: u64,
@@ -145,21 +119,6 @@ trusted internal func select(
 // The native caller owns a continuing root driver through resolution of this
 // registration. Its optional worker scope is live on this exact OS entry.
 trusted internal predicate driver_entry(scope: DataPointer<DataPointer<bray.runtime.bootstrap.worker.Scope>>);
-
-@abi(c)
-trusted internal func recovery(
-    pos pointer: DataPointer<Reference>,
-    pos registration: u64,
-    pos scope: DataPointer<DataPointer<bray.runtime.bootstrap.worker.Scope>>,
-    pos cleanup: u32
-)
-    requires(trusted reference_slot(pointer = pointer), trusted driver_entry(scope = scope), cleanup <= 1)
-{
-    let selected = trusted bray.runtime.bootstrap.worker.driver_scope(scope);
-    let owner = trusted borrow_reference(&pointer, pointer);
-
-    trusted retain_registration_driver(owner, registration, selected, cleanup != 0);
-}
 
 trusted internal func retain_registration_driver(
     pos owner: &Reference,
@@ -229,7 +188,6 @@ internal func same_lane(pos first: Lane, pos second: Lane) -> bool
 
 // The caller lends its active dispatch lane. Observing a thread identity alone
 // never creates main-lane authority.
-@abi(c)
 trusted internal func compatibility(
     pos current_pointer: DataPointer<Lane>,
     pos required_pointer: DataPointer<Requirements>,

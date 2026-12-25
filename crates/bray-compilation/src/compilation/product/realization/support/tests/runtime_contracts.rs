@@ -52,16 +52,9 @@ fn task_control_compiler_signatures_match_their_native_contracts() {
         RuntimeAbiRole::TaskControlArenaRelease,
         RuntimeAbiRole::TaskControlCancellation,
         RuntimeAbiRole::TaskControlSnapshot,
-        RuntimeAbiRole::TaskControlPublication,
-        RuntimeAbiRole::TaskControlDispatch,
-        RuntimeAbiRole::TaskControlObservation,
         RuntimeAbiRole::TaskControlDestruction,
         RuntimeAbiRole::TaskControlReferenceRelease,
-        RuntimeAbiRole::TaskControlCallbackEntry,
-        RuntimeAbiRole::TaskControlCallbackExit,
         RuntimeAbiRole::TaskControlWait,
-        RuntimeAbiRole::TaskControlRetirement,
-        RuntimeAbiRole::TaskControlComposition,
     ];
 
     let catalogued = RuntimeAbiRole::ALL

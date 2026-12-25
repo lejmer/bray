@@ -238,7 +238,6 @@ trusted internal func destroy_reference(pos reference: Reference)
     bray.runtime.bootstrap.heap.free_value_memory<Domain>(owner.pointer.address);
 }
 
-@abi(c)
 trusted internal func worker_admission_state(pos pointer: DataPointer<Reference>, pos close: u32) -> u32
     requires(trusted reference_slot(pointer = pointer))
 {
