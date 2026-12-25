@@ -329,7 +329,7 @@ impl Compilation {
 
         let units = self
             .profile_native_product_operation(bray_profile::ProfileOperation::NativePartitioning, || {
-                self.partition_native_codegen(product, kind, &reachability, &roots, cancellation)
+                self.partition_native_codegen(product, kind, &reachability, &roots, options, cancellation)
             })?;
 
         let mappings = self.profile_native_product_operation(bray_profile::ProfileOperation::NativeMapping, || {
@@ -419,6 +419,7 @@ impl Compilation {
         kind: ProductKind,
         reachability: &ConcreteCodegenReachability,
         roots: &BTreeSet<CodegenInstanceKey>,
+        options: CodegenOptions,
         cancellation: &CancellationToken,
     ) -> Result<Arc<[CodegenUnit]>, NativeProductPlanningError> {
         let completed = self
@@ -457,6 +458,8 @@ impl Compilation {
         // The partitioner receives owned compatibility identities independently of the table.
         let policy = if kind == ProductKind::Library {
             CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION
+        } else if options.runs_backend_optimizations() {
+            CodegenPartitionPolicy::NATIVE_OPTIMIZED
         } else {
             CodegenPartitionPolicy::NATIVE_BALANCED
         };
@@ -645,7 +648,14 @@ mod tests {
             .expect("fixture product identity must be valid");
 
         let units = compilation
-            .partition_native_codegen(&product, bray_symbols::ProductKind::Library, &graph, &keys, cancellation)
+            .partition_native_codegen(
+                &product,
+                bray_symbols::ProductKind::Library,
+                &graph,
+                &keys,
+                bray_codegen::CodegenOptions::default(),
+                cancellation,
+            )
             .expect("fixture `partition_native_codegen` call must succeed");
 
         let frames = graph

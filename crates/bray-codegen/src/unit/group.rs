@@ -1,148 +1,118 @@
 use std::collections::BTreeMap;
 
-use super::{
-    CodegenDefinitionVisibility, CodegenInstance, CodegenInstanceDependencyKind, CodegenInstanceKey,
-    CodegenPartitionCompatibility, CodegenPartitionPolicy, CodegenWork,
-};
-use crate::CodegenLinkage;
+use super::partition::PartitionGraph;
+use super::{CodegenDefinitionVisibility, CodegenInstanceDependencyKind, CodegenWork};
 
 /// Groups the definitions that have to share a unit, and those that gain from it.
-pub(super) fn unit_groups<'a>(
-    policy: CodegenPartitionPolicy,
-    instances: &'a [CodegenInstance],
-    indices: &BTreeMap<&'a CodegenInstanceKey, usize>,
-    classes: &[CodegenPartitionCompatibility],
-) -> BTreeMap<usize, Vec<usize>> {
-    let mut edges = vec![Vec::new(); instances.len()];
-    let mut callers = vec![Callers::None; instances.len()];
-    let mut disjoint = DisjointSet::new(instances.len());
+pub(super) fn unit_groups(graph: &PartitionGraph<'_>) -> BTreeMap<usize, Vec<usize>> {
+    let mut callers = vec![Callers::Known(Vec::new()); graph.instances.len()];
+    let mut disjoint = DisjointSet::new(graph.instances.len());
 
-    for (source, instance) in instances.iter().enumerate() {
-        for dependency in instance.dependencies() {
-            let Some(&target) = indices.get(dependency.instance()) else {
-                continue;
-            };
+    for (source, dependencies) in graph.dependencies.iter().enumerate() {
+        for &(kind, target) in dependencies {
+            callers[target].add(source, kind);
 
-            edges[source].push(target);
-            callers[target].add(source, dependency.kind());
-
-            // A private definition cannot be resolved by an external declaration.
-            // Independent started tasks can import frame helpers across units.
-            // direct-awaited frames and cycles remain indivisible.
-            if dependency.kind() == CodegenInstanceDependencyKind::DirectAwaitedFrame
-                || classes[target].visibility() == CodegenDefinitionVisibility::Unit
-            {
+            if graph.needs_same_unit(kind, target) {
                 disjoint.union(source, target);
             }
         }
     }
 
-    let components = bray_base::strongly_connected_components(0..edges.len(), |node| edges[node].iter().copied());
+    // Cycles are indivisible, because no order of their definitions has every callee first.
+    let components = bray_base::strongly_connected_components(0..graph.instances.len(), |node| {
+        graph.dependencies[node].iter().map(|&(_, target)| target)
+    });
 
     for component in &components {
-        let Some((&first, rest)) = component.split_first() else {
-            continue;
-        };
-
-        for &member in rest {
-            disjoint.union(first, member);
+        for pair in component.windows(2) {
+            disjoint.union(pair[0], pair[1]);
         }
     }
 
-    join_sole_callers(policy, instances, classes, &components, &callers, &mut disjoint);
+    join_callees(graph, &components, &callers, &mut disjoint);
 
     let mut groups = BTreeMap::new();
 
-    for index in 0..instances.len() {
+    for index in 0..graph.instances.len() {
         groups.entry(disjoint.find(index)).or_insert_with(Vec::new).push(index);
     }
 
     groups
 }
 
-/// Puts each function that only one other function calls into the unit of its caller.
+/// Puts each function whose callers are all in one group into that group.
 ///
-/// The backend inlines such a function at almost any size, because no other copy remains. It can only do that within
-/// one unit, so without this the speed of a program depends on where the units happen to end.
-fn join_sole_callers(
-    policy: CodegenPartitionPolicy,
-    instances: &[CodegenInstance],
-    classes: &[CodegenPartitionCompatibility],
+/// The backend inlines a function that has a single caller at almost any size, because no other copy remains. It can
+/// only do that within one unit, so without this the speed of a program depends on where the units happen to end.
+fn join_callees(
+    graph: &PartitionGraph<'_>,
     components: &[Vec<usize>],
     callers: &[Callers],
     disjoint: &mut DisjointSet,
 ) {
-    let mut work = vec![CodegenWork::new(0); instances.len()];
+    let mut work = vec![CodegenWork::new(0); graph.instances.len()];
 
-    for (index, instance) in instances.iter().enumerate() {
-        let group = disjoint.find(index);
+    for (definition, &own) in graph.work.iter().enumerate() {
+        let group = disjoint.find(definition);
 
-        work[group] = work[group].saturating_add(policy.estimate(instance));
+        work[group] = work[group].saturating_add(own);
     }
 
-    // Callees join first, so the bound cuts long call chains near their start.
-    for component in components.iter().rev() {
-        // The backend does not inline recursive functions into their callers.
-        let &[callee] = component.as_slice() else {
-            continue;
-        };
+    // Callees join first, so the bound cuts long call chains near their start. A function with several callers has to
+    // wait until these are in one group, which can take another round.
+    let mut changed = true;
 
-        let Callers::One(caller) = callers[callee] else {
-            continue;
-        };
+    while std::mem::take(&mut changed) {
+        for component in components.iter().rev() {
+            // The backend does not inline recursive functions into their callers.
+            let &[callee] = component.as_slice() else {
+                continue;
+            };
 
-        // Other products can call a public function without its caller here, and must not link that caller.
-        if classes[callee].visibility() == CodegenDefinitionVisibility::Public
-            || publishes_alone(policy, &instances[callee], &classes[callee])
-            || publishes_alone(policy, &instances[caller], &classes[caller])
-        {
-            continue;
-        }
+            let Callers::Known(callers) = &callers[callee] else {
+                continue;
+            };
 
-        let groups = (disjoint.find(caller), disjoint.find(callee));
-        let joined = work[groups.0].saturating_add(work[groups.1]);
+            let Some(&caller) = callers.first() else {
+                continue;
+            };
 
-        if groups.0 != groups.1 && joined <= CodegenPartitionPolicy::SOLE_CALLER_BOUND {
+            let groups = (disjoint.find(caller), disjoint.find(callee));
+            let joined = work[groups.0].saturating_add(work[groups.1]);
+
+            // Other products can call a public function without its callers here, and must not link those.
+            if groups.0 == groups.1
+                || joined > graph.policy.call_group_bound()
+                || callers.iter().any(|&other| disjoint.find(other) != groups.0)
+                || graph.classes[callee].visibility() == CodegenDefinitionVisibility::Public
+                || callers.iter().chain([&callee]).any(|&member| graph.publishes_alone(member))
+            {
+                continue;
+            }
+
             disjoint.union(groups.0, groups.1);
             work[disjoint.find(caller)] = joined;
+            changed = true;
         }
     }
 }
 
 /// The other definitions that refer to one definition.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Callers {
-    None,
-    One(usize),
-    Many,
+    Known(Vec<usize>),
+    Task,
 }
 
 impl Callers {
     fn add(&mut self, caller: usize, kind: CodegenInstanceDependencyKind) {
-        *self = match self {
+        match self {
             // A started task runs on its own, so it cannot be part of the function that starts it.
-            _ if kind == CodegenInstanceDependencyKind::StartedTask => Self::Many,
-            Self::None => Self::One(caller),
-            Self::One(known) if *known == caller => Self::One(caller),
-            Self::One(_) | Self::Many => Self::Many,
-        };
+            _ if kind == CodegenInstanceDependencyKind::StartedTask => *self = Self::Task,
+            Self::Known(callers) => callers.push(caller),
+            Self::Task => {}
+        }
     }
-}
-
-/// Whether a library publishes this definition in a unit of its own.
-///
-/// Overridable definitions and optional native references can make bitcode summaries opaque. Their unit must not hide
-/// unrelated exports.
-pub(super) fn publishes_alone(
-    policy: CodegenPartitionPolicy,
-    instance: &CodegenInstance,
-    class: &CodegenPartitionCompatibility,
-) -> bool {
-    policy.identity() == CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.identity()
-        && (class.native_selection_boundary()
-            || matches!(class.linkage(), CodegenLinkage::Weak | CodegenLinkage::Fallback)
-            || class.linkage() == CodegenLinkage::LinkOnce
-                && instance.key().target().machine().object_format() != bray_target::ObjectFormat::Coff)
 }
 
 struct DisjointSet {
@@ -228,6 +198,21 @@ mod tests {
     }
 
     #[test]
+    fn shared_callees_join_once_all_their_callers_share_a_unit() {
+        let shared = instance(1, []);
+        let inner = instance(2, [CodegenInstanceDependency::definition(shared.key().clone())]);
+
+        let outer = instance(
+            3,
+            [&inner, &shared].map(|callee| CodegenInstanceDependency::definition(callee.key().clone())),
+        );
+
+        let units = library_units([outer, inner, shared], |_| CodegenLinkage::Internal);
+
+        assert_eq!(units.len(), 1);
+    }
+
+    #[test]
     fn started_tasks_stay_apart_from_the_function_that_starts_them() {
         let task = instance(1, []);
 
@@ -281,7 +266,7 @@ mod tests {
         });
 
         assert!(
-            total > CodegenPartitionPolicy::SOLE_CALLER_BOUND,
+            total > CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.call_group_bound(),
             "the chain is too short: {total:?}"
         );
 
@@ -292,7 +277,8 @@ mod tests {
         assert!(
             units
                 .iter()
-                .all(|unit| unit.estimated_work() <= CodegenPartitionPolicy::SOLE_CALLER_BOUND)
+                .all(|unit| unit.estimated_work()
+                    <= CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.call_group_bound())
         );
     }
 

@@ -12,7 +12,7 @@ use bray_codegen::{
 };
 use bray_ir::{MirStorageKind, MirUnitKey, MirUnitKind};
 use bray_runtime_interface::BinarySymbolName;
-use bray_symbols::{AnySymbolId, CallableAbi, ProductIdentity};
+use bray_symbols::{CallableAbi, ProductIdentity};
 use std::collections::BTreeSet;
 
 const CALLBACK_BODY_LINKAGE: CodegenLinkage = CodegenLinkage::LinkOnce;
@@ -60,6 +60,13 @@ impl NativeBoundaryMapping {
         match self {
             Self::Direct { linkage, .. } => *linkage,
             Self::Callback { .. } => CALLBACK_BODY_LINKAGE,
+        }
+    }
+
+    /// The linkage of the symbol that foreign code uses. It decides who can see the definition.
+    const fn native_linkage(&self) -> CodegenLinkage {
+        match self {
+            Self::Direct { linkage, .. } | Self::Callback { linkage, .. } => *linkage,
         }
     }
 }
@@ -144,17 +151,21 @@ impl Compilation {
     ) -> Result<CodegenPartitionCompatibility, CodegenPreparationError> {
         let package = self.codegen_instance_package(instance.key(), product.package(), cancellation)?;
 
-        let linkage = match instance.mir().kind() {
-            MirUnitKind::ExecutableHost(_) => CodegenLinkage::Export,
-            MirUnitKind::Synchronous | MirUnitKind::ProtectedAsyncFrame(_) => self
-                .codegen_native_boundary(realization, &BTreeSet::new(), cancellation)?
-                .map_or_else(
-                    || default_instance_linkage(instance, roots),
-                    |boundary| boundary.definition_linkage(),
-                ),
+        let (linkage, visible_linkage) = match instance.mir().kind() {
+            MirUnitKind::ExecutableHost(_) => (CodegenLinkage::Export, CodegenLinkage::Export),
+            MirUnitKind::Synchronous | MirUnitKind::ProtectedAsyncFrame(_) => {
+                match self.codegen_native_boundary(realization, &BTreeSet::new(), cancellation)? {
+                    Some(boundary) => (boundary.definition_linkage(), boundary.native_linkage()),
+                    None => {
+                        let linkage = default_instance_linkage(instance, roots);
+
+                        (linkage, linkage)
+                    }
+                }
+            }
         };
 
-        let visibility = match linkage {
+        let visibility = match visible_linkage {
             CodegenLinkage::Private => CodegenDefinitionVisibility::Unit,
             CodegenLinkage::Internal | CodegenLinkage::LinkOnce | CodegenLinkage::Common => {
                 CodegenDefinitionVisibility::Product
@@ -242,13 +253,7 @@ impl Compilation {
             return Ok(None);
         }
 
-        if match instance.template() {
-            MirUnitKey::Bound(key) => key.declared_owner().kind() == bray_symbols::SymbolKind::Static,
-            MirUnitKey::ImportedExecutable(key) => {
-                matches!(key.owner(), AnySymbolId::Static(_))
-            }
-            _ => false,
-        } {
+        if instance.template().belongs_to_static() {
             return Ok(None);
         }
 

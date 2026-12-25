@@ -2,13 +2,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use bray_base::{StableDigestHasher, shared_slice};
+use bray_base::StableDigestHasher;
 
-use super::group::{publishes_alone, unit_groups};
+use super::group::unit_groups;
+use super::model::UnitMember;
+use super::placement::unit_placements;
 use super::{
-    CodegenInstance, CodegenInstanceKey, CodegenPartitionCompatibility, CodegenPartitionPolicy, CodegenReachability,
-    CodegenUnit, CodegenUnitBuildError, CodegenWork,
+    CodegenDefinitionVisibility, CodegenInstance, CodegenInstanceDependencyKind, CodegenInstanceKey,
+    CodegenPartitionCompatibility, CodegenPartitionPolicy, CodegenReachability, CodegenUnit, CodegenUnitBuildError,
+    CodegenWork,
 };
+use crate::CodegenLinkage;
 
 /// Partitions a closed reachable graph using deterministic dependency and MIR structure.
 pub fn partition_codegen_units(
@@ -17,27 +21,11 @@ pub fn partition_codegen_units(
     compatibility: impl Fn(&CodegenInstance) -> Option<CodegenPartitionCompatibility>,
     mir_content_identity: impl Fn(&bray_ir::MirUnit) -> [u8; 32],
 ) -> Result<Arc<[CodegenUnit]>, CodegenPartitionError> {
-    let instances = reachability.instances();
+    let graph = PartitionGraph::try_new(policy, reachability, compatibility)?;
 
-    let indices: BTreeMap<_, _> = instances
-        .iter()
-        .enumerate()
-        .map(|(index, instance)| (instance.key(), index))
-        .collect();
-
-    let classes = instances
-        .iter()
-        .map(|instance| {
-            compatibility(instance).ok_or_else(|| {
-                // The error retains the omitted identity beyond the reachability borrow.
-                CodegenPartitionError::MissingCompatibility(instance.key().clone())
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-
-    let mut groups = unit_groups(policy, instances, &indices, &classes)
+    let mut groups = unit_groups(&graph)
         .into_values()
-        .map(|members| PartitionGroup::new(policy, instances, &members, &classes))
+        .map(|members| PartitionGroup::new(&graph, members))
         .collect::<Vec<_>>();
 
     groups.sort_unstable_by(|left, right| {
@@ -45,103 +33,160 @@ pub fn partition_codegen_units(
             .cmp(right.target)
             .then_with(|| left.dependencies.cmp(&right.dependencies))
             .then_with(|| left.anchor.cmp(&right.anchor))
-            .then_with(|| left.instances[0].key().cmp(right.instances[0].key()))
+            .then_with(|| {
+                graph.instances[left.members[0]]
+                    .key()
+                    .cmp(graph.instances[right.members[0]].key())
+            })
     });
 
-    // Each recipe owns its per-definition metadata beyond the retained graph borrow.
-    let compatibility = |instance: &CodegenInstance| Some(classes[indices[instance.key()]].clone());
+    let memberships = pack_groups(policy, groups);
 
+    unit_placements(&graph, &memberships)
+        .into_iter()
+        .map(|members| {
+            CodegenUnit::try_from_partition(
+                policy,
+                members.into_iter().map(|(member, placement)| UnitMember {
+                    // The unit owns its payloads after the reachability graph is released.
+                    instance: graph.instances[member].clone(),
+                    compatibility: graph.classes[member].clone(),
+                    placement,
+                }),
+                true,
+                &mir_content_identity,
+            )
+            .map_err(CodegenPartitionError::InvalidUnit)
+        })
+        .collect()
+}
+
+/// Packs ordered groups into units and returns the definitions of each unit.
+fn pack_groups(policy: CodegenPartitionPolicy, groups: Vec<PartitionGroup<'_>>) -> Vec<Vec<usize>> {
     let mut units = Vec::new();
-    let mut current = Vec::new();
-    let mut current_work = CodegenWork::new(0);
-    let mut current_dependencies = PublicationDependencies::default();
+    let mut current: Option<PartitionGroup<'_>> = None;
 
     for group in groups {
-        if current
-            .first()
-            .is_some_and(|instance: &CodegenInstance| instance.key().target() != group.target)
-            || !current.is_empty() && current_dependencies != group.dependencies
-            || group.independent_publication
-            || current_work.saturating_add(group.work) > policy.upper_bound()
-        {
-            finish_unit(
-                policy,
-                &mut current,
-                &mut current_work,
-                &mut units,
-                &compatibility,
-                &mir_content_identity,
-            )?;
-        }
+        let previous = current.take_if(|unit| {
+            unit.target != group.target
+                || unit.dependencies != group.dependencies
+                || group.independent_publication
+                || unit.work.saturating_add(group.work) > policy.upper_bound()
+        });
+
+        units.extend(previous.map(|unit| unit.members));
 
         if group.independent_publication || group.work > policy.upper_bound() {
-            units.push(
-                CodegenUnit::try_from_partition(
-                    policy,
-                    // The unit owns Arc-backed payloads after the reachability graph is released.
-                    group.instances.into_iter().cloned(),
-                    compatibility,
-                    true,
-                    &mir_content_identity,
-                )
-                .map_err(CodegenPartitionError::InvalidUnit)?,
-            );
-
+            units.push(group.members);
             continue;
         }
 
-        current_dependencies = group.dependencies;
-        current_work = current_work.saturating_add(group.work);
+        let ends_unit = is_content_boundary(policy, group.anchor, group.work);
 
-        // Pending units retain Arc-backed instance payloads across group iterations.
-        current.extend(group.instances.into_iter().cloned());
+        let unit = match current.take() {
+            Some(mut unit) => {
+                unit.members.extend(group.members);
+                unit.work = unit.work.saturating_add(group.work);
 
-        if current_work >= policy.lower_bound() && is_content_boundary(policy, group.anchor, group.work) {
-            finish_unit(
-                policy,
-                &mut current,
-                &mut current_work,
-                &mut units,
-                &compatibility,
-                &mir_content_identity,
-            )?;
+                unit
+            }
+            None => group,
+        };
+
+        if ends_unit && unit.work >= policy.lower_bound() {
+            units.push(unit.members);
+        } else {
+            current = Some(unit);
         }
     }
 
-    finish_unit(
-        policy,
-        &mut current,
-        &mut current_work,
-        &mut units,
-        &compatibility,
-        &mir_content_identity,
-    )?;
+    units.extend(current.map(|unit| unit.members));
 
-    Ok(shared_slice(units))
+    units
 }
 
-fn finish_unit(
-    policy: CodegenPartitionPolicy,
-    current: &mut Vec<CodegenInstance>,
-    current_work: &mut CodegenWork,
-    units: &mut Vec<CodegenUnit>,
-    compatibility: &impl Fn(&CodegenInstance) -> Option<CodegenPartitionCompatibility>,
-    mir_content_identity: &impl Fn(&bray_ir::MirUnit) -> [u8; 32],
-) -> Result<(), CodegenPartitionError> {
-    if current.is_empty() {
-        return Ok(());
+/// The definitions of a product and how they depend on each other, addressed by their position.
+pub(super) struct PartitionGraph<'a> {
+    pub(super) policy: CodegenPartitionPolicy,
+    pub(super) instances: &'a [CodegenInstance],
+    pub(super) classes: Vec<CodegenPartitionCompatibility>,
+    pub(super) work: Vec<CodegenWork>,
+    /// The definitions that each definition refers to. References outside the product are absent.
+    pub(super) dependencies: Vec<Vec<(CodegenInstanceDependencyKind, usize)>>,
+    /// The definitions that something other than another definition needs.
+    pub(super) roots: BTreeSet<usize>,
+}
+
+impl<'a> PartitionGraph<'a> {
+    pub(super) fn try_new(
+        policy: CodegenPartitionPolicy,
+        reachability: &'a CodegenReachability,
+        compatibility: impl Fn(&CodegenInstance) -> Option<CodegenPartitionCompatibility>,
+    ) -> Result<Self, CodegenPartitionError> {
+        let instances = reachability.instances();
+
+        let classes = instances
+            .iter()
+            .map(|instance| {
+                compatibility(instance).ok_or_else(|| {
+                    // The error retains the omitted identity beyond the reachability borrow.
+                    CodegenPartitionError::MissingCompatibility(instance.key().clone())
+                })
+            })
+            .collect::<Result<_, _>>()?;
+
+        let indices: BTreeMap<_, _> = instances
+            .iter()
+            .enumerate()
+            .map(|(index, instance)| (instance.key(), index))
+            .collect();
+
+        Ok(Self {
+            policy,
+            instances,
+            classes,
+            work: instances.iter().map(|instance| policy.estimate(instance)).collect(),
+            dependencies: instances
+                .iter()
+                .map(|instance| {
+                    instance
+                        .dependencies()
+                        .iter()
+                        .filter_map(|dependency| Some((dependency.kind(), *indices.get(dependency.instance())?)))
+                        .collect()
+                })
+                .collect(),
+            roots: reachability
+                .roots()
+                .iter()
+                .filter_map(|root| indices.get(root).copied())
+                .collect(),
+        })
     }
 
-    let instances = std::mem::take(current);
+    /// Whether a definition has to be in the unit of the definition that depends on it.
+    ///
+    /// No declaration in another unit can stand for a private definition or a directly awaited frame. A started task
+    /// is different, because its frame helpers can be imported.
+    pub(super) fn needs_same_unit(&self, kind: CodegenInstanceDependencyKind, target: usize) -> bool {
+        kind == CodegenInstanceDependencyKind::DirectAwaitedFrame
+            || self.classes[target].visibility() == CodegenDefinitionVisibility::Unit
+    }
 
-    *current_work = CodegenWork::new(0);
+    /// Whether a library publishes a definition in a unit of its own.
+    ///
+    /// Overridable definitions and optional native references can make bitcode summaries opaque. Their unit must not
+    /// hide unrelated exports.
+    pub(super) fn publishes_alone(&self, definition: usize) -> bool {
+        let class = &self.classes[definition];
 
-    units.push(
-        CodegenUnit::try_from_partition(policy, instances, compatibility, false, mir_content_identity)
-            .map_err(CodegenPartitionError::InvalidUnit)?,
-    );
-
-    Ok(())
+        self.policy.identity() == CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.identity()
+            && (class.native_selection_boundary()
+                || matches!(class.linkage(), CodegenLinkage::Weak | CodegenLinkage::Fallback)
+                || class.linkage() == CodegenLinkage::LinkOnce
+                    && self.instances[definition].key().target().machine().object_format()
+                        != bray_target::ObjectFormat::Coff)
+    }
 }
 
 fn is_content_boundary(policy: CodegenPartitionPolicy, anchor: [u8; 32], group_work: CodegenWork) -> bool {
@@ -156,7 +201,7 @@ fn is_content_boundary(policy: CodegenPartitionPolicy, anchor: [u8; 32], group_w
 
 struct PartitionGroup<'a> {
     target: &'a bray_ir::MirTargetContract,
-    instances: Vec<&'a CodegenInstance>,
+    members: Vec<usize>,
     work: CodegenWork,
     anchor: [u8; 32],
     independent_publication: bool,
@@ -164,38 +209,30 @@ struct PartitionGroup<'a> {
 }
 
 impl<'a> PartitionGroup<'a> {
-    fn new(
-        policy: CodegenPartitionPolicy,
-        instances: &'a [CodegenInstance],
-        members: &[usize],
-        classes: &[CodegenPartitionCompatibility],
-    ) -> Self {
+    fn new(graph: &PartitionGraph<'a>, members: Vec<usize>) -> Self {
         let first = *members.first().expect("required groups must be nonempty");
-        let mut group_instances = Vec::with_capacity(members.len());
         let mut work = CodegenWork::new(0);
         let mut hasher = StableDigestHasher::new();
 
         hasher.write(b"bray.codegen-partition-group");
-        policy.hash(&mut hasher);
+        graph.policy.hash(&mut hasher);
 
-        for &member in members {
-            let instance = &instances[member];
-
+        for &member in &members {
             // Stable semantic identities order groups independently of body edits
             // and per-definition package, source, linkage or visibility metadata.
-            instance.key().hash(&mut hasher);
-            work = work.saturating_add(policy.estimate(instance));
-            group_instances.push(instance);
+            graph.instances[member].key().hash(&mut hasher);
+            work = work.saturating_add(graph.work[member]);
         }
 
         // A library unit must not introduce another member's unrelated semantic
         // dependency closure. Independent leaves and callers with the same providers
         // can still share bounded publication work. Product batching has closed demand.
-        let dependencies = if policy.identity() == CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.identity() {
-            let owned = group_instances.iter().map(|instance| instance.key()).collect::<BTreeSet<_>>();
+        let dependencies = if graph.policy.identity() == CodegenPartitionPolicy::NATIVE_LIBRARY_PUBLICATION.identity() {
+            let instances: Vec<_> = members.iter().map(|&member| &graph.instances[member]).collect();
+            let owned = instances.iter().map(|instance| instance.key()).collect::<BTreeSet<_>>();
 
             PublicationDependencies {
-                instances: group_instances
+                instances: instances
                     .iter()
                     .flat_map(|instance| instance.dependencies())
                     .map(|dependency| dependency.instance())
@@ -203,10 +240,10 @@ impl<'a> PartitionGroup<'a> {
                     .collect(),
                 statics: members
                     .iter()
-                    .map(|&member| classes[member].native_storage_dependencies_identity())
+                    .map(|&member| graph.classes[member].native_storage_dependencies_identity())
                     .filter(|identity| *identity != [0; 32])
                     .collect(),
-                runtime: group_instances
+                runtime: instances
                     .iter()
                     .flat_map(|instance| crate::demanded_runtime_references_for_mir(instance.mir()))
                     .collect(),
@@ -216,14 +253,12 @@ impl<'a> PartitionGroup<'a> {
         };
 
         Self {
-            target: instances[first].key().target(),
-            instances: group_instances,
+            target: graph.instances[first].key().target(),
+            independent_publication: members.iter().any(|&member| graph.publishes_alone(member)),
+            members,
             work,
             anchor: hasher.finalize(),
             dependencies,
-            independent_publication: members
-                .iter()
-                .any(|&member| publishes_alone(policy, &instances[member], &classes[member])),
         }
     }
 }
