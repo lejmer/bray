@@ -2,14 +2,10 @@ use std::{borrow::Cow, collections::BTreeMap};
 
 use bray_bound_tree::{BoundCallableTarget, BoundExpression, BoundExpressionId, BoundResolvedCall};
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{GenericConstraintsQuery, GenericTypeConstraintsQuery, ImplementationSelection, TypeData, TypeId};
+use bray_symbols::{GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData, TypeId};
 
 use super::super::generic_inference::infer_call_generic_arguments;
-use super::super::template::{
-    TemplateResolution, call_result, candidate_state, resolve_declaration_candidate_with_arguments,
-    resolve_generic_arguments, resolve_open_declaration_candidate, resolve_open_predicate_candidate,
-    resolve_predicate_candidate_with_arguments,
-};
+use super::super::template::{TemplateResolution, call_result, candidate_state, resolve_generic_arguments};
 use crate::typing::inference::SessionProgress;
 use crate::{
     CallableCandidate, CallableSelectionRequest, CheckerQueryError, CheckerQueryResult, CheckerRequestContext,
@@ -19,6 +15,7 @@ use bray_bound_tree::CallableCandidateTemplate;
 
 use super::constraints::admit_candidate;
 use super::prepare::PreparedCall;
+use super::resolved::with_member_selection;
 
 pub(super) struct MaterializedCallCandidates<'prepared> {
     pub(super) candidates: Cow<'prepared, [CallableCandidate]>,
@@ -128,53 +125,33 @@ where
     // With several candidates, the reason of one of them doesn't say what is wrong with the call.
     let is_only_candidate = templates.len() == 1 && candidates.is_empty() && prepared.values.is_empty();
 
-    for template in templates {
+    // Nothing else uses the call while it is checked.
+    let mut resolved = prepared.resolved.borrow_mut();
+
+    for (position, template) in templates.iter().enumerate() {
         let arguments = match template {
             CallableCandidateTemplate::Declaration(template) => template.generic_arguments(),
             CallableCandidateTemplate::Predicate(template) => template.generic_arguments(),
-            CallableCandidateTemplate::Value(_) => {
-                panic!(
-                    "Semantic-selection inputs do not describe the requested bound unit or operation category. in materialize_call_candidates"
-                );
-            }
+            CallableCandidateTemplate::Value(_) => panic!("a value has no generic arguments"),
         };
 
-        let TemplateResolution::Resolved(mut explicit) =
-            resolve_generic_arguments(request, arguments, &mut diagnostics)?
+        let TemplateResolution::Resolved(explicit) = resolve_generic_arguments(request, arguments, &mut diagnostics)?
         else {
             continue;
         };
 
-        let (parameters, open) = match template {
-            CallableCandidateTemplate::Declaration(template) => {
-                // A member of `impl Owner<u32>` doesn't exist for every `Owner<T>`.
-                let Some(TemplateResolution::Resolved(open)) =
-                    resolve_open_declaration_candidate(request, template, &explicit, &mut diagnostics)?
-                else {
-                    continue;
-                };
+        let resolved = resolved.template(request, position, template, explicit)?;
 
-                (template.generic().parameters(), open)
-            }
-            CallableCandidateTemplate::Predicate(template) => (
-                template.generic().parameters(),
-                resolve_open_predicate_candidate(request, template, &explicit, &mut diagnostics)?,
-            ),
-            CallableCandidateTemplate::Value(_) => {
-                panic!(
-                    "Semantic-selection inputs do not describe the requested bound unit or operation category. in materialize_call_candidates"
-                );
-            }
+        diagnostics.add_range(resolved.open_diagnostics.iter().cloned());
+
+        let Some(open) = &resolved.open else {
+            continue;
         };
 
-        let Some(parameters) = parameters.get(explicit.len()..) else {
-            panic!(
-                "Semantic-selection inputs do not describe the requested bound unit or operation category. in materialize_call_candidates"
-            );
-        };
+        let parameters = resolved.omitted_parameters();
 
         let inferred =
-            match infer_call_generic_arguments(request, prepared.expression, &open, parameters, types, is_final) {
+            match infer_call_generic_arguments(request, prepared.expression, open, parameters, types, is_final) {
                 Ok(inferred) => inferred,
                 Err(failure) => {
                     if is_only_candidate {
@@ -185,37 +162,13 @@ where
                 }
             };
 
-        explicit.extend(inferred.arguments);
+        let instance = resolved.instance(request, inferred, member)?;
 
-        let resolved = match template {
-            CallableCandidateTemplate::Declaration(template) => resolve_declaration_candidate_with_arguments(
-                request,
-                template,
-                explicit,
-                inferred.choices,
-                &mut diagnostics,
-            )?,
-            CallableCandidateTemplate::Predicate(template) => Some(resolve_predicate_candidate_with_arguments(
-                request,
-                template,
-                explicit,
-                inferred.choices,
-                &mut diagnostics,
-            )?),
-            CallableCandidateTemplate::Value(_) => {
-                panic!(
-                    "Semantic-selection inputs do not describe the requested bound unit or operation category. in materialize_call_candidates"
-                );
-            }
-        };
+        diagnostics.add_range(instance.diagnostics.iter().cloned());
+        rejection_hint = rejection_hint.or(instance.rejection);
 
-        let Some(TemplateResolution::Resolved(candidate)) = resolved else {
-            continue;
-        };
-
-        let candidate = with_member_selection(request, candidate, member);
-
-        admit_candidate(request, candidate, &mut candidates, &mut rejection_hint, &mut diagnostics)?;
+        // The checks after this one use the same candidate, which shares its contents.
+        candidates.extend(instance.candidate.clone());
     }
 
     if prepared.values.is_empty() || from_member {
@@ -311,30 +264,6 @@ where
         diagnostics,
         rejection_hint,
     )))
-}
-
-/// Gives a candidate what the selection of its member already decided: the trait that the call dispatches through and the
-/// implementation that provides the member.
-fn with_member_selection<C: CheckerRequestContext + ?Sized>(
-    request: CheckerUnitView<'_, C>,
-    candidate: CallableCandidate,
-    member: Option<&bray_bound_tree::MemberTarget>,
-) -> CallableCandidate {
-    let Some(member) = member else {
-        return candidate;
-    };
-
-    let candidate = match member.trait_dispatch() {
-        Some(dispatch) => candidate.with_trait_dispatch(request.semantic_values(), dispatch),
-        None => candidate,
-    };
-
-    candidate.with_implementation_selections(member.witnesses().iter().map(|witness| {
-        crate::ImplementationSelectionEvidence::new(
-            witness.requirement(),
-            ImplementationSelection::Selected(witness.witness()),
-        )
-    }))
 }
 
 fn member_call_target(

@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+use bray_base::ContentHashBuilder;
 use bray_source::SourceId;
 
 use super::{CompilationFactKey, CompilationInputKey, CompilationInputs, InputFingerprint};
@@ -42,7 +43,7 @@ impl SourceEdit {
 /// The dependency records of the facts that a snapshot has published.
 #[derive(Clone, Debug, Default)]
 pub(super) struct FactRecords {
-    numbers: HashMap<Arc<CompilationFactKey>, FactNumber>,
+    numbers: HashMap<Arc<CompilationFactKey>, FactNumber, ContentHashBuilder>,
     /// The record of each number, none for the facts that an update invalidated.
     records: Vec<Option<FactRecord>>,
     unused: Vec<FactNumber>,

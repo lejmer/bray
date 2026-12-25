@@ -2,6 +2,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use bray_base::ContentHashBuilder;
+
 use crate::WorkerBudget;
 use crate::profile::{
     CompilationProfileConfiguration, CompilationProfileContext, CompilationProfileReport, ProfileSession,
@@ -57,7 +59,7 @@ impl fmt::Debug for FactEvaluationTestObserver {
 
 #[derive(Debug, Default)]
 struct RuntimeState {
-    owners: HashMap<Arc<CompilationFactKey>, FactTaskIdentity>,
+    owners: HashMap<Arc<CompilationFactKey>, FactTaskIdentity, ContentHashBuilder>,
     waiting: HashMap<FactTaskIdentity, BTreeMap<WaitEdge, usize>>,
     records: FactRecords,
 }

@@ -23,12 +23,12 @@ use crate::command::{DriverBackend, DriverOptions, DriverProductConfiguration, D
 /// Stages an orchestrator can report while building one product.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BuildPhase {
+    /// Collect source and semantic diagnostics.
+    Checking,
     /// Resolve the native product and its required source units.
     Planning,
     /// Prepare the package interface requested by the product.
     ExportingInterface,
-    /// Collect source and semantic diagnostics before emission.
-    Checking,
     /// Generate and publish the requested artifacts.
     Emitting,
 }
@@ -137,32 +137,7 @@ pub fn run_build_request(
         None
     };
 
-    let native = if requires_generation {
-        on_phase(BuildPhase::Planning);
-
-        compilation
-            .native_product_plan(
-                product.clone(),
-                build,
-                runtime,
-                configuration.required_capabilities().iter().copied(),
-                linker.as_ref().map(|linker| {
-                    let kind = if artifacts.contains(&TargetOutputKind::SharedLibrary) {
-                        bray_linker::LinkedProductKind::SharedLibrary
-                    } else if product_kind == ProductKind::Library {
-                        bray_linker::LinkedProductKind::StaticLibrary
-                    } else {
-                        bray_linker::LinkedProductKind::Executable
-                    };
-
-                    (linker.linker(), kind)
-                }),
-            )
-            .map(Some)
-    } else {
-        Ok(None)
-    };
-
+    // The check uses all threads. Planning follows calls, so without the check it would compute one body at a time.
     on_phase(BuildPhase::Checking);
 
     let diagnostics = compilation.check_diagnostics();
@@ -174,25 +149,49 @@ pub fn run_build_request(
         return driver_result_from_compilation(compilation, diagnostics, output_format, ExitCode::FAILURE);
     }
 
+    let native = if requires_generation {
+        on_phase(BuildPhase::Planning);
+
+        let plan = compilation.native_product_plan(
+            product.clone(),
+            build,
+            runtime,
+            configuration.required_capabilities().iter().copied(),
+            linker.as_ref().map(|linker| {
+                let kind = if artifacts.contains(&TargetOutputKind::SharedLibrary) {
+                    bray_linker::LinkedProductKind::SharedLibrary
+                } else if product_kind == ProductKind::Library {
+                    bray_linker::LinkedProductKind::StaticLibrary
+                } else {
+                    bray_linker::LinkedProductKind::Executable
+                };
+
+                (linker.linker(), kind)
+            }),
+        );
+
+        match plan {
+            Ok(plan) => Some(plan),
+            Err(error) => {
+                return native_product_failure_result(
+                    compilation,
+                    output_format,
+                    &product,
+                    selected_target.profile().identity(),
+                    &error,
+                );
+            }
+        }
+    } else {
+        None
+    };
+
     if export_interface {
         on_phase(BuildPhase::ExportingInterface);
 
         // Publication reports a failure of the export.
         let _ = compilation.package_interface_export_bundle();
     }
-
-    let native = match native {
-        Ok(native) => native,
-        Err(error) => {
-            return native_product_failure_result(
-                compilation,
-                output_format,
-                &product,
-                selected_target.profile().identity(),
-                &error,
-            );
-        }
-    };
 
     let test_catalog = if configuration.publishes_test_catalog() {
         match encode_test_catalog(&compilation, &product, selected_target.profile().identity()) {

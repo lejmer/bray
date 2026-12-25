@@ -4,6 +4,7 @@ mod expectation;
 mod materialize;
 mod prepare;
 mod receiver;
+mod resolved;
 mod view;
 
 pub use constraints::{

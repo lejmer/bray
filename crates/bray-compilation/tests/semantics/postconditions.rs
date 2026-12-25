@@ -198,6 +198,64 @@ fn an_input_that_the_body_never_uses_keeps_its_requirements() {
 }
 
 #[test]
+fn counters_keep_their_distance_when_related_branches_change_them() {
+    for (body, promise) in [
+        ("first += 1; second += 1;", "first == second"),
+        ("first += 1; if value.* > 0 { second += 1; }", "second <= first"),
+        (
+            "if value.* > 0 { first += 1; } if value.* > 0 { second += 1; }",
+            "first == second",
+        ),
+        (
+            "if value.* > 0 { first += 1; } if value.* > 5 { second += 1; }",
+            "second <= first",
+        ),
+        (
+            "let is_large = value.* > 3; \
+             if is_large { counts[0] += 1; } if value.* > 5 { first += 1; } if is_large { counts[1] += 1; }",
+            "counts[0] == counts[1]",
+        ),
+    ] {
+        assert_unproven(
+            &format!(
+                "func count(pos values: &[u8]) -> bool ensures(result)
+                {{
+                    let mut first: usize = 0;
+                    let mut second: usize = 0;
+                    let mut counts: [usize; 2] = [0; 2];
+
+                    for value in values.* {{ {body} }}
+
+                    return {promise};
+                }}"
+            ),
+            &[],
+        );
+    }
+}
+
+#[test]
+fn a_loop_with_many_counters_keeps_what_each_of_them_starts_with() {
+    let branches = (0..8).fold(String::new(), |branches, index| {
+        branches + &format!("if (left.* > 0) != (right.* > {index}) {{ counts[{index}] += 1; }}")
+    });
+
+    assert_unproven(
+        &format!(
+            "func count(pos values: &[i8]) -> i32 ensures(result >= 0)
+            {{
+                let mut counts: [i32; 8] = [0; 8];
+
+                for left in values.* {{ for right in values.* {{ {branches} }} }}
+
+                return counts[0];
+            }}"
+        ),
+        &[],
+    );
+}
+
+#[test]
 fn loops_and_merges_keep_what_every_way_establishes() {
     assert_unproven(
         r#"
