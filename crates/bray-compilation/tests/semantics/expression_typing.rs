@@ -94,7 +94,7 @@ fn panic_arguments_accept_one_string_with_an_optional_trailing_comma() {
             let compilation = compilation(&source);
 
             assert!(
-                compilation.check_diagnostics().is_empty(),
+                !compilation.check_diagnostics().has_errors(),
                 "{source}: {:?}",
                 compilation.check_diagnostics()
             );
@@ -315,7 +315,7 @@ fn conversion_targets_adapt_the_literals_they_convert() {
         "}\n",
     ));
 
-    assert!(adapted.check_diagnostics().is_empty(), "{:#?}", adapted.check_diagnostics());
+    assert!(!adapted.check_diagnostics().has_errors(), "{:#?}", adapted.check_diagnostics());
 
     let unrepresentable = compilation("module app; func main() { let value = 200 as i8; }");
 
@@ -438,7 +438,7 @@ fn nullable_destinations_do_not_become_async_initializer_evidence() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -501,7 +501,7 @@ fn directional_initializers_preserve_contextual_variant_types() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -752,7 +752,7 @@ fn a_lambda_in_a_default_value_does_not_replace_the_body() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );

@@ -649,6 +649,13 @@ impl DiagnosticKind {
                 &[ReferencedName],
                 note_components!(&[ReferencedName], DiagnosticNoteKind::RemoveUnusedUsing),
             ),
+            Self::CheckingUnreadStore => {
+                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::RemoveUnreadStore))
+            }
+            Self::BindingUnreadVariable => Self::quality_source(
+                &[ReferencedName],
+                note_components!(&[ReferencedName], DiagnosticNoteKind::DiscardUnreadVariable),
+            ),
             Self::BindingUnresolvedName
             | Self::BindingUndeclaredDependency
             | Self::BindingAmbiguousName

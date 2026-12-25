@@ -76,5 +76,16 @@ fn verify_source_target(
         ));
     }
 
+    let diagnostics = compilation.check_diagnostics();
+
+    if !diagnostics.is_empty() {
+        return Err(BuildError::compilation_failed(
+            selected.profile().identity().clone(),
+            "the source of the standard library must have no warnings".to_owned(),
+            [diagnostics],
+            compilation.sources(),
+        ));
+    }
+
     Ok(())
 }

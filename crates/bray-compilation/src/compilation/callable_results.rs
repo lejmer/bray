@@ -245,7 +245,7 @@ fn callable_results_accept_complete_bodies() {
         let compilation = compilation(source);
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{source}\n{:?}",
             compilation.check_diagnostics()
         );
@@ -328,7 +328,11 @@ fn callable_results_preserve_caught_cleanup_exits() {
 
     let completed = compilation(&source.replace("            };", "            };\n            return false;"));
 
-    assert!(completed.check_diagnostics().is_empty(), "{:?}", completed.check_diagnostics());
+    assert!(
+        !completed.check_diagnostics().has_errors(),
+        "{:?}",
+        completed.check_diagnostics()
+    );
 }
 
 #[test]
@@ -422,7 +426,7 @@ fn callable_results_exclude_transferred_cleanup() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:?}",
         compilation.check_diagnostics()
     );
@@ -548,7 +552,7 @@ fn callable_results_refine_cleanup_after_resolved_branches() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:?}",
         compilation.check_diagnostics()
     );

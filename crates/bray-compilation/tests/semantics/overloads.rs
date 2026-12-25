@@ -392,7 +392,7 @@ fn an_absent_value_matches_only_the_arms_with_a_nullable_parameter() {
         let compilation = compilation(&source("i32?", "string", call));
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{call}: {:?}",
             compilation.check_diagnostics()
         );

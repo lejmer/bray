@@ -16,7 +16,7 @@ fn replacement_after_complete_conditional_and_partial_moves_lowers() {
         let compilation = compilation(&source);
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{source}: {:?}",
             compilation.check_diagnostics()
         );
@@ -46,7 +46,7 @@ fn replacement_lowering_covers_borrowed_projected_and_nullable_destinations() {
         let compilation = compilation(&source);
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{source}: {:?}",
             compilation.check_diagnostics()
         );

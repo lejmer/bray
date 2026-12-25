@@ -35,7 +35,7 @@ fn observed_call_result_patterns_evaluate_their_subject_once() {
             let compilation = compilation(&source);
             let diagnostics = compilation.check_diagnostics();
 
-            assert!(diagnostics.is_empty(), "{source}: {diagnostics:?}");
+            assert!(!diagnostics.has_errors(), "{source}: {diagnostics:?}");
 
             let lowered = source_function_lowering(&compilation, "main");
 

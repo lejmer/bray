@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.event;
 
 using core.atomic;
 using core.memory;
-using std.sync;
 using internal bray.runtime.bootstrap.task;
 using internal bray.runtime.bootstrap.host;
 

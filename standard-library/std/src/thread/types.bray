@@ -63,11 +63,7 @@ struct ThreadFailure
             return none;
         }
 
-        let mut result: i64? = none;
-
-        result = self.code;
-
-        return result;
+        return self.code;
     }
 }
 

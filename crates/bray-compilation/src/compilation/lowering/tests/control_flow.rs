@@ -345,7 +345,7 @@ fn half_open_ranges_lower_to_aggregate_cursors_and_direct_advancement() {
     let compilation = compilation(RANGE_LOWERING_SOURCE);
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -940,7 +940,7 @@ fn generator_iteration_lowers_selected_cursor_operations() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -1000,7 +1000,7 @@ fn completing_and_panicking_iteration_sources_check_and_lower() {
                     let compilation = compilation(&source);
 
                     assert!(
-                        compilation.check_diagnostics().is_empty(),
+                        !compilation.check_diagnostics().has_errors(),
                         "{source}: {:?}",
                         compilation.check_diagnostics()
                     );
@@ -1027,7 +1027,7 @@ fn temporary_generator_iteration_evaluates_its_producer() {
         let compilation = compilation(&source);
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{source}: {:?}",
             compilation.check_diagnostics()
         );
@@ -1119,7 +1119,7 @@ fn native_generator_default_reuses_its_checked_observation() {
         let compilation = compilation(&source);
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{source}: {:?}",
             compilation.check_diagnostics()
         );

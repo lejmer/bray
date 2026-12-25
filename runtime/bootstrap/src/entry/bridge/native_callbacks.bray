@@ -301,11 +301,7 @@ trusted internal func current() -> Result<Callback?, u32>
         return Ok(none);
     }
 
-    let mut selected: Callback? = none;
-
-    selected = trusted std.memory.callable_from_pointer<Callback>(trusted native_address(address));
-
-    return Ok(selected);
+    return Ok(trusted std.memory.callable_from_pointer<Callback>(trusted native_address(address)));
 }
 
 trusted internal func read(

@@ -228,7 +228,7 @@ trusted internal func initialize_host() -> u32
     return match consume preparation
     {
         case Ok(status) { yield status; }
-        case Error(incident)
+        case Error(_)
         {
             let empty = empty_host_storage();
 
@@ -241,7 +241,6 @@ trusted internal func initialize_host() -> u32
 trusted internal func current_native_thread_identity() -> u64
 {
     let lease: HostLease = host_access();
-    let anchor: HostAnchor = trusted host_anchor(&lease);
 
     if !lease.active
     {
@@ -330,11 +329,7 @@ trusted internal func find_attachment(
             index
         ].native_thread == native_thread)
         {
-            let mut result: (&mut Attachment)? = none;
-
-            result = &mut entries[index];
-
-            return result;
+            return &mut entries[index];
         }
     }
 
@@ -737,6 +732,8 @@ trusted internal func shutdown_host() -> u32
     };
 
     // The caught report remains owned until the transition has been resolved.
+    _ = destroyed;
+
     return if status == bray.runtime.bootstrap.STATUS_SUCCESS
     {
         yield selected;

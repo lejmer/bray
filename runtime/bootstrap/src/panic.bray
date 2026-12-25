@@ -5,7 +5,6 @@ using std.numeric;
 using core.target;
 using internal bray.runtime.bootstrap.domain;
 using internal bray.runtime.bootstrap.heap;
-using core.atomic;
 using core.memory;
 using std.memory;
 using std.memory.function;
@@ -408,7 +407,7 @@ trusted internal func panic_message_release(pos address: usize, pos length: usiz
     {
         // Move the real buffer owner out before unlocking. destruction runs outside
         // the pool lock and resolves its actual allocation exactly once.
-        let storage: std.memory.RawBuffer<u8>? = trusted take_message_storage(address);
+        _ = trusted take_message_storage(address);
     }
 
     trusted bray.runtime.bootstrap.pool.report_consumed();

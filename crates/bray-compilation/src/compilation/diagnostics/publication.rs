@@ -348,15 +348,20 @@ impl Compilation {
             ])
             .collect::<Vec<_>>();
 
-        // Incomplete binding must not turn absent reference data into unused-import warnings.
-        let unused_usings =
-            if !self.syntax_tree_result().diagnostics().has_errors() && bags.iter().all(|bag| !bag.has_errors()) {
-                self.unused_using_diagnostics(cancellation)?
-            } else {
-                DiagnosticBag::new()
-            };
+        // Incomplete binding must not turn absent reference data into warnings about unused imports and variables.
+        let mut unused = Vec::new();
 
-        bags.push(&unused_usings);
+        if !self.syntax_tree_result().diagnostics().has_errors() && bags.iter().all(|bag| !bag.has_errors()) {
+            unused.push(self.unused_using_diagnostics(cancellation)?);
+
+            let sources = self.sources().iter().map(|source| source.source_id()).collect::<Vec<_>>();
+
+            unused.extend(self.check_each(&sources, cancellation, |source| {
+                self.unread_variable_diagnostics(*source, cancellation)
+            })?);
+        }
+
+        bags.extend(&unused);
 
         let collections = ordered_diagnostic_collections(bags);
 

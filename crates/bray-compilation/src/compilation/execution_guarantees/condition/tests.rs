@@ -1157,7 +1157,7 @@ fn equal_floating_point_numbers_can_still_differ() {
         assert_eq!(
             checked
                 .check_diagnostics()
-                .iter()
+                .errors()
                 .map(bray_diagnostics::Diagnostic::kind)
                 .collect::<Vec<_>>(),
             expected.into_iter().collect::<Vec<_>>(),
@@ -1434,7 +1434,7 @@ fn callers_require_proven_callee_entry_guards() {
 
         let compilation = compilation(&source);
 
-        bray_testing::assert_diagnostic_free(compilation.check_diagnostics(), valid, &source);
+        bray_testing::assert_error_free(compilation.check_diagnostics(), valid, &source);
 
         if !valid {
             let failure = compilation
@@ -1504,7 +1504,7 @@ fn a_changed_field_does_not_change_facts_about_its_previous_value() {
         );
 
         assert_eq!(
-            compilation(&source).check_diagnostics().is_empty(),
+            !compilation(&source).check_diagnostics().has_errors(),
             valid,
             "{prepare} {promise}"
         );
@@ -1585,7 +1585,7 @@ fn flow_joins_keep_common_values_and_discard_conflicting_values() {
             "#
         .replace("ALTERNATIVE", alternative);
 
-        bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), valid, &source);
+        bray_testing::assert_error_free(compilation(&source).check_diagnostics(), valid, &source);
     }
 }
 

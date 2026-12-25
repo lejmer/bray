@@ -118,7 +118,7 @@ fn an_imported_constant_function_changes_what_its_caller_owns() {
     ",
     );
 
-    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     let consumer = crate::test_support::compilation_with_dependencies(
         "
@@ -140,7 +140,7 @@ fn an_imported_constant_function_changes_what_its_caller_owns() {
         [implementation_dependency(export(&provider))],
     );
 
-    assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
+    assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 }
 
 #[test]
@@ -182,7 +182,7 @@ fn an_imported_constant_can_stand_for_a_callable() {
     ",
     );
 
-    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     let dependency = implementation_dependency(export(&provider));
     let implementation = "using example.package.api.DoublerStepper;";
@@ -215,7 +215,7 @@ fn an_imported_constant_can_stand_for_a_callable() {
         );
 
         assert_eq!(
-            consumer.check_diagnostics().len(),
+            consumer.check_diagnostics().errors().count(),
             expected,
             "{value}: {:?}",
             consumer.check_diagnostics()
@@ -252,7 +252,7 @@ fn imported_constant_code_runs_with_the_arguments_of_its_user() {
     ",
     );
 
-    assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
 
     let dependency = implementation_dependency(export(&provider));
 
@@ -276,7 +276,7 @@ fn imported_constant_code_runs_with_the_arguments_of_its_user() {
         );
 
         assert_eq!(
-            consumer.check_diagnostics().len(),
+            consumer.check_diagnostics().errors().count(),
             expected,
             "{main}: {:?}",
             consumer.check_diagnostics()
@@ -870,7 +870,11 @@ fn associated_constants_round_trip_with_arguments_and_trait_requirements() {
         [dependency],
     );
 
-    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 
     for (name, expected) in [
         ("PROJECTED", 2),

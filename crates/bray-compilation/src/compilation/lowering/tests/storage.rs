@@ -331,7 +331,7 @@ func both_bounds(pos values: Values) -> i32
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -768,7 +768,7 @@ fn repeated_arrays_preserve_nonreturning_element_evaluation() {
         ));
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{:#?}",
             compilation.check_diagnostics()
         );

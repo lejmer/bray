@@ -46,6 +46,7 @@ mod terms;
 mod test_support;
 mod types;
 mod unproven;
+mod unread;
 mod value_diagnostic;
 mod values;
 mod writes;
@@ -108,6 +109,7 @@ pub use unproven::{
     EndedRequirement, MissingProof, RequirementPoint, UnprovenClauses, UnprovenPostcondition, UnprovenRequirement,
     UnprovenValue,
 };
+pub use unread::{UnreadStore, unread_stores};
 pub use value_diagnostic::{unproven_subject_diagnostics, unproven_value_diagnostics};
 pub use values::{TypeRequirement, TypeRequirements, changed_types};
 pub use writes::WriteSet;

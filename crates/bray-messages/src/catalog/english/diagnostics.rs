@@ -1982,6 +1982,29 @@ const BINDING_UNUSED_USING: &[MessageTemplatePart] = &[
 
 const NOTE_REMOVE_UNUSED_USING: &[MessageTemplatePart] = &[MessageTemplatePart::Text("remove this using declaration")];
 
+const BINDING_UNREAD_VARIABLE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+    MessageTemplatePart::Text(" is never read"),
+];
+
+const CHECKING_UNREAD_STORE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("the stored value is never read")];
+
+const NOTE_RETURN_REQUIRED_RESULT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Return the declared result on every path that completes normally.",
+)];
+
+const NOTE_RESOLVE_FINALIZATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Finish the value before this point with an operation that consumes it, such as `close()`, and handle its error, or move the value to another owner.",
+)];
+
+const NOTE_REMOVE_UNREAD_STORE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "remove it, or read the variable with `_ = name;` before its value is replaced or dropped",
+)];
+
+const NOTE_DISCARD_UNREAD_VARIABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "remove it, or show that the program does not need the value: write `_` instead of the name in a pattern, or `_ = name;` for a parameter",
+)];
+
 const NOTE_MODULE_DEPENDENCY_REQUIRES_USING: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "declare the referenced package, module or declaration with using in this module",
 )];
@@ -2737,6 +2760,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::PanicMessageRequiresPositionalArgument
         | DiagnosticNoteKind::ModuleDependencyRequiresUsing
         | DiagnosticNoteKind::RemoveUnusedUsing
+        | DiagnosticNoteKind::DiscardUnreadVariable
+        | DiagnosticNoteKind::RemoveUnreadStore
         | DiagnosticNoteKind::GenericArgumentRequiresType
         | DiagnosticNoteKind::GenericArgumentRequiresConstant
         | DiagnosticNoteKind::GenericApplicationRequiresDeclaredName
@@ -2996,6 +3021,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::BindingInaccessibleName => MessageTemplate::new(BINDING_INACCESSIBLE_NAME),
         DiagnosticKind::BindingUndeclaredDependency => MessageTemplate::new(BINDING_UNDECLARED_DEPENDENCY),
         DiagnosticKind::BindingUnusedUsing => MessageTemplate::new(BINDING_UNUSED_USING),
+        DiagnosticKind::BindingUnreadVariable => MessageTemplate::new(BINDING_UNREAD_VARIABLE),
         DiagnosticKind::BindingWrongNameKind => MessageTemplate::new(BINDING_WRONG_NAME_KIND),
         DiagnosticKind::BindingMalformedName => MessageTemplate::new(BINDING_MALFORMED_NAME),
         DiagnosticKind::BindingNameAlreadyDefined => MessageTemplate::new(BINDING_NAME_ALREADY_DEFINED),
@@ -3021,6 +3047,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingUnreachablePatternAlternative => {
             MessageTemplate::new(CHECKING_UNREACHABLE_PATTERN_ALTERNATIVE)
         }
+        DiagnosticKind::CheckingUnreadStore => MessageTemplate::new(CHECKING_UNREAD_STORE),
         DiagnosticKind::CheckingIgnoredExpressionResult => MessageTemplate::new(&[
             MessageTemplatePart::Text("standalone expression result of type "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -3790,6 +3817,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::WriteOneConditionInGate => directive_note_template(kind),
         DiagnosticNoteKind::ModuleDependencyRequiresUsing
         | DiagnosticNoteKind::RemoveUnusedUsing
+        | DiagnosticNoteKind::DiscardUnreadVariable
+        | DiagnosticNoteKind::RemoveUnreadStore
         | DiagnosticNoteKind::ImportImplementation
         | DiagnosticNoteKind::StandardLibraryDependencyRequired
         | DiagnosticNoteKind::AddTrustedToModule
@@ -3916,12 +3945,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::RebuildRetainedProduct => MessageTemplate::new(&[MessageTemplatePart::Text(
             "build the selected product again before requesting a no-build run",
         )]),
-        DiagnosticNoteKind::ResolveFinalization => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Finish the value before this point with an operation that consumes it, such as `close()`, and handle its error, or move the value to another owner.",
-        )]),
-        DiagnosticNoteKind::ReturnRequiredResult => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Return the declared result on every path that completes normally.",
-        )]),
+        DiagnosticNoteKind::ResolveFinalization => MessageTemplate::new(NOTE_RESOLVE_FINALIZATION),
+        DiagnosticNoteKind::ReturnRequiredResult => MessageTemplate::new(NOTE_RETURN_REQUIRED_RESULT),
         DiagnosticNoteKind::AddElseBody => MessageTemplate::new(NOTE_ADD_ELSE_BODY),
         DiagnosticNoteKind::SeparateStarFromTargetSelection => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Put a space between `.*` and the operator after it, as in `x.* ** 2` to raise the target to a power.",
@@ -4042,6 +4067,8 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_MODULE_DEPENDENCY_REQUIRES_USING)
         }
         DiagnosticNoteKind::RemoveUnusedUsing => MessageTemplate::new(NOTE_REMOVE_UNUSED_USING),
+        DiagnosticNoteKind::DiscardUnreadVariable => MessageTemplate::new(NOTE_DISCARD_UNREAD_VARIABLE),
+        DiagnosticNoteKind::RemoveUnreadStore => MessageTemplate::new(NOTE_REMOVE_UNREAD_STORE),
         DiagnosticNoteKind::ImportImplementation => MessageTemplate::new(NOTE_IMPORT_IMPLEMENTATION),
         DiagnosticNoteKind::StandardLibraryDependencyRequired => {
             MessageTemplate::new(NOTE_STANDARD_LIBRARY_DEPENDENCY_REQUIRED)

@@ -434,7 +434,7 @@ mod tests {
             let compilation = compilation(&source);
 
             assert!(
-                compilation.check_diagnostics().is_empty(),
+                !compilation.check_diagnostics().has_errors(),
                 "{source}: {:?}",
                 compilation.check_diagnostics()
             );
@@ -1716,7 +1716,7 @@ extern trusted func existing() -> DataPointer<u8>
         );
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{:?}",
             compilation.check_diagnostics()
         );

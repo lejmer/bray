@@ -131,6 +131,10 @@ define_diagnostic_categories! {
     ControlTransferWithoutTarget,
     /// A binary operator inside the operand of a unary operator.
     CoveredOperator,
+    /// A variable or parameter that nothing reads.
+    UnreadVariable,
+    /// A store whose value nothing reads.
+    UnreadStore,
     /// Label for a module export rejected during binding.
     ModuleExport,
     /// Label for an expression whose actual type conflicts with its expected type.
@@ -373,6 +377,8 @@ impl DiagnosticLabelKind {
             Self::SelfMember => "self_member",
             Self::ControlTransferWithoutTarget => "control_transfer_without_target",
             Self::CoveredOperator => "covered_operator",
+            Self::UnreadVariable => "unread_variable",
+            Self::UnreadStore => "unread_store",
             Self::ModuleExport => "module_export",
             Self::IncompatibleExpressionType => "incompatible_expression_type",
             Self::DifferentValueType => "different_value_type",

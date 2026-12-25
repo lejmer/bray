@@ -25,7 +25,7 @@ fn concrete_generic_instances_realize_signatures_and_layouts() {
     let compilation = crate::test_support::compilation(CONCRETE_GENERIC_SOURCE);
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );

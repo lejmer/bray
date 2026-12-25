@@ -108,11 +108,7 @@ trusted internal func active(
         origin = origin
     };
 
-    let mut result: Execution? = none;
-
-    result = execution;
-
-    return result;
+    return execution;
 }
 
 @abi(c)

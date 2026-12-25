@@ -141,7 +141,7 @@ trusted internal func dispatch_ready(pos selected: &Current, pos owner: &Referen
     let driver = trusted context(selected);
     let ready = trusted take_ready(driver);
 
-    let (task, status) = trusted bray.runtime.bootstrap.task.retain_in_arena(arena, ready.task);
+    let (task, _) = trusted bray.runtime.bootstrap.task.retain_in_arena(arena, ready.task);
 
     if task matches none
     {

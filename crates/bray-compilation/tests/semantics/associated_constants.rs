@@ -268,7 +268,7 @@ fn associated_constants_in_trait_default_aggregates_use_selected_self() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -828,7 +828,7 @@ fn a_constant_in_a_clause_is_not_a_member() {
 #[track_caller]
 fn assert_integer_constants(compilation: &Compilation, expected: &[(&str, u64)]) {
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );

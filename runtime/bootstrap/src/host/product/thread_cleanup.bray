@@ -69,27 +69,26 @@ trusted internal func acknowledge_domain_locked(
     ensures(trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition))
     uses(intrinsic)
 {
-    let mut worker: bool = false;
-
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, &mut anchor);
 
-    if let ?domain = domain_in_host(host, identity, key)
+    let worker: bool = if let ?domain = domain_in_host(host, identity, key)
     {
         if !domain.closing
         {
             trusted core.target.abort();
         }
 
-        worker = domain.worker;
         domain.identity = 0;
         domain.open = false;
         domain.depth = 0;
+
+        yield domain.worker;
     }
     else
     {
         trusted core.target.abort();
-    }
+    };
 
     if let ?mut products = host.products
     {
@@ -146,8 +145,6 @@ trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explic
             return unavailable(5);
         }
 
-        let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
-
         yield trusted select_domain_exit_locked(&lease, identity, key, explicit, &mut cleanup);
     };
 
@@ -174,8 +171,6 @@ trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explic
         {
             trusted core.target.abort();
         }
-
-        let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
 
         yield trusted acknowledge_domain_locked(&lease, identity, key, &mut cleanup);
     };

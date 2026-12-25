@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.numeric.integer;
 using core.target;
 using std.collection;
 using std.numeric;
-using std.memory;
 
 // Sixteen machine words cover ordinary guarded arithmetic, including its double-width products.
 // Larger precisions retain the same initialized-word contract in owned heap storage.

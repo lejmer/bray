@@ -117,11 +117,7 @@ trusted internal func scalar_value(pos value: u32) -> u32
 
 trusted internal func from_scalar_value(pos value: u32) -> u32?
 {
-    let mut result: u32? = none;
-
-    result = value;
-
-    return result;
+    return value;
 }
 
 trusted internal func utf8_length(pos value: u32) -> usize
@@ -216,7 +212,7 @@ fn build_runtime_standard_library_dependency(target: crate::SelectedTarget) -> D
     let compilation = Compilation::load(request);
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "runtime standard-library fixture diagnostics: {:#?}",
         compilation.check_diagnostics(),
     );

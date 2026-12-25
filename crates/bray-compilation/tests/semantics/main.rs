@@ -167,6 +167,7 @@ mod type_members;
 mod type_requirements;
 mod unfinished_programs;
 mod unfinished_values;
+mod unread_variables;
 mod unsized_values;
 mod viewed_arguments;
 mod viewed_boxes;

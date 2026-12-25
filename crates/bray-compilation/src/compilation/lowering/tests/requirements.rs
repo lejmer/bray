@@ -1569,7 +1569,7 @@ fn constructors_and_receivers_check_requirements() {
         ));
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{:#?}",
             compilation.check_diagnostics()
         );
@@ -1679,7 +1679,7 @@ fn asynchronous_requirements_fail_before_frame_creation() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -1781,7 +1781,7 @@ fn nested_argument_calls_keep_the_declared_requirement_type() {
     ));
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -2281,7 +2281,7 @@ fn checked(source: &str) -> crate::Compilation {
     let compilation = compilation(source);
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -2416,7 +2416,7 @@ fn values_of_main_thread_types_are_created_there_and_keep_the_thread() {
 
         let kinds = checked
             .check_diagnostics()
-            .iter()
+            .errors()
             .map(|diagnostic| diagnostic.kind())
             .collect::<Vec<_>>();
 
@@ -2459,14 +2459,15 @@ fn a_value_that_nothing_uses_again_meets_its_requirements_where_the_body_complet
 
         let checked = compilation(&source);
 
-        let kinds = checked
+        let errors = checked
             .check_diagnostics()
             .iter()
+            .filter(|diagnostic| diagnostic.severity() == bray_diagnostics::SeverityKind::Error)
             .map(|diagnostic| diagnostic.kind())
             .collect::<Vec<_>>();
 
         let expected = (!is_accepted).then_some(CheckingRequirementNotProven);
 
-        assert_eq!(kinds, Vec::from_iter(expected), "{changes}");
+        assert_eq!(errors, Vec::from_iter(expected), "{changes}");
     }
 }

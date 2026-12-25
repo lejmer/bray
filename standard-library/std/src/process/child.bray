@@ -330,11 +330,7 @@ internal func environment_entry_index(
 
         if equal
         {
-            let mut result: usize? = none;
-
-            result = index;
-
-            return result;
+            return index;
         }
     }
 

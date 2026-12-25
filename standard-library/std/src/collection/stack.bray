@@ -135,11 +135,8 @@ impl StackReadCursorIterator = StackReadCursor<T>(Iterator)
         self.left -= 1;
 
         let value: &T = borrow_deque_element<T>(self.values, logical_index = self.left);
-        let mut result: (&T)? = none;
 
-        result = value;
-
-        return result;
+        return value;
     }
 }
 
@@ -190,11 +187,8 @@ impl StackWriteCursorIterator = StackWriteCursor<T>(Iterator)
 
         let index: usize = self.left;
         let value: &mut T = borrow_deque_element_mut<T>(&mut self.values.*, logical_index = index);
-        let mut result: (&mut T)? = none;
 
-        result = value;
-
-        return result;
+        return value;
     }
 }
 

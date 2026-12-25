@@ -513,14 +513,11 @@ trusted internal func prepare_native_path(pos path: PlatformPath) -> Result<Prep
     }
 
     let pointer: DataPointer<u8> = std.memory.offset<u8>(buffer.pointer.address, elements = start);
-    let mut storage: std.memory.RawBuffer<u8>? = none;
-
-    storage = buffer;
 
     return Ok(
         {
             pointer = pointer,
-            storage = storage
+            storage = buffer
         }
     );
 }

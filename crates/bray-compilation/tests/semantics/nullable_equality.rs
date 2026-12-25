@@ -9,7 +9,7 @@ fn assert_accepted(declarations: &str) {
     let compilation = compilation(&format!("module app; {declarations}"));
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{declarations}: {:?}",
         compilation.check_diagnostics()
     );

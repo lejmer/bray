@@ -555,7 +555,7 @@ impl Owner<u32> {{ {member} }}
 func f(number: &Owner<u32>, flag: &Owner<bool>) {{ let result = {call}; }}"
             );
 
-            bray_testing::assert_diagnostic_free(compilation(&source).check_diagnostics(), available, &source);
+            bray_testing::assert_error_free(compilation(&source).check_diagnostics(), available, &source);
         }
     }
 }

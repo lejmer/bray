@@ -2,10 +2,15 @@ use std::collections::BTreeMap;
 
 use bray_bound_tree::{BoundExpression, BoundReferenceTarget, SemanticSelection};
 use bray_declarations::SyntaxAnchor;
-use bray_source::{SourceId, StableRange, TextSize};
-use bray_syntax::{SourceSyntaxNode, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
+use bray_source::{SourceId, SourceSnapshot, StableRange, TextSize};
+use bray_symbols::{AnySymbolId, MemberLookupResult, ModuleSymbolId, NameAccess};
+use bray_syntax::{
+    AccessExpressionSyntax, ExpressionSyntax, ParameterListSyntax, PathSyntax, SourceSyntaxNode, SourceUnitSyntax,
+    SyntaxKind, SyntaxToken, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node,
+};
 
 use super::lookup::{SemanticAvailability, declaration_for_syntax};
+use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::state::Compilation;
 use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
 
@@ -253,6 +258,7 @@ impl Compilation {
         }
 
         self.index_source_paths(source_id, cancellation, &mut references)?;
+        self.index_clause_paths(source_id, cancellation, &mut references)?;
 
         for anchors in references.values_mut() {
             anchors.sort_by_key(reference_sort_key);
@@ -332,24 +338,11 @@ impl Compilation {
             }
 
             // Preserve the written namespace even when the final target is re-exported.
-            // Prefix syntax shares the original immutable source and token storage.
             for length in (1..=tokens.len()).step_by(2) {
-                let mut prefix = bray_syntax::PathSyntax::builder(path.source().clone());
+                let found = bind_name_tokens(&binder, module.id(), path.source(), &tokens[..length])?;
 
-                for token in &tokens[..length] {
-                    match token.kind() {
-                        bray_syntax::SyntaxKind::IdentifierToken => prefix.push_identifier_token(token.clone()),
-                        bray_syntax::SyntaxKind::DotToken => prefix.push_dot_token(token.clone()),
-                        _ => unreachable!("path syntax contains only identifiers and dots"),
-                    }
-                }
-
-                let binding = binder
-                    .bind_surface_path(module.id(), &prefix.build(), bray_binder::NameAccess::Internal)
-                    .map_err(crate::compilation::binder::binding_query_error)?;
-
-                if let bray_symbols::MemberLookupResult::Found(target) = binding.value() {
-                    push_reference(references, BoundReferenceTarget::Surface(*target), source);
+                if let Some(target) = found {
+                    push_reference(references, BoundReferenceTarget::Surface(target), source);
 
                     break;
                 }
@@ -358,6 +351,147 @@ impl Compilation {
 
         Ok(())
     }
+
+    /// Adds the modules and statics that the access paths of a declaration's clauses name. No bound unit has them.
+    fn index_clause_paths(
+        &self,
+        source_id: SourceId,
+        cancellation: &CancellationToken,
+        references: &mut BTreeMap<BoundReferenceTarget, Vec<SyntaxAnchor>>,
+    ) -> Result<(), FactQueryError> {
+        let syntax = self
+            .source_unit_syntax(source_id)
+            .unwrap_or_else(|| panic!("indexed {source_id:?} has no syntax"));
+
+        let paths = clause_paths(syntax.source_unit());
+
+        if paths.is_empty() {
+            return Ok(());
+        }
+
+        let declarations = self.product_source_graph()?.declarations();
+        let symbols = self.symbol_graph()?;
+        let binder = self.binding_context(cancellation)?;
+
+        for path in paths {
+            cancellation.check()?;
+
+            let source = SyntaxAnchor::from_node(&path);
+
+            let Some(declaration) = declaration_for_syntax(declarations, source) else {
+                continue;
+            };
+
+            let module = self.source_module_for_declaration(symbols, declaration)?;
+            let name_count = bray_binder::access_path_tokens(&path).len();
+
+            // A dot stands between each two names.
+            let tokens = path.tokens().take(name_count * 2 - 1).collect::<Vec<_>>();
+
+            for length in (1..=tokens.len()).step_by(2) {
+                let Some(target) = bind_name_tokens(&binder, module.id(), path.source(), &tokens[..length])? else {
+                    continue;
+                };
+
+                push_reference(references, BoundReferenceTarget::Surface(target), source);
+
+                // The next name selects in the module. The names after a static select its parts.
+                if !matches!(target, AnySymbolId::Module(_)) {
+                    break;
+                }
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// Returns what a sequence of names means in a module, when it has a meaning.
+fn bind_name_tokens(
+    binder: &CompilationBindingContext<'_>,
+    module: ModuleSymbolId,
+    source: &SourceSnapshot,
+    tokens: &[SyntaxToken],
+) -> Result<Option<AnySymbolId>, FactQueryError> {
+    // The new path shares the original immutable source and token storage.
+    let mut path = PathSyntax::builder(source.clone());
+
+    for token in tokens {
+        match token.kind() {
+            SyntaxKind::DotToken => path.push_dot_token(token.clone()),
+            SyntaxKind::IdentifierToken => path.push_identifier_token(token.clone()),
+            _ => unreachable!("path syntax contains only identifiers and dots"),
+        }
+    }
+
+    let binding = binder
+        .bind_surface_path(module, &path.build(), NameAccess::Internal)
+        .map_err(binding_query_error)?;
+
+    Ok(match binding.value() {
+        MemberLookupResult::Found(target) => Some(*target),
+        _ => None,
+    })
+}
+
+/// Returns the access paths in `borrows(...)` and `writes(...)` clauses and in `isolated(...)` conditions that don't
+/// start with an input.
+fn clause_paths(root: &SourceUnitSyntax) -> Vec<AccessExpressionSyntax> {
+    let mut paths = Vec::new();
+    let mut depth = 0_usize;
+
+    // The parameter lists of the declarations around the current node, with the depth of each declaration.
+    let mut parameters = Vec::<(usize, ParameterListSyntax)>::new();
+
+    // The depth of the outermost clause or condition around the current node.
+    let mut clause = None;
+
+    walk_syntax_node(root, |event| {
+        match event {
+            SyntaxWalkEvent::EnterNode(node) => {
+                if let Some(list) = node.cast::<ParameterListSyntax>() {
+                    parameters.push((depth, list));
+                }
+
+                depth += 1;
+
+                let is_clause = matches!(node.kind(), SyntaxKind::BorrowsClause | SyntaxKind::WritesClause)
+                    || node
+                        .cast::<ExpressionSyntax>()
+                        .is_some_and(|condition| condition.is_isolation());
+
+                if is_clause {
+                    clause.get_or_insert(depth);
+                }
+
+                if clause.is_some()
+                    && let Some(path) = node.cast::<AccessExpressionSyntax>()
+                    && let Some(root) = path.identifier_token()
+                {
+                    let root = root.text(path.source().text());
+
+                    let is_input = parameters.last().is_some_and(|(_, list)| {
+                        list.parameters()
+                            .any(|parameter| parameter.identifier_token().text(parameter.source().text()) == root)
+                    });
+
+                    if !is_input {
+                        paths.push(path);
+                    }
+                }
+            }
+            SyntaxWalkEvent::ExitNode(_) => {
+                clause = clause.filter(|clause| *clause < depth);
+                depth -= 1;
+                parameters.retain(|(owner, _)| *owner <= depth);
+            }
+            SyntaxWalkEvent::Token(_) => {}
+        }
+
+        SyntaxWalkControl::Continue
+    });
+
+    paths
 }
 
 fn index_selection_references(

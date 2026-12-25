@@ -255,7 +255,7 @@ func main(pos value: &(Guard?, Guard?)) -> usize
         let valid = compilation(valid_source);
         let diagnostics = valid.check_diagnostics();
 
-        assert!(diagnostics.is_empty(), "{valid_source}: {diagnostics:?}");
+        assert!(!diagnostics.has_errors(), "{valid_source}: {diagnostics:?}");
 
         assert!(crate::test_support::source_function_lowering(&valid, "main").value().is_some());
 

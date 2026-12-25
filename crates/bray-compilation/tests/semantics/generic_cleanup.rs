@@ -799,7 +799,7 @@ fn recursive_runtime_defaults_keep_cleanup_summaries_finite() {
 
     let diagnostics = application.check_diagnostics();
 
-    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert!(!diagnostics.has_errors(), "{diagnostics:?}");
 }
 
 /// A default value is checked where it is declared, so a default that ends a value of `T` needs the declaration to
@@ -839,7 +839,7 @@ fn generic_cleanup_checks_runtime_defaults_where_declared() {
 
         let diagnostics = application.check_diagnostics();
 
-        assert!(diagnostics.is_empty(), "{body}: {diagnostics:?}");
+        assert!(!diagnostics.has_errors(), "{body}: {diagnostics:?}");
     }
 
     for declaration in [
@@ -881,7 +881,7 @@ fn runtime_defaults_resolve_selected_associated_cleanup_types() {
         let diagnostics = application.check_diagnostics();
 
         if valid {
-            assert!(diagnostics.is_empty(), "{diagnostics:?}");
+            assert!(!diagnostics.has_errors(), "{diagnostics:?}");
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 diagnostics,

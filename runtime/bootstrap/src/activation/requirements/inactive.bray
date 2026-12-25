@@ -214,11 +214,7 @@ trusted internal func inspect(
             case none { return none; }
         };
 
-        let mut result: Execution? = none;
-
-        result = requirements;
-
-        return result;
+        return requirements;
     };
 
     let requirements = match consume trusted query(pointer, state, operation, argument, output)

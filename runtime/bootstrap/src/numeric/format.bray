@@ -190,9 +190,8 @@ internal func encode_finite(pos format: &Format, pos negative: bool, pos words: 
     }
 
     let count: usize = std.numeric.truncate_to<usize>(retained);
-    let mut significand: u128 = 0;
 
-    if bits > count
+    let significand: u128 = if bits > count
     {
         let shift: usize = bits - count;
         let whole: usize = shift / 64;
@@ -206,25 +205,27 @@ internal func encode_finite(pos format: &Format, pos negative: bool, pos words: 
             high |= bray.runtime.bootstrap.numeric.integer.slice_word(words, whole + 2) << 64 - remainder;
         }
 
-        significand = low as u128 | high as u128 << 64;
+        let mut rounded: u128 = low as u128 | high as u128 << 64;
 
         let guard_index: usize = shift - 1;
 
         let guard: bool = bray.runtime.bootstrap.numeric.integer.slice_word(words, guard_index / 64) & 1 <<
             std.numeric.truncate_to<u64>(guard_index % 64) != 0;
 
-        if guard && (significand & 1 != 0 || bray.runtime.bootstrap.numeric.integer.words_below(words, guard_index))
+        if guard && (rounded & 1 != 0 || bray.runtime.bootstrap.numeric.integer.words_below(words, guard_index))
         {
-            significand += 1;
+            rounded += 1;
         }
+
+        yield rounded;
     }
     else
     {
-        significand = bray.runtime.bootstrap.numeric.integer.slice_word(words, 0) as u128 |
+        let bottom: u128 = bray.runtime.bootstrap.numeric.integer.slice_word(words, 0) as u128 |
             bray.runtime.bootstrap.numeric.integer.slice_word(words, 1) as u128 << 64;
 
-        significand <<= std.numeric.truncate_to<u128>(count - bits);
-    }
+        yield bottom << std.numeric.truncate_to<u128>(count - bits);
+    };
 
     if field <= 0
     {

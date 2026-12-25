@@ -142,11 +142,7 @@ trusted internal func take_open_input(pos input: &mut ChildInput) -> ChildInput?
         return none;
     }
 
-    let mut taken: ChildInput? = none;
-
-    taken = std.memory.replace<ChildInput>(input, empty_input());
-
-    return taken;
+    return std.memory.replace<ChildInput>(input, empty_input());
 }
 
 trusted internal func open_input_handle(pos input: &ChildInput) -> Result<u64, std.io.IoError>
@@ -212,11 +208,7 @@ trusted internal func take_open_output(pos output: &mut ChildOutput) -> ChildOut
         return none;
     }
 
-    let mut taken: ChildOutput? = none;
-
-    taken = std.memory.replace<ChildOutput>(output, empty_output());
-
-    return taken;
+    return std.memory.replace<ChildOutput>(output, empty_output());
 }
 
 trusted internal func open_output_handle(pos output: &ChildOutput) -> Result<u64, std.io.IoError>

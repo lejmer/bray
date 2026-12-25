@@ -38,7 +38,7 @@ fn generic_reference_arity_recovers_without_disabling_call_inference() {
         let diagnostics = application.check_diagnostics();
 
         if valid {
-            assert!(diagnostics.is_empty(), "{source}\n{diagnostics:?}");
+            assert!(!diagnostics.has_errors(), "{source}\n{diagnostics:?}");
         } else {
             assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::BindingGenericArgumentCountMismatch);
         }
@@ -213,7 +213,7 @@ fn a_borrowed_generic_argument_needs_no_parentheses() {
     let application = compilation(source);
 
     assert!(
-        application.check_diagnostics().is_empty(),
+        !application.check_diagnostics().has_errors(),
         "{:?}",
         application.check_diagnostics()
     );

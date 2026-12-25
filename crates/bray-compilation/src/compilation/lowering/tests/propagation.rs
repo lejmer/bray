@@ -176,7 +176,7 @@ func main(pos value: i32?) -> i32?
         .lowered_unit(key)
         .unwrap_or_else(|error| panic!("nested nullable cleanup must lower: {error:?}"));
 
-    assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
+    assert!(!lowered.diagnostics().has_errors(), "{:#?}", lowered.diagnostics());
 
     let mir = lowered_mir(&lowered);
 

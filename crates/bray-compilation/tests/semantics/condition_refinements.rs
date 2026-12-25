@@ -208,7 +208,7 @@ fn payload_field_access_supports_borrows_moves_and_constants() {
         let compilation = compilation(&source);
         let diagnostics = compilation.check_diagnostics();
 
-        assert!(diagnostics.is_empty(), "{source}: {diagnostics:#?}");
+        assert!(!diagnostics.has_errors(), "{source}: {diagnostics:#?}");
     }
 }
 
@@ -233,7 +233,7 @@ func main() -> i64 {
 
     let diagnostics = compilation.check_diagnostics();
 
-    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert!(!diagnostics.has_errors(), "{diagnostics:?}");
 }
 
 #[test]
@@ -271,7 +271,7 @@ fn shared_nullable_discriminants_survive_independent_mutation() {
         let compilation = compilation(&source);
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{read}: {:#?}",
             compilation.check_diagnostics()
         );
@@ -343,7 +343,7 @@ fn mutable_payload_loans_preserve_only_their_parent_discriminants() {
         let compilation = compilation(&source);
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{input}: {:#?}",
             compilation.check_diagnostics()
         );
@@ -497,7 +497,7 @@ fn inexact_tag_free_stores_preserve_unrelated_nullable_discriminants() {
         let compilation = compilation(&source);
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{assignment}: {:#?}",
             compilation.check_diagnostics()
         );

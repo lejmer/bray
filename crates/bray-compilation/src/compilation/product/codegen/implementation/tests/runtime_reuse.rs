@@ -314,7 +314,7 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
         );
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{:#?}",
             compilation.check_diagnostics()
         );

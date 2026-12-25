@@ -288,6 +288,8 @@ define_diagnostic_categories! {
     BindingUndeclaredDependency,
     /// A validated using declaration has no references in its logical module.
     BindingUnusedUsing,
+    /// Nothing reads the value of a variable or parameter.
+    BindingUnreadVariable,
     /// Name binding found more than one candidate for one ordinary name.
     BindingAmbiguousName,
     /// Name binding found candidates that are not visible in the current context.
@@ -431,6 +433,8 @@ define_diagnostic_categories! {
     CheckingRedundantTrustBoundary,
     /// A standalone expression produces a value that is not explicitly discarded.
     CheckingIgnoredExpressionResult,
+    /// A stored value is replaced or dropped before anything reads it.
+    CheckingUnreadStore,
     /// A half-open range uses an element type outside the integer representations.
     CheckingRangeElementTypeMustBeInteger,
     /// No enclosing boundary accepts the propagated value.
@@ -1042,6 +1046,7 @@ impl DiagnosticKind {
             Self::BindingYieldWithoutRegion => 6032,
             Self::BindingLoopControlOutsideLoop => 6033,
             Self::BindingUnaryOperatorCoversOperation => 6034,
+            Self::BindingUnreadVariable => 6035,
             Self::CheckingIncompatibleExpressionType => 7001,
             Self::CheckingDifferentValueTypes => 7184,
             Self::CheckingMissingViewImplementation => 7195,
@@ -1091,6 +1096,7 @@ impl DiagnosticKind {
             Self::CheckingRedundantTrustBoundary => 7181,
             Self::CheckingInapplicableMember => 7177,
             Self::CheckingIgnoredExpressionResult => 7131,
+            Self::CheckingUnreadStore => 7011,
             Self::CheckingRangeElementTypeMustBeInteger => 7098,
             Self::CheckingNoCompatiblePropagationBoundary => 7082,
             Self::CheckingTriedValueNotResult => 7161,
@@ -1451,6 +1457,7 @@ impl DiagnosticKind {
             Self::BindingRuntimeValueInConstant => "binding_runtime_value_in_constant",
             Self::BindingUndeclaredDependency => "binding_undeclared_dependency",
             Self::BindingUnusedUsing => "binding_unused_using",
+            Self::BindingUnreadVariable => "binding_unread_variable",
             Self::BindingAmbiguousName => "binding_ambiguous_name",
             Self::BindingInaccessibleName => "binding_inaccessible_name",
             Self::BindingWrongNameKind => "binding_wrong_name_kind",
@@ -1525,6 +1532,7 @@ impl DiagnosticKind {
             Self::CheckingMissingTrustBoundary => "checking_missing_trust_boundary",
             Self::CheckingRedundantTrustBoundary => "checking_redundant_trust_boundary",
             Self::CheckingIgnoredExpressionResult => "checking_ignored_expression_result",
+            Self::CheckingUnreadStore => "checking_unread_store",
             Self::CheckingRangeElementTypeMustBeInteger => "checking_range_element_type_must_be_integer",
             Self::CheckingNoCompatiblePropagationBoundary => CHECKING_PROPAGATION_BOUNDARY_KEY,
             Self::CheckingTriedValueNotResult => "checking_tried_value_not_result",
