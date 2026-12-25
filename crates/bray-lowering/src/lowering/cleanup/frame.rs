@@ -273,7 +273,6 @@ impl Lowerer<'_> {
             return Ok((outcome.clone(), *finish));
         }
 
-        let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
         let report = self.representation_type(RepresentationRole::PanicReport)?;
         let unit = self.representation_type(RepresentationRole::Unit)?;
         let states = self.cleanup_state_constants()?;
@@ -281,7 +280,6 @@ impl Lowerer<'_> {
         let outcome = CleanupOutcome::allocate(
             &mut self.builder,
             source,
-            boolean,
             report,
             unit,
             self.input.target().runtime_abi(),

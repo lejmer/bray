@@ -31,24 +31,14 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         place: MirPlace,
         retirement: Option<MirOperationKind>,
     ) -> Result<bray_ir::MirBlockId, C::Error> {
-        let boolean = self
-            .context
-            .representation_type(bray_compiler_known::RepresentationRole::ScalarBool)?;
-
         let outcome = self.cleanup_outcome(builder, block, source)?;
 
         let action = self
             .context
             .lifecycle_action(place.ty(), bray_bound_tree::LifecyclePhase::Finalize)?;
 
-        let (block, abandoned) = match action {
-            bray_bound_tree::LifecycleAction::None => (
-                block,
-                bray_ir::MirOperand::Immediate {
-                    ty: boolean,
-                    value: bray_ir::MirImmediateValue::Boolean(false),
-                },
-            ),
+        let block = match action {
+            bray_bound_tree::LifecycleAction::None => block,
             bray_bound_tree::LifecycleAction::Call(callable) => {
                 let finalization = if retirement.is_none() {
                     self.retain_cleanup_owner(builder, source, &place, &outcome)?
@@ -73,11 +63,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             builder,
             block,
             source,
-            MirOperationKind::Destroy {
-                collection: None,
-                place,
-                abandoned: Some(abandoned),
-            },
+            MirOperationKind::Destroy { collection: None, place, abandoned: None },
         )?;
 
         let end = outcome
@@ -95,10 +81,8 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         place: MirPlace,
         callable: bray_bound_tree::LifecycleCallable,
         outcome: &crate::cleanup_outcome::CleanupOutcome,
-    ) -> Result<(bray_ir::MirBlockId, bray_ir::MirOperand), C::Error> {
-        // The invocation and failed-owner quiescence retain the same Arc-backed path.
-        let value =
-            self.push_selected_call(builder, block, source, place.clone(), callable.clone(), callable.result)?;
+    ) -> Result<bray_ir::MirBlockId, C::Error> {
+        let value = self.push_selected_call(builder, block, source, place, callable.clone(), callable.result)?;
 
         let (block, value) = match callable.result {
             bray_bound_tree::BoundCallResult::Immediate(_) => (block, value),
@@ -112,18 +96,15 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .compiler_known_symbols()
             .result_payloads(self.context.semantic_values(), callable.result.completion_type());
 
-        let (completed, abandoned) = outcome
+        outcome
             .retain_finalizer_result(
                 builder,
                 block,
                 source,
                 bray_ir::MirOperand::Value(value),
-                &place,
                 payloads.map(|payloads| (callable.callable.definition(), payloads)),
             )
-            .map_err(|cause| self.capacity_error(cause))?;
-
-        Ok((completed, abandoned))
+            .map_err(|cause| self.capacity_error(cause))
     }
 
     pub(super) fn await_lifecycle_call(

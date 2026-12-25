@@ -42,7 +42,6 @@ fn fixture() -> (MirUnitBuilder, MirSourceAnchor, CleanupOutcome, TypeId) {
         &source,
         ty,
         ty,
-        ty,
         runtime_abi,
         (ty, states),
         MirStorageKind::Temporary,

@@ -193,12 +193,11 @@ impl Lowerer<'_> {
             .available_compiler_known_symbols()
             .result_payloads(self.input.semantic_values(), callable.result.completion_type());
 
-        let (block, abandoned) = outcome.retain_finalizer_result(
+        let block = outcome.retain_finalizer_result(
             &mut self.builder,
             block,
             source,
             value,
-            &place,
             payloads.map(|payloads| (callable.callable.definition(), payloads)),
         )?;
 
@@ -207,11 +206,7 @@ impl Lowerer<'_> {
         self.builder.push_operation(
             block,
             Self::retained_source(source),
-            MirOperationKind::Destroy {
-                collection: None,
-                place,
-                abandoned: Some(abandoned),
-            },
+            MirOperationKind::Destroy { collection: None, place, abandoned: None },
             None,
         )?;
 

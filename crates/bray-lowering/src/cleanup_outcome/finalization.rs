@@ -15,9 +15,8 @@ impl CleanupOutcome {
         block: MirBlockId,
         source: &MirSourceAnchor,
         value: MirOperand,
-        owner: &MirPlace,
         fallible: Option<(CallableDefinitionId, ([TypeId; 2], CompilerKnownResultRepresentation))>,
-    ) -> Result<(MirBlockId, MirOperand), MirCapacityError> {
+    ) -> Result<MirBlockId, MirCapacityError> {
         let (completed, value, failed) = self.check_completion(builder, block, source, Some(value))?;
 
         let value = value.expect("completed finalizer retains its result");
@@ -44,7 +43,7 @@ impl CleanupOutcome {
             );
         }
 
-        Ok((continuation, Self::boolean(false, self.boolean)))
+        Ok(continuation)
     }
 
     /// Reports an error that no code receives. The report borrows the error, which then ends as a value does on a

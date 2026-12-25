@@ -223,8 +223,4 @@ impl CleanupOutcome {
 
         Ok(())
     }
-
-    pub(super) const fn boolean(value: bool, ty: TypeId) -> MirOperand {
-        MirOperand::Immediate { value: MirImmediateValue::Boolean(value), ty }
-    }
 }
