@@ -15,11 +15,10 @@ use bray_symbols::{
     AnySymbolId, AvailableCompilerKnownSymbols, CallableTypeDirectiveKey, ConstantExpressionExpectedType,
     ConstantExpressionOccurrenceKey, ConstantTermId, DeclaredTypeRepresentation, DirectiveSurface,
     ForeignCallableContract, ForeignStaticContract, FunctionSymbolId, GenericConstraintObligationKey,
-    GenericSubstitutionId,
-    ImplementationCandidateSet, ImplementationCoherenceDomainKey, ImplementationParticipationQuery,
-    ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId, ImportedSymbolSkeleton,
-    NamedTypeSymbolId, PackageIdentity, PredicateSemanticSummary, ProductIdentity, ProductSemantics, ProofOutcome,
-    SemanticValueStore, SemanticValueStoreCreateError, StaticSymbolId, SymbolGraph,
+    GenericSubstitutionId, ImplementationCandidateSet, ImplementationCoherenceDomainKey,
+    ImplementationParticipationQuery, ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId,
+    ImportedSymbolSkeleton, NamedTypeSymbolId, PackageIdentity, PredicateSemanticSummary, ProductIdentity,
+    ProductSemantics, ProofOutcome, SemanticValueStore, SemanticValueStoreCreateError, StaticSymbolId, SymbolGraph,
     TraitImplementationConformanceQuery, TypeAssociatedSurface, TypeId,
 };
 use bray_syntax::SyntaxTree;
@@ -120,8 +119,10 @@ pub(in crate::compilation) struct CompilationState {
         FactCellMap<NamedTypeSymbolId, Arc<DiagnosticResult<TypeAssociatedSurface>>>,
     pub(in crate::compilation) declared_type_representations:
         FactCellMap<NamedTypeSymbolId, Arc<DiagnosticResult<DeclaredTypeRepresentation>>>,
-    pub(in crate::compilation) type_fields:
-        FactCellMap<(NamedTypeSymbolId, GenericSubstitutionId), Option<Arc<[crate::compilation::type_parts::TypePart]>>>,
+    pub(in crate::compilation) type_fields: FactCellMap<
+        (NamedTypeSymbolId, GenericSubstitutionId),
+        Option<Arc<[crate::compilation::type_parts::TypePart]>>,
+    >,
     pub(in crate::compilation) declared_type_requirements:
         FactCellMap<AnySymbolId, Arc<DiagnosticResult<Vec<PredicateSemanticSummary>>>>,
     pub(in crate::compilation) codegen_lifecycle_needs:

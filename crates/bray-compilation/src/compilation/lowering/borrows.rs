@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    BorrowKind, CallableAbi, GenericArgument, GenericSubstitutionId, NamedTypeSymbolId,
-    SelfTypeContext, SemanticValueStore, TypeCondition, TypeData, TypeId,
+    BorrowKind, CallableAbi, GenericArgument, GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext,
+    SemanticValueStore, TypeCondition, TypeData, TypeId,
 };
 
 use super::super::Compilation;

@@ -229,7 +229,8 @@ impl Compilation {
                             return Ok(true);
                         };
 
-                        let several = self.hold_several_borrows(fields.iter().map(|field| field.ty), visiting, borrows)?;
+                        let several =
+                            self.hold_several_borrows(fields.iter().map(|field| field.ty), visiting, borrows)?;
 
                         visiting.remove(definition);
 

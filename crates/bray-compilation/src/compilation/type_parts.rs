@@ -336,7 +336,11 @@ mod tests {
 
         assert_eq!(field_types(&previous).len(), 2);
 
-        let edited = previous.updated_sources(vec![source_input(&SOURCE.replace("second: i32", "second: i64"), 1)]);
+        let edited = previous.updated_sources(vec![source_input(
+            &SOURCE.replace("second: i32", "second: i64"),
+            1,
+        )]);
+
         let long = source_function_parameter_type(&edited, "long");
 
         assert_eq!(field_types(&edited), [long, long]);

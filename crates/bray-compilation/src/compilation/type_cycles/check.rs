@@ -75,7 +75,11 @@ impl Compilation {
         let end = CycleEnd::Declaration(definition.into_any());
         let mut diagnostics = DiagnosticBag::new();
 
-        for part in self.type_fields(definition, *substitution, cancellation)?.unwrap_or_default().iter() {
+        for part in self
+            .type_fields(definition, *substitution, cancellation)?
+            .unwrap_or_default()
+            .iter()
+        {
             let member = part.field.unwrap_or(definition.into_any());
 
             if self.has_function_taking(end, part.ty, cancellation)? {
