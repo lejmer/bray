@@ -458,7 +458,9 @@ impl<'body> Obligations<'body> {
         // The search replaces what it starts from, and the next question starts from the same.
         let base = self.known()?.clone();
 
-        let known = self.premises.find_with_merges(base, goals, |known| {
+        let blocks = self.premises.facts.leading_to([self.premises.facts.block(location)]);
+
+        let known = self.premises.find_with_merges(&blocks, base, goals, |known| {
             if !bounds || holds(known) {
                 Vec::new()
             } else {
@@ -757,7 +759,7 @@ mod tests {
 
             let known = obligations
                 .premises
-                .find_with_merges(known, &goals, |_| Vec::new())
+                .find_with_merges(facts.order(), known, &goals, |_| Vec::new())
                 .expect("test conditions decode");
 
             let learned = obligations.premises.groups.learned_facts();

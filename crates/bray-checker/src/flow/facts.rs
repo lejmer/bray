@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use hashbrown::HashMap;
 
@@ -118,6 +118,20 @@ impl BodyFacts {
     /// Returns the reachable blocks with an edge to a block, in reverse postorder.
     pub fn predecessors(&self, block: MirBlockId) -> &[MirBlockId] {
         &self.predecessors[block_index(block)]
+    }
+
+    /// Returns the reachable blocks from which control can get to one of `blocks`, and those themselves, in order.
+    pub(super) fn leading_to(&self, blocks: impl IntoIterator<Item = MirBlockId>) -> Vec<MirBlockId> {
+        let mut open = blocks.into_iter().collect::<Vec<_>>();
+        let mut leading = HashSet::new();
+
+        while let Some(block) = open.pop() {
+            if leading.insert(block) {
+                open.extend(self.predecessors(block));
+            }
+        }
+
+        self.order().iter().copied().filter(|block| leading.contains(block)).collect()
     }
 
     /// Returns how many ways there are into a block, with each edge and suspension counted on its own.
