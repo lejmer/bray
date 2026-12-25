@@ -1,0 +1,137 @@
+module task_observation_disposal;
+
+using core.atomic;
+using std.task;
+
+static FINALIZED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static DESTROYED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static STARTED: core.atomic.Atomic<bool> = core.atomic.initialize<bool>(false);
+
+struct Plain
+{
+    finalize()
+    {
+        _ = core.atomic.fetch_add<usize, 0>(&FINALIZED, value = 1);
+    }
+
+    destruct()
+    {
+        assert(core.atomic.load<usize, 1>(&FINALIZED) == 1, "the result was destroyed before its finalizer");
+
+        _ = core.atomic.fetch_add<usize, 0>(&DESTROYED, value = 1);
+    }
+}
+
+struct Waiting
+{
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        _ = core.atomic.fetch_add<usize, 0>(&FINALIZED, value = 1);
+    }
+
+    destruct()
+    {
+        assert(core.atomic.load<usize, 1>(&FINALIZED) == 1, "the result was destroyed before its finalizer");
+
+        _ = core.atomic.fetch_add<usize, 0>(&DESTROYED, value = 1);
+    }
+}
+
+async func finished<T>(pos value: T) -> T
+{
+    core.atomic.store<bool, 2>(&STARTED, true);
+
+    return value;
+}
+
+// The child only ends once the observation that is dropped cancels it.
+async func pending<T>(pos value: T) -> T
+    requires(same_thread_execution())
+{
+    core.atomic.store<bool, 2>(&STARTED, true);
+
+    loop
+    {
+        await std.task.yield_now();
+    }
+}
+
+// A failing operation ends its input on the way out.
+func drop_now<T>(pos value: T) -> Result<unit, i32>
+{
+    return Error(1);
+}
+
+async func drop_later<T>(pos value: T) -> Result<unit, i32>
+{
+    await std.task.yield_now();
+
+    return Error(1);
+}
+
+async func dispose<T>(pos value: T, pos running: bool, pos cancelling: bool, pos waiting: bool)
+    requires(same_thread_execution())
+{
+    let task = if running
+    {
+        yield pending<T>(value).start();
+    }
+    else
+    {
+        yield finished<T>(value).start();
+    };
+
+    while !core.atomic.load<bool, 1>(&STARTED)
+    {
+        await std.task.yield_now();
+    }
+
+    let observation = if cancelling
+    {
+        yield task.cancel();
+    }
+    else
+    {
+        yield task.join();
+    };
+
+    if waiting
+    {
+        _ = await drop_later(observation);
+    }
+    else
+    {
+        _ = drop_now(observation);
+    }
+}
+
+async func verify<T>(pos value: T, pos running: bool, pos cancelling: bool, pos waiting: bool)
+    requires(same_thread_execution())
+{
+    core.atomic.store<usize, 4>(&FINALIZED, 0);
+    core.atomic.store<usize, 4>(&DESTROYED, 0);
+    core.atomic.store<bool, 2>(&STARTED, false);
+
+    await dispose<T>(value, running, cancelling, waiting);
+
+    assert(core.atomic.load<usize, 1>(&FINALIZED) == 1, "the result was not finalized once");
+    assert(core.atomic.load<usize, 1>(&DESTROYED) == 1, "the result was not destroyed once");
+}
+
+async func main()
+    requires(main_thread_execution())
+{
+    for mode in 0..8
+    {
+        let running = mode >= 4;
+        let cancelling = mode % 4 >= 2;
+        let waiting = mode % 2 == 1;
+
+        await verify<Plain>(Plain {}, running, cancelling, waiting);
+        await verify<Waiting>(Waiting {}, running, cancelling, waiting);
+    }
+}
