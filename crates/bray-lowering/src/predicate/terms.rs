@@ -104,6 +104,11 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 self.compared_power(block, *operation, power_first, (base, exponent), other, ty)
             }
+            ConstantTermData::Binary { operation, left, right }
+                if let Some(limit) = self.result_limit(*operation, *left, *right) =>
+            {
+                self.keeps_limit(block, &limit)
+            }
             ConstantTermData::Binary { operation, left, right } => {
                 let (block, left) = self.term(block, *left, ty)?;
 

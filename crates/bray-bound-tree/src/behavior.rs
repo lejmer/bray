@@ -136,6 +136,7 @@ pub struct CheckedBodyBehavior {
     unit: BoundUnitId,
     kind: BoundUnitKind,
     static_dependencies: Arc<[StaticSymbolId]>,
+    group: Arc<[BoundUnitKey]>,
     is_recovered: bool,
 }
 
@@ -146,6 +147,7 @@ impl CheckedBodyBehavior {
             unit,
             kind,
             static_dependencies: Arc::from([]),
+            group: Arc::from([]),
             is_recovered,
         }
     }
@@ -153,6 +155,13 @@ impl CheckedBodyBehavior {
     /// Retains static storage needed by this body and its reachable calls.
     pub fn with_static_dependencies(mut self, dependencies: impl IntoIterator<Item = StaticSymbolId>) -> Self {
         self.static_dependencies = sorted_unique_shared_slice(dependencies);
+
+        self
+    }
+
+    /// Retains the bodies that run each other together with this one, itself included, in key order.
+    pub fn with_group(mut self, group: Arc<[BoundUnitKey]>) -> Self {
+        self.group = group;
 
         self
     }
@@ -170,6 +179,11 @@ impl CheckedBodyBehavior {
     /// Returns every static declaration needed while this body executes.
     pub fn static_dependencies(&self) -> &[StaticSymbolId] {
         &self.static_dependencies
+    }
+
+    /// Returns the bodies that run each other together with this one, itself included, in key order.
+    pub const fn group(&self) -> &Arc<[BoundUnitKey]> {
+        &self.group
     }
 
     /// Returns whether recovery prevented a complete summary.

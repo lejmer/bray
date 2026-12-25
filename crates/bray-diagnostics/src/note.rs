@@ -270,8 +270,6 @@ define_diagnostic_categories! {
     RequirePresentTraitResult,
     /// Compare the operands of an integer operation with a bound first, or use an explicit arithmetic policy.
     GuardIntegerOperation,
-    /// Call an integer arithmetic policy with an integer type.
-    IntegerPolicyNeedsIntegerType,
     /// Remove a source implementation with the key of a built-in one and use the built-in implementation.
     UseBuiltInImplementation,
     /// Complete or transfer the finalization obligation before ownership ends.
@@ -564,7 +562,6 @@ impl DiagnosticNoteKind {
             Self::MeetTraitRefinement => "meet_trait_refinement",
             Self::RequirePresentTraitResult => "require_present_trait_result",
             Self::GuardIntegerOperation => "guard_integer_operation",
-            Self::IntegerPolicyNeedsIntegerType => "integer_policy_needs_integer_type",
             Self::UseBuiltInImplementation => "use_built_in_implementation",
             Self::ResolveFinalization => "resolve_finalization",
             Self::TrustedObligationEvidenceRequired => "trusted_obligation_evidence_required",

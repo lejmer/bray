@@ -338,17 +338,20 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
 
         assert!(reachability.selected_native_units().next().is_none());
 
-        let (demands, statics) = compilation
-            .mapped_product_runtime_demands(
+        let symbols = compilation
+            .product_native_symbols(
                 &test_product_identity(),
                 &reachability,
                 CodegenOptions::default(),
-                None,
-                false,
+                &std::collections::BTreeSet::new(),
                 &target,
                 &cancellation,
             )
-            .expect("fixture `mapped_product_runtime_demands` call must succeed");
+            .expect("fixture product must name its native symbols");
+
+        let (demands, statics) = compilation
+            .select_product_native_units(&symbols, CodegenOptions::default(), None, false, &target)
+            .expect("fixture product must select its native units");
 
         assert_eq!(
             statics.statics(),

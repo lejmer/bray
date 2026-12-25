@@ -1,6 +1,6 @@
 use std::num::NonZeroU16;
 
-use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
+use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirBinaryOperator, MirBlockId, MirOperand, MirOperationKind, MirUnaryOperator};
 use bray_symbols::{ConstantBinaryOperation, ConstantUnaryOperation, ConstantValueKind, IntegerSign, TypeData, TypeId};
 
@@ -71,12 +71,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 let pointer = self.builder.target().profile().machine().pointer_width_bits().get();
 
-                Some(match representation {
-                    IntegerRepresentation::Signed(bits) => (bits, true),
-                    IntegerRepresentation::Unsigned(bits) => (bits, false),
-                    IntegerRepresentation::TargetSigned => (pointer, true),
-                    IntegerRepresentation::TargetUnsigned => (pointer, false),
-                })
+                Some(crate::overflow::integer_shape(representation, pointer))
             }
             _ => None,
         }
@@ -366,7 +361,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
     }
 }
 
-fn machine_operator(operation: ConstantBinaryOperation) -> MirBinaryOperator {
+pub(super) fn machine_operator(operation: ConstantBinaryOperation) -> MirBinaryOperator {
     use ConstantBinaryOperation as Operation;
 
     match operation {

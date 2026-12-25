@@ -1,6 +1,7 @@
 use crate::test_support::{compilation, source_function_body_key};
 use bray_bound_tree::{BoundCallableTarget, SemanticSelection};
 use bray_diagnostics::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind};
+use bray_symbols::TypeData;
 use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostic_outcome};
 
 #[test]
@@ -538,4 +539,121 @@ fn a_named_trait_application_determines_the_parameters_of_its_implementation() {
 
         assert_goal_state_diagnostic_outcome(compilation.check_diagnostics(), None, declaration);
     }
+}
+
+#[test]
+fn one_implementation_for_every_type_is_called_for_the_innermost_type_that_the_receiver_allows() {
+    let declarations = "module app;
+        trait Source { func take() -> u32; mut func change() -> u32; consume func finish() -> u32; }
+        impl T(Source) with(disposable<T>()) {
+            func take() -> u32 { return 1; }
+            mut func change() -> u32 { return 1; }
+            consume func finish() -> u32 { return 1; }
+        }
+        struct Silent {}";
+
+    for (parameter, call, calls_borrow) in [
+        ("source: Silent", "take", false),
+        ("source: &Silent", "take", false),
+        ("source: &mut Silent", "take", false),
+        ("source: &mut Silent", "change", false),
+        ("source: box Silent", "finish", false),
+        ("source: &Silent", "finish", true),
+        ("mut source: &Silent", "change", true),
+    ] {
+        let source = format!("{declarations} func read(pos {parameter}) -> u32 {{ return source.{call}(); }}");
+        let compilation = compilation(&source);
+
+        bray_testing::assert_error_free(compilation.check_diagnostics(), true, &source);
+
+        let key = source_function_body_key(&compilation, "read");
+
+        let selections = compilation
+            .semantic_selections(key)
+            .unwrap_or_else(|error| panic!("the call must publish its selection: {error:?}"));
+
+        let values = compilation
+            .semantic_value_store()
+            .unwrap_or_else(|error| panic!("semantic values must be available: {error:?}"));
+
+        let subjects = selections
+            .value()
+            .entries()
+            .iter()
+            .filter_map(|entry| match entry.selection() {
+                SemanticSelection::Call(call) => call.witnesses().first(),
+                _ => None,
+            })
+            .map(|witness| values.type_data(witness.requirement().subject()))
+            .collect::<Vec<_>>();
+
+        let [subject] = subjects.as_slice() else {
+            panic!("the body has one call through a trait: {subjects:?}");
+        };
+
+        match subject {
+            TypeData::Borrow { .. } => assert!(calls_borrow, "{source}"),
+            TypeData::Named { .. } => assert!(!calls_borrow, "{source}"),
+            _ => panic!("{source}: {subject:?}"),
+        }
+    }
+}
+
+#[test]
+fn separate_implementations_for_a_type_and_its_borrow_stay_ambiguous() {
+    let compilation = compilation(
+        "module app;
+        trait Source { func take() -> u32; }
+        struct Silent {}
+        impl Silent(Source) { func take() -> u32 { return 1; } }
+        impl &Silent(Source) { func take() -> u32 { return 2; } }
+        func read(pos source: &Silent) -> u32 { return source.take(); }",
+    );
+
+    assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingAmbiguousCandidate);
+}
+
+#[test]
+fn a_method_that_changes_a_borrow_needs_a_mutable_place_that_holds_it() {
+    for (subject, parameter, valid) in [
+        ("&Silent", "mut source: &Silent", true),
+        ("&Silent", "source: &Silent", false),
+        ("&Silent", "source: &mut &Silent", true),
+        ("&Silent", "source: &&Silent", false),
+        ("&mut Silent", "mut source: &mut Silent", true),
+        ("&mut Silent", "source: &mut Silent", false),
+        ("Silent", "source: &mut Silent", true),
+        ("Silent", "source: &mut &Silent", false),
+    ] {
+        let source = format!(
+            "module app;
+            trait Source {{ mut func change() -> u32; }}
+            struct Silent {{}}
+            impl {subject}(Source) {{ mut func change() -> u32 {{ return 1; }} }}
+            func read(pos {parameter}) -> u32 {{ return source.change(); }}"
+        );
+
+        let compilation = compilation(&source);
+        let diagnostics = compilation.check_diagnostics();
+
+        bray_testing::assert_error_free(diagnostics, valid, &source);
+
+        if !valid {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingIncompatibleCandidate);
+        }
+    }
+}
+
+#[test]
+fn a_borrow_of_a_borrow_that_ends_with_the_body_cannot_leave_it() {
+    let compilation = compilation(
+        "module app;
+        struct Silent {}
+        func escape(pos source: &Silent) -> &&Silent { return &(&source.*); }",
+    );
+
+    assert_goal_state_diagnostic_kind(
+        compilation.check_diagnostics(),
+        DiagnosticKind::CheckingEscapingStorageDependency,
+    );
 }

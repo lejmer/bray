@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use bray_binder::BindingQueryContext;
 use bray_codegen::{
@@ -24,6 +24,8 @@ use crate::fact::{CancellationToken, FactQueryError};
 #[derive(Debug)]
 pub(in crate::compilation) struct NativeLibraries {
     pub(super) resolver: NativeUnitResolver,
+    /// The same units together with those of a runtime, for each runtime that a product selected.
+    with_runtime: Mutex<Vec<Arc<NativeUnitResolver>>>,
     artifacts: Vec<(PackageArtifactInput, PackageImplementationArtifact)>,
 }
 
@@ -35,6 +37,14 @@ struct ProductSymbol {
     /// Whether the definition turns a panic into an outcome that native code can handle.
     native_outcome_boundary: bool,
     static_definition: Option<(BinarySymbolName, bray_symbols::NativeSymbolBinding)>,
+}
+
+/// What the reachable code of a product asks of native linking, before native units are selected for it.
+pub(super) struct ProductNativeSymbols {
+    demands: BTreeSet<NativeDemand>,
+    required: Vec<bray_symbols::NativeSymbolContract>,
+    definitions: BTreeMap<BinarySymbolName, bray_symbols::NativeSymbolBinding>,
+    links: Vec<bray_symbols::NativeLinkRequirement>,
 }
 
 impl Compilation {
@@ -104,20 +114,15 @@ impl Compilation {
         Ok(links)
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "runtime demands join concrete reachability, codegen options, runtime plan, native route, and target"
-    )]
-    pub(super) fn mapped_product_runtime_demands(
+    pub(super) fn product_native_symbols(
         &self,
         product: &ProductIdentity,
         reachability: &ConcreteCodegenReachability,
         options: bray_codegen::CodegenOptions,
-        runtime: Option<&bray_runtime_interface::RuntimeArtifactPlan>,
-        allow_bitcode: bool,
+        platform_overrides: &BTreeSet<PlatformServiceRole>,
         target: &CodegenTarget,
         cancellation: &CancellationToken,
-    ) -> Result<(BTreeSet<NativeDemand>, bray_native_artifact::NativeUnitSelection), NativeProductPlanningError> {
+    ) -> Result<ProductNativeSymbols, NativeProductPlanningError> {
         let graph = reachability.graph();
 
         let mut demands = options
@@ -139,7 +144,6 @@ impl Compilation {
         }
 
         let roots = graph.roots().iter().cloned().collect::<BTreeSet<_>>();
-        let platform_overrides = super::link::runtime_platform_services(runtime).collect();
 
         let native_target = bray_target::NativeTarget::for_identity(target.identity())
             .expect("native demand planning requires a supported native target");
@@ -161,7 +165,7 @@ impl Compilation {
                 self.product_symbol(
                     product,
                     keys[index],
-                    &platform_overrides,
+                    platform_overrides,
                     target,
                     &roots,
                     reachability,
@@ -246,13 +250,33 @@ impl Compilation {
             }
         }
 
-        let libraries = self.native_libraries(options, allow_bitcode)?;
-
-        let native_links = self
+        let links = self
             .native_product_link_requirements(Some(reachability), cancellation)?
             .into_iter()
             .map(|(link, _)| link)
-            .collect::<Vec<_>>();
+            .collect();
+
+        Ok(ProductNativeSymbols {
+            demands,
+            required: native_roots,
+            definitions,
+            links,
+        })
+    }
+
+    /// Selects the native units that a product needs, and returns every demand that they and its code have.
+    pub(super) fn select_product_native_units(
+        &self,
+        symbols: &ProductNativeSymbols,
+        options: bray_codegen::CodegenOptions,
+        runtime: Option<&bray_runtime_interface::RuntimeArtifactPlan>,
+        allow_bitcode: bool,
+        target: &CodegenTarget,
+    ) -> Result<(BTreeSet<NativeDemand>, bray_native_artifact::NativeUnitSelection), NativeProductPlanningError> {
+        let libraries = self.native_libraries(options, allow_bitcode)?;
+
+        let native_target = bray_target::NativeTarget::for_identity(target.identity())
+            .expect("native unit selection requires a supported native target");
 
         let provided = RuntimeAbiRole::ALL
             .into_iter()
@@ -268,7 +292,7 @@ impl Compilation {
                     bray_symbols::NativeSymbolBinding::Strong,
                 )
             })
-            .chain(definitions.iter().map(|(name, &binding)| {
+            .chain(symbols.definitions.iter().map(|(name, &binding)| {
                 (
                     bray_symbols::NativeSymbolIdentity::Name(
                         bray_base::NonEmptySharedStr::try_new(native_target.object_symbol_name(name.as_str()).as_ref())
@@ -278,7 +302,10 @@ impl Compilation {
                 )
             }));
 
-        let selected = libraries.select(native_roots, provided, [], runtime, &native_links)?;
+        let selected = libraries.select(symbols.required.iter().cloned(), provided, [], runtime, &symbols.links)?;
+
+        // The next round of host preparation starts from the same demands of the code.
+        let mut demands = symbols.demands.clone();
 
         demands.extend(
             libraries
@@ -526,6 +553,7 @@ impl Compilation {
 
         let libraries = Arc::new(NativeLibraries {
             resolver: NativeUnitResolver::new(indexes),
+            with_runtime: Mutex::new(Vec::new()),
             artifacts,
         });
 
@@ -542,6 +570,28 @@ impl NativeLibraries {
             .is_ok()
     }
 
+    /// Returns the resolver that also knows the units of a runtime. Its artifact follows those of the packages.
+    fn resolver_with_runtime(&self, runtime: &NativeArtifactIndex) -> Arc<NativeUnitResolver> {
+        let mut resolvers = self.with_runtime.lock().expect("runtime resolver mutex poisoned");
+
+        if let Some(resolver) = resolvers.iter().find(|resolver| {
+            let last = resolver.artifacts().last();
+
+            last.is_some_and(|index| index.is_same_index(runtime))
+        }) {
+            return Arc::clone(resolver);
+        }
+
+        // Shared summaries retain the identity of every independent producer.
+        let resolver = Arc::new(NativeUnitResolver::new(
+            self.resolver.artifacts().iter().cloned().chain([runtime.clone()]),
+        ));
+
+        resolvers.push(Arc::clone(&resolver));
+
+        resolver
+    }
+
     pub(super) fn select(
         &self,
         demands: impl IntoIterator<Item = bray_symbols::NativeSymbolContract>,
@@ -550,18 +600,8 @@ impl NativeLibraries {
         runtime: Option<&bray_runtime_interface::RuntimeArtifactPlan>,
         native_links: &[bray_symbols::NativeLinkRequirement],
     ) -> Result<bray_native_artifact::NativeUnitSelection, NativeProductPlanningError> {
-        let resolver = runtime.map(|runtime| {
-            // Shared summaries retain the identity of every independent producer.
-            NativeUnitResolver::new(
-                self.resolver
-                    .artifacts()
-                    .iter()
-                    .cloned()
-                    .chain([runtime.native_index().clone()]),
-            )
-        });
-
-        let resolver = resolver.as_ref().unwrap_or(&self.resolver);
+        let with_runtime = runtime.map(|runtime| self.resolver_with_runtime(runtime.native_index()));
+        let resolver = with_runtime.as_deref().unwrap_or(&self.resolver);
 
         let demands = demands
             .into_iter()

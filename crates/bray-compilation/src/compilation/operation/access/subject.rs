@@ -93,15 +93,35 @@ impl Compilation {
     pub(in crate::compilation::operation) fn resolve_access_subject_type(
         &self,
         binding_context: &CompilationBindingContext<'_>,
-        mut ty: TypeId,
+        ty: TypeId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<TypeId, FactQueryError> {
+        let subjects = self.access_subject_types(binding_context, ty, diagnostics)?;
+
+        Ok(*subjects.last().expect("an access has a subject"))
+    }
+
+    /// Returns the types that an access can select on, from the type of the receiver to the innermost type that its
+    /// borrows and boxes lead to.
+    pub(super) fn access_subject_types(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        receiver: TypeId,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Vec<TypeId>, FactQueryError> {
+        let mut subjects = vec![receiver];
+        let mut ty = receiver;
+
         loop {
             ty = self.resolve_contextual_self_type(binding_context, ty, diagnostics)?;
 
+            if ty != receiver {
+                subjects.push(ty);
+            }
+
             match binding_context.semantic_values().type_data(ty) {
                 TypeData::Borrow { target, .. } | TypeData::OwnedIndirection { target, .. } => ty = *target,
-                _ => return Ok(ty),
+                _ => return Ok(subjects),
             }
         }
     }

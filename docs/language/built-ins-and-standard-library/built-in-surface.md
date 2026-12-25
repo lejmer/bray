@@ -17,7 +17,8 @@ The built-in surface consists of:
 - built-in async and run-boundary types `Future<T>`, `Task<T>`, `RunResult<T>`, and `PanicReport`,
 - the built-in result and conversion types `Result<T, E>` and `ConversionError`,
 - built-in execution-context predicates `main_thread_execution()` and `same_thread_execution()`,
-- built-in type conditions `transferable<T>()`, `self_contained<T>()`, and `disposable<T>()`,
+- built-in type conditions `transferable<T>()`, `self_contained<T>()`, `disposable<T>()`, `atomic<T>()`, and
+  `integer<T>()`,
 - built-in storage predicates `same(a, b)` and `isolated(storage = x, from = y)`,
 - built-in raw memory declarations and trusted predicates under `core.memory`,
 - built-in memory field types `OwnedPointer<T>`, `SharedPointer<T>`, `SharedOwner<T>`, and `Guarded<T>` under

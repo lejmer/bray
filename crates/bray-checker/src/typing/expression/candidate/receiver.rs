@@ -12,6 +12,8 @@ use crate::{CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvi
 
 use super::prepare::invalid_selection_input;
 
+/// Returns the authority over the value of the receiver expression itself. A borrow is such a value too, so its kind
+/// only counts for what the receiver reaches through it.
 pub(super) fn receiver_capability<C>(
     request: CheckerUnitView<'_, C>,
     types: &bray_bound_tree::CheckedExpressionTypes,
@@ -27,9 +29,9 @@ where
     loop {
         let ty = types.expression(expression).ok_or_else(invalid_selection_input)?;
 
-        let data = request.semantic_values().type_data(ty.ty());
-
-        if let TypeData::Borrow { kind, .. } = data {
+        if expression != receiver
+            && let TypeData::Borrow { kind, .. } = request.semantic_values().type_data(ty.ty())
+        {
             return Ok(borrow_receiver_capability(*kind, mutable_projection));
         }
 

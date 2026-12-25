@@ -114,7 +114,8 @@ impl Compilation {
             return self.resolve_target_selection(site, raw_receiver_type, diagnostics);
         }
 
-        let receiver_type = self.resolve_access_subject_type(binding_context, raw_receiver_type, diagnostics)?;
+        let subjects = self.access_subject_types(binding_context, raw_receiver_type, diagnostics)?;
+        let receiver_type = *subjects.last().expect("an access has a subject");
 
         let data = binding_context.semantic_values().type_data(receiver_type);
 
@@ -192,8 +193,7 @@ impl Compilation {
                     site,
                     semantics,
                     receiver,
-                    raw_receiver_type,
-                    receiver_type,
+                    &subjects,
                     name,
                     &mut unavailable,
                 )?;
@@ -215,8 +215,6 @@ impl Compilation {
                 }
 
                 if resolution.is_none() && diagnostics.len() == previous_diagnostics {
-                    let subjects = [raw_receiver_type, receiver_type];
-
                     match self.unimported_member_diagnostic(site, &subjects, name)? {
                         Some(unimported) => diagnostics.add(unimported),
                         None => report(DiagnosticKind::BindingUnresolvedName, diagnostics),

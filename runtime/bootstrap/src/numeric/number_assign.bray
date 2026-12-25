@@ -15,11 +15,11 @@ trusted internal func copy_from(pos value: &mut Number, pos source: &Number)
     value.scale = source.scale;
 }
 
-trusted internal func set_integer(pos value: &mut Number, pos integer: u64)
+trusted internal func set_integer(pos value: &mut Number, pos whole: u64)
 {
-    let words: [u64; 1] = [integer];
+    let words: [u64; 1] = [whole];
 
-    let count: usize = if integer == 0
+    let count: usize = if whole == 0
     {
         yield 0;
     }

@@ -2669,7 +2669,6 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::MeetTraitRefinement
         | DiagnosticNoteKind::RequirePresentTraitResult
         | DiagnosticNoteKind::GuardIntegerOperation
-        | DiagnosticNoteKind::IntegerPolicyNeedsIntegerType
         | DiagnosticNoteKind::ShrinkRecursiveArgument
         | DiagnosticNoteKind::BoundLoopCounter
         | DiagnosticNoteKind::CheckBeforePanickingOperation
@@ -3973,9 +3972,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::MeetTraitRefinement
         | DiagnosticNoteKind::RequirePresentTraitResult => comparison_note_template(kind),
         DiagnosticNoteKind::GuardIntegerOperation => MessageTemplate::new(NOTE_GUARD_INTEGER_OPERATION),
-        DiagnosticNoteKind::IntegerPolicyNeedsIntegerType => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "The checked, wrapping and saturating operations of `std.numeric` take integer types only.",
-        )]),
         DiagnosticNoteKind::ShrinkRecursiveArgument
         | DiagnosticNoteKind::BoundLoopCounter
         | DiagnosticNoteKind::CheckBeforePanickingOperation

@@ -44,8 +44,14 @@ fn gnu_compiler_arguments(
 
     arguments.extend(["-pthread".into(), "-static-libgcc".into()]);
 
-    if matches!(plan.policy().optimization(), LinkTimeOptimizationPolicy::ThinLto { .. }) {
+    let thin_lto = matches!(plan.policy().optimization(), LinkTimeOptimizationPolicy::ThinLto { .. });
+
+    // The toolchain ships LLD beside its compiler driver. The driver inside WSL may only have the linker of its system.
+    if !through_wsl || thin_lto {
         arguments.push("-fuse-ld=lld".into());
+    }
+
+    if thin_lto {
         arguments.push("-flto=thin".into());
     }
 
@@ -1080,12 +1086,15 @@ mod tests {
 
         let plan = builder.finish().expect("fixture operation must finish successfully");
 
-        let arguments = system_arguments_for(&plan, SystemLinkerFamily::GnuCompiler, None)
+        // Only a link inside WSL uses GNU ld. Its arguments start with the ones that run `cc` there.
+        let arguments = system_arguments_for(&plan, SystemLinkerFamily::WslGnuCompiler, None)
             .expect("fixture `system_arguments_for` call must succeed");
+
+        assert_eq!(arguments[..2], ["--exec", "cc"].map(OsString::from));
 
         let linked = Command::new("cc")
             .arg("-fuse-ld=bfd")
-            .args(arguments)
+            .args(&arguments[2..])
             .output()
             .expect("link cyclic archives");
 
@@ -1303,6 +1312,20 @@ mod tests {
         wide.push(0xd800);
 
         OsString::from_wide(&wide).into()
+    }
+
+    #[test]
+    fn only_the_toolchain_driver_links_ordinary_elf_products_with_lld() {
+        let plan = executable_plan(TargetArchitecture::X86_64, ObjectFormat::Elf, "application", "main.o");
+
+        for (family, expected) in [
+            (SystemLinkerFamily::GnuCompiler, true),
+            (SystemLinkerFamily::WslGnuCompiler, false),
+        ] {
+            let arguments = system_arguments_for(&plan, family, None).expect("linker arguments");
+
+            assert_eq!(arguments.contains(&OsString::from("-fuse-ld=lld")), expected, "{family:?}");
+        }
     }
 
     #[test]

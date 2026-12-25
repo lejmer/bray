@@ -54,7 +54,7 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
                 receiver.expression().into(),
                 receiver.expression(),
                 Self::call_receiver_purpose(receiver.mode()),
-                Some(self.request.semantic_values().unborrowed_type(receiver.target_type())),
+                Some(receiver.target_type()),
             )?;
 
             self.consume_expression_value(
@@ -113,7 +113,8 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
     }
 
     /// Plans an input that a call receives as its receiver or indexing subject. When the subject's type is given, the
-    /// input reaches it through the boxes that the expression holds, as implicit projection does.
+    /// input reaches it through the borrows and boxes that the expression holds, as implicit projection does. That type
+    /// can be a borrow itself, which the call then borrows.
     pub(super) fn plan_receiver_input(
         &mut self,
         occurrence: bray_bound_tree::BoundExecutionSite,
@@ -125,7 +126,8 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
             let values = self.request.semantic_values();
             let owner = values.unborrowed_type(self.expression_type(expression).ty());
 
-            owner != subject && matches!(values.type_data(owner), TypeData::OwnedIndirection { .. })
+            owner != values.unborrowed_type(subject)
+                && matches!(values.type_data(owner), TypeData::OwnedIndirection { .. })
         });
 
         if !matches!(purpose, StorageAccessPurpose::Borrow(_)) && occurrence == expression.into() && !through_box {
@@ -140,40 +142,39 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
             source
         };
 
-        let source = if let StorageAccessPurpose::Borrow(kind) = purpose
-            && !(!through_box
-                && self.has_fresh_borrow(expression, source)
-                && self
-                    .builder()
-                    .access(source)
-                    .and_then(|access| access.root().borrow_capability())
-                    .and_then(|capability| self.builder().borrow_capability(capability))
-                    .is_some_and(|capability| capability.kind() == kind))
-        {
-            // Invocation borrows reach the referent through existing borrows,
-            // rather than retaining the local slot containing the reference.
+        let source = if let StorageAccessPurpose::Borrow(kind) = purpose {
             let reached = self
                 .builder()
                 .access(source)
                 .expect("an invocation input has a planned source")
                 .reached_type();
 
-            let target = self.request.semantic_values().unborrowed_type(reached);
+            // An invocation borrow of a value goes through the existing borrows of that value, and doesn't keep the
+            // local slot that holds them.
+            let values = self.request.semantic_values();
+            let target = subject.unwrap_or_else(|| values.unborrowed_type(reached));
 
-            let source = self.access_with_reached_type(expression, source, target)?;
+            let borrow = values
+                .intern_type(TypeData::Borrow { kind, target })
+                .unwrap_or_else(|error| panic!("the semantic value store interns the borrow of an input: {error:?}"));
 
-            let result = if through_box {
-                self.request
-                    .semantic_values()
-                    .intern_type(TypeData::Borrow { kind, target })
-                    .unwrap_or_else(|error| {
-                        panic!("the semantic value store interns the borrow of an implicit projection: {error:?}")
-                    })
+            if !through_box && reached == borrow && self.has_fresh_borrow(expression, source) {
+                source
             } else {
-                self.expression_type(expression).ty()
-            };
+                let source = if reached == target {
+                    self.borrowable_access(expression, source)?
+                } else {
+                    self.access_with_reached_type(expression, source, target)?
+                };
 
-            self.borrow_access(occurrence, source, kind, result)?
+                let result = if subject.is_some() {
+                    borrow
+                } else {
+                    self.expression_type(expression).ty()
+                };
+
+                self.borrow_access(occurrence, source, kind, result)?
+            }
         } else {
             source
         };

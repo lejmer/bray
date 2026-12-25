@@ -374,8 +374,10 @@ impl Lowerer<'_> {
                 .expect("view default slot fits its checked table"),
         );
 
+        let consumes = self.consumes_trait_view(selection);
+
         // A provider only looks at the receiver, so a value that the method consumes later stays in its box.
-        let view = if self.consumes_trait_view(selection) {
+        let view = if consumes {
             let hidden = self.lower_hidden_value(current, source, &view, BorrowKind::Shared)?;
 
             MirOperand::Copy(hidden.dereferenced().expect("the storage policy lends the value"))
@@ -388,24 +390,33 @@ impl Lowerer<'_> {
 
         let pointer = values.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: byte })?;
 
-        let observed_pointer = values.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: pointer })?;
+        // The provider borrows the receiver as the method declares it. A borrowed receiver is itself a pointer to the value.
+        let observed = if consumes {
+            pointer
+        } else {
+            values.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: pointer })?
+        };
 
-        let inputs = std::iter::once(observed_pointer)
+        let inputs = std::iter::once(observed)
             .chain(arguments.iter().skip(1).map(|argument| self.builder.operand_type(argument)));
 
         let callable = values.intern_type(TypeData::Callable(view_default_type(inputs, result)))?;
 
         let (function, receiver) = self.lower_trait_view_lookup(id, current, source, view, slot, callable, pointer)?;
 
-        let receiver = self.materialize_synthetic_place(current, Self::retained_source(source), receiver, pointer)?;
+        let receiver = if consumes {
+            receiver
+        } else {
+            let place = self.materialize_synthetic_place(current, Self::retained_source(source), receiver, pointer)?;
 
-        let receiver = self.push_typed_value_operation(
-            id,
-            current,
-            Self::retained_source(source),
-            MirOperationKind::Borrow { kind: BorrowKind::Shared, place: receiver },
-            observed_pointer,
-        )?;
+            self.push_typed_value_operation(
+                id,
+                current,
+                Self::retained_source(source),
+                MirOperationKind::Borrow { kind: BorrowKind::Shared, place },
+                observed,
+            )?
+        };
 
         *arguments
             .first_mut()

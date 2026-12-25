@@ -110,6 +110,10 @@ Result type, expected type, and type-valued member outputs do not select an impl
 
 If more than one implementation arm remains possible, the method call is rejected as ambiguous.
 
+One implementation can apply both to the type of the receiver and to the type that the receiver borrows or boxes. It
+still counts as one implementation arm. The call uses it for the innermost of these types that
+[receiver matching](#receiver-matching) accepts.
+
 If the receiver is trait-qualified, the exact trait application is selected before member lookup.
 
 If the receiver access path reaches a trait view, method resolution uses the view's exact trait application.

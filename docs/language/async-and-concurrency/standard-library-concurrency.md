@@ -91,6 +91,9 @@ execute before the calling task resumes. Native-thread helpers under `std.thread
 surface belongs to the owner:
 
 ```bray
+struct Atomic<T>
+    with(atomic<T>());
+
 impl Atomic<T>
 {
     const construct(pos value: T) -> Self;
@@ -110,11 +113,21 @@ impl Atomic<T>
         order: CompareExchangeOrder,
     ) -> (T, bool);
 
-    func fetch_add(pos value: T, order: ReadModifyWriteOrder) -> T;
-    func fetch_sub(pos value: T, order: ReadModifyWriteOrder) -> T;
-    func fetch_and(pos value: T, order: ReadModifyWriteOrder) -> T;
-    func fetch_or(pos value: T, order: ReadModifyWriteOrder) -> T;
-    func fetch_xor(pos value: T, order: ReadModifyWriteOrder) -> T;
+    func fetch_add(pos value: T, order: ReadModifyWriteOrder) -> T
+        with(integer<T>());
+
+    func fetch_sub(pos value: T, order: ReadModifyWriteOrder) -> T
+        with(integer<T>());
+
+    func fetch_and(pos value: T, order: ReadModifyWriteOrder) -> T
+        with(integer<T>());
+
+    func fetch_or(pos value: T, order: ReadModifyWriteOrder) -> T
+        with(integer<T>());
+
+    func fetch_xor(pos value: T, order: ReadModifyWriteOrder) -> T
+        with(integer<T>());
+
     func wait(pos expected: T, order: LoadOrder);
     func notify_one();
     func notify_all();

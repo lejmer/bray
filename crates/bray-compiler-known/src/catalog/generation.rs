@@ -717,7 +717,6 @@ mod tests {
             "StandardCheckedShiftRight",
             "StandardCheckedSubtract",
             "StandardCurrentNativeThreadIdentity",
-            "StandardInteger",
             "StandardMainNativeThreadIdentity",
             "StandardMemoryAddressOf",
             "StandardMemoryAddressOfMut",

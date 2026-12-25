@@ -363,8 +363,8 @@ mod tests {
     };
     use bray_target::test_support::test_target_profile;
     use bray_target::{
-        TargetAddressSpaces, TargetAtomicOperations, TargetAtomicRepresentationSupport, TargetAtomicSupport,
-        TargetLayoutContract, TargetOperationSupport, TargetProfile, TargetProperties, TargetValueLayout,
+        TargetAddressSpaces, TargetAtomicRepresentationSupport, TargetAtomicSupport, TargetLayoutContract,
+        TargetOperationSupport, TargetProfile, TargetProperties, TargetValueLayout,
     };
     use inkwell::context::Context;
 
@@ -1940,14 +1940,12 @@ mod tests {
     fn test_atomic_support() -> TargetAtomicSupport {
         let unavailable = |alignment| TargetAtomicRepresentationSupport::unavailable(alignment);
 
-        let available = TargetAtomicRepresentationSupport::try_new(
-            TargetAtomicOperations::integer(),
+        let available = TargetAtomicRepresentationSupport::available(
             NonZeroU64::new(4).unwrap_or(NonZeroU64::MIN),
             true,
             true,
             true,
-        )
-        .unwrap_or_else(|| panic!("atomic test support must be valid"));
+        );
 
         TargetAtomicSupport::new(
             unavailable(NonZeroU64::MIN),

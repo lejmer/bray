@@ -402,11 +402,7 @@ where
                         Some((kind, fallback_target)) => {
                             let target = self
                                 .entry_storage(BoundReferenceTarget::Surface(receiver.into()))?
-                                .map(|entry| match entry.borrow {
-                                    Some((_, target)) => target,
-                                    None => entry.ty,
-                                })
-                                .unwrap_or(fallback_target);
+                                .map_or(fallback_target, |entry| entry.ty);
 
                             let ty = self
                                 .request
