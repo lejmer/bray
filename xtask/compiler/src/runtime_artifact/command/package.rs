@@ -1,14 +1,12 @@
-use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::error::CommandError;
 use bray_runtime_interface::{PlatformServiceRole, RuntimeAbiRole, RuntimeRoleArtifact};
 use bray_symbols::NativeLinkRequirement;
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 
 pub(in crate::runtime_artifact) const METADATA_FILE_NAME: &str = "bray-runtime.brayrt";
 
-pub(super) fn package(output: &Path, target: NativeTarget) -> Result<Package, CommandError> {
+pub(super) fn package(output: &Path, target: NativeTarget) -> Package {
     let mut components = RuntimeArchiveKind::ALL
         .into_iter()
         .map(|kind| PackageComponent {
@@ -17,31 +15,13 @@ pub(super) fn package(output: &Path, target: NativeTarget) -> Result<Package, Co
         })
         .collect::<Vec<_>>();
 
-    let entries = match fs::read_dir(output) {
-        Ok(entries) => entries
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| CommandError::read(output, error))?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => return Err(CommandError::read(output, error)),
-    };
-
-    for entry in entries {
-        let path = entry.path();
-
-        if path.file_name().and_then(|name| name.to_str()).is_some_and(|name| {
-            name.starts_with("bray_runtime_support_") || name.starts_with("libbray_runtime_support_")
-        }) {
-            components.push(PackageComponent { kind: None, archive: path });
-        }
-    }
-
     components.sort_by(|left, right| left.archive.cmp(&right.archive));
 
-    Ok(Package {
+    Package {
         metadata: output.join(METADATA_FILE_NAME),
         components,
         native_links: Vec::new(),
-    })
+    }
 }
 
 pub(in crate::runtime_artifact) fn archive_file_name(target: NativeTarget, kind: RuntimeArchiveKind) -> String {
