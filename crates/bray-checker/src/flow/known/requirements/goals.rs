@@ -155,9 +155,10 @@ impl BodyPremises<'_> {
         others: OtherChanges<'_>,
     ) -> Vec<(BodyLocation, ValuePoint)> {
         let mut found = Vec::new();
+        let mut values = ValuePoints::new(self, self.unit.entry(), others);
 
         for block in self.facts.order() {
-            let mut values = ValuePoints::new(self, *block, others);
+            values.enter(*block);
 
             self.terms.visit_block_with_owners(owners, *block, |location, contents, owned| {
                 let terms = ValueTerms { contents, owners: Some(owned) };
