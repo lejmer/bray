@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::rc::Rc;
 
@@ -54,8 +54,19 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             .filter_map(|block| Some((*block, premises.met_edges(*block)?)))
             .collect();
 
-        // Without loops, every name comes before its uses.
-        let has_loops = order.iter().any(|block| premises.starts_loop(*block));
+        // Only a block on the way to the end of a loop can get a name from a later one. In all others, every name comes
+        // before its uses.
+        let first_loop = order.iter().position(|block| premises.starts_loop(*block));
+
+        let (before, others) = order.split_at(first_loop.unwrap_or(order.len()));
+
+        let looping = premises
+            .facts
+            .leading_to(others.iter().flat_map(|block| premises.loop_ends(*block)))
+            .into_iter()
+            .collect::<HashSet<_>>();
+
+        let (looping, after) = others.iter().copied().partition::<Vec<_>, _>(|block| looping.contains(block));
 
         let mut origins = Self {
             premises,
@@ -67,12 +78,18 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
             changes: HashMap::new(),
             given: HashMap::new(),
             merges,
-            has_seen_names: !has_loops,
+            has_seen_names: true,
         };
 
-        while origins.add_names() && has_loops {
-            origins.has_seen_names = true;
-        }
+        origins.add_names(before);
+
+        origins.has_seen_names = false;
+        origins.add_names(&looping);
+        origins.has_seen_names = true;
+
+        while origins.add_names(&looping) {}
+
+        origins.add_names(&after);
 
         origins
     }
@@ -82,12 +99,12 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         self.merges.get(&block).map(|edges| &**edges)
     }
 
-    /// Adds the origins of every name in the body, and returns whether some are new.
-    fn add_names(&mut self) -> bool {
+    /// Adds the origins of every name in some blocks, and returns whether some are new.
+    fn add_names(&mut self, blocks: &[MirBlockId]) -> bool {
         let premises = self.premises;
         let mut changed = false;
 
-        for block in premises.facts.order() {
+        for block in blocks {
             let met = self
                 .merge(*block)
                 .into_iter()

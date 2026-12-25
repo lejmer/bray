@@ -198,12 +198,18 @@ impl BodyPremises<'_> {
 
     /// Whether a path leads from a block back to its start.
     pub(super) fn starts_loop(&self, block: MirBlockId) -> bool {
+        self.loop_ends(block).next().is_some()
+    }
+
+    /// Returns the blocks from which a path that went through a block gets back to its start.
+    pub(super) fn loop_ends(&self, block: MirBlockId) -> impl Iterator<Item = MirBlockId> {
         let position = self.facts.position(block);
 
         self.facts
             .predecessors(block)
             .iter()
-            .any(|from| self.facts.position(*from) >= position)
+            .copied()
+            .filter(move |from| self.facts.position(*from) >= position)
     }
 
     /// Returns the edges into a block where paths meet, with what each name that they meet with stands for on them, or

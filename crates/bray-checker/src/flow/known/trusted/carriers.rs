@@ -9,7 +9,8 @@ use crate::execution_guarantees::parts::{follow, overlay, part_within};
 use crate::flow::dataflow::{BodyLocation, solve_backward};
 use crate::flow::dense::DenseIndex;
 use crate::flow::liveness::LivenessAnalysis;
-use crate::flow::terms::{BodyTerms, Holder};
+use crate::flow::loans::Holder;
+use crate::flow::terms::BodyTerms;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl Carrier {
@@ -201,7 +202,17 @@ impl TrustedConditions<'_, '_> {
         let ends_silently = |_| false;
         let liveness = LivenessAnalysis::new(self.premises.unit, owners.loans(), &ends_silently);
         let live = solve_backward(self.premises.unit, self.premises.facts, &liveness);
+        let paths = self.premises.facts.move_paths();
         let mut held = HeldValues::default();
+
+        let holders = owners
+            .holders()
+            .filter(|(_, ty)| {
+                let held = self.premises.constants.unborrowed_type(*ty);
+
+                !self.premises.trusted.copyable.contains(&held)
+            })
+            .collect::<Vec<_>>();
 
         for block in self.premises.facts.order() {
             let mut live_before = Vec::new();
@@ -223,29 +234,17 @@ impl TrustedConditions<'_, '_> {
                 let gone = gone.next().expect("every visit goes through the same locations");
                 let mut values = Vec::new();
 
-                let has_owner = |holder, ty| {
-                    let is_live = match holder {
-                        Holder::Value(value) => live.is_value_live(value),
-                        Holder::Storage | Holder::Input(_) => true,
-                    };
-
-                    let held = self.premises.constants.unborrowed_type(ty);
-
-                    is_live && !self.premises.trusted.copyable.contains(&held)
-                };
-
-                terms.visit_held(has_owner, |holder, ty, value| {
-                    if value.is_unknown() {
-                        return;
-                    }
-
+                for (holder, ty) in &holders {
                     let is_whole = match holder {
-                        Holder::Value(_) | Holder::Storage => true,
-                        Holder::Input(path) => !gone.contains(&path),
+                        Holder::Value(value) if !live.is_value_live(*value) => continue,
+                        Holder::Value(_) => true,
+                        Holder::Storage(storage) => !gone.contains(&paths.root(*storage)),
                     };
 
-                    values.push(HeldValue { value, ty, is_whole });
-                });
+                    if let Some(value) = terms.held(*holder).filter(|value| !value.is_unknown()) {
+                        values.push(HeldValue { value, ty: *ty, is_whole });
+                    }
+                }
 
                 // Most operations leave every owner as it is.
                 if *last != *values {

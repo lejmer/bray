@@ -30,4 +30,4 @@ pub use names::BodyValueName;
 pub(super) use names::{absent, constant_term, value_id};
 pub(super) use reach::{calls_constant, changes, evaluates_default, is_constant_callable, stops_the_body};
 pub use solved::BodyTerms;
-pub(super) use solved::{ArgumentTerm, Holder, MetEdge, TermsAt};
+pub(super) use solved::{ArgumentTerm, MetEdge, TermsAt};
