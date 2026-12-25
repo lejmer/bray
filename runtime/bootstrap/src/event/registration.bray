@@ -10,108 +10,9 @@ using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.task;
 using internal bray.runtime.bootstrap.execution;
 
-// Task admission backs the only membership slot. Event waits use the same
-// noncopy registration and committed delivery as task completion waits.
-@abi(c)
-trusted internal func registration(
-    pos pointer: DataPointer<Reference>,
-    pos observed: u64,
-    pos parent: DataPointer<bray.runtime.bootstrap.task.Reference>,
-    pos descriptor: DataPointer<Callback>
-) -> u32
-    requires(
-        trusted registration_entry(event = &pointer, task = &parent, callback = descriptor),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-{
-    let permit = trusted lambda(
-        pos event: &DataPointer<Reference>,
-        pos task: &DataPointer<bray.runtime.bootstrap.task.Reference>,
-        pos callback: DataPointer<Callback>
-    )
-        requires(trusted registration_entry(event = event, task = task, callback = callback))
-        ensures(
-            trusted reference_slot(owner = event),
-            trusted bray.runtime.bootstrap.task.reference_slot(owner = task),
-            trusted callback_slot(pointer = callback)
-        )
-        executes(pure, total) {};
-
-    trusted permit(&pointer, &parent, descriptor);
-
-    let event = trusted borrow_reference(&pointer);
-    let waiter = trusted bray.runtime.bootstrap.task.borrow_reference(&parent);
-    let callback = trusted read_callback(descriptor);
-    let immediate = trusted register_wait(event, waiter, observed, callback);
-
-    if immediate matches none
-    {
-        return 0;
-    }
-
-    let owner = trusted bray.runtime.bootstrap.task.take_optional_registration(immediate);
-    let status = trusted wake_waiter(&owner);
-
-    trusted bray.runtime.bootstrap.task.release_wait(owner);
-
-    return status;
-}
-
-trusted internal func retain_waiter(
-    pos event: &Reference,
-    pos owner: &bray.runtime.bootstrap.task.Reference,
-    pos callback: &Callback
-) -> bray.runtime.bootstrap.task.Reference
-    requires(
-        trusted retained(owner = event),
-        trusted owned_reference(owner = event),
-        trusted bray.runtime.bootstrap.task.retained(owner = owner),
-        trusted callback_owned(owner = callback)
-    )
-    ensures(
-        trusted retained(owner = event),
-        trusted owned_reference(owner = event),
-        trusted callback_owned(owner = callback),
-        trusted bray.runtime.bootstrap.task.retained(owner = &result),
-        trusted bray.runtime.bootstrap.task.owned_reference(owner = &result)
-    )
-    borrows(owner.pointer.address.*)
-{
-    return trusted bray.runtime.bootstrap.task.duplicate_reference(owner);
-}
-
-trusted internal func register_wait(
-    pos event: &Reference,
-    pos waiter: &bray.runtime.bootstrap.task.Reference,
-    pos observed: u64,
-    pos callback: Callback
-) -> bray.runtime.bootstrap.task.WaitRegistration?
-    requires(
-        trusted retained(owner = event),
-        trusted bray.runtime.bootstrap.task.retained(owner = waiter),
-        trusted callback_owned(owner = &callback)
-    )
-    ensures(trusted bray.runtime.bootstrap.task.optional_registration(owner = &result))
-    uses(intrinsic)
-{
-    let retained_event = trusted retain_event_for_wait(event, waiter, &callback);
-    let retained_waiter = trusted retain_waiter(&retained_event, waiter, &callback);
-    let owner = trusted make_wait(retained_event, retained_waiter, observed, callback);
-
-    let lease = trusted wait_registration_access(&owner);
-
-    if !lease.active
-    {
-        trusted core.target.abort();
-    }
-
-    return trusted publish_event_wait(owner, &lease, observed);
-}
-
 trusted internal func publish_event_wait(
     pos owner: bray.runtime.bootstrap.task.WaitRegistration,
-    pos lease: &bray.runtime.bootstrap.host.HostLease,
-    pos observed: u64
+    pos lease: &bray.runtime.bootstrap.host.HostLease
 ) -> bray.runtime.bootstrap.task.WaitRegistration?
     requires(
         trusted bray.runtime.bootstrap.task.registration_owned(owner = &owner.resources),
@@ -148,7 +49,7 @@ trusted internal func publish_event_wait(
             trusted core.target.abort();
         }
 
-        yield if state.closed || state.generation != observed
+        yield if state.closed
         {
             yield (bray.runtime.bootstrap.task.no_wait_link(), true);
         }
@@ -195,103 +96,6 @@ trusted internal func publish_event_wait(
     return none;
 }
 
-@abi(c)
-trusted internal func withdrawal(pos parent: DataPointer<bray.runtime.bootstrap.task.Reference>) -> u32
-    requires(
-        trusted bray.runtime.bootstrap.task.reference_slot(owner = &parent),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-{
-    let waiter = trusted bray.runtime.bootstrap.task.borrow_reference(&parent);
-
-    return if trusted bray.runtime.bootstrap.task.withdraw_wait(waiter, false)
-    {
-        yield 1;
-    }
-    else
-    {
-        yield 0;
-    };
-}
-
-@abi(c)
-trusted internal func readiness(pos parent: DataPointer<bray.runtime.bootstrap.task.Reference>) -> u32
-    requires(
-        trusted bray.runtime.bootstrap.task.reference_slot(owner = &parent),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-    uses(intrinsic)
-{
-    let waiter = trusted bray.runtime.bootstrap.task.borrow_reference(&parent);
-    let lease = trusted bray.runtime.bootstrap.task.registration_access(waiter);
-
-    if !lease.active
-    {
-        trusted core.target.abort();
-    }
-
-    let mut access = trusted bray.runtime.bootstrap.task.task_slot_access(waiter, &lease);
-    let slot = trusted bray.runtime.bootstrap.task.link_slot(&lease, &mut access);
-
-    return if slot.registration matches none
-    {
-        yield 1;
-    }
-    else
-    {
-        yield 0;
-    };
-}
-
-trusted internal func make_wait(
-    pos event: Reference,
-    pos waiter: bray.runtime.bootstrap.task.Reference,
-    pos observed: u64,
-    pos callback: Callback
-) -> bray.runtime.bootstrap.task.WaitRegistration
-    requires(
-        trusted retained(owner = &event),
-        trusted owned_reference(owner = &event),
-        trusted bray.runtime.bootstrap.task.retained(owner = &waiter),
-        trusted bray.runtime.bootstrap.task.owned_reference(owner = &waiter),
-        trusted callback_owned(owner = &callback)
-    )
-    ensures(trusted bray.runtime.bootstrap.task.registration_owned(owner = &result.resources))
-{
-    return
-    {
-        resources =
-        {
-            target = bray.runtime.bootstrap.task.WaitTarget.Event(event, observed, callback),
-            waiter = waiter
-        },
-        retirement = 0,
-        previous = bray.runtime.bootstrap.task.no_wait_link(),
-        next = bray.runtime.bootstrap.task.no_wait_link()
-    };
-}
-
-trusted internal func retain_event_for_wait(
-    pos event: &Reference,
-    pos waiter: &bray.runtime.bootstrap.task.Reference,
-    pos callback: &Callback
-) -> Reference
-    requires(
-        trusted retained(owner = event),
-        trusted bray.runtime.bootstrap.task.retained(owner = waiter),
-        trusted callback_owned(owner = callback)
-    )
-    ensures(
-        trusted retained(owner = &result),
-        trusted owned_reference(owner = &result),
-        trusted bray.runtime.bootstrap.task.retained(owner = waiter),
-        trusted callback_owned(owner = callback)
-    )
-    borrows(event.pointer.address.*)
-{
-    return trusted retain_event(event);
-}
-
 trusted internal func wait_registration_access(
     pos owner: &bray.runtime.bootstrap.task.WaitRegistration
 ) -> bray.runtime.bootstrap.host.HostLease
@@ -309,12 +113,10 @@ trusted internal func wait_registration_access(
     return bray.runtime.bootstrap.host.host_access();
 }
 
-// Source execution already owns its wake provider through the retained waiter.
-// The registration carries no additional native callback resource.
-trusted internal func register_execution_wait(
+// Returns the registration when the event is already closed. The caller then wakes the waiter.
+trusted internal func register_wait(
     pos event: Reference,
-    pos waiter: bray.runtime.bootstrap.task.Reference,
-    pos observed: u64
+    pos waiter: bray.runtime.bootstrap.task.Reference
 ) -> bray.runtime.bootstrap.task.WaitRegistration?
     requires(
         trusted retained(owner = &event),
@@ -325,7 +127,7 @@ trusted internal func register_execution_wait(
     ensures(trusted bray.runtime.bootstrap.task.optional_registration(owner = &result))
     uses(intrinsic)
 {
-    let owner = trusted make_execution_wait(event, waiter, observed);
+    let owner = trusted make_wait(event, waiter);
 
     let lease = trusted wait_registration_access(&owner);
 
@@ -334,7 +136,7 @@ trusted internal func register_execution_wait(
         trusted core.target.abort();
     }
 
-    return trusted publish_event_wait(owner, &lease, observed);
+    return trusted publish_event_wait(owner, &lease);
 }
 
 // The acquired scheduler dispatch remains exclusive through publication. A
@@ -358,7 +160,7 @@ trusted internal func wait_execution(
         ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = waiter))
     }
 {
-    let (acquired, observed) = trusted prepare_execution_wait(execution, waiter, identity);
+    let acquired = lookup((trusted bray.runtime.bootstrap.execution.domain(execution)).identity, identity, false);
 
     if acquired matches none
     {
@@ -367,25 +169,22 @@ trusted internal func wait_execution(
 
     let event = trusted take_optional_reference(acquired);
     let retained_waiter = trusted bray.runtime.bootstrap.task.duplicate_reference(waiter);
-    let immediate = trusted register_execution_wait(event, retained_waiter, observed);
+    let immediate = trusted register_wait(event, retained_waiter);
 
     if immediate matches ?_
     {
         let owner = trusted bray.runtime.bootstrap.task.take_optional_registration(immediate);
-        let status = trusted wake_waiter(&owner);
 
+        trusted wake_waiter(&owner);
         trusted bray.runtime.bootstrap.task.release_wait(owner);
-
-        return status;
     }
 
     return 0;
 }
 
-trusted internal func make_execution_wait(
+trusted internal func make_wait(
     pos event: Reference,
-    pos waiter: bray.runtime.bootstrap.task.Reference,
-    pos observed: u64
+    pos waiter: bray.runtime.bootstrap.task.Reference
 ) -> bray.runtime.bootstrap.task.WaitRegistration
     requires(
         trusted retained(owner = &event),
@@ -399,56 +198,11 @@ trusted internal func make_execution_wait(
     {
         resources =
         {
-            target = bray.runtime.bootstrap.task.WaitTarget.ExecutionEvent(event, observed),
+            target = bray.runtime.bootstrap.task.WaitTarget.Event(event),
             waiter = waiter
         },
         retirement = 0,
         previous = bray.runtime.bootstrap.task.no_wait_link(),
         next = bray.runtime.bootstrap.task.no_wait_link()
     };
-}
-
-// The actual waiter remains retained while its event is looked up and
-// observed. The returned event owns its count independently of its name.
-trusted internal func prepare_execution_wait(
-    pos execution: &bray.runtime.bootstrap.execution.Reference,
-    pos waiter: &bray.runtime.bootstrap.task.Reference,
-    pos identity: usize
-) -> (Reference?, u64)
-    borrows(
-        &bray.runtime.bootstrap.domain.BINDING,
-        &bray.runtime.bootstrap.host.HOST_OWNER,
-        &bray.runtime.bootstrap.host.SYNCHRONIZATION
-    )
-    requires(
-        trusted bray.runtime.bootstrap.execution.retained(owner = execution),
-        trusted bray.runtime.bootstrap.task.retained(owner = waiter),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.execution.retained(owner = execution),
-        trusted bray.runtime.bootstrap.task.retained(owner = waiter),
-        trusted optional_reference(owner = &result.0)
-    )
-    when(trusted bray.runtime.bootstrap.task.owned_reference(owner = waiter))
-    {
-        ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = waiter))
-    }
-{
-    let acquired = trusted lookup(
-        (trusted bray.runtime.bootstrap.execution.domain(execution)).identity,
-        identity,
-        false
-    );
-
-    if acquired matches none
-    {
-        return (none, 0);
-    }
-
-    let event = trusted take_optional_reference(acquired);
-    let (observed, _) = trusted observe(&event);
-    let owned: Reference? = event;
-
-    return (owned, observed);
 }

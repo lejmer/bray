@@ -1,132 +1,62 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.deadline;
 
-using core.memory;
 using core.target;
-using std.memory;
 using std.numeric;
 using internal std.memory;
-using internal bray.runtime.bootstrap.event;
 using internal bray.runtime.bootstrap.heap;
-using internal bray.runtime.bootstrap.scheduler;
-using internal bray.runtime.bootstrap.host.product;
 
-// Success consumes the callback descriptor. Rejection leaves it with its producer.
-@abi(c)
-trusted internal func registration(
-    pos pointer: DataPointer<Reference>,
-    pos deadline: u64,
-    pos scope: u64,
-    pos callback: DataPointer<bray.runtime.bootstrap.event.Callback>,
-    pos output: DataPointer<u64>
-) -> u32
-    requires(
-        trusted reference_slot(pointer = pointer),
-        trusted bray.runtime.bootstrap.event.callback_slot(pointer = callback),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-    ensures(result != 0 || !trusted bray.runtime.bootstrap.event.callback_slot(pointer = callback))
-{
-    let header = trusted read_header(pointer, callback);
-    let admission = trusted register(trusted borrow_reference(&pointer, pointer), deadline, scope, &header);
-
-    if admission.0 == 0
-    {
-        trusted bray.runtime.bootstrap.host.product.publish_provider<u64>(output, admission.1);
-    }
-
-    return admission.0;
-}
-
-// Returns the status and, on success, the identity of the registration. Success consumes the callback.
-trusted internal func register(
-    pos owner: &Reference,
-    pos deadline: u64,
-    pos scope: u64,
-    pos callback: &bray.runtime.bootstrap.event.Callback
-) -> (u32, u64)
-    requires(trusted retained(owner = owner), trusted bray.runtime.bootstrap.event.callback_owned(owner = callback))
+// Returns the identity of the entry. Zero means that the store is full or that there is no memory.
+trusted internal func register(pos owner: &Reference, pos deadline: u64, pos event: usize) -> u64
+    requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
     let mut prepared: std.memory.RawBuffer<Entry>? = none;
 
     while true
     {
-        let required = match consume trusted try_register(owner, &mut prepared, deadline, scope, callback)
+        let required = match consume trusted try_register(owner, &mut prepared, deadline, event)
         {
-            case Ok(admission)
+            case Ok(identity)
             {
-                if admission.0 == 0
+                if identity != 0
                 {
                     trusted notify(owner);
                 }
 
-                return admission;
+                return identity;
             }
             case Error(required) { yield required; }
         };
 
-        if !trusted prepare_growth(owner, &mut prepared, required, callback)
-        {
-            let rejected: (u32, u64) = (1, 0);
+        // The lock is free here, so other threads can continue during the allocation.
+        prepared = bray.runtime.bootstrap.heap.try_buffer<Entry>(required);
 
-            return rejected;
+        if prepared matches none
+        {
+            return 0;
         }
     }
 }
 
-// Read the caller's live descriptor while retaining its distinct domain slot.
-trusted internal func read_header(
-    pos pointer: DataPointer<Reference>,
-    pos callback: DataPointer<bray.runtime.bootstrap.event.Callback>
-) -> bray.runtime.bootstrap.event.Callback
-    requires(
-        trusted reference_slot(pointer = pointer),
-        trusted bray.runtime.bootstrap.event.callback_slot(pointer = callback)
-    )
-    ensures(
-        trusted reference_slot(pointer = pointer),
-        trusted bray.runtime.bootstrap.event.callback_owned(owner = &result),
-        !trusted bray.runtime.bootstrap.event.callback_slot(pointer = callback),
-    )
-{
-    return trusted bray.runtime.bootstrap.event.read_callback(callback);
-}
-
+// Returns the number of entries to prepare memory for when the current memory is full.
 trusted internal func try_register(
     pos owner: &Reference,
     pos prepared: &mut(std.memory.RawBuffer<Entry>?),
     pos deadline: u64,
-    pos scope: u64,
-    pos callback: &bray.runtime.bootstrap.event.Callback
-) -> Result<(u32, u64), usize>
-    requires(trusted retained(owner = owner), trusted bray.runtime.bootstrap.event.callback_owned(owner = callback))
-    ensures(trusted retained(owner = owner), trusted bray.runtime.bootstrap.event.callback_owned(owner = callback))
+    pos event: usize
+) -> Result<u64, usize>
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
     uses(intrinsic, raw_memory)
 {
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
     let current = trusted state(value, &mut guard);
 
-    if !trusted bray.runtime.bootstrap.scheduler.deadline_admission(trusted scheduler_reference(owner))
+    if count(&current.*) == value.limit || current.next == std.numeric.U64_MAX
     {
-        let rejected: (u32, u64) = (4, 0);
-
-        return Ok(rejected);
-    }
-
-    if count(&current.*) == value.limit
-    {
-        let rejected: (u32, u64) = (2, 0);
-
-        return Ok(rejected);
-    }
-
-    if current.next == std.numeric.U64_MAX
-    {
-        let rejected: (u32, u64) = (8, 0);
-
-        return Ok(rejected);
+        return Ok(0);
     }
 
     match consume bray.runtime.bootstrap.heap.reserve<Entry>(&mut current.entries, prepared)
@@ -136,9 +66,7 @@ trusted internal func try_register(
         {
             if !ready
             {
-                let rejected: (u32, u64) = (1, 0);
-
-                return Ok(rejected);
+                return Ok(0);
             }
         }
     }
@@ -154,12 +82,7 @@ trusted internal func try_register(
             {
                 deadline = deadline,
                 identity = identity,
-                scope = scope,
-                callback =
-                {
-                    context = callback.context,
-                    call = callback.call
-                }
+                event = event
             }
         );
 
@@ -167,24 +90,8 @@ trusted internal func try_register(
 
         sift_up(trusted std.memory.initialized_slice_mut<Entry>(&mut entries), last);
 
-        let admitted: (u32, u64) = (0, identity);
-
-        return Ok(admitted);
+        return Ok(identity);
     }
 
     return trusted core.target.abort();
-}
-
-trusted internal func prepare_growth(
-    pos owner: &Reference,
-    pos prepared: &mut(std.memory.RawBuffer<Entry>?),
-    pos required: usize,
-    pos callback: &bray.runtime.bootstrap.event.Callback
-) -> bool
-    requires(trusted retained(owner = owner), trusted bray.runtime.bootstrap.event.callback_owned(owner = callback))
-    ensures(trusted retained(owner = owner), trusted bray.runtime.bootstrap.event.callback_owned(owner = callback))
-{
-    prepared.* = bray.runtime.bootstrap.heap.try_buffer<Entry>(required);
-
-    return prepared matches ?_;
 }

@@ -6,30 +6,6 @@ using std.memory;
 using internal std.sync;
 using internal std.sync.once;
 using internal bray.runtime.bootstrap.deadline;
-using internal bray.runtime.bootstrap.event;
-
-@abi(c)
-trusted internal func deadlines_startup() -> u32
-    requires(
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-{
-    let selected = current();
-
-    if selected.status != 0
-    {
-        return selected.status;
-    }
-
-    if !trusted has_execution(&selected)
-    {
-        return 1;
-    }
-
-    return trusted ensure_deadlines(trusted bound_execution(&selected));
-}
 
 trusted internal func ensure_deadlines(pos owner: &bray.runtime.bootstrap.execution.Reference) -> u32
     requires(
@@ -63,11 +39,11 @@ trusted internal func ensure_deadlines(pos owner: &bray.runtime.bootstrap.execut
 
                     return 0;
                 }
-                case Error((rejected, status))
+                case Error(rejected)
                 {
                     trusted release_pin(rejected);
 
-                    return status;
+                    return 1;
                 }
             }
         }
@@ -99,13 +75,7 @@ trusted internal func task_event_deadline_registration(pos event: usize, pos dea
 
     if let ?service = trusted deadlines(owner)
     {
-        // The callback carries the name of the event, which the directory never reuses. It owns nothing, so a deadline
-        // that passes after the event ended has no effect.
-        let callback = event_callback(event);
-
-        let (_, identity) = trusted bray.runtime.bootstrap.deadline.register(service, deadline, 0, &callback);
-
-        return identity;
+        return trusted bray.runtime.bootstrap.deadline.register(service, deadline, event);
     }
 
     return 0;
@@ -130,34 +100,6 @@ trusted internal func task_event_deadline_withdrawal(pos identity: u64) -> u32
     if let ?service = trusted deadlines(trusted bound_execution(&selected))
     {
         _ = trusted bray.runtime.bootstrap.deadline.withdraw(service, identity);
-    }
-
-    return 0;
-}
-
-trusted internal func event_callback(pos event: usize) -> bray.runtime.bootstrap.event.Callback
-    ensures(trusted bray.runtime.bootstrap.event.callback_owned(owner = &result))
-{
-    return
-    {
-        context = event,
-        call = pass_event_deadline
-    };
-}
-
-@abi(c)
-trusted internal func pass_event_deadline(pos context: usize, pos notify: u32) -> u32
-{
-    if notify != 0
-    {
-        // Only the deadline service of a live execution delivers, and the native host outlives its executions.
-        let hosted = trusted lambda()
-            ensures(trusted bray.runtime.bootstrap.host.product.native_host())
-            executes(pure, total) {};
-
-        hosted();
-
-        _ = trusted bray.runtime.bootstrap.event.signal(context);
     }
 
     return 0;

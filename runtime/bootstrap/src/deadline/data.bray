@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.deadline;
 using core.memory;
 using std.memory;
 using std.sync;
-using internal bray.runtime.bootstrap.event;
 using internal bray.runtime.bootstrap.scheduler;
 
 @layout(c)
@@ -35,12 +34,14 @@ internal struct State
     mut entries: std.memory.RawBuffer<Entry>?;
 }
 
+// The entry names the event that its deadline signals. The directory never reuses the name, so a deadline that passes
+// after the event ended has no effect.
+@copy
 internal struct Entry
 {
     deadline: u64;
     identity: u64;
-    scope: u64;
-    callback: bray.runtime.bootstrap.event.Callback;
+    event: usize;
 }
 
 trusted internal predicate storage_retained(owner: &Marker);
@@ -56,10 +57,6 @@ trusted internal predicate reference_slot(pointer: DataPointer<Reference>);
 trusted internal predicate retirement_entry(pointer: DataPointer<Reference>);
 
 trusted internal predicate heap_owned(owner: &State);
-
-trusted internal predicate entry_owned(owner: &Entry);
-
-trusted internal predicate optional_entry_owned(owner: &(Entry?));
 
 trusted internal predicate domain_owned(owner: &Domain);
 

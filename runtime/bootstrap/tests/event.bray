@@ -3,7 +3,6 @@ trusted module bray.runtime.bootstrap.tests.event;
 
 using core.atomic;
 using std.memory;
-using std.numeric;
 using bray.runtime.bootstrap.tests.event_thread;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.event;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host;
@@ -15,21 +14,6 @@ using internal bray_runtime_bootstrap.bray.runtime.bootstrap.task;
 const RUNTIME: u64 = 1_000_000_007;
 
 const UNKNOWN: u32 = 3;
-
-// Callbacks with these contexts do more than count.
-const FAILING: usize = 1;
-
-const DESTROYING: usize = 2;
-
-const COUNTING: usize = 3;
-
-// Every test runs in its own process, so each one starts with zero.
-static WAKES: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
-
-static RELEASES: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
-
-// The name of the event that a destroying callback destroys.
-static NAME: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
 // The status of a signal that a foreign thread has not sent yet.
 const UNSENT: u32 = 1000;
@@ -98,117 +82,23 @@ trusted func an_event_belongs_to_one_runtime()
 }
 
 @test
-trusted func a_wait_on_a_missed_change_ends_at_once()
-{
-    let (owner, name) = event();
-    let tasks = arena();
-    let waiter = trusted task(&tasks);
-
-    assert(trusted notify(&owner) == 1);
-
-    trusted wait(&owner, &waiter, 0, COUNTING);
-
-    assert(wakes() == 1);
-    assert(releases() == 1);
-
-    trusted end_task(waiter);
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_arena(tasks);
-
-    assert(destroy(RUNTIME, name) == 0);
-
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(owner);
-}
-
-@test
-trusted func a_withdrawn_wait_is_released_and_never_wakes()
-{
-    let (owner, name) = event();
-    let tasks = arena();
-    let waiter = trusted task(&tasks);
-    let mut generation: u64 = 0;
-    let mut round: u32 = 0;
-
-    while round < 2000
-    {
-        trusted wait(&owner, &waiter, generation, COUNTING);
-
-        if round % 2 == 0
-        {
-            permit_native_host();
-
-            assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.withdraw_wait(&waiter, false));
-        }
-
-        generation = trusted notify(&owner);
-        round += 1;
-
-        assert(generation == round as u64);
-    }
-
-    assert(wakes() == 1000);
-    assert(releases() == 2000);
-
-    trusted end_task(waiter);
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_arena(tasks);
-
-    assert(destroy(RUNTIME, name) == 0);
-
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(owner);
-}
-
-@test
-trusted func an_event_without_further_generations_closes()
-{
-    let (owner, name) = event();
-    let tasks = arena();
-    let waiter = trusted task(&tasks);
-
-    trusted exhaust(&owner);
-    trusted wait(&owner, &waiter, std.numeric.U64_MAX, COUNTING);
-
-    assert(wakes() == 0);
-
-    permit_native_host();
-
-    let (generation, changed, status) = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.notify(
-        &owner,
-        false
-    );
-
-    assert(generation == std.numeric.U64_MAX);
-    assert(changed);
-    assert(status == 8);
-    assert(wakes() == 1);
-    assert(signal(name) == 0);
-
-    // A closed event accepts no further waiter.
-    trusted wait(&owner, &waiter, std.numeric.U64_MAX, COUNTING);
-
-    assert(wakes() == 2);
-    assert(releases() == 2);
-
-    trusted end_task(waiter);
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_arena(tasks);
-
-    assert(destroy(RUNTIME, name) == 0);
-
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(owner);
-}
-
-@test
-trusted func a_failing_callback_does_not_keep_other_waiters_from_waking()
+trusted func a_signal_wakes_every_waiter()
 {
     let (owner, name) = event();
     let tasks = arena();
     let first = trusted task(&tasks);
     let second = trusted task(&tasks);
 
-    trusted wait(&owner, &first, 0, FAILING);
-    trusted wait(&owner, &second, 0, COUNTING);
+    assert(trusted wait(&owner, &first));
+    assert(trusted wait(&owner, &second));
+    assert(signal(name) == 0);
+    assert(!trusted waits(&first));
+    assert(!trusted waits(&second));
 
-    assert(signal(name) == 4);
-    assert(wakes() == 2);
-    assert(releases() == 2);
+    // The event stays signaled, so a later wait ends at once.
+    assert(!trusted wait(&owner, &first));
+
+    assert(signal(name) == 0);
 
     trusted end_task(first);
     trusted end_task(second);
@@ -219,25 +109,70 @@ trusted func a_failing_callback_does_not_keep_other_waiters_from_waking()
     trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(owner);
 }
 
-// The callback destroys the event while it runs, and only the signal still holds the event.
 @test
-trusted func a_signal_keeps_its_event_until_every_callback_returned()
+trusted func a_withdrawn_wait_leaves_the_other_waiters_in_place()
+{
+    let (owner, name) = event();
+    let tasks = arena();
+    let first = trusted task(&tasks);
+    let second = trusted task(&tasks);
+    let third = trusted task(&tasks);
+    let mut round: u32 = 0;
+
+    while round < 100
+    {
+        assert(trusted wait(&owner, &first));
+        assert(trusted wait(&owner, &second));
+        assert(trusted wait(&owner, &third));
+
+        trusted withdraw(&second);
+
+        assert(trusted waits(&first));
+        assert(trusted waits(&third));
+
+        trusted withdraw(&first);
+        trusted withdraw(&third);
+
+        round += 1;
+    }
+
+    assert(trusted wait(&owner, &first));
+    assert(trusted wait(&owner, &second));
+    assert(trusted wait(&owner, &third));
+
+    trusted withdraw(&second);
+
+    assert(signal(name) == 0);
+    assert(!trusted waits(&first));
+    assert(!trusted waits(&third));
+
+    trusted end_task(first);
+    trusted end_task(second);
+    trusted end_task(third);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_arena(tasks);
+
+    assert(destroy(RUNTIME, name) == 0);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(owner);
+}
+
+// Only the name and the waiters hold the event here.
+@test
+trusted func the_end_of_an_event_wakes_its_waiters()
 {
     let (owner, name) = event();
     let tasks = arena();
     let first = trusted task(&tasks);
     let second = trusted task(&tasks);
 
-    core.atomic.store<usize, 0>(&NAME, name);
+    assert(trusted wait(&owner, &first));
+    assert(trusted wait(&owner, &second));
 
-    trusted wait(&owner, &first, 0, DESTROYING);
-    trusted wait(&owner, &second, 0, COUNTING);
     trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(owner);
 
-    assert(signal(name) == 0);
-    assert(wakes() == 2);
-    assert(releases() == 2);
-    assert(signal(name) == UNKNOWN);
+    assert(destroy(RUNTIME, name) == 0);
+    assert(!trusted waits(&first));
+    assert(!trusted waits(&second));
 
     trusted end_task(first);
     trusted end_task(second);
@@ -246,12 +181,12 @@ trusted func a_signal_keeps_its_event_until_every_callback_returned()
 
 // The runtime does not know the thread that sends the signal.
 @test
-trusted func a_signal_from_a_foreign_thread_wakes_exactly_once()
+trusted func a_signal_from_a_foreign_thread_is_never_lost()
 {
     let tasks = arena();
-    let mut round: u32 = 1;
+    let mut round: u32 = 0;
 
-    while round <= 64
+    while round < 64
     {
         let (owner, name) = event();
         let waiter = trusted task(&tasks);
@@ -260,7 +195,7 @@ trusted func a_signal_from_a_foreign_thread_wakes_exactly_once()
 
         assert(bray.runtime.bootstrap.tests.event_thread.start(name) == 0);
 
-        trusted wait(&owner, &waiter, 0, COUNTING);
+        _ = trusted wait(&owner, &waiter);
 
         while core.atomic.load<u32, 1>(&SIGNAL_STATUS) == UNSENT
         {
@@ -268,8 +203,7 @@ trusted func a_signal_from_a_foreign_thread_wakes_exactly_once()
         }
 
         assert(core.atomic.load<u32, 0>(&SIGNAL_STATUS) == 0);
-        assert(wakes() == round);
-        assert(releases() == round);
+        assert(!trusted waits(&waiter));
 
         trusted end_task(waiter);
 
@@ -387,12 +321,11 @@ trusted func end_task(pos owner: bray_runtime_bootstrap.bray.runtime.bootstrap.t
     trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.dispose_reference(owner);
 }
 
+// Returns whether the task waits. A signaled event has no waiters.
 trusted func wait(
     pos event: &bray_runtime_bootstrap.bray.runtime.bootstrap.event.Reference,
-    pos waiter: &bray_runtime_bootstrap.bray.runtime.bootstrap.task.Reference,
-    pos observed: u64,
-    pos context: usize
-)
+    pos waiter: &bray_runtime_bootstrap.bray.runtime.bootstrap.task.Reference
+) -> bool
     requires(
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = event),
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.retained(owner = waiter)
@@ -402,53 +335,50 @@ trusted func wait(
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.retained(owner = waiter)
     )
 {
-    let prepare = trusted lambda(pos context: usize) -> bray_runtime_bootstrap.bray.runtime.bootstrap.event.Callback
-        ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.callback_owned(owner = &result))
-        executes(pure, total)
-    {
-        return
-        {
-            context = context,
-            call = record
-        };
-    };
-
     let immediate = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.register_wait(
-        event,
-        waiter,
-        observed,
-        prepare(context)
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retain_event(event),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.duplicate_reference(waiter)
     );
 
     if immediate matches none
     {
-        return;
+        return true;
     }
-
-    let missed = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.take_optional_registration(immediate);
-
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.wake_waiter(&missed) == 0);
 
     permit_native_host();
 
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_wait(missed);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_wait(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.take_optional_registration(immediate)
+    );
+
+    return false;
 }
 
-trusted func notify(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.event.Reference) -> u64
-    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = owner))
-    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = owner))
+trusted func waits(pos waiter: &bray_runtime_bootstrap.bray.runtime.bootstrap.task.Reference) -> bool
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.retained(owner = waiter))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.retained(owner = waiter))
+{
+    let lease = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.registration_access(waiter);
+
+    assert(lease.active);
+
+    let mut access = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.task_slot_access(waiter, &lease);
+
+    return (trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.link_slot(
+        &lease,
+        &mut access
+    )).registration matches ?_;
+}
+
+trusted func withdraw(pos waiter: &bray_runtime_bootstrap.bray.runtime.bootstrap.task.Reference)
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.retained(owner = waiter))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.retained(owner = waiter))
 {
     permit_native_host();
 
-    let (generation, changed, status) = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.notify(
-        owner,
-        false
-    );
-
-    assert(changed);
-    assert(status == 0);
-
-    return generation;
+    assert(trusted waits(waiter));
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.withdraw_wait(waiter, false));
+    assert(!trusted waits(waiter));
 }
 
 trusted func signal(pos name: usize) -> u32
@@ -465,55 +395,5 @@ trusted func destroy(pos runtime: u64, pos name: usize) -> u32
     return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.destruction(runtime, name);
 }
 
-// Counting to the last generation would take centuries.
-trusted func exhaust(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.event.Reference)
-    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = owner))
-    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = owner))
-{
-    let lease = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.event_access(owner);
-
-    assert(lease.active);
-
-    let mut anchor = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.event_anchor(owner, &lease);
-    let state = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.event_state(&lease, &mut anchor);
-
-    state.generation = std.numeric.U64_MAX;
-}
-
 trusted func permit_native_host()
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.host.product.native_host()) {}
-
-func wakes() -> u32
-{
-    return core.atomic.load<u32, 0>(&WAKES);
-}
-
-func releases() -> u32
-{
-    return core.atomic.load<u32, 0>(&RELEASES);
-}
-
-@abi(c)
-trusted func record(pos context: usize, pos notify: u32) -> u32
-{
-    if notify == 0
-    {
-        _ = core.atomic.fetch_add<u32, 0>(&RELEASES, 1);
-
-        return 0;
-    }
-
-    _ = core.atomic.fetch_add<u32, 0>(&WAKES, 1);
-
-    if context == FAILING
-    {
-        return 4;
-    }
-
-    if context == DESTROYING
-    {
-        assert(destroy(RUNTIME, core.atomic.load<usize, 0>(&NAME)) == 0);
-    }
-
-    return 0;
-}

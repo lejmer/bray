@@ -370,15 +370,12 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             if name == "async-direct" {
                 let host = native.executable_host().expect("async executable retains its host");
 
-                for role in [
-                    bray_runtime_interface::RuntimeAbiRole::ExecutionWorkersStartup,
-                    bray_runtime_interface::RuntimeAbiRole::ExecutionDeadlinesStartup,
-                ] {
-                    assert!(
-                        !host.requirements().requires_role(role),
-                        "minimal async root demanded optional service {role:?}"
-                    );
-                }
+                assert!(
+                    !host
+                        .requirements()
+                        .requires_role(bray_runtime_interface::RuntimeAbiRole::ExecutionWorkersStartup),
+                    "minimal async root demanded the optional workers"
+                );
             }
 
             // Development deliberately preserves unused linked content. Optional
@@ -394,8 +391,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                         &[],
                         &[
                             bray_runtime_abi::symbols::WAITING_ADMISSION_SYMBOL,
-                            bray_runtime_abi::symbols::DEADLINE_CREATION_SYMBOL,
-                            bray_runtime_abi::symbols::DEADLINE_DISPATCH_SYMBOL,
+                            bray_runtime_abi::symbols::TASK_EVENT_DEADLINE_REGISTRATION_SYMBOL,
                             bray_runtime_interface::PlatformServiceRole::ClockMonotonicNow.native_symbol(),
                         ],
                     )

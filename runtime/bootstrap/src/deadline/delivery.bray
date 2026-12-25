@@ -1,63 +1,81 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.deadline;
 
-using core.memory;
-using core.target;
 using std.memory;
+using internal bray.runtime.bootstrap.event;
 using internal bray.runtime.bootstrap.host.product;
 
-@abi(c)
-trusted internal func dispatch(pos pointer: DataPointer<Reference>, pos now: u64) -> u32
-    requires(trusted reference_slot(pointer = pointer))
-{
-    return trusted dispatch_reference(trusted borrow_reference(&pointer, pointer), now);
-}
-
-trusted internal func dispatch_reference(pos owner: &Reference, pos now: u64) -> u32
+// Signals the event of every deadline that has passed. No lock is held during a signal.
+trusted internal func dispatch(pos owner: &Reference, pos now: u64)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    let mut status: u32 = 0;
-
     while true
     {
-        let pending = trusted commit(owner, now, 0, 0);
-
-        if pending matches none
+        match trusted take_expired(owner, now)
         {
-            return status;
-        }
+            case none { return; }
+            case ?entry
+            {
+                // Only the deadline service of a live execution delivers, and the native host outlives its executions.
+                let hosted = trusted lambda()
+                    ensures(trusted bray.runtime.bootstrap.host.product.native_host())
+                    executes(pure, total) {};
 
-        let entry = trusted take_entry(pending);
-        let delivered = trusted release(owner, entry, true);
+                hosted();
 
-        if status == 0
-        {
-            status = delivered;
+                _ = trusted bray.runtime.bootstrap.event.signal(entry.event);
+            }
         }
     }
 }
 
-// A removed row is the sole committed callback owner. Withdrawal cannot recover it.
-trusted internal func commit(pos owner: &Reference, pos now: u64, pos identity: u64, pos scope: u64) -> Entry?
+trusted internal func take_expired(pos owner: &Reference, pos now: u64) -> Entry?
     requires(trusted retained(owner = owner))
-    ensures(trusted retained(owner = owner), trusted optional_entry_owned(owner = &result))
+    ensures(trusted retained(owner = owner))
+    uses(raw_memory)
 {
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
     let current = trusted state(value, &mut guard);
 
-    let found = trusted find(&current.*, now, identity, scope);
-
-    if found < count(&current.*)
+    if let ?entries = current.entries
     {
-        return trusted remove_at(current, found);
+        if entries.initialized != 0 && (trusted std.memory.initialized_slice<Entry>(&entries))[0].deadline <= now
+        {
+            return trusted remove_at(current, 0);
+        }
     }
 
     return none;
 }
 
-trusted internal func find(pos owner: &State, pos now: u64, pos identity: u64, pos scope: u64) -> usize
+// Returns false when the deadline has passed or was withdrawn before.
+trusted internal func withdraw(pos owner: &Reference, pos identity: u64) -> bool
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    {
+        let value = trusted domain(owner);
+        let mut guard = trusted lock(value);
+        let current = trusted state(value, &mut guard);
+        let found = trusted find(&current.*, identity);
+
+        if found == count(&current.*)
+        {
+            return false;
+        }
+
+        _ = trusted remove_at(current, found);
+    }
+
+    trusted notify(owner);
+
+    return true;
+}
+
+// Returns the position of the entry, or the number of entries without one.
+trusted internal func find(pos owner: &State, pos identity: u64) -> usize
     requires(trusted heap_owned(owner = owner))
     ensures(trusted heap_owned(owner = owner))
     executes(pure)
@@ -67,95 +85,15 @@ trusted internal func find(pos owner: &State, pos now: u64, pos identity: u64, p
     {
         let rows = trusted std.memory.initialized_slice<Entry>(&entries);
 
-        if identity == 0 && scope == 0
+        for index in 0..entries.initialized
         {
-            if entries.initialized != 0 && rows[0].deadline <= now
+            if rows[index].identity == identity
             {
-                return 0;
-            }
-        }
-        else
-        {
-            for index in 0..entries.initialized
-            {
-                if identity != 0 && rows[index].identity == identity || scope != 0 && rows[index].scope == scope
-                {
-                    return index;
-                }
+                return index;
             }
         }
 
         return entries.initialized;
-    }
-
-    return 0;
-}
-
-@abi(c)
-trusted internal func withdrawal(pos pointer: DataPointer<Reference>, pos identity: u64) -> u32
-    requires(trusted reference_slot(pointer = pointer))
-{
-    if identity == 0
-    {
-        return 0;
-    }
-
-    return trusted withdraw(trusted borrow_reference(&pointer, pointer), identity);
-}
-
-trusted internal func withdraw(pos owner: &Reference, pos identity: u64) -> u32
-    requires(trusted retained(owner = owner))
-    ensures(trusted retained(owner = owner))
-{
-    let pending = trusted commit(owner, 0, identity, 0);
-
-    if pending matches none
-    {
-        return 0;
-    }
-
-    _ = trusted release(owner, trusted take_entry(pending), false);
-
-    trusted notify(owner);
-
-    return 1;
-}
-
-@abi(c)
-trusted internal func scope_withdrawal(pos pointer: DataPointer<Reference>, pos scope: u64)
-    requires(trusted reference_slot(pointer = pointer))
-{
-    if scope == 0
-    {
-        return;
-    }
-
-    let owner = trusted borrow_reference(&pointer, pointer);
-
-    while true
-    {
-        let pending = trusted commit(owner, 0, 0, scope);
-
-        if pending matches none
-        {
-            trusted notify(owner);
-
-            return;
-        }
-
-        _ = trusted release(owner, trusted take_entry(pending), false);
-    }
-}
-
-@abi(c)
-trusted internal func next(pos pointer: DataPointer<Reference>, pos output: DataPointer<u64>) -> u32
-    requires(trusted reference_slot(pointer = pointer), trusted bray.runtime.bootstrap.host.product.native_host())
-{
-    if let ?deadline = trusted next_deadline(trusted borrow_reference(&pointer, pointer))
-    {
-        trusted bray.runtime.bootstrap.host.product.publish_provider<u64>(output, deadline);
-
-        return 1;
     }
 
     return 0;
@@ -181,29 +119,4 @@ trusted internal func next_deadline(pos owner: &Reference) -> u64?
     }
 
     return none;
-}
-
-@abi(c)
-trusted internal func membership_count(pos pointer: DataPointer<Reference>) -> usize
-    requires(trusted reference_slot(pointer = pointer))
-{
-    let owner = trusted borrow_reference(&pointer, pointer);
-    let value = trusted domain(owner);
-    let mut guard = trusted lock(value);
-
-    let current = trusted state(value, &mut guard);
-
-    return count(&current.*);
-}
-
-trusted internal func take_entry(pos owner: Entry?) -> Entry
-    requires(owner matches ?_, trusted optional_entry_owned(owner = &owner))
-    ensures(trusted entry_owned(owner = &result))
-    uses(intrinsic)
-{
-    return match consume owner
-    {
-        case ?entry { yield entry; }
-        case none { yield trusted core.target.abort(); }
-    };
 }

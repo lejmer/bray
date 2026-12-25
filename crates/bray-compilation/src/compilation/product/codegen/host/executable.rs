@@ -134,10 +134,6 @@ impl Compilation {
             if runtime_roles.contains(&RuntimeAbiRole::TaskStart) {
                 runtime_roles.insert(RuntimeAbiRole::ExecutionWorkersStartup);
             }
-
-            if runtime_roles.contains(&RuntimeAbiRole::DeadlineRegistration) {
-                runtime_roles.insert(RuntimeAbiRole::ExecutionDeadlinesStartup);
-            }
         }
 
         if kind == ProductKind::Test && !entries.is_empty() {

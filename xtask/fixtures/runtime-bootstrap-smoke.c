@@ -60,11 +60,6 @@ static void reenter_pool_on_release(void);
 static int check_numeric_runtime(void);
 static int check_worker_runtime(void);
 static int check_worker_self_stop(void);
-static int check_event_runtime(void);
-static int check_deadline_runtime(void);
-static int check_event_cold_shutdown(void);
-
-static int check_event_names(void);
 static atomic_uint recursive_attachment_status;
 static atomic_uint recursive_attachment_leave_status;
 extern uint32_t bray_runtime_thread_attachment_enter(void);
@@ -3039,22 +3034,6 @@ int main(void)
     allocation_callback = before_allocation;
     release_callback = before_release;
 
-    if (environment_defines("BRAY_RUNTIME_SMOKE_DEADLINES"))
-    {
-        if (bray_runtime_initialization() != 0)
-            return 1;
-
-        int status = check_deadline_runtime();
-
-        if (status != 0)
-            return status;
-
-        if (shutdown_product() != 0 || atomic_load(&live_allocations) != 0)
-            return 247;
-
-        return 0;
-    }
-
     int attachment_status = check_primitive_attachment();
 
     if (attachment_status != 0)
@@ -3139,16 +3118,6 @@ int main(void)
     if (cancellation_status != 0)
         return cancellation_status;
 
-    int deadline_status = check_deadline_runtime();
-
-    if (deadline_status != 0)
-        return deadline_status;
-
-    int event_status = check_event_runtime();
-
-    if (event_status != 0)
-        return event_status;
-
     int stream_status = stream_without_allocation();
 
     if (stream_status != 0)
@@ -3184,17 +3153,6 @@ int main(void)
 
     if (bray_runtime_initialization() != 0 || shutdown_product() != 0)
         return 6;
-
-    // A live event blocks shutdown of a product that has run no root.
-    int event_shutdown_status = check_event_cold_shutdown();
-
-    if (event_shutdown_status != 0)
-        return event_shutdown_status;
-
-    int event_name_status = check_event_names();
-
-    if (event_name_status != 0)
-        return event_name_status;
 
     int retirement_status = check_pool_retirement();
 

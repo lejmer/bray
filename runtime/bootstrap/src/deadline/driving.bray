@@ -6,13 +6,13 @@ using core.target;
 using std.memory;
 using internal std.platform;
 
-internal func poll_reference(pos owner: &Reference) -> Result<u32, std.platform.PlatformStatus>
+internal func poll_reference(pos owner: &Reference) -> Result<unit, std.platform.PlatformStatus>
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    let now = try monotonic_now();
+    trusted dispatch(owner, try monotonic_now());
 
-    return Ok(trusted dispatch_reference(owner, now));
+    return Ok(unit);
 }
 
 internal func wait_reference(pos owner: &Reference, pos maximum: u32) -> Result<u32, std.platform.PlatformStatus>
@@ -60,17 +60,7 @@ trusted internal func close(pos owner: &Reference)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    loop
-    {
-        let pending = trusted commit(owner, 18_446_744_073_709_551_615, 0, 0);
-
-        if pending matches none
-        {
-            return;
-        }
-
-        _ = trusted release(owner, trusted take_entry(pending), false);
-    }
+    while trusted take_expired(owner, std.numeric.U64_MAX) matches ?_ {}
 }
 
 trusted internal func monotonic_now() -> Result<u64, std.platform.PlatformStatus>
@@ -87,27 +77,13 @@ trusted internal func monotonic_now() -> Result<u64, std.platform.PlatformStatus
 }
 
 @abi(c)
-trusted internal func poll_service(pos owner: DataPointer<Reference>) -> DrivingResult
+trusted internal func poll_service(pos owner: DataPointer<Reference>) -> std.platform.PlatformStatus
     requires(trusted reference_slot(pointer = owner))
 {
     return match consume trusted poll_reference(trusted borrow_reference(&owner, owner))
     {
-        case Ok(value)
-        {
-            yield
-            {
-                status = std.platform.success_status(),
-                value = value
-            };
-        }
-        case Error(status)
-        {
-            yield
-            {
-                status = status,
-                value = 0
-            };
-        }
+        case Ok(_) { yield std.platform.success_status(); }
+        case Error(status) { yield status; }
     };
 }
 

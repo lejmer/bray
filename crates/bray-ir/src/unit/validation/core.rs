@@ -89,7 +89,6 @@ fn validate_host_sequence(unit: &MirUnit) -> Result<(), MirValidationError> {
         RuntimeAbiRole::RuntimeInitialization,
         RuntimeAbiRole::MainThreadLaneStartup,
         RuntimeAbiRole::ExecutionWorkersStartup,
-        RuntimeAbiRole::ExecutionDeadlinesStartup,
     ] {
         if host.requirements().requires_role(role) {
             if !matches!(

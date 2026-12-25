@@ -47,8 +47,7 @@ trusted internal func withdraw_wait(pos parent: &Reference, pos preserve_unready
 
         // A stale wake or shielded recovery retains an event wait until delivery.
         // Neither an unready link nor committed delivery admits another producer callback.
-        if committed || preserve_unready_event && registration.resources.target matches WaitTarget.Event(_, _, _) |
-            WaitTarget.ExecutionEvent(_, _)
+        if committed || preserve_unready_event && registration.resources.target matches WaitTarget.Event(_)
         {
             trusted store_registration(registration, &lease);
 
@@ -82,13 +81,13 @@ trusted internal func wait_committed(
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
 {
-    if let WaitTarget.Event(_, observed, _) | WaitTarget.ExecutionEvent(_, observed) = owner.resources.target
+    if owner.resources.target matches WaitTarget.Event(_)
     {
         let retained_event = trusted event_reference(owner);
         let mut mutation = trusted bray.runtime.bootstrap.event.event_anchor(retained_event, lease);
         let event = trusted bray.runtime.bootstrap.event.event_state(lease, &mut mutation);
 
-        return event.closed || event.generation != observed;
+        return event.closed;
     }
 
     let observed = trusted registration_target(owner);
@@ -164,7 +163,7 @@ trusted internal func unlink_registration(
                 }
             }
         }
-        case WaitTarget.Event(_, _, _) | WaitTarget.ExecutionEvent(_, _)
+        case WaitTarget.Event(_)
         {
             let retained_event = trusted event_reference(owner);
             let mut mutation = trusted bray.runtime.bootstrap.event.event_anchor(retained_event, lease);

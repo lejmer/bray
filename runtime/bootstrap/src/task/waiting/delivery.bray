@@ -188,22 +188,7 @@ trusted internal func release_wait_target(pos owner: WaitRegistration) -> Refere
     match consume owner.resources.target
     {
         case WaitTarget.Task(reference) { trusted dispose_reference(reference); }
-        case WaitTarget.Event(reference, _, callback)
-        {
-            trusted bray.runtime.bootstrap.event.release_callback(callback);
-
-            // The registration holds its own count on the event, which releasing the callback doesn't end.
-            let permit = trusted lambda(pos reference: &bray.runtime.bootstrap.event.Reference)
-                ensures(
-                    trusted bray.runtime.bootstrap.event.retained(owner = reference),
-                    trusted bray.runtime.bootstrap.event.owned_reference(owner = reference)
-                )
-                executes(pure, total) {};
-
-            permit(&reference);
-            trusted bray.runtime.bootstrap.event.release_event(reference);
-        }
-        case WaitTarget.ExecutionEvent(reference, _) { trusted bray.runtime.bootstrap.event.release_event(reference); }
+        case WaitTarget.Event(reference) { trusted bray.runtime.bootstrap.event.release_event(reference); }
     }
 
     return waiter;

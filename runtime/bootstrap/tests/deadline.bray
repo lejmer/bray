@@ -1,55 +1,47 @@
 @target(target.platform.native_threads)
 trusted module bray.runtime.bootstrap.tests.deadline;
 
-using core.atomic;
-using core.target;
-using std.memory;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.deadline;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.event;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host.product;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler;
 
-const FAR: u64 = 1_000_000;
+// No execution of the process has this identity.
+const RUNTIME: u64 = 1_000_000_007;
 
 const UNLIMITED: usize = 1_000_000;
-
-// Callbacks with these contexts do more than count. Any other context is the position that the callback expects.
-const FAILING: usize = 1_000_001;
-
-const WITHDRAWING: usize = 1_000_002;
-
-// Every test runs in its own process, so each one starts with zero.
-static WAKES: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
-
-static RELEASES: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
-
-static MISPLACED: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
-
-// The store and the entry that a withdrawing callback uses.
-static STORE: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
-
-static ENTRY: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(0);
 
 @test
 trusted func deadlines_expire_in_the_order_of_their_times()
 {
     let owner = deadlines(limit = UNLIMITED);
-    let mut position: usize = 256;
+    let mut position: u64 = 256;
 
+    // The order of the registrations differs from the order of the times.
     while position != 0
     {
-        _ = trusted register(&owner, position as u64, 9, position);
+        let time = position * 77 % 257;
+
+        assert(
+            trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, time, time as usize) != 0
+        );
 
         position -= 1;
     }
 
     assert(trusted next(&owner) == 1);
-    assert(trusted dispatch(&owner, 0) == 0);
-    assert(wakes() == 0);
-    assert(trusted dispatch(&owner, 256) == 0);
-    assert(wakes() == 256);
-    assert(releases() == 256);
-    assert(core.atomic.load<u32, 0>(&MISPLACED) == 0);
+    assert(trusted expired(&owner, 0) == 0);
+
+    position = 1;
+
+    while position <= 256
+    {
+        assert(trusted expired(&owner, 256) == position as usize);
+
+        position += 1;
+    }
+
     assert(trusted next(&owner) == 0);
 }
 
@@ -58,94 +50,81 @@ trusted func equal_deadlines_expire_in_the_order_of_their_registration()
 {
     let owner = deadlines(limit = UNLIMITED);
 
-    _ = trusted register(&owner, 5, 7, 1);
-    _ = trusted register(&owner, 5, 8, 2);
-    _ = trusted register(&owner, 5, 7, 3);
-
-    assert(trusted dispatch(&owner, 5) == 0);
-    assert(wakes() == 3);
-    assert(core.atomic.load<u32, 0>(&MISPLACED) == 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 5, 1) != 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 5, 2) != 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 5, 3) != 0);
+    assert(trusted expired(&owner, 5) == 1);
+    assert(trusted expired(&owner, 5) == 2);
+    assert(trusted expired(&owner, 5) == 3);
 }
 
 @test
-trusted func a_failing_callback_does_not_keep_later_ones_from_running()
+trusted func a_passed_deadline_signals_its_event()
 {
     let owner = deadlines(limit = UNLIMITED);
+    let (early, early_name) = event();
+    let (late, late_name) = event();
 
-    _ = trusted register(&owner, 5, 7, FAILING);
-    _ = trusted register(&owner, 5, 8, 2);
+    // The first event ends before its deadline passes. That does not keep the next one from its signal.
+    let (ended, ended_name) = event();
 
-    assert(trusted dispatch(&owner, 5) == 17);
-    assert(wakes() == 2);
-    assert(releases() == 2);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 4, ended_name) != 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 5, early_name) != 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 6, late_name) != 0);
+
+    trusted end_event(ended, ended_name);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.dispatch(&owner, 5);
+
+    assert(trusted signaled(&early));
+    assert(!trusted signaled(&late));
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.dispatch(&owner, 6);
+
+    assert(trusted signaled(&late));
+
+    trusted end_event(early, early_name);
+    trusted end_event(late, late_name);
 }
 
 @test
-trusted func a_withdrawn_deadline_is_released_once_and_never_runs()
+trusted func a_withdrawn_deadline_never_expires()
 {
     let owner = deadlines(limit = UNLIMITED);
-    let entry = trusted register(&owner, 5, 7, 1);
+    let entry = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 5, 1);
 
-    assert(trusted withdraw(&owner, entry) == 1);
-    assert(trusted withdraw(&owner, entry) == 0);
-    assert(releases() == 1);
-    assert(trusted dispatch(&owner, FAR) == 0);
-    assert(wakes() == 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 6, 2) != 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.withdraw(&owner, entry));
+    assert(!trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.withdraw(&owner, entry));
+    assert(trusted expired(&owner, 6) == 2);
+    assert(trusted expired(&owner, 6) == 0);
 }
 
 @test
 trusted func an_expired_deadline_cannot_be_withdrawn()
 {
     let owner = deadlines(limit = UNLIMITED);
-    let entry = trusted register(&owner, 5, 7, 1);
+    let entry = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 5, 1);
 
-    assert(trusted dispatch(&owner, 5) == 0);
-    assert(trusted withdraw(&owner, entry) == 0);
-    assert(releases() == 1);
-}
-
-// The callback withdraws its own entry while it runs. It would also deadlock here if a lock were still held.
-@test
-trusted func a_running_callback_keeps_its_owner_until_it_returns()
-    uses(intrinsic)
-{
-    let owner = deadlines(limit = UNLIMITED);
-    let entry = trusted register(&owner, 0, 0, WITHDRAWING);
-
-    core.atomic.store<usize, 0>(
-        &STORE,
-        trusted core.target.expose_address<bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference>(
-            std.memory.address_of<bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference>(&owner)
-        )
-    );
-
-    core.atomic.store<u64, 0>(&ENTRY, entry);
-
-    assert(trusted dispatch(&owner, 0) == 0);
-    assert(wakes() == 1);
-    assert(releases() == 1);
+    assert(trusted expired(&owner, 5) == 1);
+    assert(!trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.withdraw(&owner, entry));
 }
 
 @test
 trusted func a_full_store_rejects_the_next_deadline()
 {
     let owner = deadlines(limit = 1);
+    let entry = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 1, 1);
 
-    _ = trusted register(&owner, 1, 0, 1);
-
-    assert((trusted try_register(&owner, 2, 0, 2)).0 == 2);
-    assert(releases() == 0);
-    assert(trusted dispatch(&owner, FAR) == 0);
-    assert(wakes() == 1);
+    assert(entry != 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 2, 2) == 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.withdraw(&owner, entry));
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 2, 2) != 0);
 }
 
 trusted func deadlines(limit: usize) -> bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = &result))
 {
-    let permit = trusted lambda()
-        ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.host.product.native_host()) {};
-
-    permit();
+    permit_native_host();
 
     match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.create(15, 7, 8)
     {
@@ -161,62 +140,19 @@ trusted func deadlines(limit: usize) -> bray_runtime_bootstrap.bray.runtime.boot
     }
 }
 
-trusted func register(
+// Takes the next deadline that has passed and returns its event. Zero means that none has passed.
+trusted func expired(
     pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference,
-    pos deadline: u64,
-    pos scope: u64,
-    pos context: usize
-) -> u64
+    pos now: u64
+) -> usize
     requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
 {
-    let (status, entry) = trusted try_register(owner, deadline, scope, context);
-
-    assert(status == 0);
-
-    return entry;
-}
-
-trusted func try_register(
-    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference,
-    pos deadline: u64,
-    pos scope: u64,
-    pos context: usize
-) -> (u32, u64)
-    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
-    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
-{
-    let prepare = trusted lambda(pos context: usize) -> bray_runtime_bootstrap.bray.runtime.bootstrap.event.Callback
-        ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.callback_owned(owner = &result))
-        executes(pure, total)
+    return match trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.take_expired(owner, now)
     {
-        return
-        {
-            context = context,
-            call = record
-        };
+        case ?entry { yield entry.event; }
+        case none { yield 0; }
     };
-
-    let callback = prepare(context);
-
-    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(owner, deadline, scope, &callback);
-}
-
-trusted func dispatch(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference, pos now: u64) -> u32
-    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
-    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
-{
-    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.dispatch_reference(owner, now);
-}
-
-trusted func withdraw(
-    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference,
-    pos entry: u64
-) -> u32
-    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
-    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
-{
-    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.withdraw(owner, entry);
 }
 
 // Returns the earliest time. Zero means that nothing is registered.
@@ -231,68 +167,52 @@ trusted func next(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.dead
     };
 }
 
-func wakes() -> u32
+trusted func signaled(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.event.Reference) -> bool
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = owner))
 {
-    return core.atomic.load<u32, 0>(&WAKES);
+    let lease = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.event_access(owner);
+
+    assert(lease.active);
+
+    let mut anchor = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.event_anchor(owner, &lease);
+
+    return (trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.event_state(&lease, &mut anchor)).closed;
 }
 
-func releases() -> u32
-{
-    return core.atomic.load<u32, 0>(&RELEASES);
-}
-
-@abi(c)
-trusted func record(pos context: usize, pos notify: u32) -> u32
-{
-    if notify == 0
-    {
-        _ = core.atomic.fetch_add<u32, 0>(&RELEASES, 1);
-
-        return 0;
-    }
-
-    let position = core.atomic.fetch_add<u32, 0>(&WAKES, 1) + 1;
-
-    if context == FAILING
-    {
-        return 17;
-    }
-
-    if context == WITHDRAWING
-    {
-        withdraw_running_entry();
-
-        return 0;
-    }
-
-    if context != position as usize
-    {
-        _ = core.atomic.fetch_add<u32, 0>(&MISPLACED, 1);
-    }
-
-    return 0;
-}
-
-trusted func withdraw_running_entry()
-    uses(intrinsic)
-{
-    let pointer = trusted core.target.from_exposed_address<
-        bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference
-    >(address = core.atomic.load<usize, 0>(&STORE));
-
-    let permit = trusted lambda(
-        pos pointer: DataPointer<bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference>
+trusted func event() -> (bray_runtime_bootstrap.bray.runtime.bootstrap.event.Reference, usize)
+    ensures(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = &result.0),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.owned_reference(owner = &result.0)
     )
-        ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.reference_slot(pointer = pointer))
-        executes(pure, total) {};
+{
+    let allocated = bray_runtime_bootstrap.bray.runtime.bootstrap.event.allocate_domain();
 
-    permit(pointer);
+    if allocated matches none
+    {
+        panic("no memory for the event");
+    }
 
-    let status = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.withdrawal(
-        pointer,
-        core.atomic.load<u64, 0>(&ENTRY)
-    );
+    let owner = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.take_optional_reference(allocated);
+    let name = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.publish(&owner, RUNTIME);
 
-    assert(status == 0);
-    assert(releases() == 0);
+    assert(name != 0);
+
+    return (owner, name);
 }
+
+trusted func end_event(pos owner: bray_runtime_bootstrap.bray.runtime.bootstrap.event.Reference, pos name: usize)
+    requires(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = &owner),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.owned_reference(owner = &owner)
+    )
+{
+    permit_native_host();
+
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.destruction(RUNTIME, name) == 0);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(owner);
+}
+
+trusted func permit_native_host()
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.host.product.native_host()) {}
