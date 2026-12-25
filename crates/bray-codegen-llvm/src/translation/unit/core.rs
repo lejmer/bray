@@ -1,5 +1,5 @@
 use super::edge::{checked_call_operations, create_blocks, reachable_blocks};
-use super::merge::{MergedValue, ResultReturn};
+use super::merge::{AggregateReturn, MergedValue};
 use super::support::{llvm, physical_aggregate_element};
 use crate::mapping::{LlvmDebugInfo, LlvmTypeMappings, apply_instance_optimization_attributes};
 use bray_codegen::{
@@ -201,7 +201,7 @@ pub(crate) struct UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) panic_report_context: Option<PointerValue<'context>>,
     pub(super) pending_call_panic_report_context: Option<PointerValue<'context>>,
     pub(super) propagated_outcome_return: Option<BasicBlock<'context>>,
-    pub(super) result_return: Option<ResultReturn<'context>>,
+    pub(super) aggregate_return: Option<AggregateReturn<'context>>,
     pub(super) host_root: Option<BasicValueEnum<'context>>,
     pub(super) host_result: Option<BasicValueEnum<'context>>,
     pub(super) synchronous_continuation: Option<super::effect::SynchronousContinuation<'context>>,
@@ -425,7 +425,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic_report_context,
             pending_call_panic_report_context: None,
             propagated_outcome_return: None,
-            result_return: None,
+            aggregate_return: None,
             host_root: None,
             host_result: None,
             synchronous_continuation: None,
@@ -519,7 +519,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic_report_context: None,
             pending_call_panic_report_context: None,
             propagated_outcome_return: None,
-            result_return: None,
+            aggregate_return: None,
             host_root: None,
             host_result: None,
             synchronous_continuation: None,

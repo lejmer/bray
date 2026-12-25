@@ -54,51 +54,58 @@ impl<'context> MergedValue<'context> {
     }
 }
 
-/// The one block of a unit that returns a result in registers.
+/// The one block of a unit that returns an aggregate in registers.
 ///
 /// All exits go through it, so that a caller which inlines the unit also gets the result field by field.
-pub(super) struct ResultReturn<'context> {
+pub(super) struct AggregateReturn<'context> {
     block: BasicBlock<'context>,
     result: MergedValue<'context>,
 }
 
-impl<'context> ResultReturn<'context> {
-    /// Returns the block of a unit and creates it for the first exit.
-    pub(super) fn of<'unit>(
-        existing: &'unit mut Option<Self>,
-        function: FunctionValue<'context>,
-        ty: BasicTypeEnum<'context>,
-    ) -> Result<&'unit Self, CodegenFailure> {
-        if existing.is_none() {
-            let context = function.get_type().get_context();
-            let block = context.append_basic_block(function, "return");
-            let builder = context.create_builder();
+impl<'context> AggregateReturn<'context> {
+    fn new(function: FunctionValue<'context>, ty: BasicTypeEnum<'context>) -> Result<Self, CodegenFailure> {
+        let context = function.get_type().get_context();
+        let block = context.append_basic_block(function, "return");
+        let builder = context.create_builder();
 
-            builder.position_at_end(block);
+        builder.position_at_end(block);
 
-            let result = MergedValue::new(&builder, ty, "return.value")?;
-            let value = result.value(&builder)?;
+        let result = MergedValue::new(&builder, ty, "return.value")?;
+        let value = result.value(&builder)?;
 
-            llvm(builder.build_return(Some(&value)))?;
+        llvm(builder.build_return(Some(&value)))?;
 
-            *existing = Some(Self { block, result });
-        }
+        Ok(Self { block, result })
+    }
+}
 
-        Ok(existing.as_ref().expect("the block exists by now"))
+/// Returns a result in registers from the block that the builder stands in.
+pub(super) fn return_result<'context>(
+    builder: &Builder<'context>,
+    function: FunctionValue<'context>,
+    shared: &mut Option<AggregateReturn<'context>>,
+    value: BasicValueEnum<'context>,
+) -> Result<(), CodegenFailure> {
+    if !is_aggregate(value) {
+        llvm(builder.build_return(Some(&value)))?;
+
+        return Ok(());
     }
 
-    /// Leaves the unit with a result from the block that the builder stands in.
-    pub(super) fn leave(
-        &self,
-        builder: &Builder<'context>,
-        value: BasicValueEnum<'context>,
-    ) -> Result<(), CodegenFailure> {
-        self.result.add_incoming(builder, value)?;
+    let shared = match shared {
+        Some(shared) => shared,
+        None => shared.insert(AggregateReturn::new(function, value.get_type())?),
+    };
 
-        llvm(builder.build_unconditional_branch(self.block))?;
+    shared.result.add_incoming(builder, value)?;
 
-        Ok(())
-    }
+    llvm(builder.build_unconditional_branch(shared.block))?;
+
+    Ok(())
+}
+
+fn is_aggregate(value: BasicValueEnum<'_>) -> bool {
+    matches!(value, BasicValueEnum::ArrayValue(_) | BasicValueEnum::StructValue(_))
 }
 
 fn add_field_merges<'context>(
@@ -129,7 +136,7 @@ fn split_value<'context>(
     value: BasicValueEnum<'context>,
     fields: &mut Vec<BasicValueEnum<'context>>,
 ) -> Result<(), CodegenFailure> {
-    if !matches!(value, BasicValueEnum::ArrayValue(_) | BasicValueEnum::StructValue(_)) {
+    if !is_aggregate(value) {
         fields.push(value);
 
         return Ok(());

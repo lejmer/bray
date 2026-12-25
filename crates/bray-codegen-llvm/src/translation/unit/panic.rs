@@ -4,7 +4,7 @@ use inkwell::module::Linkage;
 use inkwell::values::{BasicValueEnum, FunctionValue, PointerValue, UnnamedAddress};
 
 use super::core::UnitTranslator;
-use super::merge::ResultReturn;
+use super::merge::return_result;
 use super::support::{insert_value, llvm, native_run_outcome_value, native_run_state_is, pointer_value};
 use crate::translation::clear_storage;
 
@@ -496,7 +496,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     result.const_zero()
                 };
 
-                ResultReturn::of(&mut self.result_return, self.function, result)?.leave(&builder, value)?;
+                return_result(&builder, self.function, &mut self.aggregate_return, value)?;
             }
             CodegenResultMapping::Indirect { pointee, .. } => {
                 if self.signature.abi() != bray_symbols::CallableAbi::Bray {

@@ -339,6 +339,38 @@ fn only_normal_returns_state_that_the_outcome_is_empty() {
 
 #[test]
 #[ignore = "tier:native"]
+fn an_inlined_optional_result_is_not_checked_after_its_tag_is_known() {
+    let ir = library_ir(
+        r"
+        module app;
+        func take(pos count: &mut u64) -> u64? {
+            if count.* == 0 { return none; }
+            count.* -= 1;
+            return count.*;
+        }
+        func drain(pos count: &mut u64) -> u64 {
+            let mut sum: u64 = 0;
+            let mut round: u64 = 0;
+            while round < 64 {
+                match take(count) {
+                    case ?value { sum ^= value; }
+                    case none { return sum; }
+                }
+                round += 1;
+            }
+            return sum;
+        }
+        ",
+        bray_codegen::OptimizationLevel::Full,
+    );
+
+    // A merge of whole aggregates hides the tag, so the caller would test it again.
+    assert!(ir.contains("phi i64"), "{ir}");
+    assert!(!ir.contains("phi {"), "{ir}");
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn inlined_normal_reports_transfer_directly_without_republishing_the_context() {
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[r"
