@@ -1086,12 +1086,15 @@ mod tests {
 
         let plan = builder.finish().expect("fixture operation must finish successfully");
 
-        let arguments = system_arguments_for(&plan, SystemLinkerFamily::GnuCompiler, None)
+        // Only a link inside WSL uses GNU ld. Its arguments start with the ones that run `cc` there.
+        let arguments = system_arguments_for(&plan, SystemLinkerFamily::WslGnuCompiler, None)
             .expect("fixture `system_arguments_for` call must succeed");
+
+        assert_eq!(arguments[..2], ["--exec", "cc"].map(OsString::from));
 
         let linked = Command::new("cc")
             .arg("-fuse-ld=bfd")
-            .args(arguments)
+            .args(&arguments[2..])
             .output()
             .expect("link cyclic archives");
 
