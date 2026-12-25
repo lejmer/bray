@@ -278,6 +278,12 @@ impl BodyPremises<'_> {
 
         self.add_broken(seen, reached, &[], place, &mut Vec::new(), found);
 
+        // A view hides the type of its value, and with it the types of the parts in the term. The body used the value where
+        // it made the view, by its own type.
+        if matches!(self.constants.type_data(reached), TypeData::TraitView(_)) {
+            return;
+        }
+
         let add = |found: &mut ChangedValues<'_>| {
             let changed = ChangedValue {
                 term: term.clone(),
