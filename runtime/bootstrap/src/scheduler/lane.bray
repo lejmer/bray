@@ -183,49 +183,17 @@ internal func same_lane(pos first: Lane, pos second: Lane) -> bool
 
 // The caller lends its active dispatch lane. Observing a thread identity alone
 // never creates main-lane authority.
-trusted internal func compatibility(
-    pos current_pointer: DataPointer<Lane>,
-    pos required_pointer: DataPointer<Requirements>,
-    pos thread: u64
-) -> u32
-    requires(trusted lane_slot(pointer = current_pointer), trusted requirements_slot(pointer = required_pointer))
+internal func compatible(pos current: Lane, pos required: Requirements, pos thread: u64) -> bool
 {
-    let required = trusted read_requirements(required_pointer);
-    let current = trusted read_lane(current_pointer);
-
     if required.affinity == 1 && (thread == 0 || required.origin != thread)
     {
-        return 0;
+        return false;
     }
 
     if required.affinity == 2 || required.lanes & 1 != 0
     {
-        if current.placement != 3 || current.thread != thread
-        {
-            return 0;
-        }
+        return current.placement == 3 && current.thread == thread;
     }
 
-    return 1;
-}
-
-trusted internal predicate requirements_slot(pointer: DataPointer<Requirements>);
-
-trusted internal func read_requirements(pos pointer: DataPointer<Requirements>) -> Requirements
-    requires(trusted requirements_slot(pointer = pointer))
-    executes(pure, total)
-    uses(raw_memory)
-{
-    let permit = trusted lambda(pos pointer: DataPointer<Requirements>)
-        requires(trusted requirements_slot(pointer = pointer))
-        ensures(
-            trusted core.memory.valid_read<Requirements>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<Requirements>(pointer = pointer),
-            trusted core.memory.initialized_as<Requirements>(pointer = pointer)
-        )
-        executes(pure, total) {};
-
-    trusted permit(pointer);
-
-    return trusted std.memory.read<Requirements>(pointer);
+    return true;
 }

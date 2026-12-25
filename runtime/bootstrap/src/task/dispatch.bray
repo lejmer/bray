@@ -20,38 +20,16 @@ trusted internal func frame_snapshot(
     ensures(trusted dispatch_acquired(owner = &owner.acquisition))
     uses(intrinsic)
 {
-    let mut output: bray.runtime.bootstrap.activation.requirements.Execution =
-    {
-        address = 0,
-        identity = [0; 32],
-        state = 0,
-        requirements =
-        {
-            affinity = 0,
-            lanes = 0
-        },
-        origin = 0
-    };
-
     let root = trusted core.target.from_exposed_address<bray.runtime.bootstrap.activation.Header>(address = owner.root);
-    let destination = std.memory.address_of_mut<bray.runtime.bootstrap.activation.requirements.Execution>(&mut output);
 
-    let permit = trusted lambda(
-        pos owner: &Dispatch,
-        pos root: DataPointer<bray.runtime.bootstrap.activation.Header>,
-        pos output: DataPointer<bray.runtime.bootstrap.activation.requirements.Execution>
-    )
+    let permit = trusted lambda(pos owner: &Dispatch, pos root: DataPointer<bray.runtime.bootstrap.activation.Header>)
         requires(owner.active, trusted dispatch_acquired(owner = &owner.acquisition))
-        ensures(
-            trusted bray.runtime.bootstrap.activation.run.owned(root = root),
-            trusted bray.runtime.bootstrap.activation.run.snapshot_destination(root = root, output = output)
-        )
+        ensures(trusted bray.runtime.bootstrap.activation.run.owned(root = root))
         executes(pure, total) {};
 
-    trusted permit(owner, root, destination);
-    trusted bray.runtime.bootstrap.activation.run.snapshot(root, flag(cancellation), destination);
+    trusted permit(owner, root);
 
-    return output;
+    return trusted bray.runtime.bootstrap.activation.run.snapshot(root, cancellation);
 }
 
 trusted internal func suspend_dispatch(

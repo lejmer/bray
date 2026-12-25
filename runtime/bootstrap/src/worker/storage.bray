@@ -461,14 +461,6 @@ trusted internal func execution_reference(pos owner: &Reference) -> &bray.runtim
     return bray.runtime.bootstrap.execution.pin_reference(execution);
 }
 
-trusted internal func scheduler_pointer(
-    pos owner: &Reference
-) -> DataPointer<bray.runtime.bootstrap.scheduler.Reference>
-    requires(trusted retained(owner = &owner.marker))
-{
-    return std.memory.address_of<bray.runtime.bootstrap.scheduler.Reference>(trusted scheduler_reference(owner));
-}
-
 // The completion callback transfers the actual service backing once, after
 // every accepted OS worker has completed its exact-thread cleanup.
 trusted internal func take_execution_backing(

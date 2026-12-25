@@ -32,28 +32,6 @@ trusted internal func observation(pos state: &mut State, pos index: usize) -> Ob
     };
 }
 
-// The native caller lends one initialized immutable lane value through return.
-trusted internal predicate lane_slot(pointer: DataPointer<Lane>);
-
-trusted internal func read_lane(pos pointer: DataPointer<Lane>) -> Lane
-    requires(trusted lane_slot(pointer = pointer))
-    executes(pure, total)
-    uses(raw_memory)
-{
-    let permit = trusted lambda(pos pointer: DataPointer<Lane>)
-        requires(trusted lane_slot(pointer = pointer))
-        ensures(
-            trusted core.memory.valid_read<Lane>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<Lane>(pointer = pointer),
-            trusted core.memory.initialized_as<Lane>(pointer = pointer)
-        )
-        executes(pure, total) {};
-
-    trusted permit(pointer);
-
-    return trusted std.memory.read<Lane>(pointer);
-}
-
 // A nested wait passes the registration of its task as `within`. It then takes only the tasks that this task
 // depends on. Any other task would run on top of the waiting one, which couldn't continue until that task pauses.
 internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32, pos within: u64?) -> Observation?
