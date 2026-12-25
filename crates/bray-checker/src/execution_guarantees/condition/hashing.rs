@@ -10,7 +10,7 @@ impl Hash for ExecutionCondition {
 
 /// Computes one node's hash from its root fields and already hashed children.
 pub(super) fn structural_hash(kind: &ExecutionConditionKind) -> u64 {
-    let mut hash = std::hash::DefaultHasher::new();
+    let mut hash = bray_base::ContentHasher::default();
 
     kind.hash(&mut hash);
 

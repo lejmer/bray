@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod cancellation;
+mod content_hash;
 mod digest;
 mod directory;
 mod file_staging;
@@ -19,6 +20,7 @@ mod text;
 mod wire;
 
 pub use cancellation::Cancellation;
+pub use content_hash::{ContentHashBuilder, ContentHasher};
 pub use digest::{Sha256Reader, StableDigestHasher, sha256_file, sha256_reader};
 pub use directory::{atomic_rename_exclusive, retry_permission_denied};
 pub use file_staging::{

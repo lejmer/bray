@@ -23,6 +23,15 @@ pub(crate) enum TemplateResolution<T> {
     Unsupported,
 }
 
+impl<T> TemplateResolution<T> {
+    pub(super) fn resolved(self) -> Option<T> {
+        match self {
+            Self::Resolved(value) => Some(value),
+            Self::Unsupported => None,
+        }
+    }
+}
+
 pub(super) fn resolve_predicate_candidate<C>(
     request: crate::CheckerUnitView<'_, C>,
     template: &PredicateCandidateTemplate,

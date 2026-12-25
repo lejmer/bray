@@ -216,29 +216,25 @@ impl ExecutionCondition {
             return Self::operation(BoundOperator::LogicalOr, vec![is_empty, condition]);
         }
 
-        let first = condition
-            .index_offsets(position)
-            .into_iter()
-            .min()
-            .filter(|first| *first != IndexSum::default());
-
-        let Some(first) = first else {
-            return Self::new(K::Every {
-                position,
-                start: Arc::new(start),
-                end: Arc::new(end),
-                condition: Arc::new(condition),
-            });
-        };
+        let first = condition.index_offsets(position).into_iter().min().unwrap_or_default();
 
         let shifted = |bound: &Self| IndexSum::of(bound).plus(&first, &1.into()).index(position.ty);
-        let named = IndexSum::of(&Self::new(K::Position(position)));
+
+        let (start, end) = (shifted(&start), shifted(&end));
+
+        let condition = if first == IndexSum::default() {
+            condition
+        } else {
+            let named = IndexSum::of(&Self::new(K::Position(position)));
+
+            condition.at_position(position, &named.plus(&first, &(-1).into()))
+        };
 
         Self::new(K::Every {
             position,
-            start: Arc::new(shifted(&start)),
-            end: Arc::new(shifted(&end)),
-            condition: Arc::new(condition.at_position(position, &named.plus(&first, &(-1).into()))),
+            start: Arc::new(start),
+            end: Arc::new(end),
+            condition: Arc::new(condition),
         })
     }
 
@@ -483,7 +479,7 @@ impl ExecutionCondition {
         match self.kind() {
             K::Element(sequence, index) if index.names_position() => replace(sequence, index)
                 .unwrap_or_else(|| sequence.with_sequences(replace))
-                .element(index.as_ref().clone()),
+                .element(index.with_sequences(replace)),
             _ => self.map_children(|child| child.with_sequences(replace)),
         }
     }
@@ -662,6 +658,7 @@ mod tests {
         });
 
         assert_eq!(through_slice, every(input(2), sum(input(2), input(4)), positive));
+        assert_eq!(through_slice, every(input(2), sum(input(4), input(2)), positive));
     }
 
     #[test]
