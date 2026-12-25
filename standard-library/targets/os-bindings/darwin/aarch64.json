@@ -13,6 +13,8 @@
         "headers": [
           "Availability.h",
           "CoreFoundation/CoreFoundation.h",
+          "crt_externs.h",
+          "dirent.h",
           "dlfcn.h",
           "errno.h",
           "fcntl.h",

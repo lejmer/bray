@@ -309,6 +309,26 @@ mod tests {
         }
     }
 
+    /// The headers of an Intel Mac add the suffix, so C code gets these symbols without naming them.
+    #[test]
+    fn intel_macs_use_the_symbols_for_the_current_structure_layouts() {
+        let loaded = super::load().expect("checked-in binding descriptions must render");
+
+        for rendered in &loaded.rendered {
+            for native in ["fdopendir", "fstat", "fstatat", "readdir"] {
+                let plain = rendered.bray.contains(&format!("@symbol(name = \"{native}\")"));
+                let current = rendered.bray.contains(&format!("@symbol(name = \"{native}$INODE64\")"));
+                let expected = rendered.target == "x86_64-apple-darwin";
+
+                assert_eq!(current, expected, "{native} on {}", rendered.target);
+
+                if rendered.target.ends_with("-apple-darwin") {
+                    assert_eq!(plain, !expected, "{native} on {}", rendered.target);
+                }
+            }
+        }
+    }
+
     #[test]
     fn manifest_sources_stay_beneath_the_manifest_directory() {
         let directory = xtask::workspace::temporary_directory();

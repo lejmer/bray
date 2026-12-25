@@ -124,6 +124,7 @@ pub(super) fn probe(target: &TargetDescription, digest: &str) -> String {
             .expect("writing to a string must succeed");
 
         render_symbol_lookup(&mut source, target, &function.link, function.symbol.as_ref(), &mut failure);
+        render_header_symbol_check(&mut source, target, function, &mut failure);
     }
 
     for static_ in &target.statics {
@@ -343,11 +344,21 @@ fn probe_function_name(target: &TargetDescription, function: &FunctionDescriptio
         return function.native.clone();
     };
 
-    if target.system != "windows" && !plain_native_symbol(&function.native, symbol) {
+    if aliases_function_symbol(target, function, symbol) {
         return format!("bray_probe_{}_symbol", function.name);
     }
 
     function.native.clone()
+}
+
+/// Returns whether the probe refers to the symbol through its own declaration. The macOS headers choose the symbol of a
+/// function themselves, so the probe compares their choice with the binding instead.
+fn aliases_function_symbol(
+    target: &TargetDescription,
+    function: &FunctionDescription,
+    symbol: &SymbolDescription,
+) -> bool {
+    !matches!(target.system.as_str(), "windows" | "darwin") && !plain_native_symbol(&function.native, symbol)
 }
 
 fn plain_native_symbol(native: &str, symbol: &SymbolDescription) -> bool {
@@ -362,7 +373,7 @@ fn render_function_symbol(source: &mut String, target: &TargetDescription, funct
         return;
     };
 
-    if target.system == "windows" || plain_native_symbol(&function.native, symbol) {
+    if !aliases_function_symbol(target, function, symbol) {
         return;
     }
 
@@ -471,6 +482,31 @@ fn render_dynamic_probe_body(
 
         render_failure_check(source, &format!("dlclose(bray_probe_{}_library) != 0", symbol.name), failure);
     }
+}
+
+/// The macOS headers can link a function to another symbol than its name, such as one for a newer structure layout. The
+/// check fails when the binding uses a different symbol than the headers.
+fn render_header_symbol_check(
+    source: &mut String,
+    target: &TargetDescription,
+    function: &FunctionDescription,
+    failure: &mut u32,
+) {
+    if target.system != "darwin" {
+        return;
+    }
+
+    let symbol = function
+        .symbol
+        .as_ref()
+        .and_then(|symbol| symbol.name.as_deref())
+        .unwrap_or(&function.native);
+
+    render_failure_check(
+        source,
+        &format!("dlsym(RTLD_DEFAULT, \"{}\") != (void *)&{}", c_string(symbol), function.native),
+        failure,
+    );
 }
 
 fn render_symbol_lookup(
