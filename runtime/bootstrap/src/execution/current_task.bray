@@ -94,11 +94,11 @@ trusted internal func selected_lane(pos selected: &Current) -> bray.runtime.boot
     };
 }
 
-// The caller retains this reference on its dispatch stack. The context stores
-// only its borrowed address, and restores the enclosing run before returning.
+// The caller keeps this reference alive and in place until the dispatch returns. The context stores only its borrowed
+// address, and restores the enclosing run before returning. The registration names the scheduler slot that this thread
+// occupies, which belongs to the joining task when a join runs the last dispatch of a finished task.
 trusted internal func dispatch_task(
     pos selected: &Current,
-    pos owner: &bray.runtime.bootstrap.execution.Reference,
     pos reference: &bray.runtime.bootstrap.task.Reference,
     pos registration: u64,
     pos lane: bray.runtime.bootstrap.scheduler.Lane
@@ -107,14 +107,12 @@ trusted internal func dispatch_task(
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
         trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.execution.retained(owner = owner),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(
         trusted view_owned(owner = &selected.acquisition),
-        trusted bray.runtime.bootstrap.execution.retained(owner = owner),
         trusted bray.runtime.bootstrap.task.retained(owner = reference)
     )
     when(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
@@ -131,12 +129,6 @@ trusted internal func dispatch_task(
 
     let value = trusted context(selected);
     let mut failure = trusted task_failure(reference);
-
-    if failure.stage != 0
-    {
-        trusted retain_ready_driver(value, owner, registration);
-    }
-
     let execution_owner = trusted bray.runtime.bootstrap.task.execution_reference(reference);
     let services = trusted dispatch_services(execution_owner);
     let claim = trusted bray.runtime.bootstrap.task.acquire_dispatch(reference, services, failure.stage != 0);
@@ -190,6 +182,7 @@ trusted internal func retire_with_thread(pos reference: &bray.runtime.bootstrap.
         trusted bray.runtime.bootstrap.task.retained(owner = reference),
         trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference)
     )
+    uses(intrinsic)
 {
     let status = trusted bray.runtime.bootstrap.task.retire_reference(reference);
 
@@ -202,16 +195,13 @@ trusted internal func retire_with_thread(pos reference: &bray.runtime.bootstrap.
 
     if selected.status != 0
     {
-        return status;
+        // A task is joined only inside a dispatch.
+        trusted core.target.abort();
     }
 
-    _ = trusted dispatch_task(
-        &selected,
-        trusted bray.runtime.bootstrap.task.execution_reference(reference),
-        reference,
-        trusted bray.runtime.bootstrap.task.scheduler_registration(reference),
-        trusted selected_lane(&selected)
-    );
+    let registration = core.atomic.load<u64, 0>(&(trusted context(&selected)).registration);
+
+    _ = trusted dispatch_task(&selected, reference, registration, trusted selected_lane(&selected));
 
     return trusted bray.runtime.bootstrap.task.retire_reference(reference);
 }
