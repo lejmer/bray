@@ -144,6 +144,10 @@ internal struct HostOwner
     mut transitioning: bool;
     mut callbacks_ready: bool;
     mut events: std.memory.RawBuffer<bray.runtime.bootstrap.event.DirectoryEntry>?;
+    // The position of the first empty entry of `events`, counted from one, or zero.
+    mut empty_event: usize;
+    // The number of entries in the directories before `events`.
+    mut retired_events: usize;
 }
 
 internal struct HostStorage
@@ -189,6 +193,8 @@ internal static HOST_OWNER: Uninit<HostOwner> = internal std.memory.store_withou
         cleanup_securing = none,
         transitioning = false,
         callbacks_ready = false,
-        events = none
+        events = none,
+        empty_event = 0,
+        retired_events = 0
     }
 );

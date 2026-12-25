@@ -61,6 +61,73 @@ static int check_event_cold_shutdown(void)
     return 0;
 }
 
+// The name of a destroyed event reaches no later event, not even after the runtime starts again.
+static int check_event_names(void)
+{
+    enum
+    {
+        STARTS = 3,
+        ROUNDS = 3,
+        PAIR = 2
+    };
+
+    uintptr_t names[STARTS * ROUNDS * PAIR];
+    unsigned count = 0;
+
+    for (unsigned start = 0; start < STARTS; ++start)
+    {
+        if (bray_runtime_initialization() != 0)
+            return 240;
+
+        TaskArenaReference arena = {0};
+        uint64_t runtime = bray_runtime_task_control_creation(&arena);
+
+        if (runtime == 0)
+            return 241;
+
+        for (unsigned round = 0; round < ROUNDS; ++round)
+        {
+            EventReference events[PAIR] = {0};
+            uintptr_t created[PAIR];
+
+            for (unsigned index = 0; index < PAIR; ++index)
+            {
+                created[index] = bray_runtime_event_creation(runtime, &events[index]);
+
+                if (created[index] == 0)
+                    return 242;
+            }
+
+            if (created[0] == created[1])
+                return 243;
+
+            for (unsigned index = 0; index < count; ++index)
+            {
+                if (names[index] == created[0] || names[index] == created[1] ||
+                    bray_runtime_event_signal(names[index]) != 3)
+                    return 244;
+            }
+
+            for (unsigned index = 0; index < PAIR; ++index)
+            {
+                if (bray_runtime_event_signal(created[index]) != 0 ||
+                    bray_runtime_event_destruction(runtime, created[index]) != 0)
+                    return 245;
+
+                bray_runtime_event_release(&events[index]);
+                names[count++] = created[index];
+            }
+        }
+
+        bray_runtime_task_control_arena_release(&arena);
+
+        if (bray_runtime_structured_shutdown() != 0)
+            return 246;
+    }
+
+    return 0;
+}
+
 typedef struct
 {
     EventReference event;

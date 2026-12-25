@@ -338,6 +338,26 @@ macro_rules! runtime_role_catalog {
                 capabilities: [CooperativeExecution],
                 effects: [ReleaseTaskEvent]
             }
+            TaskEventDeadlineRegistration {
+                "Signal one runtime-owned task event when a monotonic deadline passes.", "task_event_deadline_registration",
+                native: (TASK_EVENT_DEADLINE_REGISTRATION_SYMBOL = "bray_runtime_task_event_deadline_registration", [Usize, U64] -> U64),
+                service: Execution,
+                call_hook: (TaskEventDeadlineRegistration),
+                compiler: Bray [Usize, U64] -> U64,
+                owner: Bootstrap, availability: All, bootstrap: ("execution.task_event_deadline_registration"), host_control: false,
+                capabilities: [CooperativeExecution],
+                effects: [SignalTaskEvent, EstablishVisibility]
+            }
+            TaskEventDeadlineWithdrawal {
+                "Withdraw the pending deadline of a task event.", "task_event_deadline_withdrawal",
+                native: (TASK_EVENT_DEADLINE_WITHDRAWAL_SYMBOL = "bray_runtime_task_event_deadline_withdrawal", [U64] -> U32),
+                service: Execution,
+                call_hook: (TaskEventDeadlineWithdrawal),
+                compiler: Bray [U64] -> U32,
+                owner: Bootstrap, availability: All, bootstrap: ("execution.task_event_deadline_withdrawal"), host_control: false,
+                capabilities: [CooperativeExecution],
+                effects: []
+            }
             ThreadAttachmentIdentity {
                 "Read the identity of the current exact Bray thread attachment.", "thread_attachment_identity",
                 native: (THREAD_ATTACHMENT_IDENTITY_SYMBOL = "bray_runtime_thread_attachment_identity", [Pointer] -> U64),

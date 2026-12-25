@@ -85,33 +85,31 @@ trusted internal func try_publish(
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-    if host.transitioning || host.next_identity >= std.numeric.truncate_to<u64, usize>(std.numeric.USIZE_MAX)
+    if host.transitioning
     {
         return Ok(0);
     }
 
-    let identity = std.numeric.truncate_to<usize, u64>(host.next_identity);
-
-    if let ?mut buffer = host.events
+    if let ?mut buffer = host.events && host.empty_event != 0
     {
         let rows = trusted std.memory.initialized_slice_mut<DirectoryEntry>(&mut buffer);
+        let position = host.empty_event;
 
-        for row in mut rows.*
+        if position > rows.length()
         {
-            if row.owner matches none
-            {
-                row.* =
-                {
-                    identity = identity,
-                    runtime = runtime,
-                    owner = trusted retain_event(owner)
-                };
-
-                host.next_identity += 1;
-
-                return Ok(identity);
-            }
+            trusted core.target.abort();
         }
+
+        let row = &mut rows[position - 1];
+
+        host.empty_event = row.next;
+
+        row.generation += 1;
+        row.runtime = runtime;
+        row.owner = trusted retain_event(owner);
+        row.next = 0;
+
+        return Ok(event_name(host.retired_events + position, row.generation));
     }
 
     match consume trusted reserve_directory(owner, &mut host.events, prepared)
@@ -125,26 +123,33 @@ trusted internal func try_publish(
 
             if let ?mut buffer = host.events
             {
+                if host.retired_events + buffer.initialized >= std.numeric.truncate_to<usize, u32>(std.numeric.U32_MAX)
+                {
+                    return Ok(0);
+                }
+
                 trusted internal std.memory.initialize_spare<DirectoryEntry>(
                     &mut buffer,
                     {
-                        identity = identity,
+                        generation = 1,
                         runtime = runtime,
-                        owner = trusted retain_event(owner)
+                        owner = trusted retain_event(owner),
+                        next = 0
                     }
                 );
-            }
-            else
-            {
-                trusted core.target.abort();
+
+                return Ok(event_name(host.retired_events + buffer.initialized, 1));
             }
 
-            host.next_identity += 1;
-
-            return Ok(identity);
+            return trusted core.target.abort();
         }
         case Error(capacity) { return Error(capacity); }
     };
+}
+
+internal func event_name(pos number: usize, pos generation: u32) -> usize
+{
+    return std.numeric.truncate_to<usize, u32>(generation) << 32 | number;
 }
 
 trusted internal func names_live(pos directory: &(std.memory.RawBuffer<DirectoryEntry>?)) -> bool
@@ -167,6 +172,7 @@ trusted internal func names_live(pos directory: &(std.memory.RawBuffer<Directory
     return false;
 }
 
+// Finds the event with a name. The runtime zero stands for every runtime.
 trusted internal func lookup(pos runtime: u64, pos identity: usize, pos remove: bool) -> Reference?
     borrows(
         &bray.runtime.bootstrap.domain.BINDING,
@@ -174,18 +180,56 @@ trusted internal func lookup(pos runtime: u64, pos identity: usize, pos remove: 
         &bray.runtime.bootstrap.host.SYNCHRONIZATION
     )
     ensures(trusted optional_reference(owner = &result))
+    uses(raw_memory)
 {
-    return lookup_from(runtime, identity, remove, 0).0;
+    let lease = bray.runtime.bootstrap.host.host_access();
+
+    if !lease.active
+    {
+        return none;
+    }
+
+    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+    let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
+
+    if let ?mut buffer = host.events
+    {
+        let rows = trusted std.memory.initialized_slice_mut<DirectoryEntry>(&mut buffer);
+        let number = std.numeric.truncate_to<usize, u32>(std.numeric.truncate_to<u32, usize>(identity));
+
+        if number <= host.retired_events || number - host.retired_events > rows.length()
+        {
+            return none;
+        }
+
+        let position = number - host.retired_events;
+        let generation = std.numeric.truncate_to<u32, usize>(identity >> 32);
+        let row = &mut rows[position - 1];
+        let selected = runtime == 0 || row.runtime == runtime;
+
+        if row.owner matches none || row.generation != generation || !selected
+        {
+            return none;
+        }
+
+        if remove
+        {
+            offer_entry(row, position, &mut host.empty_event);
+
+            return std.memory.replace<(Reference?)>(&mut row.owner, none);
+        }
+
+        let acquired: Reference? = trusted retain_entry(&row.*, &lease);
+
+        return acquired;
+    }
+
+    return none;
 }
 
-// Shutdown advances through the existing directory once, including across
-// callback-driven removals. Closing runtimes reject new event publication.
-trusted internal func lookup_from(
-    pos runtime: u64,
-    pos identity: usize,
-    pos remove: bool,
-    pos cursor: usize
-) -> (Reference?, usize)
+// Removes the next event of a runtime at or after a cursor, and returns the cursor behind it. Shutdown advances through
+// the directory once, including across removals by callbacks. Closing runtimes reject new events.
+trusted internal func take_next(pos runtime: u64, pos cursor: usize) -> (Reference?, usize)
     borrows(
         &bray.runtime.bootstrap.domain.BINDING,
         &bray.runtime.bootstrap.host.HOST_OWNER,
@@ -210,22 +254,27 @@ trusted internal func lookup_from(
 
         for index in cursor..rows.length()
         {
-            if rows[index].owner matches ?_ && (identity == 0 || rows[index].identity == identity) && (runtime == 0 ||
-                rows[index].runtime == runtime)
+            if rows[index].owner matches ?_ && rows[index].runtime == runtime
             {
-                if remove
-                {
-                    return (std.memory.replace<(Reference?)>(&mut rows[index].owner, none), index + 1);
-                }
+                offer_entry(&mut rows[index], index + 1, &mut host.empty_event);
 
-                let acquired: Reference? = trusted retain_entry(&rows[index], &lease);
-
-                return (acquired, index + 1);
+                return (std.memory.replace<(Reference?)>(&mut rows[index].owner, none), index + 1);
             }
         }
     }
 
     return (none, std.numeric.USIZE_MAX);
+}
+
+// Offers an entry that becomes empty for new events. Once its generations are used up it stays empty, so a name never
+// returns.
+internal func offer_entry(pos row: &mut DirectoryEntry, pos position: usize, pos empty: &mut usize)
+{
+    if row.generation != std.numeric.U32_MAX
+    {
+        row.next = empty.*;
+        empty.* = position;
+    }
 }
 
 // The actual resident entry and its live acquisition keep this allocation alive
@@ -347,7 +396,7 @@ trusted internal func clear(pos runtime: u64)
 
     while true
     {
-        let (acquired, next) = lookup_from(runtime, 0, true, cursor);
+        let (acquired, next) = take_next(runtime, cursor);
 
         cursor = next;
 

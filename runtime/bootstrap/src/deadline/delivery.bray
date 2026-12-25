@@ -100,8 +100,13 @@ trusted internal func withdrawal(pos pointer: DataPointer<Reference>, pos identi
         return 0;
     }
 
-    let owner = trusted borrow_reference(&pointer, pointer);
+    return trusted withdraw(trusted borrow_reference(&pointer, pointer), identity);
+}
 
+trusted internal func withdraw(pos owner: &Reference, pos identity: u64) -> u32
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
     let pending = trusted commit(owner, 0, identity, 0);
 
     if pending matches none

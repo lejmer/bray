@@ -63,6 +63,8 @@ static int check_worker_self_stop(void);
 static int check_event_runtime(void);
 static int check_deadline_runtime(void);
 static int check_event_cold_shutdown(void);
+
+static int check_event_names(void);
 static atomic_uint recursive_attachment_status;
 static atomic_uint recursive_attachment_leave_status;
 extern uint32_t bray_runtime_thread_attachment_enter(void);
@@ -3188,6 +3190,11 @@ int main(void)
 
     if (event_shutdown_status != 0)
         return event_shutdown_status;
+
+    int event_name_status = check_event_names();
+
+    if (event_name_status != 0)
+        return event_name_status;
 
     int retirement_status = check_pool_retirement();
 

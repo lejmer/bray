@@ -208,6 +208,45 @@ fn task_event_runtime_helpers_use_event_and_status_scalars() {
 }
 
 #[test]
+fn task_event_deadline_runtime_helpers_use_wide_deadlines_and_identities() {
+    let compilation = compilation("module app; func main() {}");
+
+    let event = compilation
+        .codegen_representation_type(RepresentationRole::ScalarUsize)
+        .expect("task event representation must realize");
+
+    let wide = compilation
+        .codegen_representation_type(RepresentationRole::ScalarU64)
+        .expect("deadline representation must realize");
+
+    let status = compilation
+        .codegen_representation_type(RepresentationRole::ScalarU32)
+        .expect("status representation must realize");
+
+    let registration = compilation
+        .codegen_runtime_signature(RuntimeAbiRole::TaskEventDeadlineRegistration)
+        .expect("deadline registration signature must realize");
+
+    assert_eq!(
+        registration.parameters(),
+        [
+            CodegenParameterMapping::direct(event, None, []),
+            CodegenParameterMapping::direct(wide, None, [])
+        ]
+    );
+
+    assert_eq!(registration.result(), &CodegenResultMapping::direct(wide, None, []));
+
+    let withdrawal = compilation
+        .codegen_runtime_signature(RuntimeAbiRole::TaskEventDeadlineWithdrawal)
+        .expect("deadline withdrawal signature must realize");
+
+    assert_eq!(withdrawal.parameters(), [CodegenParameterMapping::direct(wide, None, [])]);
+
+    assert_eq!(withdrawal.result(), &CodegenResultMapping::direct(status, None, []));
+}
+
+#[test]
 fn frame_completion_signatures_demand_concrete_opaque_pointers() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);

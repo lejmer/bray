@@ -52,6 +52,20 @@ scope StandardTask at std.task {
         surface { internal func destroy_task_event(pos event: usize) -> u32; }
     }
 
+    declaration StandardTaskEventDeadlineRegistration {
+        identity name start_task_event_deadline;
+        implementation TaskEventDeadlineRegistration;
+
+        surface { internal func start_task_event_deadline(pos event: usize, pos deadline: u64) -> u64; }
+    }
+
+    declaration StandardTaskEventDeadlineWithdrawal {
+        identity name withdraw_task_event_deadline;
+        implementation TaskEventDeadlineWithdrawal;
+
+        surface { internal func withdraw_task_event_deadline(pos deadline: u64) -> u32; }
+    }
+
     declaration StandardTaskEventWait {
         identity name wait_for_task_event;
         implementation TaskEventWait;

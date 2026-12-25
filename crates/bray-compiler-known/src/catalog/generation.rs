@@ -853,6 +853,8 @@ mod tests {
             "StandardStringSlice",
             "StandardStringSlicePrimitive",
             "StandardTaskEventCreation",
+            "StandardTaskEventDeadlineRegistration",
+            "StandardTaskEventDeadlineWithdrawal",
             "StandardTaskEventDestruction",
             "StandardTaskEventSignal",
             "StandardTaskEventWait",

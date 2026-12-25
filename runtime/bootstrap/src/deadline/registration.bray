@@ -28,29 +28,49 @@ trusted internal func registration(
     ensures(result != 0 || !trusted bray.runtime.bootstrap.event.callback_slot(pointer = callback))
 {
     let header = trusted read_header(pointer, callback);
-    let owner = trusted borrow_reference(&pointer, pointer);
+    let admission = trusted register(trusted borrow_reference(&pointer, pointer), deadline, scope, &header);
+
+    if admission.0 == 0
+    {
+        trusted bray.runtime.bootstrap.host.product.publish_provider<u64>(output, admission.1);
+    }
+
+    return admission.0;
+}
+
+// Returns the status and, on success, the identity of the registration. Success consumes the callback.
+trusted internal func register(
+    pos owner: &Reference,
+    pos deadline: u64,
+    pos scope: u64,
+    pos callback: &bray.runtime.bootstrap.event.Callback
+) -> (u32, u64)
+    requires(trusted retained(owner = owner), trusted bray.runtime.bootstrap.event.callback_owned(owner = callback))
+    ensures(trusted retained(owner = owner))
+{
     let mut prepared: std.memory.RawBuffer<Entry>? = none;
 
     while true
     {
-        let required = match consume trusted try_register(owner, &mut prepared, deadline, scope, &header)
+        let required = match consume trusted try_register(owner, &mut prepared, deadline, scope, callback)
         {
             case Ok(admission)
             {
                 if admission.0 == 0
                 {
                     trusted notify(owner);
-                    trusted bray.runtime.bootstrap.host.product.publish_provider<u64>(output, admission.1);
                 }
 
-                return admission.0;
+                return admission;
             }
             case Error(required) { yield required; }
         };
 
-        if !trusted prepare_growth(owner, &mut prepared, required, &header)
+        if !trusted prepare_growth(owner, &mut prepared, required, callback)
         {
-            return 1;
+            let rejected: (u32, u64) = (1, 0);
+
+            return rejected;
         }
     }
 }

@@ -83,7 +83,9 @@ impl NativeEntryKind {
             | RuntimeAbiRole::ActivationActionReadiness
             | RuntimeAbiRole::TaskEventCreation
             | RuntimeAbiRole::SuspensionRegistration => Some(Self::RuntimeValue),
-            RuntimeAbiRole::ThreadAttachmentIdentity => Some(Self::RuntimeIdentity),
+            RuntimeAbiRole::ThreadAttachmentIdentity | RuntimeAbiRole::TaskEventDeadlineRegistration => {
+                Some(Self::RuntimeIdentity)
+            }
             RuntimeAbiRole::ThreadStorageExit | RuntimeAbiRole::ContextStorageExit | RuntimeAbiRole::WorkerStop => {
                 Some(Self::ThreadStorageExit)
             }
@@ -102,6 +104,7 @@ impl NativeEntryKind {
             | RuntimeAbiRole::TaskResolution
             | RuntimeAbiRole::TaskEventSignal
             | RuntimeAbiRole::TaskEventDestruction
+            | RuntimeAbiRole::TaskEventDeadlineWithdrawal
             | RuntimeAbiRole::TaskCancellationRequest
             | RuntimeAbiRole::Wake
             | RuntimeAbiRole::ExecutionShutdown

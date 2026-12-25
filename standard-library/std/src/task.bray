@@ -52,6 +52,48 @@ trusted internal func signal(pos event: usize)
     assert(status == 0, "a task event could not be signaled");
 }
 
+/// An event that a deadline signals, unless it ends first.
+internal struct TaskTimer
+{
+    event: TaskEvent;
+    mut deadline: u64;
+
+    trusted destruct()
+    {
+        if self.deadline != 0
+        {
+            let status: u32 = withdraw_task_event_deadline(self.deadline);
+
+            assert(status == 0, "a deadline could not be withdrawn");
+        }
+    }
+}
+
+// Suspends until a monotonic deadline in nanoseconds passes. Returns false when the runtime can't wait for it.
+trusted internal async func wait_until(pos deadline: u64) -> bool
+{
+    let signaled: TaskEvent = event();
+    let identity: u64 = start_task_event_deadline(signaled.value, deadline);
+
+    if identity == 0
+    {
+        return false;
+    }
+
+    let mut timer: TaskTimer =
+    {
+        event = signaled,
+        deadline = identity,
+    };
+
+    await wait(&timer.event);
+
+    // Only the deadline signals the event, so nothing is left to withdraw.
+    timer.deadline = 0;
+
+    return true;
+}
+
 trusted internal async func wait(pos event: &TaskEvent)
 {
     wait_for_task_event(event.value);
@@ -66,5 +108,9 @@ extern internal func create_task_event() -> usize;
 extern internal func signal_task_event(pos event: usize) -> u32;
 
 extern internal func destroy_task_event(pos event: usize) -> u32;
+
+extern internal func start_task_event_deadline(pos event: usize, pos deadline: u64) -> u64;
+
+extern internal func withdraw_task_event_deadline(pos deadline: u64) -> u32;
 
 extern internal func wait_for_task_event(pos event: usize);
