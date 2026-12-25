@@ -1,7 +1,8 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use bray_base::ContentHashBuilder;
 use bray_bound_tree::{BoundUnitId, BoundUnitKey, BoundUnitKind};
 use bray_declarations::SyntaxAnchor;
 use bray_syntax::{GeneratedSyntax, SyntaxTree};
@@ -24,7 +25,7 @@ pub(crate) struct BoundUnitIdentityMap {
 
 #[derive(Debug, Default)]
 struct ClaimedUnits {
-    identities: BTreeMap<BoundUnitKey, BoundUnitId>,
+    identities: HashMap<BoundUnitKey, BoundUnitId, ContentHashBuilder>,
     used: BTreeSet<BoundUnitId>,
 }
 
@@ -53,7 +54,7 @@ impl BoundUnitIdentityMap {
             .filter(|(key, _)| is_kept(key.source()))
             // The snapshots share the Arc-backed keys.
             .map(|(key, unit)| (key.clone(), *unit))
-            .collect::<BTreeMap<_, _>>();
+            .collect::<HashMap<_, _, _>>();
 
         Self {
             claimed: Mutex::new(ClaimedUnits {
@@ -181,7 +182,7 @@ const fn unit_kind_ordinal(kind: BoundUnitKind) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::{BTreeSet, HashMap};
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::Mutex;
 
@@ -235,7 +236,7 @@ mod tests {
 
         let identities = BoundUnitIdentityMap {
             claimed: Mutex::new(ClaimedUnits {
-                identities: BTreeMap::from([(existing, BoundUnitId::new(0))]),
+                identities: HashMap::from_iter([(existing, BoundUnitId::new(0))]),
                 used: BTreeSet::from([BoundUnitId::new(0)]),
             }),
             ..BoundUnitIdentityMap::default()
