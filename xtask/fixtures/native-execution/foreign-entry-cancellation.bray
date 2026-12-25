@@ -1,0 +1,75 @@
+@link(name = "bray_native_entry_caller")
+trusted module foreign_entry_cancellation;
+
+using core.atomic;
+using std.run;
+using std.task;
+
+static BEGUN: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static CLEANED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+callable Callback =
+    @abi(c)
+    func();
+
+@abi(c)
+@symbol(name = "bray_native_entry_call")
+extern trusted func call_from_c(pos callback: Callback)
+    uses(foreign_call);
+
+// Each call from C starts its own run, which nothing has cancelled.
+@abi(c)
+func nested()
+{
+    assert(!std.run.cancellation_requested(), "a foreign entry took the cancellation of the task around it");
+}
+
+trusted func enter_again()
+    uses(foreign_call)
+{
+    let callback: Callback = nested;
+
+    trusted call_from_c(callback);
+}
+
+struct Session
+{
+    destruct()
+    {
+        assert(std.run.cancellation_requested(), "cleanup lost the cancellation of its task");
+
+        enter_again();
+
+        assert(std.run.cancellation_requested(), "a foreign entry ended the cancellation of the task around it");
+
+        _ = core.atomic.fetch_add<usize, 3>(&CLEANED, value = 1);
+    }
+}
+
+async func wait_for_cancellation()
+{
+    let session: Session = {};
+
+    _ = core.atomic.fetch_add<usize, 3>(&BEGUN, value = 1);
+
+    loop
+    {
+        std.run.checkpoint();
+        await std.task.yield_now();
+    }
+}
+
+async func main()
+{
+    let waiting = wait_for_cancellation().start();
+
+    // A task that is cancelled before it begins has nothing to clean up.
+    while core.atomic.load<usize, 1>(&BEGUN) == 0
+    {
+        await std.task.yield_now();
+    }
+
+    assert((await waiting.cancel()) matches Cancelled, "the task ended in another way");
+    assert(core.atomic.load<usize, 1>(&CLEANED) == 1, "the task skipped its cleanup");
+}
