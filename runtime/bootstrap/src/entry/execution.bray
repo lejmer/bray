@@ -143,6 +143,8 @@ trusted internal func invoke(
 
     if attachment.status != bray.runtime.bootstrap.STATUS_SUCCESS
     {
+        publish_start_failure(main, attachment.status);
+
         return attachment.status;
     }
 
@@ -153,6 +155,8 @@ trusted internal func invoke(
         if status != bray.runtime.bootstrap.STATUS_SUCCESS
         {
             _ = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
+
+            publish_start_failure(main, status);
 
             return status;
         }
@@ -198,6 +202,17 @@ trusted internal func invoke(
     }
 
     return status;
+}
+
+// A root that never starts writes no outcome, so a test would lose the reason.
+func publish_start_failure(pos main: u32, pos status: u32)
+{
+    if main != 0
+    {
+        bray.runtime.bootstrap.entry.test_host.publish_outcome(
+            &bray.runtime.bootstrap.execution.runtime_failure(status)
+        );
+    }
 }
 
 // The entry has written its outcome, which its caller only reads after this call.

@@ -36,7 +36,7 @@ internal struct Registration
     control: bray.runtime.bootstrap.entry.bridge.Control;
 }
 
-static REGISTRATION: std.sync.SpinLock<(Registration?)> = std.sync.SpinLock<(Registration?)>(none);
+internal static REGISTRATION: std.sync.SpinLock<(Registration?)> = std.sync.SpinLock<(Registration?)>(none);
 
 // The main thread of a test process. Zero in every other program.
 static THREAD: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(0);
