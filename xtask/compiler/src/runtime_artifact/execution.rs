@@ -18,7 +18,7 @@ use super::smoke::{command_output, standard_library};
 
 // Each fixture is built in development and release modes and must exit with its code. It must write one report line
 // for each cleanup failure that no code receives or for its failed entry, and nothing else.
-const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 40] = [
+const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 41] = [
     (
         "async-panicked-entry",
         include_str!("../../../fixtures/native-execution/async-panicked-entry.bray"),
@@ -148,6 +148,12 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 40] = [
     (
         "worker-continuations",
         include_str!("../../../fixtures/native-execution/worker-continuations.bray"),
+        0,
+        0,
+    ),
+    (
+        "blocked-tasks",
+        include_str!("../../../fixtures/native-execution/blocked-tasks.bray"),
         0,
         0,
     ),
@@ -315,7 +321,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 | "sync-async-finalizers"
                 | "async-failing-finalizers" => vec![probe.clone()],
                 "foreign-owners" => vec![owners.clone(), probe.clone()],
-                "nested-native-entry" | "foreign-entry-cancellation" | "foreign-entry-cleanup" => vec![caller.clone()],
+                "blocked-tasks" | "nested-native-entry" | "foreign-entry-cancellation" | "foreign-entry-cleanup" => vec![caller.clone()],
                 _ => Vec::new(),
             }),
         )
@@ -404,7 +410,6 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                         &[],
                         &[
                             bray_runtime_abi::symbols::EXECUTION_WORKERS_STARTUP_SYMBOL,
-                            bray_runtime_abi::symbols::WORKER_CREATION_SYMBOL,
                             bray_runtime_abi::symbols::WORKER_POINTER_ENTRY_SYMBOL,
                             bray_runtime_abi::symbols::WORKER_WORD_ENTRY_SYMBOL,
                             bray_runtime_interface::PlatformServiceRole::ThreadCreate.native_symbol(),

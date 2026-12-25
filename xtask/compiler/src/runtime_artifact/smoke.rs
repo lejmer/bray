@@ -24,7 +24,6 @@ const ALLOCATION_PROBE_SMOKE_SOURCE: &str = concat!(
 const BOOTSTRAP_SMOKE_SOURCE: &str = concat!(
     include_str!("../../../fixtures/runtime-allocation-probe.c"),
     include_str!("../../../fixtures/runtime-bootstrap-smoke.c"),
-    include_str!("../../../fixtures/runtime-worker-smoke.c"),
     include_str!("../../../fixtures/runtime-product-smoke.c"),
     include_str!("../../../fixtures/runtime-numeric-smoke.c"),
     include_str!("../../../fixtures/runtime-root-smoke.c"),
@@ -228,11 +227,7 @@ fn smoke_test_bootstrap(package: &Package, target: NativeTarget, directory: &Pat
         directory,
         &package.native_links,
         if target.object_format() == bray_target::ObjectFormat::Elf {
-            &[
-                "-Wl,--wrap=pthread_create",
-                "-Wl,--wrap=pthread_join",
-                "-Wl,--wrap=pthread_detach",
-            ]
+            &["-Wl,--wrap=pthread_create"]
         } else {
             &[]
         },

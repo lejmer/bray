@@ -127,7 +127,7 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
 
         entered();
 
-        trusted release_pin(trusted close_owner(selected, execution));
+        trusted release_pin(trusted close_owner(execution));
 
         return 4;
     }

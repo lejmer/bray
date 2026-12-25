@@ -49,13 +49,6 @@ struct RunOutcome {
     report: PanicReport,
 }
 
-#[repr(C)]
-struct WorkerFailure {
-    stage: u32,
-    category: u32,
-    native_code: i64,
-}
-
 #[repr(transparent)]
 #[derive(Clone, Copy)]
 struct PanicCause(u32);
@@ -200,10 +193,6 @@ unsafe extern "C" {
     ) -> Status;
     safe fn bray_runtime_task_destruction(task: TaskHandle) -> Status;
     safe fn bray_runtime_report_consumer(report: &mut PanicReport, reporting: u32) -> u32;
-    safe fn bray_runtime_worker_failure_reporting(
-        failure: &WorkerFailure,
-        outcome: &mut RunOutcome,
-    );
     safe fn bray_runtime_initialization() -> Status;
     safe fn bray_runtime_main_thread_lane_startup(configuration: Configuration) -> Status;
     safe fn bray_runtime_root_execution(

@@ -58,8 +58,6 @@ static unsigned deallocation_reentries;
 static unsigned deallocation_reentry_status;
 static void reenter_pool_on_release(void);
 static int check_numeric_runtime(void);
-static int check_worker_runtime(void);
-static int check_worker_self_stop(void);
 static atomic_uint recursive_attachment_status;
 static atomic_uint recursive_attachment_leave_status;
 extern uint32_t bray_runtime_thread_attachment_enter(void);
@@ -267,14 +265,6 @@ typedef struct SourceAnchor
     uint64_t version;
     uint8_t namespace[32];
 } SourceAnchor;
-
-typedef struct
-{
-    uintptr_t address;
-} SchedulerReference;
-
-extern uint32_t bray_runtime_scheduler_creation(uint32_t, uint64_t, size_t, SchedulerReference*);
-extern void bray_runtime_scheduler_destruction(const SchedulerReference*);
 
 typedef struct PanicReport PanicReport;
 typedef struct RunOutcome RunOutcome;
@@ -2943,16 +2933,6 @@ int main(void)
         return 35;
     }
 #endif
-
-    int worker_status = check_worker_runtime();
-
-    if (worker_status != 0)
-        return worker_status;
-
-    int self_stop_status = check_worker_self_stop();
-
-    if (self_stop_status != 0)
-        return self_stop_status;
 
     // Host formation is idempotent. Execution infrastructure starts with its first root.
     uint32_t initialized = bray_runtime_initialization();

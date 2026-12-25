@@ -20,62 +20,6 @@ internal struct Reference
     pointer: core.memory.SharedPointer<Domain>;
 }
 
-internal callable Operation =
-    @abi(c)
-    trusted func(
-        pos context: usize,
-        pos operation: u32,
-        pos pool: DataPointer<Reference>,
-        pos scope: DataPointer<DataPointer<Scope>>,
-        pos argument: u64,
-        pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-    ) -> u32
-        requires(
-            trusted callback_authorized(
-                context = context,
-                operation = operation,
-                pool = &pool,
-                scope = scope,
-                argument = argument,
-                outcome = outcome
-            )
-        )
-        ensures(
-            trusted core.memory.valid_read<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
-            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
-            trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
-            trusted callback_returned(outcome = outcome),
-            !trusted callback_authorized(
-                context = context,
-                operation = operation,
-                pool = &pool,
-                scope = scope,
-                argument = argument,
-                outcome = outcome
-            ),
-        );
-
-trusted internal predicate callback_authorized(
-    context: usize,
-    operation: u32,
-    pool: &DataPointer<Reference>,
-    scope: DataPointer<DataPointer<Scope>>,
-    argument: u64,
-    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-);
-
-trusted internal predicate callback_returned(outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>);
-
-// The template borrows the native binding. Each admitted OS entry retains its own descriptor.
-@copy
-@layout(c)
-internal struct Callback
-{
-    context: usize;
-    call: Operation;
-}
-
 @copy
 @layout(c)
 internal struct Failure
@@ -88,8 +32,8 @@ internal struct Failure
 internal struct Domain
 {
     scheduler: bray.runtime.bootstrap.scheduler.Reference;
+    // Present until the last worker has left.
     execution: bray.runtime.bootstrap.execution.Reference?;
-    callback: Callback;
     demand_service: Demand;
     stop_service: Stop;
     destroy_service: Destroy;
@@ -99,8 +43,6 @@ internal struct Domain
 internal struct State
 {
     mut stopping: bool;
-    // The thread that stops the pool joins every worker that still has its handle. The other workers detach themselves.
-    mut joining: bool;
     mut entries: std.memory.RawBuffer<std.memory.RawBuffer<Worker>>?;
     // Workers that run or start. A row whose start failed stays until the pool stops.
     mut count: usize;
@@ -183,10 +125,6 @@ trusted internal predicate reference_slot(pointer: DataPointer<Reference>);
 
 trusted internal predicate retirement_entry(pointer: DataPointer<Reference>);
 
-trusted internal predicate callback_slot(pointer: DataPointer<Callback>);
-
-trusted internal predicate scope_slot(pointer: DataPointer<DataPointer<Scope>>);
-
 trusted internal predicate scope_live(owner: &ScopeMarker);
 
 trusted internal predicate scope_owned(owner: &ScopeMarker);
@@ -194,10 +132,6 @@ trusted internal predicate scope_owned(owner: &ScopeMarker);
 trusted internal predicate native_entry();
 
 trusted internal predicate retained_worker(owner: &WorkerMarker);
-
-trusted internal predicate formation_entry();
-
-trusted internal predicate stop_entry();
 
 internal func no_failure() -> Failure
     executes(pure, total)

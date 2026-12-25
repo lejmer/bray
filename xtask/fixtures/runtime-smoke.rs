@@ -277,7 +277,6 @@ fn start_root(descriptor: &ActivationDescriptor) -> RootHandle {
 }
 
 fn main() {
-    worker_failure_context_survives_source_reporting();
     admitted_reports_survive_failed_reservation();
 
     let descriptor = protected_frame(7, suspend_and_wake, cancel_frame, ignore_action);
@@ -534,32 +533,4 @@ fn admitted_reports_survive_failed_reservation() {
     assert!(bray_runtime_panic_report_destruction(&mut report) == Status::SUCCESS);
     assert!(bray_runtime_panic_report_destruction(&mut report) == Status::SUCCESS);
     assert_eq!(REPORT_RELEASES.load(Ordering::Relaxed), 11);
-}
-
-fn worker_failure_context_survives_source_reporting() {
-    for native_code in [i64::MIN, i64::MAX] {
-        let failure = WorkerFailure {
-            stage: 2,
-            category: 12,
-            native_code,
-        };
-
-        let mut outcome = RunOutcome {
-            state: RunState::COMPLETED,
-            payload: 0,
-            report: PanicReport::empty(),
-        };
-
-        bray_runtime_worker_failure_reporting(&failure, &mut outcome);
-
-        assert!(outcome.state == RunState::PANICKED);
-        assert_eq!(outcome.report.cause, 8);
-        assert_eq!(outcome.report.worker_stage, failure.stage);
-        assert_eq!(outcome.report.worker_category, failure.category);
-        assert_eq!(outcome.report.worker_native_code, native_code);
-        assert_eq!(outcome.report.message_length, 0);
-        assert!(outcome.report.copy_message.is_none());
-        assert!(outcome.report.release_message.is_none());
-        assert!(bray_runtime_panic_report_destruction(&mut outcome.report) == Status::SUCCESS);
-    }
 }

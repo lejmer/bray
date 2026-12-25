@@ -73,27 +73,13 @@ trusted internal func notify_scheduler(pos reference: &Reference)
     trusted bray.runtime.bootstrap.scheduler.notify_ready(trusted scheduler_reference(reference));
 }
 
-@abi(c)
-trusted internal func stop(pos pointer: DataPointer<Reference>)
-    requires(trusted stop_entry())
-{
-    let authorize = trusted lambda(pos pointer: DataPointer<Reference>)
-        requires(trusted stop_entry())
-        ensures(trusted reference_slot(pointer = pointer))
-        executes(pure, total) {};
-
-    trusted authorize(pointer);
-
-    trusted stop_reference(trusted borrow_reference(&pointer, pointer));
-}
-
-trusted internal func stop_reference(pos reference: &Reference, pos defer: bool = false)
+// Ends the pool and joins its workers. Only a thread outside the pool may do that.
+trusted internal func stop_reference(pos reference: &Reference)
     requires(trusted retained(owner = &reference.marker))
     ensures(trusted retained(owner = &reference.marker))
     uses(intrinsic, raw_memory)
 {
     let native = internal std.thread.current_platform_identity();
-    let mut from_worker: bool = defer;
     let mut count: usize = 0;
     let mut retire: bool = false;
 
@@ -123,30 +109,18 @@ trusted internal func stop_reference(pos reference: &Reference, pos defer: bool 
                     &workers[0].terminal
                 ) == 0
                 {
-                    from_worker = true;
+                    trusted core.target.abort();
                 }
             }
-        }
-
-        // A worker can't wait for peers that may depend on its callback.
-        if !from_worker
-        {
-            state.joining = true;
         }
     }
 
     if retire
     {
-        trusted invoke_pool(reference, 8);
-        trusted invoke_pool(reference, 1);
+        trusted release_execution(reference);
     }
 
     trusted notify_scheduler(reference);
-
-    if from_worker
-    {
-        return;
-    }
 
     for index in 0..count
     {
@@ -187,7 +161,7 @@ trusted internal func stop_reference(pos reference: &Reference, pos defer: bool 
 
         let handle = core.atomic.exchange<u64, 3>(&row.handle, 0);
 
-        // A worker that ended before this stop has detached itself.
+        // A thread that never started has no handle.
         if handle != 0
         {
             let status = internal std.thread.platform_thread_join(handle);

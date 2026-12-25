@@ -66,7 +66,8 @@ internal struct Domain
     // The next open execution, and the waits that this one has storage for. The host lock orders both.
     next: core.atomic.Atomic<usize>;
     secured: core.atomic.Atomic<usize>;
-    completion: core.atomic.Atomic<u32>;
+    // Set once the services of the execution have ended.
+    finished: core.atomic.Atomic<u32>;
     workers: std.sync.Once<bray.runtime.bootstrap.worker.Reference>;
     deadlines: std.sync.Once<bray.runtime.bootstrap.deadline.Reference>;
     failure: std.sync.SpinLock<bray.runtime.bootstrap.worker.Failure>;

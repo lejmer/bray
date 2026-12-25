@@ -163,8 +163,6 @@ pub(super) fn runtime_source_contract_matches(
             | RuntimeAbiRole::ComplexMultiply
             | RuntimeAbiRole::ComplexDivide
             | RuntimeAbiRole::ComplexPower
-            | RuntimeAbiRole::WorkerDemand
-            | RuntimeAbiRole::WorkerStop
             | RuntimeAbiRole::WorkerPointerEntry
             | RuntimeAbiRole::WorkerWordEntry
             | RuntimeAbiRole::ThreadStorageExit
@@ -195,10 +193,7 @@ pub(super) fn runtime_source_contract_matches(
     // A worker thread establishes no execution predicate for the entries it runs.
     if matches!(
         role,
-        RuntimeAbiRole::WorkerPointerEntry
-            | RuntimeAbiRole::WorkerWordEntry
-            | RuntimeAbiRole::WorkerDemand
-            | RuntimeAbiRole::WorkerStop
+        RuntimeAbiRole::WorkerPointerEntry | RuntimeAbiRole::WorkerWordEntry
     ) && conditions
         .value()
         .iter()
