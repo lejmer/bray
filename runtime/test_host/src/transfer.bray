@@ -26,6 +26,12 @@ trusted internal func read_exactly(pos destination: &mut [u8]) -> bool
             std.memory.address_of_mut<u64>(&mut transferred)
         );
 
+        // A signal handler of the test can interrupt a read without ending the stream.
+        if internal std.platform.is_interrupted_status(status)
+        {
+            continue;
+        }
+
         if !(internal std.platform.successful_status(status)) || transferred == 0
         {
             return false;
