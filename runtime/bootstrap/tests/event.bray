@@ -1,0 +1,424 @@
+@target(target.platform.native_threads)
+trusted module bray.runtime.bootstrap.tests.event;
+
+using core.atomic;
+using std.numeric;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.event;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host.product;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.pool;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.task;
+
+// No execution of the process has this identity.
+const RUNTIME: u64 = 1_000_000_007;
+
+const UNKNOWN: u32 = 3;
+
+// Callbacks with these contexts do more than count.
+const FAILING: usize = 1;
+
+const DESTROYING: usize = 2;
+
+const COUNTING: usize = 3;
+
+// Every test runs in its own process, so each one starts with zero.
+static WAKES: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+static RELEASES: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+// The name of the event that a destroying callback destroys.
+static NAME: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+@test
+trusted func the_name_of_a_destroyed_event_reaches_no_later_event()
+{
+    let mut earlier: usize = 0;
+    let mut round: u32 = 0;
+
+    while round < 9
+    {
+        let (first, first_name) = event();
+        let (second, second_name) = event();
+
+        assert(first_name != second_name);
+        assert(first_name != earlier && second_name != earlier);
+        assert(signal(earlier) == UNKNOWN);
+        assert(signal(first_name) == 0);
+        assert(destroy(RUNTIME, first_name) == 0);
+        assert(destroy(RUNTIME, second_name) == 0);
+        assert(signal(first_name) == UNKNOWN);
+
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(first);
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(second);
+
+        earlier = second_name;
+        round += 1;
+    }
+}
+
+@test
+trusted func an_event_belongs_to_one_runtime()
+{
+    let (owner, name) = event();
+
+    assert(destroy(RUNTIME + 1, name) == UNKNOWN);
+    assert(destroy(0, name) == UNKNOWN);
+    assert(destroy(RUNTIME, name) == 0);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(owner);
+}
+
+@test
+trusted func a_wait_on_a_missed_change_ends_at_once()
+{
+    let (owner, name) = event();
+    let tasks = arena();
+    let waiter = trusted task(&tasks);
+
+    assert(trusted notify(&owner) == 1);
+
+    trusted wait(&owner, &waiter, 0, COUNTING);
+
+    assert(wakes() == 1);
+    assert(releases() == 1);
+
+    trusted end_task(waiter);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_arena(tasks);
+
+    assert(destroy(RUNTIME, name) == 0);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(owner);
+}
+
+@test
+trusted func a_withdrawn_wait_is_released_and_never_wakes()
+{
+    let (owner, name) = event();
+    let tasks = arena();
+    let waiter = trusted task(&tasks);
+    let mut generation: u64 = 0;
+    let mut round: u32 = 0;
+
+    while round < 2000
+    {
+        trusted wait(&owner, &waiter, generation, COUNTING);
+
+        if round % 2 == 0
+        {
+            permit_native_host();
+
+            assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.withdraw_wait(&waiter, false));
+        }
+
+        generation = trusted notify(&owner);
+        round += 1;
+
+        assert(generation == round as u64);
+    }
+
+    assert(wakes() == 1000);
+    assert(releases() == 2000);
+
+    trusted end_task(waiter);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_arena(tasks);
+
+    assert(destroy(RUNTIME, name) == 0);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(owner);
+}
+
+@test
+trusted func an_event_without_further_generations_closes()
+{
+    let (owner, name) = event();
+    let tasks = arena();
+    let waiter = trusted task(&tasks);
+
+    trusted exhaust(&owner);
+    trusted wait(&owner, &waiter, std.numeric.U64_MAX, COUNTING);
+
+    assert(wakes() == 0);
+
+    permit_native_host();
+
+    let (generation, changed, status) = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.notify(
+        &owner,
+        false
+    );
+
+    assert(generation == std.numeric.U64_MAX);
+    assert(changed);
+    assert(status == 8);
+    assert(wakes() == 1);
+    assert(signal(name) == 0);
+
+    // A closed event accepts no further waiter.
+    trusted wait(&owner, &waiter, std.numeric.U64_MAX, COUNTING);
+
+    assert(wakes() == 2);
+    assert(releases() == 2);
+
+    trusted end_task(waiter);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_arena(tasks);
+
+    assert(destroy(RUNTIME, name) == 0);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(owner);
+}
+
+@test
+trusted func a_failing_callback_does_not_keep_other_waiters_from_waking()
+{
+    let (owner, name) = event();
+    let tasks = arena();
+    let first = trusted task(&tasks);
+    let second = trusted task(&tasks);
+
+    trusted wait(&owner, &first, 0, FAILING);
+    trusted wait(&owner, &second, 0, COUNTING);
+
+    assert(signal(name) == 4);
+    assert(wakes() == 2);
+    assert(releases() == 2);
+
+    trusted end_task(first);
+    trusted end_task(second);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_arena(tasks);
+
+    assert(destroy(RUNTIME, name) == 0);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(owner);
+}
+
+// The callback destroys the event while it runs, and only the signal still holds the event.
+@test
+trusted func a_signal_keeps_its_event_until_every_callback_returned()
+{
+    let (owner, name) = event();
+    let tasks = arena();
+    let first = trusted task(&tasks);
+    let second = trusted task(&tasks);
+
+    core.atomic.store<usize, 0>(&NAME, name);
+
+    trusted wait(&owner, &first, 0, DESTROYING);
+    trusted wait(&owner, &second, 0, COUNTING);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(owner);
+
+    assert(signal(name) == 0);
+    assert(wakes() == 2);
+    assert(releases() == 2);
+    assert(signal(name) == UNKNOWN);
+
+    trusted end_task(first);
+    trusted end_task(second);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_arena(tasks);
+}
+
+trusted func event() -> (bray_runtime_bootstrap.bray.runtime.bootstrap.event.Reference, usize)
+    ensures(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = &result.0),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.owned_reference(owner = &result.0)
+    )
+{
+    let allocated = bray_runtime_bootstrap.bray.runtime.bootstrap.event.allocate_domain();
+
+    if allocated matches none
+    {
+        panic("no memory for the event");
+    }
+
+    let owner = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.take_optional_reference(allocated);
+    let name = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.publish(&owner, RUNTIME);
+
+    assert(name != 0);
+
+    return (owner, name);
+}
+
+trusted func arena() -> bray_runtime_bootstrap.bray.runtime.bootstrap.task.ArenaReference
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.arena_retained(owner = &result))
+{
+    permit_native_host();
+
+    let created = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.create_arena();
+
+    if created matches none
+    {
+        panic("no memory for the tasks");
+    }
+
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.take_arena(created);
+}
+
+trusted func task(
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.task.ArenaReference
+) -> bray_runtime_bootstrap.bray.runtime.bootstrap.task.Reference
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.arena_retained(owner = owner))
+    ensures(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.arena_retained(owner = owner),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.retained(owner = &result),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.owned_reference(owner = &result),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.resolution_owner(owner = &result)
+    )
+{
+    permit_native_host();
+
+    let admitted = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.admit(owner);
+
+    if admitted matches none
+    {
+        panic("no memory for the task");
+    }
+
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.take_retained(admitted);
+}
+
+trusted func end_task(pos owner: bray_runtime_bootstrap.bray.runtime.bootstrap.task.Reference)
+    requires(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.retained(owner = &owner),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.owned_reference(owner = &owner),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.resolution_owner(owner = &owner)
+    )
+{
+    let permit = trusted lambda()
+        ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.pool.protocol_access()) {};
+
+    permit();
+    permit_native_host();
+
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.destroy_claim(&owner) == 0);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.dispose_reference(owner);
+}
+
+trusted func wait(
+    pos event: &bray_runtime_bootstrap.bray.runtime.bootstrap.event.Reference,
+    pos waiter: &bray_runtime_bootstrap.bray.runtime.bootstrap.task.Reference,
+    pos observed: u64,
+    pos context: usize
+)
+    requires(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = event),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.retained(owner = waiter)
+    )
+    ensures(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = event),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.retained(owner = waiter)
+    )
+{
+    let prepare = trusted lambda(pos context: usize) -> bray_runtime_bootstrap.bray.runtime.bootstrap.event.Callback
+        ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.callback_owned(owner = &result))
+        executes(pure, total)
+    {
+        return
+        {
+            context = context,
+            call = record
+        };
+    };
+
+    let immediate = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.register_wait(
+        event,
+        waiter,
+        observed,
+        prepare(context)
+    );
+
+    if immediate matches none
+    {
+        return;
+    }
+
+    let missed = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.take_optional_registration(immediate);
+
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.wake_waiter(&missed) == 0);
+
+    permit_native_host();
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.release_wait(missed);
+}
+
+trusted func notify(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.event.Reference) -> u64
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = owner))
+{
+    permit_native_host();
+
+    let (generation, changed, status) = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.notify(
+        owner,
+        false
+    );
+
+    assert(changed);
+    assert(status == 0);
+
+    return generation;
+}
+
+trusted func signal(pos name: usize) -> u32
+{
+    permit_native_host();
+
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.signal(name);
+}
+
+trusted func destroy(pos runtime: u64, pos name: usize) -> u32
+{
+    permit_native_host();
+
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.destruction(runtime, name);
+}
+
+// Counting to the last generation would take centuries.
+trusted func exhaust(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.event.Reference)
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = owner))
+{
+    let lease = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.event_access(owner);
+
+    assert(lease.active);
+
+    let mut anchor = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.event_anchor(owner, &lease);
+    let state = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.event_state(&lease, &mut anchor);
+
+    state.generation = std.numeric.U64_MAX;
+}
+
+trusted func permit_native_host()
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.host.product.native_host()) {}
+
+func wakes() -> u32
+{
+    return core.atomic.load<u32, 0>(&WAKES);
+}
+
+func releases() -> u32
+{
+    return core.atomic.load<u32, 0>(&RELEASES);
+}
+
+@abi(c)
+trusted func record(pos context: usize, pos notify: u32) -> u32
+{
+    if notify == 0
+    {
+        _ = core.atomic.fetch_add<u32, 0>(&RELEASES, 1);
+
+        return 0;
+    }
+
+    _ = core.atomic.fetch_add<u32, 0>(&WAKES, 1);
+
+    if context == FAILING
+    {
+        return 4;
+    }
+
+    if context == DESTROYING
+    {
+        assert(destroy(RUNTIME, core.atomic.load<usize, 0>(&NAME)) == 0);
+    }
+
+    return 0;
+}
