@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use bray_linker::{
@@ -186,7 +186,7 @@ impl<'plan> LinkPlanConstructor<'plan> {
         self.validate_native_inputs()?;
         self.push_native_inputs_matching(is_ordinary_archive_input)?;
         self.push_native_inputs_matching(is_platform_provider_input)?;
-        self.push_native_inputs_matching(is_native_library_input)?;
+        self.push_native_libraries()?;
         self.push_termination_inputs()?;
         self.push_outputs()?;
         self.push_product_inputs();
@@ -299,6 +299,25 @@ impl<'plan> LinkPlanConstructor<'plan> {
             .collect::<Vec<_>>()
         {
             self.push_input(input)?;
+        }
+
+        Ok(())
+    }
+
+    /// Adds each native library once, although every unit that needs a library names it.
+    fn push_native_libraries(&mut self) -> Result<(), LinkPlanConstructionError> {
+        if self.product_kind == LinkedProductKind::StaticLibrary {
+            return Ok(());
+        }
+
+        let inputs = self.inputs;
+        let mut added = BTreeSet::new();
+
+        for input in inputs.native_inputs.iter().filter(|input| is_native_library_input(input)) {
+            if added.insert(input.source()) {
+                // The link plan owns input specifications independently of the product-input borrow.
+                self.push_input(input.clone())?;
+            }
         }
 
         Ok(())
@@ -654,6 +673,36 @@ mod tests {
                     if path.extension().is_some_and(|extension| extension == "brayi")
             )
         }));
+    }
+
+    #[test]
+    fn link_plans_name_each_native_library_once() {
+        let plan = library_plan();
+
+        let inputs = product_link_inputs()
+            .with_native_inputs(["c", "pthread"].map(native_library))
+            .with_additional_native_inputs(["pthread", "dl", "c"].map(native_library));
+
+        let link_plan = construct_link_plan(
+            &plan,
+            staged_artifacts(&plan),
+            output_staging(&plan),
+            &inputs,
+            &linker_for(LinkStartupMode::PlatformCompilerDriver),
+        )
+        .unwrap_or_else(|error| panic!("link plan must construct: {error:?}"));
+
+        let libraries = link_plan
+            .inputs()
+            .iter()
+            .filter(|input| input.kind() == LinkInputKind::NativeLibrary)
+            .map(|input| input.source().clone())
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            libraries,
+            ["c", "pthread", "dl"].map(|name| native_library(name).source().clone())
+        );
     }
 
     #[test]
