@@ -57,6 +57,9 @@ impl Lowerer<'_> {
                         || (selection.abi() == CallableAbi::Bray
                             && matches!(selection.resolution().result(), BoundCallResult::Immediate(_))
                             && selection.implementation_hook().is_none())
+                        // A call of a compiler-provided function whose operation was rejected stays a call.
+                        || (selection.may_enter_current_run_cancellation()
+                            && self.input.memory_operation(expression).is_none())
                 }
                 Some(SemanticSelection::Operation(operation)) => {
                     let constructs = matches!(operation, bray_bound_tree::SelectedOperation::Construction(_))
