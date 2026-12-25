@@ -1,0 +1,51 @@
+module sync_cancelled_entry;
+
+using core.atomic;
+using std.run;
+using std.thread;
+
+static CLEANED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+// The program ends its statics after it has taken the outcome of `main`. Cleanup that never ran adds a second report.
+struct Witness
+{
+    destruct()
+    {
+        assert(core.atomic.load<usize, 1>(&CLEANED) == 1, "main ended without its cleanup");
+    }
+}
+
+static WITNESS: Witness = {};
+
+struct Session
+{
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 3>(&CLEANED, value = 1);
+    }
+}
+
+func wait_for_cancellation(pos state: unit) -> unit
+{
+    loop
+    {
+        std.run.checkpoint();
+    }
+}
+
+func main()
+{
+    let session: Session = {};
+
+    match consume std.thread.start<unit, unit>(wait_for_cancellation, unit)
+    {
+        // Forwards the cancellation of the thread to the root run.
+        case Ok(mut thread)
+        {
+            try thread.cancel();
+        }
+        case Error(_) { panic("the thread did not start"); }
+    }
+
+    panic("main continued after its cancellation");
+}

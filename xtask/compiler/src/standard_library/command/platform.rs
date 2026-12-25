@@ -50,7 +50,7 @@ fn build_archive(
     family: PlatformServiceFamily,
     name: &'static str,
 ) -> Result<BuiltPlatformArchive, BuildError> {
-    let built = crate::native_archive::build_rust_static_library(root, native, "bray-platform-abi", "release", &[])
+    let built = crate::native_archive::build_rust_static_library(root, native, "bray-platform-abi", "release")
         .map_err(|error| BuildError::NativeArchive(error.to_string()))?;
 
     let roles = family.roles().collect::<Vec<_>>();

@@ -1,0 +1,145 @@
+internal module bray.runtime.test_host.record;
+
+using std.memory;
+using internal bray.runtime.test_host.outcome;
+
+/// One encoded outcome, and the bound that its message exceeds.
+internal struct Outcome
+{
+    encoded: bray.runtime.test_host.outcome.Encoding;
+    excess: bray.runtime.test_host.outcome.Excess?;
+    passed: bool;
+}
+
+/// Everything that this process observed about its test. The first outcome other than a pass is the result, and the
+/// later ones follow it in order.
+internal struct Record
+{
+    mut outcome: Outcome?;
+    // The outcome that a cancellation replaced. It comes before the others.
+    mut displaced: Outcome?;
+    mut others: bray.runtime.test_host.outcome.Encoding;
+    mut other_count: usize;
+    mut other_excess: (usize, bray.runtime.test_host.outcome.Excess)?;
+    // The first failure to keep an outcome. It becomes the result.
+    mut failure: bray.runtime.test_host.outcome.Failure?;
+
+    /// Keeps one outcome. Returns `false` when no memory is available for it.
+    mut func observe(pos outcome: Outcome) -> bool
+    {
+        if !outcome.encoded.complete
+        {
+            self.fail(bray.runtime.test_host.outcome.OUTCOME_STORAGE, none);
+
+            return false;
+        }
+
+        let first = match self.outcome
+        {
+            case ?current { yield current.passed; }
+            case none { yield true; }
+        };
+
+        if first
+        {
+            self.outcome = outcome;
+
+            return true;
+        }
+
+        if self.other_excess matches none
+        {
+            if let ?excess = outcome.excess
+            {
+                self.other_excess = (self.other_count, excess);
+            }
+        }
+
+        self.others.append(outcome.encoded.bytes.as_slice());
+
+        if !self.others.complete
+        {
+            // What the buffer already holds is still whole.
+            self.others.complete = true;
+
+            self.fail(bray.runtime.test_host.outcome.OUTCOME_STORAGE, none);
+
+            return false;
+        }
+
+        self.other_count += 1;
+
+        return true;
+    }
+
+    /// A body that completed passes unless something else was observed.
+    mut func complete()
+    {
+        if self.outcome matches none
+        {
+            _ = self.observe(passed());
+        }
+    }
+
+    /// A cancelled test is reported as cancelled, whatever its cleanup reported before.
+    mut func cancel(pos outcome: Outcome)
+    {
+        if !outcome.encoded.complete
+        {
+            self.fail(bray.runtime.test_host.outcome.OUTCOME_STORAGE, none);
+
+            return;
+        }
+
+        let previous = std.memory.take<Outcome>(&mut self.outcome);
+
+        self.outcome = outcome;
+
+        if let ?replaced = previous
+        {
+            if !replaced.passed
+            {
+                self.displaced = replaced;
+            }
+        }
+    }
+
+    mut func fail(pos kind: u8, pos detail: u64?)
+    {
+        if self.failure matches none
+        {
+            self.failure =
+            {
+                kind = kind,
+                detail = detail
+            };
+        }
+    }
+}
+
+internal func record() -> Record
+{
+    return
+    {
+        outcome = none,
+        displaced = none,
+        others = bray.runtime.test_host.outcome.encoding(),
+        other_count = 0,
+        other_excess = none,
+        failure = none
+    };
+}
+
+internal func passed() -> Outcome
+{
+    let mut encoded = bray.runtime.test_host.outcome.encoding();
+
+    bray.runtime.test_host.outcome.encode_passed(&mut encoded);
+
+    return
+    {
+        encoded = encoded,
+        excess = none,
+        passed = true
+    };
+}

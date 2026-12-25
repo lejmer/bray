@@ -1,0 +1,117 @@
+trusted internal module bray.runtime.test_host.cancellation;
+
+using core.atomic;
+using std.sync;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.entry;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.execution;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host.product;
+
+internal const SOURCE_NONE: u32 = 0;
+
+internal const SOURCE_RUNNER: u32 = 1;
+
+internal const SOURCE_TIMEOUT: u32 = 2;
+
+// Who asked for the cancellation of the test first.
+static SOURCE: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(SOURCE_NONE);
+
+// How many cleanups of a synchronous test are running. They defer its cancellation.
+static CLEANUPS: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+// The task of a running async test. Its handle stays valid as long as it is kept here.
+static ROOT: std.sync.SpinLock<(u64?)> = std.sync.SpinLock<(u64?)>(none);
+
+/// Asks the test to stop. Any thread can ask.
+internal func request(pos source: u32)
+{
+    _ = core.atomic.compare_exchange<u32, 0, 0>(&SOURCE, expected = SOURCE_NONE, desired = source);
+
+    cancel_root();
+}
+
+internal func source() -> u32
+{
+    return core.atomic.load<u32, 0>(&SOURCE);
+}
+
+/// Keeps the task of an async test, which a request that came earlier cancels at once.
+internal func admit(pos handle: u64)
+{
+    {
+        let mut guard = ROOT.lock();
+
+        guard.get().* = handle;
+    }
+
+    if source() != SOURCE_NONE
+    {
+        cancel_root();
+    }
+}
+
+/// Forgets the task before its handle becomes invalid.
+internal func end_root()
+{
+    let mut guard = ROOT.lock();
+
+    guard.get().* = none;
+}
+
+internal func cancel_root()
+{
+    let mut guard = ROOT.lock();
+
+    if let ?root = guard.get()
+    {
+        let handle: u64 = root;
+
+        // The root keeps this claim on its task until it announces its end, which waits for this lock.
+        let kept = trusted lambda(pos handle: &u64)
+            ensures(
+                trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.resolution_input(owner = handle),
+                trusted bray_runtime_bootstrap.bray.runtime.bootstrap.entry.native_entry(),
+                trusted bray_runtime_bootstrap.bray.runtime.bootstrap.host.product.native_host()
+            )
+            executes(pure, total) {};
+
+        kept(&handle);
+
+        _ = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.root_cancellation(handle);
+    }
+}
+
+/// Answers the questions of a synchronous test about its cancellation.
+@abi(c)
+trusted internal func control(pos operation: u32) -> u32
+{
+    match operation
+    {
+        case 0
+        {
+            if source() == SOURCE_NONE
+            {
+                return 0;
+            }
+
+            return if core.atomic.load<u32, 0>(&CLEANUPS) == 0
+            {
+                yield 3;
+            }
+            else
+            {
+                yield 1;
+            };
+        }
+        case 1
+        {
+            _ = core.atomic.fetch_add<u32, 0>(&CLEANUPS, 1);
+        }
+        case 2
+        {
+            _ = core.atomic.fetch_sub<u32, 0>(&CLEANUPS, 1);
+        }
+        case _ { panic("unknown control operation"); }
+    }
+
+    return 0;
+}

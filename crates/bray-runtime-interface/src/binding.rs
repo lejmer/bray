@@ -81,29 +81,18 @@ impl NativeEntryKind {
             | RuntimeAbiRole::AwaitedFrameComposition
             | RuntimeAbiRole::ActivationCallback
             | RuntimeAbiRole::ActivationActionReadiness
-            | RuntimeAbiRole::ExecutionOwnerClone
-            | RuntimeAbiRole::ExecutionOwnerRelease
-            | RuntimeAbiRole::ExecutionTimeoutWithdrawal
             | RuntimeAbiRole::TaskEventCreation
             | RuntimeAbiRole::SuspensionRegistration => Some(Self::RuntimeValue),
-            RuntimeAbiRole::ThreadAttachmentIdentity
-            | RuntimeAbiRole::TaskEventDeadlineRegistration
-            | RuntimeAbiRole::ExecutionScopeEnter
-            | RuntimeAbiRole::ExecutionOwnerScopeEnter => Some(Self::RuntimeIdentity),
+            RuntimeAbiRole::ThreadAttachmentIdentity | RuntimeAbiRole::TaskEventDeadlineRegistration => {
+                Some(Self::RuntimeIdentity)
+            }
             RuntimeAbiRole::ThreadStorageExit | RuntimeAbiRole::ContextStorageExit | RuntimeAbiRole::WorkerStop => {
                 Some(Self::ThreadStorageExit)
             }
             RuntimeAbiRole::SynchronousRootExecution
             | RuntimeAbiRole::UnattachedRootExecution
-            | RuntimeAbiRole::ForeignCallbackExecution
-            | RuntimeAbiRole::EntryContinuation => Some(Self::EntryStatus),
-            RuntimeAbiRole::EntryContextRegistration
-            | RuntimeAbiRole::ExecutionScopeFinish
-            | RuntimeAbiRole::ExecutionOwnerCurrent
-            | RuntimeAbiRole::ExecutionStartup
-            | RuntimeAbiRole::ExecutionTimeoutPreparation
-            | RuntimeAbiRole::ExecutionTimeoutRegistration
-            | RuntimeAbiRole::MainThreadLaneStartup
+            | RuntimeAbiRole::ForeignCallbackExecution => Some(Self::EntryStatus),
+            RuntimeAbiRole::MainThreadLaneStartup
             | RuntimeAbiRole::MainThreadLaneDrive
             | RuntimeAbiRole::ExecutionWorkersStartup
             | RuntimeAbiRole::ExecutionDeadlinesStartup

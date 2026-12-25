@@ -278,6 +278,27 @@
           ]
         },
         {
+          "name": "exit_process",
+          "native": "_exit",
+          "abi": "c",
+          "parameters": [
+            {
+              "name": "status",
+              "type": "i32",
+              "native_type": "int"
+            }
+          ],
+          "result": "unit",
+          "native_result": "void",
+          "link": "c",
+          "error_state": "does not return",
+          "ownership": "the platform reclaims every resource of the process",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call"
+          ]
+        },
+        {
           "name": "getpid",
           "native": "getpid",
           "abi": "c",

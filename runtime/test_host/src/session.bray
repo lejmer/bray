@@ -1,0 +1,637 @@
+trusted internal module bray.runtime.test_host.session;
+
+using core.atomic;
+using core.memory;
+using std.bytes;
+using std.fs;
+using std.memory;
+using std.numeric;
+using std.path;
+using std.process;
+using std.sync;
+using internal std.bytes;
+using internal std.memory;
+using internal std.platform;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.pool;
+using internal bray.runtime.test_host.cancellation;
+using internal bray.runtime.test_host.capture;
+using internal bray.runtime.test_host.command;
+using internal bray.runtime.test_host.native;
+using internal bray.runtime.test_host.outcome;
+using internal bray.runtime.test_host.permanent;
+using internal bray.runtime.test_host.reader;
+using internal bray.runtime.test_host.record;
+using internal bray.runtime.test_host.result;
+
+internal struct Session
+{
+    command: bray.runtime.test_host.command.Command;
+    mut record: bray.runtime.test_host.record.Record;
+    mut leaving: bray.runtime.test_host.outcome.CleanupFailure;
+
+    /// Encodes an outcome with `encode` and keeps it.
+    mut func observe(pos encoded: bray.runtime.test_host.outcome.Encoding) -> bool
+    {
+        return self.record.observe(
+            {
+                encoded = encoded,
+                excess = none,
+                passed = false
+            }
+        );
+    }
+
+    mut func fail(pos kind: u8, pos detail: u64?)
+    {
+        let mut encoded = bray.runtime.test_host.outcome.encoding();
+
+        let failure: bray.runtime.test_host.outcome.Failure =
+        {
+            kind = kind,
+            detail = detail
+        };
+
+        bray.runtime.test_host.outcome.encode_failure(&mut encoded, &failure);
+
+        _ = self.observe(encoded);
+    }
+}
+
+// The process ends with one of these when it can't write a result.
+const COMMAND_UNREADABLE: u8 = 121;
+
+const RESULT_UNWRITABLE: u8 = 122;
+
+const COMMAND_REJECTED: u8 = 123;
+
+const CONTROL_REJECTED: u8 = 124;
+
+static SESSION: Uninit<std.sync.SpinLock<(Session?)>> = internal std.memory.store_without_cleanup<
+    std.sync.SpinLock<(Session?)>
+>(std.sync.SpinLock<(Session?)>(none));
+
+static LIMIT: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(0);
+
+internal func session_lock() -> &std.sync.SpinLock<(Session?)>
+    borrows(&SESSION)
+{
+    return bray.runtime.test_host.permanent.borrow<std.sync.SpinLock<(Session?)>>(&SESSION);
+}
+
+/// Says whether the runner chose this entry. The first question reads the command of the runner.
+@abi(c)
+trusted internal func test_entry_selection(pos entry: u32) -> u8
+{
+    {
+        let mut guard = session_lock().lock();
+        let session = guard.get();
+
+        if session matches none
+        {
+            let command = read_command();
+
+            bray.runtime.test_host.capture.select(&command.capture);
+
+            session.* = Session
+            {
+                command = command,
+                record = bray.runtime.test_host.record.record(),
+                leaving =
+                {
+                    count = 0,
+                    first_status = none
+                }
+            };
+        }
+
+        if let ?current = session
+        {
+            if current.command.entry != entry
+            {
+                return 0;
+            }
+        }
+    }
+
+    let status = bray.runtime.test_host.native.start_thread(bray.runtime.test_host.native.LISTENER);
+
+    if status != 0
+    {
+        fail(bray.runtime.test_host.outcome.THREAD_START, std.numeric.truncate_to<u64>(status));
+    }
+
+    bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.register(
+        observe_event,
+        control = bray.runtime.test_host.cancellation.control
+    );
+
+    return 1;
+}
+
+internal func fail(pos kind: u8, pos detail: u64?)
+{
+    let mut guard = session_lock().lock();
+
+    if let ?mut session = guard.get()
+    {
+        session.fail(kind, detail);
+    }
+}
+
+internal func observe_event(pos event: bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event) -> u32
+{
+    match event
+    {
+        case bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.Started { start_timer(); }
+        case bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.Admitted(handle = root)
+        {
+            bray.runtime.test_host.cancellation.admit(root);
+            start_timer();
+        }
+        case bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.Ended
+        {
+            bray.runtime.test_host.cancellation.end_root();
+        }
+        case bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.Outcome(state = state, payload =
+            payload)
+        {
+            record_outcome(state, payload);
+        }
+        case bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.Report(primary = primary, copy = copy)
+        {
+            return record_report(primary, copy);
+        }
+        case bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.ReturnedError
+        {
+            record_returned_error();
+        }
+        case bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.LeaveFailed(status = status)
+        {
+            let mut guard = session_lock().lock();
+
+            if let ?mut session = guard.get()
+            {
+                session.leaving.count += 1;
+
+                if session.leaving.first_status matches none
+                {
+                    session.leaving.first_status = status;
+                }
+            }
+        }
+        case bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.Finished { finish(); }
+    }
+
+    return bray_runtime_bootstrap.bray.runtime.bootstrap.STATUS_SUCCESS;
+}
+
+internal func start_timer()
+{
+    let limit =
+    {
+        let mut guard = session_lock().lock();
+
+        yield match guard.get()
+        {
+            case ?session { yield session.command.timeout; }
+            case none { yield none; }
+        };
+    };
+
+    if let ?nanoseconds = limit
+    {
+        core.atomic.store<u64, 0>(&LIMIT, nanoseconds);
+
+        let status = bray.runtime.test_host.native.start_thread(bray.runtime.test_host.native.TIMER);
+
+        if status != 0
+        {
+            fail(bray.runtime.test_host.outcome.THREAD_START, std.numeric.truncate_to<u64>(status));
+        }
+    }
+}
+
+internal func record_outcome(pos state: u32, pos payload: usize)
+{
+    let mut guard = session_lock().lock();
+
+    if let ?mut session = guard.get()
+    {
+        match state
+        {
+            case 0 { session.record.complete(); }
+            case 1
+            {
+                let mut encoded = bray.runtime.test_host.outcome.encoding();
+                let source = bray.runtime.test_host.cancellation.source();
+
+                if source == bray.runtime.test_host.cancellation.SOURCE_TIMEOUT
+                {
+                    bray.runtime.test_host.outcome.encode_timed_out(&mut encoded, core.atomic.load<u64, 0>(&LIMIT));
+                }
+                else
+                {
+                    bray.runtime.test_host.outcome.encode_cancelled(
+                        &mut encoded,
+                        by_runner = source == bray.runtime.test_host.cancellation.SOURCE_RUNNER
+                    );
+                }
+
+                session.record.cancel(
+                    {
+                        encoded = encoded,
+                        excess = none,
+                        passed = false
+                    }
+                );
+            }
+            // The report of the panic follows as an event of its own.
+            case 2 {}
+            case 3 { session.fail(bray.runtime.test_host.outcome.RUNTIME_FAILURE, payload as u64); }
+            case _ { panic("an entry published an unknown state"); }
+        }
+    }
+}
+
+internal func record_returned_error()
+{
+    let mut guard = session_lock().lock();
+
+    if let ?mut session = guard.get()
+    {
+        if session.command.error_type().length() == 0
+        {
+            session.fail(bray.runtime.test_host.outcome.ERROR_WITHOUT_TYPE, none);
+
+            return;
+        }
+
+        let mut encoded = bray.runtime.test_host.outcome.encoding();
+
+        bray.runtime.test_host.outcome.encode_returned_error(&mut encoded, session.command.error_type());
+
+        _ = session.observe(encoded);
+    }
+}
+
+trusted internal func record_report(
+    pos pointer: DataPointer<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportPrimary>,
+    pos copy: bray_runtime_bootstrap.bray.runtime.bootstrap.PanicMessageCopy?
+) -> u32
+    uses(raw_memory, foreign_call)
+{
+    // The runtime lends the report and what copies its message until this event ends.
+    let lent = trusted lambda(pos pointer: DataPointer<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportPrimary>)
+        ensures(
+            trusted core.memory.valid_read<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportPrimary>(
+                pointer = pointer,
+                count = 1
+            ),
+            trusted core.memory.aligned_for<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportPrimary>(
+                pointer = pointer
+            ),
+            trusted core.memory.initialized_as<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportPrimary>(
+                pointer = pointer
+            ),
+            trusted bray_runtime_bootstrap.bray.runtime.bootstrap.pool.protocol_access()
+        )
+        executes(pure, total) {};
+
+    lent(pointer);
+
+    let primary = trusted std.memory.read<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportPrimary>(pointer);
+    let mut message = std.bytes.Buffer();
+
+    if let ?callback = copy
+    {
+        let mut part: bytes<512> = [0; 512];
+        let capacity = part.length();
+
+        while message.length() < primary.message_length
+        {
+            let mut length = primary.message_length - message.length();
+
+            if length > capacity
+            {
+                length = capacity;
+            }
+
+            let offset = message.length();
+            let destination = internal std.memory.slice_pointer_mut<u8>(&mut part[..], count = length);
+            let copied = trusted callback(primary.message, offset, destination, length);
+
+            if copied != bray_runtime_bootstrap.bray.runtime.bootstrap.STATUS_SUCCESS
+            {
+                keep_failure(bray.runtime.test_host.outcome.MESSAGE_COPY, copied as u64);
+
+                return copied;
+            }
+
+            if !(internal message.try_append(&part[0..length]))
+            {
+                keep_failure(bray.runtime.test_host.outcome.MESSAGE_STORAGE, none);
+
+                return bray_runtime_bootstrap.bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
+            }
+        }
+    }
+
+    let mut report: bray.runtime.test_host.outcome.Report =
+    {
+        cause = primary.cause,
+        source = none,
+        worker_stage = primary.worker_stage,
+        worker_category = primary.worker_category,
+        worker_native_code = primary.worker_native_code
+    };
+
+    if primary.source_present != 0
+    {
+        report.source =
+        {
+            namespace = [
+                primary.source_namespace_word_0,
+                primary.source_namespace_word_1,
+                primary.source_namespace_word_2,
+                primary.source_namespace_word_3
+            ],
+            file = primary.source_identity,
+            start = primary.source_start,
+            end = primary.source_end,
+            version = primary.source_version
+        };
+    }
+
+    let mut encoded = bray.runtime.test_host.outcome.encoding();
+    let excess = bray.runtime.test_host.outcome.encode_report(&mut encoded, &report, message.as_slice());
+    let mut guard = session_lock().lock();
+
+    if let ?mut session = guard.get()
+    {
+        if !session.record.observe(
+            {
+                encoded = encoded,
+                excess = excess,
+                passed = false
+            }
+        )
+        {
+            return bray_runtime_bootstrap.bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
+        }
+    }
+
+    return bray_runtime_bootstrap.bray.runtime.bootstrap.STATUS_SUCCESS;
+}
+
+internal func keep_failure(pos kind: u8, pos detail: u64?)
+{
+    let mut guard = session_lock().lock();
+
+    if let ?mut session = guard.get()
+    {
+        session.record.fail(kind, detail);
+    }
+}
+
+/// Writes the result of the test, after its product has ended.
+internal func finish()
+{
+    let taken =
+    {
+        let mut guard = session_lock().lock();
+
+        yield std.memory.replace<(Session?)>(guard.get(), none);
+    };
+
+    if let ?current = taken
+    {
+        let mut session = current;
+
+        if session.leaving.count != 0
+        {
+            let mut encoded = bray.runtime.test_host.outcome.encoding();
+
+            bray.runtime.test_host.outcome.encode_cleanup_failure(&mut encoded, &session.leaving);
+
+            _ = session.observe(encoded);
+        }
+
+        if session.record.outcome matches none
+        {
+            session.fail(bray.runtime.test_host.outcome.NO_OUTCOME, none);
+        }
+
+        let (output, error) = bray.runtime.test_host.capture.take();
+
+        let encoded = bray.runtime.test_host.result.encode_result(&session.command, &session.record, &output, &error);
+
+        if let ?result = encoded
+        {
+            if write_result(result.as_slice())
+            {
+                return;
+            }
+        }
+
+        bray.runtime.test_host.native.end_process(RESULT_UNWRITABLE);
+    }
+}
+
+// The exit status names this step, and the runner has no other channel for the cause.
+internal func write_result(pos result: &[u8]) -> bool
+{
+    let key = match consume std.path.NativeText.from_string(&"BRAY_TEST_RESULT_PATH")
+    {
+        case Ok(value) { yield value; }
+        case Error(_) { return false; }
+    };
+
+    let value = match consume std.process.current_environment_value(&key)
+    {
+        case Ok(found)
+        {
+            yield match consume found
+            {
+                case ?present { yield present; }
+                case none { return false; }
+            };
+        }
+        case Error(_) { return false; }
+    };
+
+    let path = match consume std.path.Path.from_native(value)
+    {
+        case Ok(found) { yield found; }
+        case Error(_) { return false; }
+    };
+
+    return write_file(&path, result);
+}
+
+/// Reads the messages of the runner until it closes the stream. Runs on a thread of its own, which the runtime doesn't
+/// know, because nothing may wait for it.
+internal func listen()
+{
+    let mut message: bytes<64> = [0; 64];
+
+    loop
+    {
+        let length = match read_length()
+        {
+            case ?value { yield value; }
+            case none { return; }
+        };
+
+        if length > message.length()
+        {
+            reject(&b"test host rejected a runner control message: "[..], &TooLong, CONTROL_REJECTED);
+        }
+
+        // A read that fails or ends early means that no further message can arrive. The runner still learns the
+        // outcome from the result and the exit status.
+        if !read_exactly(&mut message[0..length])
+        {
+            return;
+        }
+
+        match consume bray.runtime.test_host.command.decode_control(&message[0..length])
+        {
+            case Ok(_)
+            {
+                bray.runtime.test_host.cancellation.request(bray.runtime.test_host.cancellation.SOURCE_RUNNER);
+            }
+            case Error(reader)
+            {
+                reject_reader(&b"test host rejected a runner control message: "[..], &reader, CONTROL_REJECTED);
+            }
+        }
+    }
+}
+
+/// Waits for the time limit of the test, on a thread of its own like the listener.
+internal func wait_for_limit()
+{
+    let limit = core.atomic.load<u64, 0>(&LIMIT);
+
+    let status = internal std.platform.clock_sleep(
+        seconds = limit / 1000000000,
+        nanoseconds = std.numeric.truncate_to<u32>(limit % 1000000000)
+    );
+
+    if internal std.platform.successful_status(status)
+    {
+        bray.runtime.test_host.cancellation.request(bray.runtime.test_host.cancellation.SOURCE_TIMEOUT);
+
+        return;
+    }
+
+    let mut encoded = bray.runtime.test_host.outcome.encoding();
+
+    bray.runtime.test_host.outcome.encode_clock_failure(
+        &mut encoded,
+        category = status.category,
+        native_code = status.native_code
+    );
+
+    let mut guard = session_lock().lock();
+
+    if let ?mut session = guard.get()
+    {
+        _ = session.observe(encoded);
+    }
+}
+
+internal func read_command() -> bray.runtime.test_host.command.Command
+{
+    let length = match read_length()
+    {
+        case ?value { yield value; }
+        case none { return bray.runtime.test_host.native.end_process(COMMAND_UNREADABLE); }
+    };
+
+    if length > bray.runtime.test_host.command.FRAME_LIMIT
+    {
+        return reject(&b"test host rejected the runner's command: "[..], &TooLong, COMMAND_REJECTED);
+    }
+
+    let mut payload = std.bytes.Buffer();
+    let mut part: bytes<4096> = [0; 4096];
+
+    while payload.length() < length
+    {
+        let mut count = length - payload.length();
+
+        if count > part.length()
+        {
+            count = part.length();
+        }
+
+        if !read_exactly(&mut part[0..count]) || !(internal payload.try_append(&part[0..count]))
+        {
+            return bray.runtime.test_host.native.end_process(COMMAND_UNREADABLE);
+        }
+    }
+
+    return match consume bray.runtime.test_host.command.decode_command(payload)
+    {
+        case Ok(command) { yield command; }
+        case Error(reader)
+        {
+            yield reject_reader(&b"test host rejected the runner's command: "[..], &reader, COMMAND_REJECTED);
+        }
+    };
+}
+
+internal func read_length() -> usize?
+{
+    let mut prefix: bytes<4> = [0; 4];
+
+    if !read_exactly(&mut prefix[..])
+    {
+        return none;
+    }
+
+    let mut length: usize = 0;
+
+    for index in 0..prefix.length()
+    {
+        length |= prefix[index] as usize << index * 8;
+    }
+
+    return length;
+}
+
+internal func reject_reader(
+    pos introduction: &[u8],
+    pos reader: &bray.runtime.test_host.reader.Reader,
+    pos status: u8
+) -> never
+{
+    match reader.fault
+    {
+        case ?fault { reject(introduction, &fault, status); }
+        case none { panic("a rejected message names its fault"); }
+    }
+}
+
+// The runner encodes its messages, so this is a defect of the runner. The text gives its report the context.
+internal func reject(pos introduction: &[u8], pos fault: &bray.runtime.test_host.reader.Fault, pos status: u8) -> never
+{
+    write_error(introduction);
+
+    match fault
+    {
+        case bray.runtime.test_host.reader.Fault.Truncated { write_error(&b"it ends early\n"[..]); }
+        case bray.runtime.test_host.reader.Fault.UnexpectedMagic { write_error(&b"it has another format\n"[..]); }
+        case bray.runtime.test_host.reader.Fault.UnsupportedVersion { write_error(&b"it has another version\n"[..]); }
+        case bray.runtime.test_host.reader.Fault.UnknownValue { write_error(&b"it has an unknown value\n"[..]); }
+        case bray.runtime.test_host.reader.Fault.TooLong { write_error(&b"it exceeds a size limit\n"[..]); }
+        case bray.runtime.test_host.reader.Fault.InvalidText { write_error(&b"it has invalid text\n"[..]); }
+        case bray.runtime.test_host.reader.Fault.MissingValue { write_error(&b"it lacks a value\n"[..]); }
+        case bray.runtime.test_host.reader.Fault.TrailingBytes { write_error(&b"bytes follow its end\n"[..]); }
+    }
+
+    bray.runtime.test_host.native.end_process(status);
+}

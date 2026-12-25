@@ -32,8 +32,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let context = self.types.context();
         let usize = crate::native::pointer_integer_type(context, self.request.target());
 
-        let pointer = context.ptr_type(inkwell::AddressSpace::default()).const_null();
-
         let capacity = host
             .capacity_limits()
             .tasks()
@@ -67,28 +65,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             usize.const_int(capacity, false).into(),
             usize.const_all_ones().into(),
             context.i32_type().const_int(capabilities, false).into(),
-            pointer.into(),
-            pointer.into(),
-            pointer.into(),
-            usize.const_zero().into(),
-            usize.const_zero().into(),
         ]);
 
-        let role = RuntimeAbiRole::TestExecutionConfiguration;
-
-        if !host.requirements().requires_role(role) {
-            return Ok(configuration.into());
-        }
-
-        // The test adapter adds the native task callbacks that carry each root's
-        // capture sinks and cancellation into its child tasks.
-        let slot = self.allocate_temporary(configuration_type, "runtime.configuration")?;
-
-        llvm(self.builder.build_store(slot, configuration))?;
-
-        self.invoke_native_runtime(MirRuntimeReference::new(role, self.unit.target().runtime_abi()), &[slot.into()])?;
-
-        llvm(self.builder.build_load(configuration_type, slot, "runtime.configuration"))
+        Ok(configuration.into())
     }
 
     fn require_initialization(&mut self, status: IntValue<'context>) -> Result<(), CodegenFailure> {

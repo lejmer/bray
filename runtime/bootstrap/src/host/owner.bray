@@ -412,8 +412,6 @@ trusted internal func insert_attachment(
             native_thread = native_thread,
             depth = 1,
             closing = false,
-            context_bridge = none,
-            report_observer = none,
             domains = none,
             cleanup = fresh_attachment_exit(identity, native_thread),
             execution = none,

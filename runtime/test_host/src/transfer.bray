@@ -1,0 +1,77 @@
+trusted internal module bray.runtime.test_host.session;
+
+using core.memory;
+using std.fs;
+using std.memory;
+using std.path;
+using internal std.memory;
+using internal std.platform;
+using internal bray.runtime.test_host.capture;
+using internal bray.runtime.test_host.native;
+
+/// Fills the destination from the inherited standard input. Returns `false` when the stream ends or fails before.
+trusted internal func read_exactly(pos destination: &mut [u8]) -> bool
+{
+    let mut filled: usize = 0;
+
+    while filled < destination.length()
+    {
+        let length = destination.length() - filled;
+        let mut transferred: u64 = 0;
+        let pointer = internal std.memory.slice_pointer_mut<u8>(&mut destination[filled..], count = length);
+
+        let status = trusted bray.runtime.test_host.native.read(
+            pointer,
+            length as u64,
+            std.memory.address_of_mut<u64>(&mut transferred)
+        );
+
+        // A signal handler of the test can interrupt a read without ending the stream.
+        if internal std.platform.is_interrupted_status(status)
+        {
+            continue;
+        }
+
+        if !(internal std.platform.successful_status(status)) || transferred == 0
+        {
+            return false;
+        }
+
+        filled += transferred as usize;
+    }
+
+    return true;
+}
+
+/// Writes to the inherited standard error, whatever happens to the output of the test.
+trusted internal func write_error(pos text: &[u8])
+{
+    let mut transferred: u64 = 0;
+
+    _ = trusted bray.runtime.test_host.native.write(
+        bray.runtime.test_host.capture.STREAM_ERROR,
+        internal std.memory.slice_pointer<u8>(text, count = text.length()),
+        text.length() as u64,
+        std.memory.address_of_mut<u64>(&mut transferred)
+    );
+}
+
+trusted internal func write_file(pos path: &std.path.Path, pos contents: &[u8]) -> bool
+{
+    let options = std.fs.OpenOptions(access = std.fs.FileAccess.Write, creation = std.fs.FileCreation.CreateOrTruncate);
+
+    let handle = match consume std.fs.open_file_handle(path, options = options)
+    {
+        case Ok(value) { yield value; }
+        case Error(_) { return false; }
+    };
+
+    // The end of the process closes the file.
+    let opened = trusted lambda(pos handle: u64)
+        ensures(trusted std.fs.file_handle_live(handle = handle))
+        executes(pure, total) {};
+
+    opened(handle);
+
+    return (trusted std.fs.write_all_file_handle(handle, contents)) matches Ok(_);
+}

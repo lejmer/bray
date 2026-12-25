@@ -1,0 +1,108 @@
+@target(
+    target.identity.NAME == "x86_64-unknown-linux-gnu" || target.identity.NAME == "aarch64-unknown-linux-gnu" ||
+        target.identity.NAME == "x86_64-apple-darwin" || target.identity.NAME == "aarch64-apple-darwin"
+)
+trusted internal module bray.runtime.test_host.native;
+
+using core.memory;
+using core.target;
+using internal std.platform;
+using internal std.os.unix;
+using std.memory;
+using std.numeric;
+using internal bray.runtime.test_host.session;
+
+// The process has its own standard streams, so these functions reach the inherited ones directly.
+trusted internal func write(
+    pos stream: u32,
+    pos source: DataPointer<u8>,
+    pos length: u64,
+    pos transferred: DataPointer<u64>
+) -> std.platform.PlatformStatus
+    requires(
+        length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length as usize),
+        length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length as usize),
+        trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = transferred)
+    )
+{
+    return trusted internal std.platform.descriptor_write(
+        std.numeric.truncate_to<i32>(stream),
+        source = source,
+        length = length,
+        transferred = transferred
+    );
+}
+
+trusted internal func read(
+    pos destination: DataPointer<u8>,
+    pos length: u64,
+    pos transferred: DataPointer<u64>
+) -> std.platform.PlatformStatus
+    requires(
+        length == 0 || trusted core.memory.valid_write<u8>(pointer = destination, count = length as usize),
+        trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = transferred)
+    )
+{
+    return trusted internal std.platform.descriptor_read(
+        descriptor = 0,
+        destination = destination,
+        length = length,
+        transferred = transferred
+    );
+}
+
+/// Ends the process at once. The runner reads the reason from the status.
+trusted internal func end_process(pos status: u8) -> never
+    uses(intrinsic)
+{
+    std.os.unix.exit_process(status as i32);
+    trusted core.target.abort();
+}
+
+// The tasks of the threads that this process starts for itself. The runtime doesn't know these threads.
+internal const LISTENER: u32 = 0;
+
+internal const TIMER: u32 = 1;
+
+internal func run_thread(pos task: usize)
+{
+    if task == TIMER as usize
+    {
+        bray.runtime.test_host.session.wait_for_limit();
+    }
+    else
+    {
+        bray.runtime.test_host.session.listen();
+    }
+}
+
+@abi(c)
+trusted func enter_thread(pos context: DataPointer<u8>) -> DataPointer<u8>
+    uses(intrinsic)
+{
+    run_thread(trusted core.target.expose_address<u8>(context));
+
+    return std.memory.null<u8>();
+}
+
+/// Starts a thread that ends with its task or the process. Returns zero, or the failure of the platform.
+trusted internal func start_thread(pos task: u32) -> i64
+    uses(intrinsic)
+{
+    let entry: std.os.unix.ThreadStartRoutine = enter_thread;
+
+    let (status, thread) = std.os.unix.pthread_create(
+        attributes = std.memory.null<std.os.unix.PThreadAttribute>(),
+        entry = entry,
+        context = trusted core.target.from_exposed_address<u8>(address = task as usize)
+    );
+
+    if status == 0
+    {
+        _ = std.os.unix.pthread_detach(thread);
+    }
+
+    return status as i64;
+}

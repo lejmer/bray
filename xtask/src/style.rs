@@ -89,8 +89,6 @@ const RUST_POLICY: rust_style::Policy<'_> = rust_style::Policy {
         "crates/bray-platform-abi",
         "crates/bray-platform-abi-support",
         "crates/bray-platform-abi-temporal",
-        "crates/bray-runtime",
-        "crates/bray-runtime-adapter",
         // The native test programs call the runtime through its native interface.
         "xtask/fixtures",
     ],

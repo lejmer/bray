@@ -39,7 +39,7 @@ trusted internal func task_allocation() -> Admission
         };
     }
 
-    let (admitted, status) = trusted admit_source_task(&selected, false, secured = false);
+    let (admitted, status) = trusted admit_source_task(&selected, secured = false);
 
     if admitted matches none
     {

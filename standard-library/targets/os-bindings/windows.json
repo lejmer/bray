@@ -827,6 +827,27 @@
           ]
         },
         {
+          "name": "exit_process",
+          "native": "ExitProcess",
+          "abi": "system",
+          "parameters": [
+            {
+              "name": "status",
+              "type": "u32",
+              "native_type": "UINT"
+            }
+          ],
+          "result": "unit",
+          "native_result": "void",
+          "link": "Kernel32",
+          "error_state": "does not return",
+          "ownership": "the platform reclaims every resource of the process",
+          "initialization": "no output storage",
+          "dependencies": [
+            "foreign_call"
+          ]
+        },
+        {
           "name": "get_exit_code_process",
           "native": "GetExitCodeProcess",
           "abi": "system",

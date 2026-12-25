@@ -98,7 +98,7 @@ mod tests {
     }
 
     #[test]
-    fn report_provider_roles_have_one_bray_owner_and_no_rust_record_arena() {
+    fn report_provider_roles_have_one_owner() {
         for role in [
             RuntimeAbiRole::ReportRecordAdmission,
             RuntimeAbiRole::ReportRecordTake,
@@ -123,16 +123,6 @@ mod tests {
 
             assert_eq!(owners, [RuntimeArchiveKind::Bootstrap], "{role:?}");
         }
-
-        let (outgoing, _) = include_str!("../../../../crates/bray-runtime/src/outgoing.rs")
-            .rsplit_once("#[cfg(test)]")
-            .expect("the module ends with its tests");
-
-        for obsolete in ["struct Record", "static RECORDS", "Mutex", "Vec<"] {
-            assert!(!outgoing.contains(obsolete), "Rust report storage remains: {obsolete}");
-        }
-
-        assert!(!include_str!("../../../../crates/bray-runtime/src/frame.rs").contains("consume_native_report"));
     }
 
     #[test]

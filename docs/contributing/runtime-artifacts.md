@@ -6,34 +6,19 @@ first, and follow the [artifact storage rules](build-artifacts.md) when sharing 
 ## Build a bundle
 
 ```text
-cargo xtask runtime-artifact build --output <directory> [--target <triple>] [--profile <profile>] [--inspect <artifact>]... [--rust-host <directory>]
+cargo xtask runtime-artifact build --output <directory> [--target <triple>] [--inspect <artifact>]...
 ```
 
-The target defaults to the compiler host and the Cargo profile defaults to `release`. The command creates a
-target-specific directory beneath the output root and transactionally replaces an existing catalog for that target. To
-install the host runtime beside the compiler tools that `cargo xtask` builds, run:
+The target defaults to the compiler host. The command creates a target-specific directory beneath the output root and
+transactionally replaces an existing catalog for that target. To install the host runtime beside the compiler tools that
+`cargo xtask` builds, run:
 
 ```text
 cargo xtask runtime-artifact build --output target/tooling/lib/bray/runtime
 ```
 
-The bundle records its source, dependency, compiler, profile, target, and packaging inputs. Repeated builds authenticate
+The bundle records its source, dependency, compiler, target, and packaging inputs. Repeated builds authenticate
 the metadata and every component archive, then reuse a current runtime without rebuilding it.
-
-## Link the bootstrap into a Rust host
-
-By default, the `bray-runtime` build script builds the Bray runtime bootstrap itself, so `cargo test -p bray-runtime`
-needs no setup. That build compiles the compiler as a build dependency. To link a bootstrap that a bundle build already
-produced, pass `--rust-host <directory>` to `runtime-artifact build`. The directory receives the bootstrap archive with
-the standard library objects it selects, the foreign archives it needs, and a `native-links` file that lists the other
-libraries to link. Then select the `prebuilt-bootstrap` feature and name the directory with an absolute path:
-
-```text
-cargo xtask runtime-artifact build --output target/tooling/lib/bray/runtime --rust-host target/runtime-rust-host
-BRAY_RUNTIME_BOOTSTRAP=<absolute path to target/runtime-rust-host> cargo test -p bray-runtime --lib --no-default-features --features prebuilt-bootstrap
-```
-
-The build script fails when `BRAY_RUNTIME_BOOTSTRAP` is unset. It never falls back to building the bootstrap.
 
 ## Inspect generated runtime code
 
@@ -88,10 +73,24 @@ The test runs 200 seeds and reports the first one that fails. Set `BRAY_THREAD_S
 with the retained executable. Add cases to `xtask/fixtures/native-execution/thread-schedules.bray` instead of writing
 tests that depend on timing. The controller does not simulate memory reordering.
 
+### Test the runtime in Bray
+
+The last step of the smoke test runs the tests in `runtime/bootstrap/tests`. They are an ordinary Bray test product that
+reaches the internals of the bootstrap package, such as the scheduler. To run only those tests, use the toolchain that
+`cargo xtask composition` [assembles](testing.md#native-composition-tests):
+
+```text
+target/tooling/bray --workspace runtime --toolchain-root target/composition/toolchain test --package bray_runtime_bootstrap --product tests --target x86-64-linux
+```
+
+The test host has no test product of its own, because every test product already contains it. The
+[outcome tests](standard-library.md) of the standard library check it from outside. They compare the reported outcomes
+and captured output, and send damaged messages to a test process.
+
 ## Understand component packaging
 
-The catalog separates the Bray bootstrap, the Bray observation support and the test-host adapter. Only the adapter is
-written in Rust, and only test products select it. Ordinary synchronous products select Bray host, entry, reporting and cleanup
+The catalog separates the bootstrap, the observation support and the test host. All three are written in Bray, and only
+test products select the test host. Ordinary synchronous products select Bray host, entry, reporting and cleanup
 units through normal native demand resolution. Common host shutdown releases report and host storage. Products with
 execution demand, including nonempty test hosts, explicitly retire their selected execution services before common
 host shutdown.

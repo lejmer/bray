@@ -9,6 +9,7 @@ using internal std.memory;
 using internal std.io;
 using internal std.platform.successful_status;
 using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.entry.test_host;
 
 trusted internal func primary(
     pos value: &bray.runtime.bootstrap.ReportPrimary,
@@ -16,7 +17,12 @@ trusted internal func primary(
 ) -> u32
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    let observed = trusted bray.runtime.bootstrap.entry.bridge.observe(0, value);
+    let observed = bray.runtime.bootstrap.entry.test_host.notify(
+        bray.runtime.bootstrap.entry.test_host.Event.Report(
+            primary = std.memory.address_of<bray.runtime.bootstrap.ReportPrimary>(value),
+            copy = copy
+        )
+    );
 
     if observed != bray.runtime.bootstrap.STATUS_NOT_INITIALIZED
     {
@@ -182,12 +188,21 @@ trusted internal func entry_failure(pos reason: u32) -> u32
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(intrinsic)
 {
-    let value = bray.runtime.bootstrap.empty_primary();
-    let observed = trusted bray.runtime.bootstrap.entry.bridge.observe(1 + reason, &value);
-
-    if observed != bray.runtime.bootstrap.STATUS_NOT_INITIALIZED
+    if reason == 0
     {
-        return observed;
+        let observed = bray.runtime.bootstrap.entry.test_host.notify(
+            bray.runtime.bootstrap.entry.test_host.Event.ReturnedError
+        );
+
+        if observed != bray.runtime.bootstrap.STATUS_NOT_INITIALIZED
+        {
+            return observed;
+        }
+    }
+    else if bray.runtime.bootstrap.entry.test_host.selected()
+    {
+        // The recorded outcome already says that the test was cancelled or could not run.
+        return bray.runtime.bootstrap.STATUS_SUCCESS;
     }
 
     let locked = lock();

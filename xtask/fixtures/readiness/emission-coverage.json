@@ -117,8 +117,8 @@
     },
     {
       "name": "source run cancellation in MIR",
-      "production": { "path": "crates/bray-runtime/src/native/export.rs", "item": "bray_runtime_root_cancellation_request" },
-      "test": "host_cancellation_wakes_a_suspended_root_into_cancellation_entry"
+      "production": { "path": "crates/bray-codegen-llvm/src/translation/frame/core.rs", "item": "translate_cancellation_entry" },
+      "test": "cancellation_entry_has_its_exact_progress_callback_abi"
     }
   ]
 }

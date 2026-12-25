@@ -113,8 +113,6 @@ internal struct Attachment
     mut cleanup: AttachmentExit?;
     mut execution: ExecutionOwner?;
     mut worker: AttachedWorker?;
-    mut context_bridge: bray.runtime.bootstrap.entry.bridge.Callback?;
-    mut report_observer: bray.runtime.bootstrap.entry.bridge.Observer?;
     mut domains: std.memory.RawBuffer<bray.runtime.bootstrap.host.product.ThreadDomain>?;
 }
 

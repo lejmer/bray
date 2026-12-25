@@ -48,13 +48,6 @@ pub fn demanded_runtime_references_for_mir(mir: &bray_ir::MirUnit) -> BTreeSet<M
         .iter()
         .any(|operation| operation.kind().owns_cleanup_collection());
 
-    // A test host configures its execution through its adapter before lane startup.
-    let configures_test_execution = matches!(
-        mir.kind(),
-        bray_ir::MirUnitKind::ExecutableHost(host)
-            if host.requirements().requires_role(RuntimeAbiRole::TestExecutionConfiguration)
-    );
-
     mir.operations()
         .iter()
         .flat_map(|operation| operation_runtime_references(operation.kind(), runtime_abi))
@@ -117,10 +110,6 @@ pub fn demanded_runtime_references_for_mir(mir: &bray_ir::MirUnit) -> BTreeSet<M
             .filter(|_| owns_collection)
             .map(|role| Some(MirRuntimeReference::new(role, runtime_abi))),
         )
-        .chain(configures_test_execution.then_some(Some(MirRuntimeReference::new(
-            RuntimeAbiRole::TestExecutionConfiguration,
-            runtime_abi,
-        ))))
         .flatten()
         .collect()
 }

@@ -9,7 +9,7 @@ using internal std.platform;
 using internal bray.runtime.bootstrap.entry.bridge.address;
 
 // A scalar native TLS projection permits cleanup shielding while the host lock
-// is held. The enclosing registered entry scope retains the callback provider.
+// is held. Whoever selected the control keeps it valid until it is replaced.
 trusted internal func load_control(pos key: u64) -> Result<usize, u32>
     executes(total)
     uses(intrinsic)
@@ -77,13 +77,13 @@ trusted internal func store_control(
     };
 }
 
-// The control that a native provider or the run of a native thread has selected on this thread, or zero.
+// The control that a test host or the run of a native thread has selected on this thread, or zero.
 trusted internal func selected_control() -> usize
     uses(raw_memory, unchecked_alias, intrinsic)
 {
     let synchronization = trusted &bray.runtime.bootstrap.host.synchronization_pointer().*;
 
-    // Ordinary synchronous entries have never installed a control provider. The
+    // Ordinary synchronous entries never select a control. The
     // monotonic domain flag avoids TLS and key-retirement traffic in that case.
     if core.atomic.load<u64, 4>(&synchronization.control_used) == 0
     {

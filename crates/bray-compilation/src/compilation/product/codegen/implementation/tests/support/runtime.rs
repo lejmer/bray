@@ -88,14 +88,33 @@ pub(in super::super) fn runtime_native_plan_for_sources_target_with_platform_ove
     Arc<bray_codegen_llvm::LlvmCodeGenerator>,
     Arc<crate::compilation::product::codegen::NativeProductPlan>,
 ) {
-    let (backend, compilation) = codegen_compilation(
-        source_request_with_runtime(
-            sources,
-            CompilationOptions::new(WorkerBudget::serial(), product_kind, target)
-                .with_native_link_inputs(native_link_inputs.iter().cloned()),
-        )
-        .with_platform_services(platform_services),
-    );
+    let request = source_request_with_runtime(
+        sources,
+        CompilationOptions::new(WorkerBudget::serial(), product_kind, target)
+            .with_native_link_inputs(native_link_inputs.iter().cloned()),
+    )
+    .with_platform_services(platform_services);
+
+    runtime_native_plan_for_request(
+        request,
+        test_product_identity(),
+        product_kind,
+        runtime_platform_services,
+        configuration,
+    )
+}
+
+pub(in super::super) fn runtime_native_plan_for_request(
+    request: crate::CompilationRequest,
+    product: bray_symbols::ProductIdentity,
+    product_kind: ProductKind,
+    runtime_platform_services: impl IntoIterator<Item = PlatformServiceRole>,
+    configuration: crate::BuildConfiguration,
+) -> (
+    Arc<bray_codegen_llvm::LlvmCodeGenerator>,
+    Arc<crate::compilation::product::codegen::NativeProductPlan>,
+) {
+    let (backend, compilation) = codegen_compilation(request);
 
     let archive = TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
 
@@ -105,8 +124,6 @@ pub(in super::super) fn runtime_native_plan_for_sources_target_with_platform_ove
         RuntimeAbiRole::ALL,
         runtime_platform_services,
     );
-
-    let product = test_product_identity();
 
     let plan = compilation
         .native_product_plan(

@@ -209,7 +209,7 @@ pub enum TestInfrastructureFailureKind {
     ResultFileMissing,
     /// The host's result file is empty after the host exited.
     ResultFileEmpty,
-    /// Runtime cleanup after the test entry failed, with the number of failures per cause.
+    /// Leaving the test entry failed.
     Cleanup(TestCleanupFailures),
     /// The host did not stop within the grace period after its timeout. The detail code is that period in
     /// milliseconds.
@@ -235,69 +235,20 @@ pub enum TestInfrastructureFailureKind {
     ResultUnsupportedVersion,
     /// The host's result exceeds a protocol bound.
     ResultResourceLimit(bray_diagnostics::DiagnosticTestProtocolLimitExceeded),
-    /// Execution services for a test timeout could not be formed or retained.
-    TimeoutRuntime,
-    /// A timeout's native cancellation callback backing could not be admitted.
-    TimeoutCallbackResources,
-    /// A relative timeout cannot be represented in target nanoseconds.
-    TimeoutDeadlineOverflow,
-    /// The configured pending timeout capacity was reached.
-    TimeoutCapacity,
-    /// Pending timeout storage could not be admitted.
-    TimeoutStorage,
-    /// Pending timeout identities were exhausted.
-    TimeoutIdentityExhausted,
-    /// Timeout admission has closed.
-    TimeoutClosed,
+    /// The host could not start one of its own threads. The detail code is the error number of the platform.
+    HostThreadStart,
     /// The target monotonic clock failed with its original platform cause.
     TimeoutClock(bray_runtime_abi::NativePlatformStatus),
 }
 
-/// Failed cleanups of one cause, with the status of the first failure when the cause reports one.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub struct TestCleanupCause {
-    /// Number of failed cleanups.
-    pub count: u32,
-    /// Status of the first failure, absent when the cause reports none or nothing failed.
-    pub first_status: Option<u32>,
-}
-
-impl TestCleanupCause {
-    /// Counts failed cleanups, keeping the status of the first failure.
-    pub fn record(&mut self, count: u32, status: Option<u32>) {
-        if self.count == 0 {
-            self.first_status = status;
-        }
-
-        self.count = self.count.saturating_add(count);
-    }
-}
-
-/// Runtime cleanup failures per cause after one test entry.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+/// Runtime steps that failed while a process left its test entry.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct TestCleanupFailures {
-    /// Execution scopes that could not be retired. The status is a runtime status code.
-    pub execution_scopes: TestCleanupCause,
-    /// Thread attachments that could not be released. The status is the attachment exit code.
-    pub thread_attachments: TestCleanupCause,
-    /// Failed runtime steps around the test entry, before or after it. The status comes from whichever step failed, so
-    /// it has no single code space.
-    pub entry_continuations: TestCleanupCause,
-    /// Product task entries that could not be retired. The status is a runtime status code.
-    pub product_task_entries: TestCleanupCause,
-    /// Rejected timeout registrations that could not be released. The status is a runtime status code.
-    pub timeout_registrations: TestCleanupCause,
-}
-
-impl TestCleanupFailures {
-    /// Returns the number of failures across every cause.
-    pub const fn total(self) -> u64 {
-        self.execution_scopes.count as u64
-            + self.thread_attachments.count as u64
-            + self.entry_continuations.count as u64
-            + self.product_task_entries.count as u64
-            + self.timeout_registrations.count as u64
-    }
+    /// Number of failed steps.
+    pub count: u32,
+    /// Status of the first failure, absent when that step reports none. The status comes from whichever step failed,
+    /// so it has no single code space.
+    pub first_status: Option<u32>,
 }
 
 /// Native termination observed after a test host stopped.

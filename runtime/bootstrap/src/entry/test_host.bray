@@ -1,0 +1,118 @@
+@target(target.platform.native_threads)
+internal module bray.runtime.bootstrap.entry.test_host;
+
+using core.atomic;
+using std.sync;
+using std.thread;
+using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.entry.bridge;
+using internal bray.runtime.bootstrap.entry.bridge.address;
+
+// A test process runs one entry on its main thread. Its host learns through this module what happens to that entry.
+// Every other program registers no host, so each event costs it one load.
+
+internal union Event
+{
+    // The body of a synchronous root starts on this thread, and asks the registered control about its cancellation.
+    Started;
+    // An async root got its task. The handle stays valid until the end of the root is announced.
+    Admitted(handle: u64);
+    Ended;
+    Outcome(state: u32, payload: usize);
+    // The primary stays valid during the event.
+    Report(primary: DataPointer<bray.runtime.bootstrap.ReportPrimary>, copy: bray.runtime.bootstrap.PanicMessageCopy?);
+    ReturnedError;
+    // Leaving the entry failed after its outcome was decided.
+    LeaveFailed(status: u32);
+    // The product has ended, and nothing follows.
+    Finished;
+}
+
+internal callable Host = func(pos event: Event) -> u32;
+
+internal struct Registration
+{
+    host: Host;
+    control: bray.runtime.bootstrap.entry.bridge.Control;
+}
+
+internal static REGISTRATION: std.sync.SpinLock<(Registration?)> = std.sync.SpinLock<(Registration?)>(none);
+
+// The main thread of a test process. Zero in every other program.
+static THREAD: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(0);
+
+/// Registers the host of this process on its main thread, before the entry starts.
+internal func register(pos host: Host, control: bray.runtime.bootstrap.entry.bridge.Control)
+{
+    {
+        let mut guard = REGISTRATION.lock();
+
+        guard.get().* =
+        {
+            host = host,
+            control = control
+        };
+    }
+
+    core.atomic.store<u64, 2>(&THREAD, std.thread.current_platform_identity());
+}
+
+/// Whether the calling thread runs the entry of a test.
+internal func selected() -> bool
+{
+    let thread = core.atomic.load<u64, 1>(&THREAD);
+
+    return thread != 0 && thread == std.thread.current_platform_identity();
+}
+
+/// Tells the host of this process about an event. Returns `STATUS_NOT_INITIALIZED` when the event concerns no host.
+internal func notify(pos event: Event) -> u32
+{
+    if !selected()
+    {
+        return bray.runtime.bootstrap.STATUS_NOT_INITIALIZED;
+    }
+
+    // The host reports events of its own, so it runs outside the lock.
+    let host =
+    {
+        let mut guard = REGISTRATION.lock();
+
+        yield match guard.get()
+        {
+            case ?registration { yield registration.host; }
+            case none { return bray.runtime.bootstrap.STATUS_NOT_INITIALIZED; }
+        };
+    };
+
+    return host(event);
+}
+
+/// Lets the host answer for the cancellation of the synchronous root on this attached thread.
+internal func start_root() -> bool
+{
+    if notify(Event.Started) == bray.runtime.bootstrap.STATUS_NOT_INITIALIZED
+    {
+        return false;
+    }
+
+    let control =
+    {
+        let mut guard = REGISTRATION.lock();
+
+        yield match guard.get()
+        {
+            case ?registration { yield registration.control; }
+            case none { return false; }
+        };
+    };
+
+    bray.runtime.bootstrap.entry.bridge.replace_control(bray.runtime.bootstrap.entry.bridge.address.control(control));
+
+    return true;
+}
+
+internal func publish_outcome(pos outcome: &bray.runtime.bootstrap.ReportOutcome)
+{
+    _ = notify(Event.Outcome(state = outcome.state, payload = outcome.payload));
+}

@@ -4,14 +4,15 @@ use std::path::Path;
 use bray_base::lowercase_hex;
 use bray_project::ProjectGraph;
 use bray_symbols::PackageIdentity;
-use bray_target::NativeTarget;
+use bray_target::{NativeTarget, TargetOutputKind};
 use bray_test_protocol::TestBatchRequest;
 
 use super::api::require_stream;
 use super::batch::{parse_batch_report, run_test_batch, test_batch_plan, test_batch_request};
 use super::driver::source_inventory;
+use super::messages::audit_messages;
 use super::outcome_cases::{OUTCOME_CASES, OutcomeCase, OutcomeExpectation};
-use super::workspace::{PACKAGE_IDENTITY, product_catalog, read_artifact};
+use super::workspace::{PACKAGE_IDENTITY, product_catalog, product_output, read_artifact};
 use crate::native_test_report::{NativeOutcome, NativeTestReport};
 use crate::standard_library::command::BuildError;
 use crate::standard_library::test_catalog::VerifiedTestCatalog;
@@ -66,7 +67,16 @@ pub(super) fn audit_outcomes(
         audit_outcome(report, case, workspace, graph)?;
     }
 
-    Ok(())
+    // The position in the catalog selects the test.
+    let entry = catalog
+        .identities()
+        .iter()
+        .position(|identity| identity.ends_with("timeout_observes_cancellation"))
+        .ok_or_else(|| BuildError::conformance("native outcomes", "no test waits for its cancellation"))?;
+
+    let executable = product_output(workspace, target, OUTCOME_PRODUCT, TargetOutputKind::Executable)?;
+
+    audit_messages(&executable, workspace, entry)
 }
 
 pub(in crate::standard_library) fn outcome_plan_identities(
@@ -125,9 +135,9 @@ fn audit_outcome(
         audit_explicit_source(workspace, graph, case.test_identity, message, source)?;
     }
 
-    require_stream(case.plan_identity, &test.identity, "stdout", &test.stdout, &[])?;
+    require_stream(case.plan_identity, &test.identity, "stdout", &test.stdout, case.stdout)?;
 
-    require_stream(case.plan_identity, &test.identity, "stderr", &test.stderr, &[])
+    require_stream(case.plan_identity, &test.identity, "stderr", &test.stderr, case.stderr)
 }
 
 fn audit_explicit_source(

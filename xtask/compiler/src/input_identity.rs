@@ -29,7 +29,12 @@ const COMMON_SOURCE_INPUTS: &[&str] = &[
     "xtask/src/workspace.rs",
 ];
 const RUNTIME_SOURCE_INPUTS: &[&str] = &[
-    "runtime",
+    // The tests of the runtime and the output of their builds don't affect the runtime artifacts.
+    "runtime/bray-workspace.json",
+    "runtime/bootstrap/bray-package.json",
+    "runtime/bootstrap/src",
+    "runtime/observation",
+    "runtime/test_host",
     "xtask/compiler/src/dependency_audit.rs",
     "xtask/compiler/src/link_map.rs",
     "xtask/compiler/src/native_product.rs",
@@ -39,7 +44,7 @@ const STANDARD_LIBRARY_SOURCE_INPUTS: &[&str] = &[
     "third-party/temporal",
     "xtask/compiler/src/standard_library",
 ];
-const RUNTIME_PACKAGES: &[&str] = &["bray-driver", "bray-llvm-toolchain", "bray-runtime-adapter"];
+const RUNTIME_PACKAGES: &[&str] = &["bray-driver", "bray-llvm-toolchain"];
 const STANDARD_LIBRARY_PACKAGES: &[&str] = &[
     "bray-codegen",
     "bray-compilation",

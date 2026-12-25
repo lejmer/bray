@@ -14,11 +14,6 @@ struct Configuration {
     task_capacity: usize,
     timer_capacity: usize,
     capabilities: u32,
-    invoke: *const u8,
-    admit_context: *const u8,
-    release_context: *const u8,
-    scope_enter: usize,
-    scope_finish: usize,
 }
 
 #[repr(transparent)]

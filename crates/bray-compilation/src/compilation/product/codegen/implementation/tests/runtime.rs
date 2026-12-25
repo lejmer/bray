@@ -1272,17 +1272,16 @@ fn entry_cleanup_panic_preserves_completion_or_appends_after_the_body_panic() {
         trusted internal predicate native_entry();
         @abi(c)
         trusted internal func invoke(pos callback: DataPointer<u8>, pos context: usize,
-            pos main: u32, pos outcome: DataPointer<u8>) -> u32
+            pos outcome: DataPointer<u8>) -> u32
             requires(trusted native_entry()) {
             _ = callback;
             _ = context;
-            _ = main;
             _ = outcome;
             panic("entry cleanup");
         }
     "#;
 
-    let role = RuntimeAbiRole::EntryContinuation;
+    let role = RuntimeAbiRole::SynchronousRootExecution;
 
     let binding = bray_runtime_interface::RuntimeRoleSourceBinding::try_new(role, "app.invoke")
         .expect("fixture runtime role source binding must be valid");
@@ -1405,13 +1404,13 @@ fn entry_cleanup_panic_preserves_completion_or_appends_after_the_body_panic() {
             ++merged;
         }}
 
-        extern unsigned {entry}(void*, uintptr_t, unsigned, Outcome*);
+        extern unsigned {entry}(void*, uintptr_t, Outcome*);
 
         int main(void)
         {{
             Outcome completed = {{0, 73, {{0}}}};
 
-            if ({entry}(0, 0, 0, &completed) != {represented})
+            if ({entry}(0, 0, &completed) != {represented})
                 return 3;
 
             if (completed.state || completed.payload != 73 || reported != 1 || merged)
@@ -1421,7 +1420,7 @@ fn entry_cleanup_panic_preserves_completion_or_appends_after_the_body_panic() {
             panicked.report.source[0] = 11;
             panicked.report.primary_present = 1;
 
-            if ({entry}(0, 0, 0, &panicked) != {represented})
+            if ({entry}(0, 0, &panicked) != {represented})
                 return 5;
 
             if (panicked.state != {panicked} || panicked.report.source[0] != 11 ||
@@ -1432,7 +1431,7 @@ fn entry_cleanup_panic_preserves_completion_or_appends_after_the_body_panic() {
             cancelled.report.source[0] = 11;
             cancelled.report.count = 1;
 
-            if ({entry}(0, 0, 0, &cancelled) != {represented})
+            if ({entry}(0, 0, &cancelled) != {represented})
                 return 11;
 
             if (cancelled.state != {panicked} || cancelled.report.source[0] != 22 ||

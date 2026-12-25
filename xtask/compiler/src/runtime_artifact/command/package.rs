@@ -68,7 +68,6 @@ pub(in crate::runtime_artifact) struct PackageComponent {
 
 pub(in crate::runtime_artifact) struct BuiltComponent {
     pub(in crate::runtime_artifact) kind: RuntimeArchiveKind,
-    pub(in crate::runtime_artifact) archive: PathBuf,
     pub(in crate::runtime_artifact) native_links: Vec<NativeLinkRequirement>,
 }
 

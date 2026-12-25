@@ -63,6 +63,8 @@ static int check_worker_self_stop(void);
 static int check_event_runtime(void);
 static int check_deadline_runtime(void);
 static int check_event_cold_shutdown(void);
+
+static int check_event_names(void);
 static atomic_uint recursive_attachment_status;
 static atomic_uint recursive_attachment_leave_status;
 extern uint32_t bray_runtime_thread_attachment_enter(void);
@@ -315,21 +317,13 @@ _Static_assert(sizeof(RunOutcome) == 184, "native outcome layout");
 
 extern uint32_t bray_runtime_initialization(void);
 
-static atomic_uint cleanup_shield_balance;
-
 extern void bray_runtime_cleanup_shield_enter(void);
 extern void bray_runtime_cleanup_shield_leave(void);
 extern uint8_t bray_runtime_current_run_cancellation_observation(void);
 extern uint8_t bray_runtime_current_run_cancellation_delivery(void);
+extern void bray_runtime_native_thread_control_registration(uint32_t (*control)(uint32_t));
 
-typedef struct
-{
-    void* context;
-    void* report;
-    uint32_t (*control)(uint32_t);
-} EntryCallbacks;
-
-extern uint32_t bray_runtime_entry_context_registration(const EntryCallbacks*, EntryCallbacks*);
+static atomic_uint cleanup_shield_balance;
 
 static uint32_t execution_control(uint32_t operation)
 {
@@ -593,6 +587,92 @@ static int consume_after_allocator_failure(void)
     return 0;
 }
 
+static uintptr_t next_nested_release;
+static uintptr_t nested_release_step;
+
+static void release_nested_report(uintptr_t message, uintptr_t length, RunOutcome* outcome)
+{
+    (void)length;
+    (void)outcome;
+
+    if (message != next_nested_release)
+        abort();
+
+    next_nested_release += nested_release_step;
+}
+
+static PanicReport nested_report(uintptr_t message)
+{
+    const CleanupBundle bundle = {1, NULL, 0};
+    RunOutcome outcome = {0};
+
+    bray_runtime_outgoing_admission(&bundle, &outcome);
+
+    if (outcome.state != 0)
+        abort();
+
+    uintptr_t record = bray_runtime_outgoing_activation(NULL, NULL);
+
+    outcome = (RunOutcome){
+        .state = 2,
+        .report = {
+            .primary_present = 1,
+            .message = message,
+            .release_message = release_nested_report,
+            .consume = bray_runtime_report_consumer,
+        },
+    };
+
+    bray_runtime_outgoing_retirement(record, NULL, &outcome);
+    bray_runtime_outgoing_discharge(&bundle);
+
+    return outcome.report;
+}
+
+// Reports release their primary panic before the suppressed ones, in the order in which these were added.
+static int release_nested_reports(void)
+{
+    PanicReport primary = nested_report(1);
+    PanicReport first = nested_report(2);
+    PanicReport child = nested_report(3);
+    PanicReport last = nested_report(4);
+
+    next_nested_release = 1;
+    nested_release_step = 1;
+
+    bray_runtime_panic_report_suppression(&first, &child);
+    bray_runtime_panic_report_suppression(&primary, &first);
+    bray_runtime_panic_report_suppression(&primary, &last);
+
+    if (bray_runtime_panic_report_destruction(&primary) != 0 || next_nested_release != 5)
+        return 15;
+
+    // A recursive release of this many levels overflows the stack of the main thread.
+    enum
+    {
+        LEVELS = 200000
+    };
+
+    PanicReport report = nested_report(1);
+
+    for (uintptr_t level = 2; level <= LEVELS; ++level)
+    {
+        PanicReport parent = nested_report(level);
+
+        bray_runtime_panic_report_suppression(&parent, &report);
+
+        report = parent;
+    }
+
+    next_nested_release = LEVELS;
+    nested_release_step = UINTPTR_MAX;
+
+    if (bray_runtime_panic_report_destruction(&report) != 0 || next_nested_release != 0)
+        return 16;
+
+    return 0;
+}
+
 static atomic_uint attachment_cleanup_calls;
 static atomic_uint attachment_cleanup_failures;
 static uint64_t previous_attachment;
@@ -729,16 +809,12 @@ static int check_partial_host_formation(unsigned failure_ordinal)
 }
 #endif
 
-static int check_execution_control_bridge(void)
+static int check_execution_control(void)
 {
-    EntryCallbacks selected = {.control = execution_control};
-    EntryCallbacks previous = {0};
-    EntryCallbacks replaced = {0};
-
 #if defined(_WIN32) || defined(__linux__)
     unsigned loads = atomic_load(&key_load_attempts);
 
-    // A domain that has never installed a provider needs no TLS lookup.
+    // A domain in which no entry selected a control needs no TLS lookup.
     bray_runtime_cleanup_shield_enter();
     bray_runtime_cleanup_shield_leave();
 
@@ -746,15 +822,13 @@ static int check_execution_control_bridge(void)
         return 78;
 #endif
 
-    if (bray_runtime_thread_attachment_enter() != 0 ||
-        bray_runtime_entry_context_registration(&selected, &previous) != 0 ||
-        previous.context != NULL ||
-        previous.report != NULL ||
-        previous.control != NULL ||
-        bray_runtime_current_run_cancellation_observation() != 1)
+    if (bray_runtime_thread_attachment_enter() != 0)
         return 78;
 
-    if (bray_runtime_current_run_cancellation_delivery() != 1)
+    bray_runtime_native_thread_control_registration(execution_control);
+
+    if (bray_runtime_current_run_cancellation_observation() != 1 ||
+        bray_runtime_current_run_cancellation_delivery() != 1)
         return 78;
 
     bray_runtime_cleanup_shield_enter();
@@ -766,13 +840,16 @@ static int check_execution_control_bridge(void)
         return 78;
 
     bray_runtime_cleanup_shield_leave();
+
+    if (bray_runtime_current_run_cancellation_delivery() != 0)
+        return 78;
+
     bray_runtime_cleanup_shield_leave();
 
+    // The control of a native thread ends with its attachment.
     if (bray_runtime_current_run_cancellation_delivery() != 1 ||
-        bray_runtime_entry_context_registration(&previous, &replaced) != 0 ||
-        replaced.control != execution_control ||
-        bray_runtime_current_run_cancellation_observation() != 0 ||
-        bray_runtime_thread_attachment_leave() != 0)
+        bray_runtime_thread_attachment_leave() != 0 ||
+        bray_runtime_current_run_cancellation_observation() != 0)
         return 78;
 
     return 0;
@@ -2983,7 +3060,7 @@ int main(void)
     if (attachment_status != 0)
         return attachment_status;
 
-    int control_status = check_execution_control_bridge();
+    int control_status = check_execution_control();
 
     if (control_status != 0)
         return control_status;
@@ -3082,6 +3159,11 @@ int main(void)
     if (allocation_status != 0)
         return allocation_status;
 
+    int nested_report_status = release_nested_reports();
+
+    if (nested_report_status != 0)
+        return nested_report_status;
+
     PanicReport pending = panic_report();
 
     if (shutdown_product() != 4)
@@ -3108,6 +3190,11 @@ int main(void)
 
     if (event_shutdown_status != 0)
         return event_shutdown_status;
+
+    int event_name_status = check_event_names();
+
+    if (event_name_status != 0)
+        return event_name_status;
 
     int retirement_status = check_pool_retirement();
 
@@ -3179,9 +3266,6 @@ int main(void)
 
     if (root_status != 0)
         return root_status;
-
-    if (atomic_load_explicit(&cleanup_shield_balance, memory_order_relaxed) != 0)
-        return 7;
 
 #if defined(_WIN32) || defined(__linux__)
     if (atomic_load(&live_keys) != 0)

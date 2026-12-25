@@ -1,0 +1,147 @@
+internal module bray.runtime.test_host.command;
+
+using std.bytes;
+using std.numeric;
+using internal bray.runtime.test_host.reader;
+
+/// The longest message in either direction.
+internal const FRAME_LIMIT: usize = 16777216;
+
+/// The longest text field in either direction.
+internal const TEXT_LIMIT: usize = 1048576;
+
+/// The command identity and the catalog digest, which the result repeats in the same encoding.
+internal const IDENTITY_START: usize = 12;
+
+internal const IDENTITY_END: usize = 84;
+
+internal union Capture
+{
+    Captured(stream: u64, invocation: u64);
+    Inherited;
+    Discarded;
+}
+
+/// What the runner asks this process to do. One process runs one test.
+internal struct Command
+{
+    payload: std.bytes.Buffer;
+    entry: u32;
+    timeout: u64?;
+    capture: Capture;
+    error_type_start: usize;
+    error_type_end: usize;
+
+    func identity() -> &[u8]
+    {
+        return &self.payload.as_slice()[IDENTITY_START..IDENTITY_END];
+    }
+
+    /// The type of the error that the test can return. It is empty for a test that returns none.
+    func error_type() -> &[u8]
+    {
+        return &self.payload.as_slice()[self.error_type_start..self.error_type_end];
+    }
+}
+
+internal func decode_command(pos payload: std.bytes.Buffer) -> Result<Command, bray.runtime.test_host.reader.Reader>
+{
+    let mut reader = bray.runtime.test_host.reader.reader();
+    let bytes = payload.as_slice();
+
+    reader.header(bytes, &b"BRAYTSCM"[..]);
+    reader.digest(bytes);
+    reader.digest(bytes);
+
+    let entry = std.numeric.truncate_to<u32>(reader.word(bytes));
+    let mut timeout: u64? = none;
+
+    if reader.present(bytes)
+    {
+        timeout = reader.long(bytes);
+    }
+
+    let capture: Capture = match reader.byte(bytes)
+    {
+        case 0
+        {
+            let stream = reader.long(bytes);
+
+            yield Captured(stream = stream, invocation = reader.long(bytes));
+        }
+        case 1 { yield Inherited; }
+        case 2 { yield Discarded; }
+        case _
+        {
+            reader.fail(UnknownValue);
+
+            yield Discarded;
+        }
+    };
+
+    let mut start: usize = 0;
+    let mut end: usize = 0;
+
+    if reader.present(bytes)
+    {
+        let length = std.numeric.truncate_to<usize>(reader.word(bytes));
+
+        if length == 0
+        {
+            reader.fail(MissingValue);
+        }
+
+        if length > TEXT_LIMIT
+        {
+            reader.fail(TooLong);
+        }
+
+        start = reader.skip(bytes, length);
+        end = reader.offset;
+
+        if string.from_utf8(&bytes[start..end]) matches Error(_)
+        {
+            reader.fail(InvalidText);
+        }
+    }
+
+    reader.finish(bytes);
+
+    if reader.fault matches ?_
+    {
+        return Error(reader);
+    }
+
+    return Ok(
+        {
+            payload = payload,
+            entry = entry,
+            timeout = timeout,
+            capture = capture,
+            error_type_start = start,
+            error_type_end = end
+        }
+    );
+}
+
+/// Checks a control message. Its only kind asks to cancel the test.
+internal func decode_control(pos bytes: &[u8]) -> Result<unit, bray.runtime.test_host.reader.Reader>
+{
+    let mut reader = bray.runtime.test_host.reader.reader();
+
+    reader.header(bytes, &b"BRAYTSCT"[..]);
+
+    if reader.byte(bytes) != 0
+    {
+        reader.fail(UnknownValue);
+    }
+
+    reader.finish(bytes);
+
+    if reader.fault matches ?_
+    {
+        return Error(reader);
+    }
+
+    return Ok(unit);
+}

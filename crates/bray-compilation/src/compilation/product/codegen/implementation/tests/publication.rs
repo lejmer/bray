@@ -1,8 +1,6 @@
 use super::support::artifacts::{generated_artifacts, generated_artifacts_of_kind};
 use super::support::mappings::assert_native_callback_entry;
-use super::support::runtime::{
-    runtime_native_plan_for_sources_target, runtime_native_plan_for_sources_target_with_platform_services,
-};
+use super::support::runtime::{runtime_native_plan_for_request, runtime_native_plan_for_sources_target};
 use crate::SelectedTarget;
 use bray_base::NonEmptySharedStr;
 use bray_codegen::{BackendArtifactKind, CodegenLinkage};
@@ -131,7 +129,7 @@ fn native_exports_and_opaque_storage_survive_reachability_and_codegen() {
 }
 
 const FALLBACK_LIBRARY_SOURCE: &str = r#"
-            trusted module app;
+            trusted module std.fixture;
             @layout(c)
             internal struct PlatformStatus {
                 category: u32;
@@ -146,22 +144,57 @@ const FALLBACK_LIBRARY_SOURCE: &str = r#"
             static LIVE: i32 = 3;
         "#;
 
+/// Plans the library as a part of the standard library, the only package whose services are fallbacks.
+fn fallback_library_plan(
+    target: NativeTarget,
+) -> (
+    std::sync::Arc<bray_codegen_llvm::LlvmCodeGenerator>,
+    std::sync::Arc<crate::compilation::product::codegen::NativeProductPlan>,
+) {
+    let package = bray_symbols::PackageIdentity::try_new("std").expect("fixture package identity must be valid");
+
+    let product = bray_symbols::ProductIdentity::try_new(package.clone(), "fixture")
+        .expect("fixture product identity must be valid");
+
+    let binding = PlatformServiceBinding::try_new(PlatformServiceRole::StandardOutputFlush, "std.fixture.flush")
+        .expect("fixture platform service binding must be valid");
+
+    let request = crate::CompilationRequest::with_options(
+        package,
+        vec![crate::test_support::source_input(
+            FALLBACK_LIBRARY_SOURCE,
+            0,
+        )],
+        crate::CompilationOptions::new(
+            crate::WorkerBudget::serial(),
+            ProductKind::Library,
+            SelectedTarget::for_native(target),
+        ),
+    )
+    .with_standard_library_source_authority()
+    .with_platform_services([binding]);
+
+    runtime_native_plan_for_request(
+        request,
+        product,
+        ProductKind::Library,
+        [],
+        crate::BuildConfiguration::Development,
+    )
+}
+
 #[test]
 #[ignore = "tier:native"]
-fn ordinary_library_fallback_publication_is_exact() {
-    let source = FALLBACK_LIBRARY_SOURCE;
-
+fn standard_library_fallback_publication_is_exact() {
     let role = PlatformServiceRole::StandardOutputFlush;
 
-    let binding =
-        PlatformServiceBinding::try_new(role, "app.flush").expect("fixture platform service binding must be valid");
+    let (backend, plan) = fallback_library_plan(NativeTarget::X86_64WindowsMsvc);
 
-    let (backend, plan) = runtime_native_plan_for_sources_target_with_platform_services(
-        &[source],
-        ProductKind::Library,
-        SelectedTarget::for_native(NativeTarget::X86_64WindowsMsvc),
-        &[],
-        [binding],
+    let provided = crate::compilation::product::codegen::link::product_native_definitions(plan.mappings());
+
+    assert!(
+        provided.get(role.native_symbol()) == Some(&bray_symbols::NativeSymbolBinding::Weak),
+        "a weak platform fallback must not suppress a strong provider"
     );
 
     let ir = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
@@ -193,13 +226,7 @@ fn ordinary_library_fallback_publication_is_exact() {
 
     assert!(ir.iter().any(|ir| String::from_utf8_lossy(ir).contains("/alternatename:")));
 
-    let (backend, plan) = runtime_native_plan_for_sources_target_with_platform_services(
-        &[source],
-        ProductKind::Library,
-        SelectedTarget::for_native(NativeTarget::X86_64LinuxGnu),
-        &[],
-        [PlatformServiceBinding::try_new(role, "app.flush").expect("fixture platform service binding must be valid")],
-    );
+    let (backend, plan) = fallback_library_plan(NativeTarget::X86_64LinuxGnu);
 
     let bitcode = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendBitcode);
 
@@ -535,18 +562,10 @@ fn optional_native_storage_keeps_unrelated_library_exports_exact() {
 
 #[test]
 #[ignore = "tier:native"]
-fn mixed_ordinary_library_fallbacks_yield_to_strong_objects_and_lazy_archives() {
-    let source = FALLBACK_LIBRARY_SOURCE;
-
+fn mixed_standard_library_fallbacks_yield_to_strong_objects_and_lazy_archives() {
     let role = PlatformServiceRole::StandardOutputFlush;
 
-    let (backend, plan) = runtime_native_plan_for_sources_target_with_platform_services(
-        &[source],
-        ProductKind::Library,
-        SelectedTarget::for_native(NativeTarget::X86_64WindowsMsvc),
-        &[],
-        [PlatformServiceBinding::try_new(role, "app.flush").expect("fixture platform service binding must be valid")],
-    );
+    let (backend, plan) = fallback_library_plan(NativeTarget::X86_64WindowsMsvc);
 
     let directory = bray_testing::temporary_directory();
 

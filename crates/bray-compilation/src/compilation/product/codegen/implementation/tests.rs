@@ -1,4 +1,5 @@
 mod emission;
+mod empty_library;
 mod hosts;
 mod imported_templates;
 mod lifecycle;

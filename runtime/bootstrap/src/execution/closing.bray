@@ -8,6 +8,7 @@ using std.memory;
 using internal std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
+using internal bray.runtime.bootstrap.entry.test_host;
 
 trusted internal predicate driver_closing(owner: &Current);
 
@@ -215,14 +216,12 @@ trusted internal func driver_shutdown() -> u32
     return trusted finish_driver_attachment(attachment);
 }
 
-// Product shutdown ends its driver before completing the optional native host.
+// Product shutdown ends its driver before completing the optional test host.
 // Nested entry scopes retire only their own driver and never finalize that host.
 @abi(c)
 trusted internal func shutdown() -> u32
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(foreign_call)
 {
-    let control = trusted bray.runtime.bootstrap.entry.bridge.current_control();
     let status = driver_shutdown();
 
     if status != 0 && status != 1
@@ -230,15 +229,11 @@ trusted internal func shutdown() -> u32
         return status;
     }
 
-    if let ?complete = control
+    // The result of a test tells its runner everything, so a test process that wrote one succeeds.
+    if bray.runtime.bootstrap.entry.test_host.notify(bray.runtime.bootstrap.entry.test_host.Event.Finished) ==
+        bray.runtime.bootstrap.STATUS_SUCCESS
     {
-        let finished = trusted complete(3);
-
-        // Zero means no native host was selected. Nonzero encodes status + 1.
-        if finished != 0
-        {
-            return finished - 1;
-        }
+        return bray.runtime.bootstrap.STATUS_SUCCESS;
     }
 
     return status;

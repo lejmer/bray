@@ -12,23 +12,6 @@ pub(crate) fn require_no_normal_dependencies(root: &Path, package: &'static str)
     Ok(())
 }
 
-pub(crate) fn require_absent_normal_dependencies(
-    root: &Path,
-    package: &'static str,
-    forbidden: &[&'static str],
-) -> Result<(), DependencyAuditError> {
-    let names = normal_dependency_names(root, package)?;
-
-    if let Some(dependency) = forbidden
-        .iter()
-        .find(|dependency| names.iter().any(|name| name == **dependency))
-    {
-        return Err(DependencyAuditError::ForbiddenDependency { package, dependency });
-    }
-
-    Ok(())
-}
-
 fn normal_dependency_names(root: &Path, package: &'static str) -> Result<Vec<String>, DependencyAuditError> {
     let output = Command::new("cargo")
         .current_dir(root)
@@ -72,10 +55,6 @@ pub(crate) enum DependencyAuditError {
         package: &'static str,
         dependency: String,
     },
-    ForbiddenDependency {
-        package: &'static str,
-        dependency: &'static str,
-    },
 }
 
 impl fmt::Display for DependencyAuditError {
@@ -92,9 +71,6 @@ impl fmt::Display for DependencyAuditError {
             }
             Self::UnexpectedDependency { package, dependency } => {
                 write!(formatter, "{package} has forbidden normal dependency {dependency}")
-            }
-            Self::ForbiddenDependency { package, dependency } => {
-                write!(formatter, "{package} reaches forbidden normal dependency {dependency}")
             }
         }
     }

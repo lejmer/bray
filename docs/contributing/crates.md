@@ -114,10 +114,6 @@ Compiler libraries and installed Bray tools.
     - Dependency-free native symbol names, status values, fixed-layout records, handles, and callback signatures shared
       by generated code and linked runtime components.
 
-- `bray-runtime-adapter`
-    - Link-isolated native ABI adapter for the test-host runtime component. It publishes only the stable symbols of that
-      component and delegates its implementation to `bray-runtime`.
-
 - `bray-runtime-model`
     - Dependency-light protected-frame, execution-lane, capability, identity, and ABI-version semantics shared by
       compiler contracts and runtime mechanisms.
@@ -137,17 +133,11 @@ Compiler libraries and installed Bray tools.
 
 - `bray-platform-abi-support`
     - Dependency-light native export declarations, raw-memory validation, and portable I/O error mapping shared by the
-      temporal provider and runtime adapter.
+      temporal provider.
 
 - `bray-platform-abi-temporal`
     - Temporal platform ABI exports kept link-isolated from unrelated platform mechanisms and backed by the pinned
       third-party provider.
-
-- `bray-runtime`
-    - Target-independent protected-frame execution, task storage, scheduling, cancellation, observation, and
-      executable-root services over `bray-platform` mechanisms. Its implementation symbols remain internal. Stable
-      native symbols and test-runner protocol integration are present only in explicitly selected `bray-runtime-adapter`
-      artifacts.
 
 - `bray-linker`
     - Typed native link plans, linker and archiver adapters, invocation, and linked artifact results.

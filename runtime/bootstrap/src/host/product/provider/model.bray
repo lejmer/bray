@@ -235,20 +235,6 @@ trusted internal func publish_provider<T>(pos output: DataPointer<T>, pos value:
     trusted std.memory.write<T>(trusted writable(output), value);
 }
 
-trusted internal func provider_view(pos owner: &LoadedProvider) -> bray.runtime.bootstrap.provider.Reference
-    requires(trusted native_host())
-    ensures(trusted bray.runtime.bootstrap.provider.native_reference(reference = &result))
-    executes(pure, total)
-    borrows(owner.native)
-{
-    return
-    {
-        acquisition = bray.runtime.bootstrap.provider.Acquisition {},
-        context = owner.native.context,
-        callbacks = owner.native.callbacks
-    };
-}
-
 trusted internal func same_provider(pos established: &LoadedProvider, pos incoming: &LoadedProvider) -> bool
     requires(trusted native_host())
     uses(raw_memory, intrinsic)

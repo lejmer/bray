@@ -56,9 +56,8 @@ checkout. Rebuild the provisioning executable after changing its pinned distribu
 On Windows, the compiler loads LLVM from `LLVM-C.dll`. If a program exits with `STATUS_DLL_NOT_FOUND` (`0xc0000135`),
 Windows could not find that file.
 
-`cargo check` and `cargo clippy` fail this way when they run the `bray-runtime` build script. `cargo build` and
-`cargo test` do not, because they add the folder that contains the DLL to `PATH`. A test executable that you start
-without Cargo can also fail.
+`cargo run` and `cargo test` add the folder that contains the DLL to `PATH`. An executable that you start without Cargo
+can fail this way.
 
 Add LLVM to `PATH` in the current PowerShell session, from the repository root:
 

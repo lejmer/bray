@@ -18,7 +18,7 @@ use super::smoke::{command_output, standard_library};
 
 // Each fixture is built in development and release modes and must exit with its code. It must write one report line
 // for each cleanup failure that no code receives or for its failed entry, and nothing else.
-const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 36] = [
+const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 40] = [
     (
         "async-panicked-entry",
         include_str!("../../../fixtures/native-execution/async-panicked-entry.bray"),
@@ -56,6 +56,18 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 36] = [
         0,
     ),
     (
+        "foreign-entry-cancellation",
+        include_str!("../../../fixtures/native-execution/foreign-entry-cancellation.bray"),
+        0,
+        0,
+    ),
+    (
+        "foreign-entry-cleanup",
+        include_str!("../../../fixtures/native-execution/foreign-entry-cleanup.bray"),
+        0,
+        0,
+    ),
+    (
         "foreign-owners",
         include_str!("../../../fixtures/native-execution/foreign-owners.bray"),
         0,
@@ -64,6 +76,12 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 36] = [
     (
         "async-cancelled-entry",
         include_str!("../../../fixtures/native-execution/async-cancelled-entry.bray"),
+        1,
+        1,
+    ),
+    (
+        "sync-cancelled-entry",
+        include_str!("../../../fixtures/native-execution/sync-cancelled-entry.bray"),
         1,
         1,
     ),
@@ -136,6 +154,12 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 36] = [
     (
         "same-thread-tasks",
         include_str!("../../../fixtures/native-execution/same-thread-tasks.bray"),
+        0,
+        0,
+    ),
+    (
+        "same-thread-worker-task",
+        include_str!("../../../fixtures/native-execution/same-thread-worker-task.bray"),
         0,
         0,
     ),
@@ -291,7 +315,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 | "sync-async-finalizers"
                 | "async-failing-finalizers" => vec![probe.clone()],
                 "foreign-owners" => vec![owners.clone(), probe.clone()],
-                "nested-native-entry" => vec![caller.clone()],
+                "nested-native-entry" | "foreign-entry-cancellation" | "foreign-entry-cleanup" => vec![caller.clone()],
                 _ => Vec::new(),
             }),
         )
@@ -408,7 +432,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             let stderr = String::from_utf8_lossy(&result.stderr);
 
             let report = match name {
-                "async-cancelled-entry" => "entry was cancelled",
+                "async-cancelled-entry" | "sync-cancelled-entry" => "entry was cancelled",
                 "async-panicked-entry" => "main failed",
                 "closing-thread-cleanup" => "probe",
                 _ => "cleanup failed: error ",
@@ -553,7 +577,7 @@ pub(super) fn c_fixture_library(
         llvm_tool_path(DiagnosticLlvmToolRole::Archiver).map_err(CommandError::NativeCompilerToolUnavailable)?;
 
     let bytes =
-        crate::native_archive::archive_bytes(&archiver, &[bytes], "o").map_err(CommandError::RuntimePartitionTool)?;
+        crate::native_archive::archive_bytes(&archiver, &[bytes], "o").map_err(CommandError::RuntimeArchiver)?;
 
     fs::write(&archive, bytes).map_err(|error| CommandError::write(&archive, error))?;
 

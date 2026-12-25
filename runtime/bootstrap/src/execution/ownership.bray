@@ -36,7 +36,6 @@ trusted internal func publish_admission(pos owner: &bray.runtime.bootstrap.task.
 
 trusted internal func admit_source_task(
     pos selected: &Current,
-    pos root: bool,
     secured: bool
 ) -> (bray.runtime.bootstrap.task.Reference?, u32)
     requires(
@@ -73,65 +72,9 @@ trusted internal func admit_source_task(
 
     let owner = trusted bray.runtime.bootstrap.task.take_retained(reference);
 
-    let status = trusted admit_task_context(selected, &owner, root);
-
-    if status != 0
-    {
-        _ = trusted bray.runtime.bootstrap.task.destroy_claim(&owner);
-
-        trusted bray.runtime.bootstrap.task.dispose_reference(owner);
-
-        return (none, status);
-    }
+    trusted bray.runtime.bootstrap.task.attach_execution(&owner, trusted pin(bound_execution(selected)));
 
     let source: bray.runtime.bootstrap.task.Reference? = owner;
 
     return (source, 0);
-}
-
-trusted internal func admit_task_context(
-    pos selected: &Current,
-    pos reference: &bray.runtime.bootstrap.task.Reference,
-    pos root: bool
-) -> u32
-    requires(
-        trusted view_owned(owner = &selected.acquisition),
-        selected.status == 0,
-        trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference)
-    )
-    ensures(
-        trusted view_owned(owner = &selected.acquisition),
-        trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference)
-    )
-    when(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
-    {
-        ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
-    }
-    uses(foreign_call)
-{
-    trusted bray.runtime.bootstrap.task.attach_execution(reference, trusted pin(bound_execution(selected)));
-
-    let execution = trusted bray.runtime.bootstrap.task.execution_reference(reference);
-    let admission = trusted context_admission(execution);
-
-    if let ?accept = admission
-    {
-        let owner = trusted bray.runtime.bootstrap.task.duplicate_reference(reference);
-
-        return trusted accept(
-            owner,
-            if root
-            {
-                yield 1;
-            }
-            else
-            {
-                yield 0;
-            }
-        );
-    }
-
-    return 0;
 }
