@@ -218,6 +218,22 @@ pub(super) const OUTCOME_CASES: &[OutcomeCase] = &[
             source_available: true,
         },
     ),
+    // More than the pipe of a stream holds, so the test host must read while the test writes.
+    OutcomeCase::new(
+        "output-before-panic",
+        "output_before_a_panic_is_captured",
+        OutcomeExpectation::Panic {
+            cause: "message",
+            message: "panic after output",
+            source_available: true,
+        },
+    )
+    .writing(&[b'x'; 200_000], b"started task|test|"),
+    OutcomeCase::new(
+        "failure-message-over-the-bound",
+        "failure_message_over_the_bound",
+        OutcomeExpectation::ResultLimit,
+    ),
     OutcomeCase::new("recoverable-error", "recoverable_error", OutcomeExpectation::ReturnedError),
     OutcomeCase::timed(
         "timeout-observes-cancellation",
@@ -241,6 +257,8 @@ pub(super) struct OutcomeCase {
     pub(super) test_identity: &'static str,
     pub(super) expectation: OutcomeExpectation,
     pub(super) timed: bool,
+    pub(super) stdout: &'static [u8],
+    pub(super) stderr: &'static [u8],
 }
 
 impl OutcomeCase {
@@ -250,6 +268,8 @@ impl OutcomeCase {
             test_identity,
             expectation,
             timed: false,
+            stdout: &[],
+            stderr: &[],
         }
     }
 
@@ -259,7 +279,17 @@ impl OutcomeCase {
             test_identity,
             expectation,
             timed: true,
+            stdout: &[],
+            stderr: &[],
         }
+    }
+
+    /// Expects the test to have written exactly these bytes.
+    const fn writing(mut self, stdout: &'static [u8], stderr: &'static [u8]) -> Self {
+        self.stdout = stdout;
+        self.stderr = stderr;
+
+        self
     }
 }
 
@@ -277,6 +307,8 @@ pub(super) enum OutcomeExpectation {
         source_available: bool,
     },
     ReturnedError,
+    /// A part of the result was longer than the protocol allows.
+    ResultLimit,
     TimedOut,
     ForcedAfterTimeout,
 }
@@ -310,6 +342,10 @@ impl OutcomeExpectation {
                 is_lowercase_sha256(error_type) && formatted_value.is_none()
             }
             (Self::TimedOut, NativeOutcome::TimedOut { nanoseconds }) => *nanoseconds == 100_000_000,
+            (
+                Self::ResultLimit,
+                NativeOutcome::InfrastructureFailed { failure, detail_code: None, host_termination: None },
+            ) => failure == "result_resource_limit",
             // The runner's cancellation grace period is one second, and the failure reports it in milliseconds.
             (
                 Self::ForcedAfterTimeout,

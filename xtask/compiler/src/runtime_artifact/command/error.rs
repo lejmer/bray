@@ -89,7 +89,9 @@ impl fmt::Display for CommandError {
             Self::Workspace(error) => formatter.write_str(error),
             Self::InputIdentity(error) => formatter.write_str(error),
             Self::DependencyAudit(error) => write!(formatter, "{error}"),
-            Self::Bootstrap(error) | Self::StandardLibraryBundle(error) | Self::PackageTests(error) => formatter.write_str(error),
+            Self::Bootstrap(error) | Self::StandardLibraryBundle(error) | Self::PackageTests(error) => {
+                formatter.write_str(error)
+            }
             Self::Read { path, error } => {
                 write!(formatter, "could not read {}: {error}", path.display())
             }

@@ -435,6 +435,7 @@ fn package_opaque_archive(
     contributions: &BTreeMap<&bray_emitter::ArtifactId, &bray_emitter::ArtifactContribution>,
 ) -> Result<(NativeUnit, Arc<[u8]>), ProductEmissionErrorKind> {
     let (linker, inputs) = linking.ok_or(ProductEmissionErrorKind::MissingLinker)?;
+
     let staging = staging.expect("an opaque member must be staged");
 
     let archive = bray_emitter::construct_package_archive_plan(plan, staging, members, inputs, linker)

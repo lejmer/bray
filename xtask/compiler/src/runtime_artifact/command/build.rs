@@ -111,9 +111,7 @@ fn build_contents(
 ) -> Result<(), CommandError> {
     let root = workspace::root().map_err(CommandError::Workspace)?;
 
-    xtask::progress::run("Auditing runtime dependency boundaries", || {
-        audit_dependency_boundaries(&root)
-    })?;
+    xtask::progress::run("Auditing runtime dependency boundaries", || audit_dependency_boundaries(&root))?;
 
     let metadata_path = output.join(METADATA_FILE_NAME);
 

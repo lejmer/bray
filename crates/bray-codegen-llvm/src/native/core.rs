@@ -298,14 +298,7 @@ pub(crate) fn runtime_configuration_type<'context>(
 ) -> StructType<'context> {
     let usize = pointer_integer_type(context, target);
 
-    context.struct_type(
-        &[
-            usize.into(),
-            usize.into(),
-            context.i32_type().into(),
-        ],
-        false,
-    )
+    context.struct_type(&[usize.into(), usize.into(), context.i32_type().into()], false)
 }
 
 pub(super) fn frame_state_type(context: &Context) -> StructType<'_> {

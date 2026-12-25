@@ -2,9 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-use bray_native_artifact::{
-    NativeArtifactIndex, NativeCoRetentionGroup, NativeContentDigest, NativeUnit,
-};
+use bray_native_artifact::{NativeArtifactIndex, NativeCoRetentionGroup, NativeContentDigest, NativeUnit};
 use bray_runtime_interface::RuntimeArtifactPurpose;
 use bray_symbols::NativeLinkRequirement;
 use bray_target::{NativeTarget, TargetOutputKind};

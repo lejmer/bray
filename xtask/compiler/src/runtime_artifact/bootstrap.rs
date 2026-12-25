@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 
 use bray_compilation::{BuildConfiguration, WorkerBudget};
 use bray_driver::{
-    BuildPhase, DriverBackend, DriverCompilationConfiguration, DriverDependencyInterface, DriverInspectionArtifact, DriverOptions,
-    DriverProductConfiguration, OutputFormat, run_build_request,
+    BuildPhase, DriverBackend, DriverCompilationConfiguration, DriverDependencyInterface, DriverInspectionArtifact,
+    DriverOptions, DriverProductConfiguration, OutputFormat, run_build_request,
 };
 use bray_emitter::ArtifactKind;
 use bray_package_interface::InterfaceProductIdentity;
@@ -341,13 +341,16 @@ fn dependencies(
             let component = BrayRuntimeComponent::ALL
                 .into_iter()
                 .find(|component| component.package() == dependency.product().package().as_str())
-                .ok_or_else(|| format!("runtime project has no component {}", dependency.product().package().as_str()))?;
+                .ok_or_else(|| {
+                    format!("runtime project has no component {}", dependency.product().package().as_str())
+                })?;
 
             let artifact = |kind| component.artifact_path(output, target, kind);
 
             Ok(DriverDependencyInterface::new(
                 dependency.product().package().clone(),
-                InterfaceProductIdentity::try_new(dependency.product().name()).expect("a project product has a valid name"),
+                InterfaceProductIdentity::try_new(dependency.product().name())
+                    .expect("a project product has a valid name"),
                 artifact(TargetOutputKind::PackageInterface),
                 Some(artifact(TargetOutputKind::PackageImplementation)),
             ))

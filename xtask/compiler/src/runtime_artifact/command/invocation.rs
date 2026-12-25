@@ -177,14 +177,8 @@ mod tests {
             ))
         ));
 
-        let options = BuildOptions::parse(
-            [
-                "--output".to_owned(),
-                "runtime".to_owned(),
-            ]
-            .into_iter(),
-        )
-        .unwrap_or_else(|error| panic!("host runtime build options must parse: {error}"));
+        let options = BuildOptions::parse(["--output".to_owned(), "runtime".to_owned()].into_iter())
+            .unwrap_or_else(|error| panic!("host runtime build options must parse: {error}"));
 
         assert_eq!(options.native.target(), None);
         assert_eq!(options.native.output(), std::path::Path::new("runtime"));

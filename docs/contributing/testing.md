@@ -73,10 +73,9 @@ workflow:
 
 | Job                      | Work                                                                                        |
 |--------------------------|---------------------------------------------------------------------------------------------|
-| `build`                  | Builds `xtask-compiler`, `brayc` and `bray`, then the host standard library and runtime bundles and the Rust host bootstrap |
+| `build`                  | Builds `xtask-compiler`, `brayc` and `bray`, then the host standard library and runtime bundles |
 | `compilation-tests`      | Builds and runs the [compiler tests](#compiler-test-tiers) of `bray-compilation`            |
-| `compiler-crate-tests`   | Builds and runs the compiler tests of every other compiler package, runs the examples in documentation comments, checks how fast the language server answers after an edit, then runs clippy over the workspace except the runtime crates |
-| `runtime-tests`          | Builds and runs the `bray-runtime` and `bray-runtime-adapter` tests against the bootstrap from `build`, and runs clippy over both crates |
+| `compiler-crate-tests`   | Builds and runs the compiler tests of every other compiler package, runs the examples in documentation comments, checks how fast the language server answers after an edit, then runs clippy over the workspace |
 | `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
 | `standard-library-api`   | Runs the standard library API and outcome tests                                             |
 | `native-execution`       | Runs the standard library Unicode, provider and interoperability audits, then native readiness |
@@ -95,20 +94,10 @@ the Rust workspace. They run `xtask-compiler` directly from the same path with t
 bundles' input identities match and the tasks reuse the bundles. They set `BRAY_PREBUILT_COMPILER_TOOLS`, which makes
 tasks use the `brayc` and `bray` beside `xtask-compiler` instead of building them with Cargo.
 
-`runtime-tests` still compiles the Rust runtime crate and its tests. It enables the `prebuilt-bootstrap` feature of
-`bray-runtime` instead of the default `bundled-bootstrap` feature, so its build script links the bootstrap from `build`
-rather than compiling the compiler as a build dependency and building the bootstrap again. Every `bray-runtime-adapter`
-test needs its `test-host` feature, which links the runtime, so the job runs them with the same bootstrap. Both crates
-are linted there for the same reason. Linting `bray-runtime-adapter` with `test-host` also lints `bray-runtime` with its
-`test-output` feature.
-
 Clippy runs with `-D warnings`, so any clippy finding or compiler warning fails the job. Lint levels come from the
 workspace `[workspace.lints]` table, and lint configuration from `clippy.toml`. A plain workspace run unifies the
 features of every other package, so it lints all of their code. On each image it lints the code for that host, so
 `cfg(windows)` code is linted on `windows-2025` and `cfg(unix)` code on `ubuntu-24.04`.
-
-A plain `cargo test --workspace` builds `bray-runtime` with its default `bundled-bootstrap` feature, whose build script
-builds the compiler and the bootstrap again. Only nightly and manual runs test and lint the runtime that way.
 
 The input identities also cover the system C and C++ tools of the runner image. While GitHub rolls out a new image
 version, `build` and a later job can run on different versions. That job then rebuilds the bundles it needs. The
@@ -121,9 +110,8 @@ formatting and focused parse or check coverage.
 
 ## Compiler test tiers
 
-The compiler tests are the tests of every compiler package. That is every workspace package except the runtime crates,
-which `runtime-tests` runs against the prebuilt bootstrap, and the task runner and tool packages, which `tool-tests`
-runs. `cargo xtask test compiler` builds the selected packages in one Cargo invocation, so they share one feature set
+The compiler tests are the tests of every compiler package. That is every workspace package except the task
+runner and tool packages, which `tool-tests` runs. `cargo xtask test compiler` builds the selected packages in one Cargo invocation, so they share one feature set
 and each crate compiles once. `--packages compilation` selects only `bray-compilation`, and `--packages others` selects
 every other compiler package. CI runs the two in separate jobs, because building the tests takes most of their time.
 Together they select the same tests as the default `--packages all`. A tier that holds no tests of the selected

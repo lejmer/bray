@@ -81,11 +81,7 @@ pub struct NativeRuntimeConfiguration {
 impl NativeRuntimeConfiguration {
     /// Creates explicit limits for simultaneous task execution and pending timers.
     pub const fn new(task_capacity: usize, timer_capacity: usize) -> Self {
-        Self {
-            task_capacity,
-            timer_capacity,
-            capabilities: 15,
-        }
+        Self { task_capacity, timer_capacity, capabilities: 15 }
     }
 
     /// Returns the maximum simultaneously executing task count.
