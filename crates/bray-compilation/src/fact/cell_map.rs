@@ -1,9 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
-#[cfg(test)]
-use super::FactQueryError;
-use super::{CompilationFactKey, FactCell, SynchronizationComponent};
+use super::{CompilationFactKey, FactCell, FactQueryError, SynchronizationComponent};
 
 /// The facts of one kind in one snapshot.
 ///
@@ -75,7 +73,8 @@ where
         cells.keys().cloned().collect()
     }
 
-    #[cfg(test)]
+    /// Returns whether the result for a key is available without computing it. It can become available at any time, so
+    /// no result may depend on the answer.
     pub(crate) fn is_published(&self, key: &K) -> Result<bool, FactQueryError> {
         let cells = self.cells.lock().unwrap_or_else(|_| {
             panic!(

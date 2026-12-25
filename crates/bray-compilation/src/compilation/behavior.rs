@@ -1,6 +1,7 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
+use bray_base::sorted_unique_shared_slice;
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
     BodyBehaviorCall, BodyBehaviorContributions, BodyBehaviorPhase, BoundCallableTarget, BoundUnitKey,
@@ -31,6 +32,14 @@ struct BodyBehaviorBuilder {
     is_recovered: bool,
     diagnostics: DiagnosticBag,
     required: Vec<BoundUnitKey>,
+}
+
+/// A body that another one runs, directly or through its calls.
+enum ReachedBody {
+    /// The bodies that run as part of a body without a finished behavior.
+    Open(Vec<BoundUnitKey>),
+    /// The behavior of the body, which covers everything that it runs.
+    Finished(Arc<PublishedUnitResult<CheckedBodyBehavior>>),
 }
 
 impl BodyBehaviorBuilder {
@@ -84,27 +93,125 @@ impl Compilation {
     ) -> Result<(CheckedBodyBehavior, DiagnosticBag), FactQueryError> {
         let root_bound = self.bound_unit_with_cancellation(root.clone(), cancellation)?;
         let binding_context = self.binding_context_for(root, cancellation)?;
+        let group = self.body_behavior_group(&binding_context, root, cancellation)?;
 
+        // Which bodies of the group are among the members already.
+        let mut visited = group.iter().map(|key| key == root).collect::<Vec<_>>();
+        let mut members = vec![root.clone()];
+        let mut next = 0;
+        let mut is_recovered = false;
+        let mut static_dependencies = BTreeSet::new();
+        let mut diagnostics = Vec::new();
+
+        // The bodies of the group run each other, so none of them can use the finished result of another.
+        while let Some(member) = members.get(next) {
+            let body = self.direct_body_behavior(&binding_context, member, cancellation)?;
+
+            next += 1;
+            is_recovered |= body.is_recovered;
+            static_dependencies.extend(body.static_dependencies);
+            diagnostics.push(body.diagnostics);
+
+            for required in body.required {
+                if let Ok(position) = group.binary_search(&required) {
+                    if !std::mem::replace(&mut visited[position], true) {
+                        members.push(required);
+                    }
+
+                    continue;
+                }
+
+                let required = self.body_behavior_with_cancellation(required, cancellation)?;
+                let behavior = required.result().value();
+
+                is_recovered |= behavior.is_recovered();
+                static_dependencies.extend(behavior.static_dependencies());
+
+                // The bags share their contents.
+                diagnostics.push(required.result().diagnostics().clone());
+            }
+        }
+
+        let behavior = CheckedBodyBehavior::new(root_bound.result().value().unit(), root.kind(), is_recovered)
+            .with_static_dependencies(static_dependencies)
+            .with_group(group);
+
+        Ok((behavior, DiagnosticBag::merged_all(&diagnostics)))
+    }
+
+    /// Returns the bodies that run `root` and that `root` runs, itself included, in key order. Every other body that
+    /// `root` runs has its behavior afterwards.
+    ///
+    /// The bodies are found level by level and finished from the last one that is called to the first. A query that
+    /// asks for the behavior of each callee would nest as deep as the calls, and would wait for itself in a recursion.
+    fn body_behavior_group(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        root: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<[BoundUnitKey]>, FactQueryError> {
         // The plan owns its keys, which share their contents.
         let bodies = self
             .state
             .fact_runtime
             .complete_batch([root.clone()], cancellation, |key| {
-                let mut body = self.direct_body_behavior(&binding_context, key, cancellation)?;
-                let required = std::mem::take(&mut body.required);
+                if key != root && self.state.checked_body_behaviors.is_published(key)? {
+                    let finished = self.body_behavior_with_cancellation(key.clone(), cancellation)?;
 
-                Ok::<_, FactQueryError>(BatchWork::new(body, required))
+                    return Ok::<_, FactQueryError>(BatchWork::leaf(ReachedBody::Finished(finished)));
+                }
+
+                let required = self.direct_body_behavior(binding_context, key, cancellation)?.required;
+
+                Ok(BatchWork::new(ReachedBody::Open(required.clone()), required))
             })
             .map_err(BatchCompletionError::into_fact_query_error)?;
 
-        let diagnostics = DiagnosticBag::merged_all(bodies.iter().map(|(_, body)| &body.diagnostics));
-        let is_recovered = bodies.iter().any(|(_, body)| body.is_recovered);
-        let static_dependencies = bodies.into_iter().flat_map(|(_, body)| body.static_dependencies);
+        let positions = bodies
+            .iter()
+            .enumerate()
+            .map(|(position, (key, _))| (key, position))
+            .collect::<HashMap<_, _>>();
 
-        let behavior = CheckedBodyBehavior::new(root_bound.result().value().unit(), root.kind(), is_recovered)
-            .with_static_dependencies(static_dependencies);
+        let root_position = positions[root];
 
-        Ok((behavior, diagnostics))
+        let components = bray_base::strongly_connected_components([root_position], |position| {
+            let required = match &bodies[position].1 {
+                ReachedBody::Open(required) => required.as_slice(),
+                ReachedBody::Finished(_) => &[],
+            };
+
+            required.iter().map(|key| positions[key])
+        });
+
+        // A finished body of the same group hides the bodies behind it, but knows the group.
+        let finished = bodies.iter().find_map(|(_, body)| match body {
+            ReachedBody::Finished(finished) => {
+                let group = finished.result().value().group();
+
+                group.binary_search(root).is_ok().then(|| Arc::clone(group))
+            }
+            ReachedBody::Open(_) => None,
+        });
+
+        let group = finished.unwrap_or_else(|| {
+            let component = components
+                .iter()
+                .find(|component| component.contains(&root_position))
+                .expect("a graph contains its root");
+
+            sorted_unique_shared_slice(component.iter().map(|position| bodies[*position].0.clone()))
+        });
+
+        for position in components.into_iter().rev().flatten() {
+            let (key, body) = &bodies[position];
+
+            if matches!(body, ReachedBody::Open(_)) && group.binary_search(key).is_err() {
+                self.body_behavior_with_cancellation(key.clone(), cancellation)?;
+            }
+        }
+
+        Ok(group)
     }
 
     /// Returns what a body contributes by itself, and the bodies that run as part of it.
@@ -606,6 +713,113 @@ mod tests {
         assert_eq!(serial.1, ["first_missing", "second_missing"]);
 
         assert_eq!(serial, parallel);
+    }
+
+    #[test]
+    fn body_behavior_does_not_depend_on_which_body_is_asked_for_first() {
+        const NAMES: [&str; 5] = ["main", "left", "right", "shared", "leaf"];
+
+        let source = r#"
+            trusted module app;
+
+            static First: i32 = 1;
+            static Second: i32 = 2;
+            static Third: i32 = 3;
+
+            func main()
+            {
+                left();
+            }
+
+            func left()
+            {
+                _ = First;
+                shared();
+                right();
+            }
+
+            func right()
+            {
+                _ = Second;
+                left();
+            }
+
+            func shared()
+            {
+                leaf();
+                first_native();
+                right();
+            }
+
+            func leaf()
+            {
+                _ = Third;
+                second_native();
+            }
+
+            @abi(c)
+            extern func first_native() requires(first_missing());
+
+            @abi(c)
+            extern func second_native() requires(second_missing());
+        "#;
+
+        let behaviors = |first: usize| {
+            let compilation = compilation(source);
+            let mut behaviors = std::collections::BTreeMap::new();
+
+            for offset in 0..NAMES.len() {
+                let name = NAMES[(first + offset) % NAMES.len()];
+                let key = crate::test_support::source_function_body_key(&compilation, name);
+
+                let behavior = compilation
+                    .body_behavior(key)
+                    .unwrap_or_else(|error| panic!("body behavior must summarize: {error:?}"));
+
+                let failures = behavior
+                    .diagnostics()
+                    .iter()
+                    .flat_map(|diagnostic| {
+                        diagnostic_source_fragments(&compilation, &DiagnosticBag::single(diagnostic.clone()))
+                    })
+                    .map(|(_, text)| text)
+                    .collect::<Vec<_>>();
+
+                behaviors.insert(
+                    name,
+                    (
+                        behavior.value().static_dependencies().len(),
+                        behavior.value().group().len(),
+                        failures,
+                    ),
+                );
+            }
+
+            // The bodies behind a recursion are shared too.
+            let leaf = crate::test_support::source_function_body_key(&compilation, "leaf");
+
+            assert_eq!(compilation.state.checked_body_behaviors.is_published(&leaf), Ok(true));
+
+            behaviors
+        };
+
+        let expected = behaviors(0);
+
+        assert_eq!(
+            expected.values().map(|(statics, ..)| *statics).collect::<Vec<_>>(),
+            [1, 3, 3, 3, 3]
+        );
+
+        assert_eq!(
+            expected.values().map(|(_, group, _)| *group).collect::<Vec<_>>(),
+            [1, 3, 1, 3, 3]
+        );
+
+        assert_eq!(expected["main"].2, ["first_missing", "second_missing"]);
+
+        for first in 1..NAMES.len() {
+            assert_eq!(behaviors(first), expected);
+        }
     }
 
     #[test]
