@@ -5,7 +5,6 @@ using core.atomic;
 using core.memory;
 using std.memory;
 using internal bray.runtime.bootstrap.host.product;
-using internal bray.runtime.bootstrap.worker;
 
 // Capability bits: cooperative, local, migratable, main. The only lane
 // requirement bit is the main thread.
