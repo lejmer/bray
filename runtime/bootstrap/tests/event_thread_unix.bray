@@ -1,0 +1,36 @@
+@target(target.platform.native_threads && (target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin"))
+trusted module bray.runtime.bootstrap.tests.event_thread;
+
+using core.target;
+using std.memory;
+using internal std.os.unix;
+using internal bray.runtime.bootstrap.tests.event;
+
+@abi(c)
+trusted func run(pos context: DataPointer<u8>) -> DataPointer<u8>
+    uses(intrinsic)
+{
+    internal bray.runtime.bootstrap.tests.event.signal_from_thread(trusted core.target.expose_address<u8>(context));
+
+    return std.memory.null<u8>();
+}
+
+/// Signals the event from a thread that the runtime doesn't know. Returns zero, or the failure of the platform.
+trusted internal func start(pos name: usize) -> i64
+    uses(intrinsic)
+{
+    let entry: std.os.unix.ThreadStartRoutine = run;
+
+    let (status, thread) = std.os.unix.pthread_create(
+        attributes = std.memory.null<std.os.unix.PThreadAttribute>(),
+        entry = entry,
+        context = trusted core.target.from_exposed_address<u8>(address = name)
+    );
+
+    if status == 0
+    {
+        _ = std.os.unix.pthread_detach(thread);
+    }
+
+    return status as i64;
+}

@@ -37,7 +37,7 @@ trusted internal func release_preparation(pos owner: PreparedStart)
         trusted withdraw_registration(&owner.execution.execution, registration);
     }
 
-    trusted release_pin(trusted close_owner(owner.selected, owner.execution));
+    trusted release_pin(trusted close_owner(owner.execution));
 }
 
 // Hands the frame to the scheduler. On a failure the preparation keeps what its release has to undo.

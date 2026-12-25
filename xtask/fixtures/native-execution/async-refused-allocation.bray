@@ -3,6 +3,7 @@ trusted module async_refused_allocation;
 
 using core.atomic;
 using std.task;
+using std.time;
 
 static OPENED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
@@ -56,6 +57,13 @@ async func child(pos value: usize) -> usize
     return value;
 }
 
+async func timed_wait() -> Result<unit, std.time.ClockError>
+{
+    let delay: std.time.Duration = try std.time.Duration(seconds = 0, nanoseconds = 1_000_000);
+
+    return await std.time.sleep_async(delay);
+}
+
 trusted async func main()
     uses(foreign_call)
 {
@@ -65,6 +73,12 @@ trusted async func main()
     await std.task.yield_now();
 
     let value = try await started.join();
+
+    // A timed wait needs an event and a deadline.
+    let waited: Result<unit, std.time.ClockError> = await timed_wait();
+
+    assert(waited matches Ok(_), "the timed wait failed");
+
     let attempts = trusted allocation_attempts(0);
 
     assert(value == 3, "the child lost its value");

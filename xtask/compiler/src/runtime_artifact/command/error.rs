@@ -56,7 +56,6 @@ pub(in crate::runtime_artifact) enum CommandError {
     ObservationSmoke(String),
     EntrySmoke(String),
     PackageTests(String),
-    CleanupReportMissing,
 }
 
 impl CommandError {
@@ -155,7 +154,6 @@ impl fmt::Display for CommandError {
             Self::EntrySmoke(detail) => {
                 write!(formatter, "entry runtime smoke failed: {detail}")
             }
-            Self::CleanupReportMissing => formatter.write_str("runtime smoke did not report its cleanup incident"),
         }
     }
 }

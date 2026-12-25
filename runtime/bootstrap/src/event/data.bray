@@ -18,17 +18,6 @@ internal struct Reference
     acquisition: ReferenceAcquisition;
 }
 
-internal callable Wake =
-    @abi(c)
-    trusted func(pos context: usize, pos notify: u32) -> u32;
-
-@layout(c)
-internal struct Callback
-{
-    context: usize;
-    call: Wake;
-}
-
 @layout(c)
 internal struct Domain
 {
@@ -36,10 +25,10 @@ internal struct Domain
     state: Uninit<State>;
 }
 
+// A signal closes the event for good and wakes every waiter.
 @layout(c)
 internal struct State
 {
-    mut generation: u64;
     mut closed: bool;
     mut head: bray.runtime.bootstrap.task.WaitLink;
     mut tail: bray.runtime.bootstrap.task.WaitLink;
@@ -49,17 +38,9 @@ trusted internal predicate retained_count(owner: &ReferenceAcquisition);
 
 internal predicate retained(owner: &Reference) = retained_count(owner = &owner.acquisition);
 
-trusted internal predicate callback_owned(owner: &Callback);
-
-trusted internal predicate reference_slot(owner: &DataPointer<Reference>);
-
-trusted internal predicate callback_slot(pointer: DataPointer<Callback>);
-
 trusted internal predicate owned_count(owner: &ReferenceAcquisition);
 
 internal predicate owned_reference(owner: &Reference) = owned_count(owner = &owner.acquisition);
-
-trusted internal predicate release_entry(pointer: &DataPointer<Reference>);
 
 // Native names are owned by the resident host, separately from event state. A name holds the number of its entry
 // and the generation of the entry. Entries are numbered from one across all directories of a process.
@@ -71,12 +52,6 @@ internal struct DirectoryEntry
     // The position of the next empty entry in this directory, counted from one, or zero.
     mut next: usize;
 }
-
-trusted internal predicate registration_entry(
-    event: &DataPointer<Reference>,
-    task: &DataPointer<bray.runtime.bootstrap.task.Reference>,
-    callback: DataPointer<Callback>
-);
 
 // The mutation anchor borrows the actual owner and resident acquisition. It
 // separates interior-state mutation from the immutable retained event owner.

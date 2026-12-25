@@ -17,13 +17,6 @@ internal struct Execution
     origin: u64;
 }
 
-// The dispatcher retains this exact active frame and independent output slot
-// throughout the metadata callback. Reentry cannot dispatch or retire the frame.
-trusted internal predicate active_destination(
-    pointer: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    output: DataPointer<Execution>,
-);
-
 trusted internal func active(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
     pos state: u32,
@@ -109,68 +102,4 @@ trusted internal func active(
     };
 
     return execution;
-}
-
-@abi(c)
-trusted internal func snapshot(
-    pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    pos state: u32,
-    pos operation: u32,
-    pos argument: usize,
-    pos output: DataPointer<Execution>,
-) -> u32
-    requires(
-        trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer),
-        trusted active_destination(pointer = pointer, output = output),
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer),
-        trusted active_destination(pointer = pointer, output = output)
-    )
-    uses(raw_memory, unchecked_init)
-{
-    let query = trusted lambda(
-        pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>,
-        pos state: u32,
-        pos operation: u32,
-        pos argument: usize,
-        pos output: DataPointer<Execution>,
-    ) -> Execution?
-        requires(
-            trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer),
-            trusted active_destination(pointer = pointer, output = output),
-        )
-        ensures(
-            trusted core.memory.valid_write<Execution>(pointer = output, count = 1),
-            trusted core.memory.aligned_for<Execution>(pointer = output),
-        )
-    {
-        let acquire = trusted lambda(
-            pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>
-        ) -> bray.runtime.bootstrap.activation.run.Cursor
-            requires(trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer))
-            ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &result))
-            executes(pure, total)
-        {
-            return
-            {
-                root = pointer,
-                pointer = pointer
-            };
-        };
-
-        let mut cursor = trusted acquire(pointer);
-
-        return trusted active(&mut cursor, state, operation, argument);
-    };
-
-    let execution = match consume trusted query(pointer, state, operation, argument, output)
-    {
-        case ?execution { yield execution; }
-        case none { return 3; }
-    };
-
-    trusted std.memory.write<Execution>(output, execution);
-
-    return bray.runtime.bootstrap.STATUS_SUCCESS;
 }

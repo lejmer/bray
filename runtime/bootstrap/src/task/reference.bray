@@ -11,29 +11,6 @@ using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.host.product;
 
-@abi(c)
-trusted internal func retention(
-    pos input: DataPointer<ArenaReference>,
-    pos handle: u64,
-    pos output: DataPointer<Reference>
-) -> u32
-    requires(trusted arena_reference_slot(owner = &input), trusted bray.runtime.bootstrap.host.product.native_host())
-{
-    let directory = trusted borrow_arena_reference(&input);
-    let (acquired, status) = trusted retain_in_arena(directory, handle);
-
-    if acquired matches none
-    {
-        return status;
-    }
-
-    let reference = trusted take_retained(acquired);
-
-    trusted bray.runtime.bootstrap.host.product.publish_provider<Reference>(output, reference);
-
-    return 0;
-}
-
 trusted internal func retain_in_arena(pos owner: &ArenaReference, pos handle: u64) -> (Reference?, u32)
     requires(trusted arena_retained(owner = owner))
     ensures(trusted arena_retained(owner = owner), trusted retained_option(owner = &result.0))

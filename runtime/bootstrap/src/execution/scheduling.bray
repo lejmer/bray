@@ -114,14 +114,14 @@ trusted internal func wake_reference(pos reference: &bray.runtime.bootstrap.task
         ensures(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
     }
 {
-    let execution = trusted bray.runtime.bootstrap.task.execution_reference(reference);
-
     let registration = trusted bray.runtime.bootstrap.task.scheduler_registration(reference);
 
     if registration == 0
     {
         return 0;
     }
+
+    let execution = trusted bray.runtime.bootstrap.task.execution_reference(reference);
 
     // Queue timestamps are optional diagnostic metadata. Waking a task must
     // not acquire a clock or retain the optional deadline service.

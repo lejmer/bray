@@ -111,7 +111,7 @@ trusted internal func retire_scope_descriptor(
 
         if core.atomic.load<u32, 1>(&row.startup) == 1
         {
-            _ = trusted invoke(scope, 5, 0);
+            trusted bray.runtime.bootstrap.execution.leave_worker(scope);
         }
 
         core.atomic.store<u32, 2>(&row.terminal, 1);

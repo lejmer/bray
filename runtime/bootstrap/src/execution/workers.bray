@@ -29,13 +29,7 @@ trusted internal func ensure_workers(pos owner: &bray.runtime.bootstrap.executio
         case none { return 0; }
         case ?attempt
         {
-            let callback: bray.runtime.bootstrap.worker.Callback =
-            {
-                context = 0,
-                call = worker_callback
-            };
-
-            match consume trusted bray.runtime.bootstrap.worker.create_execution(trusted pin(owner), callback)
+            match consume trusted bray.runtime.bootstrap.worker.create(trusted pin(owner))
             {
                 case Ok(service)
                 {

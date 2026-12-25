@@ -1,0 +1,75 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.worker;
+
+using core.memory;
+using core.target;
+using internal std.memory;
+using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.pool;
+using internal bray.runtime.bootstrap.entry;
+using internal bray.runtime.bootstrap.host.product;
+
+trusted internal func retain_descriptor(pos formation: Descriptor) -> (Descriptor, WorkerReference)
+    requires(trusted forming(owner = &formation.marker), trusted retained_worker(owner = &formation.reference.marker))
+    ensures(
+        trusted descriptor_owned(owner = &result.0.marker),
+        trusted retained_worker(owner = &result.0.reference.marker),
+        trusted retained_worker(owner = &result.1.marker)
+    )
+{
+    let observer: WorkerReference =
+    {
+        marker = WorkerMarker {},
+        pointer = std.memory.shared_owner<Worker>(formation.reference.pointer.address)
+    };
+
+    return (formation, observer);
+}
+
+trusted internal func release_descriptor(pos descriptor: Descriptor)
+    requires(
+        trusted descriptor_owned(owner = &descriptor.marker),
+        trusted retained_worker(owner = &descriptor.reference.marker)
+    )
+{
+    trusted release_descriptor_resources(&descriptor);
+}
+
+trusted internal func release_descriptor_resources(pos descriptor: &Descriptor)
+    requires(
+        trusted descriptor_owned(owner = &descriptor.marker),
+        trusted retained_worker(owner = &descriptor.reference.marker)
+    )
+    uses(intrinsic)
+{
+    let row = trusted retained_worker_value(&descriptor.reference);
+
+    let retire =
+    {
+        let mut guard = trusted lock(&row.pool);
+        let state = trusted locked_state(&row.pool, &mut guard);
+
+        if state.live == 0
+        {
+            trusted core.target.abort();
+        }
+
+        state.live -= 1;
+
+        yield if state.stopping && state.live == 0 && !state.completed
+        {
+            state.completed = true;
+
+            yield true;
+        }
+        else
+        {
+            yield false;
+        };
+    };
+
+    if retire
+    {
+        trusted release_execution(&row.pool);
+    }
+}

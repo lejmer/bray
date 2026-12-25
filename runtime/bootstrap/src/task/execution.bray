@@ -75,25 +75,6 @@ internal func flag(pos value: bool) -> u8
     };
 }
 
-@abi(c)
-trusted internal func snapshot(pos pointer: DataPointer<Reference>, pos output: DataPointer<Snapshot>) -> u32
-    requires(trusted reference_slot(owner = &pointer), trusted bray.runtime.bootstrap.host.product.native_host())
-{
-    let reference = trusted borrow_reference(&pointer);
-
-    let value =
-    {
-        let mut guard = trusted lock_cell(reference);
-        let control = guard.get();
-
-        yield snapshot_value(&control.*);
-    };
-
-    trusted bray.runtime.bootstrap.host.product.publish_provider<Snapshot>(output, value);
-
-    return 0;
-}
-
 // A dispatch keeps its own cell reference until all producer and notification
 // callbacks have returned. The active bit is only a branch condition. The
 // producer-issued contract on the complete carrier supplies authority.

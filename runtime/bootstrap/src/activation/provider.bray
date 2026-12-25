@@ -12,20 +12,6 @@ using std.memory;
 // a copied lease nor descriptor fields establish this construction authority.
 trusted internal predicate constructing(token: &bray.runtime.bootstrap.activation.Inactive, context: usize);
 
-@abi(c)
-trusted internal func layout(pos bytes: DataPointer<usize>, pos alignment: DataPointer<usize>)
-    requires(
-        trusted core.memory.valid_write<usize>(pointer = bytes, count = 1),
-        trusted core.memory.aligned_for<usize>(pointer = bytes),
-        trusted core.memory.valid_write<usize>(pointer = alignment, count = 1),
-        trusted core.memory.aligned_for<usize>(pointer = alignment),
-    )
-    uses(raw_memory, unchecked_init)
-{
-    trusted std.memory.write<usize>(bytes, std.memory.size_of<bray.runtime.bootstrap.activation.Header>());
-    trusted std.memory.write<usize>(alignment, std.memory.align_of<bray.runtime.bootstrap.activation.Header>());
-}
-
 trusted internal func initialize_owned(
     pos token: &bray.runtime.bootstrap.activation.Inactive,
     pos context: usize,
@@ -107,68 +93,4 @@ trusted internal func initialize_owned(
         executes(pure, total) {};
 
     initialized(token);
-}
-
-// This entry owns the exact token and record slots as well as the provider's
-// uninitialized header. No caller-controlled field supplies that ownership.
-trusted internal predicate construction_entry(
-    token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-    context: usize,
-    records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
-);
-
-@abi(c)
-trusted internal func initialize(
-    pos token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-    pos context: usize,
-    pos records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
-)
-    requires(trusted construction_entry(token = token, context = context, records = records))
-    ensures(!trusted construction_entry(token = token, context = context, records = records))
-    uses(raw_memory, unchecked_init)
-{
-    let read = trusted lambda(
-        pos token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-        pos context: usize,
-        pos records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
-    ) -> (bray.runtime.bootstrap.activation.Inactive, bray.runtime.bootstrap.ReportRecords)
-        requires(trusted construction_entry(token = token, context = context, records = records))
-        ensures(trusted constructing(token = &result.0, context = context))
-        uses(raw_memory)
-    {
-        let permit = trusted lambda(
-            pos token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-            pos records: DataPointer<bray.runtime.bootstrap.ReportRecords>
-        )
-            ensures(
-                trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Inactive>(pointer = token, count = 1),
-                trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Inactive>(pointer = token),
-                trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = token),
-                trusted core.memory.valid_read<bray.runtime.bootstrap.ReportRecords>(pointer = records, count = 1),
-                trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = records),
-                trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportRecords>(pointer = records),
-            )
-            executes(pure, total) {};
-
-        permit(token, records);
-
-        return (
-            trusted std.memory.read<bray.runtime.bootstrap.activation.Inactive>(token),
-            trusted std.memory.read<bray.runtime.bootstrap.ReportRecords>(records)
-        );
-    };
-
-    let (value, outgoing) = trusted read(token, context, records);
-
-    trusted initialize_owned(&value, context, outgoing);
-
-    let retained = trusted lambda(pos records: DataPointer<bray.runtime.bootstrap.ReportRecords>)
-        ensures(
-            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportRecords>(pointer = records, count = 1),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = records),
-        )
-        executes(pure, total) {};
-
-    retained(records);
-    trusted std.memory.write<bray.runtime.bootstrap.ReportRecords>(records, bray.runtime.bootstrap.empty_records());
 }

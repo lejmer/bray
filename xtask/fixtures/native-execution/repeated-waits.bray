@@ -1,0 +1,51 @@
+@link(name = "bray_allocation_probe")
+trusted module repeated_waits;
+
+using std.time;
+
+const WARM_UP: u32 = 8;
+
+const REPEATS: u32 = 100;
+
+// The call also makes the linker take the allocator of the probe instead of the one of the C library.
+@abi(c)
+@symbol(name = "bray_allocation_probe_end")
+extern trusted func allocation_attempts(pos before: u32) -> u32
+    uses(foreign_call);
+
+// Each wait creates an event and registers a deadline, which signals the event and so wakes the task.
+async func timed_waits(pos count: u32)
+{
+    let mut remaining = count;
+
+    while remaining != 0
+    {
+        let waited: Result<unit, std.time.ClockError> = await timed_wait();
+
+        assert(waited matches Ok(_), "the timed wait failed");
+
+        remaining -= 1;
+    }
+}
+
+async func timed_wait() -> Result<unit, std.time.ClockError>
+{
+    let delay: std.time.Duration = try std.time.Duration(seconds = 0, nanoseconds = 10_000);
+
+    return await std.time.sleep_async(delay);
+}
+
+trusted async func main()
+    uses(foreign_call)
+{
+    await timed_waits(WARM_UP);
+
+    let before = trusted allocation_attempts(0);
+
+    await timed_waits(REPEATS);
+
+    assert(before != 0, "the probe saw no allocation");
+
+    // Only the creation of an event needs memory. Its deadline, its signal and the wake of the task need none.
+    assert(trusted allocation_attempts(before) <= REPEATS, "a repeated wait allocated more than its event");
+}

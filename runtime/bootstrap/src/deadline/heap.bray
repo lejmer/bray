@@ -5,29 +5,19 @@ using core.memory;
 using core.target;
 using std.memory;
 using internal std.memory;
-using internal bray.runtime.bootstrap.event;
 
 trusted internal func earlier(pos left: &Entry, pos right: &Entry) -> bool
 {
     return left.deadline < right.deadline || left.deadline == right.deadline && left.identity < right.identity;
 }
 
-trusted internal func swap(pos rows: &mut [Entry], pos left: usize, pos right: usize)
+internal func swap(pos rows: &mut [Entry], pos left: usize, pos right: usize)
     requires(left < rows.length(), right < rows.length())
-    uses(raw_memory, unchecked_init)
 {
-    if left == right
-    {
-        return;
-    }
+    let saved = rows[left];
 
-    // Each pointer borrows its entry only for the one access, so the two never overlap.
-    let saved = trusted std.memory.read<Entry>(std.memory.address_of_mut<Entry>(&mut rows[left]));
-
-    let replacement = trusted std.memory.read<Entry>(std.memory.address_of_mut<Entry>(&mut rows[right]));
-
-    trusted std.memory.write<Entry>(std.memory.address_of_mut<Entry>(&mut rows[left]), replacement);
-    trusted std.memory.write<Entry>(std.memory.address_of_mut<Entry>(&mut rows[right]), saved);
+    rows[left] = rows[right];
+    rows[right] = saved;
 }
 
 trusted internal func sift_up(pos rows: &mut [Entry], pos mut index: usize)
@@ -70,7 +60,7 @@ trusted internal func sift_down(pos rows: &mut [Entry], pos mut index: usize)
 
 trusted internal func remove_at(pos owner: &mut State, pos index: usize) -> Entry
     requires(trusted heap_owned(owner = &owner.*))
-    ensures(trusted heap_owned(owner = &owner.*), trusted entry_owned(owner = &result))
+    ensures(trusted heap_owned(owner = &owner.*))
     uses(intrinsic, raw_memory)
 {
     if let ?mut entries = owner.entries && index < entries.initialized
@@ -93,35 +83,4 @@ trusted internal func remove_at(pos owner: &mut State, pos index: usize) -> Entr
     }
 
     return trusted core.target.abort();
-}
-
-trusted internal func release(pos domain: &Reference, pos owner: Entry, pos deliver: bool) -> u32
-    requires(trusted retained(owner = domain), trusted entry_owned(owner = &owner))
-    ensures(trusted retained(owner = domain))
-{
-    let callback = trusted take_callback(&owner);
-
-    let status = if deliver
-    {
-        yield trusted bray.runtime.bootstrap.event.invoke_callback(&callback, 1);
-    }
-    else
-    {
-        yield 0;
-    };
-
-    trusted bray.runtime.bootstrap.event.release_callback(callback);
-
-    return status;
-}
-
-trusted internal func take_callback(pos owner: &Entry) -> bray.runtime.bootstrap.event.Callback
-    requires(trusted entry_owned(owner = owner))
-    ensures(trusted bray.runtime.bootstrap.event.callback_owned(owner = &result))
-{
-    return
-    {
-        context = owner.callback.context,
-        call = owner.callback.call
-    };
 }

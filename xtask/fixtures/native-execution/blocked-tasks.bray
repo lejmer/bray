@@ -1,0 +1,99 @@
+@link(name = "bray_native_entry_caller")
+trusted module blocked_tasks;
+
+using core.atomic;
+using std.run;
+using std.task;
+
+// Tasks that announce that they block and then wait for one another. The program hangs when a blocked worker gets
+// no replacement, and when it ends while one of its threads still runs.
+const TASKS: u32 = 8;
+
+const ROUNDS: u32 = 20;
+
+static ARRIVED: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+// Lets the system refuse every new thread, where the target has a limit for that.
+@abi(c)
+@symbol(name = "bray_native_threads_refuse")
+extern trusted func refuse_threads(pos refused: u32)
+    uses(foreign_call);
+
+async func arrive(pos expected: u32)
+{
+    if core.atomic.fetch_add<u32, 3>(&ARRIVED, value = 1) + 1 == expected
+    {
+        core.atomic.notify_all<u32>(&ARRIVED);
+    }
+
+    with _ = std.run.blocking()
+    {
+        loop
+        {
+            let arrived = core.atomic.load<u32, 1>(&ARRIVED);
+
+            if arrived >= expected
+            {
+                break;
+            }
+
+            core.atomic.wait<u32, 1>(&ARRIVED, arrived);
+        }
+    }
+}
+
+trusted func block_without_threads()
+    uses(foreign_call)
+{
+    trusted refuse_threads(1);
+
+    for _ in 0..3
+    {
+        with _ = std.run.blocking() {}
+    }
+
+    trusted refuse_threads(0);
+}
+
+// The blocked worker keeps its tasks when no other worker can start.
+async func block_alone() -> u32
+{
+    block_without_threads();
+
+    await std.task.yield_now();
+
+    return 7;
+}
+
+async func main()
+{
+    let result: u32 = try await block_alone().start().join();
+
+    assert(result == 7, "a task was lost after a refused thread");
+
+    for round in 1..ROUNDS + 1
+    {
+        await arrive_together(round * TASKS);
+    }
+}
+
+async func arrive_together(pos expected: u32)
+{
+    let first = arrive(expected).start();
+    let second = arrive(expected).start();
+    let third = arrive(expected).start();
+    let fourth = arrive(expected).start();
+    let fifth = arrive(expected).start();
+    let sixth = arrive(expected).start();
+    let seventh = arrive(expected).start();
+    let eighth = arrive(expected).start();
+
+    try await first.join();
+    try await second.join();
+    try await third.join();
+    try await fourth.join();
+    try await fifth.join();
+    try await sixth.join();
+    try await seventh.join();
+    try await eighth.join();
+}

@@ -20,7 +20,7 @@ internal struct DrivingResult
 
 internal callable Poll =
     @abi(c)
-    trusted func(pos owner: DataPointer<Reference>) -> DrivingResult
+    trusted func(pos owner: DataPointer<Reference>) -> std.platform.PlatformStatus
         requires(trusted reference_slot(pointer = owner));
 
 internal callable Wait =
@@ -49,21 +49,21 @@ internal callable Retire =
         )
         ensures(!trusted backing_retirement(pointer = pointer));
 
-trusted internal func poll(pos owner: &Reference) -> Result<u32, std.platform.PlatformStatus>
+trusted internal func poll(pos owner: &Reference) -> Result<unit, std.platform.PlatformStatus>
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(foreign_call)
 {
     let operation = (trusted domain(owner)).poll_service;
-    let output = trusted operation(trusted service_pointer(owner));
+    let status = trusted operation(trusted service_pointer(owner));
 
-    return if output.status.category == 0
+    return if status.category == 0
     {
-        yield Ok(output.value);
+        yield Ok(unit);
     }
     else
     {
-        yield Error(output.status);
+        yield Error(status);
     };
 }
 

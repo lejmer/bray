@@ -14,50 +14,12 @@ using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.entry;
 using internal bray.runtime.bootstrap.pool;
 
-@abi(c)
-trusted internal func creation(
-    pos scheduler: DataPointer<bray.runtime.bootstrap.scheduler.Reference>,
-    pos limit: usize,
-    pos output: DataPointer<Reference>
-) -> u32
-    requires(
-        trusted bray.runtime.bootstrap.scheduler.reference_slot(pointer = scheduler),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-    uses(intrinsic)
-{
-    let scheduler_owner = trusted bray.runtime.bootstrap.scheduler.retain_reference(
-        trusted bray.runtime.bootstrap.scheduler.borrow_reference(&scheduler, scheduler)
-    );
-
-    match consume trusted create(scheduler_owner, none, limit)
-    {
-        case Ok(owner)
-        {
-            trusted bray.runtime.bootstrap.host.product.publish_provider<Reference>(output, owner);
-
-            return 0;
-        }
-        case Error((rejected, execution, status))
-        {
-            if execution matches ?_
-            {
-                trusted core.target.abort();
-            }
-
-            trusted bray.runtime.bootstrap.scheduler.destroy_reference(rejected);
-
-            return status;
-        }
-    }
-}
-
 // The execution constructor derives its queue from this exact pin. On
 // rejection, retire the independent queue count and return the same pin.
 trusted internal func create_execution(
     pos execution: bray.runtime.bootstrap.execution.Reference,
     pos limit: usize
-) -> Result<Reference, (bray.runtime.bootstrap.execution.Reference, u32)>
+) -> Result<Reference, bray.runtime.bootstrap.execution.Reference>
     requires(
         trusted bray.runtime.bootstrap.execution.retained(owner = &execution),
         trusted bray.runtime.bootstrap.execution.pinned(owner = &execution),
@@ -65,10 +27,10 @@ trusted internal func create_execution(
     )
     ensures(
         !(result matches Error(_)) || trusted bray.runtime.bootstrap.execution.retained(
-            owner = &bray.runtime.bootstrap.rejected_value(&result).0
+            owner = bray.runtime.bootstrap.rejected_value(&result)
         ),
         !(result matches Error(_)) || trusted bray.runtime.bootstrap.execution.pinned(
-            owner = &bray.runtime.bootstrap.rejected_value(&result).0
+            owner = bray.runtime.bootstrap.rejected_value(&result)
         )
     )
     uses(intrinsic)
@@ -80,7 +42,7 @@ trusted internal func create_execution(
     match consume trusted create(scheduler, execution, limit)
     {
         case Ok(owner) { return Ok(owner); }
-        case Error((rejected_scheduler, rejected, status))
+        case Error((rejected_scheduler, rejected))
         {
             trusted bray.runtime.bootstrap.scheduler.destroy_reference(rejected_scheduler);
 
@@ -89,7 +51,7 @@ trusted internal func create_execution(
                 trusted core.target.abort();
             }
 
-            return Error((trusted bray.runtime.bootstrap.execution.take_pin(rejected), status));
+            return Error(trusted bray.runtime.bootstrap.execution.take_pin(rejected));
         }
     }
 }
@@ -98,7 +60,7 @@ internal func create(
     pos scheduler: bray.runtime.bootstrap.scheduler.Reference,
     pos execution: bray.runtime.bootstrap.execution.Reference?,
     pos limit: usize
-) -> Result<Reference, (bray.runtime.bootstrap.scheduler.Reference, bray.runtime.bootstrap.execution.Reference?, u32)>
+) -> Result<Reference, (bray.runtime.bootstrap.scheduler.Reference, bray.runtime.bootstrap.execution.Reference?)>
     requires(
         trusted bray.runtime.bootstrap.scheduler.retained(owner = &scheduler),
         trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &scheduler),
@@ -117,25 +79,13 @@ internal func create(
         )
     )
 {
-    if !trusted bray.runtime.bootstrap.scheduler.deadline_admission(&scheduler)
-    {
-        let rejected: (bray.runtime.bootstrap.scheduler.Reference, bray.runtime.bootstrap.execution.Reference?, u32) = (
-            scheduler,
-            execution,
-            4
-        );
-
-        return Error(rejected);
-    }
-
     let memory = bray.runtime.bootstrap.heap.value_memory<Domain>();
 
     if std.memory.is_null<Domain>(memory.address)
     {
-        let rejected: (bray.runtime.bootstrap.scheduler.Reference, bray.runtime.bootstrap.execution.Reference?, u32) = (
+        let rejected: (bray.runtime.bootstrap.scheduler.Reference, bray.runtime.bootstrap.execution.Reference?) = (
             scheduler,
-            execution,
-            1
+            execution
         );
 
         return Error(rejected);

@@ -85,7 +85,6 @@ pub fn lower_executable_host(input: ExecutableHostLoweringInput) -> Result<MirUn
         RuntimeAbiRole::RuntimeInitialization,
         RuntimeAbiRole::MainThreadLaneStartup,
         RuntimeAbiRole::ExecutionWorkersStartup,
-        RuntimeAbiRole::ExecutionDeadlinesStartup,
     ] {
         if contract.requirements().requires_role(role) {
             builder.push_operation(

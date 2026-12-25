@@ -254,7 +254,7 @@ uses the [Bray source style guide](bray-style-guide.md#source-files-and-modules)
 
 Scenario-oriented compiled source under `xtask/fixtures` uses `kebab-case` regardless of language. This includes Bray,
 C, C++, Rust, assembly, LLVM IR, and supporting headers. Use lowercase ASCII words or numbers separated by single
-hyphens, such as `async-tasks.bray`, `static-storage-host.c`, `static-storage-host.h`, or `runtime-smoke.rs`.
+hyphens, such as `async-tasks.bray`, `static-storage-host.c`, `static-storage-host.h`, or `runtime-sync-smoke.rs`.
 Module and declaration names continue to follow their language's identifier rules.
 
 Keep structural entry filenames such as `main.bray`, `main.rs`, `lib.rs`, and `build.rs` unchanged. Token and

@@ -322,7 +322,7 @@ fn bootstrap_status_entries_contain_body_failures_without_attaching() {
         "#
             );
 
-            let role = RuntimeAbiRole::ThreadAttachmentCleanup;
+            let role = RuntimeAbiRole::ProviderDomainAccess;
 
             let binding = bray_runtime_interface::RuntimeRoleSourceBinding::try_new(role, "app.register")
                 .expect("fixture runtime role source binding must be valid");
@@ -386,7 +386,7 @@ fn bootstrap_status_cancellation_returns_native_failure_without_reporting_a_pani
         }
     "#;
 
-    let role = RuntimeAbiRole::ThreadAttachmentCleanup;
+    let role = RuntimeAbiRole::ProviderDomainAccess;
 
     let binding = bray_runtime_interface::RuntimeRoleSourceBinding::try_new(role, "app.register")
         .expect("fixture runtime role source binding must be valid");

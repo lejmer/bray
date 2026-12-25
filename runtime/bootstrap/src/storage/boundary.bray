@@ -9,64 +9,9 @@ using internal bray.runtime.bootstrap;
 
 trusted internal predicate lease_slot(pointer: DataPointer<Lease>);
 
-@abi(c)
-trusted internal func admit(pos descriptor: DataPointer<Descriptor>, pos destination: DataPointer<Lease>) -> u32
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_read<Descriptor>(pointer = descriptor, count = 1),
-        trusted core.memory.initialized_as<Descriptor>(pointer = descriptor),
-        trusted core.memory.aligned_for<Descriptor>(pointer = descriptor),
-        trusted core.memory.valid_read<Lease>(pointer = destination, count = 1),
-        trusted core.memory.initialized_as<Lease>(pointer = destination),
-        trusted core.memory.valid_write<Lease>(pointer = destination, count = 1),
-        trusted core.memory.aligned_for<Lease>(pointer = destination),
-    )
-    ensures(
-        result != 0 || trusted lease_slot(pointer = destination),
-        result != 0 || trusted core.memory.valid_read<Lease>(pointer = destination, count = 1),
-        result != 0 || trusted core.memory.initialized_as<Lease>(pointer = destination),
-        trusted core.memory.valid_write<Lease>(pointer = destination, count = 1),
-        trusted core.memory.aligned_for<Lease>(pointer = destination),
-        trusted core.memory.initialized_as<Descriptor>(pointer = descriptor),
-    )
-    uses(raw_memory, unchecked_init)
-{
-    let previous: Lease = trusted std.memory.read<Lease>(destination);
-
-    if previous.domain != 0 || previous.shape != 0 || previous.slot != 0 || previous.epoch != 0 || previous.address != 0
-    {
-        return 3;
-    }
-
-    let value: Descriptor = trusted std.memory.read<Descriptor>(descriptor);
-
-    if !valid_layout(&value)
-    {
-        return 3;
-    }
-
-    let lease: Lease = trusted admit_value(value, destination);
-
-    if lease.slot == 0
-    {
-        return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
-    }
-
-    trusted std.memory.write<Lease>(destination, lease);
-
-    return bray.runtime.bootstrap.STATUS_SUCCESS;
-}
-
-trusted internal func admit_value(pos descriptor: Descriptor, pos destination: DataPointer<Lease>) -> Lease
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_write<Lease>(pointer = destination, count = 1),
-        trusted core.memory.aligned_for<Lease>(pointer = destination),
-    )
-    ensures(
-        trusted core.memory.valid_write<Lease>(pointer = destination, count = 1),
-        trusted core.memory.aligned_for<Lease>(pointer = destination),
-    )
+// Reserves storage of this shape for one owner. An empty lease means that the memory was refused.
+trusted internal func admit_value(pos descriptor: Descriptor) -> Lease
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut prepared = bray.runtime.bootstrap.pool.growth.empty();
 
@@ -140,31 +85,6 @@ trusted internal func admit_locked(
     pool.remaining_epochs -= 1;
 
     return Ok(reserve_lease(pool, index));
-}
-
-@abi(c)
-trusted internal func activate(
-    pos pointer: DataPointer<Lease>,
-    pos descriptor: DataPointer<Descriptor>
-) -> DataPointer<u8>
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted lease_slot(pointer = pointer),
-        trusted core.memory.valid_read<Lease>(pointer = pointer, count = 1),
-        trusted core.memory.initialized_as<Lease>(pointer = pointer),
-        trusted core.memory.aligned_for<Lease>(pointer = pointer),
-        trusted core.memory.valid_read<Descriptor>(pointer = descriptor, count = 1),
-        trusted core.memory.initialized_as<Descriptor>(pointer = descriptor),
-        trusted core.memory.aligned_for<Descriptor>(pointer = descriptor),
-    )
-    ensures(trusted lease_slot(pointer = pointer))
-    uses(raw_memory)
-{
-    let lease: Lease = trusted std.memory.read<Lease>(pointer);
-    let value: Descriptor = trusted std.memory.read<Descriptor>(descriptor);
-    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-
-    return activate_value(guard.get(), &lease, &value);
 }
 
 @abi(c)

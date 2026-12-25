@@ -61,7 +61,6 @@ fn smoke_test_direct_hooks(package: &Package, target: NativeTarget, directory: &
         target,
         directory,
         &native_links,
-        &[],
     )?;
 
     let empty = directory.join("runtime-observation-empty.bin");

@@ -135,19 +135,6 @@ trusted internal func create_worker_context(
     return bray.runtime.bootstrap.worker.no_failure();
 }
 
-// A caller running on an OS worker or holding a dispatch cannot join peers
-// that may depend on that continuing execution, including another root's pool.
-trusted internal func must_defer_shutdown(pos selected: &Current) -> bool
-    requires(trusted view_owned(owner = &selected.acquisition), selected.status == 0)
-    ensures(trusted view_owned(owner = &selected.acquisition))
-{
-    let value = trusted context(selected);
-
-    return value.worker_attached || core.atomic.load<usize, 0>(&value.task) != 0 || core.atomic.load<usize, 0>(
-        &value.invocation
-    ) != 0;
-}
-
 trusted internal func worker_current(pos scope: &bray.runtime.bootstrap.worker.Scope) -> Current
     requires(trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker))
     ensures(

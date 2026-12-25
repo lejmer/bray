@@ -10,27 +10,6 @@ using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host.product;
 
-@abi(c)
-trusted internal func creation(
-    pos capabilities: u32,
-    pos main: u64,
-    pos limit: usize,
-    pos output: DataPointer<Reference>
-) -> u32
-    requires(trusted bray.runtime.bootstrap.host.product.native_host())
-{
-    match consume trusted create(capabilities, main, limit)
-    {
-        case ?reference
-        {
-            trusted bray.runtime.bootstrap.host.product.publish_provider<Reference>(output, reference);
-
-            return 0;
-        }
-        case none { return 1; }
-    }
-}
-
 internal func create(pos capabilities: u32, pos main: u64, pos limit: usize) -> Reference?
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(
@@ -48,7 +27,6 @@ internal func create(pos capabilities: u32, pos main: u64, pos limit: usize) -> 
         limit = limit,
         state = std.sync.SpinLock<State>(
             {
-                deadline_closed = false,
                 worker_closed = false,
                 entries = none,
                 queues = none,
@@ -98,36 +76,6 @@ trusted internal func initialize(pos memory: core.memory.OwnedPointer<Domain>, p
     };
 }
 
-trusted internal func borrow_reference(
-    pos input: &DataPointer<Reference>,
-    pos pointer: DataPointer<Reference>
-) -> &Reference
-    requires(trusted reference_slot(pointer = pointer))
-    ensures(trusted retained(owner = result))
-    executes(pure, total)
-    uses(raw_memory, unchecked_alias)
-{
-    _ = input;
-
-    let permit = trusted lambda(pos pointer: DataPointer<Reference>)
-        requires(trusted reference_slot(pointer = pointer))
-        ensures(
-            trusted core.memory.valid_read<Reference>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<Reference>(pointer = pointer),
-            trusted core.memory.initialized_as<Reference>(pointer = pointer),
-            trusted core.memory.shared_alias_valid<Reference>(pointer = pointer, count = 1),
-            trusted core.memory.epoch_current<Reference>(pointer = pointer, count = 1),
-            trusted core.memory.synchronized_access<Reference>(pointer = pointer, count = 1),
-            trusted core.memory.movement_stable<Reference>(pointer = pointer, count = 1),
-            trusted core.memory.finalization_pending<Reference>(pointer = pointer, count = 1)
-        )
-        executes(pure, total) {};
-
-    trusted permit(pointer);
-
-    return trusted &pointer.*;
-}
-
 trusted internal func domain(pos owner: &Reference) -> &Domain
     requires(trusted retained(owner = owner))
     ensures(trusted std.sync.spin_lock.valid(&result.state.instance))
@@ -162,42 +110,6 @@ trusted internal func lock(pos value: &Domain) -> std.sync.SpinLockGuard<State>
     )
 {
     return value.state.lock();
-}
-
-// The native caller transfers its actual queue owner exactly once. Other
-// retained queue owners remain independent of this native handle.
-trusted internal predicate retirement_entry(pointer: DataPointer<Reference>);
-
-@abi(c)
-trusted internal func destruction(pos pointer: DataPointer<Reference>)
-    requires(trusted reference_slot(pointer = pointer), trusted retirement_entry(pointer = pointer))
-    ensures(!trusted reference_slot(pointer = pointer), !trusted retirement_entry(pointer = pointer))
-{
-    let retire = trusted lambda(pos slot: DataPointer<Reference>) -> Reference
-        requires(trusted reference_slot(pointer = slot), trusted retirement_entry(pointer = slot))
-        ensures(
-            trusted retained(owner = &result),
-            trusted owned_reference(owner = &result),
-            !trusted reference_slot(pointer = slot),
-            !trusted retirement_entry(pointer = slot),
-        )
-        uses(raw_memory)
-    {
-        let permit = trusted lambda(pos slot: DataPointer<Reference>)
-            requires(trusted reference_slot(pointer = slot), trusted retirement_entry(pointer = slot))
-            ensures(
-                trusted core.memory.valid_read<Reference>(pointer = slot, count = 1),
-                trusted core.memory.initialized_as<Reference>(pointer = slot),
-                trusted core.memory.aligned_for<Reference>(pointer = slot)
-            )
-            executes(pure, total) {};
-
-        trusted permit(slot);
-
-        return trusted std.memory.read<Reference>(slot);
-    };
-
-    trusted destroy_reference(trusted retire(pointer));
 }
 
 trusted internal func destroy_reference(pos reference: Reference)

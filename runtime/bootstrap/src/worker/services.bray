@@ -19,7 +19,7 @@ internal callable Demand =
 
 internal callable Stop =
     @abi(c)
-    trusted func(pos owner: DataPointer<Reference>, pos defer: bool)
+    trusted func(pos owner: DataPointer<Reference>)
         requires(trusted reference_slot(pointer = owner));
 
 internal callable Destroy =
@@ -62,14 +62,14 @@ trusted internal func request(pos owner: &Reference, pos operation: u32) -> Fail
     return trusted service(trusted service_pointer(owner), operation);
 }
 
-trusted internal func close(pos owner: &Reference, pos defer: bool)
+trusted internal func close(pos owner: &Reference)
     requires(trusted retained(owner = &owner.marker))
     ensures(trusted retained(owner = &owner.marker))
     uses(foreign_call)
 {
     let operation = (trusted domain(owner)).stop_service;
 
-    trusted operation(trusted service_pointer(owner), defer);
+    trusted operation(trusted service_pointer(owner));
 }
 
 internal const func optional_view(pos owner: &((&Reference)?)) -> &Reference
@@ -131,8 +131,8 @@ trusted internal func demand_service(pos owner: DataPointer<Reference>, pos oper
 }
 
 @abi(c)
-trusted internal func stop_service(pos owner: DataPointer<Reference>, pos defer: bool)
+trusted internal func stop_service(pos owner: DataPointer<Reference>)
     requires(trusted reference_slot(pointer = owner))
 {
-    trusted stop_reference(trusted borrow_reference(&owner, owner), defer);
+    trusted stop_reference(trusted borrow_reference(&owner, owner));
 }

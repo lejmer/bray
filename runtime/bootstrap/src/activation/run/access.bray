@@ -84,19 +84,3 @@ trusted internal func begin_broadcast(pos cursor: &mut Cursor)
 
     cursor.pointer = root;
 }
-
-trusted internal func begin_abandonment(pos cursor: &mut Cursor)
-    requires(trusted selected(cursor = &cursor.*))
-    ensures(trusted selected(cursor = &cursor.*))
-{
-    let root = trusted bray.runtime.bootstrap.activation.execution.read(cursor, root = true);
-
-    if root.disposition != 0
-    {
-        return;
-    }
-
-    trusted begin_broadcast(cursor);
-
-    _ = trusted abandon(cursor);
-}

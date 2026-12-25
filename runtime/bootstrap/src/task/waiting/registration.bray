@@ -11,7 +11,7 @@ using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.event;
 using internal bray.runtime.bootstrap.host.product;
 
-// One ordinary noncopy owner retains both the collection and callback target.
+// One ordinary noncopy owner retains both the collection and the waiter.
 // Directory links are bookkeeping under the resident acquisition. They do not
 // confer ownership or authorize source result observation.
 internal struct WaitRegistration
@@ -23,7 +23,7 @@ internal struct WaitRegistration
 }
 
 // Resource ownership remains stable while membership links change. This
-// complete carrier owns both retained endpoints and the selected callback.
+// complete carrier owns both retained endpoints.
 internal struct WaitResources
 {
     target: WaitTarget;
@@ -33,12 +33,7 @@ internal struct WaitResources
 internal union WaitTarget
 {
     Task(pos reference: Reference);
-    ExecutionEvent(pos reference: bray.runtime.bootstrap.event.Reference, pos observed: u64);
-    Event(
-        pos reference: bray.runtime.bootstrap.event.Reference,
-        pos observed: u64,
-        pos callback: bray.runtime.bootstrap.event.Callback
-    );
+    Event(pos reference: bray.runtime.bootstrap.event.Reference);
 }
 
 // Ownership belongs to the acquired component values. It does not assert that
@@ -47,13 +42,9 @@ internal predicate registration_owned(owner: &WaitResources) = retained(owner = 
     owner = &owner.waiter
 ) && (owner.target matches WaitTarget.Task(_) && retained(owner = task_wait_target(&owner.target)) && owned_reference(
     owner = task_wait_target(&owner.target)
-) || owner.target matches WaitTarget.Event(_, _, _) && bray.runtime.bootstrap.event.retained(
+) || owner.target matches WaitTarget.Event(_) && bray.runtime.bootstrap.event.retained(
     owner = event_wait_target(&owner.target)
-) && bray.runtime.bootstrap.event.owned_reference(owner = event_wait_target(&owner.target)) &&
-    bray.runtime.bootstrap.event.callback_owned(owner = callback_wait_target(&owner.target)) || owner.target matches
-    WaitTarget.ExecutionEvent(_, _) && bray.runtime.bootstrap.event.retained(
-    owner = execution_event_wait_target(&owner.target)
-) && bray.runtime.bootstrap.event.owned_reference(owner = execution_event_wait_target(&owner.target)));
+) && bray.runtime.bootstrap.event.owned_reference(owner = event_wait_target(&owner.target)));
 
 internal predicate optional_registration(owner: &(WaitRegistration?)) = owner matches none || owner matches ?_ &&
     registration_owned(owner = &registration_value(owner).resources);
@@ -74,37 +65,17 @@ internal const func task_wait_target(pos owner: &WaitTarget) -> &Reference
     return match owner
     {
         case WaitTarget.Task(reference) { yield &reference; }
-        case WaitTarget.Event(_, _, _) | WaitTarget.ExecutionEvent(_, _) { panic("missing task wait target"); }
+        case WaitTarget.Event(_) { panic("missing task wait target"); }
     };
 }
 
 internal const func event_wait_target(pos owner: &WaitTarget) -> &bray.runtime.bootstrap.event.Reference
-    requires(owner matches WaitTarget.Event(_, _, _))
+    requires(owner matches WaitTarget.Event(_))
 {
     return match owner
     {
-        case WaitTarget.Event(reference, _, _) { yield &reference; }
-        case WaitTarget.Task(_) | WaitTarget.ExecutionEvent(_, _) { panic("missing event wait target"); }
-    };
-}
-
-internal const func execution_event_wait_target(pos owner: &WaitTarget) -> &bray.runtime.bootstrap.event.Reference
-    requires(owner matches WaitTarget.ExecutionEvent(_, _))
-{
-    return match owner
-    {
-        case WaitTarget.ExecutionEvent(reference, _) { yield &reference; }
-        case WaitTarget.Task(_) | WaitTarget.Event(_, _, _) { panic("missing execution event wait target"); }
-    };
-}
-
-internal const func callback_wait_target(pos owner: &WaitTarget) -> &bray.runtime.bootstrap.event.Callback
-    requires(owner matches WaitTarget.Event(_, _, _))
-{
-    return match owner
-    {
-        case WaitTarget.Event(_, _, callback) { yield &callback; }
-        case WaitTarget.Task(_) | WaitTarget.ExecutionEvent(_, _) { panic("missing wait callback"); }
+        case WaitTarget.Event(reference) { yield &reference; }
+        case WaitTarget.Task(_) { panic("missing event wait target"); }
     };
 }
 
@@ -117,7 +88,7 @@ trusted internal func registration_target(pos owner: &WaitRegistration) -> &Refe
     return match owner.resources.target
     {
         case WaitTarget.Task(_) { yield task_wait_target(&owner.resources.target); }
-        case WaitTarget.Event(_, _, _) | WaitTarget.ExecutionEvent(_, _) { yield trusted core.target.abort(); }
+        case WaitTarget.Event(_) { yield trusted core.target.abort(); }
     };
 }
 
@@ -284,7 +255,7 @@ trusted internal func same_task_wait(pos owner: &WaitRegistration, pos child: &R
             yield reference.runtime == child.runtime && reference.handle == child.handle && owner.retirement ==
                 retirement;
         }
-        case WaitTarget.Event(_, _, _) | WaitTarget.ExecutionEvent(_, _) { yield false; }
+        case WaitTarget.Event(_) { yield false; }
     };
 }
 
@@ -301,24 +272,8 @@ trusted internal func event_reference(pos owner: &WaitRegistration) -> &bray.run
 {
     return match owner.resources.target
     {
-        case WaitTarget.Event(_, _, _) { yield event_wait_target(&owner.resources.target); }
-        case WaitTarget.ExecutionEvent(_, _) { yield execution_event_wait_target(&owner.resources.target); }
+        case WaitTarget.Event(_) { yield event_wait_target(&owner.resources.target); }
         case WaitTarget.Task(_) { yield trusted core.target.abort(); }
-    };
-}
-
-trusted internal func event_callback(pos owner: &WaitRegistration) -> &bray.runtime.bootstrap.event.Callback
-    requires(trusted registration_owned(owner = &owner.resources))
-    ensures(
-        trusted bray.runtime.bootstrap.event.callback_owned(owner = result),
-        trusted registration_owned(owner = &owner.resources)
-    )
-    uses(intrinsic)
-{
-    return match owner.resources.target
-    {
-        case WaitTarget.Event(_, _, _) { yield callback_wait_target(&owner.resources.target); }
-        case WaitTarget.Task(_) | WaitTarget.ExecutionEvent(_, _) { yield trusted core.target.abort(); }
     };
 }
 

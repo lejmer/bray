@@ -597,9 +597,7 @@ trusted internal func close_shared(pos owner: Owner)
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
 {
-    let selected = current();
-
-    trusted release_pin(trusted close_owner(&selected, owner));
+    trusted release_pin(trusted close_owner(owner));
 }
 
 // The value that ends keeps its wait secured, so the shared execution stays published.

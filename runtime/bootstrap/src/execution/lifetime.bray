@@ -122,21 +122,23 @@ trusted internal func close_owner_binding(pos owner: Owner) -> Reference
         trusted service_owner(owner = &owner)
     )
     ensures(trusted retained(owner = &result), trusted pinned(owner = &result))
-    uses(intrinsic)
 {
-    let selected = current();
+    // Only a driver of the native host holds a binding.
+    let entered = trusted lambda()
+        ensures(
+            trusted bray.runtime.bootstrap.entry.native_entry(),
+            trusted bray.runtime.bootstrap.host.product.native_host(),
+            trusted bray.runtime.bootstrap.pool.protocol_access()
+        )
+        executes(pure, total) {};
 
-    if selected.status != 0
-    {
-        trusted core.target.abort();
-    }
+    entered();
 
-    return trusted close_owner(&selected, owner);
+    return trusted close_owner(owner);
 }
 
-trusted internal func close_owner(pos selected: &Current, pos owner: Owner) -> Reference
+trusted internal func close_owner(pos owner: Owner) -> Reference
     requires(
-        trusted view_owned(owner = &selected.acquisition),
         trusted bray.runtime.bootstrap.execution.retained(owner = &owner.execution),
         trusted service_owned(owner = &owner.acquisition),
         trusted pinned(owner = &owner.execution),
@@ -144,11 +146,7 @@ trusted internal func close_owner(pos selected: &Current, pos owner: Owner) -> R
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
-    ensures(
-        trusted view_owned(owner = &selected.acquisition),
-        trusted retained(owner = &result),
-        trusted pinned(owner = &result)
-    )
+    ensures(trusted retained(owner = &result), trusted pinned(owner = &result))
     borrows(owner.execution)
     uses(raw_memory, intrinsic)
 {
@@ -164,30 +162,12 @@ trusted internal func close_owner(pos selected: &Current, pos owner: Owner) -> R
     {
         trusted withdraw_execution(&owner.execution);
 
-        let service = trusted workers(&owner.execution);
-        let deferred = selected.status == 0 && trusted must_defer_shutdown(selected) && service matches ?_;
-
-        core.atomic.store<u32, 2>(
-            &value.completion,
-            if deferred
-            {
-                yield 2;
-            }
-            else
-            {
-                yield 1;
-            }
-        );
-
-        if let ?pool = service
+        if let ?pool = trusted workers(&owner.execution)
         {
-            trusted bray.runtime.bootstrap.worker.close(pool, deferred);
+            trusted bray.runtime.bootstrap.worker.close(pool);
         }
 
-        if !deferred
-        {
-            trusted finish_services(&owner.execution, 1);
-        }
+        trusted finish_services(&owner.execution);
     }
 
     // Consuming admission leaves only the independent physical pin. No value
@@ -197,7 +177,7 @@ trusted internal func close_owner(pos selected: &Current, pos owner: Owner) -> R
 
 // The resident host owns product eligibility. This operation only closes the
 // execution resources after that owner's root and cleanup obligations resolve.
-trusted internal func finish_services(pos owner: &bray.runtime.bootstrap.execution.Reference, pos completion: u32)
+trusted internal func finish_services(pos owner: &bray.runtime.bootstrap.execution.Reference)
     requires(
         trusted bray.runtime.bootstrap.execution.retained(owner = owner),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -209,7 +189,7 @@ trusted internal func finish_services(pos owner: &bray.runtime.bootstrap.executi
 {
     let value = trusted domain(owner);
 
-    if core.atomic.load<usize, 1>(&value.owners) != 0 || core.atomic.load<u32, 1>(&value.completion) != completion
+    if core.atomic.load<usize, 1>(&value.owners) != 0 || core.atomic.load<u32, 1>(&value.finished) != 0
     {
         trusted core.target.abort();
     }
@@ -227,7 +207,7 @@ trusted internal func finish_services(pos owner: &bray.runtime.bootstrap.executi
 
     trusted bray.runtime.bootstrap.task.retire_execution(owner);
     trusted bray.runtime.bootstrap.event.clear(value.identity);
-    core.atomic.store<u32, 2>(&value.completion, 3);
+    core.atomic.store<u32, 2>(&value.finished, 1);
 }
 
 @abi(c)
@@ -282,7 +262,7 @@ trusted internal func retire_pin(pos owner: &Reference)
         return;
     }
 
-    if core.atomic.load<usize, 1>(&value.owners) != 0 || core.atomic.load<u32, 1>(&value.completion) != 3
+    if core.atomic.load<usize, 1>(&value.owners) != 0 || core.atomic.load<u32, 1>(&value.finished) != 1
     {
         trusted core.target.abort();
     }

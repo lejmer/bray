@@ -10,13 +10,6 @@ using internal bray.runtime.bootstrap.activation;
 // Exact exclusive ownership keeps inspection from racing activation or disposal.
 trusted internal predicate inactive_owner(token: &bray.runtime.bootstrap.activation.Inactive);
 
-// The caller retains an exclusive inactive owner and this independent output
-// slot throughout the metadata callback. Neither may be activated by reentry.
-trusted internal predicate retained(
-    token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-    output: DataPointer<Execution>,
-);
-
 trusted internal func read(
     pos token: &bray.runtime.bootstrap.activation.Producer,
     pos state: u32,
@@ -138,92 +131,4 @@ trusted internal func read(
     };
 
     return result;
-}
-
-@abi(c)
-trusted internal func inspect(
-    pos pointer: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-    pos state: u32,
-    pos operation: u32,
-    pos argument: usize,
-    pos output: DataPointer<Execution>,
-) -> u32
-    requires(
-        trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer),
-        trusted retained(token = pointer, output = output),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer, count = 1),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer),
-        trusted retained(token = pointer, output = output),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer)
-    )
-    uses(raw_memory, unchecked_init)
-{
-    let query = trusted lambda(
-        pos pointer: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-        pos state: u32,
-        pos operation: u32,
-        pos argument: usize,
-        pos output: DataPointer<Execution>,
-    ) -> Execution?
-        requires(
-            trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer),
-            trusted retained(token = pointer, output = output),
-            trusted bray.runtime.bootstrap.pool.protocol_access(),
-            trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer, count = 1),
-            trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-        )
-        ensures(
-            trusted core.memory.valid_write<Execution>(pointer = output, count = 1),
-            trusted core.memory.aligned_for<Execution>(pointer = output),
-        )
-    {
-        let read_owned = trusted lambda(
-            pos pointer: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-            pos output: DataPointer<Execution>
-        ) -> bray.runtime.bootstrap.activation.Inactive
-            requires(
-                trusted bray.runtime.bootstrap.activation.producer_slot(pointer = pointer),
-                trusted retained(token = pointer, output = output),
-                trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Inactive>(
-                    pointer = pointer,
-                    count = 1
-                ),
-                trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-                trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Inactive>(pointer = pointer),
-            )
-            ensures(
-                trusted bray.runtime.bootstrap.activation.producer(token = &result),
-                trusted inactive_owner(token = &result)
-            )
-        {
-            return trusted bray.runtime.bootstrap.activation.read_producer(pointer);
-        };
-
-        let token = trusted read_owned(pointer, output);
-        let producer = trusted token.into_producer();
-
-        let requirements = match consume trusted read(&producer, state, operation, argument, 0)
-        {
-            case ?requirements { yield requirements; }
-            case none { return none; }
-        };
-
-        return requirements;
-    };
-
-    let requirements = match consume trusted query(pointer, state, operation, argument, output)
-    {
-        case ?requirements { yield requirements; }
-        case none { return 3; }
-    };
-
-    trusted std.memory.write<Execution>(output, requirements);
-
-    return bray.runtime.bootstrap.STATUS_SUCCESS;
 }

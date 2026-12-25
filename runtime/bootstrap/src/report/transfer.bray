@@ -133,7 +133,7 @@ trusted internal func suppress_report(pos report: PanicReportData, pos suppresse
         return empty_panic_report();
     }
 
-    let (primary, mut chain, mut incident_records) = if report.primary_present == 0
+    let (primary, earlier, later) = if report.primary_present == 0
     {
         let earlier = trusted retain_report(report);
 
@@ -160,10 +160,7 @@ trusted internal func suppress_report(pos report: PanicReportData, pos suppresse
         yield (report, earlier, later);
     };
 
-    trusted report_records_append(
-        std.memory.address_of_mut<ReportRecords>(&mut chain),
-        std.memory.address_of_mut<ReportRecords>(&mut incident_records)
-    );
+    let (chain, _) = trusted append_record_values(earlier, later);
 
     return trusted with_report_records(primary, chain);
 }
@@ -188,7 +185,7 @@ trusted internal func retain_report(pos report: PanicReportData) -> ReportRecord
 
 trusted internal func retain_primary(
     pos primary: StoredReportPrimary,
-    pos mut remaining: ReportRecords,
+    pos remaining: ReportRecords,
     pos reserved: usize
 ) -> ReportRecords
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
@@ -204,7 +201,7 @@ trusted internal func retain_primary(
         return remaining;
     }
 
-    let mut records: ReportRecords =
+    let records: ReportRecords =
     {
         head = reserved,
         tail = reserved,
@@ -215,12 +212,9 @@ trusted internal func retain_primary(
 
     trusted recycle_value(old);
 
-    trusted report_records_append(
-        std.memory.address_of_mut<ReportRecords>(&mut records),
-        std.memory.address_of_mut<ReportRecords>(&mut remaining)
-    );
+    let (chain, _) = trusted append_record_values(records, remaining);
 
-    return records;
+    return chain;
 }
 
 // Install a complete incident chain while preserving the native callback contract.

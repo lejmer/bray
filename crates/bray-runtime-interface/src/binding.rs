@@ -86,18 +86,14 @@ impl NativeEntryKind {
             RuntimeAbiRole::ThreadAttachmentIdentity | RuntimeAbiRole::TaskEventDeadlineRegistration => {
                 Some(Self::RuntimeIdentity)
             }
-            RuntimeAbiRole::ThreadStorageExit | RuntimeAbiRole::ContextStorageExit | RuntimeAbiRole::WorkerStop => {
-                Some(Self::ThreadStorageExit)
-            }
+            RuntimeAbiRole::ThreadStorageExit | RuntimeAbiRole::ContextStorageExit => Some(Self::ThreadStorageExit),
             RuntimeAbiRole::SynchronousRootExecution
             | RuntimeAbiRole::UnattachedRootExecution
             | RuntimeAbiRole::ForeignCallbackExecution => Some(Self::EntryStatus),
             RuntimeAbiRole::MainThreadLaneStartup
             | RuntimeAbiRole::MainThreadLaneDrive
             | RuntimeAbiRole::ExecutionWorkersStartup
-            | RuntimeAbiRole::ExecutionDeadlinesStartup
             | RuntimeAbiRole::RootCompletionResolution
-            | RuntimeAbiRole::RootCancellationRequest
             | RuntimeAbiRole::TaskStart
             | RuntimeAbiRole::InactiveFrameExecution
             | RuntimeAbiRole::TaskDestruction
@@ -109,11 +105,8 @@ impl NativeEntryKind {
             | RuntimeAbiRole::Wake
             | RuntimeAbiRole::ExecutionShutdown
             | RuntimeAbiRole::RuntimeInitialization
-            | RuntimeAbiRole::WorkerDemand
             | RuntimeAbiRole::ThreadAttachmentEnter
             | RuntimeAbiRole::ThreadAttachmentLeave
-            | RuntimeAbiRole::ThreadAttachmentMarkMain
-            | RuntimeAbiRole::ThreadAttachmentCleanup
             | RuntimeAbiRole::ThreadStaticCleanupRegistration
             | RuntimeAbiRole::ProductHostControl
             | RuntimeAbiRole::UnattachedStaticControl

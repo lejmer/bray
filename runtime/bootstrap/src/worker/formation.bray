@@ -5,7 +5,6 @@ using core.atomic;
 using core.target;
 using core.memory;
 using std.memory;
-using std.numeric;
 using internal std.memory;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap;
@@ -38,43 +37,6 @@ trusted internal func retained_worker_value(pos owner: &WorkerReference) -> &Wor
     trusted authorize(owner, pointer);
 
     return trusted &pointer.*;
-}
-
-// The selected native admission boundary runs below the public worker service.
-// Its low-level formation wait cannot depend on that service or a timer.
-@abi(c)
-trusted internal func demand(
-    pos pointer: DataPointer<Reference>,
-    pos operation: u32,
-    pos failure: DataPointer<Failure>
-) -> u32
-    requires(trusted formation_entry())
-{
-    let authorize = trusted lambda(pos pointer: DataPointer<Reference>)
-        requires(trusted formation_entry())
-        ensures(
-            trusted bray.runtime.bootstrap.host.product.native_host(),
-            trusted bray.runtime.bootstrap.pool.protocol_access(),
-            trusted reference_slot(pointer = pointer)
-        )
-        executes(pure, total) {};
-
-    trusted authorize(pointer);
-
-    let reference = trusted borrow_reference(&pointer, pointer);
-    let result = trusted apply(reference, operation);
-    let failed = result.stage != 0;
-
-    trusted bray.runtime.bootstrap.host.product.publish_provider<Failure>(failure, result);
-
-    return if failed
-    {
-        yield 1;
-    }
-    else
-    {
-        yield 0;
-    };
 }
 
 // Operation 0 demands a worker for movable tasks. Operations 1 and 2 start and end

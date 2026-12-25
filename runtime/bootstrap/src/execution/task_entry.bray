@@ -153,17 +153,6 @@ trusted internal func task_cancellation(pos handle: u64) -> u32
     return trusted cancellation_action(&handle);
 }
 
-@abi(c)
-trusted internal func root_cancellation(pos handle: u64) -> u32
-    requires(
-        trusted resolution_input(owner = &handle),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-{
-    return trusted cancellation_action(&handle);
-}
-
 trusted internal func cancellation_action(pos handle: &u64) -> u32
     requires(
         trusted resolution_input(owner = handle),

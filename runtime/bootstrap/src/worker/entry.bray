@@ -5,7 +5,6 @@ using core.atomic;
 using core.memory;
 using core.target;
 using internal std.memory;
-using std.numeric;
 using internal bray.runtime.bootstrap.host.attachment;
 using internal bray.runtime.bootstrap.host.product;
 using internal bray.runtime.bootstrap.scheduler;
@@ -33,6 +32,7 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
             trusted descriptor_owned(owner = &result.marker),
             trusted retained_worker(owner = &result.reference.marker),
             trusted bray.runtime.bootstrap.host.attachment.native_acquisition(),
+            trusted bray.runtime.bootstrap.entry.native_entry(),
             trusted bray.runtime.bootstrap.host.product.native_host(),
             trusted bray.runtime.bootstrap.pool.protocol_access()
         )
@@ -117,11 +117,9 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
 
     core.atomic.store<u64, 2>(&row.identity, local.native_thread);
 
-    let attached = trusted invoke(&local, 2, 0);
-
-    if attached != 0
+    if !trusted bray.runtime.bootstrap.execution.attach_worker(&local)
     {
-        // The provider records the leaf failure before returning rejection.
+        // The execution has recorded its failure.
         // The installed attachment owner retires every accepted resource once.
         core.atomic.store<u32, 2>(&row.startup, 2);
 
@@ -136,7 +134,6 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
     core.atomic.notify_all<u32>(&row.startup);
 
     let retired_attachment = trusted run(&local, attachment);
-    let handle = trusted claim_handle(&local);
 
     // Native context remains bound throughout product and attachment cleanup.
     let status = trusted bray.runtime.bootstrap.host.attachment.finish(retired_attachment);
@@ -145,42 +142,6 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
     {
         trusted core.target.abort();
     }
-
-    // Attachment exit has retired the scope, descriptor and optional context.
-    // No worker row, pool or scope access is valid after that boundary.
-    if handle != 0
-    {
-        let detached = internal std.thread.platform_thread_detach(handle);
-
-        if detached.category != 0
-        {
-            trusted core.target.abort();
-        }
-    }
-}
-
-// Zero means that the thread that stops the pool joins this worker. Otherwise the worker has to detach itself. Only the
-// thread itself may do that, because detaching a thread that ends at the same time is a race on some targets.
-trusted internal func claim_handle(pos scope: &Scope) -> u64
-    requires(trusted scope_live(owner = &scope.marker))
-    ensures(trusted scope_live(owner = &scope.marker))
-{
-    let row = trusted worker(scope);
-
-    // The thread that created this worker publishes the handle.
-    while core.atomic.load<u32, 1>(&row.formation) == 0
-    {
-        core.atomic.wait<u32, 1>(&row.formation, 0);
-    }
-
-    let mut guard = trusted lock(&row.pool);
-
-    if trusted locked_state(&row.pool, &mut guard).joining
-    {
-        return 0;
-    }
-
-    return core.atomic.exchange<u64, 3>(&row.handle, 0);
 }
 
 trusted internal func run(
@@ -191,15 +152,14 @@ trusted internal func run(
         trusted scope_live(owner = &scope.marker),
         trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &attachment),
         attachment.status == 0,
+        trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &result), result.status == 0)
-    uses(intrinsic)
 {
     let row = trusted worker(scope);
     let pool = &row.pool;
-    let mut argument: u64 = 0;
 
     loop
     {
@@ -224,28 +184,18 @@ trusted internal func run(
             return attachment;
         }
 
-        let ready = trusted invoke(scope, 3, argument);
-
-        if ready == 1
+        if trusted bray.runtime.bootstrap.execution.take_worker_task(scope)
         {
             trusted bray.runtime.bootstrap.scheduler.withdraw_parking(trusted scheduler_reference(pool), group);
-
-            _ = trusted invoke(scope, 4, argument);
+            trusted bray.runtime.bootstrap.execution.run_worker_task(scope);
 
             continue;
         }
 
-        if ready != 0
-        {
-            trusted core.target.abort();
-        }
-
-        argument = trusted invoke(scope, 6, argument) as u64;
-
         trusted bray.runtime.bootstrap.scheduler.park_reference(
             trusted scheduler_reference(pool),
             group,
-            std.numeric.truncate_to<u32, u64>(argument)
+            trusted bray.runtime.bootstrap.execution.worker_wait(scope)
         );
 
         trusted bray.runtime.bootstrap.scheduler.withdraw_parking(trusted scheduler_reference(pool), group);

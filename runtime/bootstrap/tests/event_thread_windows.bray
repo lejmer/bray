@@ -1,0 +1,42 @@
+@target(target.platform.native_threads && target.identity.SYSTEM == "windows")
+trusted module bray.runtime.bootstrap.tests.event_thread;
+
+using core.target;
+using internal std.platform;
+using std.memory;
+using std.os.windows;
+using internal bray.runtime.bootstrap.tests.event;
+
+@abi(system)
+trusted func run(pos context: DataPointer<u8>) -> u32
+    uses(intrinsic)
+{
+    internal bray.runtime.bootstrap.tests.event.signal_from_thread(trusted core.target.expose_address<u8>(context));
+
+    return 0;
+}
+
+/// Signals the event from a thread that the runtime doesn't know. Returns zero, or the failure of the platform.
+trusted internal func start(pos name: usize) -> i64
+    uses(foreign_call, intrinsic, layout_reinterpret)
+{
+    let entry: std.os.windows.BeginThreadRoutine = run;
+
+    let thread = trusted std.os.windows.begin_thread_ex(
+        std.memory.null<u8>(),
+        stack_size = 0,
+        entry = trusted std.memory.function_address<std.os.windows.BeginThreadRoutine>(entry),
+        context = trusted core.target.from_exposed_address<u8>(address = name),
+        creation_flags = 0,
+        thread_identifier = std.memory.null<u32>()
+    );
+
+    if thread == 0
+    {
+        return trusted internal std.platform.read_native_i32(trusted std.os.windows.errno_location()) as i64;
+    }
+
+    _ = trusted std.os.windows.close_handle(trusted core.target.from_exposed_address<u8>(address = thread));
+
+    return 0;
+}

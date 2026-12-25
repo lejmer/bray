@@ -28,7 +28,6 @@ pub(super) fn validate_host_operation(
                 RuntimeAbiRole::RuntimeInitialization
                     | RuntimeAbiRole::MainThreadLaneStartup
                     | RuntimeAbiRole::ExecutionWorkersStartup
-                    | RuntimeAbiRole::ExecutionDeadlinesStartup
             ) {
                 return Err(site.error(Rule::HostInitializationRole).about(runtime.role()));
             }

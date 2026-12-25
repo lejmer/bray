@@ -18,7 +18,7 @@ use super::smoke::{command_output, standard_library};
 
 // Each fixture is built in development and release modes and must exit with its code. It must write one report line
 // for each cleanup failure that no code receives or for its failed entry, and nothing else.
-const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 40] = [
+const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 43] = [
     (
         "async-panicked-entry",
         include_str!("../../../fixtures/native-execution/async-panicked-entry.bray"),
@@ -148,6 +148,24 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 40] = [
     (
         "worker-continuations",
         include_str!("../../../fixtures/native-execution/worker-continuations.bray"),
+        0,
+        0,
+    ),
+    (
+        "blocked-tasks",
+        include_str!("../../../fixtures/native-execution/blocked-tasks.bray"),
+        0,
+        0,
+    ),
+    (
+        "deep-calls",
+        include_str!("../../../fixtures/native-execution/deep-calls.bray"),
+        0,
+        0,
+    ),
+    (
+        "repeated-waits",
+        include_str!("../../../fixtures/native-execution/repeated-waits.bray"),
         0,
         0,
     ),
@@ -311,11 +329,14 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 | "async-root-retained-error-future"
                 | "async-refused-allocation"
                 | "async-refused-records"
+                | "repeated-waits"
                 | "thread-refused-allocation"
                 | "sync-async-finalizers"
                 | "async-failing-finalizers" => vec![probe.clone()],
                 "foreign-owners" => vec![owners.clone(), probe.clone()],
-                "nested-native-entry" | "foreign-entry-cancellation" | "foreign-entry-cleanup" => vec![caller.clone()],
+                "blocked-tasks" | "nested-native-entry" | "foreign-entry-cancellation" | "foreign-entry-cleanup" => {
+                    vec![caller.clone()]
+                }
                 _ => Vec::new(),
             }),
         )
@@ -370,15 +391,12 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             if name == "async-direct" {
                 let host = native.executable_host().expect("async executable retains its host");
 
-                for role in [
-                    bray_runtime_interface::RuntimeAbiRole::ExecutionWorkersStartup,
-                    bray_runtime_interface::RuntimeAbiRole::ExecutionDeadlinesStartup,
-                ] {
-                    assert!(
-                        !host.requirements().requires_role(role),
-                        "minimal async root demanded optional service {role:?}"
-                    );
-                }
+                assert!(
+                    !host
+                        .requirements()
+                        .requires_role(bray_runtime_interface::RuntimeAbiRole::ExecutionWorkersStartup),
+                    "minimal async root demanded the optional workers"
+                );
             }
 
             // Development deliberately preserves unused linked content. Optional
@@ -387,15 +405,15 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 let symbols = fs::read_to_string(&map).map_err(|error| CommandError::read(&map, error))?;
 
                 // Synchronous code can end a value with an async finalizer. It then waits in an execution of its own, where
-                // the finalizer can sleep. No other program pays for that.
-                if !source.contains("async finalize()") {
+                // the finalizer can sleep. A program that waits for a time itself needs the clock as well. No other
+                // program pays for that.
+                if !source.contains("async finalize()") && name != "repeated-waits" {
                     super::smoke::audit_link_symbols(
                         &symbols,
                         &[],
                         &[
                             bray_runtime_abi::symbols::WAITING_ADMISSION_SYMBOL,
-                            bray_runtime_abi::symbols::DEADLINE_CREATION_SYMBOL,
-                            bray_runtime_abi::symbols::DEADLINE_DISPATCH_SYMBOL,
+                            bray_runtime_abi::symbols::TASK_EVENT_DEADLINE_REGISTRATION_SYMBOL,
                             bray_runtime_interface::PlatformServiceRole::ClockMonotonicNow.native_symbol(),
                         ],
                     )
@@ -408,7 +426,6 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                         &[],
                         &[
                             bray_runtime_abi::symbols::EXECUTION_WORKERS_STARTUP_SYMBOL,
-                            bray_runtime_abi::symbols::WORKER_CREATION_SYMBOL,
                             bray_runtime_abi::symbols::WORKER_POINTER_ENTRY_SYMBOL,
                             bray_runtime_abi::symbols::WORKER_WORD_ENTRY_SYMBOL,
                             bray_runtime_interface::PlatformServiceRole::ThreadCreate.native_symbol(),

@@ -27,9 +27,10 @@ Notifications wake the run, not a particular frame address. The dispatcher consu
 wait before advancing. The scheduler combines exclusive dispatch with a pending-wake handshake so a notification racing
 with dispatch release cannot disappear or cause concurrent execution.
 
-An event wait retains the event and observed generation. A join wait observes persistent child terminal state without
-consuming its result. Installed registrations cover the interval between checking readiness and releasing dispatch.
-Delayed notifications may request another check but cannot manufacture readiness or access retired frame memory.
+An event is signaled once and stays signaled. An event wait retains its event. A join wait observes persistent child
+terminal state without consuming its result. Installed registrations cover the interval between checking readiness and
+releasing dispatch. Delayed notifications may request another check but cannot manufacture readiness or access retired
+frame memory.
 
 Persistent I/O subscriptions belong to the operation that created them. An operation may combine several sources into
 one readiness condition for the run. Enclosing direct awaits do not each allocate another subscription or task record.

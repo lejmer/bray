@@ -147,7 +147,6 @@ fn test_host_contract(
 
     let roles = [
         RuntimeAbiRole::RootExecution,
-        RuntimeAbiRole::RootCancellationRequest,
         RuntimeAbiRole::RootTerminalObservation,
         RuntimeAbiRole::RootCompletionResolution,
         RuntimeAbiRole::PanicReporting,

@@ -9,7 +9,6 @@
 #include <windows.h>
 #else
 #include <pthread.h>
-#include <sched.h>
 #endif
 
 struct provider_outcome;
@@ -44,18 +43,6 @@ _Static_assert(sizeof(provider_domain) == 64, "resident domain native layout");
 typedef void (*produce_report)(provider_report*);
 typedef int32_t* (*state_address)(void);
 
-typedef struct
-{
-    uintptr_t address;
-} worker_reference;
-
-typedef struct
-{
-    uint32_t stage;
-    uint32_t category;
-    int64_t native_code;
-} worker_failure;
-
 struct provider_outcome
 {
     uint32_t state;
@@ -64,141 +51,6 @@ struct provider_outcome
 };
 
 _Static_assert(sizeof(struct provider_outcome) == 184, "provider outcome native layout");
-_Static_assert(sizeof(worker_failure) == 16, "worker failure native layout");
-
-typedef struct
-{
-    uintptr_t context;
-    uint32_t (*call)(
-        uintptr_t,
-        uint32_t,
-        const worker_reference*,
-        const worker_reference*,
-        uint64_t,
-        struct provider_outcome*
-    );
-} worker_callback;
-
-extern uint32_t bray_runtime_scheduler_creation(uint32_t, uint64_t, size_t, worker_reference*);
-extern void bray_runtime_scheduler_destruction(const worker_reference*);
-extern uint32_t bray_runtime_worker_creation(const worker_reference*, const worker_callback*, worker_reference*);
-extern uint32_t bray_runtime_worker_demand(const worker_reference*, uint32_t, worker_failure*);
-extern void bray_runtime_worker_stop(const worker_reference*);
-extern void bray_runtime_worker_destruction(const worker_reference*);
-
-typedef struct
-{
-    produce_report produce;
-    provider_report* destination;
-    provider_host_owner* owner;
-    worker_reference scheduler;
-    worker_reference workers;
-    atomic_uint trigger;
-    atomic_uint produced;
-    atomic_uint unbound;
-    atomic_uint completed;
-    atomic_uint released;
-} worker_producer;
-
-static void yield_native_thread(void)
-{
-#if defined(_WIN32)
-    SwitchToThread();
-#else
-    sched_yield();
-#endif
-}
-
-static uint32_t produce_worker_callback(
-    uintptr_t address,
-    uint32_t operation,
-    const worker_reference* pool,
-    const worker_reference* scope,
-    uint64_t argument,
-    struct provider_outcome* outcome
-)
-{
-    worker_producer* context = (worker_producer*)address;
-    (void)pool;
-    (void)scope;
-    (void)argument;
-    (void)outcome;
-
-    switch (operation)
-    {
-        case 0:
-            provider_host_retain((uintptr_t)context->owner);
-            break;
-        case 1:
-            assert(atomic_load(&context->unbound) != 0);
-            provider_host_release((uintptr_t)context->owner);
-            atomic_fetch_add(&context->released, 1);
-            break;
-        case 2:
-            break;
-        case 3:
-            return atomic_exchange(&context->trigger, 0);
-        case 4:
-            if (atomic_load(&context->produced) == 0)
-            {
-                context->produce(context->destination);
-                atomic_store(&context->produced, 1);
-            }
-            else
-            {
-                // Both native workers may depend on this callback. Stop must
-                // detach them without waiting for this callback to return.
-                bray_runtime_worker_stop(&context->workers);
-            }
-
-            break;
-        case 5:
-            atomic_fetch_add(&context->unbound, 1);
-            break;
-        case 6:
-            // Operation 6 returns the worker wait delay in milliseconds.
-            return 1;
-        case 8:
-            assert(atomic_load(&context->unbound) == 2);
-            atomic_fetch_add(&context->completed, 1);
-            break;
-        default:
-            abort();
-    }
-
-    return 0;
-}
-
-static void produce_on_workers(worker_producer* context)
-{
-    worker_callback callback = {(uintptr_t)context, produce_worker_callback};
-    worker_failure failure = {0};
-
-    assert(bray_runtime_scheduler_creation(21, 0, 4, &context->scheduler) == 0);
-    assert(bray_runtime_worker_creation(&context->scheduler, &callback, &context->workers) == 0);
-    // The pool starts a second worker while it counts the first one as blocked.
-    assert(bray_runtime_worker_demand(&context->workers, 0, &failure) == 0);
-    assert(bray_runtime_worker_demand(&context->workers, 1, &failure) == 0);
-    assert(bray_runtime_worker_demand(&context->workers, 2, &failure) == 0);
-    atomic_store(&context->trigger, 1);
-
-    while (atomic_load(&context->produced) == 0)
-        yield_native_thread();
-}
-
-static void finish_workers(worker_producer* context)
-{
-    atomic_store(&context->trigger, 1);
-
-    while (atomic_load(&context->released) != 1)
-        yield_native_thread();
-
-    assert(atomic_load(&context->completed) == 1);
-    assert(atomic_load(&context->unbound) == 2);
-    bray_runtime_worker_stop(&context->workers);
-    bray_runtime_worker_destruction(&context->workers);
-    bray_runtime_scheduler_destruction(&context->scheduler);
-}
 
 typedef struct
 {
@@ -250,9 +102,13 @@ extern void bray_allocation_probe_snapshot(unsigned*, unsigned*, size_t*, size_t
 extern void bray_runtime_panic_report_suppression(provider_report*, provider_report*);
 typedef struct
 {
-    size_t head, tail, count;
-} provider_records;
-extern uint32_t bray_runtime_report_records_admit(size_t, provider_records*);
+    size_t records;
+    const void* shapes;
+    size_t shape_count;
+} provider_bundle;
+extern void bray_runtime_outgoing_admission(const provider_bundle*, struct provider_outcome*);
+extern uintptr_t bray_runtime_outgoing_activation(const void*, void*);
+extern void bray_runtime_outgoing_discharge(const provider_bundle*);
 
 static provider_report take_primary(provider_report* report)
 {
@@ -278,8 +134,7 @@ static int check_report(
     unsigned abnormal,
     const char* normal,
     const char* failing,
-    const char* state_symbol,
-    unsigned on_workers
+    const char* state_symbol
 )
 {
     void* library = provider_host_open(path);
@@ -331,12 +186,7 @@ static int check_report(
     int32_t* live = state();
     provider_report report = {0};
 
-    worker_producer workers = {.produce = produce, .destination = &report, .owner = &owner};
-
-    if (on_workers)
-        produce_on_workers(&workers);
-    else
-        produce_on_thread(produce, &report);
+    produce_on_thread(produce, &report);
     // The finalizer's error is reported and ends during the unwinding. Only a panic
     // while it ends is attached to the report.
     assert(*live == 739391 && report.primary_present == 1 && report.count == (abnormal ? 1 : 0));
@@ -401,14 +251,6 @@ static int check_report(
 
     assert(abnormal || attempts == 0);
 
-    if (on_workers)
-    {
-        assert(owner.closes == 0);
-        before = bray_allocation_probe_begin();
-        finish_workers(&workers);
-        assert(bray_allocation_probe_end(before) == 0);
-    }
-
     assert(owner.closes == 1);
     assert(strcmp(history, "retained provider report") == 0);
 
@@ -450,11 +292,17 @@ static void check_mixed_reports(const char* first, const char* second)
 
         // Native composition admits its outgoing record before accepting the
         // second primary, just as generated suppression does.
-        provider_records reservation = {0};
+        const provider_bundle bundle = {1, NULL, 0};
+        uintptr_t reserved = 0;
 
         if (index == 1)
         {
-            assert(bray_runtime_report_records_admit(1, &reservation) == 0);
+            struct provider_outcome admission = {0};
+
+            bray_runtime_outgoing_admission(&bundle, &admission);
+            assert(admission.state == 0);
+            reserved = bray_runtime_outgoing_activation(NULL, NULL);
+            bray_runtime_outgoing_discharge(&bundle);
         }
 
         produce_on_thread(produce, &reports[index]);
@@ -462,7 +310,7 @@ static void check_mixed_reports(const char* first, const char* second)
         if (index == 1)
         {
             assert(reports[index].reserved == 0);
-            reports[index].reserved = reservation.head;
+            reports[index].reserved = reserved;
         }
 
         provider_host_release((uintptr_t)&owners[index]);
@@ -512,8 +360,7 @@ int main(int count, char** arguments)
                 cycle % 2,
                 count == 5 ? arguments[2] : "bray_provider_report",
                 count == 5 ? arguments[3] : "bray_provider_abnormal_report",
-                count == 5 ? arguments[4] : "bray_provider_state",
-                0
+                count == 5 ? arguments[4] : "bray_provider_state"
             ) == 0
         );
 
@@ -544,20 +391,6 @@ int main(int count, char** arguments)
     }
 
     puts("provider lifetime cycles: 8; scheduler bindings: 0");
-
-    assert(
-        check_report(
-            arguments[1],
-            &epoch,
-            0,
-            count == 5 ? arguments[2] : "bray_provider_report",
-            count == 5 ? arguments[3] : "bray_provider_abnormal_report",
-            count == 5 ? arguments[4] : "bray_provider_state",
-            1
-        ) == 0
-    );
-
-    puts("worker provider lifetime: cleanup before unload; worker stop allocates nothing");
 
     if (count == 3)
     {

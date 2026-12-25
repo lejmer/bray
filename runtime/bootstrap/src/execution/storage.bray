@@ -77,7 +77,7 @@ trusted internal func initialize_domain(
             shared = shared,
             next = core.atomic.initialize<usize>(0),
             secured = core.atomic.initialize<usize>(0),
-            completion = core.atomic.initialize<u32>(0),
+            finished = core.atomic.initialize<u32>(0),
             workers = services.workers,
             deadlines = services.deadlines,
             failure = services.failure

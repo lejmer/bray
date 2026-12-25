@@ -218,54 +218,34 @@ fn driver_view_keeps_its_source_acquisition_with_the_complete_owner() {
 
 #[test]
 #[ignore = "tier:proof"]
-fn production_storage_lease_requires_admission_evidence() {
+fn production_storage_retirement_consumes_the_lease_of_its_slot() {
     let missing = Some(DiagnosticKind::CheckingTrustedObligationNotProven);
 
-    for (admission, body, rejection) in [
-        (true, "let status = retire(pointer);", None),
-        (false, "let status = retire(pointer);", missing),
-        (false, "let address = activate(pointer, description);", missing),
-        (
-            false,
-            "_ = trusted admit_value(descriptor, pointer); let status = retire(pointer);",
-            missing,
-        ),
-        // The pointer borrows the lease, so nothing can replace the lease behind it.
-        (
-            true,
-            "lease = empty_lease(); let status = retire(pointer);",
-            Some(DiagnosticKind::CheckingConflictingBorrow),
-        ),
-        (
-            true,
-            "let address = activate(pointer, description); std.memory.write<u8>(address, 1);",
-            missing,
-        ),
+    for (owned, body, rejection) in [
+        ("pointer", "return retire(pointer);", None),
+        ("other", "return retire(pointer);", missing),
+        ("pointer", "_ = retire(pointer); return retire(pointer);", missing),
     ] {
         let caller = format!(
             r#"
             trusted internal module bray.runtime.bootstrap.storage;
 
             using internal bray.runtime.bootstrap.pool;
-            using std.memory;
-            func probe()
-                requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+            using core.memory;
+            func probe(pos pointer: DataPointer<Lease>, pos other: DataPointer<Lease>) -> u32
+                requires(
+                    trusted bray.runtime.bootstrap.pool.protocol_access(),
+                    trusted lease_slot(pointer = {owned}),
+                    trusted core.memory.valid_read<Lease>(pointer = pointer, count = 1),
+                    trusted core.memory.valid_write<Lease>(pointer = pointer, count = 1),
+                    trusted core.memory.initialized_as<Lease>(pointer = pointer),
+                    trusted core.memory.aligned_for<Lease>(pointer = pointer),
+                )
+                ensures(result != 0 || !trusted lease_slot(pointer = pointer))
             {{
-                let descriptor: Descriptor = {{ identity = [0; 32], bytes = 64, align = 32 }};
-                let mut lease: Lease = empty_lease();
-                let pointer = std.memory.address_of_mut<Lease>(&mut lease);
-                let description = std.memory.address_of<Descriptor>(&descriptor);
-                {admission}
-                {{
-                    {body}
-                }}
+                {body}
             }}
             "#,
-            admission = if admission {
-                "if trusted admit(description, pointer) == 0"
-            } else {
-                ""
-            },
         );
 
         let compilation = production_host_compilation(&caller);

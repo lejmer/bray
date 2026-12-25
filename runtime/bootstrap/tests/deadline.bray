@@ -1,0 +1,218 @@
+@target(target.platform.native_threads)
+trusted module bray.runtime.bootstrap.tests.deadline;
+
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.deadline;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.event;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host.product;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler;
+
+// No execution of the process has this identity.
+const RUNTIME: u64 = 1_000_000_007;
+
+const UNLIMITED: usize = 1_000_000;
+
+@test
+trusted func deadlines_expire_in_the_order_of_their_times()
+{
+    let owner = deadlines(limit = UNLIMITED);
+    let mut position: u64 = 256;
+
+    // The order of the registrations differs from the order of the times.
+    while position != 0
+    {
+        let time = position * 77 % 257;
+
+        assert(
+            trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, time, time as usize) != 0
+        );
+
+        position -= 1;
+    }
+
+    assert(trusted next(&owner) == 1);
+    assert(trusted expired(&owner, 0) == 0);
+
+    position = 1;
+
+    while position <= 256
+    {
+        assert(trusted expired(&owner, 256) == position as usize);
+
+        position += 1;
+    }
+
+    assert(trusted next(&owner) == 0);
+}
+
+@test
+trusted func equal_deadlines_expire_in_the_order_of_their_registration()
+{
+    let owner = deadlines(limit = UNLIMITED);
+
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 5, 1) != 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 5, 2) != 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 5, 3) != 0);
+    assert(trusted expired(&owner, 5) == 1);
+    assert(trusted expired(&owner, 5) == 2);
+    assert(trusted expired(&owner, 5) == 3);
+}
+
+@test
+trusted func a_passed_deadline_signals_its_event()
+{
+    let owner = deadlines(limit = UNLIMITED);
+    let (early, early_name) = event();
+    let (late, late_name) = event();
+
+    // The first event ends before its deadline passes. That does not keep the next one from its signal.
+    let (ended, ended_name) = event();
+
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 4, ended_name) != 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 5, early_name) != 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 6, late_name) != 0);
+
+    trusted end_event(ended, ended_name);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.dispatch(&owner, 5);
+
+    assert(trusted signaled(&early));
+    assert(!trusted signaled(&late));
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.dispatch(&owner, 6);
+
+    assert(trusted signaled(&late));
+
+    trusted end_event(early, early_name);
+    trusted end_event(late, late_name);
+}
+
+@test
+trusted func a_withdrawn_deadline_never_expires()
+{
+    let owner = deadlines(limit = UNLIMITED);
+    let entry = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 5, 1);
+
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 6, 2) != 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.withdraw(&owner, entry));
+    assert(!trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.withdraw(&owner, entry));
+    assert(trusted expired(&owner, 6) == 2);
+    assert(trusted expired(&owner, 6) == 0);
+}
+
+@test
+trusted func an_expired_deadline_cannot_be_withdrawn()
+{
+    let owner = deadlines(limit = UNLIMITED);
+    let entry = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 5, 1);
+
+    assert(trusted expired(&owner, 5) == 1);
+    assert(!trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.withdraw(&owner, entry));
+}
+
+@test
+trusted func a_full_store_rejects_the_next_deadline()
+{
+    let owner = deadlines(limit = 1);
+    let entry = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 1, 1);
+
+    assert(entry != 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 2, 2) == 0);
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.withdraw(&owner, entry));
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, 2, 2) != 0);
+}
+
+trusted func deadlines(limit: usize) -> bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = &result))
+{
+    permit_native_host();
+
+    match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.create(15, 7, 8)
+    {
+        case ?scheduler
+        {
+            match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.create(scheduler, none, limit)
+            {
+                case Ok(owner) { return owner; }
+                case Error(_) { panic("no memory for the deadlines"); }
+            }
+        }
+        case none { panic("no memory for the scheduler"); }
+    }
+}
+
+// Takes the next deadline that has passed and returns its event. Zero means that none has passed.
+trusted func expired(
+    pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference,
+    pos now: u64
+) -> usize
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
+{
+    return match trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.take_expired(owner, now)
+    {
+        case ?entry { yield entry.event; }
+        case none { yield 0; }
+    };
+}
+
+// Returns the earliest time. Zero means that nothing is registered.
+trusted func next(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference) -> u64
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = owner))
+{
+    return match trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.next_deadline(owner)
+    {
+        case ?deadline { yield deadline; }
+        case none { yield 0; }
+    };
+}
+
+trusted func signaled(pos owner: &bray_runtime_bootstrap.bray.runtime.bootstrap.event.Reference) -> bool
+    requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = owner))
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = owner))
+{
+    let lease = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.event_access(owner);
+
+    assert(lease.active);
+
+    let mut anchor = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.event_anchor(owner, &lease);
+
+    return (trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.event_state(&lease, &mut anchor)).closed;
+}
+
+trusted func event() -> (bray_runtime_bootstrap.bray.runtime.bootstrap.event.Reference, usize)
+    ensures(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = &result.0),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.owned_reference(owner = &result.0)
+    )
+{
+    let allocated = bray_runtime_bootstrap.bray.runtime.bootstrap.event.allocate_domain();
+
+    if allocated matches none
+    {
+        panic("no memory for the event");
+    }
+
+    let owner = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.take_optional_reference(allocated);
+    let name = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.publish(&owner, RUNTIME);
+
+    assert(name != 0);
+
+    return (owner, name);
+}
+
+trusted func end_event(pos owner: bray_runtime_bootstrap.bray.runtime.bootstrap.event.Reference, pos name: usize)
+    requires(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.retained(owner = &owner),
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.owned_reference(owner = &owner)
+    )
+{
+    permit_native_host();
+
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.destruction(RUNTIME, name) == 0);
+
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.release_event(owner);
+}
+
+trusted func permit_native_host()
+    ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.host.product.native_host()) {}

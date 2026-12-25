@@ -12,53 +12,9 @@ using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.host.product;
 
-@abi(c)
-trusted internal func creation(
-    pos scheduler: DataPointer<bray.runtime.bootstrap.scheduler.Reference>,
-    pos callback: DataPointer<Callback>,
-    pos output: DataPointer<Reference>
-) -> u32
-    requires(
-        trusted bray.runtime.bootstrap.scheduler.reference_slot(pointer = scheduler),
-        trusted callback_slot(pointer = callback),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-    uses(intrinsic)
-{
-    let callback_owner = trusted read_creation_callback(scheduler, callback);
-
-    let scheduler_owner = trusted bray.runtime.bootstrap.scheduler.retain_reference(
-        trusted bray.runtime.bootstrap.scheduler.borrow_reference(&scheduler, scheduler)
-    );
-
-    match consume trusted create(scheduler_owner, none, callback_owner)
-    {
-        case Ok(owner)
-        {
-            trusted invoke_pool(&owner, 0);
-            trusted bray.runtime.bootstrap.host.product.publish_provider<Reference>(output, owner);
-
-            return 0;
-        }
-        case Error((rejected, execution, status))
-        {
-            if execution matches ?_
-            {
-                trusted core.target.abort();
-            }
-
-            trusted bray.runtime.bootstrap.scheduler.destroy_reference(rejected);
-
-            return status;
-        }
-    }
-}
-
-// The execution constructor derives its queue from this exact pin. On
-// rejection, retire the independent queue count and return the same pin.
-trusted internal func create_execution(
-    pos execution: bray.runtime.bootstrap.execution.Reference,
-    pos callback: Callback
+// A rejection returns the pin of the execution to the caller.
+trusted internal func create(
+    pos execution: bray.runtime.bootstrap.execution.Reference
 ) -> Result<Reference, (bray.runtime.bootstrap.execution.Reference, u32)>
     requires(
         trusted bray.runtime.bootstrap.execution.retained(owner = &execution),
@@ -66,6 +22,7 @@ trusted internal func create_execution(
         trusted bray.runtime.bootstrap.host.product.native_host()
     )
     ensures(
+        !(result matches Ok(_)) || trusted retained(owner = &bray.runtime.bootstrap.accepted_value(&result).marker),
         !(result matches Error(_)) || trusted bray.runtime.bootstrap.execution.retained(
             owner = &bray.runtime.bootstrap.rejected_value(&result).0
         ),
@@ -73,123 +30,40 @@ trusted internal func create_execution(
             owner = &bray.runtime.bootstrap.rejected_value(&result).0
         )
     )
-    uses(intrinsic)
 {
-    let scheduler = trusted bray.runtime.bootstrap.scheduler.retain_reference(
+    if !trusted bray.runtime.bootstrap.scheduler.worker_admission(
         trusted bray.runtime.bootstrap.execution.scheduler_reference(&execution)
-    );
-
-    match consume trusted create(scheduler, execution, callback)
-    {
-        case Ok(owner) { return Ok(owner); }
-        case Error((rejected_scheduler, rejected, status))
-        {
-            trusted bray.runtime.bootstrap.scheduler.destroy_reference(rejected_scheduler);
-
-            if !(rejected matches ?_)
-            {
-                trusted core.target.abort();
-            }
-
-            return Error((trusted bray.runtime.bootstrap.execution.take_pin(rejected), status));
-        }
-    }
-}
-
-internal func create(
-    pos scheduler: bray.runtime.bootstrap.scheduler.Reference,
-    pos execution: bray.runtime.bootstrap.execution.Reference?,
-    pos callback: Callback
-) -> Result<Reference, (bray.runtime.bootstrap.scheduler.Reference, bray.runtime.bootstrap.execution.Reference?, u32)>
-    requires(
-        trusted bray.runtime.bootstrap.scheduler.retained(owner = &scheduler),
-        trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &scheduler),
-        trusted bray.runtime.bootstrap.execution.optional_pin(owner = &execution),
-        trusted bray.runtime.bootstrap.host.product.native_host()
     )
-    ensures(
-        !(result matches Ok(_)) || trusted retained(owner = &bray.runtime.bootstrap.accepted_value(&result).marker),
-        !(result matches Error(_)) || trusted bray.runtime.bootstrap.scheduler.retained(
-            owner = &bray.runtime.bootstrap.rejected_value(&result).0
-        ),
-        !(result matches Error(_)) || trusted bray.runtime.bootstrap.scheduler.owned_reference(
-            owner = &bray.runtime.bootstrap.rejected_value(&result).0
-        ),
-        !(result matches Error(_)) || trusted bray.runtime.bootstrap.execution.optional_pin(
-            owner = &bray.runtime.bootstrap.rejected_value(&result).1
-        )
-    )
-{
-    if !trusted bray.runtime.bootstrap.scheduler.worker_admission(&scheduler)
     {
-        let rejected: (bray.runtime.bootstrap.scheduler.Reference, bray.runtime.bootstrap.execution.Reference?, u32) = (
-            scheduler,
-            execution,
-            4
-        );
-
-        return Error(rejected);
+        return Error((execution, 4));
     }
 
     let memory = bray.runtime.bootstrap.heap.value_memory<Domain>();
 
     if std.memory.is_null<Domain>(memory.address)
     {
-        let rejected: (bray.runtime.bootstrap.scheduler.Reference, bray.runtime.bootstrap.execution.Reference?, u32) = (
-            scheduler,
-            execution,
-            1
-        );
-
-        return Error(rejected);
+        return Error((execution, 1));
     }
 
-    return Ok(trusted initialize(memory, scheduler, execution, callback));
-}
+    let scheduler = trusted bray.runtime.bootstrap.scheduler.retain_reference(
+        trusted bray.runtime.bootstrap.execution.scheduler_reference(&execution)
+    );
 
-trusted internal func read_creation_callback(
-    pos scheduler: DataPointer<bray.runtime.bootstrap.scheduler.Reference>,
-    pos callback: DataPointer<Callback>
-) -> Callback
-    requires(
-        trusted bray.runtime.bootstrap.scheduler.reference_slot(pointer = scheduler),
-        trusted callback_slot(pointer = callback)
-    )
-    ensures(trusted bray.runtime.bootstrap.scheduler.reference_slot(pointer = scheduler))
-{
-    return trusted read_callback(callback);
-}
-
-trusted internal func read_callback(pos pointer: DataPointer<Callback>) -> Callback
-    requires(trusted callback_slot(pointer = pointer))
-    uses(raw_memory)
-{
-    let permit = trusted lambda(pos pointer: DataPointer<Callback>)
-        requires(trusted callback_slot(pointer = pointer))
-        ensures(
-            trusted core.memory.valid_read<Callback>(pointer = pointer, count = 1),
-            trusted core.memory.aligned_for<Callback>(pointer = pointer),
-            trusted core.memory.initialized_as<Callback>(pointer = pointer)
-        )
-        executes(pure, total) {};
-
-    trusted permit(pointer);
-
-    return trusted std.memory.read<Callback>(pointer);
+    return Ok(trusted initialize(memory, scheduler, execution));
 }
 
 trusted internal func initialize(
     pos memory: core.memory.OwnedPointer<Domain>,
     pos scheduler: bray.runtime.bootstrap.scheduler.Reference,
-    pos execution: bray.runtime.bootstrap.execution.Reference?,
-    pos callback: Callback
+    pos execution: bray.runtime.bootstrap.execution.Reference
 ) -> Reference
     requires(
         trusted core.memory.valid_write<Domain>(pointer = memory.address, count = 1),
         trusted core.memory.aligned_for<Domain>(pointer = memory.address),
         trusted bray.runtime.bootstrap.scheduler.retained(owner = &scheduler),
         trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &scheduler),
-        trusted bray.runtime.bootstrap.execution.optional_pin(owner = &execution)
+        trusted bray.runtime.bootstrap.execution.retained(owner = &execution),
+        trusted bray.runtime.bootstrap.execution.pinned(owner = &execution)
     )
     ensures(trusted retained(owner = &result.marker))
     uses(raw_memory, unchecked_init)
@@ -201,14 +75,12 @@ trusted internal func initialize(
         {
             scheduler = scheduler,
             execution = execution,
-            callback = callback,
             demand_service = demand_service,
             stop_service = stop_service,
             destroy_service = destruction,
             state = std.sync.SpinLock<State>(
                 {
                     stopping = false,
-                    joining = false,
                     entries = none,
                     count = 0,
                     blocked = 0,
@@ -374,8 +246,7 @@ trusted internal func destroy_storage(pos owner: Reference)
 
     if complete
     {
-        trusted invoke_pool(&owner, 8);
-        trusted invoke_pool(&owner, 1);
+        trusted release_execution(&owner);
     }
 
     // Only the actual retiring reference can move the parts out.
@@ -461,78 +332,30 @@ trusted internal func execution_reference(pos owner: &Reference) -> &bray.runtim
     return bray.runtime.bootstrap.execution.pin_reference(execution);
 }
 
-// The completion callback transfers the actual service backing once, after
-// every accepted OS worker has completed its exact-thread cleanup.
-trusted internal func take_execution_backing(
-    pos context: usize,
-    pos owner: &Reference,
-    pos pool: &DataPointer<Reference>,
-    pos scope: DataPointer<DataPointer<Scope>>,
-    pos argument: u64,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-) -> bray.runtime.bootstrap.execution.Reference
-    requires(
-        trusted retained(owner = &owner.marker),
-        trusted callback_authorized(
-            context = context,
-            operation = 1,
-            pool = pool,
-            scope = scope,
-            argument = argument,
-            outcome = outcome
-        )
-    )
-    ensures(
-        trusted bray.runtime.bootstrap.execution.retained(owner = &result),
-        trusted bray.runtime.bootstrap.execution.pinned(owner = &result),
-        !trusted callback_authorized(
-            context = context,
-            operation = 1,
-            pool = pool,
-            scope = scope,
-            argument = argument,
-            outcome = outcome
-        ),
-    )
+// Runs once, after every accepted OS worker has completed its exact-thread cleanup.
+trusted internal func release_execution(pos owner: &Reference)
+    requires(trusted retained(owner = &owner.marker))
+    ensures(trusted retained(owner = &owner.marker))
+    when(trusted retiring(owner = owner))
+    {
+        ensures(trusted retiring(owner = owner))
+    }
 {
-    let pointer = std.memory.address_of<(bray.runtime.bootstrap.execution.Reference?)>(
-        &(trusted domain(owner)).execution
-    );
-
-    let take = trusted lambda(
-        pos context: usize,
-        pos owner: &Reference,
-        pos pool: &DataPointer<Reference>,
-        pos scope: DataPointer<DataPointer<Scope>>,
-        pos argument: u64,
-        pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-        pos pointer: DataPointer<(bray.runtime.bootstrap.execution.Reference?)>
-    ) -> bray.runtime.bootstrap.execution.Reference?
-        requires(
-            trusted retained(owner = &owner.marker),
-            trusted callback_authorized(
-                context = context,
-                operation = 1,
-                pool = pool,
-                scope = scope,
-                argument = argument,
-                outcome = outcome
-            )
-        )
+    let take = trusted lambda(pos owner: &Reference) -> bray.runtime.bootstrap.execution.Reference?
+        requires(trusted retained(owner = &owner.marker))
         ensures(
             trusted bray.runtime.bootstrap.execution.optional_pin(owner = &result),
             result matches ?_,
-            !trusted callback_authorized(
-                context = context,
-                operation = 1,
-                pool = pool,
-                scope = scope,
-                argument = argument,
-                outcome = outcome
-            ),
+            trusted bray.runtime.bootstrap.entry.native_entry(),
+            trusted bray.runtime.bootstrap.host.product.native_host(),
+            trusted bray.runtime.bootstrap.pool.protocol_access()
         )
         uses(raw_memory, unchecked_init, intrinsic)
     {
+        let pointer = std.memory.address_of<(bray.runtime.bootstrap.execution.Reference?)>(
+            &(trusted domain(owner)).execution
+        );
+
         let permit = trusted lambda(
             pos owner: &Reference,
             pos pointer: DataPointer<(bray.runtime.bootstrap.execution.Reference?)>
@@ -566,7 +389,7 @@ trusted internal func take_execution_backing(
         return backing;
     };
 
-    return trusted bray.runtime.bootstrap.execution.take_pin(
-        trusted take(context, owner, pool, scope, argument, outcome, pointer)
+    trusted bray.runtime.bootstrap.execution.release_pin(
+        trusted bray.runtime.bootstrap.execution.take_pin(trusted take(owner))
     );
 }
