@@ -46,7 +46,7 @@ trusted internal func acquisition(
     requires(trusted reference_slot(pointer = pointer), trusted bray.runtime.bootstrap.host.product.native_host())
 {
     let owner = trusted borrow_reference(&pointer, pointer);
-    let selected = trusted acquire(owner, thread, lanes);
+    let selected = trusted acquire(owner, thread, lanes, none);
 
     if let ?chosen = selected
     {
@@ -126,7 +126,9 @@ trusted internal func read_lane(pos pointer: DataPointer<Lane>) -> Lane
     return trusted std.memory.read<Lane>(pointer);
 }
 
-internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32) -> Observation?
+// A nested wait passes the registration of its task as `within`. It then takes only the tasks that this task
+// depends on. Any other task would run on top of the waiting one, which couldn't continue until that task pauses.
+internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32, pos within: u64?) -> Observation?
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
@@ -142,51 +144,87 @@ internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32) ->
             return none;
         }
 
-        let mut queue_index = state.head;
-
-        let completed: Observation? = loop
+        let root = if let ?registration = within
         {
-            if queue_index == 0
+            state.selective = true;
+
+            let index = index_of(state, registration);
+
+            if index == 0
             {
-                break none;
+                return none;
             }
 
-            let lane = queue(state, queue_index).lane;
-            let bit = 1 << lane.placement;
-
-            if lanes & bit != 0 && (lane.placement == 0 || lane.thread == thread)
-            {
-                let index = queue(state, queue_index).head;
-                let result = observation(state, index);
-
-                unlink(state, index);
-
-                if queue(state, queue_index).head != 0 && state.tail != queue_index
-                {
-                    unlink_queue(state, queue_index);
-                    append_queue(state, queue_index);
-                }
-
-                {
-                    let row = entry(state, index);
-
-                    row.phase = 2;
-                    row.pending = 0;
-                    row.slot = true;
-                }
-
-                state.running += 1;
-
-                break result;
-            }
-
-            queue_index = queue(state, queue_index).next;
+            yield index;
+        }
+        else
+        {
+            yield 0;
         };
 
-        yield completed;
+        let index = if root == 0
+        {
+            yield first_ready(state, thread, lanes);
+        }
+        else
+        {
+            yield first_dependency(state, root, thread, lanes);
+        };
+
+        if index == 0
+        {
+            return none;
+        }
+
+        let result = observation(state, index);
+        let queue_index = entry(state, index).queue;
+
+        unlink(state, index);
+
+        if queue(state, queue_index).head != 0 && state.tail != queue_index
+        {
+            unlink_queue(state, queue_index);
+            append_queue(state, queue_index);
+        }
+
+        {
+            let row = entry(state, index);
+
+            row.phase = 2;
+            row.pending = 0;
+            row.slot = true;
+        }
+
+        state.running += 1;
+
+        yield result;
     };
 
     return selected;
+}
+
+trusted internal func first_ready(pos state: &mut State, pos thread: u64, pos lanes: u32) -> usize
+{
+    let mut index = state.head;
+
+    while index != 0
+    {
+        let selected = queue(state, index);
+
+        if selected.head != 0 && serves(selected.lane, thread, lanes)
+        {
+            return selected.head;
+        }
+
+        index = selected.next;
+    }
+
+    return 0;
+}
+
+internal func serves(pos lane: Lane, pos thread: u64, pos lanes: u32) -> bool
+{
+    return lanes & (1 << lane.placement) != 0 && (lane.placement == 0 || lane.thread == thread);
 }
 
 trusted internal func release_registration(

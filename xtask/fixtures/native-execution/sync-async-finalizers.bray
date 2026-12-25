@@ -108,6 +108,28 @@ struct Panicking
     }
 }
 
+struct Pending
+{
+    before: Session;
+    call: Future<unit>;
+}
+
+union Work
+{
+    Idle;
+    Waiting(call: Future<unit>);
+}
+
+async func use_session(pos session: Session)
+{
+    panic("a future that nobody awaits ran its body");
+}
+
+async func use_value<T>(pos value: T)
+{
+    panic("a future that nobody awaits ran its body");
+}
+
 func open<T>(pos value: T) -> T
 {
     _ = core.atomic.fetch_add<usize, 0>(&OPENED, value = 1);
@@ -137,6 +159,27 @@ func fail_with_list() -> Result<unit, std.memory.MemoryLayoutError>
     fail(sessions);
 
     return Ok(unit);
+}
+
+func fail_with_futures() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut calls: std.collection.List<Future<unit>> = std.collection.List<Future<unit>>();
+
+    try calls.push(use_session(session()));
+    try calls.push(use_value<Session>(session()));
+
+    fail(calls);
+
+    return Ok(unit);
+}
+
+func fail_with_captured<T>(pos value: T)
+{
+    let call = use_value<T>(value);
+
+    _ = core.atomic.fetch_add<usize, 0>(&FAILED, value = 1);
+
+    panic("");
 }
 
 // The value is absent, so its end has nothing to wait for.
@@ -286,6 +329,114 @@ trusted func main()
     _ = catch
     {
         fail(open(Panicking {}));
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    // A call that nobody awaits ends its arguments and never runs its body.
+    _ = catch
+    {
+        fail(use_session(session()));
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    _ = catch
+    {
+        fail(use_value<Session>(session()));
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    _ = catch
+    {
+        fail_with_captured<Session>(session());
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    _ = catch
+    {
+        fail_with_captured<Session?>(session());
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    _ = catch
+    {
+        fail(use_value<Future<unit>>(use_session(session())));
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    _ = catch
+    {
+        fail(
+            Pending
+            {
+                before = session(),
+                call = use_session(session())
+            }
+        );
+
+        yield unit;
+    };
+
+    verify(ended = 2);
+
+    _ = catch
+    {
+        fail(Work.Waiting(call = use_session(session())));
+
+        yield unit;
+    };
+
+    verify(ended = 1);
+
+    _ = catch
+    {
+        fail(Work.Idle);
+
+        yield unit;
+    };
+
+    verify(ended = 0);
+
+    _ = catch
+    {
+        fail([use_session(session()), use_session(session())]);
+
+        yield unit;
+    };
+
+    verify(ended = 2);
+
+    _ = catch
+    {
+        _ = fail_with_futures();
+
+        yield unit;
+    };
+
+    verify(ended = 2);
+
+    let waiting: Future<unit>? = use_session(session());
+
+    _ = catch
+    {
+        fail(waiting);
 
         yield unit;
     };

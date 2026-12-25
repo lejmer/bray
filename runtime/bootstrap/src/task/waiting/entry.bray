@@ -3,6 +3,7 @@ trusted internal module bray.runtime.bootstrap.task;
 
 using core.memory;
 using core.target;
+using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.host.product;
 
@@ -28,7 +29,7 @@ trusted internal func wait_references(pos child: &Reference, pos parent: &Refere
         trusted bray.runtime.bootstrap.host.product.native_host()
     )
 {
-    let rejected =
+    let (result_status, rejected) =
     {
         let lease = trusted wait_entry_access(child, parent);
 
@@ -49,23 +50,40 @@ trusted internal func wait_references(pos child: &Reference, pos parent: &Refere
             return status;
         }
 
-        let registration = trusted admit_wait(child, parent, retirement);
-        let (publication_status, spare) = trusted publish_wait(registration, &lease);
-
-        if spare matches none
-        {
-            return publication_status;
-        }
-
-        yield (publication_status, trusted take_optional_registration(spare));
+        yield trusted publish_wait(trusted admit_wait(child, parent, retirement), &lease);
     };
 
-    // Release the spare owner after the resident collection has unlocked.
-    let (result_status, rejected_owner) = rejected;
-
-    trusted release_wait(rejected_owner);
+    // The resident collection has unlocked, so a spare owner can be released and a published wait can be linked.
+    if rejected matches none
+    {
+        trusted link_waiter(child, parent);
+    }
+    else
+    {
+        trusted release_wait(trusted take_optional_registration(rejected));
+    }
 
     return result_status;
+}
+
+// A nested wait may only run tasks that its own task depends on.
+trusted internal func link_waiter(pos child: &Reference, pos parent: &Reference)
+    requires(trusted retained(owner = child), trusted retained(owner = parent))
+    ensures(trusted retained(owner = child), trusted retained(owner = parent))
+{
+    let execution = trusted execution_reference(child);
+
+    // The registrations of different executions can't be compared.
+    if !trusted bray.runtime.bootstrap.execution.same_execution(execution, trusted execution_reference(parent))
+    {
+        return;
+    }
+
+    trusted bray.runtime.bootstrap.scheduler.link_registration(
+        trusted bray.runtime.bootstrap.execution.scheduler_reference(execution),
+        trusted scheduler_registration(child),
+        trusted scheduler_registration(parent)
+    );
 }
 
 trusted internal func take_optional_registration(pos owner: WaitRegistration?) -> WaitRegistration

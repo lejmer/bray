@@ -1963,13 +1963,27 @@ fn ordinary_finalizers_keep_selected_execution_in_the_enclosing_cleanup() {
             .expect("`owner` has its parameter storage");
 
         // The normal and the panicking exit both resolve the owner, whose lifecycle helper runs the finalizer. An
-        // async finalizer suspends inside the enclosing frame, so its cleanup retains that frame.
+        // async finalizer suspends inside the enclosing frame, so its cleanup retains that frame. Only the entry for
+        // synchronous code that drops the unstarted frame can't suspend it.
         let retained = lifecycle_resolutions(mir, owner);
 
-        assert!(retained.len() >= 2, "{source}: {mir:?}");
+        let exits = if execution.is_empty() {
+            2
+        } else {
+            3
+        };
 
-        assert!(
-            retained.iter().all(|retained| *retained == !execution.is_empty()),
+        assert!(retained.len() >= exits, "{source}: {mir:?}");
+
+        let expected = if execution.is_empty() {
+            0
+        } else {
+            retained.len() - 1
+        };
+
+        assert_eq!(
+            retained.iter().filter(|retained| **retained).count(),
+            expected,
             "{source}: {mir:?}"
         );
     }
@@ -2037,37 +2051,6 @@ fn ordinary_async_finalizers_suspend_with_live_owner_guards() {
         "ordinary async cleanup must obey MIR ownership and suspension contracts"
     );
 
-    let retained = mir
-        .operations()
-        .iter()
-        .filter_map(|operation| {
-            if !matches!(operation.kind(), MirOperationKind::Quiesce { .. }) {
-                return None;
-            }
-
-            operation
-                .kind()
-                .cleanup_collection()
-                .and_then(|collection| collection.retention())
-        })
-        .collect::<Vec<_>>();
-
-    assert!(
-        !retained.is_empty(),
-        "failed finalizer quiescence preserves its checked continuation"
-    );
-
-    for retention in retained {
-        assert!(
-            mir.frame_descriptor()
-                .expect("fixture `frame_descriptor` call must succeed")
-                .states()
-                .iter()
-                .any(|state| state.retention() == retention.as_ref()),
-            "generated quiescence reuses the selected source continuation without reproof"
-        );
-    }
-
     let (reconstructed, _) =
         bray_ir::reconstruct_reachable(bray_mir_construction::MirConstructionCapability::obtain(), mir)
             .expect("fixture `bray_ir::reconstruct_reachable` call must succeed");
@@ -2080,11 +2063,12 @@ fn ordinary_async_finalizers_suspend_with_live_owner_guards() {
         .map(|(id, _)| id)
         .expect("`owner` has its parameter storage");
 
-    // The owner's lifecycle helper drives the async finalizer in the enclosing frame, so its cleanup retains it.
+    // The owner's lifecycle helper drives the async finalizer in the enclosing frame, so its cleanup retains it. Only
+    // the entry for synchronous code that drops the unstarted frame can't suspend it.
     let resolutions = lifecycle_resolutions(mir, owner);
 
     assert!(
-        !resolutions.is_empty() && resolutions.iter().all(|retained| *retained),
+        resolutions.len() >= 2 && resolutions.iter().filter(|retained| !**retained).count() == 1,
         "{mir:?}"
     );
 }
@@ -3239,6 +3223,44 @@ fn retained_capture_cleanup_publishes_frame_outcomes() {
     }
 
     assert!(cancellation_entries > 0);
+}
+
+#[test]
+fn only_captures_whose_end_can_wait_need_synchronous_entries() {
+    let application = compilation(
+        r#"
+        module app;
+        struct Immediate { destruct() {} }
+        struct Waiting { async finalize() {} }
+        async func immediate(pos capture: Immediate) {}
+        async func waiting(pos capture: Waiting) {}
+        async func nested(pos capture: Future<unit>) {}
+        async func generic<T>(pos capture: T) with(disposable<T>()) {}
+    "#,
+    );
+
+    assert!(
+        !application.check_diagnostics().has_errors(),
+        "{:?}",
+        application.check_diagnostics()
+    );
+
+    for (name, waits) in [
+        ("immediate", false),
+        ("waiting", true),
+        ("nested", true),
+        ("generic", true),
+    ] {
+        let lowered = crate::test_support::source_function_lowering(&application, name);
+
+        let cleanup = lowered_mir(&lowered)
+            .frame_descriptor()
+            .expect("an async body has a frame")
+            .capture_cleanup()
+            .expect("every fixture captures a value that ends");
+
+        assert_eq!(cleanup.synchronous().is_some(), waits, "{name}");
+    }
 }
 
 #[test]

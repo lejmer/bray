@@ -39,7 +39,7 @@ trusted internal func main_drive() -> u32
 
     trusted poll_deadlines(owner);
 
-    if !trusted acquire_ready(&selected, owner)
+    if !trusted acquire_ready(&selected, owner, (trusted context(&selected)).lanes, none)
     {
         return 6;
     }
@@ -62,7 +62,12 @@ trusted internal func pending_observation(pos selected: &Current) -> bray.runtim
     };
 }
 
-trusted internal func acquire_ready(pos selected: &Current, pos owner: &Reference) -> bool
+trusted internal func acquire_ready(
+    pos selected: &Current,
+    pos owner: &Reference,
+    pos lanes: u32,
+    pos within: u64?
+) -> bool
     requires(
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
@@ -82,7 +87,8 @@ trusted internal func acquire_ready(pos selected: &Current, pos owner: &Referenc
     let ready = match consume trusted bray.runtime.bootstrap.scheduler.acquire(
         trusted scheduler_reference(owner),
         value.thread,
-        value.lanes
+        lanes,
+        within
     )
     {
         case ?observation { yield observation; }
@@ -278,7 +284,8 @@ trusted internal func release_ready(
 
 // The caller registered `group` before it checked whether it has to wait. A
 // change after that check therefore signals the group, and the wait returns.
-trusted internal func wait_ready(pos selected: &Current, pos owner: &Reference, pos group: u32)
+// `within` limits a nested wait to the tasks that its own task depends on.
+trusted internal func wait_ready(pos selected: &Current, pos owner: &Reference, pos group: u32, pos within: u64?)
     requires(
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
@@ -291,7 +298,9 @@ trusted internal func wait_ready(pos selected: &Current, pos owner: &Reference, 
 {
     trusted poll_deadlines(owner);
 
-    if trusted acquire_ready(selected, owner)
+    let lanes = trusted waiting_lanes(selected, within matches ?_);
+
+    if trusted acquire_ready(selected, owner, lanes, within)
     {
         trusted bray.runtime.bootstrap.scheduler.withdraw_parking(trusted scheduler_reference(owner), group);
         trusted dispatch_ready(selected, owner);
@@ -299,6 +308,18 @@ trusted internal func wait_ready(pos selected: &Current, pos owner: &Reference, 
         return;
     }
 
+    if within matches ?_
+    {
+        trusted relieve(selected);
+    }
+
+    trusted park_waiter(owner, group);
+}
+
+trusted internal func park_waiter(pos owner: &Reference, pos group: u32)
+    requires(trusted retained(owner = owner), trusted bray.runtime.bootstrap.entry.native_entry())
+    ensures(trusted retained(owner = owner))
+{
     let milliseconds = trusted deadline_wait(owner, 1000);
 
     trusted bray.runtime.bootstrap.scheduler.park_reference(trusted scheduler_reference(owner), group, milliseconds);

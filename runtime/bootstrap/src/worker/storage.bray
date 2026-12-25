@@ -208,6 +208,7 @@ trusted internal func initialize(
             state = std.sync.SpinLock<State>(
                 {
                     stopping = false,
+                    joining = false,
                     entries = none,
                     count = 0,
                     blocked = 0,

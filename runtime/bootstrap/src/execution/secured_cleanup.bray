@@ -654,6 +654,7 @@ trusted internal func shared_context(pos attachment: bray.runtime.bootstrap.host
         yield trusted origin_context(attachment);
     };
 
+    value.nested = true;
     value.binding = internal std.memory.store_without_cleanup<(Binding?)>(trusted pin_binding(execution));
 
     return value;

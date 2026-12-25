@@ -308,3 +308,13 @@ trusted internal func duplicate_reference(pos owner: &Reference) -> Reference
         handle = owner.handle
     };
 }
+
+// Zero means that the scheduler doesn't know the task.
+trusted internal func scheduler_registration(pos owner: &Reference) -> u64
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    let mut guard = trusted lock_cell(owner);
+
+    return guard.get().registration;
+}

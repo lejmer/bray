@@ -1,0 +1,521 @@
+trusted module waiting_async_finalizers;
+
+using core.atomic;
+using core.memory;
+using std.memory;
+using std.sync;
+using std.task;
+using std.thread;
+
+// A failing exit of synchronous code waits for the finalizer of its value on its own thread.
+// Each case hangs when that wait runs an unrelated task or leaves out one that the finalizer needs.
+static OPENED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static BOUND_OPENED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static MOVABLE: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static CHILDREN: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static OFFERED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static HANDED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static RELEASED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static HANDED_ENDED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static STOPPED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static ENDED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+async func wait_until_set(pos gate: &core.atomic.Atomic<usize>)
+{
+    while core.atomic.load<usize, 1>(gate) == 0
+    {
+        await std.task.yield_now();
+    }
+}
+
+struct Slow
+{
+    async finalize()
+    {
+        for turn in 0..100
+        {
+            await std.task.yield_now();
+        }
+
+        _ = core.atomic.fetch_add<usize, 3>(&ENDED, value = 1);
+    }
+}
+
+// Ends only after another task has left its own wait.
+struct Waiting
+{
+    gate: &core.atomic.Atomic<usize>;
+
+    async finalize()
+    {
+        await wait_until_set(self.gate);
+
+        _ = core.atomic.fetch_add<usize, 3>(&ENDED, value = 1);
+    }
+}
+
+func end_slow() -> Result<unit, i32>
+{
+    let slow: Slow = {};
+
+    return Error(1);
+}
+
+func end_waiting(pos gate: &core.atomic.Atomic<usize>) -> Result<unit, i32>
+{
+    let waiting: Waiting =
+    {
+        gate = gate
+    };
+
+    return Error(1);
+}
+
+async func first()
+{
+    _ = end_slow();
+
+    core.atomic.store<usize, 2>(&OPENED, 1);
+}
+
+async func second()
+{
+    _ = end_waiting(&OPENED);
+}
+
+async func bound_first()
+    requires(main_thread_execution())
+{
+    _ = end_slow();
+
+    core.atomic.store<usize, 2>(&BOUND_OPENED, 1);
+}
+
+async func bound_second()
+    requires(main_thread_execution())
+{
+    _ = end_waiting(&BOUND_OPENED);
+}
+
+// The finalizer never pauses for long, so its thread always has work. Another thread has to run `set_movable`.
+async func movable()
+{
+    let setting = set_movable().start();
+
+    _ = end_waiting(&MOVABLE);
+
+    try await setting.join();
+}
+
+async func set_movable()
+{
+    core.atomic.store<usize, 2>(&MOVABLE, 1);
+}
+
+async func bound_child()
+    requires(main_thread_execution())
+{
+    assert(std.thread.is_main(), "a child of a finalizer left the main thread");
+
+    // Long enough to outlive the task that started it.
+    for turn in 0..100
+    {
+        await std.task.yield_now();
+    }
+
+    _ = core.atomic.fetch_add<usize, 3>(&CHILDREN, value = 1);
+}
+
+async func start_child() -> Task<unit>
+    requires(main_thread_execution())
+{
+    return bound_child().start();
+}
+
+// Waits for its own child, first through a static and then through its end. The second child comes from a task
+// that has ended, and the finalizer again waits for its effect first.
+struct Starting
+{
+    async finalize()
+    {
+        let child = bound_child().start();
+
+        await wait_until_set(&CHILDREN);
+
+        try await child.join();
+
+        let received: Task<unit> = try await start_child().start().join();
+
+        while core.atomic.load<usize, 1>(&CHILDREN) != 2
+        {
+            await std.task.yield_now();
+        }
+
+        try await received.join();
+
+        _ = core.atomic.fetch_add<usize, 3>(&ENDED, value = 1);
+    }
+}
+
+func end_starting() -> Result<unit, i32>
+{
+    let starting: Starting = {};
+
+    return Error(1);
+}
+
+async func bound_step()
+    requires(main_thread_execution())
+{
+    await std.task.yield_now();
+}
+
+struct Inner
+{
+    async finalize()
+    {
+        try await bound_step().start().join();
+
+        _ = core.atomic.fetch_add<usize, 3>(&ENDED, value = 1);
+    }
+}
+
+func end_inner() -> Result<unit, i32>
+{
+    let inner: Inner = {};
+
+    return Error(1);
+}
+
+async func waiting_inside()
+{
+    // The wait of the main thread leaves this task to another thread.
+    await std.task.yield_now();
+
+    _ = end_inner();
+}
+
+// Waits for a task that itself waits in synchronous code, for a finalizer that needs the main thread.
+struct Outer
+{
+    async finalize()
+    {
+        try await waiting_inside().start().join();
+
+        _ = core.atomic.fetch_add<usize, 3>(&ENDED, value = 1);
+    }
+}
+
+func end_outer() -> Result<unit, i32>
+{
+    let outer: Outer = {};
+
+    return Error(1);
+}
+
+async func bound_handed()
+    requires(main_thread_execution())
+{
+    await wait_until_set(&RELEASED);
+
+    core.atomic.store<usize, 2>(&HANDED_ENDED, 1);
+}
+
+// The mutex can hold only values that can end anywhere, so a task travels in storage that ends nothing.
+trusted func offer<T>(pos slot: &std.sync.Mutex<Uninit<T>>, pos task: T)
+{
+    let take_over = trusted lambda(pos task: &T)
+        ensures(trusted core.memory.cleanup_taken_over<T>(value = task))
+        executes(pure, total) {};
+
+    take_over(&task);
+
+    {
+        let mut guard = slot.lock();
+
+        _ = trusted std.memory.uninit_write<T>(guard.get_mut(), task);
+
+        guard.keep();
+    }
+
+    core.atomic.store<usize, 2>(&OFFERED, 1);
+}
+
+// The caller waited for the end of `offer`, which filled the storage, and takes the task only once.
+trusted func take_offered<T>(pos slot: &std.sync.Mutex<Uninit<T>>) -> T
+    uses(unchecked_init)
+{
+    let mut guard = slot.lock();
+    let storage = guard.get_mut();
+
+    let filled = trusted lambda(pos storage: &Uninit<T>)
+        ensures(trusted core.memory.uninit_initialized<T>(storage = storage))
+        executes(pure, total) {};
+
+    filled(&storage.*);
+
+    let task = trusted std.memory.move_initialized<T>(storage);
+
+    guard.keep();
+
+    return task;
+}
+
+async func join_handed(pos slot: &std.sync.Mutex<Uninit<Task<unit>>>)
+{
+    await wait_until_set(&OFFERED);
+
+    let task = take_offered<Task<unit>>(slot);
+
+    core.atomic.store<usize, 2>(&HANDED, 1);
+
+    try await task.join();
+}
+
+// Hands a task that it started to an older one, which then waits for it. The finalizer still needs its effect.
+struct Handing
+{
+    slot: &std.sync.Mutex<Uninit<Task<unit>>>;
+
+    async finalize()
+    {
+        offer<Task<unit>>(self.slot, bound_handed().start());
+
+        await wait_until_set(&HANDED);
+
+        for turn in 0..100
+        {
+            await std.task.yield_now();
+        }
+
+        core.atomic.store<usize, 2>(&RELEASED, 1);
+
+        await wait_until_set(&HANDED_ENDED);
+
+        _ = core.atomic.fetch_add<usize, 3>(&ENDED, value = 1);
+    }
+}
+
+func end_handing(pos slot: &std.sync.Mutex<Uninit<Task<unit>>>) -> Result<unit, i32>
+{
+    let handing: Handing =
+    {
+        slot = slot
+    };
+
+    return Error(1);
+}
+
+async func hand_over()
+    requires(main_thread_execution())
+{
+    let slot = std.sync.Mutex<Uninit<Task<unit>>>(std.memory.uninit<Task<unit>>());
+    let joining = join_handed(&slot).start();
+
+    _ = end_handing(&slot);
+
+    try await joining.join();
+}
+
+// Joins a task that it didn't start, and needs the effect of the task that it receives from it.
+struct Receiving
+{
+    slot: &std.sync.Mutex<Uninit<Task<Task<unit>>>>;
+
+    async finalize()
+    {
+        let received: Task<unit> = try await take_offered<Task<Task<unit>>>(self.slot).join();
+
+        while core.atomic.load<usize, 1>(&CHILDREN) != 3
+        {
+            await std.task.yield_now();
+        }
+
+        try await received.join();
+
+        _ = core.atomic.fetch_add<usize, 3>(&ENDED, value = 1);
+    }
+}
+
+func end_receiving(pos slot: &std.sync.Mutex<Uninit<Task<Task<unit>>>>) -> Result<unit, i32>
+{
+    let receiving: Receiving =
+    {
+        slot = slot
+    };
+
+    return Error(1);
+}
+
+struct Stopping
+{
+    async finalize()
+    {
+        assert(std.thread.is_main(), "a task that a value owns ended on another thread");
+
+        await std.task.yield_now();
+
+        _ = core.atomic.fetch_add<usize, 3>(&STOPPED, value = 1);
+    }
+}
+
+async func inner_background()
+    requires(main_thread_execution())
+{
+    let stopping: Stopping = {};
+
+    loop
+    {
+        await std.task.checkpoint();
+        await std.task.yield_now();
+    }
+}
+
+async func background()
+    requires(main_thread_execution())
+{
+    let stopping: Stopping = {};
+
+    try await inner_background().start().join();
+}
+
+// The task existed before the wait, and it waits for a further one.
+struct Service
+{
+    task: Task<unit>;
+
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        _ = core.atomic.fetch_add<usize, 3>(&ENDED, value = 1);
+    }
+}
+
+func end_service(pos service: Service) -> Result<unit, i32>
+{
+    let owned = service;
+
+    return Error(1);
+}
+
+async func hold_task(pos task: Task<unit>)
+{
+    try await task.join();
+}
+
+func end_call(pos call: Future<unit>) -> Result<unit, i32>
+{
+    return Error(1);
+}
+
+// Its error leaves the task that the call holds to the end of the parts.
+struct Rejecting
+{
+    call: Future<unit>;
+
+    finalize() -> Result<unit, i32>
+    {
+        return Error(2);
+    }
+}
+
+func end_rejecting(pos rejecting: Rejecting) -> Result<unit, i32>
+{
+    return Error(1);
+}
+
+async func start_background() -> Task<unit>
+    requires(main_thread_execution())
+{
+    let task = background().start();
+
+    for turn in 0..4
+    {
+        await std.task.yield_now();
+    }
+
+    return task;
+}
+
+async func main()
+    requires(main_thread_execution())
+{
+    let opening = first().start();
+    let waiting = second().start();
+
+    try await opening.join();
+    try await waiting.join();
+
+    assert(core.atomic.load<usize, 1>(&ENDED) == 2, "a movable finalizer did not end");
+
+    let bound_opening = bound_first().start();
+    let bound_waiting = bound_second().start();
+
+    try await bound_opening.join();
+    try await bound_waiting.join();
+
+    assert(core.atomic.load<usize, 1>(&ENDED) == 4, "a bound finalizer did not end");
+
+    try await movable().start().join();
+
+    assert(core.atomic.load<usize, 1>(&ENDED) == 5, "a finalizer that needs a movable task did not end");
+
+    _ = end_starting();
+
+    assert(core.atomic.load<usize, 1>(&ENDED) == 6, "a finalizer with a child did not end");
+    assert(core.atomic.load<usize, 1>(&CHILDREN) == 2, "each child did not run once");
+
+    let service: Service =
+    {
+        task = background().start()
+    };
+
+    for turn in 0..4
+    {
+        await std.task.yield_now();
+    }
+
+    _ = end_service(service);
+
+    assert(core.atomic.load<usize, 1>(&ENDED) == 7, "a finalizer of an owner of a task did not end");
+    assert(core.atomic.load<usize, 1>(&STOPPED) == 2, "an owned task did not stop");
+
+    _ = end_call(hold_task(await start_background()));
+
+    assert(core.atomic.load<usize, 1>(&STOPPED) == 4, "a task that a call holds did not stop");
+
+    _ = end_rejecting(
+        Rejecting
+        {
+            call = hold_task(await start_background())
+        }
+    );
+
+    assert(core.atomic.load<usize, 1>(&STOPPED) == 6, "a task in a rejected value did not stop");
+
+    _ = end_outer();
+
+    assert(core.atomic.load<usize, 1>(&ENDED) == 9, "a finalizer that needs another nested wait did not end");
+
+    await hand_over();
+
+    assert(core.atomic.load<usize, 1>(&ENDED) == 10, "a finalizer that hands over a task did not end");
+
+    let slot = std.sync.Mutex<Uninit<Task<Task<unit>>>>(std.memory.uninit<Task<Task<unit>>>());
+
+    offer<Task<Task<unit>>>(&slot, start_child().start());
+
+    _ = end_receiving(&slot);
+
+    assert(core.atomic.load<usize, 1>(&ENDED) == 11, "a finalizer that receives a task did not end");
+}

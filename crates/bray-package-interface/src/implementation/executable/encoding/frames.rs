@@ -35,10 +35,15 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         }
 
         match frame.capture_cleanup() {
-            Some((quiescence, destruction)) => {
-                self.wire.write_u32(1);
-                self.wire.write_u32(quiescence.raw());
-                self.wire.write_u32(destruction.raw());
+            Some(cleanup) => {
+                self.wire.write_u32(1 + u32::from(cleanup.synchronous().is_some()));
+                self.wire.write_u32(cleanup.quiescence().raw());
+                self.wire.write_u32(cleanup.destruction().raw());
+
+                if let Some((quiescence, disposal)) = cleanup.synchronous() {
+                    self.wire.write_u32(quiescence.raw());
+                    self.wire.write_u32(disposal.raw());
+                }
             }
             None => self.wire.write_u32(0),
         }

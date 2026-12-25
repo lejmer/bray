@@ -168,8 +168,13 @@ trusted internal func enqueue(pos state: &mut State, pos index: usize, pos cause
 
     let owner = queue_for(state, lane, cached);
     let tail = queue(state, owner).tail;
+    let order = state.readied + 1;
+
+    state.readied = order;
+
     let row = entry(state, index);
 
+    row.order = order;
     row.phase = 1;
     row.cause = cause;
     row.queued_at = now;
@@ -289,6 +294,8 @@ trusted internal func withdraw_registration(pos owner: &Reference, pos registrat
         {
             unlink(state, index);
         }
+
+        leave_family(state, index);
 
         let free = state.free;
         let row = entry(state, index);

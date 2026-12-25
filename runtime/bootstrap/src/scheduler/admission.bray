@@ -61,6 +61,7 @@ trusted internal func try_admit(
     pos owner: &Reference,
     pos prepared: &mut Prepared,
     pos task: u64,
+    pos parent: u64,
     pos lane: Lane,
     pos driver: Lane?
 ) -> Result<u64, Growth>
@@ -87,7 +88,7 @@ trusted internal func try_admit(
             case Error(request) { return Error(request); }
         }
 
-        let registration = take_entry(state, task, lane, driver);
+        let registration = take_entry(state, task, parent, lane, driver);
 
         if registration != 0
         {
@@ -177,7 +178,13 @@ trusted internal func grow(pos state: &mut State, pos prepared: &mut Prepared, p
 }
 
 // Registers the task in the next available row. Zero means that the row had used up its generations.
-trusted internal func take_entry(pos state: &mut State, pos task: u64, pos lane: Lane, pos driver: Lane?) -> u64
+trusted internal func take_entry(
+    pos state: &mut State,
+    pos task: u64,
+    pos parent: u64,
+    pos lane: Lane,
+    pos driver: Lane?
+) -> u64
 {
     let index = state.free;
     let row = entry(state, index);
@@ -192,6 +199,8 @@ trusted internal func take_entry(pos state: &mut State, pos task: u64, pos lane:
         row.generation += 1;
         row.phase = 0;
         row.task = task;
+        row.awaited = 0;
+        row.waiter = 0;
         row.lane = lane;
         row.next = 0;
         row.previous = 0;
@@ -207,6 +216,13 @@ trusted internal func take_entry(pos state: &mut State, pos task: u64, pos lane:
 
     state.free = next;
     state.available -= 1;
+
+    if generation != 0
+    {
+        let started_by = index_of(state, parent);
+
+        set_parent(state, index, started_by);
+    }
 
     return if generation == 0
     {
@@ -242,7 +258,7 @@ trusted internal func admission(
 
     while true
     {
-        let required = match consume trusted try_admit(owner, &mut prepared, task, lane, none)
+        let required = match consume trusted try_admit(owner, &mut prepared, task, 0, lane, none)
         {
             case Ok(registration)
             {

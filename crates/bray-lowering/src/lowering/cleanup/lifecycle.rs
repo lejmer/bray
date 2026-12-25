@@ -21,7 +21,7 @@ impl Lowerer<'_> {
         if phase == MirCleanupPhase::LifecycleResolution
             && self.type_representation(owner) == Some(bray_compiler_known::RepresentationRole::Future)
         {
-            return if self.input.unit_kind().protected_frame().is_some() {
+            return if self.cleanup_can_suspend() {
                 self.push_inactive_cleanup(block, source, place)
             } else {
                 self.resolve_structural_cleanup(
@@ -52,7 +52,7 @@ impl Lowerer<'_> {
         if phase == MirCleanupPhase::LifecycleResolution
             && let Some(callable) = finalizer
             && (callable.result.execution() == bray_symbols::CallableExecution::Synchronous
-                || self.input.unit_kind().protected_frame().is_some())
+                || self.cleanup_can_suspend())
         {
             return self.push_finalizer(block, source, place, callable);
         }
@@ -193,12 +193,11 @@ impl Lowerer<'_> {
             .available_compiler_known_symbols()
             .result_payloads(self.input.semantic_values(), callable.result.completion_type());
 
-        let (block, abandoned) = outcome.retain_finalizer_result(
+        let block = outcome.retain_finalizer_result(
             &mut self.builder,
             block,
             source,
             value,
-            &place,
             payloads.map(|payloads| (callable.callable.definition(), payloads)),
         )?;
 
@@ -207,11 +206,7 @@ impl Lowerer<'_> {
         self.builder.push_operation(
             block,
             Self::retained_source(source),
-            MirOperationKind::Destroy {
-                collection: None,
-                place,
-                abandoned: Some(abandoned),
-            },
+            MirOperationKind::Destroy { collection: None, place, abandoned: None },
             None,
         )?;
 

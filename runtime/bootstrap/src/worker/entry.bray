@@ -136,6 +136,7 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
     core.atomic.notify_all<u32>(&row.startup);
 
     let retired_attachment = trusted run(&local, attachment);
+    let handle = trusted claim_handle(&local);
 
     // Native context remains bound throughout product and attachment cleanup.
     let status = trusted bray.runtime.bootstrap.host.attachment.finish(retired_attachment);
@@ -143,8 +144,43 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
     if status != 0
     {
         trusted core.target.abort();
-    } // Attachment exit has retired the scope, descriptor and optional context.
+    }
+
+    // Attachment exit has retired the scope, descriptor and optional context.
     // No worker row, pool or scope access is valid after that boundary.
+    if handle != 0
+    {
+        let detached = internal std.thread.platform_thread_detach(handle);
+
+        if detached.category != 0
+        {
+            trusted core.target.abort();
+        }
+    }
+}
+
+// Zero means that the thread that stops the pool joins this worker. Otherwise the worker has to detach itself. Only the
+// thread itself may do that, because detaching a thread that ends at the same time is a race on some targets.
+trusted internal func claim_handle(pos scope: &Scope) -> u64
+    requires(trusted scope_live(owner = &scope.marker))
+    ensures(trusted scope_live(owner = &scope.marker))
+{
+    let row = trusted worker(scope);
+
+    // The thread that created this worker publishes the handle.
+    while core.atomic.load<u32, 1>(&row.formation) == 0
+    {
+        core.atomic.wait<u32, 1>(&row.formation, 0);
+    }
+
+    let mut guard = trusted lock(&row.pool);
+
+    if trusted locked_state(&row.pool, &mut guard).joining
+    {
+        return 0;
+    }
+
+    return core.atomic.exchange<u64, 3>(&row.handle, 0);
 }
 
 trusted internal func run(

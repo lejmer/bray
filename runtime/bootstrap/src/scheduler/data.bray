@@ -60,6 +60,19 @@ internal struct Entry
     mut generation: u32;
     mut phase: u32;
     mut task: u64;
+    // The live rows that `set_parent` links. The parent is the task that started this one, or that
+    // received it from an ended one.
+    mut parent: usize;
+    mut first_child: usize;
+    mut previous_sibling: usize;
+    mut next_sibling: usize;
+    // The registration of the task that this one waits for. It can have ended.
+    mut awaited: u64;
+    // The registration of the last task that waited for this one.
+    mut waiter: u64;
+    // The last walk that reached this row, and the row that it visits next.
+    mut walk: u64;
+    mut reached_next: usize;
     mut lane: Lane;
     mut queue: usize;
     mut previous: usize;
@@ -68,6 +81,8 @@ internal struct Entry
     mut pending: u32;
     mut wakes: u64;
     mut queued_at: u64;
+    // The value of `readied` when the row became ready.
+    mut order: u64;
     mut slot: bool;
     mut driver: Lane?;
 }
@@ -86,7 +101,11 @@ internal struct State
     mut head: usize;
     mut tail: usize;
     mut running: usize;
+    mut readied: u64;
+    mut walks: u64;
     mut waiters: [usize; 2];
+    // A wait has taken only the tasks that it depends on. A new dependency can then make a queued task eligible.
+    mut selective: bool;
 }
 
 internal struct Domain
@@ -119,6 +138,14 @@ internal func empty_entry(pos next: usize) -> Entry
         generation = 0,
         phase = 3,
         task = 0,
+        parent = 0,
+        first_child = 0,
+        previous_sibling = 0,
+        next_sibling = 0,
+        awaited = 0,
+        waiter = 0,
+        walk = 0,
+        reached_next = 0,
         lane =
         {
             placement = 0,
@@ -131,6 +158,7 @@ internal func empty_entry(pos next: usize) -> Entry
         pending = 0,
         wakes = 0,
         queued_at = 0,
+        order = 0,
         slot = false,
         driver = none
     };

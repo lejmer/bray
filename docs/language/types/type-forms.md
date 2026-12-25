@@ -472,7 +472,7 @@ Effectful acquisition, such as locking or mapping, belongs in ordinary operation
 the borrow and any cleanup that uses it.
 
 The stored `T` is resolved and destroyed through its mutable projection before the storage object is released. This uses
-the same lifecycle rules as inline ownership, including abandonment of inherited graceful cleanup.
+the same lifecycle rules as inline ownership.
 
 `Storage<T>.release` releases the storage object after the stored value has been destroyed or otherwise removed
 according to the storage contract. Its representation must remain valid without a live `T`, for example by retaining
