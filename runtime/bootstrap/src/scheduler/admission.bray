@@ -199,6 +199,7 @@ trusted internal func take_entry(
         row.generation += 1;
         row.phase = 0;
         row.task = task;
+        row.awaited = 0;
         row.lane = lane;
         row.next = 0;
         row.previous = 0;

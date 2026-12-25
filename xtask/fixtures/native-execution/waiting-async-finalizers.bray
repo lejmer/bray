@@ -1,6 +1,9 @@
-module waiting_async_finalizers;
+trusted module waiting_async_finalizers;
 
 using core.atomic;
+using core.memory;
+using std.memory;
+using std.sync;
 using std.task;
 using std.thread;
 
@@ -13,6 +16,14 @@ static BOUND_OPENED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0
 static MOVABLE: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
 static CHILDREN: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static OFFERED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static HANDED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static RELEASED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static HANDED_ENDED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
 static STOPPED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
@@ -207,6 +218,110 @@ func end_outer() -> Result<unit, i32>
     return Error(1);
 }
 
+async func bound_handed()
+    requires(main_thread_execution())
+{
+    await wait_until_set(&RELEASED);
+
+    core.atomic.store<usize, 2>(&HANDED_ENDED, 1);
+}
+
+// The mutex can hold only values that can end anywhere, so the task travels in storage that ends nothing.
+trusted func offer(pos slot: &std.sync.Mutex<Uninit<Task<unit>>>, pos task: Task<unit>)
+{
+    let take_over = trusted lambda(pos task: &Task<unit>)
+        ensures(trusted core.memory.cleanup_taken_over<Task<unit>>(value = task))
+        executes(pure, total) {};
+
+    take_over(&task);
+
+    {
+        let mut guard = slot.lock();
+
+        _ = trusted std.memory.uninit_write<Task<unit>>(guard.get_mut(), task);
+
+        guard.keep();
+    }
+
+    core.atomic.store<usize, 2>(&OFFERED, 1);
+}
+
+// The caller waited for the end of `offer`, which filled the storage, and takes the task only once.
+trusted func take_offered(pos slot: &std.sync.Mutex<Uninit<Task<unit>>>) -> Task<unit>
+    uses(unchecked_init)
+{
+    let mut guard = slot.lock();
+    let storage = guard.get_mut();
+
+    let filled = trusted lambda(pos storage: &Uninit<Task<unit>>)
+        ensures(trusted core.memory.uninit_initialized<Task<unit>>(storage = storage))
+        executes(pure, total) {};
+
+    filled(&storage.*);
+
+    let task = trusted std.memory.move_initialized<Task<unit>>(storage);
+
+    guard.keep();
+
+    return task;
+}
+
+async func join_handed(pos slot: &std.sync.Mutex<Uninit<Task<unit>>>)
+{
+    await wait_until_set(&OFFERED);
+
+    let task = take_offered(slot);
+
+    core.atomic.store<usize, 2>(&HANDED, 1);
+
+    try await task.join();
+}
+
+// Hands a task that it started to an older one, which then waits for it. The finalizer still needs its effect.
+struct Handing
+{
+    slot: &std.sync.Mutex<Uninit<Task<unit>>>;
+
+    async finalize()
+    {
+        offer(self.slot, bound_handed().start());
+
+        await wait_until_set(&HANDED);
+
+        for turn in 0..100
+        {
+            await std.task.yield_now();
+        }
+
+        core.atomic.store<usize, 2>(&RELEASED, 1);
+
+        await wait_until_set(&HANDED_ENDED);
+
+        _ = core.atomic.fetch_add<usize, 3>(&ENDED, value = 1);
+    }
+}
+
+func end_handing(pos slot: &std.sync.Mutex<Uninit<Task<unit>>>) -> Result<unit, i32>
+{
+    let handing: Handing =
+    {
+        slot = slot
+    };
+
+    return Error(1);
+}
+
+async func hand_over()
+    requires(main_thread_execution())
+{
+    let slot = std.sync.Mutex<Uninit<Task<unit>>>(std.memory.uninit<Task<unit>>());
+    let joining = join_handed(&slot).start();
+
+    _ = end_handing(&slot);
+
+    try await joining.join();
+}
+
 struct Stopping
 {
     async finalize()
@@ -357,4 +472,8 @@ async func main()
     _ = end_outer();
 
     assert(core.atomic.load<usize, 1>(&ENDED) == 9, "a finalizer that needs another nested wait did not end");
+
+    await hand_over();
+
+    assert(core.atomic.load<usize, 1>(&ENDED) == 10, "a finalizer that hands over a task did not end");
 }

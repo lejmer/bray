@@ -1967,7 +1967,13 @@ fn ordinary_finalizers_keep_selected_execution_in_the_enclosing_cleanup() {
         // synchronous code that drops the unstarted frame can't suspend it.
         let retained = lifecycle_resolutions(mir, owner);
 
-        assert!(retained.len() >= 2, "{source}: {mir:?}");
+        let exits = if execution.is_empty() {
+            2
+        } else {
+            3
+        };
+
+        assert!(retained.len() >= exits, "{source}: {mir:?}");
 
         let expected = if execution.is_empty() {
             0

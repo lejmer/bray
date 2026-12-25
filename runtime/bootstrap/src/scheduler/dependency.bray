@@ -1,8 +1,8 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.scheduler;
 
-// Each task has at most one parent, which is the task that waits for its end or else the one that started it.
-// A nested wait runs only the tasks below its own one.
+// A nested wait runs only its own task and the tasks that this one depends on. A task depends on the tasks that it
+// started, which are its children, and on the task that it waits for.
 trusted internal func set_parent(pos state: &mut State, pos index: usize, pos parent: usize)
 {
     let row = entry(state, index);
@@ -28,7 +28,7 @@ trusted internal func set_parent(pos state: &mut State, pos index: usize, pos pa
         entry(state, next).previous_sibling = previous;
     }
 
-    if parent == 0 || parent == index
+    if parent == 0
     {
         return;
     }
@@ -68,16 +68,19 @@ trusted internal func leave_family(pos state: &mut State, pos index: usize)
     }
 }
 
-// Selects the task that became ready first, from `root` and all tasks below it. Tasks that wait for each other form
-// a cycle, which leads back to `root`.
+// Selects the task that became ready first, from `root` and all tasks that it depends on.
 trusted internal func first_dependency(pos state: &mut State, pos root: usize, pos thread: u64, pos lanes: u32) -> usize
 {
-    let mut index = root;
+    let walk = state.walks + 1;
     let mut selected: usize = 0;
     let mut order: u64 = 0;
+    let mut reached = reach(state, root, walk, 0);
 
-    loop
+    state.walks = walk;
+
+    while reached != 0
     {
+        let index = reached;
         let row = entry(state, index);
 
         if row.phase == 1 && serves(row.lane, thread, lanes) && (selected == 0 || row.order < order)
@@ -86,39 +89,48 @@ trusted internal func first_dependency(pos state: &mut State, pos root: usize, p
             order = row.order;
         }
 
-        let first = row.first_child;
-        let mut next = other_than(state, first, root);
+        let awaited = row.awaited;
+        let mut child = row.first_child;
 
-        while next == 0 && index != root
+        reached = row.reached_next;
+
+        let waited = index_of(state, awaited);
+
+        reached = reach(state, waited, walk, reached);
+
+        while child != 0
         {
-            let sibling = entry(state, index).next_sibling;
-
-            next = other_than(state, sibling, root);
-            index = entry(state, index).parent;
+            reached = reach(state, child, walk, reached);
+            child = entry(state, child).next_sibling;
         }
-
-        if next == 0
-        {
-            return selected;
-        }
-
-        index = next;
     }
+
+    return selected;
 }
 
-trusted internal func other_than(pos state: &mut State, pos index: usize, pos root: usize) -> usize
+// Puts a row that this walk hasn't reached yet in front of the remaining ones.
+trusted internal func reach(pos state: &mut State, pos index: usize, pos walk: u64, pos remaining: usize) -> usize
 {
-    return if index == root
+    if index == 0
     {
-        yield entry(state, root).next_sibling;
+        return remaining;
     }
-    else
+
+    let row = entry(state, index);
+
+    if row.walk == walk
     {
-        yield index;
-    };
+        return remaining;
+    }
+
+    row.walk = walk;
+    row.reached_next = remaining;
+
+    return index;
 }
 
-// Records that a task waits for the end of another one.
+// Records that a task waits for the end of another one. The record needs no withdrawal, because the next wait
+// replaces it and a task that has ended no longer matches it.
 trusted internal func link_registration(pos owner: &Reference, pos registration: u64, pos waiter: u64)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
@@ -129,15 +141,14 @@ trusted internal func link_registration(pos owner: &Reference, pos registration:
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
-        let index = index_of(state, registration);
-        let parent = index_of(state, waiter);
+        let index = index_of(state, waiter);
 
-        if index == 0 || parent == 0 || entry(state, index).parent == parent
+        if index == 0 || entry(state, index).awaited == registration
         {
             return;
         }
 
-        set_parent(state, index, parent);
+        entry(state, index).awaited = registration;
 
         if !state.selective
         {

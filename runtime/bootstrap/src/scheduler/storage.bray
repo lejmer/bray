@@ -60,6 +60,7 @@ internal func create(pos capabilities: u32, pos main: u64, pos limit: usize) -> 
                 tail = 0,
                 running = 0,
                 readied = 0,
+                walks = 0,
                 waiters = [0; 2],
                 selective = false
             }
