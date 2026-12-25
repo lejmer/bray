@@ -121,17 +121,13 @@ fn document_diagnostics(
 ) -> Result<DiagnosticBag, QueryError> {
     let compilation = document.compilation.as_ref();
 
-    let mut diagnostics =
-        compilation.diagnostics_for_source(document.source_id, cancellation, QueryPriority::Interactive)?;
+    // The check of a file takes every free worker, and the requests that someone waits for go first.
+    let priority = QueryPriority::Normal;
 
-    for unit in compilation.bound_units_for_source(document.source_id, cancellation, QueryPriority::Interactive)? {
-        let unit_diagnostics =
-            compilation.diagnostics_for_unit(unit.value().key().clone(), cancellation, QueryPriority::Interactive)?;
+    let source = compilation.diagnostics_for_source(document.source_id, cancellation, priority)?;
+    let semantic = compilation.semantic_diagnostics_for_source(document.source_id, cancellation, priority)?;
 
-        diagnostics = diagnostics.merged(&unit_diagnostics);
-    }
-
-    Ok(diagnostics)
+    Ok(source.merged(&semantic))
 }
 
 fn lsp_diagnostics(
