@@ -1,17 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
-
-use bray_symbols::{
-    CallablePosition, ImportedPackageIdentitySurface, ImportedSymbolIdentityInput, InterfaceSymbolId, SymbolKind,
-    SymbolName,
-};
+use bray_symbols::{CallablePosition, ImportedPackageIdentitySurface, ImportedSymbolIdentityInput, SymbolKind};
 
 use super::{
     DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceDependency, InterfaceProductKind,
     InterfaceSymbolReference, PackageInterfaceIdentity, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError,
     SymbolRelationship, SymbolRelationshipKind,
 };
-
-type CanonicalExports = (Vec<ExportedLookupEdge>, BTreeMap<(InterfaceSymbolId, SymbolName), usize>);
 
 impl PackageInterfaceSurface {
     /// Validates and canonicalizes all eagerly loaded identity-surface records.
@@ -34,7 +27,7 @@ impl PackageInterfaceSurface {
 
         let relationships = canonical_relationships(&symbols, relationships)?;
 
-        let (exports, export_index) = canonical_exports(&symbols, &dependencies, &dependency_remap, exports)?;
+        let exports = canonical_exports(&symbols, &dependencies, &dependency_remap, exports)?;
 
         Ok(Self {
             identity,
@@ -42,7 +35,6 @@ impl PackageInterfaceSurface {
             symbols,
             relationships: relationships.into(),
             exports: exports.into(),
-            export_index,
         })
     }
 }
@@ -87,7 +79,7 @@ fn canonical_relationships(
 
     relationships.sort();
 
-    let mut positions = BTreeSet::new();
+    let mut previous = None;
 
     for relationship in &relationships {
         let Some(owner) = symbols.symbol(relationship.owner()) else {
@@ -120,7 +112,10 @@ fn canonical_relationships(
             return Err(PackageInterfaceSurfaceBuildError::InvalidRelationship(*relationship));
         }
 
-        if !positions.insert((relationship.kind(), relationship.owner(), relationship.ordinal())) {
+        // Relationships with the same position follow each other.
+        let position = (relationship.kind(), relationship.owner(), relationship.ordinal());
+
+        if previous.replace(position) == Some(position) {
             return Err(PackageInterfaceSurfaceBuildError::DuplicateRelationshipPosition(*relationship));
         }
     }
@@ -133,7 +128,7 @@ fn canonical_exports(
     dependencies: &[InterfaceDependency],
     dependency_remap: &[DependencyInterfaceId],
     exports: impl IntoIterator<Item = ExportedLookupEdge>,
-) -> Result<CanonicalExports, PackageInterfaceSurfaceBuildError> {
+) -> Result<Vec<ExportedLookupEdge>, PackageInterfaceSurfaceBuildError> {
     let mut exports: Vec<_> = exports
         .into_iter()
         .map(|edge| {
@@ -144,9 +139,9 @@ fn canonical_exports(
 
     exports.sort();
 
-    let mut index = BTreeMap::new();
+    let mut previous = None;
 
-    for (position, edge) in exports.iter().enumerate() {
+    for edge in &exports {
         let Some(owner) = symbols.symbol(edge.owner()) else {
             return Err(PackageInterfaceSurfaceBuildError::ExportOwnerOutOfBounds(edge.owner()));
         };
@@ -157,9 +152,10 @@ fn canonical_exports(
 
         validate_export_target(symbols, dependencies, edge)?;
 
-        let key = (edge.owner(), edge.name().clone());
+        // Exports of the same name from one owner follow each other.
+        let export = (edge.owner(), edge.name());
 
-        if index.insert(key, position).is_some() {
+        if previous.replace(export) == Some(export) {
             return Err(PackageInterfaceSurfaceBuildError::DuplicateExportName {
                 owner: edge.owner(),
                 name: edge.name().clone(),
@@ -167,7 +163,7 @@ fn canonical_exports(
         }
     }
 
-    Ok((exports, index))
+    Ok(exports)
 }
 
 fn validate_export_target(
