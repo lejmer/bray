@@ -8,6 +8,7 @@ mod source;
 #[cfg(test)]
 mod tests;
 mod unit;
+mod unread;
 mod unused;
 
 pub(super) use publication::SemanticDiagnosticPublication;

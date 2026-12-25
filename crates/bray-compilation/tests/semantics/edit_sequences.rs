@@ -451,7 +451,7 @@ fn assert_updates_match_fresh_snapshots(seed: u64, count: usize) {
     let mut snapshot = Compilation::load_sources(package_identity(), project.sources());
     let mut edits = Vec::new();
 
-    assert!(snapshot.check_diagnostics().is_empty(), "{:?}", snapshot.check_diagnostics());
+    assert!(!snapshot.check_diagnostics().has_errors(), "{:?}", snapshot.check_diagnostics());
 
     for _ in 0..count {
         edits.push(project.edit());

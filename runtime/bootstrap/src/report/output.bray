@@ -77,19 +77,17 @@ trusted internal func primary_text(
 
     if value.message_length == 0
     {
-        let mut status: u32 = bray.runtime.bootstrap.STATUS_SUCCESS;
-
-        match value.cause
+        let status: u32 = match value.cause
         {
-            case 0 { status = write(&b"panic"[..]); }
-            case 1 { status = write(&b"assertion failed"[..]); }
-            case 2 { status = write(&b"explicit test failure"[..]); }
-            case 3 { status = write(&b"runtime panic"[..]); }
-            case 4 { status = write(&b"allocation failure"[..]); }
-            case 5 { status = write(&b"entry failure"[..]); }
-            case 6 { status = write(&b"memory layout size overflow"[..]); }
-            case 7 { status = write(&b"unsupported memory alignment"[..]); }
-            case 8 { status = worker_failure(value); }
+            case 0 { yield write(&b"panic"[..]); }
+            case 1 { yield write(&b"assertion failed"[..]); }
+            case 2 { yield write(&b"explicit test failure"[..]); }
+            case 3 { yield write(&b"runtime panic"[..]); }
+            case 4 { yield write(&b"allocation failure"[..]); }
+            case 5 { yield write(&b"entry failure"[..]); }
+            case 6 { yield write(&b"memory layout size overflow"[..]); }
+            case 7 { yield write(&b"unsupported memory alignment"[..]); }
+            case 8 { yield worker_failure(value); }
             case _ { trusted core.target.abort(); }
         };
 

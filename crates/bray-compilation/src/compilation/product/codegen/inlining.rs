@@ -966,7 +966,7 @@ mod tests {
             )]),
         );
 
-        assert!(library.check_diagnostics().is_empty(), "{:#?}", library.check_diagnostics());
+        assert!(!library.check_diagnostics().has_errors(), "{:#?}", library.check_diagnostics());
 
         let bundle = library
             .package_interface_export_bundle()

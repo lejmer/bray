@@ -303,7 +303,7 @@ fn terminal_destructor_distinguishes_local_address_formation_from_escape() {
         let diagnostics = compilation.check_diagnostics();
 
         if accepted {
-            assert!(diagnostics.is_empty(), "{diagnostics:?}");
+            assert!(!diagnostics.has_errors(), "{diagnostics:?}");
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 diagnostics,

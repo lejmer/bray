@@ -12,11 +12,7 @@ union ParseError
 
 internal func present<Value>(pos value: Value) -> Value?
 {
-    let mut result: Value? = none;
-
-    result = value;
-
-    return result;
+    return value;
 }
 
 internal func digit_value(pos byte: u8) -> u8?

@@ -90,7 +90,7 @@ fn complex_literals_preserve_component_types_through_selection_and_lowering() {
         );
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{:?}",
             compilation.check_diagnostics()
         );
@@ -392,7 +392,7 @@ fn complex_literal_context_flows_from_calls_and_returns() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:?}",
         compilation.check_diagnostics()
     );
@@ -585,7 +585,7 @@ fn complex_runtime_operations_keep_selected_representations_and_numeric_helpers(
         );
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{:?}",
             compilation.check_diagnostics()
         );
@@ -594,7 +594,7 @@ fn complex_runtime_operations_keep_selected_representations_and_numeric_helpers(
 
         let lowered = compilation.lowered_unit(key).expect("complex operators lower");
 
-        assert!(lowered.diagnostics().is_empty(), "{:?}", lowered.diagnostics());
+        assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
 
         let mir = crate::test_support::lowered_mir(&lowered);
 

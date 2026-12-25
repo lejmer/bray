@@ -1177,7 +1177,7 @@ fn returned_assignments_and_errors_survive_interfaces() {
             let flow = crate::test_support::source_function_lowering(&consumer, "caller");
 
             if valid {
-                assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
+                assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
             } else {
                 bray_testing::assert_goal_state_diagnostic_kind(
                     flow.diagnostics(),
@@ -1234,7 +1234,7 @@ fn returned_borrow_alias_assignments_survive_interfaces() {
         let diagnostics = consumer.check_diagnostics();
 
         if valid {
-            assert!(diagnostics.is_empty(), "{diagnostics:?}");
+            assert!(!diagnostics.has_errors(), "{diagnostics:?}");
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 diagnostics,

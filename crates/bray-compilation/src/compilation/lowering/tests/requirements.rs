@@ -1569,7 +1569,7 @@ fn constructors_and_receivers_check_requirements() {
         ));
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{:#?}",
             compilation.check_diagnostics()
         );
@@ -1679,7 +1679,7 @@ fn asynchronous_requirements_fail_before_frame_creation() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -1781,7 +1781,7 @@ fn nested_argument_calls_keep_the_declared_requirement_type() {
     ));
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -2281,7 +2281,7 @@ fn checked(source: &str) -> crate::Compilation {
     let compilation = compilation(source);
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -2416,7 +2416,7 @@ fn values_of_main_thread_types_are_created_there_and_keep_the_thread() {
 
         let kinds = checked
             .check_diagnostics()
-            .iter()
+            .errors()
             .map(|diagnostic| diagnostic.kind())
             .collect::<Vec<_>>();
 

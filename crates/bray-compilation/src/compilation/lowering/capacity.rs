@@ -37,17 +37,53 @@ impl Compilation {
         declared: &TypeExpressionTemplate,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        let ty = match declared {
-            TypeExpressionTemplate::Resolved(ty) => Some(*ty),
-            _ => {
-                let terms = self.checked_constant_terms_for_templates_with_cancellation([declared], cancellation)?;
-
-                resolve_type_expression_template(self.semantic_value_store()?, declared, terms.value())
-            }
-        };
+        let ty = self.declared_type(declared, cancellation)?;
 
         // The declaration reports what is wrong with a type that doesn't resolve.
         ty.map_or(Ok(false), |ty| self.holds_owner_with_capacity(ty, cancellation))
+    }
+
+    /// Whether ending a value of a declared type can run code that a type declares.
+    pub(in crate::compilation) fn declares_ending_value(
+        &self,
+        declared: &TypeExpressionTemplate,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let ty = self.declared_type(declared, cancellation)?;
+
+        ty.map_or(Ok(false), |ty| self.has_declared_end(ty, cancellation))
+    }
+
+    /// Whether ending a value of a type can run code that a type declares.
+    pub(in crate::compilation) fn has_declared_end(
+        &self,
+        ty: TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        self.holds_owner(
+            ty,
+            // What ends a value of a type parameter or behind a trait view is known only where the program runs.
+            |held| held.is_declared || held.effects.report != MirCleanupReport::Nothing,
+            cancellation,
+        )
+    }
+
+    fn declared_type(
+        &self,
+        declared: &TypeExpressionTemplate,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<TypeId>, FactQueryError> {
+        if let TypeExpressionTemplate::Resolved(ty) = declared {
+            return Ok(Some(*ty));
+        }
+
+        let terms = self.checked_constant_terms_for_templates_with_cancellation([declared], cancellation)?;
+
+        Ok(resolve_type_expression_template(
+            self.semantic_value_store()?,
+            declared,
+            terms.value(),
+        ))
     }
 
     pub(super) fn holds_owner_with_capacity(

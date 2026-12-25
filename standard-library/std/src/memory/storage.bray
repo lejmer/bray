@@ -171,6 +171,8 @@ trusted func anchored_view_mut<T, Capability>(
     )
     uses(raw_memory, unchecked_alias)
 {
+    _ = capability;
+
     let value: &mut T = trusted &mut pointer.*;
 
     return

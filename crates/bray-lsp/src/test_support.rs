@@ -33,6 +33,7 @@ impl ProjectFixture {
             "func main()\n",
             "{\n",
             "    let value: i32 = add(1, 2);\n",
+            "    _ = value;\n",
             "}\n",
         );
 

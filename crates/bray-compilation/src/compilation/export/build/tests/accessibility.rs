@@ -134,7 +134,7 @@ fn imported_internal_declarations_require_lexical_acknowledgement() {
             let diagnostics = consumer.check_diagnostics();
 
             if valid {
-                assert!(diagnostics.is_empty(), "{source}\n{diagnostics:?}");
+                assert!(!diagnostics.has_errors(), "{source}\n{diagnostics:?}");
             } else {
                 assert!(
                     diagnostics
@@ -227,7 +227,7 @@ fn imported_visibility_is_capped_by_type_and_module_ancestors() {
             let diagnostics = consumer.check_diagnostics();
 
             if valid {
-                assert!(diagnostics.is_empty(), "{source}\n{diagnostics:?}");
+                assert!(!diagnostics.has_errors(), "{source}\n{diagnostics:?}");
             } else {
                 assert!(
                     diagnostics
@@ -400,7 +400,7 @@ fn acknowledgement_does_not_cover_sibling_declarations_or_consumers() {
         let consumer = execution_consumer(&provider, &source);
         let diagnostics = consumer.check_diagnostics();
 
-        bray_testing::assert_diagnostic_free(diagnostics, valid, &source);
+        bray_testing::assert_error_free(diagnostics, valid, &source);
     }
 
     let consumer = execution_consumer(
@@ -594,7 +594,7 @@ fn inherent_members_use_the_same_type_and_member_acknowledgement() {
             let diagnostics = consumer.check_diagnostics();
 
             if valid {
-                assert!(diagnostics.is_empty(), "{source}\n{diagnostics:?}");
+                assert!(!diagnostics.has_errors(), "{source}\n{diagnostics:?}");
             } else {
                 assert!(
                     diagnostics
@@ -710,7 +710,7 @@ fn internal_reexports_preserve_identity_without_transferring_acknowledgement() {
         let consumer = execution_consumer(&provider, &source);
         let diagnostics = consumer.check_diagnostics();
 
-        bray_testing::assert_diagnostic_free(diagnostics, valid, &source);
+        bray_testing::assert_error_free(diagnostics, valid, &source);
     }
 }
 
@@ -850,7 +850,7 @@ fn available_internal_metadata_does_not_root_unused_executable_templates() {
         [dependency],
     );
 
-    assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
+    assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
     assert_eq!(
         consumer
@@ -967,7 +967,7 @@ fn dependency_reexports_keep_the_defining_visibility_and_identity() {
 
         let diagnostics = consumer.check_diagnostics();
 
-        bray_testing::assert_diagnostic_free(diagnostics, valid, &source);
+        bray_testing::assert_error_free(diagnostics, valid, &source);
 
         if !valid {
             let caller = crate::test_support::source_function_body_key(&consumer, "check");

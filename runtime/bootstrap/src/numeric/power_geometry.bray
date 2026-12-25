@@ -218,26 +218,24 @@ trusted internal func polar(
 ) -> [bray.runtime.bootstrap.numeric.number.Number; 2]
 {
     let components = bray.runtime.bootstrap.numeric.math.sine_cosine(angle, precision, pi);
-    let mut real = bray.runtime.bootstrap.numeric.number.zero(false);
-    let mut imaginary = bray.runtime.bootstrap.numeric.number.zero(false);
 
-    if scale.kind == 1 && bray.runtime.bootstrap.numeric.number.is_zero(&components[0])
+    let real = if scale.kind == 1 && bray.runtime.bootstrap.numeric.number.is_zero(&components[0])
     {
-        real = bray.runtime.bootstrap.numeric.number.duplicate(&components[0]);
+        yield bray.runtime.bootstrap.numeric.number.duplicate(&components[0]);
     }
     else
     {
-        real = bray.runtime.bootstrap.numeric.number.product(scale, &components[0], precision);
-    }
+        yield bray.runtime.bootstrap.numeric.number.product(scale, &components[0], precision);
+    };
 
-    if scale.kind == 1 && bray.runtime.bootstrap.numeric.number.is_zero(&components[1])
+    let imaginary = if scale.kind == 1 && bray.runtime.bootstrap.numeric.number.is_zero(&components[1])
     {
-        imaginary = bray.runtime.bootstrap.numeric.number.duplicate(&components[1]);
+        yield bray.runtime.bootstrap.numeric.number.duplicate(&components[1]);
     }
     else
     {
-        imaginary = bray.runtime.bootstrap.numeric.number.product(scale, &components[1], precision);
-    }
+        yield bray.runtime.bootstrap.numeric.number.product(scale, &components[1], precision);
+    };
 
     return[real, imaginary];
 }

@@ -209,11 +209,8 @@ trusted internal func directory_next(pos handle: u64) -> Result<DirectoryEntry?,
     if initial.0 == 1
     {
         let entry: DirectoryEntry = try directory_entry_from_buffer(&inline_bytes[0..initial.1], initial.2);
-        let mut result: DirectoryEntry? = none;
 
-        result = entry;
-
-        return Ok(result);
+        return Ok(entry);
     }
 
     let mut capacity: usize = initial.1;
@@ -244,11 +241,8 @@ trusted internal func directory_next(pos handle: u64) -> Result<DirectoryEntry?,
         {
             let bytes: &[u8] = trusted std.memory.initialized_slice<u8>(&storage);
             let entry: DirectoryEntry = try directory_entry_from_buffer(&bytes[0..observed.1], observed.2);
-            let mut result: DirectoryEntry? = none;
 
-            result = entry;
-
-            return Ok(result);
+            return Ok(entry);
         }
 
         capacity = observed.1;

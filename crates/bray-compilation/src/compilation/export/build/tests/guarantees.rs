@@ -116,7 +116,7 @@ fn exclusive_entry_tags_require_bounded_effects_or_private_storage() {
 
             assert!(
                 diagnostics
-                    .iter()
+                    .errors()
                     .all(|diagnostic| diagnostic.kind()
                         == bray_diagnostics::DiagnosticKind::CheckingPostconditionNotProven),
                 "{diagnostics:#?}"
@@ -1369,7 +1369,7 @@ fn successful_admission_keeps_guarded_completion_evidence() {
 
             if valid {
                 assert!(
-                    diagnostics.is_empty(),
+                    !diagnostics.has_errors(),
                     "{source}: {}",
                     super::fixtures::diagnostic_messages(diagnostics)
                 );

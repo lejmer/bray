@@ -356,7 +356,7 @@ fn a_local_holds_a_plain_value_as_its_nullable_type() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );

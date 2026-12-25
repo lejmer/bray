@@ -207,6 +207,8 @@ trusted internal func borrow_invocation(
     executes(pure, total)
     uses(raw_memory, unchecked_alias)
 {
+    _ = input;
+
     let permit = trusted lambda(pos pointer: DataPointer<Invocation>)
         requires(trusted native_invocation(pointer = pointer))
         ensures(

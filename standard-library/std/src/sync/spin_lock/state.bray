@@ -1,7 +1,5 @@
 trusted module std.sync.spin_lock;
 
-using core.atomic;
-using core.memory;
 using std.sync;
 
 struct Marker {}

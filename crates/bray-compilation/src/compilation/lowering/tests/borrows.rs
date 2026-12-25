@@ -50,7 +50,7 @@ func acquire(pos lock: &core.atomic.Atomic<u32>) -> bool
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );

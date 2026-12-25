@@ -13,7 +13,7 @@ fn a_bytes_variable_without_a_length_is_an_array_of_bytes() {
         let compilation = compilation(&source);
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{initializer}: {:#?}",
             compilation.check_diagnostics()
         );
@@ -187,7 +187,7 @@ fn repeated_arrays_preserve_copyable_sources_and_borrow_dependencies() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -311,7 +311,7 @@ fn repeated_arrays_check_and_infer_constant_counts_in_their_lexical_context() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -365,7 +365,7 @@ fn repeated_array_construction_inputs_receive_element_context_before_count_facts
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -668,7 +668,7 @@ fn repeated_arrays_check_inline_pattern_counts() {
         let compilation = compilation(&source);
 
         assert!(
-            compilation.check_diagnostics().is_empty(),
+            !compilation.check_diagnostics().has_errors(),
             "{count}: {:#?}",
             compilation.check_diagnostics()
         );
@@ -712,7 +712,7 @@ fn repeated_arrays_check_patterns_in_local_constant_dependencies() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -751,7 +751,7 @@ fn repeated_arrays_check_patterns_in_named_counts_and_type_extents() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );

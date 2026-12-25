@@ -61,7 +61,18 @@ impl Compilation {
                 self.semantic_unit_diagnostics_with_cancellation(unit.value().key().clone(), cancellation)
             })?;
 
-            Ok(DiagnosticBag::merged_all(&diagnostics))
+            let diagnostics = DiagnosticBag::merged_all(&diagnostics);
+
+            let is_complete = self
+                .source_unit_syntax(source_id)
+                .is_some_and(|syntax| !syntax.diagnostics().has_errors());
+
+            // A name that isn't found can be the missing use of a variable.
+            if !is_complete || diagnostics.has_errors() {
+                return Ok(diagnostics);
+            }
+
+            Ok(diagnostics.merged(&self.unread_variable_diagnostics(source_id, cancellation)?))
         })
     }
 

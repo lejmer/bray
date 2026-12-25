@@ -415,6 +415,8 @@ trusted internal func native_directory_open(
         trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
     )
 {
+    _ = state;
+
     let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_native_path(path);
 
     match consume terminated
@@ -444,6 +446,9 @@ trusted internal func native_directory_next(
     requires(trusted core.memory.valid_write<u8>(pointer = destination, count = capacity))
     uses(raw_memory, unchecked_init)
 {
+    _ = state;
+    _ = first;
+
     let directory: DataPointer<u8> = internal std.platform.handle_pointer(handle);
     let descriptor: i32 = std.os.unix.directory_descriptor(directory);
 
@@ -523,11 +528,7 @@ trusted internal func native_directory_next(
             metadata = try internal unix_metadata(&storage[..]),
         };
 
-        let mut result: NativeDirectoryEntry? = none;
-
-        result = entry;
-
-        return Ok(result);
+        return Ok(entry);
     }
 }
 
@@ -620,15 +621,11 @@ trusted internal func unix_metadata(pos storage: &[u64]) -> Result<FileMetadata,
         nanoseconds = std.numeric.truncate_to<u32>(nanoseconds),
     );
 
-    let mut modified: std.time.Timestamp? = none;
-
-    modified = timestamp;
-
     return Ok(
         {
             kind = kind,
             bytes = std.numeric.truncate_to<u64>(size),
-            modified = modified,
+            modified = timestamp,
         }
     );
 }

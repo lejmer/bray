@@ -404,7 +404,8 @@ fn build_component(
         xtask::progress::message(&format!("{activity} the {} product", component.product()));
     });
 
-    if result.exit_code() != std::process::ExitCode::SUCCESS {
+    // The source of the runtime must have no warnings either.
+    if result.exit_code() != std::process::ExitCode::SUCCESS || !result.diagnostics().is_empty() {
         let detail = result
             .sources()
             .and_then(|sources| crate::diagnostic_output::render_diagnostics(result.diagnostics(), sources))

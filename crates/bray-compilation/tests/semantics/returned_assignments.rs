@@ -298,7 +298,7 @@ fn returned_assignments_follow_parameter_array_and_alias_storage() {
         let caller_owned = compilation(&source.replace("&local", "caller"));
 
         assert!(
-            caller_owned.check_diagnostics().is_empty(),
+            !caller_owned.check_diagnostics().has_errors(),
             "{source}\n{:?}",
             caller_owned.check_diagnostics()
         );
@@ -460,7 +460,7 @@ fn returned_propagation_respects_yield_regions_and_independent_errors() {
 
         if valid {
             assert!(
-                compilation.check_diagnostics().is_empty(),
+                !compilation.check_diagnostics().has_errors(),
                 "{:?}",
                 compilation.check_diagnostics()
             );

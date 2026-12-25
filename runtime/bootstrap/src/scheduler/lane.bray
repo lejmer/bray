@@ -191,7 +191,7 @@ trusted internal func retain_registration_driver(
 
     if !cleanup
     {
-        if let ?driver = row.driver
+        if row.driver matches ?_
         {
             return;
         }

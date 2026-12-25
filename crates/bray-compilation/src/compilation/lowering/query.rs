@@ -107,6 +107,8 @@ impl Compilation {
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
         let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
 
+        let unread = self.unread_store_warnings(key, &mir, cancellation)?;
+
         let (mir, targets) = match self.elaborate_lowered_body(mir, key, storage.result().value(), cancellation)? {
             Ok(checked) => checked,
             Err(errors) => {
@@ -145,7 +147,7 @@ impl Compilation {
         cancellation.check()?;
 
         Ok((
-            DiagnosticResult::new(Some(LoweredUnit::Mir(Box::new(mir))), diagnostics),
+            DiagnosticResult::new(Some(LoweredUnit::Mir(Box::new(mir))), diagnostics.merged(&unread)),
             Box::new([]),
         ))
     }

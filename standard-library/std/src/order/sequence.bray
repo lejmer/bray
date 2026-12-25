@@ -26,11 +26,7 @@ trait OrderedSequence
         {
             if self.compare_value(index, value) == Ordering.Equal
             {
-                let mut result: usize? = none;
-
-                result = index;
-
-                return result;
+                return index;
             }
         }
 
@@ -50,14 +46,7 @@ trait OrderedSequence
             match self.compare_value(middle, value)
             {
                 case Ordering.Less { start = middle + 1; }
-                case Ordering.Equal
-                {
-                    let mut result: usize? = none;
-
-                    result = middle;
-
-                    return result;
-                }
+                case Ordering.Equal { return middle; }
                 case Ordering.Greater { end = middle; }
             }
         }

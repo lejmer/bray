@@ -52,7 +52,7 @@ fn copyable_constraints_apply_inside_generic_bodies_and_at_instantiation() {
     );
 
     assert!(
-        compilation.check_diagnostics().is_empty(),
+        !compilation.check_diagnostics().has_errors(),
         "{:#?}",
         compilation.check_diagnostics()
     );
@@ -127,7 +127,11 @@ fn trait_satisfaction_constraints_select_exact_implementations() {
     "#,
     );
 
-    assert!(accepted.check_diagnostics().is_empty(), "{:#?}", accepted.check_diagnostics());
+    assert!(
+        !accepted.check_diagnostics().has_errors(),
+        "{:#?}",
+        accepted.check_diagnostics()
+    );
 
     let rejected = compilation(
         r#"
@@ -225,7 +229,11 @@ fn members_of_generic_types_come_from_their_constraints() {
         ));
 
         assert_eq!(
-            diagnostic_kinds(compilation.check_diagnostics()),
+            compilation
+                .check_diagnostics()
+                .errors()
+                .map(|error| error.kind())
+                .collect::<Vec<_>>(),
             Vec::from_iter(expected),
             "{ty} {member}"
         );
