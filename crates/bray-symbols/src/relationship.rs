@@ -2,13 +2,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_declarations::SyntaxAnchor;
 
+use crate::collection::SymbolTable;
 use crate::{
     AnySymbolId, CallableContractSymbolId, CallableOverloadSymbolId, CallableParameterSymbolId, CallableSymbolId,
     ConstantSymbolId, ConstructorSymbolId, DestructorSymbolId, FinalizerSymbolId, FunctionSymbolId,
     GenericConstParameterSymbolId, GenericOwnerId, GenericTypeParameterSymbolId, ImplementationOverloadSymbolId,
     InherentImplementationSymbolId, InherentTypeMemberSymbolId, NamedTraitImplementationSymbolId,
     PredicateDefinitionSymbolId, PredicateParameterSymbolId, PredicateSymbolId, ReceiverParameterSymbolId,
-    ScopeEnterSymbolId, ScopeExitSymbolId, StaticSymbolId, StructFieldSymbolId, StructSymbolId,
+    ScopeEnterSymbolId, ScopeExitSymbolId, StaticSymbolId, StructFieldSymbolId, StructSymbolId, SymbolId,
     TraitCallableFulfillmentSymbolId, TraitCallableMemberSymbolId, TraitConstantFulfillmentSymbolId,
     TraitConstantMemberSymbolId, TraitDestructorRequirementSymbolId, TraitFinalizerRequirementSymbolId,
     TraitPredicateFulfillmentSymbolId, TraitPredicateMemberSymbolId, TraitScopeEnterFulfillmentSymbolId,
@@ -168,10 +169,11 @@ pub(crate) struct OverloadRelationships {
     pub(crate) arms: Box<[AnySymbolId]>,
 }
 
-#[derive(Clone, Debug, Default)]
+/// Relationships between symbols whose IDs follow a first ID without large gaps.
+#[derive(Clone, Debug)]
 pub(crate) struct RelationshipIndex {
-    children: BTreeMap<AnySymbolId, Vec<AnySymbolId>>,
-    owners: BTreeMap<AnySymbolId, (AnySymbolId, u32)>,
+    children: SymbolTable<Option<(AnySymbolId, Vec<AnySymbolId>)>>,
+    owners: SymbolTable<Option<(AnySymbolId, u32)>>,
     runtime_defaults: BTreeMap<AnySymbolId, SyntaxAnchor>,
     overload_arms: BTreeMap<AnySymbolId, Box<[SyntaxAnchor]>>,
     imported_overload_arms: BTreeMap<AnySymbolId, Vec<AnySymbolId>>,
@@ -185,18 +187,32 @@ pub(crate) trait BuildRelationships<I>: Sized {
 }
 
 impl RelationshipIndex {
+    /// Creates an index for symbols that are numbered from the given ID.
+    pub(crate) fn new(first_symbol: SymbolId) -> Self {
+        Self {
+            children: SymbolTable::new(first_symbol),
+            owners: SymbolTable::new(first_symbol),
+            runtime_defaults: BTreeMap::new(),
+            overload_arms: BTreeMap::new(),
+            imported_overload_arms: BTreeMap::new(),
+            providers: BTreeMap::new(),
+            mutable_members: BTreeSet::new(),
+            positional_members: BTreeSet::new(),
+        }
+    }
+
     pub(crate) fn add_symbol(&mut self, id: AnySymbolId, owner: AnySymbolId) {
-        let children = self.children.entry(owner).or_default();
+        let (_, children) = self
+            .children
+            .entry(owner.symbol_id())
+            .get_or_insert_with(|| (owner, Vec::new()));
 
         if let Ok(ordinal) = u32::try_from(children.len()) {
-            self.owners
-                .entry(id)
-                .and_modify(|current| {
-                    if owner < current.0 {
-                        *current = (owner, ordinal);
-                    }
-                })
-                .or_insert((owner, ordinal));
+            let current = self.owners.entry(id.symbol_id()).get_or_insert((owner, ordinal));
+
+            if owner < current.0 {
+                *current = (owner, ordinal);
+            }
         }
 
         children.push(id);
@@ -227,11 +243,14 @@ impl RelationshipIndex {
     }
 
     pub(crate) fn children(&self, owner: AnySymbolId) -> &[AnySymbolId] {
-        self.children.get(&owner).map_or(&[], Vec::as_slice)
+        self.children
+            .get(owner.symbol_id())
+            .and_then(Option::as_ref)
+            .map_or(&[], |(_, children)| children.as_slice())
     }
 
     pub(crate) fn into_completion_children(self) -> BTreeMap<AnySymbolId, Box<[AnySymbolId]>> {
-        let mut children = self.children;
+        let mut children: BTreeMap<_, _> = self.children.into_values().flatten().collect();
 
         for (owner, provider) in self.providers {
             children.entry(owner).or_default().push(provider);
@@ -498,7 +517,7 @@ impl OverloadRelationships {
 }
 
 fn owner_and_ordinal(child: AnySymbolId, index: &RelationshipIndex) -> Option<(AnySymbolId, u32)> {
-    index.owners.get(&child).copied()
+    index.owners.get(child.symbol_id()).copied().flatten()
 }
 
 fn ordinal_within_kind(child: AnySymbolId, index: &RelationshipIndex) -> u32 {
@@ -734,7 +753,7 @@ mod tests {
         let missing = CallableParameterSymbolId::from_symbol_id(SymbolId::new(12));
         let ty = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(13));
         let constant = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(14));
-        let mut index = RelationshipIndex::default();
+        let mut index = RelationshipIndex::new(SymbolId::new(1));
 
         for (child, owner) in [
             (AnySymbolId::from(first), AnySymbolId::from(later)),
@@ -754,12 +773,13 @@ mod tests {
                 ty.into(),
                 constant.into(),
             ] {
-                let expected = index.children.iter().find_map(|(owner, children)| {
-                    children
+                let expected = [earlier, later].map(AnySymbolId::from).into_iter().find_map(|owner| {
+                    index
+                        .children(owner)
                         .iter()
                         .position(|child| *child == candidate)
                         .and_then(|ordinal| u32::try_from(ordinal).ok())
-                        .map(|ordinal| (*owner, ordinal))
+                        .map(|ordinal| (owner, ordinal))
                 });
 
                 assert_eq!(owner_and_ordinal(candidate, &index), expected);

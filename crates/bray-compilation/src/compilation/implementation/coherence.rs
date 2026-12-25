@@ -403,15 +403,10 @@ impl Compilation {
                     continue;
                 };
 
-                let header = headers.get(&implementation).ok_or_else(|| {
-                    crate::compilation::SemanticQueryFailure::located_contract(
-                        crate::compilation::SemanticQueryContext::Symbol(implementation.into_any()),
-                        crate::compilation::SemanticQueryViolation::Missing(
-                            crate::compilation::SemanticDataKind::ImplementationCandidate,
-                        ),
-                        arm_anchor.span(),
-                    )
-                })?;
+                // An implementation of an unknown trait has no header, and the unknown name has an error of its own.
+                let Some(header) = headers.get(&implementation) else {
+                    continue;
+                };
 
                 let actual = header.family_key(values);
 

@@ -351,6 +351,11 @@ fn directive_integer_argument(
 
     let expression = argument.expression();
 
+    // The parser already reported what is missing.
+    if expression.syntax().is_recovered() {
+        return Ok(None);
+    }
+
     let occurrence = ConstantExpressionOccurrence::new(
         ConstantExpressionOccurrenceKey::new(expression.owner(), expression.syntax()),
         ConstantExpressionExpectedType::Resolved(usize_type?),
@@ -425,6 +430,11 @@ fn directive_string_argument(
     let string_type = named_type(compilation.semantic_value_store()?, NamedTypeSymbolId::Struct(string));
 
     let expression = argument.expression();
+
+    // The parser already reported what is missing.
+    if expression.syntax().is_recovered() {
+        return Ok(DirectiveStringValue::Recovered);
+    }
 
     let occurrence = ConstantExpressionOccurrence::new(
         ConstantExpressionOccurrenceKey::new(expression.owner(), expression.syntax()),

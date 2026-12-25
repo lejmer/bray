@@ -24,8 +24,8 @@ impl BodyPremises<'_> {
             .map(|check| (*check, self.checked_condition(*check)))
             .collect::<Vec<_>>();
 
-        let mut remaining = |known: &KnownFacts| {
-            open.retain(|(check, condition)| {
+        let mut remaining = |open: &mut Vec<_>, known: &KnownFacts| {
+            open.retain(|(check, condition): &(MirBlockId, ExecutionCondition)| {
                 let mut facts = self.at(known, BodyLocation::Terminator(*check));
 
                 let Some(holds) = self.decide(&mut facts, condition) else {
@@ -43,12 +43,14 @@ impl BodyPremises<'_> {
                 .collect::<Vec<_>>()
         };
 
-        let goals = remaining(known);
+        let goals = remaining(&mut open, known);
 
         if !goals.is_empty() && self.facts.order().iter().any(|block| self.starts_loop(*block)) {
-            let known = self.find_with_merges(known.clone(), &goals, &mut remaining)?;
+            let blocks = self.facts.leading_to(open.iter().map(|(check, _)| *check));
 
-            remaining(&known);
+            let known = self.find_with_merges(&blocks, known.clone(), &goals, |known| remaining(&mut open, known))?;
+
+            remaining(&mut open, &known);
         }
 
         Ok(decided)

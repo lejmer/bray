@@ -135,16 +135,9 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
                 nested_problem("actual", interface_dependency_json(actual.as_deref())),
             ],
         ),
-        Failure::SectionChecksumMismatch { section, expected, actual }
-        | Failure::SectionContentHashMismatch { section, expected, actual } => problem(
+        Failure::SectionContentHashMismatch { section, expected, actual } => problem(
             failure.as_str(),
             [problem_text("section", section.as_str())]
-                .into_iter()
-                .chain(digest_fields(expected, actual)),
-        ),
-        Failure::UnknownSectionChecksumMismatch { raw_tag, expected, actual } => problem(
-            failure.as_str(),
-            [problem_count_u64("raw_tag", u64::from(*raw_tag))]
                 .into_iter()
                 .chain(digest_fields(expected, actual)),
         ),
@@ -409,31 +402,13 @@ fn compression_failure_fields(
     let mut fields = vec![problem_text("cause", failure.as_str())];
 
     match failure {
-        Failure::FrameLengthMismatch { expected, actual } | Failure::DecodedLengthMismatch { expected, actual } => {
+        Failure::DecodedLengthMismatch { expected, actual } => {
             fields.push(problem_count_u64("expected", expected));
             fields.push(problem_count_u64("actual", actual));
         }
-        Failure::ContentSizeMismatch { expected, actual } => {
-            fields.push(problem_count_u64("expected", expected));
-
-            if let Some(actual) = actual {
-                fields.push(problem_count_u64("actual", actual));
-            }
-        }
-        Failure::FrameLength { code } | Failure::Encoding { code } | Failure::Decoding { code } => {
+        Failure::Encoding { code } | Failure::Decoding { code } => {
             fields.push(problem_count_u64("zstd_error_code", code));
         }
-        Failure::MissingHeaderByte { offset } => {
-            fields.push(problem_count_u64("offset", offset));
-        }
-        Failure::InvalidHeaderFlags { descriptor } | Failure::WindowSizeOverflow { descriptor } => {
-            fields.push(problem_count_u64("descriptor", u64::from(descriptor)));
-        }
-        Failure::WindowSizeExceeded { actual, maximum } => {
-            fields.push(problem_count_u64("actual", actual));
-            fields.push(problem_count_u64("maximum", maximum));
-        }
-        Failure::ContentSize => {}
     }
 
     fields

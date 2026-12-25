@@ -5,31 +5,30 @@ use std::sync::{Arc, OnceLock};
 use crate::diagnostic::{
     InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
 };
-use crate::encoding::{decode_zstd_frame, validate_zstd_frame};
 use crate::framing::{
-    CheckedRangeError, allocate_items, available_length, checked_range, directory_entry_context, directory_field,
-    header_field, invalid_index, malformed, map_wire_error, overlapping_range, range_validation_error, ranges_overlap,
-    usize_to_u64_saturating,
+    allocate_items, checked_range, directory_entry_context, header_field, malformed, map_wire_error,
+    range_validation_error, usize_to_u64_saturating,
 };
-use crate::hash::{compute_artifact_hash, compute_content_hash, compute_section_content_hash, compute_section_hash};
+use crate::hash::{compute_artifact_hash, compute_content_hash, compute_section_content_hash};
 use crate::header::{BYTE_ORDER_MARKER, CURRENT_FORMAT_REVISION, InterfaceHeader, MAGIC};
 use crate::limits::{InterfaceLimit, InterfaceValidationLimits, InterfaceValidationPolicy};
 use crate::section::{DirectoryEntry, InterfaceSectionTag, ValidatedInterfaceSection};
-use crate::{InterfaceSectionCompatibility, InterfaceSectionEncoding, InterfaceSectionRevision};
+use crate::{InterfaceSectionCompatibility, InterfaceSectionRevision};
 
 pub(crate) fn is_strictly_sorted<T: Ord>(values: &[T]) -> bool {
     values.windows(2).all(|pair| pair[0] < pair[1])
 }
 
-type DecodedSection = OnceLock<Result<Option<Arc<[u8]>>, InterfaceValidationError>>;
-
 /// Immutable package-interface bytes with an eagerly validated structural envelope.
+///
+/// The header and the directory are verified when the interface is loaded. A section is verified when it is first
+/// requested, so a section that nobody requests costs nothing.
 #[derive(Clone, Debug)]
 pub struct ValidatedPackageInterface {
     bytes: Arc<[u8]>,
     header: InterfaceHeader,
     directory: Arc<[DirectoryEntry]>,
-    decoded_sections: Arc<[DecodedSection]>,
+    verified_sections: Arc<[OnceLock<Result<(), InterfaceValidationError>>]>,
     semantic_records: Arc<crate::semantic::SemanticRecordIndex>,
     limits: InterfaceValidationLimits,
 }
@@ -82,23 +81,18 @@ impl ValidatedPackageInterface {
             )
         })?;
 
+        let directory_start = directory_range.start;
         let directory = decode_directory(&bytes, directory_range, policy)?;
 
-        validate_hashes(decoded.header, &directory, &bytes)?;
+        validate_hashes(decoded.header, &directory, directory_start, &bytes)?;
 
-        let mut decoded_sections = allocate_items(
-            InterfaceValidationContext::Directory,
-            InterfaceValidationField::RecordCount,
-            directory.len(),
-        )?;
-
-        decoded_sections.extend(std::iter::repeat_with(OnceLock::new).take(directory.len()));
+        let verified_sections = directory.iter().map(|_| OnceLock::new()).collect();
 
         Ok(Self {
             bytes,
             header: decoded.header,
             directory: directory.into(),
-            decoded_sections: decoded_sections.into(),
+            verified_sections,
             semantic_records: Arc::new(crate::semantic::SemanticRecordIndex::default()),
             limits: policy.limits(),
         })
@@ -124,23 +118,20 @@ impl ValidatedPackageInterface {
         &self,
         tag: InterfaceSectionTag,
     ) -> Result<Option<ValidatedInterfaceSection<'_>>, InterfaceValidationError> {
-        let Ok(index) = self.directory.binary_search_by_key(&tag.wire_value(), |entry| entry.raw_tag()) else {
+        let Ok(index) = self.directory.binary_search_by_key(&tag.wire_value(), |entry| entry.raw_tag) else {
             return Ok(None);
         };
 
-        let entry = self
-            .directory
-            .get(index)
-            .ok_or_else(|| invalid_index(InterfaceValidationContext::Directory, index, 0))?;
+        let entry = self.directory[index];
 
         if entry.tag() != Some(tag) {
             return Ok(None);
         }
 
-        self.section_by_index(index).map(Some)
+        self.verified_section(index, tag).map(Some)
     }
 
-    /// Decodes every known section and returns views in canonical tag order.
+    /// Verifies every known section and returns views in canonical tag order.
     pub fn sections(&self) -> Result<Vec<ValidatedInterfaceSection<'_>>, InterfaceValidationError> {
         let mut sections = allocate_items(
             InterfaceValidationContext::Directory,
@@ -149,8 +140,8 @@ impl ValidatedPackageInterface {
         )?;
 
         for (index, entry) in self.directory.iter().enumerate() {
-            if entry.tag().is_some() {
-                sections.push(self.section_by_index(index)?);
+            if let Some(tag) = entry.tag() {
+                sections.push(self.verified_section(index, tag)?);
             }
         }
 
@@ -173,34 +164,19 @@ impl ValidatedPackageInterface {
             .collect()
     }
 
-    fn section_by_index(&self, index: usize) -> Result<ValidatedInterfaceSection<'_>, InterfaceValidationError> {
-        let entry = *self
-            .directory
-            .get(index)
-            .ok_or_else(|| invalid_index(InterfaceValidationContext::Directory, index, self.directory.len()))?;
+    fn verified_section(
+        &self,
+        index: usize,
+        tag: InterfaceSectionTag,
+    ) -> Result<ValidatedInterfaceSection<'_>, InterfaceValidationError> {
+        let entry = self.directory[index];
+        let bytes = entry.payload(&self.bytes);
 
-        let stored = entry.payload(&self.bytes).ok_or_else(|| {
-            range_validation_error(
-                directory_entry_context(index, entry.raw_tag()),
-                InterfaceValidationField::EncodedLength,
-                CheckedRangeError::OutOfBounds {
-                    offset: entry.offset(),
-                    length: entry.encoded_length(),
-                    available: available_length(entry.offset(), self.bytes.len()),
-                },
-            )
-        })?;
+        self.verified_sections[index]
+            .get_or_init(|| verify_section(entry, tag, bytes))
+            .clone()?;
 
-        let decoded = self
-            .decoded_sections
-            .get(index)
-            .ok_or_else(|| invalid_index(InterfaceValidationContext::Directory, index, self.decoded_sections.len()))?
-            .get_or_init(|| decode_and_verify_section(index, entry, stored));
-
-        let bytes = decoded.as_ref().map_err(Clone::clone)?.as_deref().unwrap_or(stored);
-
-        // Decoding the section already rejected an unknown tag or encoding.
-        Ok(ValidatedInterfaceSection::new(entry, bytes).expect("a decoded section has a known tag and encoding"))
+        Ok(ValidatedInterfaceSection::new(entry, tag, bytes))
     }
 
     /// Decodes and validates the eager package identity and symbol-surface sections.
@@ -305,51 +281,22 @@ impl ValidatedPackageInterface {
     }
 }
 
-fn decode_and_verify_section(
-    index: usize,
+fn verify_section(
     entry: DirectoryEntry,
-    stored: &[u8],
-) -> Result<Option<Arc<[u8]>>, InterfaceValidationError> {
-    let context = directory_entry_context(index, entry.raw_tag());
-
-    let encoding = entry.encoding().ok_or_else(|| {
-        malformed(
-            context,
-            InterfaceMalformedCause::InvalidDiscriminant {
-                field: InterfaceValidationField::SectionEncoding,
-                actual: u64::from(entry.raw_encoding()),
-            },
-        )
-    })?;
-
-    let decoded = match encoding {
-        InterfaceSectionEncoding::Raw => None,
-        InterfaceSectionEncoding::ZstdFrame => Some(decode_zstd_frame(context, stored, entry.decoded_length())?),
-    };
-
-    let bytes = decoded.as_deref().unwrap_or(stored);
-
-    let tag = entry.tag().ok_or_else(|| {
-        malformed(
-            context,
-            InterfaceMalformedCause::InvalidDiscriminant {
-                field: InterfaceValidationField::SectionTag,
-                actual: u64::from(entry.raw_tag()),
-            },
-        )
-    })?;
-
+    tag: InterfaceSectionTag,
+    bytes: &[u8],
+) -> Result<(), InterfaceValidationError> {
     let actual = compute_section_content_hash(tag, bytes);
 
-    if actual != entry.content_hash() {
+    if actual != entry.content_hash {
         return Err(InterfaceValidationError::SectionContentHashMismatch {
             section: tag,
-            expected: *entry.content_hash().as_bytes(),
+            expected: *entry.content_hash.as_bytes(),
             actual: *actual.as_bytes(),
         });
     }
 
-    Ok(decoded)
+    Ok(())
 }
 
 fn validate_file_size(byte_length: usize, policy: InterfaceValidationPolicy) -> Result<(), InterfaceValidationError> {
@@ -448,9 +395,10 @@ fn decode_directory(
     )?;
 
     let mut previous_tag = None;
-    let mut previous_range = None;
 
-    let mut decoded_allocation = 0_u64;
+    // The sections follow the header without gaps and the directory ends the file. The hashes in the header and the
+    // directory therefore cover every byte.
+    let mut expected_offset = InterfaceHeader::LENGTH;
 
     for (index, chunk) in bytes[directory_range.clone()]
         .as_chunks::<{ DirectoryEntry::LENGTH }>()
@@ -458,132 +406,85 @@ fn decode_directory(
         .iter()
         .enumerate()
     {
-        let raw_tag = chunk
-            .get(..4)
-            .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
-            .map(u32::from_le_bytes)
-            .unwrap_or(0);
+        let entry = DirectoryEntry::decode(chunk).expect("a directory entry has a fixed length");
+        let context = directory_entry_context(index, entry.raw_tag);
+        let tag = InterfaceSectionTag::from_wire_value(entry.raw_tag);
 
-        let context = directory_entry_context(index, raw_tag);
+        validate_section_contract(context, tag, entry)?;
 
-        let decoded = DirectoryEntry::decode(chunk)
-            .map_err(|error| map_wire_error(context, directory_field(error.offset()), error))?;
-
-        let tag = InterfaceSectionTag::from_wire_value(decoded.raw_tag);
-
-        validate_section_contract(context, tag, decoded)?;
-
-        if previous_tag.is_some_and(|previous| decoded.raw_tag <= previous) {
+        if previous_tag.is_some_and(|previous| entry.raw_tag <= previous) {
             return Err(malformed(
                 context,
                 InterfaceMalformedCause::OrderingViolation {
                     field: InterfaceValidationField::SectionTag,
-                    previous: u64::from(previous_tag.unwrap_or(decoded.raw_tag)),
-                    actual: u64::from(decoded.raw_tag),
+                    previous: u64::from(previous_tag.unwrap_or(entry.raw_tag)),
+                    actual: u64::from(entry.raw_tag),
                 },
             ));
         }
 
-        policy.limits().check(InterfaceLimit::RecordCount, decoded.record_count)?;
+        policy.limits().check(InterfaceLimit::RecordCount, entry.record_count)?;
 
-        decoded_allocation = decoded_allocation.checked_add(decoded.decoded_length).ok_or_else(|| {
-            InterfaceValidationError::ResourceLimitExceeded {
-                limit: InterfaceLimit::DecodedAllocation,
-                actual: u64::MAX,
-                maximum: policy.limits().maximum(InterfaceLimit::DecodedAllocation),
-            }
-        })?;
-
-        policy.limits().check(InterfaceLimit::DecodedAllocation, decoded_allocation)?;
-
-        let payload_range = checked_range(decoded.offset, decoded.encoded_length, bytes.len())
+        let payload_range = checked_range(entry.offset, entry.length, directory_range.start)
             .map_err(|error| range_validation_error(context, InterfaceValidationField::EncodedLength, error))?;
 
-        let header_range = 0..InterfaceHeader::LENGTH;
+        validate_offset(
+            context,
+            InterfaceValidationField::SectionOffset,
+            payload_range.start,
+            expected_offset,
+        )?;
 
-        if ranges_overlap(&payload_range, &header_range) {
-            return Err(overlapping_range(context, &payload_range, &header_range));
-        }
-
-        if ranges_overlap(&payload_range, &directory_range) {
-            return Err(overlapping_range(context, &payload_range, &directory_range));
-        }
-
-        if let Some(previous_range) = &previous_range
-            && ranges_overlap(&payload_range, previous_range)
-        {
-            return Err(overlapping_range(context, &payload_range, previous_range));
-        }
-
-        let entry = DirectoryEntry::from_decoded(decoded);
-
-        if tag.is_some() && entry.encoding() == Some(InterfaceSectionEncoding::ZstdFrame) {
-            let payload = bytes.get(payload_range.clone()).ok_or_else(|| {
-                range_validation_error(
-                    context,
-                    InterfaceValidationField::EncodedLength,
-                    CheckedRangeError::OutOfBounds {
-                        offset: decoded.offset,
-                        length: decoded.encoded_length,
-                        available: available_length(decoded.offset, bytes.len()),
-                    },
-                )
-            })?;
-
-            validate_zstd_frame(context, payload, entry.decoded_length())?;
-        }
-
-        previous_tag = Some(decoded.raw_tag);
-        previous_range = Some(payload_range);
+        expected_offset = payload_range.end;
+        previous_tag = Some(entry.raw_tag);
 
         entries.push(entry);
     }
 
+    validate_offset(
+        InterfaceValidationContext::Directory,
+        InterfaceValidationField::DirectoryOffset,
+        directory_range.start,
+        expected_offset,
+    )?;
+
+    validate_offset(
+        InterfaceValidationContext::Directory,
+        InterfaceValidationField::DirectoryEnd,
+        directory_range.end,
+        bytes.len(),
+    )?;
+
     Ok(entries)
+}
+
+fn validate_offset(
+    context: InterfaceValidationContext,
+    field: InterfaceValidationField,
+    actual: usize,
+    expected: usize,
+) -> Result<(), InterfaceValidationError> {
+    if actual != expected {
+        return Err(malformed(
+            context,
+            InterfaceMalformedCause::ValueMismatch {
+                field,
+                expected: usize_to_u64_saturating(expected),
+                actual: usize_to_u64_saturating(actual),
+            },
+        ));
+    }
+
+    Ok(())
 }
 
 fn validate_hashes(
     header: InterfaceHeader,
     directory: &[DirectoryEntry],
+    directory_start: usize,
     bytes: &[u8],
 ) -> Result<(), InterfaceValidationError> {
-    for (index, entry) in directory.iter().enumerate() {
-        let context = directory_entry_context(index, entry.raw_tag());
-
-        let payload = entry.payload(bytes).ok_or_else(|| {
-            range_validation_error(
-                context,
-                InterfaceValidationField::EncodedLength,
-                CheckedRangeError::OutOfBounds {
-                    offset: entry.offset(),
-                    length: entry.encoded_length(),
-                    available: available_length(entry.offset(), bytes.len()),
-                },
-            )
-        })?;
-
-        let actual = compute_section_hash(entry, payload);
-
-        if actual != entry.checksum() {
-            return match entry.tag() {
-                Some(section) => Err(InterfaceValidationError::SectionChecksumMismatch {
-                    section,
-                    expected: entry.checksum(),
-                    actual,
-                }),
-                None => Err(InterfaceValidationError::UnknownSectionChecksumMismatch {
-                    raw_tag: entry.raw_tag(),
-                    expected: entry.checksum(),
-                    actual,
-                }),
-            };
-        }
-    }
-
-    let artifact_hash = compute_artifact_hash(bytes).ok_or(InterfaceValidationError::DigestUnavailable {
-        context: InterfaceValidationContext::Artifact,
-        field: InterfaceValidationField::ArtifactHash,
-    })?;
+    let artifact_hash = compute_artifact_hash(bytes, directory_start);
 
     if artifact_hash != header.artifact_hash() {
         return Err(InterfaceValidationError::ArtifactHashMismatch {
@@ -596,7 +497,7 @@ fn validate_hashes(
         &header,
         directory
             .iter()
-            .filter_map(|entry| entry.tag().map(|tag| (tag, entry.decoded_length(), entry.content_hash()))),
+            .filter_map(|entry| entry.tag().map(|tag| (tag, entry.length, entry.content_hash))),
     );
 
     if content_hash != header.content_hash() {
@@ -612,14 +513,14 @@ fn validate_hashes(
 fn validate_section_contract(
     context: InterfaceValidationContext,
     tag: Option<InterfaceSectionTag>,
-    decoded: crate::section::DecodedDirectoryEntry,
+    entry: DirectoryEntry,
 ) -> Result<(), InterfaceValidationError> {
-    let Some(compatibility) = InterfaceSectionCompatibility::from_wire_value(decoded.raw_compatibility) else {
+    let Some(compatibility) = InterfaceSectionCompatibility::from_wire_value(entry.raw_compatibility) else {
         return Err(malformed(
             context,
             InterfaceMalformedCause::InvalidDiscriminant {
                 field: InterfaceValidationField::SectionCompatibility,
-                actual: u64::from(decoded.raw_compatibility),
+                actual: u64::from(entry.raw_compatibility),
             },
         ));
     };
@@ -633,7 +534,7 @@ fn validate_section_contract(
             context,
             InterfaceMalformedCause::InvalidDiscriminant {
                 field: InterfaceValidationField::SectionTag,
-                actual: u64::from(decoded.raw_tag),
+                actual: u64::from(entry.raw_tag),
             },
         ));
     };
@@ -644,14 +545,12 @@ fn validate_section_contract(
             InterfaceMalformedCause::ValueMismatch {
                 field: InterfaceValidationField::SectionCompatibility,
                 expected: u64::from(tag.compatibility().wire_value()),
-                actual: u64::from(decoded.raw_compatibility),
+                actual: u64::from(entry.raw_compatibility),
             },
         ));
     }
 
-    let encoding = InterfaceSectionEncoding::from_wire_value(decoded.raw_encoding);
-
-    if decoded.section_revision != InterfaceSectionRevision::CURRENT {
+    if entry.section_revision != InterfaceSectionRevision::CURRENT {
         if compatibility.is_optional() {
             return Ok(());
         }
@@ -661,32 +560,7 @@ fn validate_section_contract(
             InterfaceMalformedCause::ValueMismatch {
                 field: InterfaceValidationField::SectionRevision,
                 expected: u64::from(InterfaceSectionRevision::CURRENT.raw()),
-                actual: u64::from(decoded.section_revision.raw()),
-            },
-        ));
-    }
-
-    if encoding.is_none() {
-        if compatibility.is_optional() {
-            return Ok(());
-        }
-
-        return Err(malformed(
-            context,
-            InterfaceMalformedCause::InvalidDiscriminant {
-                field: InterfaceValidationField::SectionEncoding,
-                actual: u64::from(decoded.raw_encoding),
-            },
-        ));
-    }
-
-    if matches!(encoding, Some(InterfaceSectionEncoding::Raw)) && decoded.encoded_length != decoded.decoded_length {
-        return Err(malformed(
-            context,
-            InterfaceMalformedCause::LengthMismatch {
-                field: InterfaceValidationField::DecodedLength,
-                expected: decoded.encoded_length,
-                actual: decoded.decoded_length,
+                actual: u64::from(entry.section_revision.raw()),
             },
         ));
     }
@@ -708,14 +582,14 @@ mod tests {
         InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
     };
     use crate::framing::header_field;
-    use crate::hash::{compute_artifact_hash, compute_section_hash};
+    use crate::hash::compute_artifact_hash;
     use crate::header::{BYTE_ORDER_MARKER, InterfaceHeader, MAGIC};
     use crate::limits::{InterfaceLimit, InterfaceValidationLimits, InterfaceValidationPolicy};
     use crate::section::{DirectoryEntry, InterfaceSectionRevision, InterfaceSectionTag};
     use crate::test_support::{package_interface_export_bundle, package_version};
     use crate::{
         CURRENT_FORMAT_REVISION, InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind,
-        InterfaceSectionCompatibility, InterfaceSectionEncoding, PackageInterfaceIdentity,
+        InterfaceSectionCompatibility, PackageInterfaceIdentity,
     };
 
     const LANGUAGE_REVISION: InterfaceLanguageRevision = InterfaceLanguageRevision::new(7);
@@ -860,7 +734,6 @@ mod tests {
 
         assert_eq!(strings.tag(), InterfaceSectionTag::Strings);
         assert_eq!(strings.revision(), crate::InterfaceSectionRevision::CURRENT);
-        assert_eq!(strings.encoding(), crate::InterfaceSectionEncoding::Raw);
         assert_eq!(strings.record_count(), 2);
         assert_eq!(strings.bytes(), b"alpha beta");
 
@@ -1043,30 +916,6 @@ mod tests {
             })
         );
 
-        let mut encoded_section = artifact(&[SectionFixture {
-            tag: InterfaceSectionTag::Strings,
-            record_count: 1,
-            payload: b"a",
-        }]);
-
-        let directory = encoded_section.len() - DirectoryEntry::LENGTH;
-
-        encoded_section[directory + 7] = u8::MAX;
-
-        assert_eq!(
-            ValidatedPackageInterface::try_new(encoded_section, policy()),
-            Err(InterfaceValidationError::Malformed {
-                context: InterfaceValidationContext::DirectoryEntry {
-                    index: 0,
-                    raw_tag: InterfaceSectionTag::Strings.wire_value(),
-                },
-                cause: InterfaceMalformedCause::InvalidDiscriminant {
-                    field: InterfaceValidationField::SectionEncoding,
-                    actual: u64::from(u8::MAX),
-                },
-            })
-        );
-
         let mut revised_section = artifact(&[SectionFixture {
             tag: InterfaceSectionTag::Strings,
             record_count: 1,
@@ -1145,7 +994,7 @@ mod tests {
 
         write_u64(
             &mut overlap,
-            directory + DirectoryEntry::LENGTH + 8,
+            directory + DirectoryEntry::LENGTH + 7,
             wire_length(InterfaceHeader::LENGTH),
         );
 
@@ -1156,11 +1005,10 @@ mod tests {
                     index: 1,
                     raw_tag: InterfaceSectionTag::Dependencies.wire_value(),
                 },
-                cause: InterfaceMalformedCause::RangeOverlap {
-                    offset: wire_length(InterfaceHeader::LENGTH),
-                    length: 2,
-                    conflicting_offset: wire_length(InterfaceHeader::LENGTH),
-                    conflicting_length: 2,
+                cause: InterfaceMalformedCause::ValueMismatch {
+                    field: InterfaceValidationField::SectionOffset,
+                    expected: wire_length(InterfaceHeader::LENGTH) + 2,
+                    actual: wire_length(InterfaceHeader::LENGTH),
                 },
             })
         );
@@ -1173,7 +1021,7 @@ mod tests {
 
         let directory = overflow.len() - DirectoryEntry::LENGTH;
 
-        write_u64(&mut overflow, directory + 8, u64::MAX);
+        write_u64(&mut overflow, directory + 7, u64::MAX);
 
         assert_eq!(
             ValidatedPackageInterface::try_new(overflow, policy()),
@@ -1227,7 +1075,7 @@ mod tests {
 
         assert_eq!(interface.section(InterfaceSectionTag::SourceProvenance), Ok(None));
 
-        let mut required = extension.clone();
+        let mut required = extension;
         let directory = required.len() - DirectoryEntry::LENGTH;
 
         required[directory + 6] = 0;
@@ -1242,19 +1090,10 @@ mod tests {
                 },
             })
         );
-
-        let mut corrupted = extension;
-
-        corrupted[InterfaceHeader::LENGTH] ^= 0xff;
-
-        let error = ValidatedPackageInterface::try_new(corrupted, policy())
-            .expect_err("corrupted optional section must fail its exact checksum");
-
-        assert_unknown_checksum_mismatch(error, 99);
     }
 
     #[test]
-    fn file_section_record_and_allocation_limits_are_enforced() {
+    fn file_section_and_record_limits_are_enforced() {
         let bytes = artifact(&[SectionFixture {
             tag: InterfaceSectionTag::Strings,
             record_count: 3,
@@ -1284,62 +1123,6 @@ mod tests {
             3,
             2,
         );
-
-        assert_limit_error(
-            &bytes,
-            InterfaceValidationLimits::default().with_decoded_allocation(6),
-            InterfaceLimit::DecodedAllocation,
-            7,
-            6,
-        );
-    }
-
-    #[test]
-    fn compressed_decoded_lengths_are_bounded_before_frame_decoding() {
-        let mut bytes = artifact(&[SectionFixture {
-            tag: InterfaceSectionTag::Strings,
-            record_count: 1,
-            payload: &[0; 4096],
-        }]);
-
-        let directory = bytes.len() - DirectoryEntry::LENGTH;
-
-        write_u64(&mut bytes, directory + 24, 4097);
-
-        assert_limit_error(
-            &bytes,
-            InterfaceValidationLimits::default().with_decoded_allocation(4096),
-            InterfaceLimit::DecodedAllocation,
-            4097,
-            4096,
-        );
-    }
-
-    #[test]
-    fn compressed_sections_are_decoded_once_on_first_request() {
-        let bytes = artifact(&[SectionFixture {
-            tag: InterfaceSectionTag::Strings,
-            record_count: 1,
-            payload: &[0; 4096],
-        }]);
-
-        let interface = validate(bytes);
-
-        assert!(interface.decoded_sections[0].get().is_none());
-
-        let first = interface
-            .section(InterfaceSectionTag::Strings)
-            .unwrap_or_else(|error| panic!("compressed section must decode: {error:?}"))
-            .unwrap_or_else(|| panic!("compressed section must be present"));
-
-        assert!(interface.decoded_sections[0].get().is_some());
-
-        let second = interface
-            .section(InterfaceSectionTag::Strings)
-            .unwrap_or_else(|error| panic!("cached section must decode: {error:?}"))
-            .unwrap_or_else(|| panic!("cached section must be present"));
-
-        assert!(std::ptr::eq(first.bytes(), second.bytes()));
     }
 
     #[test]
@@ -1361,34 +1144,77 @@ mod tests {
     }
 
     #[test]
-    fn requested_sections_must_match_their_committed_decoded_content() {
+    fn sections_are_verified_once_when_they_are_requested() {
         let mut bytes = artifact(&[SectionFixture {
             tag: InterfaceSectionTag::Strings,
             record_count: 1,
             payload: b"payload",
         }]);
 
+        let interface = validate(bytes.clone());
+
+        assert!(interface.verified_sections[0].get().is_none());
+        assert!(interface.section(InterfaceSectionTag::Strings).is_ok());
+        assert_eq!(interface.verified_sections[0].get(), Some(&Ok(())));
+
         bytes[InterfaceHeader::LENGTH] ^= 0xff;
-
-        let directory = bytes.len() - DirectoryEntry::LENGTH;
-
-        rewrite_section_checksum(&mut bytes, directory);
-        rewrite_artifact_hash(&mut bytes);
 
         let interface = validate(bytes);
 
-        assert!(interface.decoded_sections[0].get().is_none());
+        for _ in 0..2 {
+            let error = interface
+                .section(InterfaceSectionTag::Strings)
+                .expect_err("changed section bytes must fail their content hash");
 
-        let error = interface
-            .section(InterfaceSectionTag::Strings)
-            .expect_err("mutated decoded section must fail its content hash");
+            assert!(matches!(
+                error,
+                InterfaceValidationError::SectionContentHashMismatch { section: InterfaceSectionTag::Strings, .. }
+            ));
+        }
+    }
 
-        assert!(matches!(
-            error,
-            InterfaceValidationError::SectionContentHashMismatch { section: InterfaceSectionTag::Strings, .. }
-        ));
+    #[test]
+    fn every_byte_belongs_to_the_header_a_section_or_the_directory() {
+        let bytes = artifact(&[SectionFixture {
+            tag: InterfaceSectionTag::Strings,
+            record_count: 1,
+            payload: b"payload",
+        }]);
 
-        assert!(interface.decoded_sections[0].get().is_some());
+        let directory = bytes.len() - DirectoryEntry::LENGTH;
+        let mut gap = bytes.clone();
+
+        write_u64(&mut gap, directory + 15, 6);
+
+        assert_eq!(
+            ValidatedPackageInterface::try_new(gap, policy()),
+            Err(InterfaceValidationError::Malformed {
+                context: InterfaceValidationContext::Directory,
+                cause: InterfaceMalformedCause::ValueMismatch {
+                    field: InterfaceValidationField::DirectoryOffset,
+                    expected: wire_length(directory) - 1,
+                    actual: wire_length(directory),
+                },
+            })
+        );
+
+        let mut trailing = bytes.clone();
+
+        trailing.push(0);
+
+        write_u64(&mut trailing, 24, wire_length(bytes.len()) + 1);
+
+        assert_eq!(
+            ValidatedPackageInterface::try_new(trailing, policy()),
+            Err(InterfaceValidationError::Malformed {
+                context: InterfaceValidationContext::Directory,
+                cause: InterfaceMalformedCause::ValueMismatch {
+                    field: InterfaceValidationField::DirectoryEnd,
+                    expected: wire_length(bytes.len()) + 1,
+                    actual: wire_length(bytes.len()),
+                },
+            })
+        );
     }
 
     #[test]
@@ -1425,13 +1251,8 @@ mod tests {
 
         let provenance = interface
             .directory
-            .binary_search_by_key(&InterfaceSectionTag::SourceProvenance.wire_value(), |entry| entry.raw_tag())
+            .binary_search_by_key(&InterfaceSectionTag::SourceProvenance.wire_value(), |entry| entry.raw_tag)
             .unwrap_or_else(|_| panic!("provenance directory entry must exist"));
-
-        assert_eq!(
-            interface.directory[provenance].encoding(),
-            Some(InterfaceSectionEncoding::ZstdFrame)
-        );
 
         let surface = interface
             .decode_identity_surface()
@@ -1441,7 +1262,7 @@ mod tests {
             .decode_semantics(&surface)
             .unwrap_or_else(|error| panic!("semantics must decode: {error:?}"));
 
-        assert!(interface.decoded_sections[provenance].get().is_none());
+        assert!(interface.verified_sections[provenance].get().is_none());
 
         assert!(
             interface.decode_source_provenance().is_err(),
@@ -1450,35 +1271,24 @@ mod tests {
     }
 
     #[test]
-    fn checksums_and_both_hashes_are_verified() {
+    fn the_artifact_hash_covers_the_header_and_the_directory() {
         let bytes = artifact(&[SectionFixture {
             tag: InterfaceSectionTag::Strings,
             record_count: 1,
             payload: b"payload",
         }]);
 
-        let mut corrupted_section = bytes.clone();
-
-        corrupted_section[InterfaceHeader::LENGTH] = b'P';
-
-        let error = ValidatedPackageInterface::try_new(corrupted_section, policy())
-            .expect_err("mutated section bytes must fail their exact checksum");
-
-        assert!(matches!(
-            error,
-            InterfaceValidationError::SectionChecksumMismatch { section: InterfaceSectionTag::Strings, .. }
-        ));
-
         for offset in [
             InterfaceHeader::CONTENT_HASH_OFFSET,
             InterfaceHeader::ARTIFACT_HASH_OFFSET,
+            bytes.len() - 1,
         ] {
-            let mut corrupted_hash = bytes.clone();
+            let mut corrupted = bytes.clone();
 
-            corrupted_hash[offset] = 0xff;
+            corrupted[offset] ^= 0xff;
 
-            let error = ValidatedPackageInterface::try_new(corrupted_hash, policy())
-                .expect_err("mutated artifact identity must fail its exact hash");
+            let error = ValidatedPackageInterface::try_new(corrupted, policy())
+                .expect_err("changed artifact identity must fail its exact hash");
 
             assert!(matches!(error, InterfaceValidationError::ArtifactHashMismatch { .. }));
         }
@@ -1531,15 +1341,15 @@ mod tests {
             "package interface requires record count of 12, but the configured maximum is 10"
         );
 
-        let section = InterfaceValidationError::SectionChecksumMismatch {
+        let section = InterfaceValidationError::SectionContentHashMismatch {
             section: InterfaceSectionTag::Contracts,
-            expected: crate::InterfaceSectionHash::from_bytes([0; 32]),
-            actual: crate::InterfaceSectionHash::from_bytes([1; 32]),
+            expected: [0; 32],
+            actual: [1; 32],
         }
         .into_diagnostic();
 
         let expected = format!(
-            "package-interface contracts section declares checksum BLAKE3 {}, but its bytes have checksum BLAKE3 {}",
+            "decoded package-interface contracts section declares content hash BLAKE3 {}, but its content has hash BLAKE3 {}",
             "00".repeat(32),
             "01".repeat(32),
         );
@@ -1585,34 +1395,17 @@ mod tests {
         write_u16(&mut bytes, directory + 4, u16::MAX);
 
         bytes[directory + 6] = compatibility.wire_value();
-        bytes[directory + 7] = u8::MAX;
 
-        rewrite_section_checksum(&mut bytes, directory);
         rewrite_artifact_hash(&mut bytes);
 
         bytes
     }
 
-    fn rewrite_section_checksum(bytes: &mut [u8], directory: usize) {
-        let decoded = DirectoryEntry::decode(&bytes[directory..])
-            .unwrap_or_else(|error| panic!("test directory must decode: {error:?}"));
-
-        let entry = DirectoryEntry::from_decoded(decoded);
-
-        let checksum = {
-            let payload = entry.payload(bytes).unwrap_or_else(|| panic!("test payload must be in bounds"));
-
-            compute_section_hash(&entry, payload)
-        };
-
-        let start = directory + DirectoryEntry::CHECKSUM_OFFSET;
-        let end = start + crate::InterfaceSectionHash::LENGTH;
-
-        bytes[start..end].copy_from_slice(checksum.as_bytes());
-    }
-
     fn rewrite_artifact_hash(bytes: &mut [u8]) {
-        let artifact_hash = compute_artifact_hash(bytes).unwrap_or_else(|| panic!("test artifact hash must compute"));
+        let decoded =
+            InterfaceHeader::decode(bytes).unwrap_or_else(|error| panic!("test header must decode: {error:?}"));
+
+        let artifact_hash = compute_artifact_hash(bytes, offset_usize(decoded.header.directory_offset()));
 
         bytes[InterfaceHeader::ARTIFACT_HASH_OFFSET..InterfaceHeader::ARTIFACT_HASH_OFFSET + 32]
             .copy_from_slice(artifact_hash.as_bytes());
@@ -1702,15 +1495,5 @@ mod tests {
             Ok(value) => value,
             Err(error) => panic!("test offset must fit the host: {error:?}"),
         }
-    }
-
-    fn assert_unknown_checksum_mismatch(error: InterfaceValidationError, raw_tag: u32) {
-        let InterfaceValidationError::UnknownSectionChecksumMismatch { raw_tag: actual_tag, expected, actual } = error
-        else {
-            panic!("expected unknown-section checksum mismatch, got {error:?}")
-        };
-
-        assert_eq!(actual_tag, raw_tag);
-        assert_ne!(expected, actual);
     }
 }

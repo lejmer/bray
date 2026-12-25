@@ -26,7 +26,8 @@ struct Merge {
 }
 
 impl BodyPremises<'_> {
-    /// Finds the facts of the body again with what its merges keep, to prove conditions that `known` doesn't prove.
+    /// Finds the facts of some blocks again with what their merges keep, to prove conditions that `known` doesn't prove.
+    /// `blocks` has every block that leads to one of them, in order. Nothing else matters to what is known there.
     ///
     /// A merge keeps a condition that every path to it establishes, whatever each path knows about it. For the start of
     /// a loop, those are the entry and, where the condition held at the start, every path back. The search assumes every
@@ -39,13 +40,12 @@ impl BodyPremises<'_> {
     /// change in a loop compare to what they were before it.
     pub(in crate::flow) fn find_with_merges(
         &self,
+        blocks: &[MirBlockId],
         known: KnownFacts,
         goals: &[ExecutionCondition],
         mut open: impl FnMut(&KnownFacts) -> Vec<ExecutionCondition>,
     ) -> Result<KnownFacts, SemanticValueStoreError> {
-        let merges = self
-            .facts
-            .order()
+        let merges = blocks
             .iter()
             .filter(|block| self.facts.entry_count(**block) > 1)
             .filter_map(|block| {
@@ -57,19 +57,20 @@ impl BodyPremises<'_> {
             })
             .collect::<Vec<_>>();
 
-        let found = self.find_keeping_goals(&merges, known.clone(), goals.to_vec(), HashMap::new())?;
+        let found = self.find_keeping_goals(blocks, &merges, known.clone(), goals.to_vec(), HashMap::new())?;
         let bounds = self.integer_bounds(&known, &merges, &open(&found));
 
         if bounds.is_empty() {
             return Ok(found);
         }
 
-        self.find_keeping_goals(&merges, known, goals.to_vec(), bounds)
+        self.find_keeping_goals(blocks, &merges, known, goals.to_vec(), bounds)
     }
 
-    /// Finds the facts of the body again with what its merges keep of some goals and of the bounds of some loops.
+    /// Finds the facts of some blocks again with what their merges keep of some goals and of the bounds of some loops.
     fn find_keeping_goals(
         &self,
+        blocks: &[MirBlockId],
         merges: &[Merge],
         known: KnownFacts,
         mut goals: Vec<ExecutionCondition>,
@@ -128,7 +129,7 @@ impl BodyPremises<'_> {
         let mut known = known;
 
         while !kept.is_empty() {
-            known = self.find_keeping(&kept)?;
+            known = self.find_keeping(blocks, &kept)?;
 
             let mut dropped = false;
 
@@ -169,7 +170,7 @@ impl BodyPremises<'_> {
             kept.retain(|_, candidates| !candidates.is_empty());
 
             if kept.is_empty() {
-                known = self.find_keeping(&kept)?;
+                known = self.find_keeping(blocks, &kept)?;
             }
         }
 

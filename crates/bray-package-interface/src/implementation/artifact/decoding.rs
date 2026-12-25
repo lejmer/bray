@@ -222,11 +222,11 @@ pub(super) fn decode_directory_entry(
 
     validate_payload_address(context, kind, owner, discriminator, family_size, platform_service, limits)?;
 
-    let encoding = crate::InterfaceSectionEncoding::from_wire_value(raw_encoding).ok_or_else(|| {
+    let encoding = crate::encoding::ImplementationPayloadEncoding::from_wire_value(raw_encoding).ok_or_else(|| {
         invalid_discriminant(context, InterfaceValidationField::EntryEncoding, u64::from(raw_encoding))
     })?;
 
-    if encoding == crate::InterfaceSectionEncoding::Raw
+    if encoding == crate::encoding::ImplementationPayloadEncoding::Raw
         && encoded_length != usize::try_from(decoded_length).unwrap_or(usize::MAX)
     {
         return Err(InterfaceValidationError::Malformed {
@@ -279,8 +279,8 @@ pub(super) fn decode_entry_payload(
     }
 
     let decoded = match entry.encoding {
-        crate::InterfaceSectionEncoding::Raw => encoded,
-        crate::InterfaceSectionEncoding::ZstdFrame => {
+        crate::encoding::ImplementationPayloadEncoding::Raw => encoded,
+        crate::encoding::ImplementationPayloadEncoding::ZstdFrame => {
             crate::encoding::decode_zstd_frame(context, &encoded, entry.decoded_length)?
         }
     };

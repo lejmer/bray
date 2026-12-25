@@ -73,11 +73,20 @@ enum FactCellState {
         key: Arc<CompilationFactKey>,
         cancellation: SharedCancellation,
         priority: QueryPriorityDemand,
+        /// Whether a thread waits for the end of this evaluation.
+        awaited: bool,
     },
     Ready,
 }
 
 impl<T> FactCellStorage<T> {
+    /// Changes the locked state, and wakes the waits on the evaluation that it held.
+    fn change(&self, state: &mut FactCellState, next: FactCellState) {
+        if let FactCellState::Computing { awaited: true, .. } = std::mem::replace(state, next) {
+            self.changed.notify_all();
+        }
+    }
+
     /// Wakes every wait on this cell. Taking the lock first means a waiter that has checked its
     /// state is already waiting.
     fn wake(&self) {
@@ -358,6 +367,7 @@ impl<T> FactCell<T> {
                     key: computing_key,
                     cancellation: shared_cancellation,
                     priority: shared_priority,
+                    ..
                 } if superseded != Some(*task) => {
                     assert_eq!(computing_key.as_ref(), &key, "computing fact key mismatch");
 
@@ -441,15 +451,17 @@ impl<T> FactCell<T> {
                         let shared_cancellation = SharedCancellation::new();
                         let interest = shared_cancellation.register(cancellation)?;
 
-                        *state = FactCellState::Computing {
-                            task,
-                            key: Arc::clone(&cell_key),
-                            cancellation: shared_cancellation.clone(),
-                            priority: shared_priority.clone(),
-                        };
-
                         // Who waits for a superseded evaluation waits for this one from now on.
-                        self.storage.changed.notify_all();
+                        self.storage.change(
+                            &mut state,
+                            FactCellState::Computing {
+                                task,
+                                key: Arc::clone(&cell_key),
+                                cancellation: shared_cancellation.clone(),
+                                priority: shared_priority.clone(),
+                                awaited: false,
+                            },
+                        );
 
                         drop(state);
 
@@ -552,6 +564,10 @@ impl<T> FactCell<T> {
         // released before the slot is taken back.
         runtime.wait_without_slot(|| {
             while waits(&state) {
+                if let FactCellState::Computing { awaited, .. } = &mut *state {
+                    *awaited = true;
+                }
+
                 state = self.storage.changed.wait(state).unwrap_or_else(|_| {
                     panic!(
                         "query runtime SynchronizationPoisoned contract failed: component={:?}, fact={:?}, task={:?}",
@@ -585,12 +601,10 @@ impl<T> FactCell<T> {
                 "only the holder of the cell lock publishes"
             );
 
-            *state = FactCellState::Ready;
-
             // Release publication exposes the immutable key, value, and dependency record together.
             self.storage.published.store(true, Ordering::Release);
 
-            self.storage.changed.notify_all();
+            self.storage.change(&mut state, FactCellState::Ready);
         }
 
         self.storage.publication.get().expect("the fact is published")
@@ -650,18 +664,18 @@ impl<T> FactCell<T> {
             return;
         }
 
-        *state = if self.storage.publication.get().is_some() {
+        let next = if self.storage.publication.get().is_some() {
             // Recovery must retain the initialized value's cache identity after the guard drops.
             FactCellState::Ready
         } else {
             FactCellState::Vacant
         };
 
+        self.storage.change(&mut state, next);
+
         #[cfg(test)]
         self.observe(FactCellTestEvent::Abandoned(task))
             .expect("abandoned fact observation must remain available");
-
-        self.storage.changed.notify_all();
     }
 }
 

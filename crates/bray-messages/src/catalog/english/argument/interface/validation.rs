@@ -152,17 +152,6 @@ pub(crate) fn format_english_interface_validation_failure(
             format_interface_dependency(actual.as_deref()),
             format_interface_dependency(expected.as_deref()),
         ),
-        Failure::SectionChecksumMismatch { section, expected, actual } => format!(
-            "package-interface {} section declares checksum {}, but its bytes have checksum {}",
-            format_english_interface_section(*section),
-            format_english_artifact_digest(expected),
-            format_english_artifact_digest(actual),
-        ),
-        Failure::UnknownSectionChecksumMismatch { raw_tag, expected, actual } => format!(
-            "package-interface section tag {raw_tag} declares checksum {}, but its bytes have checksum {}",
-            format_english_artifact_digest(expected),
-            format_english_artifact_digest(actual),
-        ),
         Failure::SectionContentHashMismatch { section, expected, actual } => format!(
             "decoded package-interface {} section declares content hash {}, but its content has hash {}",
             format_english_interface_section(*section),
@@ -421,27 +410,6 @@ fn format_compression_failure(failure: bray_diagnostics::DiagnosticInterfaceComp
 
     match failure {
         Failure::Encoding { code } => format!("compression failed (zstd error code {code})"),
-        Failure::FrameLength { code } => format!("compressed frame length cannot be read (zstd error code {code})"),
-        Failure::FrameLengthMismatch { expected, actual } => {
-            format!("compressed frame length is {actual} bytes, but {expected} bytes were declared")
-        }
-        Failure::ContentSize => "decoded content size cannot be read".to_owned(),
-        Failure::ContentSizeMismatch { expected, actual } => match actual {
-            Some(actual) => format!("decoded content size is {actual} bytes, but {expected} bytes were declared"),
-            None => format!("decoded content size is absent, but {expected} bytes were declared"),
-        },
-        Failure::MissingHeaderByte { offset } => {
-            format!("compressed frame header is missing byte {offset}")
-        }
-        Failure::InvalidHeaderFlags { descriptor } => {
-            format!("compressed frame header has invalid flags 0x{descriptor:02X}")
-        }
-        Failure::WindowSizeOverflow { descriptor } => {
-            format!("compressed frame window overflows for descriptor 0x{descriptor:02X}")
-        }
-        Failure::WindowSizeExceeded { actual, maximum } => {
-            format!("compressed frame window is {actual} bytes, but the configured maximum is {maximum}")
-        }
         Failure::Decoding { code } => format!("decompression failed (zstd error code {code})"),
         Failure::DecodedLengthMismatch { expected, actual } => {
             format!("decoded length is {actual} bytes, but {expected} bytes were declared")

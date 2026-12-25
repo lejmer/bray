@@ -87,7 +87,7 @@ impl<'body> BodyPremises<'body> {
                     open.iter().flat_map(|open| self.goals(open)).collect::<Vec<_>>()
                 };
 
-                let known = self.find_with_merges(known.clone(), &goals, &mut remaining)?;
+                let known = self.find_with_merges(self.facts.order(), known.clone(), &goals, &mut remaining)?;
 
                 remaining(&known);
             }

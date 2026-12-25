@@ -3,52 +3,18 @@ use bray_diagnostics::{Diagnostic, DiagnosticBag};
 use crate::section::InterfaceSectionTag;
 use crate::{
     InterfaceArtifactHash, InterfaceContentHash, InterfaceDependency, InterfaceFormatRevision,
-    InterfaceLanguageRevision, InterfaceLimit, InterfaceMalformedCause, InterfaceRequiredFlags, InterfaceSectionHash,
-    InterfaceUtf8Failure, InterfaceValidationContext, InterfaceValidationField, PackageInterfaceIdentity,
-    PackageInterfaceSurfaceBuildError,
+    InterfaceLanguageRevision, InterfaceLimit, InterfaceMalformedCause, InterfaceRequiredFlags, InterfaceUtf8Failure,
+    InterfaceValidationContext, InterfaceValidationField, PackageInterfaceIdentity, PackageInterfaceSurfaceBuildError,
 };
 
-/// Stable package-interface compression or framing failure.
+/// Stable compression failure of one implementation payload.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum InterfaceCompressionFailure {
-    /// Section compression failed with a zstd error code.
+    /// Payload compression failed with a zstd error code.
     Encoding {
         code: u64,
     },
-    /// Frame-length inspection failed with a zstd error code.
-    FrameLength {
-        code: u64,
-    },
-    /// The frame contains trailing or missing encoded bytes.
-    FrameLengthMismatch {
-        expected: u64,
-        actual: u64,
-    },
-    /// Frame content-size inspection failed.
-    ContentSize,
-    /// Declared decoded size disagreed with the frame.
-    ContentSizeMismatch {
-        expected: u64,
-        actual: Option<u64>,
-    },
-    /// Required frame-header byte was absent.
-    MissingHeaderByte {
-        offset: u64,
-    },
-    /// Frame-header flags violate the deterministic encoding contract.
-    InvalidHeaderFlags {
-        descriptor: u8,
-    },
-    /// Frame window arithmetic overflowed.
-    WindowSizeOverflow {
-        descriptor: u8,
-    },
-    /// Frame window exceeds the configured validation ceiling.
-    WindowSizeExceeded {
-        actual: u64,
-        maximum: u64,
-    },
-    /// Section decompression failed with a zstd error code.
+    /// Payload decompression failed with a zstd error code.
     Decoding {
         code: u64,
     },
@@ -189,24 +155,6 @@ pub enum InterfaceValidationError {
         /// Hash computed from retained content identities.
         actual: InterfaceContentHash,
     },
-    /// One section payload does not match its declared checksum.
-    SectionChecksumMismatch {
-        /// Section whose payload checksum failed validation.
-        section: InterfaceSectionTag,
-        /// Checksum declared by the section directory.
-        expected: InterfaceSectionHash,
-        /// Checksum computed from retained bytes.
-        actual: InterfaceSectionHash,
-    },
-    /// An unknown optional section payload does not match its declared checksum.
-    UnknownSectionChecksumMismatch {
-        /// Raw section tag from the directory.
-        raw_tag: u32,
-        /// Checksum declared by the section directory.
-        expected: InterfaceSectionHash,
-        /// Checksum computed from retained bytes.
-        actual: InterfaceSectionHash,
-    },
     /// A decoded section does not match its committed semantic content hash.
     SectionContentHashMismatch {
         /// Section whose decoded content failed validation.
@@ -329,8 +277,7 @@ mod tests {
         InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
     };
     use crate::{
-        InterfaceArtifactHash, InterfaceFormatRevision, InterfaceLanguageRevision, InterfaceLimit,
-        InterfaceSectionHash, InterfaceSectionTag,
+        InterfaceArtifactHash, InterfaceFormatRevision, InterfaceLanguageRevision, InterfaceLimit, InterfaceSectionTag,
     };
 
     #[test]
@@ -383,10 +330,10 @@ mod tests {
                 DiagnosticKind::InterfaceHashMismatch,
             ),
             (
-                InterfaceValidationError::SectionChecksumMismatch {
+                InterfaceValidationError::SectionContentHashMismatch {
                     section: InterfaceSectionTag::Strings,
-                    expected: InterfaceSectionHash::from_bytes([0; 32]),
-                    actual: InterfaceSectionHash::from_bytes([1; 32]),
+                    expected: [0; 32],
+                    actual: [1; 32],
                 },
                 DiagnosticKind::InterfaceSectionChecksumMismatch,
             ),
