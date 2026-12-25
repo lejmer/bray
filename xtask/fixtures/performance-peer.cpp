@@ -49,6 +49,19 @@
 #include <set>
 #endif
 
+#if BRAY_WORKLOAD == 29
+#include <memory>
+#endif
+
+#if BRAY_WORKLOAD == 30
+#include <algorithm>
+#include <vector>
+#endif
+
+#if BRAY_WORKLOAD == 31
+#include <string_view>
+#endif
+
 #if BRAY_WORKLOAD == 7
 #include <charconv>
 #include <string>
@@ -111,7 +124,8 @@ constexpr std::uint8_t controlled_duration_record = 3;
     (BRAY_WORKLOAD >= 2 && BRAY_WORKLOAD <= 8) ||                                                                      \
     BRAY_WORKLOAD == 12 ||                                                                                             \
     BRAY_WORKLOAD == 15 ||                                                                                             \
-    (BRAY_WORKLOAD >= 17 && BRAY_WORKLOAD <= 25)
+    (BRAY_WORKLOAD >= 17 && BRAY_WORKLOAD <= 25) ||                                                                    \
+    (BRAY_WORKLOAD >= 29 && BRAY_WORKLOAD <= 31)
 template <typename Value> void retain_work(Value const& value)
 {
     __asm__ volatile("" : : "g"(&value) : "memory");
@@ -223,6 +237,102 @@ bool workload()
     retain_work(set);
 
     return map.size() == 4096 && set.size() == 4096;
+}
+#elif BRAY_WORKLOAD == 29
+struct Node
+{
+    std::unique_ptr<Node> left;
+    std::unique_ptr<Node> right;
+};
+
+std::unique_ptr<Node> build(std::size_t depth)
+{
+    auto node = std::make_unique<Node>();
+
+    if (depth > 0) {
+        node->left = build(depth - 1);
+        node->right = build(depth - 1);
+    }
+
+    return node;
+}
+
+std::size_t count(Node const& node)
+{
+    return 1 + (node.left ? count(*node.left) : 0) + (node.right ? count(*node.right) : 0);
+}
+
+bool workload()
+{
+    auto const root = build(11);
+
+    retain_work(root);
+
+    return count(*root) == 4095;
+}
+#elif BRAY_WORKLOAD == 30
+bool workload()
+{
+    std::vector<std::uint64_t> values;
+    std::uint64_t state = 88'172'645'463'325'252ULL;
+
+    while (values.size() < 16'384) {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+
+        values.push_back(state);
+    }
+
+    std::sort(values.begin(), values.end());
+    retain_work(values);
+
+    return std::is_sorted(values.begin(), values.end());
+}
+#elif BRAY_WORKLOAD == 31
+char32_t next_character(char const*& position)
+{
+    const auto byte = [&position] { return static_cast<char32_t>(static_cast<unsigned char>(*position++)); };
+    const char32_t first = byte();
+
+    if (first < 0x80)
+        return first;
+
+    if (first < 0xe0)
+        return (first & 0x1f) << 6 | (byte() & 0x3f);
+
+    const char32_t second = byte() & 0x3f;
+
+    if (first < 0xf0)
+        return (first & 0x0f) << 12 | second << 6 | (byte() & 0x3f);
+
+    const char32_t third = byte() & 0x3f;
+
+    return (first & 0x07) << 18 | second << 12 | third << 6 | (byte() & 0x3f);
+}
+
+bool workload()
+{
+    std::string_view text =
+        "A donkey näher än ett träd walks över the grey bridge and sees 12 grüne Äpfel on the other side";
+    std::size_t words = 0;
+
+    for (int round = 0; round < 256; ++round) {
+        retain_work(text);
+
+        bool inside = false;
+
+        for (char const* position = text.data(); position != text.data() + text.size();) {
+            const bool letter = next_character(position) != U' ';
+
+            if (letter && !inside)
+                ++words;
+
+            inside = letter;
+        }
+    }
+
+    return words == 5120;
 }
 #elif BRAY_WORKLOAD == 7
 struct Wide

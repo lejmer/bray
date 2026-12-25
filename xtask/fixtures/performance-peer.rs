@@ -127,6 +127,85 @@ fn workload() -> bool {
     map.len() == 4_096 && set.len() == 4_096
 }
 
+#[cfg(peer_workload = "boxed_tree")]
+struct Node {
+    left: Option<Box<Node>>,
+    right: Option<Box<Node>>,
+}
+
+#[cfg(peer_workload = "boxed_tree")]
+fn build(depth: usize) -> Box<Node> {
+    if depth == 0 {
+        return Box::new(Node {
+            left: None,
+            right: None,
+        });
+    }
+
+    Box::new(Node {
+        left: Some(build(depth - 1)),
+        right: Some(build(depth - 1)),
+    })
+}
+
+#[cfg(peer_workload = "boxed_tree")]
+fn count(node: &Node) -> usize {
+    1 + node.left.as_deref().map_or(0, count) + node.right.as_deref().map_or(0, count)
+}
+
+#[cfg(peer_workload = "boxed_tree")]
+fn workload() -> bool {
+    let root = build(11);
+
+    std::hint::black_box(&root);
+
+    count(&root) == 4_095
+}
+
+#[cfg(peer_workload = "unstable_sort")]
+fn workload() -> bool {
+    let mut values = Vec::new();
+    let mut state = 88_172_645_463_325_252_u64;
+
+    while values.len() < 16_384 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+
+        values.push(state);
+    }
+
+    values.sort_unstable();
+    std::hint::black_box(&values);
+
+    values.is_sorted()
+}
+
+#[cfg(peer_workload = "text_characters")]
+fn workload() -> bool {
+    let text = std::hint::black_box(
+        "A donkey näher än ett träd walks över the grey bridge and sees 12 grüne Äpfel on the other side",
+    );
+
+    let mut words = 0;
+
+    for _ in 0..256 {
+        let mut inside = false;
+
+        for character in std::hint::black_box(text).chars() {
+            let letter = character != ' ';
+
+            if letter && !inside {
+                words += 1;
+            }
+
+            inside = letter;
+        }
+    }
+
+    words == 5_120
+}
+
 #[cfg(peer_workload = "hash_map_growth_and_healthy_lookup")]
 fn workload() -> bool {
     let mut map = HashMap::new();

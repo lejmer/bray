@@ -27,6 +27,9 @@ pub(super) fn sources(workload: &str) -> Result<[PeerSource; 2], String> {
         "hash_map_growth_and_healthy_lookup" => ("hash_map_growth_and_healthy_lookup", "18"),
         "hash_map_collision_lookup" => ("hash_map_collision_lookup", "19"),
         "ordered_collections_monotonic_updates" => ("ordered_collections_monotonic_updates", "20"),
+        "boxed_tree" => ("boxed_tree", "29"),
+        "unstable_sort" => ("unstable_sort", "30"),
+        "text_characters" => ("text_characters", "31"),
         "filesystem_metadata" => ("filesystem_metadata", "4"),
         "filesystem_reused_paths" => ("filesystem_reused_paths", "26"),
         "filesystem_directory_iteration" => ("filesystem_directory_iteration", "27"),
@@ -108,6 +111,15 @@ pub(in crate::performance) fn comparison_contract(workload: &str) -> Option<&'st
         ),
         "ordered_collections_monotonic_updates" => Some(
             "insert 4096 ascending integer key-value pairs into an ordered map, insert 4096 descending integer values into an ordered set, successfully look up every key and value, and validate both final lengths",
+        ),
+        "boxed_tree" => Some(
+            "build a complete binary tree of 4095 nodes that each own up to two separately allocated children, count its nodes recursively, validate the count, and free the tree",
+        ),
+        "unstable_sort" => Some(
+            "append 16384 pseudorandom 64-bit integers to a growable sequence, sort it without keeping equal values in order, and validate that it ascends",
+        ),
+        "text_characters" => Some(
+            "decode every scalar value of a 95-character UTF-8 text 256 times, count the words that spaces separate, and validate the count",
         ),
         "filesystem_metadata" => Some("read metadata successfully for the same existing path 256 times"),
         "filesystem_reused_paths" => Some(
