@@ -412,7 +412,7 @@ where
         return ReceiverApplicability::Recovered;
     }
 
-    let Some(borrow) = receiver_type_supports(request, actual_type.ty(), expected.ty()) else {
+    let Some(borrow) = request.semantic_values().implicit_projection(actual_type.ty(), expected.ty()) else {
         return ReceiverApplicability::Incompatible(SelectionCandidateRejectionReason::ReceiverType {
             provided: actual_type.ty(),
             required: expected.ty(),
@@ -480,37 +480,6 @@ fn owned_view(values: &bray_symbols::SemanticValueStore, mut ty: bray_symbols::T
     }
 
     ty
-}
-
-/// Follows the borrows and boxes that a receiver holds to the expected type, as implicit projection does. Returns the
-/// weakest kind of borrow on the way when the receiver reaches the type.
-fn receiver_type_supports<C>(
-    request: CheckerUnitView<'_, C>,
-    mut actual: bray_symbols::TypeId,
-    expected: bray_symbols::TypeId,
-) -> Option<Option<BorrowKind>>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let mut borrow = None;
-
-    loop {
-        if actual == expected {
-            return Some(borrow);
-        }
-
-        match request.semantic_values().type_data(actual) {
-            TypeData::Borrow { target, kind } => {
-                if borrow != Some(BorrowKind::Shared) {
-                    borrow = Some(*kind);
-                }
-
-                actual = *target;
-            }
-            TypeData::OwnedIndirection { target, .. } => actual = *target,
-            _ => return None,
-        }
-    }
 }
 
 const fn receiver_capability_supports(actual: ReceiverCapability, expected: ReceiverMode) -> bool {

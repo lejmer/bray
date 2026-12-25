@@ -57,6 +57,29 @@ impl SemanticValueStore {
             if matches!(self.type_data(*target), TypeData::TraitView(_)))
     }
 
+    /// Follows the borrows and boxes that a receiver holds to the expected type, as implicit projection does. Returns
+    /// the weakest kind of borrow on the way when the receiver reaches the type.
+    pub fn implicit_projection(&self, receiver: TypeId, expected: TypeId) -> Option<Option<crate::BorrowKind>> {
+        let mut actual = receiver;
+        let mut borrow = None;
+
+        while actual != expected {
+            actual = match self.type_data(actual) {
+                TypeData::Borrow { target, kind } => {
+                    if borrow != Some(crate::BorrowKind::Shared) {
+                        borrow = Some(*kind);
+                    }
+
+                    *target
+                }
+                TypeData::OwnedIndirection { target, .. } => *target,
+                _ => return None,
+            };
+        }
+
+        Some(borrow)
+    }
+
     /// Interns a named type using its declaration's generic parameters as open arguments.
     pub fn intern_open_named_type(
         &self,

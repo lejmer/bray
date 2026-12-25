@@ -6,9 +6,9 @@ use bray_bound_tree::{
 use bray_checker::{ImplementationSelectionEvidence, OperationCandidate, OperationCandidateState};
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_symbols::{
-    AnySymbolId, CallableSignatureQuery, ExactSymbolId, ImplementationSelection, MemberLookupResult, NamedTypeSymbolId,
-    ReceiverMode, SelfTypeContext, SymbolName, SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId,
-    TypeData, TypeId,
+    AnySymbolId, BorrowKind, CallableSignatureQuery, ExactSymbolId, ImplementationInstanceId,
+    ImplementationRequirementKey, ImplementationSelection, MemberLookupResult, NamedTypeSymbolId, ReceiverMode,
+    SelfTypeContext, SymbolName, SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 use bray_syntax::GenericArgumentListSyntax;
 
@@ -29,6 +29,15 @@ use super::super::signature::{
 
 use super::super::model::OperationSite;
 use super::member::{member_is_type_qualifier_use, payload_fields};
+
+/// The type that an implementation is selected for, its trait and member, and the selection.
+type ParticipatingMember = (
+    TypeId,
+    TraitApplicationId,
+    TraitCallableMemberSymbolId,
+    ImplementationRequirementKey,
+    ImplementationInstanceId,
+);
 
 impl Compilation {
     #[expect(
@@ -57,7 +66,7 @@ impl Compilation {
         let evidence = constraint_evidence(&constraints);
 
         let values = binding_context.semantic_values();
-        let mut candidates = Vec::new();
+        let mut candidates = Vec::<ParticipatingMember>::new();
         let mut inaccessible = DiagnosticBag::new();
         let mut undetermined = None;
 
@@ -96,7 +105,7 @@ impl Compilation {
                     .substitute_trait_application(header.trait_application(), substitution)
                     .map_err(FactQueryError::SemanticValueStore)?;
 
-                let requirement = bray_symbols::ImplementationRequirementKey::new(subject_type, application);
+                let requirement = ImplementationRequirementKey::new(subject_type, application);
 
                 let selected = self.implementation_selection_with_constraint_evidence(
                     requirement,
@@ -164,28 +173,8 @@ impl Compilation {
             return Ok(None);
         }
 
-        // A borrow lends the value it reaches. Where another implementation fits, one that consumes that value doesn't
-        // participate. A single one stays, so that the call can say what is wrong.
-        if candidates.len() > 1 && reaches_through_borrow(values, raw_receiver_type, receiver_type) {
-            let mut fitting = Vec::with_capacity(candidates.len());
-
-            for candidate in &candidates {
-                let signature = binding_context
-                    .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(candidate.2.into()))
-                    .map_err(binding_query_error)?;
-
-                let consumes = signature.value().receiver().is_some_and(|receiver| {
-                    matches!(receiver.mode(), ReceiverMode::Consuming | ReceiverMode::ConsumingMutable)
-                });
-
-                if candidate.0 == raw_receiver_type || !consumes {
-                    fitting.push(*candidate);
-                }
-            }
-
-            if !fitting.is_empty() {
-                candidates = fitting;
-            }
+        if receiver_type != raw_receiver_type {
+            keep_matching_arms(binding_context, &mut candidates, raw_receiver_type, receiver_type)?;
         }
 
         if let [(subject_type, application, member, requirement, witness)] = candidates.as_slice() {
@@ -278,8 +267,8 @@ impl Compilation {
         subject_type: TypeId,
         application: TraitApplicationId,
         trait_member: TraitCallableMemberSymbolId,
-        requirement: bray_symbols::ImplementationRequirementKey,
-        witness: bray_symbols::ImplementationInstanceId,
+        requirement: ImplementationRequirementKey,
+        witness: ImplementationInstanceId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
         let binding_context = site.binding_context;
@@ -563,7 +552,7 @@ impl Compilation {
             )
             .map_err(FactQueryError::from)?;
 
-            let requirement = bray_symbols::ImplementationRequirementKey::new(subject, application);
+            let requirement = ImplementationRequirementKey::new(subject, application);
 
             return self.resolve_trait_predicate_operation(site, requirement, predicate, name, diagnostics);
         }
@@ -651,7 +640,7 @@ impl Compilation {
             .enumerate()
             .filter_map(|(index, ty)| (index == 0 || ty != receiver_type).then_some(ty))
         {
-            let requirement = bray_symbols::ImplementationRequirementKey::new(subject_type, application);
+            let requirement = ImplementationRequirementKey::new(subject_type, application);
 
             if super::constrained::is_constrained(&constraints, requirement) {
                 return self.resolve_constrained_trait_member_operation(
@@ -712,15 +701,54 @@ impl Compilation {
     }
 }
 
-/// Whether implicit projection goes through a borrow on its way from `receiver` to `subject`.
-fn reaches_through_borrow(values: &bray_symbols::SemanticValueStore, mut receiver: TypeId, subject: TypeId) -> bool {
-    while receiver != subject {
-        match values.type_data(receiver) {
-            TypeData::Borrow { .. } => return true,
-            TypeData::OwnedIndirection { target, .. } => receiver = *target,
-            _ => return false,
+/// Keeps the members that receiver matching accepts, each implementation once, when a receiver borrows or boxes a value.
+fn keep_matching_arms(
+    context: &CompilationBindingContext<'_>,
+    candidates: &mut Vec<ParticipatingMember>,
+    receiver: TypeId,
+    inner: TypeId,
+) -> Result<(), FactQueryError> {
+    let values = context.semantic_values();
+
+    // A borrow lends the value it reaches. Where another implementation fits, one that needs more authority over that
+    // value doesn't participate. A single one stays, so that the call can say what is wrong.
+    if candidates.len() > 1
+        && let Some(Some(borrow)) = values.implicit_projection(receiver, inner)
+    {
+        let mut fitting = Vec::with_capacity(candidates.len());
+
+        for candidate in candidates.iter() {
+            let signature = context
+                .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(candidate.2.into()))
+                .map_err(binding_query_error)?;
+
+            let accepts = signature.value().receiver().is_none_or(|receiver| match receiver.mode() {
+                ReceiverMode::Shared => true,
+                ReceiverMode::Mutable => borrow == BorrowKind::Mutable,
+                ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => false,
+            });
+
+            if candidate.0 == receiver || accepts {
+                fitting.push(*candidate);
+            }
+        }
+
+        if !fitting.is_empty() {
+            *candidates = fitting;
         }
     }
 
-    false
+    // One implementation that fits both types is one arm. The call uses it for the inner one.
+    let implementation =
+        |candidate: &ParticipatingMember| values.implementation_instance_data(candidate.4).definition();
+
+    let inner_arms = candidates
+        .iter()
+        .filter(|candidate| candidate.0 == inner)
+        .map(implementation)
+        .collect::<Vec<_>>();
+
+    candidates.retain(|candidate| candidate.0 == inner || !inner_arms.contains(&implementation(candidate)));
+
+    Ok(())
 }
