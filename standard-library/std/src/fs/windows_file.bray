@@ -185,7 +185,7 @@ trusted internal func prepare_file_open(
         case _ { return Error(internal std.platform.invalid_input_status()); }
     };
 
-    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_native_path(path);
+    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_start_path(path);
 
     match consume terminated
     {

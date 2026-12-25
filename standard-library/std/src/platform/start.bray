@@ -1,0 +1,107 @@
+trusted internal module std.platform;
+
+using core.memory;
+using core.target;
+using std.memory;
+
+/// The process state that one product instance starts with. A part that the system refused keeps its error, which
+/// belongs to the first operation that needs the part.
+internal struct ProcessStart
+{
+    environment: Result<std.memory.RawBuffer<u8>, PlatformStatus>;
+    directory: StartDirectory;
+}
+
+/// Records the current process state. This never panics, because no source of the product could handle that yet.
+trusted internal func record_process_start() -> ProcessStart
+{
+    return
+    {
+        environment = internal recorded_text(catch environment_storage()),
+        directory = internal record_start_directory(catch working_directory_storage()),
+    };
+}
+
+internal func recorded_text(
+    pos observed: Result<Result<std.memory.RawBuffer<u8>, PlatformStatus>, PanicReport>
+) -> Result<std.memory.RawBuffer<u8>, PlatformStatus>
+{
+    match consume observed
+    {
+        case Ok(text) { return text; }
+        case Error(_) { return Error(exhausted_status()); }
+    }
+}
+
+// Finds the record of the current product instance, which its first entry made. Operation 0 only asks for the address.
+extern internal func process_start_state(pos operation: u32) -> usize;
+
+trusted internal func process_start() -> Result<&ProcessStart, PlatformStatus>
+    uses(raw_memory, unchecked_alias)
+{
+    let address: usize = internal process_start_state(0);
+
+    if address == 0
+    {
+        return Error(exhausted_status());
+    }
+
+    let pointer: DataPointer<ProcessStart> = internal recorded_process_start(address);
+
+    return Ok(trusted &pointer.*);
+}
+
+trusted internal func start_directory_text() -> Result<&[u8], PlatformStatus>
+    uses(raw_memory)
+{
+    let start: &ProcessStart = try internal process_start();
+
+    match &start.directory.text
+    {
+        case Ok(text) { return Ok(trusted std.memory.initialized_slice<u8>(&text)); }
+        case Error(status) { return Error(status); }
+    }
+}
+
+/// Copies the recorded environment text.
+trusted internal func start_environment() -> Result<std.memory.RawBuffer<u8>, PlatformStatus>
+    uses(raw_memory, unchecked_init)
+{
+    let start: &ProcessStart = try internal process_start();
+
+    match &start.environment
+    {
+        case Ok(recorded)
+        {
+            let text: &[u8] = trusted std.memory.initialized_slice<u8>(&recorded);
+            let mut copy: std.memory.RawBuffer<u8> = internal context_buffer(text.length());
+
+            assert(text.length() <= copy.capacity - copy.initialized);
+
+            let initialized: usize = internal std.memory.copy_spare_bytes(&mut copy, text, count = text.length());
+
+            trusted std.memory.set_initialized_count<u8>(&mut copy, count = initialized);
+
+            return Ok(copy);
+        }
+        case Error(status) { return Error(status); }
+    }
+}
+
+// The runtime keeps a record that it published until the statics of the product have ended, and never changes it.
+trusted internal func recorded_process_start(pos address: usize) -> DataPointer<ProcessStart>
+    ensures(
+        trusted core.memory.valid_read<ProcessStart>(pointer = result, count = 1),
+        trusted core.memory.initialized_as<ProcessStart>(pointer = result),
+        trusted core.memory.aligned_for<ProcessStart>(pointer = result),
+        trusted core.memory.shared_alias_valid<ProcessStart>(pointer = result, count = 1),
+        trusted core.memory.epoch_current<ProcessStart>(pointer = result, count = 1),
+        trusted core.memory.synchronized_access<ProcessStart>(pointer = result, count = 1),
+        trusted core.memory.movement_stable<ProcessStart>(pointer = result, count = 1),
+        trusted core.memory.finalization_pending<ProcessStart>(pointer = result, count = 1),
+    )
+    executes(total)
+    uses(intrinsic)
+{
+    return trusted core.target.from_exposed_address<ProcessStart>(address = address);
+}

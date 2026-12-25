@@ -111,14 +111,30 @@ trusted internal func native_text_width() -> usize
     return 16;
 }
 
-trusted internal func working_directory_storage() -> std.memory.RawBuffer<u8>
+/// The directory in which the product instance started.
+internal struct StartDirectory
+{
+    text: Result<std.memory.RawBuffer<u8>, PlatformStatus>;
+}
+
+trusted internal func record_start_directory(
+    pos observed: Result<Result<std.memory.RawBuffer<u8>, PlatformStatus>, PanicReport>
+) -> StartDirectory
+{
+    return
+    {
+        text = recorded_text(observed),
+    };
+}
+
+trusted internal func working_directory_storage() -> Result<std.memory.RawBuffer<u8>, PlatformStatus>
     uses(foreign_call)
 {
     let required: u32 = trusted std.os.windows.get_current_directory_w(0, destination = std.memory.null<u16>());
 
     if required == 0 || required > std.numeric.U32_MAX >> 1
     {
-        panic("the platform startup working directory is unavailable");
+        return Error(windows_error_status());
     }
 
     let bytes: usize = required as usize * 2;
@@ -127,10 +143,10 @@ trusted internal func working_directory_storage() -> std.memory.RawBuffer<u8>
 
     if !filled
     {
-        panic("the platform startup working directory is unavailable");
+        return Error(windows_error_status());
     }
 
-    return buffer;
+    return Ok(buffer);
 }
 
 trusted internal func argument_storage() -> std.memory.RawBuffer<u8>

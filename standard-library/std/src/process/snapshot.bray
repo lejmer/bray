@@ -26,8 +26,6 @@ internal static ARGUMENTS: std.sync.Once<ProcessContextTable> = std.sync.Once<Pr
 
 internal static ENVIRONMENT: std.sync.Once<ProcessContextTable> = std.sync.Once<ProcessContextTable>();
 
-internal static WORKING_DIRECTORY: std.sync.Once<std.memory.RawBuffer<u8>> = std.sync.Once<std.memory.RawBuffer<u8>>();
-
 // The process that observed its start time, and that time. The number is 0 as long as no process did.
 internal static OBSERVED_PROCESS: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(0);
 
@@ -40,16 +38,11 @@ internal func create_argument_table() -> ProcessContextTable
 
 internal func create_environment_table() -> ProcessContextTable
 {
-    match consume internal std.platform.environment_storage()
+    match consume internal std.platform.start_environment()
     {
         case Ok(storage) { return internal context_table(storage, environment = true); }
         case Error(_) { panic("the platform process environment is unavailable"); }
     }
-}
-
-internal func create_working_directory() -> std.memory.RawBuffer<u8>
-{
-    return internal std.platform.working_directory_storage();
 }
 
 /// Returns the identity of this process and asks the system for the start time only once.
@@ -89,7 +82,10 @@ trusted internal func environment_context_table() -> &ProcessContextTable
 }
 
 trusted internal func directory_context() -> &[u8]
-    uses(raw_memory)
 {
-    return trusted std.memory.initialized_slice<u8>(WORKING_DIRECTORY.get_or_init(create_working_directory));
+    match internal std.platform.start_directory_text()
+    {
+        case Ok(text) { return text; }
+        case Error(_) { panic("the platform startup working directory is unavailable"); }
+    }
 }

@@ -1,0 +1,112 @@
+trusted module std.fs;
+
+using std.memory;
+using std.path;
+using internal std.platform;
+
+/// Returns the path in the directory where the product instance started, or `none` when the given path doesn't depend
+/// on a directory.
+internal func start_path(pos path: &[u8]) -> Result<std.path.Path?, std.platform.PlatformStatus>
+{
+    let prefix_length: usize = internal std.path.path_prefix_length(path);
+
+    if internal std.path.path_has_root(path) && (prefix_length > 0 || internal std.path.native_unit_bytes() == 1) ||
+        names_device(path)
+    {
+        return Ok(none);
+    }
+
+    let base: &[u8] = try internal std.platform.start_directory_text();
+
+    // `C:name` belongs to the start directory only on the same drive. The system knows the directory of another drive.
+    if prefix_length > 0 && !same_drive(base, path)
+    {
+        return Ok(none);
+    }
+
+    match consume join_paths(base, &path[prefix_length..path.length()])
+    {
+        case Ok(joined) { return Ok(joined); }
+        case Error(std.path.PathError.MemoryLayout) { return Error(internal std.platform.exhausted_status()); }
+        case Error(_) { return Error(internal std.platform.invalid_input_status()); }
+    }
+}
+
+internal func join_paths(pos base: &[u8], pos relative: &[u8]) -> Result<std.path.Path, std.path.PathError>
+{
+    let directory: std.path.Path = try internal std.path.path_from_bytes(base);
+    let child: std.path.Path = try internal std.path.path_from_bytes(relative);
+
+    return directory.join(&child);
+}
+
+internal func same_drive(pos base: &[u8], pos path: &[u8]) -> bool
+{
+    return internal std.path.path_prefix_length(base) == 2 * internal std.path.native_unit_bytes() &&
+        internal std.path.ascii_upper(internal std.path.native_unit(base, index = 0)) == internal std.path.ascii_upper(
+            internal std.path.native_unit(path, index = 0)
+        );
+}
+
+// Windows gives some names to devices in every directory. A directory in front of `NUL` can turn it into a file.
+internal func names_device(pos path: &[u8]) -> bool
+{
+    let width: usize = internal std.path.native_unit_bytes();
+
+    if width == 1
+    {
+        return false;
+    }
+
+    let mut units: usize = path.length() / width;
+
+    if units > 0 && internal std.path.native_unit(path, index = (units - 1) * width) == 58
+    {
+        units -= 1;
+    }
+
+    if units == 3
+    {
+        return starts_with_ascii(path, &b"CON"[..]) || starts_with_ascii(path, &b"PRN"[..]) || starts_with_ascii(
+            path,
+            &b"AUX"[..]
+        ) || starts_with_ascii(path, &b"NUL"[..]);
+    }
+
+    if units == 4
+    {
+        let number: u32 = internal std.path.native_unit(path, index = 3 * width);
+
+        return number >= 49 && number <= 57 && (starts_with_ascii(path, &b"COM"[..]) || starts_with_ascii(
+            path,
+            &b"LPT"[..]
+        ));
+    }
+
+    return units == 6 && starts_with_ascii(path, &b"CONIN$"[..]) || units == 7 && starts_with_ascii(
+        path,
+        &b"CONOUT$"[..]
+    );
+}
+
+internal func starts_with_ascii(pos path: &[u8], pos name: &[u8]) -> bool
+{
+    let width: usize = internal std.path.native_unit_bytes();
+
+    if path.length() < name.length() * width
+    {
+        return false;
+    }
+
+    for index in 0..name.length()
+    {
+        if internal std.path.ascii_upper(internal std.path.native_unit(path, index = index * width)) != name[
+            index
+        ] as u32
+        {
+            return false;
+        }
+    }
+
+    return true;
+}

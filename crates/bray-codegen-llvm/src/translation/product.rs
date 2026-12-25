@@ -84,3 +84,34 @@ pub(crate) fn unattached_statics<'context>(
         .expect("static control returns its status")
         .into_int_value())
 }
+
+/// Records the process state with which a program starts, or ends that record when `close` is set.
+///
+/// A loaded image does this in its product control, because it has no entry of its own.
+pub(crate) fn start_record<'context>(
+    context: &'context Context,
+    module: &Module<'context>,
+    request: CodegenRequest<'_>,
+    builder: &Builder<'context>,
+    close: bool,
+) -> Result<(), CodegenFailure> {
+    if !request
+        .mappings()
+        .product_host()
+        .is_some_and(bray_codegen::CodegenProductHostMapping::records_start)
+    {
+        return Ok(());
+    }
+
+    let runtime =
+        crate::native::declare_runtime_function(module, context, request.target(), RuntimeAbiRole::ProcessStartState)?;
+
+    let close = context.i32_type().const_int(u64::from(close), false);
+
+    // The first operation that needs a missing record reports it.
+    builder
+        .build_call(runtime, &[close.into()], "product.start")
+        .map_err(CodegenFailure::backend_library)?;
+
+    Ok(())
+}

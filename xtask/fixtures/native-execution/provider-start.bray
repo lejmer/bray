@@ -1,0 +1,32 @@
+module provider_start;
+
+using std.path;
+using std.process;
+using std.testing;
+
+func text_length(pos text: &std.path.NativeText) -> usize
+{
+    return std.testing.assert_ok<string, std.path.PathError>(text.to_string()).length();
+}
+
+@abi(c)
+@symbol(name = "bray_provider_start_directory_length")
+func directory_length() -> usize
+{
+    return text_length(std.process.current_directory().as_native());
+}
+
+@abi(c)
+@symbol(name = "bray_provider_start_value_length")
+func value_length() -> usize
+{
+    let name: std.path.NativeText = std.testing.assert_ok<std.path.NativeText, std.path.PathError>(
+        std.path.NativeText.from_string(&"BRAY_PROVIDER_START")
+    );
+
+    let value: std.path.NativeText = std.testing.assert_present<std.path.NativeText>(
+        std.process.environment().value(&name)
+    );
+
+    return text_length(&value);
+}

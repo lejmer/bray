@@ -21,7 +21,77 @@ trusted internal func native_text_width() -> usize
     return 8;
 }
 
-trusted internal func working_directory_storage() -> std.memory.RawBuffer<u8>
+/// The directory in which the product instance started. The descriptor finds it without a path, also after native code
+/// changed the working directory of the process.
+internal struct StartDirectory
+{
+    text: Result<std.memory.RawBuffer<u8>, PlatformStatus>;
+    owner: Result<TemporaryDescriptor, PlatformStatus>;
+}
+
+trusted internal func record_start_directory(
+    pos observed: Result<Result<std.memory.RawBuffer<u8>, PlatformStatus>, PanicReport>
+) -> StartDirectory
+{
+    return
+    {
+        text = recorded_text(observed),
+        owner = open_start_directory(),
+    };
+}
+
+trusted internal func start_directory_descriptor() -> Result<i32, PlatformStatus>
+{
+    let start: &ProcessStart = try internal process_start();
+
+    match &start.directory.owner
+    {
+        case Ok(owner) { return Ok(owner.value); }
+        case Error(status) { return Error(status); }
+    }
+}
+
+trusted internal func open_start_directory() -> Result<TemporaryDescriptor, PlatformStatus>
+{
+    let path: bytes = b".\0";
+
+    let opened: i32 = std.os.unix.open_file(
+        std.memory.address_of<u8>(&path[0]),
+        flags = std.os.unix.O_SEARCH_DIRECTORY | std.os.unix.O_CLOEXEC,
+        mode = 0,
+    );
+
+    if opened < 0
+    {
+        return Error(unix_error_status());
+    }
+
+    let owner: TemporaryDescriptor =
+    {
+        value = opened,
+    };
+
+    if opened > 2
+    {
+        return Ok(owner);
+    }
+
+    // The program started without one of its standard streams. Its number must stay free.
+    let moved: i32 = std.os.unix.duplicate_close_on_exec(opened, minimum = 3);
+
+    if moved < 0
+    {
+        return Error(unix_error_status());
+    }
+
+    return Ok(
+        {
+            value = moved,
+        }
+    );
+}
+
+trusted internal func working_directory_storage() -> Result<std.memory.RawBuffer<u8>, PlatformStatus>
     uses(unchecked_init)
 {
     let mut capacity: usize = 256;
@@ -36,18 +106,18 @@ trusted internal func working_directory_storage() -> std.memory.RawBuffer<u8>
         {
             trusted std.memory.set_initialized_count<u8>(&mut buffer, count = observed.1);
 
-            return buffer;
+            return Ok(buffer);
         }
 
         if internal unix_error_code() != 34 || capacity > (std.numeric.USIZE_MAX >> 1) / 2
         {
-            panic("the platform startup working directory is unavailable");
+            return Error(unix_error_status());
         }
 
         capacity += capacity;
     }
 
-    panic("the platform startup working directory is unavailable");
+    return Error(exhausted_status());
 }
 
 trusted internal func environment_storage() -> Result<std.memory.RawBuffer<u8>, PlatformStatus>

@@ -778,6 +778,7 @@ mod tests {
             "StandardAttachedThreadEntry",
             "StandardNativeThreadStart",
             "StandardNativeThreadPanicReporting",
+            "StandardProcessStartState",
             "StandardPlatformHeapAlignedAllocate",
             "StandardLinuxCurrentThreadIdentity",
             "StandardWindowsCurrentThreadIdentity",

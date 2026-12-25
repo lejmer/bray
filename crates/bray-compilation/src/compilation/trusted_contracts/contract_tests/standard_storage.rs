@@ -133,7 +133,7 @@ fn production_native_paths_preserve_their_admitted_input_contracts() {
         let posix_text = (target == bray_target::NativeTarget::X86_64LinuxGnu).then_some("copy_native_text_entry");
 
         for name in [
-            "prepare_native_path",
+            "prepare_start_path",
             "prepare_file_open",
             "prepare_dynamic_library_open_path",
             "platform_path_rename",

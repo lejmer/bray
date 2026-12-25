@@ -31,6 +31,7 @@ pub(super) const fn format_english_runtime_role(role: DiagnosticRuntimeRole) -> 
         Role::ThreadAttachmentLeave => "thread attachment exit",
         Role::ThreadStorageExit => "thread storage exit",
         Role::CurrentNativeThreadIdentity => "current native thread identity",
+        Role::ProcessStartState => "process start state",
         Role::MainNativeThreadIdentity => "main native thread identity",
         Role::TaskEventCreation => "task event creation",
         Role::TaskEventSignal => "task event signal",
