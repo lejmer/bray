@@ -1,0 +1,180 @@
+trusted internal module bray.runtime.test_host.streams;
+
+using core.memory;
+using std.memory;
+using internal std.platform;
+using internal bray.runtime.test_host.capture;
+using internal bray.runtime.test_host.native;
+
+// These functions take the place of the standard streams in a test process.
+
+@abi(c)
+trusted internal func platform_standard_input_lock() -> std.platform.PlatformStatus
+{
+    return bray.runtime.test_host.capture.begin(bray.runtime.test_host.capture.STREAM_INPUT);
+}
+
+@abi(c)
+trusted internal func platform_standard_input_unlock() -> std.platform.PlatformStatus
+{
+    return bray.runtime.test_host.capture.end(bray.runtime.test_host.capture.STREAM_INPUT);
+}
+
+// The runner talks to this process through the standard input, so a test has none.
+@abi(c)
+trusted internal func platform_standard_input_read(
+    pos destination: DataPointer<u8>,
+    pos length: u64,
+    pos transferred: DataPointer<u64>
+) -> std.platform.PlatformStatus
+    requires(
+        length == 0 || trusted core.memory.valid_write<u8>(pointer = destination, count = length as usize),
+        trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = transferred)
+    )
+    uses(raw_memory, unchecked_init)
+{
+    if length != 0 && std.memory.is_null<u8>(destination) || !bray.runtime.test_host.capture.holds(
+        bray.runtime.test_host.capture.STREAM_INPUT
+    )
+    {
+        return internal std.platform.invalid_input_status();
+    }
+
+    trusted std.memory.write<u64>(transferred, 0);
+
+    return internal std.platform.unsupported_status();
+}
+
+@abi(c)
+trusted internal func platform_standard_output_lock() -> std.platform.PlatformStatus
+{
+    return bray.runtime.test_host.capture.begin(bray.runtime.test_host.capture.STREAM_OUTPUT);
+}
+
+@abi(c)
+trusted internal func platform_standard_output_unlock() -> std.platform.PlatformStatus
+{
+    return bray.runtime.test_host.capture.end(bray.runtime.test_host.capture.STREAM_OUTPUT);
+}
+
+@abi(c)
+trusted internal func platform_standard_output_flush() -> std.platform.PlatformStatus
+{
+    return bray.runtime.test_host.capture.flush(bray.runtime.test_host.capture.STREAM_OUTPUT);
+}
+
+@abi(c)
+trusted internal func platform_standard_output_write(
+    pos source: DataPointer<u8>,
+    pos length: u64,
+    pos transferred: DataPointer<u64>
+) -> std.platform.PlatformStatus
+    requires(
+        length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length as usize),
+        length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length as usize),
+        trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = transferred)
+    )
+{
+    return trusted write_stream(bray.runtime.test_host.capture.STREAM_OUTPUT, source, length, transferred);
+}
+
+@abi(c)
+trusted internal func platform_standard_error_lock() -> std.platform.PlatformStatus
+{
+    return bray.runtime.test_host.capture.begin(bray.runtime.test_host.capture.STREAM_ERROR);
+}
+
+@abi(c)
+trusted internal func platform_standard_error_unlock() -> std.platform.PlatformStatus
+{
+    return bray.runtime.test_host.capture.end(bray.runtime.test_host.capture.STREAM_ERROR);
+}
+
+@abi(c)
+trusted internal func platform_standard_error_flush() -> std.platform.PlatformStatus
+{
+    return bray.runtime.test_host.capture.flush(bray.runtime.test_host.capture.STREAM_ERROR);
+}
+
+@abi(c)
+trusted internal func platform_standard_error_write(
+    pos source: DataPointer<u8>,
+    pos length: u64,
+    pos transferred: DataPointer<u64>
+) -> std.platform.PlatformStatus
+    requires(
+        length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length as usize),
+        length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length as usize),
+        trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = transferred)
+    )
+{
+    return trusted write_stream(bray.runtime.test_host.capture.STREAM_ERROR, source, length, transferred);
+}
+
+// The caller of a write lends the bytes until it returns.
+trusted internal func readable(pos source: DataPointer<u8>, pos count: usize) -> &[u8]
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = source, count = count),
+        trusted core.memory.initialized_range_as<u8>(pointer = source, count = count)
+    )
+    borrows(source)
+    executes(pure, total)
+    uses(raw_memory, unchecked_alias)
+{
+    let authorize = trusted lambda(pos source: DataPointer<u8>, pos count: usize)
+        ensures(
+            trusted core.memory.aligned_for<u8>(pointer = source),
+            trusted core.memory.shared_alias_valid<u8>(pointer = source, count = count),
+            trusted core.memory.epoch_current<u8>(pointer = source, count = count),
+            trusted core.memory.synchronized_access<u8>(pointer = source, count = count),
+            trusted core.memory.movement_stable<u8>(pointer = source, count = count),
+            trusted core.memory.finalization_pending<u8>(pointer = source, count = count)
+        )
+        executes(pure, total) {};
+
+    authorize(source, count);
+
+    return trusted &source[0..count];
+}
+
+trusted internal func write_stream(
+    pos stream: u32,
+    pos source: DataPointer<u8>,
+    pos length: u64,
+    pos transferred: DataPointer<u64>
+) -> std.platform.PlatformStatus
+    requires(
+        length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length as usize),
+        length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length as usize),
+        trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = transferred)
+    )
+    ensures(length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length as usize))
+    uses(raw_memory, unchecked_init)
+{
+    if length != 0 && std.memory.is_null<u8>(source) || !bray.runtime.test_host.capture.holds(stream)
+    {
+        return internal std.platform.invalid_input_status();
+    }
+
+    if length == 0
+    {
+        trusted std.memory.write<u64>(transferred, 0);
+
+        return internal std.platform.success_status();
+    }
+
+    let bytes: &[u8] = trusted readable(source, length as usize);
+
+    if bray.runtime.test_host.capture.keep(stream, bytes)
+    {
+        trusted std.memory.write<u64>(transferred, length);
+
+        return internal std.platform.success_status();
+    }
+
+    return trusted bray.runtime.test_host.native.write(stream, source, length, transferred);
+}

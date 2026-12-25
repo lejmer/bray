@@ -1,4 +1,4 @@
-internal module bray.runtime.test_host.capture;
+trusted internal module bray.runtime.test_host.capture;
 
 using core.atomic;
 using core.memory;
@@ -67,15 +67,43 @@ internal const STREAM_OUTPUT: u32 = 1;
 
 internal const STREAM_ERROR: u32 = 2;
 
-/// The streams of a process whose command has not arrived yet stay as they are.
-static OUTPUT: std.sync.SpinLock<Output> = std.sync.SpinLock<Output>(
-    {
-        selected = Inherited,
-        left = [0, 0],
-        shared_left = 0,
-        streams = [bray.runtime.test_host.result.empty_stream(), bray.runtime.test_host.result.empty_stream()]
-    }
+// The streams of a process whose command has not arrived yet stay as they are. Statics of the test can still write
+// while the program ends them, so the program must not end this one.
+static OUTPUT: Uninit<std.sync.SpinLock<Output>> = internal std.memory.store_without_cleanup<std.sync.SpinLock<Output>>(
+    std.sync.SpinLock<Output>(
+        {
+            selected = Inherited,
+            left = [0, 0],
+            shared_left = 0,
+            streams = [bray.runtime.test_host.result.empty_stream(), bray.runtime.test_host.result.empty_stream()]
+        }
+    )
 );
+
+trusted internal func output_lock() -> &std.sync.SpinLock<Output>
+    borrows(&OUTPUT)
+    uses(raw_memory, unchecked_alias)
+{
+    let pointer = std.memory.uninit_pointer<std.sync.SpinLock<Output>>(&OUTPUT);
+
+    // The static starts with its value, and nothing moves or ends it.
+    let authorize = trusted lambda(pos pointer: DataPointer<std.sync.SpinLock<Output>>)
+        ensures(
+            trusted core.memory.valid_read<std.sync.SpinLock<Output>>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<std.sync.SpinLock<Output>>(pointer = pointer),
+            trusted core.memory.initialized_as<std.sync.SpinLock<Output>>(pointer = pointer),
+            trusted core.memory.shared_alias_valid<std.sync.SpinLock<Output>>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<std.sync.SpinLock<Output>>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<std.sync.SpinLock<Output>>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<std.sync.SpinLock<Output>>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<std.sync.SpinLock<Output>>(pointer = pointer, count = 1)
+        )
+        executes(pure, total) {};
+
+    authorize(pointer);
+
+    return trusted &pointer.*;
+}
 
 /// One operation at a time uses a stream. Its thread is named, so that another use on the same thread is refused
 /// instead of waiting for itself.
@@ -102,7 +130,7 @@ static TURNS: [Turn; 3] = [
 
 internal func select(pos capture: &bray.runtime.test_host.command.Capture)
 {
-    let mut guard = OUTPUT.lock();
+    let mut guard = output_lock().lock();
     let output = guard.get();
 
     match capture
@@ -121,7 +149,7 @@ internal func select(pos capture: &bray.runtime.test_host.command.Capture)
 /// Ends the capture and returns what both streams kept. Nothing keeps later output.
 internal func take() -> (bray.runtime.test_host.result.Stream, bray.runtime.test_host.result.Stream)
 {
-    let mut guard = OUTPUT.lock();
+    let mut guard = output_lock().lock();
     let output = guard.get();
 
     output.selected = Destination.Discarded;
@@ -182,4 +210,20 @@ internal func flush(pos stream: u32) -> std.platform.PlatformStatus
     }
 
     return internal std.platform.success_status();
+}
+
+/// Keeps or drops output of the thread that holds the stream. Returns `false` when the stream itself takes it.
+internal func keep(pos stream: u32, pos bytes: &[u8]) -> bool
+{
+    let mut guard = output_lock().lock();
+    let output = guard.get();
+
+    if output.selected matches Destination.Inherited
+    {
+        return false;
+    }
+
+    output.write(stream, bytes);
+
+    return true;
 }
