@@ -1,4 +1,5 @@
 use super::edge::{checked_call_operations, create_blocks, reachable_blocks};
+use super::merge::{MergedValue, ResultReturn};
 use super::support::{llvm, physical_aggregate_element};
 use crate::mapping::{LlvmDebugInfo, LlvmTypeMappings, apply_instance_optimization_attributes};
 use bray_codegen::{
@@ -12,7 +13,7 @@ use inkwell::context::Context;
 use inkwell::debug_info::DISubprogram;
 use inkwell::module::Module;
 use inkwell::types::{BasicType, StructType};
-use inkwell::values::{BasicValueEnum, FunctionValue, PhiValue, PointerValue};
+use inkwell::values::{BasicValueEnum, FunctionValue, PointerValue};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) enum TranslationError {
@@ -189,7 +190,7 @@ pub(crate) struct UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) local_outcome_aliases: BTreeSet<MirStorageId>,
     pub(super) unobservable_shields: BTreeSet<bray_ir::MirOperationId>,
     pub(super) current_block: Option<MirBlockId>,
-    pub(super) phis: BTreeMap<MirValueId, PhiValue<'context>>,
+    pub(super) phis: BTreeMap<MirValueId, MergedValue<'context>>,
     pub(super) storages: BTreeMap<MirStorageId, PointerValue<'context>>,
     pub(super) values: BTreeMap<MirValueId, BasicValueEnum<'context>>,
     pub(super) moved_reports: Vec<MirPlace>,
@@ -200,6 +201,7 @@ pub(crate) struct UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) panic_report_context: Option<PointerValue<'context>>,
     pub(super) pending_call_panic_report_context: Option<PointerValue<'context>>,
     pub(super) propagated_outcome_return: Option<BasicBlock<'context>>,
+    pub(super) result_return: Option<ResultReturn<'context>>,
     pub(super) host_root: Option<BasicValueEnum<'context>>,
     pub(super) host_result: Option<BasicValueEnum<'context>>,
     pub(super) synchronous_continuation: Option<super::effect::SynchronousContinuation<'context>>,
@@ -423,6 +425,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic_report_context,
             pending_call_panic_report_context: None,
             propagated_outcome_return: None,
+            result_return: None,
             host_root: None,
             host_result: None,
             synchronous_continuation: None,
@@ -516,6 +519,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic_report_context: None,
             pending_call_panic_report_context: None,
             propagated_outcome_return: None,
+            result_return: None,
             host_root: None,
             host_result: None,
             synchronous_continuation: None,

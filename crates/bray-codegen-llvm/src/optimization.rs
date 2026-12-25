@@ -36,7 +36,7 @@ fn link_time_optimization_follows(request: CodegenRequest<'_>) -> bool {
 const LINK_TIME_PREPARATION: &str = concat!(
     "inferattrs,",
     "cgscc(inline,function-attrs,function(",
-    "simplifycfg,sroa,early-cse<memssa>,instcombine<no-verify-fixpoint>,simplifycfg",
+    "simplifycfg,sroa,early-cse<memssa>,instcombine<no-verify-fixpoint>,dse,simplifycfg",
     ")),",
     "globaldce,",
     "function(gvn,simplifycfg),",

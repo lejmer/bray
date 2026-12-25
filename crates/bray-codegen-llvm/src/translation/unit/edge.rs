@@ -6,9 +6,10 @@ use bray_ir::{
 };
 use inkwell::basic_block::BasicBlock;
 use inkwell::context::Context;
-use inkwell::values::{BasicValueEnum, FunctionValue, PhiValue, PointerValue};
+use inkwell::values::{FunctionValue, PointerValue};
 
 use super::core::UnitTranslator;
+use super::merge::MergedValue;
 use super::propagation::{direct_cancellation_propagation, direct_panic_propagation};
 use super::support::pointer_value;
 
@@ -294,10 +295,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 let ty = self.value_type(*parameter)?;
 
-                let phi = llvm(self.builder.build_phi(ty, &format!("value.{}", parameter.slot())))?;
+                let merge = MergedValue::new(&self.builder, ty, &format!("value.{}", parameter.slot()))?;
 
-                self.phis.insert(*parameter, phi);
-                self.values.insert(*parameter, phi.as_basic_value());
+                self.phis.insert(*parameter, merge);
+            }
+
+            for parameter in block.parameters() {
+                if let Some(merge) = self.phis.get(parameter) {
+                    self.values.insert(*parameter, merge.value(&self.builder)?);
+                }
             }
         }
 
@@ -314,7 +320,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR translation violated an established compiler contract");
         }
 
-        let mut incoming: Vec<(PhiValue<'context>, BasicValueEnum<'context>)> = Vec::new();
+        let mut incoming = Vec::new();
         let mut stored = Vec::new();
 
         for (parameter, argument) in target.parameters().iter().zip(edge.arguments()) {
@@ -343,13 +349,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     stored.push((destination, value, ty));
                 }
             } else {
-                let phi = self
-                    .phis
-                    .get(parameter)
-                    .copied()
-                    .expect("register block parameter has its LLVM phi");
-
-                incoming.push((phi, value));
+                incoming.push((*parameter, value));
             }
         }
 
@@ -371,13 +371,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             self.store_value(destination, value, ty)?;
         }
 
-        let source = self
-            .builder
-            .get_insert_block()
-            .expect("checked MIR translation requires an established mapping or value");
-
-        for (phi, value) in incoming {
-            phi.add_incoming(&[(&value, source)]);
+        for (parameter, value) in incoming {
+            self.phis[&parameter].add_incoming(&self.builder, value)?;
         }
 
         Ok(())

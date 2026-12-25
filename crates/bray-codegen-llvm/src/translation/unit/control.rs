@@ -1,4 +1,5 @@
 use super::core::UnitTranslator;
+use super::merge::ResultReturn;
 use super::support::{int_value, integer_constant, llvm, pointer_value};
 use bray_codegen::{CodegenFailure, CodegenResultMapping, CodegenSymbolKey, CodegenTypeKind};
 use bray_ir::{MirBlockId, MirOperand, MirPatternPredicate, MirTerminatorKind};
@@ -499,7 +500,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 self.finish_normal_return()?;
 
-                llvm(self.builder.build_return(Some(&value)))?;
+                self.return_result(value)?;
             }
             CodegenResultMapping::Indirect { pointee, .. } => {
                 let value = value.expect("checked MIR control translation requires an established mapping or value");
@@ -523,6 +524,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
+    fn return_result(&mut self, value: BasicValueEnum<'context>) -> Result<(), CodegenFailure> {
+        ResultReturn::of(&mut self.result_return, self.function, value.get_type())?.leave(&self.builder, value)
+    }
+
     /// Ends the work of a unit that succeeded, right before it returns to its caller.
     fn finish_normal_return(&mut self) -> Result<(), CodegenFailure> {
         self.clear_moved_reports()?;
@@ -530,7 +535,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         // The caller takes a filled outcome for a failure, so each path that fills it leaves through a propagation.
         // LLVM can't always see that. It keeps the check of the caller when the unit wrote through a pointer that could
         // be the outcome as far as LLVM knows.
+        //
+        // Native code can call a function of another convention, and it does not promise an empty outcome.
         if let Some(outcome) = self.panic_report_context
+            && self.signature.abi() == bray_symbols::CallableAbi::Bray
             && self.request.options().runs_backend_optimizations()
         {
             crate::translation::empty_outcome::assume_empty_outcome(self.module, &self.builder, outcome)?;
@@ -547,7 +555,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     None => self.abi_register_value(value, *ty)?,
                 };
 
-                llvm(self.builder.build_return(Some(&value)))?;
+                self.return_result(value)?;
             }
             CodegenResultMapping::Indirect { pointee, .. } => {
                 let destination = self

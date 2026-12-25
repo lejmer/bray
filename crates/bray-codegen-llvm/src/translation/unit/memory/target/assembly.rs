@@ -107,13 +107,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             self.store_value(destination, output, assembly.output_type())?;
         } else {
-            let phi = self
-                .phis
-                .get(parameter)
-                .copied()
-                .expect("register assembly output parameter has its LLVM phi");
-
-            phi.add_incoming(&[(&output, fallthrough)]);
+            self.phis[parameter].add_incoming(&self.builder, output)?;
         }
 
         llvm(self.builder.build_unconditional_branch(normal))?;
