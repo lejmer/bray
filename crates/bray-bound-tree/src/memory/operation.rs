@@ -356,6 +356,11 @@ pub enum CheckedMemoryOperationKind {
         /// Buffered element type governing representation and alignment.
         element: TypeId,
     },
+    /// Give a raw buffer memory for more elements and keep the initialized ones, when memory is available.
+    RawBufferGrow {
+        /// Buffered element type governing representation and alignment.
+        element: TypeId,
+    },
     /// Initialize a byte-buffer range to one repeated byte.
     ByteBufferFill,
     /// Read one initialized byte from byte-buffer storage.
@@ -588,6 +593,7 @@ impl CheckedMemoryOperationKind {
             | Self::RawBufferPush { .. }
             | Self::RawBufferReplace { .. }
             | Self::RawBufferRelocate { .. }
+            | Self::RawBufferGrow { .. }
             | Self::RawBufferSetInitializedCount
             | Self::ByteBufferRead
             | Self::AtomicStore { .. }
@@ -670,6 +676,7 @@ impl CheckedMemoryOperationKind {
             | Self::RawBufferPush { .. }
             | Self::RawBufferReplace { .. }
             | Self::RawBufferRelocate { .. }
+            | Self::RawBufferGrow { .. }
             | Self::RawBufferSetInitializedCount
             | Self::ByteBufferRead
             | Self::VolatileWrite { .. }

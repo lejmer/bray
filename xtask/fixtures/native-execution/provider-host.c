@@ -46,6 +46,8 @@ static void bind_allocation_probe(HMODULE library)
 
             if (strcmp(name, "_aligned_malloc") == 0)
                 probe = (ULONGLONG)(uintptr_t)_aligned_malloc;
+            else if (strcmp(name, "_aligned_realloc") == 0)
+                probe = (ULONGLONG)(uintptr_t)_aligned_realloc;
             else if (strcmp(name, "_aligned_free") == 0)
                 probe = (ULONGLONG)(uintptr_t)_aligned_free;
             else

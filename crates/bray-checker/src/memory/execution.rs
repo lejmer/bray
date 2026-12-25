@@ -60,6 +60,7 @@ pub(crate) fn guarantees(operation: &Operation, property: ExecutionProperty) -> 
         | Operation::RawBufferPop { .. }
         | Operation::RawBufferRelease { .. }
         | Operation::RawBufferReplace { .. }
+        | Operation::RawBufferGrow { .. }
         | Operation::ByteBufferFill
         | Operation::CallbackState { .. }
         | Operation::VolatileRead { .. }
@@ -163,6 +164,7 @@ pub(crate) fn storage_effect(operation: &Operation) -> StorageEffect {
         | Operation::RawBufferRelease { .. }
         | Operation::RawBufferReplace { .. }
         | Operation::RawBufferRelocate { .. }
+        | Operation::RawBufferGrow { .. }
         | Operation::DebuggerTrap
         | Operation::UnreachableTermination
         | Operation::InlineAssembly { .. } => StorageEffect::Unknown,

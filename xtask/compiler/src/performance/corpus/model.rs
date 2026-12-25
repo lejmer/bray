@@ -38,13 +38,13 @@ impl Workload {
                     allocation_count: 6 + 8 * 2,
                     // Each directory owns a 624-byte native iterator and a UTF-16 wildcard path.
                     allocated_bytes: 4 * lengths + 9 + 8 * (624 + 2 * (directory_length + 3)),
-                    copied_bytes: 2 * lengths + 8 * 2 * directory_length,
+                    copied_bytes: 8 * 2 * directory_length,
                 }
             } else {
                 StorageExpectation {
                     allocation_count: 6,
                     allocated_bytes: 2 * lengths + 3,
-                    copied_bytes: 2 * lengths,
+                    copied_bytes: lengths,
                 }
             });
         }
@@ -66,7 +66,7 @@ impl Workload {
         let path_bytes = path.len() as u64 * unit_bytes;
 
         // Native path construction reserves its terminator once, and filesystem calls reuse it.
-        // UTF-8 construction copies the input, and reserving copies the encoded native text.
+        // UTF-8 construction copies the input. Reserving counts as an allocation only.
         let terminator_reserve = if unit_bytes == 2 {
             3
         } else {
@@ -76,12 +76,11 @@ impl Workload {
         Some(StorageExpectation {
             allocation_count: 3,
             allocated_bytes: 256 + 2 * path_bytes + terminator_reserve,
-            copied_bytes: path_bytes
-                + if unit_bytes == 1 {
-                    path_bytes
-                } else {
-                    0
-                },
+            copied_bytes: if unit_bytes == 1 {
+                path_bytes
+            } else {
+                0
+            },
         })
     }
 }

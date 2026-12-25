@@ -96,6 +96,8 @@ define_catalog_enum! {
         RawBufferReplace => "RawBufferReplace",
         /// Relocates initialized values between distinct raw-buffer owners.
         RawBufferRelocate => "RawBufferRelocate",
+        /// Gives a raw buffer memory for more elements and keeps the initialized ones, when memory is available.
+        RawBufferGrow => "RawBufferGrow",
         /// Initializes a byte-buffer range to one repeated byte.
         ByteBufferFill => "ByteBufferFill",
         /// Reads one initialized byte from byte-buffer storage.
@@ -572,6 +574,7 @@ impl ImplementationHook {
         Self::RawBufferRelease,
         Self::RawBufferReplace,
         Self::RawBufferRelocate,
+        Self::RawBufferGrow,
         Self::ByteBufferFill,
         Self::ByteBufferRead,
         Self::CallbackState,

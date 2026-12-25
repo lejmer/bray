@@ -599,3 +599,56 @@ fn evidence_about_an_element_belongs_to_the_index_that_the_body_calculated() {
         ],
     );
 }
+
+#[test]
+fn a_value_behind_a_view_is_checked_where_the_body_makes_the_view() {
+    assert_unproven(
+        r#"
+            trait Shape { func width() -> u32; }
+
+            impl Span(Shape) { func width() -> u32 { return 1; } }
+
+            func show(pos shapes: &[&view Shape; 1]) {}
+            func take(pos shape: box view Shape) {}
+
+            func known()
+            {
+                let span: Span = { start = 1, end = 2 };
+                let shapes: [&view Shape; 1] = [&span];
+
+                show(&shapes);
+            }
+
+            func owned()
+            {
+                let shape: box view Shape = box(Span { start = 1, end = 2 });
+
+                take(shape);
+            }
+
+            func broken()
+            {
+                let mut span: Span = { start = 1, end = 2 };
+
+                span.start = 3;
+
+                let shapes: [&view Shape; 1] = [&span];
+
+                show(&shapes);
+            }
+
+            func broken_box()
+            {
+                let mut span: Span = { start = 1, end = 2 };
+
+                span.start = 3;
+
+                let shape: box view Shape = box(span);
+
+                take(shape);
+            }
+        "#,
+        DiagnosticKind::CheckingRequirementNotProven,
+        &["span.start = 3", "span.start = 3"],
+    );
+}

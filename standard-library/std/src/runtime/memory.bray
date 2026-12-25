@@ -1,5 +1,6 @@
 trusted internal module std.runtime.memory;
 
+using core.memory;
 using std.memory;
 using internal std.platform.heap;
 
@@ -16,21 +17,66 @@ trusted internal func try_allocate(pos bytes: usize, pos align: usize) -> DataPo
 {
     assert(align != 0 && align & align - 1 == 0, "memory allocation alignment must be a nonzero power of two");
 
-    let pointer_alignment: usize = std.memory.align_of<DataPointer<u8>>();
-    let effective_alignment: usize = maximum(align, right = pointer_alignment);
+    match heap_bytes(bytes, align)
+    {
+        case ?size { return std.platform.heap.allocate(size, align = heap_alignment(align)); }
+        case none { return std.memory.null<u8>(); }
+    }
+}
 
+// Gives an allocation more bytes and keeps the first `kept` of them. A null pointer asks for a new allocation. The
+// result replaces the allocation, unless it is null because no memory is available.
+trusted func reallocate(
+    pos pointer: DataPointer<u8>,
+    pos kept: usize,
+    pos bytes: usize,
+    pos align: usize,
+) -> DataPointer<u8>
+    requires(
+        align != 0 && align & align - 1 == 0,
+        trusted core.memory.valid_read<u8>(pointer = pointer, count = kept),
+        trusted core.memory.initialized_range_as<u8>(pointer = pointer, count = kept),
+    )
+    executes(total)
+{
+    match heap_bytes(bytes, align)
+    {
+        case ?size
+        {
+            return trusted std.platform.heap.reallocate(
+                pointer,
+                kept = kept,
+                bytes = size,
+                align = heap_alignment(align),
+            );
+        }
+        case none { return std.memory.null<u8>(); }
+    }
+}
+
+// Returns how many bytes an allocation takes from the heap, or `none` when it is larger than any allocation can be.
+func heap_bytes(pos bytes: usize, pos align: usize) -> usize?
+    requires(align > 0)
+    executes(pure, total)
+{
     let payload_bytes: usize = maximum(bytes, right = 1);
-    let padding_bytes: usize = effective_alignment - 1;
+    let padding_bytes: usize = heap_alignment(align) - 1;
     let maximum_bytes: usize = internal std.memory.SIZE_LIMIT;
 
     if payload_bytes > maximum_bytes || padding_bytes > maximum_bytes - payload_bytes
     {
-        return std.memory.null<u8>();
+        return none;
     }
 
-    let allocation_bytes: usize = payload_bytes + padding_bytes & ~padding_bytes;
+    return payload_bytes + padding_bytes & ~padding_bytes;
+}
 
-    return std.platform.heap.allocate(allocation_bytes, align = effective_alignment);
+func heap_alignment(pos align: usize) -> usize
+    requires(align > 0)
+    ensures(result > 0)
+    executes(pure, total)
+{
+    return maximum(align, right = std.memory.align_of<DataPointer<u8>>());
 }
 
 trusted func deallocate(pos pointer: DataPointer<u8>, pos bytes: usize, pos align: usize) -> unit
@@ -43,6 +89,8 @@ trusted func deallocate(pos pointer: DataPointer<u8>, pos bytes: usize, pos alig
 }
 
 func maximum(pos left: usize, right: usize) -> usize
+    ensures(result >= left, result >= right)
+    executes(pure, total)
 {
     if left >= right
     {

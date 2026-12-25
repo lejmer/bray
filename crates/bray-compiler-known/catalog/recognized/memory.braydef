@@ -760,6 +760,21 @@ scope StandardMemory at std.memory {
         }
     }
 
+    declaration StandardMemoryRawBufferGrow {
+        identity name raw_buffer_grow;
+        availability Allocation;
+        implementation RawBufferGrow;
+
+        surface {
+            trusted internal func raw_buffer_grow<T>(
+                pos buffer: &mut RawBuffer<T>,
+                capacity: usize,
+            ) -> bool
+                requires(buffer.initialized <= capacity)
+                uses(manual_alloc);
+        }
+    }
+
     declaration StandardMemoryByteBufferRead {
         identity name byte_buffer_read;
         availability Allocation;
@@ -791,6 +806,21 @@ scope StandardRuntimeMemory at std.runtime.memory {
                 pos bytes: usize,
                 pos align: usize,
             ) -> DataPointer<u8>;
+        }
+    }
+
+    declaration StandardRuntimeMemoryReallocate {
+        identity name reallocate;
+        availability Allocation;
+
+        surface {
+            trusted func reallocate(
+                pos pointer: DataPointer<u8>,
+                pos kept: usize,
+                pos bytes: usize,
+                pos align: usize,
+            ) -> DataPointer<u8>
+                executes(total);
         }
     }
 
