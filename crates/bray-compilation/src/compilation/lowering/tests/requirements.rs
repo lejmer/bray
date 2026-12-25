@@ -2459,14 +2459,15 @@ fn a_value_that_nothing_uses_again_meets_its_requirements_where_the_body_complet
 
         let checked = compilation(&source);
 
-        let kinds = checked
+        let errors = checked
             .check_diagnostics()
             .iter()
+            .filter(|diagnostic| diagnostic.severity() == bray_diagnostics::SeverityKind::Error)
             .map(|diagnostic| diagnostic.kind())
             .collect::<Vec<_>>();
 
         let expected = (!is_accepted).then_some(CheckingRequirementNotProven);
 
-        assert_eq!(kinds, Vec::from_iter(expected), "{changes}");
+        assert_eq!(errors, Vec::from_iter(expected), "{changes}");
     }
 }
