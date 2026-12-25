@@ -115,11 +115,7 @@ impl Compilation {
         let declarations = self.product_source_graph()?.declarations();
         let mut references = BTreeMap::<BoundReferenceTarget, Vec<SyntaxAnchor>>::new();
 
-        for declaration in declarations
-            .declarations()
-            .iter()
-            .filter(|declaration| declaration.source_id() == source_id)
-        {
+        for declaration in declarations.source_declarations(source_id) {
             cancellation.check()?;
 
             let Some(symbol) = graph.symbol_for_declaration(declaration.id()) else {

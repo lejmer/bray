@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use bray_declarations::{DeclarationKind, SyntaxAnchor};
+use bray_declarations::{DeclarationKind, DeclarationRecord, SyntaxAnchor};
 use bray_diagnostics::DiagnosticBag;
 use bray_syntax::{SyntaxWalkControl, SyntaxWalkEvent};
 
@@ -47,92 +47,110 @@ impl Compilation {
         diagnostics.add_range(self.finite_iterator_errors(cancellation)?);
         diagnostics.add_range(self.iterable_cursor_errors(cancellation)?);
 
-        for declaration in source_graph.declarations().declarations() {
-            if let Some(symbol) = self.symbol_graph()?.symbol_for_declaration(declaration.id())
-                && matches!(
-                    self.symbol_graph()?.containing_symbol(symbol),
-                    Some(bray_symbols::AnySymbolId::Trait(_))
-                )
-                && let Some(owner) = self.execution_contract_owner(symbol)?
-            {
-                let declared = self.execution_declaration(&owner, cancellation)?;
+        let declarations = source_graph.declarations().declarations();
 
-                diagnostics.add_range(declared.diagnostics().iter().cloned());
+        let checked = self.check_each(declarations, cancellation, |declaration| {
+            self.execution_declaration_diagnostics(declaration, cancellation)
+        })?;
 
-                diagnostics.add_range(self.check_execution_declaration_conditions(
-                    &owner,
-                    declared.value(),
-                    cancellation,
-                )?);
-            }
+        checked.into_iter().for_each(|checked| diagnostics.add_range(checked));
 
-            let Some(bray_symbols::AnySymbolId::Function(function)) =
-                self.symbol_graph()?.symbol_for_declaration(declaration.id())
-            else {
-                continue;
-            };
+        diagnostics.add_range(self.callable_type_guarantee_diagnostics(source_graph, cancellation)?);
 
-            let foreign = self.foreign_callable_contract_with_cancellation(function, cancellation)?;
+        Ok(diagnostics)
+    }
 
-            let owner = self
-                .execution_contract_owner(function.into())?
-                .expect("a function in source has its own contract");
+    /// Checks what a declaration without a checked body promises about its execution.
+    fn execution_declaration_diagnostics(
+        &self,
+        declaration: &DeclarationRecord,
+        cancellation: &crate::fact::CancellationToken,
+    ) -> Result<DiagnosticBag, crate::fact::FactQueryError> {
+        let mut diagnostics = DiagnosticBag::new();
 
+        if let Some(symbol) = self.symbol_graph()?.symbol_for_declaration(declaration.id())
+            && matches!(
+                self.symbol_graph()?.containing_symbol(symbol),
+                Some(bray_symbols::AnySymbolId::Trait(_))
+            )
+            && let Some(owner) = self.execution_contract_owner(symbol)?
+        {
             let declared = self.execution_declaration(&owner, cancellation)?;
 
-            if self.intrinsic_projection_declaration(function.into(), declared.value(), cancellation)? {
-                diagnostics.add_range(declared.into_parts().1);
-                continue;
-            }
+            diagnostics.add_range(declared.diagnostics().iter().cloned());
 
-            if foreign
-                .value()
-                .as_ref()
-                .is_some_and(|contract| contract.abi() != bray_symbols::CallableAbi::Bray)
-                && !foreign.diagnostics().has_errors()
-            {
-                diagnostics.add_range(self.check_execution_declaration_conditions(
-                    &owner,
-                    declared.value(),
-                    cancellation,
-                )?);
+            diagnostics.add_range(self.check_execution_declaration_conditions(
+                &owner,
+                declared.value(),
+                cancellation,
+            )?);
+        }
 
-                diagnostics.add_range(declared.into_parts().1);
-            } else if !foreign.diagnostics().has_errors()
-                && self
-                    .callable_body_key(
-                        bray_symbols::CallableDefinitionId::try_new(function.into())
-                            .expect("function has a callable definition"),
-                    )?
-                    .is_none()
-                && !declaration
-                    .syntax_anchor()
-                    .find_descendant::<bray_syntax::FunctionDeclarationSyntax>(|anchor| self.syntax(anchor))
-                    .is_some_and(|syntax| syntax.function_modifiers().trusted_token().is_some())
-            {
-                for domain in declared.value().domains().iter().chain(declared.value().static_domains()) {
-                    for property in &domain.properties {
-                        // Without a body, nothing that calls could make the promise, unless a trusted declaration
-                        // asserts it.
-                        diagnostics.add(super::failure::hinted_guarantee_diagnostic(
-                            bray_checker::ExecutionObligation::Property(
-                                property.property,
-                                domain.group().map(|_| property.source.into()),
-                            ),
-                            property.source,
-                            bray_checker::ExecutionVerificationFailure {
-                                condition: None,
-                                source: property.source,
-                                cause: bray_diagnostics::DiagnosticExecutionProofFailure::MissingEvidence,
-                            },
-                            None,
-                        ));
-                    }
+        let Some(bray_symbols::AnySymbolId::Function(function)) =
+            self.symbol_graph()?.symbol_for_declaration(declaration.id())
+        else {
+            return Ok(diagnostics);
+        };
+
+        let foreign = self.foreign_callable_contract_with_cancellation(function, cancellation)?;
+
+        let owner = self
+            .execution_contract_owner(function.into())?
+            .expect("a function in source has its own contract");
+
+        let declared = self.execution_declaration(&owner, cancellation)?;
+
+        if self.intrinsic_projection_declaration(function.into(), declared.value(), cancellation)? {
+            diagnostics.add_range(declared.into_parts().1);
+
+            return Ok(diagnostics);
+        }
+
+        if foreign
+            .value()
+            .as_ref()
+            .is_some_and(|contract| contract.abi() != bray_symbols::CallableAbi::Bray)
+            && !foreign.diagnostics().has_errors()
+        {
+            diagnostics.add_range(self.check_execution_declaration_conditions(
+                &owner,
+                declared.value(),
+                cancellation,
+            )?);
+
+            diagnostics.add_range(declared.into_parts().1);
+        } else if !foreign.diagnostics().has_errors()
+            && self
+                .callable_body_key(
+                    bray_symbols::CallableDefinitionId::try_new(function.into())
+                        .expect("function has a callable definition"),
+                )?
+                .is_none()
+            && !declaration
+                .syntax_anchor()
+                .find_descendant::<bray_syntax::FunctionDeclarationSyntax>(|anchor| self.syntax(anchor))
+                .is_some_and(|syntax| syntax.function_modifiers().trusted_token().is_some())
+        {
+            for domain in declared.value().domains().iter().chain(declared.value().static_domains()) {
+                for property in &domain.properties {
+                    // Without a body, nothing that calls could make the promise, unless a trusted declaration
+                    // asserts it.
+                    diagnostics.add(super::failure::hinted_guarantee_diagnostic(
+                        bray_checker::ExecutionObligation::Property(
+                            property.property,
+                            domain.group().map(|_| property.source.into()),
+                        ),
+                        property.source,
+                        bray_checker::ExecutionVerificationFailure {
+                            condition: None,
+                            source: property.source,
+                            cause: bray_diagnostics::DiagnosticExecutionProofFailure::MissingEvidence,
+                        },
+                        None,
+                    ));
                 }
             }
         }
-
-        diagnostics.add_range(self.callable_type_guarantee_diagnostics(source_graph, cancellation)?);
 
         Ok(diagnostics)
     }
@@ -223,18 +241,18 @@ impl Compilation {
 
         let anchor_kinds = anchors.iter().map(|anchor| anchor.syntax_kind()).collect::<HashSet<_>>();
 
-        let mut diagnostics = DiagnosticBag::new();
-
-        for declaration in source_graph
+        let declarations = source_graph
             .declarations()
             .declarations()
             .iter()
             .filter(|declaration| declaration.kind() != DeclarationKind::Module)
-        {
-            cancellation.check()?;
+            .collect::<Vec<_>>();
+
+        let checked = self.check_each(&declarations, cancellation, |declaration| {
+            let mut diagnostics = DiagnosticBag::new();
 
             let Some(owner) = symbols.symbol_for_declaration(declaration.id()) else {
-                continue;
+                return Ok(diagnostics);
             };
 
             let owner = if matches!(
@@ -288,12 +306,13 @@ impl Compilation {
                 SyntaxWalkControl::Continue
             });
 
-            if let Some(error) = failure {
-                return Err(error);
+            match failure {
+                Some(error) => Err(error),
+                None => Ok(diagnostics),
             }
-        }
+        })?;
 
-        Ok(diagnostics)
+        Ok(checked.into_iter().flatten().collect())
     }
 }
 
