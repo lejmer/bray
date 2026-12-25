@@ -36,13 +36,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "memory.buffer.appended",
         ))?;
 
-        self.store_raw_buffer_initialized_count(
-            buffer,
-            llvm_type,
-            &fields,
-            initialized.into(),
-            "memory.buffer.initialized",
-        )
+        self.store_raw_buffer_field(buffer, llvm_type, &fields, 2, initialized.into(), "memory.buffer.initialized")
     }
 
     pub(super) fn translate_raw_buffer_pop(
@@ -69,13 +63,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let value = self.load_value(pointer, element, "memory.buffer.value")?;
 
-        self.store_raw_buffer_initialized_count(
-            buffer,
-            llvm_type,
-            &fields,
-            initialized.into(),
-            "memory.buffer.initialized",
-        )?;
+        self.store_raw_buffer_field(buffer, llvm_type, &fields, 2, initialized.into(), "memory.buffer.initialized")?;
 
         Ok(value)
     }
@@ -177,17 +165,20 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let count = self.operand(count)?;
 
-        self.store_raw_buffer_initialized_count(buffer, llvm_type, &fields, count, "memory.buffer.initialized")
+        self.store_raw_buffer_field(buffer, llvm_type, &fields, 2, count, "memory.buffer.initialized")
     }
 
     pub(super) fn translate_raw_buffer_release(
         &mut self,
         operation: MirOperationId,
-        buffer: &bray_ir::MirOperand,
-        buffer_type: bray_symbols::TypeId,
+        memory: &MirMemoryOperation,
         element: bray_symbols::TypeId,
     ) -> Result<(), CodegenFailure> {
-        let (buffer, llvm_type, value, fields) = self.load_raw_buffer(buffer, buffer_type)?;
+        let [buffer] = memory.operands() else {
+            panic!("checked raw buffer release retains its owner");
+        };
+
+        let (buffer, llvm_type, value, fields) = self.load_raw_buffer(buffer, memory.operand_types()[0])?;
 
         let pointer = self.memory_owner_address(value, &fields)?;
         let capacity = self.memory_aggregate_integer(value, &fields, 1)?;
@@ -286,40 +277,95 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.observe_memory_copy(bytes)?;
 
-        self.store_raw_buffer_initialized_count(
+        self.store_raw_buffer_field(
             destination,
             destination_llvm_type,
             &destination_fields,
+            2,
             initialized.into(),
             "memory.buffer.relocate.destination",
         )?;
 
-        self.store_raw_buffer_initialized_count(
+        self.store_raw_buffer_field(
             source,
             source_llvm_type,
             &source_fields,
+            2,
             self.pointer_integer_type().const_zero().into(),
             "memory.buffer.relocate.source",
         )
     }
 
-    fn store_raw_buffer_initialized_count(
+    /// Gives a buffer memory for more elements. Without that memory the buffer stays as it is and the result is false.
+    pub(super) fn translate_raw_buffer_grow(
+        &mut self,
+        operation: MirOperationId,
+        memory: &MirMemoryOperation,
+        element: bray_symbols::TypeId,
+    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        let [buffer, capacity] = memory.operands() else {
+            panic!("checked raw buffer growth retains its owner and capacity");
+        };
+
+        let (buffer, llvm_type, value, fields) = self.load_raw_buffer(buffer, memory.operand_types()[0])?;
+
+        let capacity = self.pointer_sized_memory_operand(capacity)?;
+        let previous = self.memory_owner_address(value, &fields)?;
+        let initialized = self.memory_aggregate_integer(value, &fields, 2)?;
+
+        let layout = self.memory_layout(element);
+        let stride = self.pointer_integer_type().const_int(layout.size(), false);
+        let alignment = self.pointer_integer_type().const_int(layout.alignment().get(), false);
+        let kept = llvm(self.builder.build_int_mul(initialized, stride, "memory.buffer.grow.kept"))?;
+        let bytes = llvm(self.builder.build_int_mul(capacity, stride, "memory.buffer.grow.bytes"))?;
+
+        let pointer = self.reallocate_memory(operation, previous, kept, bytes, alignment)?;
+        let grown = llvm(self.builder.build_is_not_null(pointer, "memory.buffer.grown"))?;
+
+        let store = self
+            .types
+            .context()
+            .append_basic_block(self.function, "memory.buffer.grow.store");
+
+        let done = self
+            .types
+            .context()
+            .append_basic_block(self.function, "memory.buffer.grow.done");
+
+        llvm(self.builder.build_conditional_branch(grown, store, done))?;
+
+        self.builder.position_at_end(store);
+
+        self.observe_memory_allocation(bytes)?;
+
+        let owner = self.construct_positional_product(fields[0].ty(), &[pointer.into()])?;
+
+        self.store_raw_buffer_field(buffer, llvm_type, &fields, 0, owner, "memory.buffer.grow.pointer")?;
+        self.store_raw_buffer_field(buffer, llvm_type, &fields, 1, capacity.into(), "memory.buffer.grow.capacity")?;
+
+        llvm(self.builder.build_unconditional_branch(done))?;
+        self.builder.position_at_end(done);
+
+        Ok(grown.into())
+    }
+
+    fn store_raw_buffer_field(
         &self,
         buffer: PointerValue<'context>,
         llvm_type: BasicTypeEnum<'context>,
         fields: &[bray_codegen::CodegenFieldLayout],
-        initialized: BasicValueEnum<'context>,
+        index: usize,
+        value: BasicValueEnum<'context>,
         name: &str,
     ) -> Result<(), CodegenFailure> {
         let BasicTypeEnum::StructType(llvm_type) = llvm_type else {
             panic!("checked MIR memory translation violated an established compiler contract");
         };
 
-        let initialized_field = self.aggregate_element(fields, 2)?;
+        let field = self.aggregate_element(fields, index)?;
+        let pointer = llvm(self.builder.build_struct_gep(llvm_type, buffer, field, name))?;
 
-        let initialized_pointer = llvm(self.builder.build_struct_gep(llvm_type, buffer, initialized_field, name))?;
-
-        llvm(self.builder.build_store(initialized_pointer, initialized))?;
+        llvm(self.builder.build_store(pointer, value))?;
 
         Ok(())
     }

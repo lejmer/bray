@@ -14,7 +14,9 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         index += 1;
     }
 
-    assert(buffer.length() == 64);
+    let copied: std.bytes.Buffer = try std.bytes.Buffer.from_slice(buffer.as_slice());
+
+    assert(copied.length() == 64);
 
     return Ok(unit);
 }

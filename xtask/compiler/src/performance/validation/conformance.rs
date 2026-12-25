@@ -191,17 +191,17 @@ mod tests {
 
         workload.observations.allocation_count = measured(3);
         workload.observations.allocated_bytes = measured(313);
-        workload.observations.copied_bytes = measured(56);
+        workload.observations.copied_bytes = measured(28);
 
         let failures = conformance_failures(&report).expect("Windows runtime identity");
 
         assert_eq!(failures.len(), 1);
         assert!(failures[0].contains("allocated_bytes: 371"));
 
-        assert!(failures[0].contains("measured allocations Some(3), allocated bytes Some(313), copied bytes Some(56)"));
+        assert!(failures[0].contains("measured allocations Some(3), allocated bytes Some(313), copied bytes Some(28)"));
 
         report.workloads[0].observations.allocated_bytes = measured(371);
-        report.workloads[0].observations.copied_bytes = measured(56);
+        report.workloads[0].observations.copied_bytes = measured(0);
 
         assert!(conformance_failures(&report).expect("matching storage").is_empty());
     }

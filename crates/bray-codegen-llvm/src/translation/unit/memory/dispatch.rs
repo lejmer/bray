@@ -103,15 +103,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 Ok(None)
             }
             CheckedMemoryOperationKind::RawBufferRelease { element } => {
-                let [buffer] = memory.operands() else {
-                    panic!("checked MIR memory translation violated an established compiler contract");
-                };
-
-                let [buffer_type] = memory.operand_types() else {
-                    panic!("checked MIR memory translation violated an established compiler contract");
-                };
-
-                self.translate_raw_buffer_release(id, buffer, *buffer_type, element)?;
+                self.translate_raw_buffer_release(id, memory, element)?;
 
                 Ok(None)
             }
@@ -124,6 +116,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.translate_raw_buffer_relocate(memory, element)?;
 
                 Ok(None)
+            }
+            CheckedMemoryOperationKind::RawBufferGrow { element } => {
+                self.translate_raw_buffer_grow(id, memory, element).map(Some)
             }
             CheckedMemoryOperationKind::ByteBufferFill => {
                 self.translate_byte_buffer_fill(memory)?;

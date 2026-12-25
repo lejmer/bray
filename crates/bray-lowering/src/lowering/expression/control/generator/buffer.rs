@@ -6,7 +6,7 @@ use bray_ir::{
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
-use crate::lowering::{LoweringError, expression::CallOutcome, lowerer::Lowerer};
+use crate::lowering::{LoweringError, lowerer::Lowerer};
 
 impl Lowerer<'_> {
     pub(in crate::lowering::expression::control) fn push_generator_element(
@@ -161,7 +161,7 @@ impl Lowerer<'_> {
             },
         );
 
-        self.generator_layout_failure(expression, failure, source, MirPanicCause::MemoryLayoutSizeOverflow)?;
+        self.generator_growth_failure(expression, failure, source, MirPanicCause::MemoryLayoutSizeOverflow)?;
 
         let small = self.push_typed_value_operation(
             expression,
@@ -272,135 +272,45 @@ impl Lowerer<'_> {
 
         let block = self.check_generator_layout(expression, block, source, element, &capacity)?;
 
-        let mut layout = Vec::new();
+        let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
 
-        for kind in [
-            MemoryLayoutQueryKind::Stride,
-            MemoryLayoutQueryKind::Alignment,
-        ] {
-            layout.push(self.generator_memory_value(
-                expression,
-                block,
-                source,
-                MirMemoryOperation::new(
-                    CheckedMemoryOperationKind::LayoutQuery { ty: element, kind },
-                    [],
-                    [],
-                    Some(integer),
-                ),
-            )?);
-        }
-
-        let [stride, alignment]: [MirOperand; 2] =
-            layout.try_into().expect("allocation retains the checked stride and alignment");
-
-        let bytes = self.push_typed_value_operation(
-            expression,
-            block,
-            Self::retained_source(source),
-            MirOperationKind::Binary {
-                operator: MirBinaryOperator::Multiply,
-                left: stride,
-                right: MirOperand::Copy(Self::retained_place(&capacity)),
-            },
-            integer,
-        )?;
-
-        let bytes = self.materialize_synthetic_place(block, Self::retained_source(source), bytes, integer)?;
-
-        let alignment = self.materialize_synthetic_place(block, Self::retained_source(source), alignment, integer)?;
-
-        let TypeData::Borrow { target: owner, .. } = *self.input.semantic_values().type_data(buffer.ty()) else {
-            panic!("generator accumulation retains a borrow of its owner");
-        };
-
-        let block = self.admit_outgoing_owner(block, source, owner)?;
-
-        let retained = self.input_temporaries.len();
-
-        let replacement = self.generator_memory_value(
+        let grown = self.generator_memory_value(
             expression,
             block,
             source,
             MirMemoryOperation::new(
-                CheckedMemoryOperationKind::RawBufferAllocate,
+                CheckedMemoryOperationKind::RawBufferGrow { element },
                 [
+                    MirOperand::Copy(Self::retained_place(buffer)),
                     MirOperand::Copy(capacity),
-                    MirOperand::Copy(bytes),
-                    MirOperand::Copy(alignment),
                 ],
-                [integer, integer, integer],
-                Some(owner),
+                [buffer.ty(), integer],
+                Some(boolean),
             ),
         )?;
 
-        let admitted = self.admitted_owner(owner);
+        let ready = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let (block, replacement) = self.finish_typed_call_panic_check(
-            block,
-            source,
-            &replacement,
-            owner,
-            admitted.as_slice(),
-            CallOutcome::Runtime,
-        )?;
+        let failure = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let MirOperand::Move(replacement) = self.materialize_owned_input(block, source, replacement, owner)? else {
-            panic!("generator growth retains its replacement owner until publication");
-        };
-
-        let borrowed = self.generator_buffer_borrow(expression, block, source, Self::retained_place(&replacement))?;
-
-        self.builder.push_operation(
+        self.builder.set_terminator(
             block,
             Self::retained_source(source),
-            MirOperationKind::Memory(Box::new(MirMemoryOperation::new(
-                CheckedMemoryOperationKind::RawBufferRelocate { element },
-                [
-                    MirOperand::Copy(Self::retained_place(buffer)),
-                    MirOperand::Copy(Self::retained_place(&borrowed)),
-                ],
-                [buffer.ty(), borrowed.ty()],
-                None,
-            ))),
-            None,
-        )?;
+            MirTerminatorKind::Branch {
+                condition: grown,
+                then_edge: MirEdge::new(ready, []),
+                else_edge: MirEdge::new(failure, []),
+            },
+        );
 
-        // Relocation has retired the old initialized prefix. Release only its
-        // empty backing. No element lifecycle can suspend at this construction step.
-        self.builder.push_operation(
-            block,
-            Self::retained_source(source),
-            MirOperationKind::Memory(Box::new(MirMemoryOperation::new(
-                CheckedMemoryOperationKind::RawBufferRelease { element },
-                [MirOperand::Copy(Self::retained_place(buffer))],
-                [buffer.ty()],
-                None,
-            ))),
-            None,
-        )?;
+        let text = self.representation_type(RepresentationRole::String)?;
 
-        self.builder.push_operation(
-            block,
-            Self::retained_source(source),
-            MirOperationKind::Memory(Box::new(MirMemoryOperation::new(
-                CheckedMemoryOperationKind::RawBufferReplace { element },
-                [
-                    MirOperand::Copy(Self::retained_place(buffer)),
-                    MirOperand::Move(Self::retained_place(&replacement)),
-                ],
-                [buffer.ty(), owner],
-                None,
-            ))),
-            None,
-        )?;
+        // The standard library reports a failed allocation with the same words.
+        let message = crate::operand::text_constant(self.input.semantic_values(), text, "memory allocation failed")?;
 
-        // Replacing moves the replacement into the existing owner, so it no longer needs the allowance admitted for
-        // its allocation.
-        self.input_temporaries.truncate(retained);
-        self.discharge_outgoing_owner(block, source, owner)?;
+        self.generator_growth_failure(expression, failure, source, MirPanicCause::Assertion(Some(message)))?;
 
-        Ok(block)
+        Ok(ready)
     }
 
     fn check_generator_layout(
@@ -485,9 +395,9 @@ impl Lowerer<'_> {
             },
         );
 
-        self.generator_layout_failure(expression, size_failure, source, MirPanicCause::MemoryLayoutSizeOverflow)?;
+        self.generator_growth_failure(expression, size_failure, source, MirPanicCause::MemoryLayoutSizeOverflow)?;
 
-        self.generator_layout_failure(
+        self.generator_growth_failure(
             expression,
             alignment_failure,
             source,
@@ -540,7 +450,7 @@ impl Lowerer<'_> {
         )
     }
 
-    fn generator_layout_failure(
+    fn generator_growth_failure(
         &mut self,
         expression: BoundExpressionId,
         block: MirBlockId,

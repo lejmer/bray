@@ -125,6 +125,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             21 => Ok(Kind::RawBufferReplace { element: self.ty()? }),
             22 => Ok(Kind::ByteBufferFill),
             23 => Ok(Kind::RawBufferRelocate { element: self.ty()? }),
+            62 => Ok(Kind::RawBufferGrow { element: self.ty()? }),
             24 => Ok(Kind::ByteBufferRead),
             25 => Ok(Kind::SequenceLength),
             26 => Ok(Kind::CallbackState { state: self.ty()? }),

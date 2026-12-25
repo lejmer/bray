@@ -125,6 +125,7 @@ impl Compilation {
 fn standard_library_helper_key(helper: MirStandardLibraryHelper) -> &'static str {
     match helper {
         MirStandardLibraryHelper::MemoryAllocate => "StandardRuntimeMemoryAllocate",
+        MirStandardLibraryHelper::MemoryReallocate => "StandardRuntimeMemoryReallocate",
         MirStandardLibraryHelper::MemoryDeallocate => "StandardRuntimeMemoryDeallocate",
         MirStandardLibraryHelper::StringScalarCount => "StandardRuntimeStringScalarCount",
         MirStandardLibraryHelper::StringEquals => "StandardRuntimeStringEquals",
@@ -182,9 +183,9 @@ mod tests {
         }
     }
 
-    /// The compiler reads no outcome after it frees memory and reserves no room for a panic report.
+    /// The compiler reads no outcome after these calls and reserves no room for a panic report.
     #[test]
-    fn the_function_that_frees_memory_promises_total() {
+    fn the_functions_that_free_and_reallocate_memory_promise_total() {
         let compilation = crate::test_support::production_standard_library_compilation(
             crate::SelectedTarget::baseline(),
             "module app;",
@@ -192,35 +193,41 @@ mod tests {
 
         let cancellation = CancellationToken::new();
 
-        let deallocate = compilation
-            .standard_library_helper_callable(MirStandardLibraryHelper::MemoryDeallocate, &cancellation)
-            .unwrap_or_else(|error| panic!("the standard library must declare how to free memory: {error:?}"));
-
         let context = compilation
             .binding_context(&cancellation)
             .unwrap_or_else(|error| panic!("the standard library must bind: {error:?}"));
 
-        let signature = compilation
-            .resolve_callable_instance_signature(
-                &context,
-                deallocate,
-                &KnownConditions::default(),
-                &mut DiagnosticBag::new(),
-            )
-            .unwrap_or_else(|error| panic!("the signature must resolve: {error:?}"))
-            .expect("the function that frees memory has a signature");
+        for helper in [
+            MirStandardLibraryHelper::MemoryDeallocate,
+            MirStandardLibraryHelper::MemoryReallocate,
+        ] {
+            let callable = compilation
+                .standard_library_helper_callable(helper, &cancellation)
+                .unwrap_or_else(|error| panic!("the standard library must declare {helper:?}: {error:?}"));
 
-        let TypeData::Callable(callable) = context.semantic_values().type_data(signature.callable_type()) else {
-            panic!("a function has a callable type");
-        };
+            let signature = compilation
+                .resolve_callable_instance_signature(
+                    &context,
+                    callable,
+                    &KnownConditions::default(),
+                    &mut DiagnosticBag::new(),
+                )
+                .unwrap_or_else(|error| panic!("the signature must resolve: {error:?}"))
+                .expect("a memory function has a signature");
 
-        assert!(
-            callable
-                .phase_behaviors()
-                .invocation()
-                .execution_properties()
-                .contains(&ExecutionProperty::Total)
-        );
+            let TypeData::Callable(callable) = context.semantic_values().type_data(signature.callable_type()) else {
+                panic!("a function has a callable type");
+            };
+
+            assert!(
+                callable
+                    .phase_behaviors()
+                    .invocation()
+                    .execution_properties()
+                    .contains(&ExecutionProperty::Total),
+                "{helper:?} promises total"
+            );
+        }
     }
 
     #[test]
@@ -247,6 +254,7 @@ mod tests {
 
         for helper in [
             MirStandardLibraryHelper::MemoryAllocate,
+            MirStandardLibraryHelper::MemoryReallocate,
             MirStandardLibraryHelper::MemoryDeallocate,
         ] {
             compilation

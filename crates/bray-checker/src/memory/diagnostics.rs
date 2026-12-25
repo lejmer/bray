@@ -78,6 +78,7 @@ pub(crate) const fn diagnostic_memory_operation(hook: ImplementationHook) -> Opt
         Hook::RawBufferRelease => Operation::RawBufferRelease,
         Hook::RawBufferReplace => Operation::RawBufferReplace,
         Hook::RawBufferRelocate => Operation::RawBufferRelocate,
+        Hook::RawBufferGrow => Operation::RawBufferGrow,
         Hook::ByteBufferFill => Operation::ByteBufferFill,
         Hook::ByteBufferRead => Operation::ByteBufferRead,
         Hook::VolatileLoad | Hook::DeviceVolatileLoad => Operation::VolatileRead,

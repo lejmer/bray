@@ -277,6 +277,12 @@
       "codegen": { "path": "crates/bray-codegen-llvm/src/translation/unit/memory/dispatch.rs", "item": "UnitTranslator::translate_non_uninit_memory", "handles": "CheckedMemoryOperationKind::RawBufferRelocate" }
     },
     {
+      "name": "RawBufferGrow",
+      "checker": { "path": "crates/bray-checker/src/memory/classification.rs", "item": "classify_allocation_and_buffer_operation", "handles": "ImplementationHook::RawBufferGrow" },
+      "lowering": { "path": "crates/bray-lowering/src/lowering/expression/memory/call.rs", "item": "Lowerer::lower_memory_call" },
+      "codegen": { "path": "crates/bray-codegen-llvm/src/translation/unit/memory/dispatch.rs", "item": "UnitTranslator::translate_non_uninit_memory", "handles": "CheckedMemoryOperationKind::RawBufferGrow" }
+    },
+    {
       "name": "ByteBufferFill",
       "checker": { "path": "crates/bray-checker/src/memory/classification.rs", "item": "classify_allocation_and_buffer_operation", "handles": "ImplementationHook::ByteBufferFill" },
       "lowering": { "path": "crates/bray-lowering/src/lowering/expression/memory/call.rs", "item": "Lowerer::lower_memory_call" },

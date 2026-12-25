@@ -118,7 +118,9 @@ allowing reports to grow without bound.
 
 Every workload also runs a timing-only release artifact that records the root execution interval without memory
 observation calls. Workloads with storage contracts run another untimed artifact that records successful generated
-allocation and bulk-transfer events. Keeping these executions separate prevents observation file writes from affecting
-the Bray interval. The incremental byte workloads use fixed 64-byte and 4096-byte storage contracts to prove logarithmic
-allocation growth and linear allocation and copy work. Production workload artifacts retain no observation callbacks, so
-process timing and artifact measurements remain those of the ordinary release build.
+allocation and bulk-transfer events. A buffer that grows records an allocation of its new size and no transfer, because
+the C library doesn't tell whether it moved the bytes. Keeping these executions separate prevents observation file
+writes from affecting the Bray interval. The incremental byte workloads use fixed 64-byte and 4096-byte storage
+contracts to prove that growth allocates a logarithmic number of times and a linear number of bytes. Production workload
+artifacts retain no observation callbacks, so process timing and artifact measurements remain those of the ordinary
+release build.

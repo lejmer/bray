@@ -1,10 +1,33 @@
 @target(target.identity.SYSTEM == "windows")
 trusted internal module std.platform.heap;
 
+using core.memory;
+
 trusted internal func allocate(pos bytes: usize, align: usize) -> DataPointer<u8>
+    executes(total)
     uses(foreign_call)
 {
     return trusted aligned_allocate(bytes = bytes, alignment = align);
+}
+
+// Moves an allocation when it can't grow where it is, with its first `kept` bytes. A null pointer asks for a new
+// allocation. A null result leaves the old one alone.
+trusted internal func reallocate(
+    pos allocation: DataPointer<u8>,
+    kept: usize,
+    bytes: usize,
+    align: usize,
+) -> DataPointer<u8>
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = allocation, count = kept),
+        trusted core.memory.initialized_range_as<u8>(pointer = allocation, count = kept),
+    )
+    executes(total)
+    uses(foreign_call)
+{
+    _ = kept;
+
+    return trusted aligned_reallocate(allocation, bytes = bytes, alignment = align);
 }
 
 trusted internal func deallocate(pos allocation: DataPointer<u8>) -> unit
@@ -18,6 +41,18 @@ trusted internal func deallocate(pos allocation: DataPointer<u8>) -> unit
 @symbol(name = "_aligned_malloc")
 @abi(c)
 extern trusted func aligned_allocate(pos bytes: usize, pos alignment: usize) -> DataPointer<u8>
+    executes(total)
+    uses(foreign_call);
+
+@link(name = "ucrt", kind = system)
+@symbol(name = "_aligned_realloc")
+@abi(c)
+extern trusted func aligned_reallocate(
+    pos allocation: DataPointer<u8>,
+    pos bytes: usize,
+    pos alignment: usize,
+) -> DataPointer<u8>
+    executes(total)
     uses(foreign_call);
 
 @link(name = "ucrt", kind = system)

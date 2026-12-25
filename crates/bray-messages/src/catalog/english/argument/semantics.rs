@@ -345,6 +345,7 @@ pub(super) const fn format_english_memory_operation(operation: DiagnosticMemoryO
         DiagnosticMemoryOperation::RawBufferRelease => "raw buffer release",
         DiagnosticMemoryOperation::RawBufferReplace => "raw buffer replacement",
         DiagnosticMemoryOperation::RawBufferRelocate => "raw buffer relocation",
+        DiagnosticMemoryOperation::RawBufferGrow => "raw buffer growth",
         DiagnosticMemoryOperation::ByteBufferFill => "byte buffer fill",
         DiagnosticMemoryOperation::ByteBufferRead => "byte buffer read",
         DiagnosticMemoryOperation::SequenceLength => "sequence length access",

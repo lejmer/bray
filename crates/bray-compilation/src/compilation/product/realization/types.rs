@@ -76,7 +76,8 @@ impl Compilation {
                 | CheckedMemoryOperationKind::RawBufferSparePointer { .. }
                 | CheckedMemoryOperationKind::RawBufferSetInitializedCount
                 | CheckedMemoryOperationKind::RawBufferRelease { .. }
-                | CheckedMemoryOperationKind::RawBufferReplace { .. } => 1,
+                | CheckedMemoryOperationKind::RawBufferReplace { .. }
+                | CheckedMemoryOperationKind::RawBufferGrow { .. } => 1,
                 CheckedMemoryOperationKind::RawBufferRelocate { .. } => 2,
                 _ => continue,
             };

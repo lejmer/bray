@@ -116,6 +116,7 @@ where
         | ImplementationHook::RawBufferRelease
         | ImplementationHook::RawBufferReplace
         | ImplementationHook::RawBufferRelocate
+        | ImplementationHook::RawBufferGrow
         | ImplementationHook::ByteBufferFill
         | ImplementationHook::ByteBufferRead => classify_allocation_and_buffer_operation(hook, types),
         ImplementationHook::VolatileLoad
@@ -641,6 +642,9 @@ fn classify_allocation_and_buffer_operation<Upstream>(
         }
         ImplementationHook::RawBufferRelocate => {
             CheckedMemoryOperationKind::RawBufferRelocate { element: one_type_argument(types)? }
+        }
+        ImplementationHook::RawBufferGrow => {
+            CheckedMemoryOperationKind::RawBufferGrow { element: one_type_argument(types)? }
         }
         ImplementationHook::ByteBufferFill => {
             ensure_no_type_arguments(types)?;
