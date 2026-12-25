@@ -649,4 +649,20 @@ mod tests {
 
         assert!(matches!(default.value().value(), CallableParameterDefaultValue::Error(_)));
     }
+
+    #[test]
+    fn a_default_with_a_syntax_error_owns_its_clauses_once() {
+        let compilation = compilation(
+            r#"
+            module app;
+
+            struct Rule
+            {
+                check: func(pos value: i32) = lambda(pos value: i32) requires(value > 1);
+            }
+        "#,
+        );
+
+        assert!(compilation.check_diagnostics().has_errors());
+    }
 }
