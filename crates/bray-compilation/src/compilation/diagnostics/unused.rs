@@ -4,13 +4,15 @@ use bray_binder::{
     NameAccess, SymbolQueryProvider, access_path_tokens, can_access_symbol, using_covers_path, using_scope_contains,
 };
 use bray_bound_tree::BoundReferenceTarget;
-use bray_declarations::{DeclarationKind, SyntaxAnchor};
+use bray_declarations::{DeclarationKind, DeclarationTable, SyntaxAnchor};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, SeverityKind,
 };
+use bray_source::SourceId;
 use bray_symbols::{
-    AnySymbolId, ImplementationCoherenceDomainKey, ModuleSurfaceQuery, SymbolOrigin, SymbolQueryRequest,
+    AnySymbolId, ImplementationCoherenceDomainKey, ModuleSurfaceQuery, ModuleSymbolId, SymbolGraph, SymbolOrigin,
+    SymbolQueryRequest,
 };
 use bray_syntax::{AccessExpressionSyntax, PathSyntax, SourceSyntaxNode, SyntaxKind};
 
@@ -35,43 +37,16 @@ impl Compilation {
 
         let symbols = self.symbol_graph()?;
 
-        // The same name is written many times, and each one is compared with every `using` of its module.
-        let mut references_by_module = BTreeMap::new();
+        let sources = self.sources().iter().map(|source| source.source_id()).collect::<Vec<_>>();
 
-        for source in self.sources() {
-            let index = self
-                .source_reference_index(source.source_id(), cancellation, QueryPriority::Background)?
-                .expect("loaded source has a reference index");
+        let references = self.check_each(&sources, cancellation, |source| {
+            self.written_references(*source, symbols, declarations, cancellation)
+        })?;
 
-            for (target, references) in &index.references {
-                let BoundReferenceTarget::Surface(target) = target else {
-                    continue;
-                };
+        let mut references_by_module = BTreeMap::<_, BTreeSet<_>>::new();
 
-                for reference in references {
-                    cancellation.check()?;
-
-                    let syntax = *reference;
-
-                    let Some(declaration) = declaration_for_syntax(declarations, syntax) else {
-                        continue;
-                    };
-
-                    if matches!(declaration.kind(), DeclarationKind::Using | DeclarationKind::Module)
-                        || syntax == declaration.syntax_anchor()
-                    {
-                        continue;
-                    }
-
-                    let module = self.source_module_for_declaration(symbols, declaration)?;
-                    let components = self.reference_path(syntax);
-
-                    references_by_module
-                        .entry(module.id())
-                        .or_insert_with(BTreeSet::new)
-                        .insert((*target, components));
-                }
-            }
+        for (module, target, path) in references.into_iter().flatten() {
+            references_by_module.entry(module).or_default().insert((target, path));
         }
 
         let binder = self.binding_context(cancellation)?;
@@ -163,6 +138,51 @@ impl Compilation {
         }
 
         Ok(diagnostics)
+    }
+
+    /// Returns what the references of one source name, with their module and the path that each one writes.
+    fn written_references(
+        &self,
+        source: SourceId,
+        symbols: &SymbolGraph,
+        declarations: &DeclarationTable,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeSet<(ModuleSymbolId, AnySymbolId, Vec<String>)>, FactQueryError> {
+        let index = self
+            .source_reference_index(source, cancellation, QueryPriority::Background)?
+            .expect("loaded source has a reference index");
+
+        // The same name is written many times, and each one is compared with every `using` of its module.
+        let mut written = BTreeSet::new();
+
+        for (target, references) in &index.references {
+            let BoundReferenceTarget::Surface(target) = target else {
+                continue;
+            };
+
+            for reference in references {
+                cancellation.check()?;
+
+                let syntax = *reference;
+
+                let Some(declaration) = declaration_for_syntax(declarations, syntax) else {
+                    continue;
+                };
+
+                if matches!(declaration.kind(), DeclarationKind::Using | DeclarationKind::Module)
+                    || syntax == declaration.syntax_anchor()
+                {
+                    continue;
+                }
+
+                let module = self.source_module_for_declaration(symbols, declaration)?;
+                let components = self.reference_path(syntax);
+
+                written.insert((module.id(), *target, components));
+            }
+        }
+
+        Ok(written)
     }
 
     fn reference_path(&self, anchor: SyntaxAnchor) -> Vec<String> {
