@@ -349,6 +349,8 @@ fn imported_union_cleanup_retains_members_without_exported_field_identities() {
         r#"
             module types;
 
+            @link(name = "native")
+            @symbol(name = "observe")
             extern func observe();
 
             struct Guard
@@ -1125,6 +1127,8 @@ fn imported_async_finalizers_compose_in_the_consuming_frame() {
     let provider = compilation(
         r#"
         module api;
+        @link(name = "native")
+        @symbol(name = "pause")
         extern async func pause();
         struct Value
         {
@@ -1194,6 +1198,8 @@ fn imported_inactive_futures_retain_capture_cleanup_suspensions() {
     let provider = compilation(
         r#"
         module api;
+        @link(name = "native")
+        @symbol(name = "pause")
         extern async func pause();
         struct Value
         {
@@ -1465,6 +1471,8 @@ fn imported_generic_destructor_tails_retain_their_execution_context() {
     let provider = compilation(
         r#"
         module api;
+        @link(name = "native")
+        @symbol(name = "pause")
         extern async func pause();
         struct Child
         {

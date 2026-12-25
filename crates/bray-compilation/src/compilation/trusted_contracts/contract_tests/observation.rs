@@ -484,7 +484,7 @@ fn borrowed_results_do_not_invalidate_their_input_observations() {
             for opaque in [false, true] {
                 for guarantee in [false, true] {
                     let declaration = if opaque {
-                        "extern trusted func"
+                        r#"@link(name = "native") @symbol(name = "obtain") extern trusted func"#
                     } else {
                         "func"
                     };

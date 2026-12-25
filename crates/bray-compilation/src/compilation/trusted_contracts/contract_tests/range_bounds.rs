@@ -64,6 +64,8 @@ fn conditional_memory_obligations_accept_smaller_proven_ranges() {
             trusted module app;
 
             using core.memory;
+            @link(name = "native")
+            @symbol(name = "consume_range")
             extern trusted func consume_range(pos pointer: DataPointer<u8>, count: usize)
                 requires({condition});
 
@@ -87,6 +89,8 @@ fn conditional_memory_obligations_accept_smaller_proven_ranges() {
         trusted module app;
 
         using core.memory;
+        @link(name = "native")
+        @symbol(name = "consume_range")
         extern trusted func consume_range(pos pointer: DataPointer<u8>, count: usize)
             requires(count == 0 || trusted core.memory.valid_write<u8>(pointer = pointer, count = count));
 

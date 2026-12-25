@@ -599,11 +599,15 @@ fn code_that_gets_a_returned_raw_pointer_changes_only_what_the_pointer_borrows()
                     mut count: usize;
                 }}
 
+                @link(name = "native")
+                @symbol(name = "spare")
                 extern trusted func spare(pos buffer: &mut Buffer) -> DataPointer<u8>
                     {clause}
                     writes()
                     uses(raw_memory);
 
+                @link(name = "native")
+                @symbol(name = "fill")
                 extern trusted func fill(pos destination: DataPointer<u8>) uses(raw_memory);
 
                 trusted func run(pos buffer: &mut Buffer)

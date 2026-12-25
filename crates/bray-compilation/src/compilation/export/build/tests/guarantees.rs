@@ -27,9 +27,17 @@ fn exclusive_entry_tags_require_bounded_effects_or_private_storage() {
             sibling: usize;
         }
 
+        @link(name = "native")
+        @symbol(name = "observe")
         extern trusted func observe(pos sibling: &usize);
+        @link(name = "native")
+        @symbol(name = "opaque")
         extern trusted func opaque(pos owner: &mut Owner);
+        @link(name = "native")
+        @symbol(name = "publish_tag")
         extern trusted func publish_tag(pos pointer: DataPointer<(usize?)>);
+        @link(name = "native")
+        @symbol(name = "publish_owner")
         extern trusted func publish_owner(pos pointer: DataPointer<Owner>);
 
         func checked_observe(pos sibling: &usize)
@@ -316,36 +324,19 @@ fn renewed_loan_guarantees_survive_loop_joins_in_source_and_imported_calls() {
 
 #[test]
 fn bodyless_execution_promises_require_a_trusted_declaration() {
-    for (boundary, trust) in [
-        ("", ""),
-        ("@link(name = \"c\", kind = system)\n        @symbol(name = \"asserted\")", ""),
-        ("", "trusted "),
-        (
-            "@link(name = \"c\", kind = system)\n        @symbol(name = \"asserted\")",
-            "trusted ",
-        ),
-    ] {
+    for trust in ["", "trusted "] {
         let source = format!(
             r#"
             trusted module api;
 
-            {boundary}
+            @link(name = "native")
+            @symbol(name = "asserted")
             extern {trust}func asserted()
                 executes(pure, total);
         "#
         );
 
-        let provider = compilation_from_sources_for_product_with_platform_services_and_worker_budget(
-            [&source],
-            ProductKind::Library,
-            [],
-            WorkerBudget::default(),
-            None,
-            [bray_symbols::NativeLinkRequirement::new(
-                bray_base::NonEmptySharedStr::try_new("c").expect("fixture native library name"),
-                bray_symbols::NativeLinkKind::System,
-            )],
-        );
+        let provider = compilation(&source);
 
         let diagnostics = provider.check_diagnostics();
 
@@ -368,7 +359,7 @@ fn bodyless_execution_promises_require_a_trusted_declaration() {
             })
             .collect::<Vec<_>>();
 
-        assert_eq!(failures.len(), 2, "{boundary}: {diagnostics:?}");
+        assert_eq!(failures.len(), 2, "{diagnostics:?}");
 
         assert!(
             failures
@@ -1251,6 +1242,8 @@ fn execution_guarantees_preserve_selected_predicate_guards() {
 #[test]
 fn total_scope_cleanup_certifies_the_reached_owners() {
     let owners = r#"
+        @link(name = "native")
+        @symbol(name = "observe")
         extern func observe();
         struct Payload { destruct() { observe(); } }
         struct Remaining { destruct() executes(total) {} }
@@ -2119,6 +2112,8 @@ fn imported_static_owner_retains_initializer_authority() {
             ensures(trusted held(&result.marker)) executes(pure, total)
         { return { marker = Marker {} }; }
         static OWNER: Owner = create();
+        @link(name = "native")
+        @symbol(name = "opaque")
         extern func opaque();
         func observe(pos owner: &Owner) requires(trusted held(&owner.marker)) {}
     "#,

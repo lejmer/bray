@@ -22,8 +22,14 @@ const DECLARATIONS: &str = r#"
     static HITS: Hits = { count = core.atomic.initialize<usize>(0), name = 3 };
     static STORED: &core.atomic.Atomic<usize> = &COUNT;
 
+    @link(name = "native")
+    @symbol(name = "address")
     extern func address(pos count: &core.atomic.Atomic<usize>) -> DataPointer<core.atomic.Atomic<usize>>;
+    @link(name = "native")
+    @symbol(name = "table")
     extern func table(pos hits: &Hits) -> &Table;
+    @link(name = "native")
+    @symbol(name = "copied_table")
     extern func copied_table(pos hits: &Hits) -> Table borrows(&hits);
     func store(pos count: &core.atomic.Atomic<usize>) writes(count) { core.atomic.store<usize, 0>(count, 1); }
     func count() -> &core.atomic.Atomic<usize> borrows(&COUNT) writes() { return &COUNT; }
@@ -126,9 +132,17 @@ fn a_result_from_guarded_storage_names_the_static_that_it_changes() {
         static KEPT: core.memory.Guarded<(Kept?)> = core.memory.guarded<(Kept?)>(none);
 
         func lock() -> Guard borrows(&KEPT) { return { storage = &KEPT }; }
+        @link(name = "native")
+        @symbol(name = "kept")
         extern func kept(pos guard: &mut Guard) -> &mut (Kept?) borrows(guard.storage);
+        @link(name = "native")
+        @symbol(name = "take_kept")
         extern func take_kept(pos kept: &mut (Kept?)) -> Kept? borrows(kept.*);
+        @link(name = "native")
+        @symbol(name = "reach")
         extern func reach(pos entry: &core.memory.Guarded<(Entry?)>) -> &mut (Entry?) borrows(&entry);
+        @link(name = "native")
+        @symbol(name = "take")
         extern func take(pos entry: &mut (Entry?)) -> Entry? borrows(entry.*);
     "#;
 
@@ -295,11 +309,23 @@ fn an_input_takes_in_no_borrow_that_changes_a_static() {
 
         union Choice { Nothing; Count(pos count: &core.atomic.Atomic<usize>); }
 
+        @link(name = "native")
+        @symbol(name = "counter_slot")
         extern func counter_slot(pos count: &core.atomic.Atomic<usize>) -> &mut Slot borrows(&count);
+        @link(name = "native")
+        @symbol(name = "slot_of")
         extern func slot_of(pos hits: &Hits) -> &mut Slot borrows(&hits);
+        @link(name = "native")
+        @symbol(name = "rows_of")
         extern func rows_of(pos hits: &Hits) -> &mut Rows? borrows(&hits);
+        @link(name = "native")
+        @symbol(name = "links_of")
         extern func links_of(pos hits: &Hits) -> &mut Links borrows(&hits);
+        @link(name = "native")
+        @symbol(name = "shared_of")
         extern func shared_of(pos hits: &Hits) -> &mut Shared borrows(&hits);
+        @link(name = "native")
+        @symbol(name = "swap")
         extern func swap<T>(pos left: &mut T, pos right: &mut T) writes(left, right);
 
         func put(pos slot: &mut Slot, holder: Holder) { slot.count = holder.count; }

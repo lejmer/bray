@@ -116,6 +116,8 @@ fn raw_addresses_cannot_bypass_custom_witness_copy_contracts() {
         using core.memory;
         trusted predicate live(pointer: DataPointer<u8>);
         // An extern source has no built-in ownership guarantee, so only the custom witness rejects the copy.
+        @link(name = "native")
+        @symbol(name = "owner")
         trusted extern func owner() -> DataPointer<u8>
             ensures(trusted live(result));
         func caller()
@@ -167,6 +169,8 @@ fn conditional_storage_guarantees_preserve_copyable_addresses() {
                 using core.memory;
                 using core.target;
                 predicate enabled(flag: bool) = flag;
+                @link(name = "native")
+                @symbol(name = "address")
                 extern trusted func address(pos flag: bool) -> {ty}
                     ensures(!{guard} || trusted {predicate}(pointer = result, count = 1));
                 func caller()
@@ -192,6 +196,8 @@ fn device_addresses_cannot_bypass_custom_witness_copy_contracts() {
         r#"
         trusted module app;
         trusted predicate live(pointer: DevicePointer<u8>);
+        @link(name = "native")
+        @symbol(name = "owner")
         extern trusted func owner() -> DevicePointer<u8>
             ensures(trusted live(result));
         func caller()
@@ -424,7 +430,11 @@ fn opaque_effects_preserve_unexposed_pointer_identity_without_preserving_authori
             trusted module app;
 
             using core.memory;
+            @link(name = "native")
+            @symbol(name = "renew")
             trusted extern func renew(pos value: DataPointer<u8>) {postcondition};
+            @link(name = "native")
+            @symbol(name = "publish")
             extern func publish(pos pointer: DataPointer<DataPointer<u8>>);
             trusted func run(pos input: DataPointer<u8>)
                 uses(raw_memory, unchecked_init)
@@ -455,6 +465,8 @@ fn content_writes_keep_spatial_facts_about_copied_pointer_values() {
             trusted module app;
 
             using core.memory;
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque();
             struct Pointer
             {{
@@ -500,6 +512,8 @@ fn conditional_calls_rejoin_preserved_borrowed_pointer_records() {
                 member: DataPointer<u8>;
             }}
             trusted predicate selected(cursor: &Cursor);
+            @link(name = "native")
+            @symbol(name = "update")
             extern trusted func update(pos cursor: &Cursor)
                 requires(trusted selected(cursor)) {guarantee};
             func observe(pos cursor: &Cursor)

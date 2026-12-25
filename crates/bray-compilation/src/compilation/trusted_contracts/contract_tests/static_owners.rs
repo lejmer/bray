@@ -136,7 +136,11 @@ fn static_initializers_preserve_only_established_owner_authority() {
                 requires(trusted held(&owner.marker))
             {{
             }}
+            @link(name = "native")
+            @symbol(name = "change")
             extern func change();
+            @link(name = "native")
+            @symbol(name = "publish")
             extern func publish(pos pointer: DataPointer<Owner>);
             trusted func caller()
             {{
@@ -180,6 +184,8 @@ fn static_marker_preservation_keeps_selected_instances_distinct() {
                 }};
             }}
             static OWNER<const N: u32>: Owner = create(N);
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque();
             func observe(pos owner: &Owner, pos identity: u32)
                 requires(trusted held(&owner.marker, identity)) {{}}

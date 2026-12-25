@@ -307,6 +307,8 @@ trusted func overwrites(pos holder: &Holder)
     trusted needs(holder);
 }
 
+@link(name = "native")
+@symbol(name = "scribble")
 extern trusted func scribble(pos pointer: DataPointer<Payload>);
 
 trusted func hands_over(pos holder: &Holder)

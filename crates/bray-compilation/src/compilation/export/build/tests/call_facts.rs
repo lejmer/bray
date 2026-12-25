@@ -140,6 +140,8 @@ const STATICS: &str = r#"
 "#;
 
 const STATICS_CONSUMER: &str = r#"
+    @link(name = "native")
+    @symbol(name = "change")
     extern func change();
 
     func read()
@@ -211,6 +213,8 @@ const STATIC_OWNERS: &str = r#"
 "#;
 
 const STATIC_OWNERS_CONSUMER: &str = r#"
+    @link(name = "native")
+    @symbol(name = "change")
     extern func change();
 
     func statics()

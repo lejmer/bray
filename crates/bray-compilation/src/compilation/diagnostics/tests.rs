@@ -157,6 +157,8 @@ fn target_gated_nested_module_values_resolve_across_source_units() {
             "@target(target.identity.NAME == \"x86_64-unknown-linux-gnu\")\n",
             "trusted module std.os.linux;\n",
             "const FLAG: u32 = 1;\n",
+            "@link(name = \"native\")\n",
+            "@symbol(name = \"native_value\")\n",
             "extern trusted func native_value() -> u32 uses(foreign_call);\n",
         ),
         concat!(
@@ -576,6 +578,8 @@ fn contract_clause_entries_preserve_kind_and_exact_result_availability() {
 fn declarations_without_semantic_units_do_not_force_binding() {
     let compilation = compilation(concat!(
         "module app;\n",
+        "@link(name = \"native\")\n",
+        "@symbol(name = \"write\")\n",
         "extern func write(value: i32);\n",
         "trait Writer\n",
         "{\n",

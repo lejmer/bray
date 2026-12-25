@@ -100,6 +100,8 @@ fn loop_cleanup_keeps_independent_complete_carriers() {
             struct Anchor
             {{
             }}
+            @link(name = "native")
+            @symbol(name = "borrow")
             extern trusted func borrow(pos anchor: &Anchor) -> &Owner
                 ensures(trusted live(&result.instance))
                 executes(pure, total);
@@ -153,12 +155,24 @@ fn loop_cleanup_keeps_independent_complete_carriers() {
                     instance = Marker {{}}, owner = owner, active = true
                 }};
             }}
+            @link(name = "native")
+            @symbol(name = "stop")
             extern trusted func stop() -> bool;
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern trusted func opaque();
+            @link(name = "native")
+            @symbol(name = "value")
             extern trusted func value<T>() -> T;
+            @link(name = "native")
+            @symbol(name = "take")
             extern trusted func take<T>(pos pending: &mut Pending<T>) -> T;
+            @link(name = "native")
+            @symbol(name = "get")
             extern trusted func get<T>(pos guard: &mut Guard) -> &mut T
                 requires(trusted live(&guard.instance)) ensures(trusted live(&guard.instance)) executes(pure, total);
+            @link(name = "native")
+            @symbol(name = "suspend")
             extern trusted async func suspend();
             async func caller<T>(pos anchor: &Anchor, pos mut pending: Pending<T>)
                 requires(same_thread_execution())
@@ -234,11 +248,15 @@ fn opaque_drivers_retain_the_borrows_held_by_deferred_values() {
                     marker = Marker {{}}
                 }};
             }}
+            @link(name = "native")
+            @symbol(name = "replace")
             extern func replace(pos owner: &mut Owner);
             async func work(pos owner: &mut Owner)
             {{
                 replace(owner);
             }}
+            @link(name = "native")
+            @symbol(name = "drive")
             extern {execution}func drive(pos pending: {parameter});
             func observe(pos owner: &Owner)
                 requires(trusted live(&owner.marker))
@@ -325,6 +343,8 @@ fn task_observation_preserves_the_shared_owner_marker() {
             };
         }
 
+        @link(name = "native")
+        @symbol(name = "suspend")
         extern async func suspend();
 
         async func work(pos owner: &Owner)
@@ -392,7 +412,11 @@ fn task_cleanup_retains_loans_until_the_task_is_consumed() {
         let source = format!(
             r#"
             module app;
+            @link(name = "native")
+            @symbol(name = "work")
             extern async func work(pos value: &u32);
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque();
             struct Holder
             {{
@@ -472,10 +496,16 @@ fn task_observation_preserves_witnesses_frozen_by_the_task_loans() {
 
             trusted predicate live(marker: &Marker);
 
+            @link(name = "native")
+            @symbol(name = "touch")
             extern func touch(pos marker: &Marker);
 
+            @link(name = "native")
+            @symbol(name = "publish")
             extern trusted func publish(pos pointer: DataPointer<Owner>);
 
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern trusted func opaque();
 
             struct Owner

@@ -620,6 +620,8 @@ fn a_result_that_borrows_what_a_raw_pointer_addresses_leaves_the_pointer_and_the
                 }}
                 struct Buffer<T> {{ pointer: Address<T>; mut count: usize; }}
 
+                @link(name = "native")
+                @symbol(name = "lend")
                 extern trusted func lend<T>(pos buffer: &mut Buffer<T>) -> &mut [T]
                     ensures(result.length() == buffer.count && buffer.count > 0)
                     {clause};

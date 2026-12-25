@@ -1,12 +1,14 @@
 use super::fixtures::execution_consumer;
 
-const API: &str = r"
+const API: &str = r#"
     trusted module api;
 
     using core.memory;
 
     struct Marker {}
 
+    @link(name = "native")
+    @symbol(name = "external")
     extern func external();
 
     struct Cell
@@ -75,6 +77,8 @@ const API: &str = r"
         return value;
     }
 
+    @link(name = "native")
+    @symbol(name = "mutate_state")
     extern func mutate_state(pos value: &mut State);
 
     async func opaque_change_state(pos mut value: State) -> State
@@ -337,7 +341,7 @@ const API: &str = r"
         return make();
     }
 
-";
+"#;
 
 const CASES: &[(&str, &str, bool)] = &[
     (
