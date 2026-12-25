@@ -48,8 +48,9 @@ trusted internal func set_parent(pos state: &mut State, pos index: usize, pos pa
     child.next_sibling = first;
 }
 
-// A task that outlives its starter has left it through another owner. That is normally the task that waited for the
-// starter and received its result, so the remaining children move there.
+// A task that outlives its starter has left it in the result of the starter, so it now belongs to the task that waited
+// for the starter. The borrow rules let no safe code pass it on in another way while an older task waits for the
+// starter.
 trusted internal func leave_family(pos state: &mut State, pos index: usize)
 {
     let row = entry(state, index);

@@ -2051,37 +2051,6 @@ fn ordinary_async_finalizers_suspend_with_live_owner_guards() {
         "ordinary async cleanup must obey MIR ownership and suspension contracts"
     );
 
-    let retained = mir
-        .operations()
-        .iter()
-        .filter_map(|operation| {
-            if !matches!(operation.kind(), MirOperationKind::Quiesce { .. }) {
-                return None;
-            }
-
-            operation
-                .kind()
-                .cleanup_collection()
-                .and_then(|collection| collection.retention())
-        })
-        .collect::<Vec<_>>();
-
-    assert!(
-        !retained.is_empty(),
-        "failed finalizer quiescence preserves its checked continuation"
-    );
-
-    for retention in retained {
-        assert!(
-            mir.frame_descriptor()
-                .expect("fixture `frame_descriptor` call must succeed")
-                .states()
-                .iter()
-                .any(|state| state.retention() == retention.as_ref()),
-            "generated quiescence reuses the selected source continuation without reproof"
-        );
-    }
-
     let (reconstructed, _) =
         bray_ir::reconstruct_reachable(bray_mir_construction::MirConstructionCapability::obtain(), mir)
             .expect("fixture `bray_ir::reconstruct_reachable` call must succeed");

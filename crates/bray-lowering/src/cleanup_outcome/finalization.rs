@@ -82,27 +82,16 @@ impl CleanupOutcome {
             None,
         )?;
 
-        self.resolve(
-            builder,
-            block,
-            source,
-            &place,
-            MirOperationKind::Cleanup {
-                phase: MirCleanupPhase::LifecycleResolution,
-                place: place.clone(),
-                collection: None,
-            },
-        )
+        self.resolve(builder, block, source, &place)
     }
 
-    /// Cancels the tasks of the value in `place`, then runs `resolution` on it.
+    /// Cancels the tasks of the value in `place`, then ends it.
     fn resolve(
         &self,
         builder: &mut MirUnitBuilder,
         block: MirBlockId,
         source: &MirSourceAnchor,
         place: &MirPlace,
-        resolution: MirOperationKind,
     ) -> Result<MirBlockId, MirCapacityError> {
         let broadcast = builder.push_block(source.clone(), MirBlockKind::CleanupBroadcast)?;
         let resolved = builder.push_block(source.clone(), MirBlockKind::LifecycleResolution)?;
@@ -138,7 +127,16 @@ impl CleanupOutcome {
             )),
         );
 
-        builder.push_operation(resolved, source.clone(), resolution, None)?;
+        builder.push_operation(
+            resolved,
+            source.clone(),
+            MirOperationKind::Cleanup {
+                collection: None,
+                phase: MirCleanupPhase::LifecycleResolution,
+                place: place.clone(),
+            },
+            None,
+        )?;
 
         // A failure of the resolution stays with the enclosing cleanup.
         self.check(builder, resolved, source)
