@@ -89,9 +89,8 @@ pub(crate) fn build_rust_static_library(
     target: NativeTarget,
     package: &str,
     profile: &str,
-    features: &[&str],
 ) -> Result<RustStaticLibrary, BuildError> {
-    build_rust_static_library_with_configuration(root, target, package, profile, features, NativeCompilation::Object)
+    build_rust_static_library_with_configuration(root, target, package, profile, NativeCompilation::Object)
 }
 
 pub(crate) fn build_thin_lto_rust_static_library(
@@ -100,7 +99,7 @@ pub(crate) fn build_thin_lto_rust_static_library(
     package: &str,
     profile: &str,
 ) -> Result<RustStaticLibrary, BuildError> {
-    build_rust_static_library_with_configuration(root, target, package, profile, &[], NativeCompilation::ThinLto)
+    build_rust_static_library_with_configuration(root, target, package, profile, NativeCompilation::ThinLto)
 }
 
 /// Locates the LLVM compiler-rt builtins that implement the calls LLVM code generation emits.
@@ -153,7 +152,6 @@ fn build_rust_static_library_with_configuration(
     target: NativeTarget,
     package: &str,
     profile: &str,
-    features: &[&str],
     native_compilation: NativeCompilation,
 ) -> Result<RustStaticLibrary, BuildError> {
     let target_root = xtask::workspace::cargo_target(root).join("native").join(package);
@@ -181,10 +179,6 @@ fn build_rust_static_library_with_configuration(
 
     command.arg(&target_directory);
     command.env("CARGO_BUILD_BUILD_DIR", target_directory.join("cargo"));
-
-    if !features.is_empty() {
-        command.arg("--features").arg(features.join(","));
-    }
 
     command.args(["--", "--print", "native-static-libs"]);
     configure_c_toolchain(&mut command, root, target, native_compilation);

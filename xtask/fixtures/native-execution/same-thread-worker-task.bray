@@ -1,0 +1,47 @@
+module same_thread_worker_task;
+
+using std.task;
+using std.thread;
+using std.thread.IdEquatable;
+
+async func pinned() -> bool
+    requires(same_thread_execution())
+{
+    let first: std.thread.Id = std.thread.current_id();
+
+    for _ in 0..200
+    {
+        await std.task.yield_now();
+
+        let now: std.thread.Id = std.thread.current_id();
+
+        if now != first
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Starts the task from a movable task, so that a worker can run both. The started task outlives this one.
+async func starter() -> Task<bool>
+{
+    return pinned().start();
+}
+
+async func main()
+    requires(main_thread_execution())
+{
+    for _ in 0..50
+    {
+        let inner = try await starter().start().join();
+
+        for _ in 0..5
+        {
+            await std.task.yield_now();
+        }
+
+        assert(try await inner.join(), "a pinned task changed its thread");
+    }
+}

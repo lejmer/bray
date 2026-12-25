@@ -8,11 +8,20 @@ use crate::standard_library::command::BuildError;
 pub(super) const PACKAGE_IDENTITY: &str = "std";
 
 pub(super) fn product_catalog(workspace: &Path, target: NativeTarget, product: &str) -> Result<PathBuf, BuildError> {
+    product_output(workspace, target, product, TargetOutputKind::TestCatalog)
+}
+
+pub(super) fn product_output(
+    workspace: &Path,
+    target: NativeTarget,
+    product: &str,
+    kind: TargetOutputKind,
+) -> Result<PathBuf, BuildError> {
     let destination = native_product_destination(workspace, target)?;
 
-    let name = TargetOutputName::for_native(target.object_format(), TargetOutputKind::TestCatalog)
+    let name = TargetOutputName::for_native(target.object_format(), kind)
         .file_name(product)
-        .ok_or_else(|| BuildError::conformance("native test catalog", "invalid product name"))?;
+        .ok_or_else(|| BuildError::conformance("native test product", "invalid product name"))?;
 
     Ok(destination.directory().join(name))
 }

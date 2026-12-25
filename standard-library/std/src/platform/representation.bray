@@ -232,6 +232,11 @@ internal const func successful_status(pos status: PlatformStatus) -> bool
     return status.category == 0 && status.reserved == 0;
 }
 
+internal const func is_interrupted_status(pos status: PlatformStatus) -> bool
+{
+    return status.category == 6 && status.reserved == 0;
+}
+
 internal const func is_exhausted_status(pos status: PlatformStatus) -> bool
 {
     return status.category == 7 && status.reserved == 0;

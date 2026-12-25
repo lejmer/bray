@@ -35,5 +35,3 @@ mod text;
 mod windows_crt;
 
 pub use command::run;
-pub use native_archive::rust_native_link_argument;
-pub use runtime_artifact::build_bootstrap;

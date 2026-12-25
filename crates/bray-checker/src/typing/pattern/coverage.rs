@@ -245,8 +245,9 @@ where
 
         let term = self.request.semantic_values().constant_term_data(evidence.term());
 
+        // A constant that depends on a generic argument can have any value, so no value is certain to be covered.
         let bray_symbols::ConstantTermData::Value(value) = term else {
-            return Coverage::unknown();
+            return Coverage::default();
         };
 
         let data = self.request.semantic_values().constant_value_data(*value);

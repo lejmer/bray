@@ -1,6 +1,7 @@
 mod api;
 mod batch;
 mod driver;
+mod messages;
 mod outcome_cases;
 mod outcomes;
 mod workspace;

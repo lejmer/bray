@@ -129,7 +129,7 @@ fn export_executable_template_family(
         })
         .collect::<Result<BTreeMap<_, _>, _>>()?;
 
-    let selected_target = compilation.selected_target().target();
+    let selected_target = compilation.selected_target();
 
     let codegen_target = selected_target
         .codegen_target()

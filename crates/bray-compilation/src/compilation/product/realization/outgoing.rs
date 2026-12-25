@@ -207,7 +207,6 @@ impl Compilation {
     ) -> Result<Vec<(ConcreteCodegenInstance, TypeId, CallableExecution)>, CodegenPreparationError> {
         let target = self
             .selected_target()
-            .target()
             .codegen_target()
             .expect("selected target must support concrete cleanup realization");
 

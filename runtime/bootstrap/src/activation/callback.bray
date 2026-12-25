@@ -6,7 +6,6 @@ using core.target;
 using std.memory;
 using internal bray.runtime.bootstrap.activation;
 using internal bray.runtime.bootstrap.activation.requirements;
-using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap;
 
 @copy
@@ -78,18 +77,6 @@ internal callable Invoke =
     trusted func(pos pointer: DataPointer<Invocation>)
         requires(trusted bray.runtime.bootstrap.entry.native_entry(), trusted native_invocation(pointer = pointer))
         ensures(trusted native_invocation_returned(pointer = pointer));
-
-// Source retains the whole invocation on its stack while the native adapter
-// borrows it. Metadata and lane are observations of that actual call entry.
-internal callable NativeInvoke =
-    @abi(c)
-    trusted func(
-        pos invocation: DataPointer<Invocation>,
-        pos metadata: usize,
-        pos lane: bray.runtime.bootstrap.scheduler.Lane
-    )
-        requires(trusted native_invocation(pointer = invocation))
-        ensures(trusted native_invocation_returned(pointer = invocation));
 
 // The selected cursor retains the producer and provider while the call owns
 // its two output slots. Admission can describe proposed call-entry requirements

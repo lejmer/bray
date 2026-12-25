@@ -517,13 +517,14 @@ where
         let values = self.context.semantic_values();
         let data = values.shared_constant_value_data(values.observed_constant_value(value));
 
-        if matches!(data.kind(), ConstantValueKind::StaticAddress(_)) {
-            return Err(TemplateEvaluationFailure::invalid_expression(
+        match data.kind() {
+            ConstantValueKind::StaticAddress(_) => Err(TemplateEvaluationFailure::invalid_expression(
                 bray_diagnostics::DiagnosticExpressionCategory::MemberAccess,
-            ));
+            )),
+            // The error of an invalid value is already reported.
+            ConstantValueKind::Error => Err(TemplateEvaluationFailure::Diagnosed),
+            _ => Ok(data),
         }
-
-        Ok(data)
     }
 
     pub(super) fn evaluate_construction(

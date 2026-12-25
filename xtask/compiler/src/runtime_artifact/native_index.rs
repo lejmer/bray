@@ -2,10 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-use bray_native_artifact::{
-    NativeArtifactIndex, NativeCoRetentionGroup, NativeContentDigest, NativeUnit, NativeUnitKind,
-    scan_object_archive_summary,
-};
+use bray_native_artifact::{NativeArtifactIndex, NativeCoRetentionGroup, NativeContentDigest, NativeUnit};
 use bray_runtime_interface::RuntimeArtifactPurpose;
 use bray_symbols::NativeLinkRequirement;
 use bray_target::{NativeTarget, TargetOutputKind};
@@ -25,7 +22,6 @@ pub(super) fn publish(
     output: &Path,
     producer: NativeContentDigest,
     components: &[BuiltComponent],
-    test_host_support: &Path,
 ) -> Result<[PublishedNativeIndex; 2], CommandError> {
     let payloads = output.join("native");
 
@@ -47,33 +43,27 @@ pub(super) fn publish(
                 let native_links =
                     super::native_link::runtime_native_link_requirements(target, &component.native_links);
 
-                if let Some(owner) = super::bootstrap::BrayRuntimeComponent::ALL
+                let owner = super::bootstrap::BrayRuntimeComponent::ALL
                     .into_iter()
                     .find(|owner| owner.archive_kind() == component.kind)
-                {
-                    collect_package(
-                        owner
-                            .artifact_path(output, target, TargetOutputKind::PackageImplementation)
-                            .as_path(),
-                        target,
-                        &native_links,
-                        &payloads,
-                        &mut units,
-                        &mut groups,
-                    )?;
-                } else {
-                    collect_archive(target, &component.archive, &native_links, &payloads, &mut units)?;
-                }
-            }
+                    .expect("every runtime archive belongs to a Bray component");
 
-            if has_test_host {
-                collect_archive(target, test_host_support, &[], &payloads, &mut units)?;
+                collect_package(
+                    owner
+                        .artifact_path(output, target, TargetOutputKind::PackageImplementation)
+                        .as_path(),
+                    target,
+                    &native_links,
+                    &payloads,
+                    &mut units,
+                    &mut groups,
+                )?;
             }
 
             let index = NativeArtifactIndex::try_new(target, producer, units.into_values(), groups)
                 .expect("runtime publication must preserve valid package unit and retention contracts");
 
-            let bytes = index.encode().map_err(CommandError::RuntimePartitionIndex)?;
+            let bytes = index.encode().map_err(CommandError::RuntimeNativeIndex)?;
 
             let file_name = format!("runtime-{}-native-index.bin", purpose.as_str());
             let path = output.join(&file_name);
@@ -136,26 +126,6 @@ fn collect_package(
     }
 
     Ok(())
-}
-
-fn collect_archive(
-    target: NativeTarget,
-    archive: &Path,
-    native_links: &[NativeLinkRequirement],
-    payloads: &Path,
-    units: &mut BTreeMap<NativeContentDigest, NativeUnit>,
-) -> Result<(), CommandError> {
-    let bytes = fs::read(archive).map_err(|error| CommandError::read(archive, error))?;
-    let digest = NativeContentDigest::new(Sha256::digest(&bytes).into());
-
-    let unit = NativeUnit::new(
-        digest,
-        NativeUnitKind::OpaqueArchive,
-        scan_object_archive_summary(&bytes).expect("runtime-produced foreign archive must parse"),
-        native_links.iter().cloned(),
-    );
-
-    insert_unit(target, payloads, units, unit, &bytes)
 }
 
 fn insert_unit(

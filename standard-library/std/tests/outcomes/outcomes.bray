@@ -2,7 +2,10 @@ trusted module bray.standard_library_tests.outcomes;
 
 using core.atomic;
 using core.memory;
+using std.bytes;
 using std.channel;
+using std.io;
+using std.io.StandardErrorWriter;
 using std.memory;
 using std.run;
 using std.string;
@@ -514,6 +517,62 @@ func recoverable_error() -> Result<unit, std.string.Utf8Error>
         case Ok(_) { panic("invalid UTF-8 unexpectedly decoded"); }
         case Error(error) { return Error(error); }
     }
+}
+
+@test
+async func output_before_a_panic_is_captured()
+{
+    let writing = write_half_of_the_output().start();
+
+    std.testing.assert_completed<unit>(await writing.join());
+
+    write_blocks();
+
+    write_error(&b"test|"[..]);
+
+    panic("panic after output");
+}
+
+async func write_half_of_the_output()
+{
+    write_blocks();
+
+    write_error(&b"started task|"[..]);
+}
+
+func write_error(pos text: &[u8])
+{
+    let mut error = std.io.standard_error();
+
+    std.testing.assert_ok<unit, std.io.IoError>(error.write_all(text));
+}
+
+// Writes 100000 bytes.
+func write_blocks()
+{
+    let count: i32 = 1000;
+
+    for _ in 0..count
+    {
+        std.io.print(
+            "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        );
+    }
+}
+
+@test
+func failure_message_over_the_bound()
+{
+    // The bound is 1048576 bytes.
+    let mut text = std.bytes.Buffer();
+
+    let letter: u8 = 120;
+
+    _ = text.append(letter, count = 1048577);
+
+    let message = std.testing.assert_ok<string, std.string.Utf8Error>(string.from_utf8(text.as_slice()));
+
+    std.testing.fail(&message);
 }
 
 @test

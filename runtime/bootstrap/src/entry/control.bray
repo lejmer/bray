@@ -5,9 +5,8 @@ using core.target;
 using internal bray.runtime.bootstrap.entry.bridge;
 using internal bray.runtime.bootstrap.pool;
 
-// No provider is selected for an ordinary synchronous entry. A native provider
-// installs its scoped control callback with the existing entry bridge. Bray task
-// execution registers the control of its current task.
+// An ordinary synchronous entry has no control. Task execution selects the control of its current task, a native thread
+// registers one for its own run, and a test host answers for the synchronous root of its test.
 @abi(c)
 trusted internal func observe() -> u8
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
@@ -52,7 +51,7 @@ trusted internal func leave_cleanup()
 }
 
 // Only Bray task execution continues other tasks while a thread blocks, so an
-// announcement reaches its control even where a native provider is installed.
+// announcement reaches its control even where a thread has selected another one.
 // A failed worker start leaves the blocked worker's tasks to the remaining
 // workers, so an announcement has no failure.
 @abi(c)

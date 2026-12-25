@@ -1,0 +1,116 @@
+@link(name = "bray_native_entry_caller")
+trusted module foreign_entry_cleanup;
+
+using core.atomic;
+using std.task;
+using std.thread;
+
+callable Callback =
+    @abi(c)
+    func();
+
+@abi(c)
+@symbol(name = "bray_native_entry_call")
+extern trusted func call_from_c(pos callback: Callback)
+    uses(foreign_call);
+
+static CLEANED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static ENTERED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+struct Session
+{
+    async finalize()
+    {
+        await std.task.yield_now();
+
+        _ = core.atomic.fetch_add<usize, 3>(&CLEANED, value = 1);
+    }
+}
+
+func fail_with_session()
+{
+    let session: Session = {};
+
+    panic("probe");
+}
+
+func wait_for_session()
+{
+    let failed = catch
+    {
+        fail_with_session();
+
+        yield unit;
+    };
+
+    assert(failed matches Error(_), "the failure was lost");
+}
+
+@abi(c)
+func nested()
+{
+    _ = core.atomic.fetch_add<usize, 3>(&ENTERED, value = 1);
+
+    wait_for_session();
+}
+
+trusted func enter_again()
+    uses(foreign_call)
+{
+    let callback: Callback = nested;
+
+    trusted call_from_c(callback);
+}
+
+// The thread is already leaving the program when C calls back and when its own cleanup waits again.
+struct Local
+{
+    value: usize;
+
+    finalize()
+    {
+        enter_again();
+        wait_for_session();
+    }
+}
+
+@thread_local
+static LOCAL: Local =
+{
+    value = 7
+};
+
+// The product ends after its threads have cleaned their own statics.
+struct Order
+{
+    value: usize;
+
+    finalize()
+    {
+        assert(core.atomic.load<usize, 1>(&ENTERED) == 2, "a thread skipped its callback");
+        assert(core.atomic.load<usize, 1>(&CLEANED) == 4, "a thread skipped its cleanup");
+    }
+}
+
+static ORDER: Order =
+{
+    value = 1
+};
+
+func read(pos state: usize) -> usize
+{
+    return LOCAL.value + state;
+}
+
+func main()
+{
+    assert(ORDER.value == 1, "the product static is live");
+    assert(read(0) == 7, "the main thread reached another value");
+
+    match consume std.thread.start<usize, usize>(read, 1)
+    {
+        case Ok(mut thread) { assert((try thread.join()) == 8, "the thread reached another value"); }
+        case Error(_) { panic("the thread was refused"); }
+    }
+}

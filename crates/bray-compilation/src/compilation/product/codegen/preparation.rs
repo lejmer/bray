@@ -389,7 +389,7 @@ impl Compilation {
     ) -> Result<bray_ir::MirUnit, NativeProductPlanningError> {
         // Generated host MIR owns its target and host contracts after this query returns.
         let host_target = source_roots.first().map_or_else(
-            || bray_ir::MirTargetContract::new(target.profile().clone(), self.selected_target().target().runtime_abi()),
+            || bray_ir::MirTargetContract::new(target.profile().clone(), self.selected_target().runtime_abi()),
             |root| root.key().target().clone(),
         );
 
@@ -619,7 +619,6 @@ mod tests {
 
         let target = compilation
             .selected_target()
-            .target()
             .codegen_target()
             .expect("fixture target must support code generation");
 

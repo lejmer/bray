@@ -206,11 +206,6 @@ fn package_interface_contribution(plan: &EmissionPlan) -> Result<Option<Artifact
         return Err(PublicationError::new(id, PublicationErrorKind::InvalidContribution));
     };
 
-    // The compiler encodes the package interface it plans to publish.
-    interface
-        .validate_integrity()
-        .unwrap_or_else(|error| panic!("the planned package interface must be intact: {error:?}"));
-
     let content = ArtifactContent::try_new(interface.shared_bytes())
         .unwrap_or_else(|error| panic!("an in-memory package interface length fits in u64: {error:?}"));
 

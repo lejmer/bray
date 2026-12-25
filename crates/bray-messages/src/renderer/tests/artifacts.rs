@@ -166,14 +166,14 @@ fn runtime_roles_render_as_catalog_phrases_and_platform_roles_as_spellings() {
         .with_arg(DiagnosticArg::runtime_artifact_problem(
             DiagnosticRuntimeArtifactProblem::MissingRoleOwner {
                 purpose: DiagnosticRuntimeArtifactPurpose::Product,
-                role: DiagnosticRuntimeRole::ExecutionOwnerCurrent,
+                role: DiagnosticRuntimeRole::TaskAllocation,
             },
         ));
 
     assert_eq!(
         DiagnosticRenderer::english().render(&ownership).message(),
         "runtime artifact metadata is invalid: runtime/bray-runtime.brayrt: product runtime surface has no owner for \
-         role: current execution owner"
+         role: task allocation"
     );
 
     let conflict = DiagnosticForeignQueryFailure::new(DiagnosticForeignQueryReason::ConflictingSourceRoles, [])

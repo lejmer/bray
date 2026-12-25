@@ -1,0 +1,142 @@
+internal module bray.runtime.test_host.reader;
+
+using std.bytes;
+
+/// The first thing that is wrong with a message from the runner.
+internal union Fault
+{
+    Truncated;
+    UnexpectedMagic;
+    UnsupportedVersion;
+    UnknownValue;
+    TooLong;
+    InvalidText;
+    MissingValue;
+    TrailingBytes;
+}
+
+/// Reads the fields of one message in order. After a fault every field reads as zero, so a caller checks the fault
+/// once, after the last field.
+internal struct Reader
+{
+    mut offset: usize;
+    mut fault: Fault?;
+
+    mut func fail(pos fault: Fault)
+    {
+        if self.fault matches none
+        {
+            self.fault = fault;
+        }
+    }
+
+    // Steps over `count` bytes and returns where they start.
+    mut func skip(pos bytes: &[u8], pos count: usize) -> usize
+    {
+        let start = self.offset;
+
+        if self.fault matches ?_ || count > bytes.length() - start
+        {
+            self.fail(Truncated);
+
+            return start;
+        }
+
+        self.offset = start + count;
+
+        return start;
+    }
+
+    mut func number(pos bytes: &[u8], pos width: usize) -> u64
+    {
+        let start = self.skip(bytes, width);
+
+        if self.fault matches ?_
+        {
+            return 0;
+        }
+
+        let mut value: u64 = 0;
+
+        for index in 0..width
+        {
+            value |= bytes[start + index] as u64 << index as u64 * 8;
+        }
+
+        return value;
+    }
+
+    mut func byte(pos bytes: &[u8]) -> u64
+    {
+        return self.number(bytes, 1);
+    }
+
+    mut func word(pos bytes: &[u8]) -> u64
+    {
+        return self.number(bytes, 4);
+    }
+
+    mut func long(pos bytes: &[u8]) -> u64
+    {
+        return self.number(bytes, 8);
+    }
+
+    // The marker of an optional field.
+    mut func present(pos bytes: &[u8]) -> bool
+    {
+        let marker = self.byte(bytes);
+
+        if marker > 1
+        {
+            self.fail(UnknownValue);
+        }
+
+        return marker == 1;
+    }
+
+    mut func digest(pos bytes: &[u8])
+    {
+        if self.word(bytes) != 32
+        {
+            self.fail(UnknownValue);
+        }
+
+        _ = self.skip(bytes, 32);
+    }
+
+    // Every message starts with its magic and the version of the protocol.
+    mut func header(pos bytes: &[u8], pos magic: &[u8])
+    {
+        let start = self.skip(bytes, magic.length());
+
+        if self.fault matches none
+        {
+            if !std.bytes.equals(&bytes[start..self.offset], magic)
+            {
+                self.fail(UnexpectedMagic);
+            }
+        }
+
+        if self.word(bytes) != 1
+        {
+            self.fail(UnsupportedVersion);
+        }
+    }
+
+    mut func finish(pos bytes: &[u8])
+    {
+        if self.offset != bytes.length()
+        {
+            self.fail(TrailingBytes);
+        }
+    }
+}
+
+internal func reader() -> Reader
+{
+    return
+    {
+        offset = 0,
+        fault = none
+    };
+}

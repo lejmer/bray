@@ -1,0 +1,140 @@
+@target(target.platform.native_threads)
+trusted module bray.runtime.bootstrap.tests.entry;
+
+using core.atomic;
+using core.memory;
+using std.memory;
+using std.memory.function;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.entry;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.host;
+
+const UNOBSERVED: u64 = 1000;
+
+static OBSERVED_STATUS: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(UNOBSERVED);
+
+static CALLS: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
+
+// An entry can't start on a thread while another thread is the main thread.
+@test
+trusted func a_test_that_never_starts_reports_the_original_status()
+    uses(raw_memory, unchecked_alias)
+{
+    let synchronization = trusted &bray_runtime_bootstrap.bray.runtime.bootstrap.host.synchronization_pointer().*;
+    let main = core.atomic.load<u64, 1>(&synchronization.main);
+    let displaced = exchange_registration(recording_registration());
+
+    core.atomic.store<u64, 2>(&synchronization.main, main + 1);
+
+    let status = start_entry();
+
+    core.atomic.store<u64, 2>(&synchronization.main, main);
+
+    _ = exchange_registration(displaced);
+
+    assert(status == bray_runtime_bootstrap.bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE);
+    assert(core.atomic.load<u64, 0>(&OBSERVED_STATUS) == status as u64);
+    assert(core.atomic.load<u32, 0>(&CALLS) == 0);
+}
+
+trusted func start_entry() -> u32
+{
+    let mut outcome = bray_runtime_bootstrap.bray.runtime.bootstrap.allocation_failure(
+        bray_runtime_bootstrap.bray.runtime.bootstrap.consume_address()
+    );
+
+    let prepare = trusted lambda()
+        ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.entry.native_entry())
+        executes(pure, total) {};
+
+    prepare();
+
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.entry.root(
+        callback_address(),
+        0,
+        std.memory.address_of_mut<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportOutcome>(&mut outcome)
+    );
+}
+
+trusted func callback_address() -> DataPointer<u8>
+    uses(layout_reinterpret)
+{
+    let callback: bray_runtime_bootstrap.bray.runtime.bootstrap.entry.Callback = body;
+
+    return trusted std.memory.function.to_data<bray_runtime_bootstrap.bray.runtime.bootstrap.entry.Callback>(
+        trusted std.memory.function_address<bray_runtime_bootstrap.bray.runtime.bootstrap.entry.Callback>(callback)
+    );
+}
+
+@abi(c)
+trusted func body(
+    pos context: usize,
+    pos outcome: DataPointer<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportOutcome>,
+    pos records: DataPointer<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportRecords>
+)
+    requires(
+        trusted core.memory.valid_read<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportRecords>(
+            pointer = records,
+            count = 1
+        ),
+        trusted core.memory.initialized_as<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportRecords>(
+            pointer = records
+        ),
+        trusted core.memory.aligned_for<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportRecords>(pointer = records)
+    )
+    ensures(
+        trusted core.memory.valid_read<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportRecords>(
+            pointer = records,
+            count = 1
+        ),
+        trusted core.memory.initialized_as<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportRecords>(
+            pointer = records
+        ),
+        trusted core.memory.aligned_for<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportRecords>(pointer = records)
+    )
+{
+    _ = context;
+    _ = outcome;
+    _ = core.atomic.fetch_add<u32, 0>(&CALLS, 1);
+}
+
+@abi(c)
+trusted func control(pos operation: u32) -> u32
+{
+    _ = operation;
+
+    return 0;
+}
+
+func exchange_registration(
+    pos registration: (bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Registration?)
+) -> bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Registration?
+{
+    let mut guard = bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.REGISTRATION.lock();
+
+    return std.memory.replace<(bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Registration?)>(
+        guard.get(),
+        registration
+    );
+}
+
+func recording_registration() -> bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Registration
+{
+    return
+    {
+        host = record,
+        control = control
+    };
+}
+
+func record(pos event: bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event) -> u32
+{
+    if let bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.Outcome(state = 3, payload = payload) =
+        event
+    {
+        core.atomic.store<u64, 0>(&OBSERVED_STATUS, payload as u64);
+    }
+
+    return 0;
+}

@@ -4,7 +4,6 @@ using std.memory;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.thread.destruction;
 using internal bray.runtime.bootstrap.host.attachment;
-using internal bray.runtime.bootstrap.entry.bridge;
 
 func probe_explicit_scope()
 {
@@ -67,19 +66,6 @@ func probe_acquire_attachment()
 func probe_mark_main()
 {
     _ = bray.runtime.bootstrap.host.thread_attachment_mark_main();
-}
-
-func probe_bridge_install()
-{
-    _ = bray.runtime.bootstrap.entry.bridge.install(
-        std.memory.null<bray.runtime.bootstrap.entry.bridge.NativeCallbacks>(),
-        std.memory.null<bray.runtime.bootstrap.entry.bridge.NativeCallbacks>(),
-    );
-}
-
-func probe_bridge_current()
-{
-    _ = bray.runtime.bootstrap.entry.bridge.current();
 }
 
 func probe_fabricated_owner()

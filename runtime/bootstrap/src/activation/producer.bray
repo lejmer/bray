@@ -7,7 +7,6 @@ using std.memory;
 using std.memory.function;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.activation;
-using internal bray.runtime.bootstrap.scheduler;
 using internal bray.runtime.bootstrap.host.product;
 
 trusted internal predicate producer_returned(output: DataPointer<bray.runtime.bootstrap.activation.Progress>);
@@ -47,22 +46,6 @@ trusted internal func producer_address<F>(pos owner: &Invocation, pos pointer: D
     uses(layout_reinterpret)
 {
     return trusted std.memory.function.from_data<F>(pointer);
-}
-
-// Source callbacks contain abnormal outcomes in Progress. Providers that unwind
-// use the installed native invocation adapter for the same call scope.
-@abi(c)
-trusted internal func invoke_producer(pos mut owner: Invocation) -> Invocation
-    requires(
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted authorized(owner = &owner.acquisition),
-        trusted outputs_owned(owner = &owner.acquisition)
-    )
-    ensures(trusted returned(owner = &result.acquisition))
-{
-    trusted execute_producer(&mut owner);
-
-    return owner;
 }
 
 // The caller can retain a scoped view of this actual invocation while the
@@ -185,19 +168,4 @@ internal func completed_producer_progress() -> bray.runtime.bootstrap.activation
     progress.kind = 1;
 
     return progress;
-}
-
-// The invocation remains owned here through the foreign call. Native code
-// borrows its complete packet and returns the producer's exclusive outputs.
-trusted internal func execute_native(
-    pos owner: &mut Invocation,
-    pos callback: NativeInvoke,
-    pos metadata: usize,
-    pos lane: bray.runtime.bootstrap.scheduler.Lane
-)
-    requires(trusted authorized(owner = &owner.acquisition), trusted outputs_owned(owner = &owner.acquisition))
-    ensures(trusted returned(owner = &owner.acquisition))
-    uses(foreign_call)
-{
-    trusted callback(trusted native_pointer(owner), metadata, lane);
 }

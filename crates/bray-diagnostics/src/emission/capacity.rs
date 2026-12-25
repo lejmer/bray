@@ -97,8 +97,6 @@ pub enum DiagnosticSemanticData {
     GenericSubstitution,
     /// Implementations.
     Implementation,
-    /// Implementation candidates.
-    ImplementationCandidate,
     /// Implementation using clauses.
     ImplementationUsing,
     /// Imported templates.
@@ -129,8 +127,6 @@ pub enum DiagnosticSemanticData {
     TraitApplication,
     /// Types.
     Type,
-    /// Lifecycle members.
-    LifecycleMember,
     /// Type surfaces.
     TypeSurface,
     /// Diagnostics.
@@ -151,7 +147,6 @@ impl DiagnosticSemanticData {
             Self::GenericConstraint => "generic_constraint",
             Self::GenericSubstitution => "generic_substitution",
             Self::Implementation => "implementation",
-            Self::ImplementationCandidate => "implementation_candidate",
             Self::ImplementationUsing => "implementation_using",
             Self::ImportedTemplate => "imported_template",
             Self::IterationProtocol => "iteration_protocol",
@@ -167,7 +162,6 @@ impl DiagnosticSemanticData {
             Self::ContainingModule => "containing_module",
             Self::TraitApplication => "trait_application",
             Self::Type => "type",
-            Self::LifecycleMember => "lifecycle_member",
             Self::TypeSurface => "type_surface",
             Self::Diagnostic => "diagnostic",
         }

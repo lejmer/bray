@@ -16,7 +16,6 @@ pub(in crate::runtime_artifact) enum CommandError {
     Workspace(String),
     InputIdentity(String),
     DependencyAudit(crate::dependency_audit::DependencyAuditError),
-    NativeArchive(crate::native_archive::BuildError),
     Bootstrap(String),
     StandardLibraryBundle(String),
     Read {
@@ -28,10 +27,8 @@ pub(in crate::runtime_artifact) enum CommandError {
         error: std::io::Error,
     },
     MetadataContract,
-    RoleContract(String),
     TemporaryDirectory(std::io::Error),
     NonUtf8Path,
-    NonUtf8ArchiveListing(std::str::Utf8Error),
     Rustc(std::io::Error),
     NativeSymbolInspection(crate::native_symbols::InspectionError),
     NativeCompilerToolUnavailable(bray_tooling::LlvmToolPathError),
@@ -44,12 +41,8 @@ pub(in crate::runtime_artifact) enum CommandError {
         kind: RuntimeArchiveKind,
         forbidden: Vec<String>,
     },
-    RuntimePartitionTool(std::io::Error),
-    RuntimePartitionToolUnavailable(bray_tooling::LlvmToolPathError),
-    RuntimePartitionFailed,
-    RuntimePartitionIndex(bray_native_artifact::NativeIndexError),
-    RuntimePartitionResolution(bray_native_artifact::NativeResolutionError),
-    RuntimePartitionMissingOwner(RuntimeArchiveKind),
+    RuntimeArchiver(std::io::Error),
+    RuntimeNativeIndex(bray_native_artifact::NativeIndexError),
     SynchronousLinkMapBoundary(String),
     BootstrapLinkMapBoundary(String),
     HostTarget,
@@ -62,6 +55,7 @@ pub(in crate::runtime_artifact) enum CommandError {
     BootstrapSmokeOutput,
     ObservationSmoke(String),
     EntrySmoke(String),
+    PackageTests(String),
     CleanupReportMissing,
 }
 
@@ -95,23 +89,20 @@ impl fmt::Display for CommandError {
             Self::Workspace(error) => formatter.write_str(error),
             Self::InputIdentity(error) => formatter.write_str(error),
             Self::DependencyAudit(error) => write!(formatter, "{error}"),
-            Self::NativeArchive(error) => write!(formatter, "{error}"),
-            Self::Bootstrap(error) | Self::StandardLibraryBundle(error) => formatter.write_str(error),
+            Self::Bootstrap(error) | Self::StandardLibraryBundle(error) | Self::PackageTests(error) => {
+                formatter.write_str(error)
+            }
             Self::Read { path, error } => {
                 write!(formatter, "could not read {}: {error}", path.display())
             }
             Self::Write { path, error } => {
                 write!(formatter, "could not write {}: {error}", path.display())
             }
-            Self::RoleContract(error) => formatter.write_str(error),
             Self::MetadataContract => formatter.write_str("runtime artifact metadata contract is invalid"),
             Self::TemporaryDirectory(error) => {
                 write!(formatter, "could not create smoke-test directory: {error}")
             }
             Self::NonUtf8Path => formatter.write_str("runtime archive path is not valid UTF-8"),
-            Self::NonUtf8ArchiveListing(error) => {
-                write!(formatter, "runtime archive listing is not valid UTF-8: {error}")
-            }
             Self::Rustc(error) => write!(formatter, "could not run rustc: {error}"),
             Self::NativeSymbolInspection(error) => {
                 write!(formatter, "could not inspect runtime archive symbols: {error}")
@@ -135,21 +126,11 @@ impl fmt::Display for CommandError {
                     forbidden.join(", ")
                 )
             }
-            Self::RuntimePartitionTool(error) => {
-                write!(formatter, "could not run runtime archive partition tool: {error}")
+            Self::RuntimeArchiver(error) => {
+                write!(formatter, "could not run the archiver for runtime objects: {error}")
             }
-            Self::RuntimePartitionToolUnavailable(error) => {
-                write!(formatter, "llvm-ar is unavailable for runtime archive partitioning: {error}")
-            }
-            Self::RuntimePartitionFailed => formatter.write_str("runtime archive partitioning failed"),
-            Self::RuntimePartitionIndex(error) => {
+            Self::RuntimeNativeIndex(error) => {
                 write!(formatter, "runtime member index is invalid: {error:?}")
-            }
-            Self::RuntimePartitionResolution(error) => {
-                write!(formatter, "runtime member selection failed: {error:?}")
-            }
-            Self::RuntimePartitionMissingOwner(kind) => {
-                write!(formatter, "runtime {kind:?} partition owns no archive members")
             }
             Self::SynchronousLinkMapBoundary(detail) => {
                 write!(formatter, "synchronous runtime link map is invalid: {detail}")

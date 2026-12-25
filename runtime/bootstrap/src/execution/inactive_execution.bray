@@ -106,7 +106,7 @@ trusted internal func inactive_execution_action(
         thread = active.thread
     };
 
-    let (reference, admission) = trusted admit_source_task(selected, true, secured = true);
+    let (reference, admission) = trusted admit_source_task(selected, secured = true);
 
     if reference matches none
     {

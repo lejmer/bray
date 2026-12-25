@@ -574,39 +574,17 @@ impl<'report> From<&'report TestOutcome> for JsonTestOutcome<'report> {
     }
 }
 
-/// Every cleanup cause with its count and first status, zeros included, so the shape stays stable.
 #[derive(Serialize)]
 struct JsonCleanupFailures {
-    execution_scopes: JsonCleanupCause,
-    thread_attachments: JsonCleanupCause,
-    entry_continuations: JsonCleanupCause,
-    product_task_entries: JsonCleanupCause,
-    timeout_registrations: JsonCleanupCause,
-}
-
-#[derive(Serialize)]
-struct JsonCleanupCause {
     count: u32,
     first_status: Option<u32>,
-}
-
-impl From<bray_test_protocol::TestCleanupCause> for JsonCleanupCause {
-    fn from(cause: bray_test_protocol::TestCleanupCause) -> Self {
-        Self {
-            count: cause.count,
-            first_status: cause.first_status,
-        }
-    }
 }
 
 impl From<bray_test_protocol::TestCleanupFailures> for JsonCleanupFailures {
     fn from(failures: bray_test_protocol::TestCleanupFailures) -> Self {
         Self {
-            execution_scopes: failures.execution_scopes.into(),
-            thread_attachments: failures.thread_attachments.into(),
-            entry_continuations: failures.entry_continuations.into(),
-            product_task_entries: failures.product_task_entries.into(),
-            timeout_registrations: failures.timeout_registrations.into(),
+            count: failures.count,
+            first_status: failures.first_status,
         }
     }
 }
@@ -741,13 +719,7 @@ const fn infrastructure_failure(kind: TestInfrastructureFailureKind) -> &'static
         TestInfrastructureFailureKind::ResultMalformed(_) => "result_malformed",
         TestInfrastructureFailureKind::ResultUnsupportedVersion => "result_unsupported_version",
         TestInfrastructureFailureKind::ResultResourceLimit(_) => "result_resource_limit",
-        TestInfrastructureFailureKind::TimeoutRuntime => "timeout_runtime",
-        TestInfrastructureFailureKind::TimeoutCallbackResources => "timeout_callback_resources",
-        TestInfrastructureFailureKind::TimeoutDeadlineOverflow => "timeout_deadline_overflow",
-        TestInfrastructureFailureKind::TimeoutCapacity => "timeout_capacity",
-        TestInfrastructureFailureKind::TimeoutStorage => "timeout_storage",
-        TestInfrastructureFailureKind::TimeoutIdentityExhausted => "timeout_identity_exhausted",
-        TestInfrastructureFailureKind::TimeoutClosed => "timeout_closed",
+        TestInfrastructureFailureKind::HostThreadStart => "host_thread_start",
         TestInfrastructureFailureKind::TimeoutClock(_) => "timeout_clock",
     }
 }

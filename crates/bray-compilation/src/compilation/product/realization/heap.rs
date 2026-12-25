@@ -344,7 +344,6 @@ mod tests {
 
         let target = compilation
             .selected_target()
-            .target()
             .codegen_target()
             .expect("fixture target must support code generation");
 

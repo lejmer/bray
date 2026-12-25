@@ -5,7 +5,7 @@ impl super::Compilation {
         &self,
         selected_runtime: Option<bray_runtime_interface::RuntimeIdentity>,
     ) -> Result<bray_package_interface::PackageImplementationConfiguration, bray_codegen::CodegenTargetBuildError> {
-        let selected_target = self.selected_target().target();
+        let selected_target = self.selected_target();
         let codegen_target = selected_target.codegen_target()?;
 
         // The target profile and panic ABI are immutable identity values owned by the bundle.
@@ -18,7 +18,7 @@ impl super::Compilation {
 
     /// Returns the target that the bodies of this compilation are lowered for.
     pub(in crate::compilation) fn mir_target(&self) -> bray_ir::MirTargetContract {
-        let target = self.selected_target().target();
+        let target = self.selected_target();
 
         bray_ir::MirTargetContract::new(target.profile().clone(), target.runtime_abi())
     }

@@ -340,13 +340,8 @@ pub(super) fn compile_fixture(
         .join("runtime-bootstrap-standard-library")
         .join(native.target.as_str());
 
-    let (inputs, links) = crate::native_package::standard_library_inputs(
-        &[implementation],
-        native.target,
-        &standard_library,
-        [],
-        output,
-    )?;
+    let (inputs, links) =
+        crate::native_package::standard_library_inputs(&[implementation], native.target, &standard_library, output)?;
 
     let archive = TargetOutputName::for_native(native.target.object_format(), TargetOutputKind::StaticLibrary)
         .file_name("bray_runtime_bootstrap")

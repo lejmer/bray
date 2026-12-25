@@ -153,11 +153,6 @@ pub(in crate::compilation) fn resolved_input_type(
 ) -> Result<TypeId, FactQueryError> {
     let constants = compilation.checked_constant_terms(template)?;
 
-    assert!(
-        !constants.diagnostics().has_errors(),
-        "checked template input has valid constant type arguments"
-    );
-
     Ok(
         bray_checker::resolve_type_expression_template(
             compilation.semantic_value_store()?,

@@ -15,6 +15,7 @@ use bray_syntax::{
 
 use super::super::context::CompilationBindingContext;
 use crate::compilation::binder::semantic_contract_binding_error as binding_contract;
+use crate::compilation::state::catalog_fragment;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryViolation};
 
 pub(super) struct CallableSurface {
@@ -390,14 +391,7 @@ pub(in crate::compilation) fn with_declaration_root<R>(
 
     let surface = compiler_known_surface(context.symbols, symbol)?;
 
-    let fragment = surface.syntax_fragment().unwrap_or_else(|cause| {
-        panic!(
-            "semantic PreparsedSyntax construction failed: symbol={:?}, cause={:?}",
-            symbol, cause
-        )
-    });
-
-    consume(fragment.root())
+    consume(catalog_fragment(surface.source_id()).root())
 }
 
 pub(super) fn syntax_node_for_anchor<'syntax>(

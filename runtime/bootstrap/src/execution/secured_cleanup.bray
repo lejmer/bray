@@ -663,24 +663,6 @@ trusted internal func shared_context(pos attachment: bray.runtime.bootstrap.host
 internal func shared_configuration() -> Configuration
     ensures(trusted native_configuration(owner = &result))
 {
-    // An execution of Bray code needs no hooks of a native host.
-    let absent = trusted lambda() -> core.memory.SharedPointer<u8>
-        executes(pure, total)
-    {
-        let address = std.memory.null<u8>();
-
-        let unshared = trusted lambda(pos address: DataPointer<u8>)
-            ensures(trusted core.memory.shared_access<u8>(pointer = address))
-            executes(pure, total) {};
-
-        unshared(address);
-
-        return
-        {
-            address = address
-        };
-    };
-
     let acquire = trusted lambda() -> Acquisition
         ensures(trusted configuration_owned(owner = &result))
         executes(pure, total)
@@ -693,11 +675,6 @@ internal func shared_configuration() -> Configuration
         acquisition = acquire(),
         tasks = std.numeric.USIZE_MAX,
         timers = std.numeric.USIZE_MAX,
-        capabilities = 15,
-        invoke = absent(),
-        admit_context = absent(),
-        release_context = absent(),
-        scope_enter = 0,
-        scope_finish = 0
+        capabilities = 15
     };
 }

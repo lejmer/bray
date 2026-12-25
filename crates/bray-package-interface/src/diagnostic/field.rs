@@ -29,8 +29,6 @@ pub enum InterfaceValidationField {
     SectionRevision,
     /// Section compatibility policy.
     SectionCompatibility,
-    /// Section payload encoding.
-    SectionEncoding,
     /// Section payload offset.
     SectionOffset,
     /// Encoded byte length.

@@ -253,7 +253,7 @@ impl Compilation {
             ));
         }
 
-        let selected = self.selected_target().target().profile().identity();
+        let selected = self.selected_target().profile().identity();
 
         if request.target() != selected || target_outputs.profile().identity() != selected {
             // The boundary error owns both Arc-backed identities after the compilation borrow ends.
@@ -492,17 +492,22 @@ impl Compilation {
         }
 
         if let Some((interface, bundle)) = package_implementation {
-            let artifacts = match (native, staging.as_ref(), backend.as_ref()) {
-                (Some(native), Some(staging), Some(backend)) => crate::profile::profile_operation(
+            // A library without generated code has no backend contributions, yet its native
+            // implementation still publishes an empty index.
+            let publishes_native = backend.is_some() && staging.is_some()
+                || plan.request().artifact(ArtifactKind::PackageNativeImplementation).is_some();
+
+            let artifacts = match native.filter(|_| publishes_native) {
+                Some(native) => crate::profile::profile_operation(
                     self.state.fact_runtime.profile(),
                     bray_profile::ProfileOperation::NativePackageAssembly,
                     || {
                         package_native_implementation(
                             self,
                             plan,
-                            staging,
+                            staging.as_ref(),
                             native,
-                            backend,
+                            backend.as_ref(),
                             &interface,
                             &bundle,
                             linking.map(|linking| (linking.linker, linking.inputs)),
@@ -511,7 +516,7 @@ impl Compilation {
                     },
                     crate::profile::result_outcome,
                 )?,
-                _ => vec![(
+                None => vec![(
                     ArtifactKind::PackageImplementation,
                     bray_package_interface::PackageImplementationArtifact::try_from_export_bundle(
                         &interface,
@@ -692,7 +697,7 @@ mod tests {
         let product = ProductIdentity::try_new(public_package, "tests")
             .unwrap_or_else(|| panic!("public test product identity must be valid"));
 
-        let selected = compilation.selected_target().target().profile().clone();
+        let selected = compilation.selected_target().profile().clone();
 
         let host = test_executable_host_contract_for(product.clone(), selected.identity().clone());
 

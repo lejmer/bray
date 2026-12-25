@@ -10,7 +10,10 @@ use super::super::{
     CompilerKnownSymbolRoleRegistry,
 };
 use super::lookup::{add_member_entry, build_member_indexes};
-use super::signature::{CompilerKnownSignatureSymbols, allocate_signature_symbols, order_completion_children};
+use super::signature::{
+    CatalogDeclaration, CompilerKnownSignatureSymbols, allocate_signature_symbols, catalog_declarations,
+    order_completion_children,
+};
 use super::support::required_declaration_value;
 use super::validation::{resolve_declaration_symbol_kinds, validate_scope_id};
 use crate::allocator::SymbolIdAllocator;
@@ -169,14 +172,16 @@ impl CompilerKnownSymbolProvider {
 
         let declaration_keys = declaration_keys(catalog, &descriptor_symbols)?;
 
+        let catalog_declarations = catalog_declarations(catalog)?;
+
         let signature_symbols =
-            allocate_signature_symbols(catalog, &descriptor_symbols, &declaration_keys, &mut allocator)?;
+            allocate_signature_symbols(&catalog_declarations, &descriptor_symbols, &declaration_keys, &mut allocator)?;
 
         let declarations = build_declarations(
             catalog,
+            &catalog_declarations,
             &scope_symbols,
             &descriptor_symbols,
-            &declaration_symbols,
             declaration_keys,
             signature_symbols,
             module_members,
@@ -605,9 +610,9 @@ fn declaration_keys(
 
 fn build_declarations(
     catalog: &CompilerKnownCatalog,
+    catalog_declarations: &[CatalogDeclaration<'_>],
     scopes: &BTreeMap<CompilerKnownScopeKey, CompilerKnownScopeSymbolId>,
     descriptor_symbols: &BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
-    stable_symbols: &BTreeMap<CompilerKnownDeclarationKey, AnySymbolId>,
     mut declaration_keys: BTreeMap<CompilerKnownDeclarationId, SymbolKey>,
     signature_symbols: CompilerKnownSignatureSymbols,
     mut member_entries: BTreeMap<AnySymbolId, Vec<MemberEntry<AnySymbolId>>>,
@@ -621,7 +626,7 @@ fn build_declarations(
     let mut relationships = RelationshipIndex::new(SymbolId::new(0));
     let mut identities = Vec::new();
 
-    for descriptor in catalog.compiler_known_declarations() {
+    for CatalogDeclaration { descriptor, surface, signature } in catalog_declarations {
         let symbol = required_declaration_value(descriptor_symbols, descriptor.id()).copied()?;
 
         let owner = declaration_owner(catalog, descriptor, scopes, descriptor_symbols)?;
@@ -640,21 +645,15 @@ fn build_declarations(
             });
         };
 
-        let Some(surface) = catalog.declaration_surface(descriptor.surface()) else {
-            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() });
-        };
-
         let surface_matches = surface.kind() == descriptor.kind()
             || descriptor.kind() == bray_compiler_known::CatalogDeclarationKind::TrustedCapability
                 && surface.kind() == bray_compiler_known::CatalogDeclarationKind::Predicate;
 
-        if !surface_matches || stable_symbols.get(descriptor.key()) != Some(&symbol) {
+        if !surface_matches {
             return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() });
         }
 
         relationships.add_symbol(symbol, owner);
-
-        let signature = surface.signature();
 
         if signature.is_mutable() {
             relationships.allow_mutation(symbol);

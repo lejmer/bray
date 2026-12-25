@@ -34,17 +34,6 @@ pub(super) fn runtime_platform_services(
         .copied()
 }
 
-fn runtime_platform_symbols(
-    runtime: Option<&RuntimeArtifactPlan>,
-) -> BTreeSet<bray_runtime_interface::BinarySymbolName> {
-    runtime_platform_services(runtime)
-        .map(|role| {
-            bray_runtime_interface::BinarySymbolName::try_new(role.native_symbol())
-                .expect("platform service catalog must publish valid native symbol names")
-        })
-        .collect()
-}
-
 impl Compilation {
     #[expect(
         clippy::too_many_arguments,
@@ -100,8 +89,6 @@ impl Compilation {
             );
         }
 
-        let platform_override_symbols = runtime_platform_symbols(runtime.as_ref());
-
         if let Some(product_host) = product_host {
             imported_symbols.extend(
                 product_host
@@ -154,8 +141,6 @@ impl Compilation {
         let mut preservation_roots = super::plan::product_preservation_roots(mappings, product_host)
             .cloned()
             .collect::<BTreeSet<_>>();
-
-        preservation_roots.extend(platform_override_symbols);
 
         if let Some(host) = host {
             preservation_roots.insert(host.native_entry().clone());

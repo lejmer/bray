@@ -951,11 +951,11 @@ func after(pos value: i32) -> i32
         assert!(previous.state.source_unit_syntax[0].shares_storage_with(&updated.state.source_unit_syntax[0]));
 
         assert_eq!(
-            previous.selected_target().target().runtime_abi(),
+            previous.selected_target().runtime_abi(),
             bray_runtime_interface::EXECUTION_ABI_VERSION
         );
 
-        assert_eq!(updated.selected_target().target().runtime_abi(), RuntimeAbiVersion::new(1, 1));
+        assert_eq!(updated.selected_target().runtime_abi(), RuntimeAbiVersion::new(1, 1));
     }
 
     #[test]
@@ -974,7 +974,7 @@ func after(pos value: i32) -> i32
 
         assert!(previous.state.source_unit_syntax[0].shares_storage_with(&updated.state.source_unit_syntax[0]));
 
-        assert_eq!(previous.state.selected_target, updated.state.selected_target);
+        assert_eq!(previous.selected_target(), updated.selected_target());
 
         assert!(
             !previous

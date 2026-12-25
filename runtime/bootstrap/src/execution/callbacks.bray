@@ -50,25 +50,6 @@ trusted internal func invoke_task(pos pointer: DataPointer<bray.runtime.bootstra
         return;
     }
 
-    if trusted has_execution(&selected)
-    {
-        let native = trusted native_invocation(trusted bound_execution(&selected));
-
-        if let ?invoke = native
-        {
-            trusted bray.runtime.bootstrap.activation.callback.execute_native(
-                owner,
-                invoke,
-                trusted current_native_context(&selected),
-                trusted selected_lane(&selected)
-            );
-
-            trusted leave_producer(&selected, previous, callback, resumable);
-
-            return;
-        }
-    }
-
     trusted bray.runtime.bootstrap.activation.callback.execute_producer(owner);
 
     trusted leave_producer(&selected, previous, callback, resumable);
@@ -270,21 +251,4 @@ trusted internal func cancel_task_wait()
     {
         _ = trusted bray.runtime.bootstrap.task.withdraw_wait(trusted take_task_view(&task), false);
     }
-}
-
-trusted internal func current_native_context(pos selected: &Current) -> usize
-    requires(trusted view_owned(owner = &selected.acquisition), selected.status == 0)
-    ensures(trusted view_owned(owner = &selected.acquisition))
-{
-    let task = trusted current_task(selected);
-
-    if task matches ?_
-    {
-        let reference = trusted take_task_view(&task);
-        let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
-
-        return guard.get().native_context;
-    }
-
-    return 0;
 }

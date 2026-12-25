@@ -1,0 +1,209 @@
+internal module bray.runtime.test_host.capture;
+
+using core.atomic;
+using std.memory;
+using internal std.memory;
+using std.numeric;
+using std.sync;
+using std.thread;
+using internal std.platform;
+using internal bray.runtime.test_host.command;
+using internal bray.runtime.test_host.permanent;
+using internal bray.runtime.test_host.result;
+
+/// Where the output of the test goes, and what it has written so far.
+internal struct Output
+{
+    mut selected: Destination;
+    // How many bytes each stream and both streams together can still keep.
+    mut left: [u64; 2];
+    mut shared_left: u64;
+    mut streams: [bray.runtime.test_host.result.Stream; 2];
+
+    mut func write(pos stream: u32, pos bytes: &[u8])
+    {
+        if !(self.selected matches Destination.Captured)
+        {
+            return;
+        }
+
+        let index = (stream - STREAM_OUTPUT) as usize;
+        let mut kept = bytes.length() as u64;
+
+        if kept > self.left[index]
+        {
+            kept = self.left[index];
+        }
+
+        if kept > self.shared_left
+        {
+            kept = self.shared_left;
+        }
+
+        let destination = &mut self.streams[index];
+
+        // Output that finds no memory is lost like output over the limit, and counts as such.
+        if !(internal destination.bytes.try_append(&bytes[0..std.numeric.truncate_to<usize>(kept)]))
+        {
+            kept = 0;
+        }
+
+        destination.discarded += bytes.length() as u64 - kept;
+        self.left[index] -= kept;
+        self.shared_left -= kept;
+    }
+}
+
+internal union Destination
+{
+    Captured;
+    Inherited;
+    Discarded;
+}
+
+internal const STREAM_INPUT: u32 = 0;
+
+internal const STREAM_OUTPUT: u32 = 1;
+
+internal const STREAM_ERROR: u32 = 2;
+
+// The streams of a process whose command has not arrived yet stay as they are.
+static OUTPUT: Uninit<std.sync.SpinLock<Output>> = internal std.memory.store_without_cleanup<std.sync.SpinLock<Output>>(
+    std.sync.SpinLock<Output>(
+        {
+            selected = Inherited,
+            left = [0, 0],
+            shared_left = 0,
+            streams = [bray.runtime.test_host.result.empty_stream(), bray.runtime.test_host.result.empty_stream()]
+        }
+    )
+);
+
+internal func output_lock() -> &std.sync.SpinLock<Output>
+    borrows(&OUTPUT)
+{
+    return bray.runtime.test_host.permanent.borrow<std.sync.SpinLock<Output>>(&OUTPUT);
+}
+
+/// One operation at a time uses a stream. Its thread is named, so that another use on the same thread is refused
+/// instead of waiting for itself.
+internal struct Turn
+{
+    lock: core.atomic.Atomic<u32>;
+    thread: core.atomic.Atomic<u64>;
+}
+
+static TURNS: [Turn; 3] = [
+    {
+        lock = core.atomic.initialize<u32>(0),
+        thread = core.atomic.initialize<u64>(0)
+    },
+    {
+        lock = core.atomic.initialize<u32>(0),
+        thread = core.atomic.initialize<u64>(0)
+    },
+    {
+        lock = core.atomic.initialize<u32>(0),
+        thread = core.atomic.initialize<u64>(0)
+    }
+];
+
+internal func select(pos capture: &bray.runtime.test_host.command.Capture)
+{
+    let mut guard = output_lock().lock();
+    let output = guard.get();
+
+    match capture
+    {
+        case bray.runtime.test_host.command.Capture.Captured(stream = stream, invocation = invocation)
+        {
+            output.selected = Destination.Captured;
+            output.left = [stream, stream];
+            output.shared_left = invocation;
+        }
+        case bray.runtime.test_host.command.Capture.Inherited { output.selected = Destination.Inherited; }
+        case bray.runtime.test_host.command.Capture.Discarded { output.selected = Destination.Discarded; }
+    }
+}
+
+/// Ends the capture and returns what both streams kept. Nothing keeps later output.
+internal func take() -> (bray.runtime.test_host.result.Stream, bray.runtime.test_host.result.Stream)
+{
+    let mut guard = output_lock().lock();
+    let output = guard.get();
+
+    output.selected = Destination.Discarded;
+
+    let first = std.memory.replace<bray.runtime.test_host.result.Stream>(
+        &mut output.streams[0],
+        bray.runtime.test_host.result.empty_stream()
+    );
+
+    let second = std.memory.replace<bray.runtime.test_host.result.Stream>(
+        &mut output.streams[1],
+        bray.runtime.test_host.result.empty_stream()
+    );
+
+    return (first, second);
+}
+
+internal func holds(pos stream: u32) -> bool
+{
+    return core.atomic.load<u64, 0>(&TURNS[stream as usize].thread) == std.thread.current_platform_identity();
+}
+
+internal func begin(pos stream: u32) -> std.platform.PlatformStatus
+{
+    if holds(stream)
+    {
+        return internal std.platform.invalid_input_status();
+    }
+
+    let turn = &TURNS[stream as usize];
+
+    std.sync.acquire_blocking_word_lock(&turn.lock);
+    core.atomic.store<u64, 0>(&turn.thread, std.thread.current_platform_identity());
+
+    return internal std.platform.success_status();
+}
+
+internal func end(pos stream: u32) -> std.platform.PlatformStatus
+{
+    if !holds(stream)
+    {
+        return internal std.platform.invalid_input_status();
+    }
+
+    let turn = &TURNS[stream as usize];
+
+    core.atomic.store<u64, 0>(&turn.thread, 0);
+    std.sync.release_blocking_word_lock(&turn.lock);
+
+    return internal std.platform.success_status();
+}
+
+internal func flush(pos stream: u32) -> std.platform.PlatformStatus
+{
+    if !holds(stream)
+    {
+        return internal std.platform.invalid_input_status();
+    }
+
+    return internal std.platform.success_status();
+}
+
+/// Keeps or drops output of the thread that holds the stream. Returns `false` when the stream itself takes it.
+internal func keep(pos stream: u32, pos bytes: &[u8]) -> bool
+{
+    let mut guard = output_lock().lock();
+    let output = guard.get();
+
+    if output.selected matches Destination.Inherited
+    {
+        return false;
+    }
+
+    output.write(stream, bytes);
+
+    return true;
+}

@@ -24,15 +24,25 @@ pub struct DriverDependencyInterface {
 }
 
 impl DriverDependencyInterface {
+    /// Selects the compiled interface of one dependency, and its implementation when the consumer needs it.
+    pub const fn new(
+        package: PackageIdentity,
+        product: InterfaceProductIdentity,
+        path: PathBuf,
+        implementation_path: Option<PathBuf>,
+    ) -> Self {
+        Self { package, product, path, implementation_path }
+    }
+
     fn try_from_arguments(identity: &str, path: PathBuf, implementation_path: Option<PathBuf>) -> Option<Self> {
         let (package, product) = identity.rsplit_once('/')?;
 
-        Some(Self {
-            package: PackageIdentity::try_new(package)?,
-            product: InterfaceProductIdentity::try_new(product)?,
+        Some(Self::new(
+            PackageIdentity::try_new(package)?,
+            InterfaceProductIdentity::try_new(product)?,
             path,
             implementation_path,
-        })
+        ))
     }
 
     /// Returns the dependency package identity.

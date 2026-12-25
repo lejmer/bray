@@ -510,9 +510,8 @@ fn publish_package_interface(
 ) -> Result<(), DiagnosticBag> {
     use bray_compilation::ProductEmissionErrorKind;
 
-    let failure = |kind: ProductEmissionErrorKind| {
-        kind.diagnostics(product, compilation.selected_target().target().profile().identity())
-    };
+    let failure =
+        |kind: ProductEmissionErrorKind| kind.diagnostics(product, compilation.selected_target().profile().identity());
 
     let bundle = compilation
         .package_interface_export_bundle()

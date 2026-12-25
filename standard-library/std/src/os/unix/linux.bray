@@ -480,3 +480,10 @@ trusted func pthread_setspecific(pos key: u64, pos value: DataPointer<u8>) -> i3
 
     return trusted std.os.linux.pthread_setspecific(std.numeric.truncate_to<u32>(key), value);
 }
+
+/// Ends the process at once, without its exit handlers.
+trusted func exit_process(pos status: i32) -> unit
+    uses(foreign_call)
+{
+    trusted std.os.linux.exit_process(status);
+}

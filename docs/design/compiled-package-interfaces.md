@@ -95,15 +95,17 @@ Explicit wire tags and bounded length-delimited records define the format indepe
 record directories make narrow reads possible. Structural validation establishes safe framing and graph identity before
 publication, while requested semantic records decode only their transitive record closure.
 
-Per-section compression is deterministic and bounded. Storage encoding does not change decoded semantic identity.
+Interface sections are stored uncompressed, because almost every compilation reads all of them. Implementation payloads
+can be compressed. That compression is deterministic and bounded, and doesn't change the decoded semantic identity.
 Unknown required semantics are rejected. Optional non-semantic data has an explicit discard-or-preserve policy for tools
 that rewrite artifacts, rather than an unknown field silently affecting compilation.
 
-The semantic content hash commits to every consumer-relevant record and support dependency. Interface artifact hashes
-identify exact stored bytes, including provenance. Packed implementation metadata commits to the framing and to each
-payload's encoded checksum and decoded content identity. Consumers validate bounded metadata before reading and
-authenticating only demanded templates, native indexes and physical units. Object and bitcode representations share
-this contract and remain independently demandable.
+The semantic content hash commits to every consumer-relevant record and support dependency. The interface artifact hash
+identifies the exact stored bytes, including provenance. It covers the header and the directory, and the directory holds
+the content hash of each section. Consumers authenticate a section when they first request it. Packed implementation
+metadata commits to the framing and to each payload's encoded checksum and decoded content identity. Consumers validate
+bounded metadata before reading and authenticating only demanded templates, native indexes and physical units. Object
+and bitcode representations share this contract and remain independently demandable.
 
 Resource limits follow the loading strategy. Eager package interfaces retain a complete-file byte ceiling. Packed
 implementations bound directory storage, retained metadata, individual payloads and demanded decoding allocations,

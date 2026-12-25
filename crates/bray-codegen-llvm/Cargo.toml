@@ -21,11 +21,11 @@ target-lexicon = "0.13.5"
 
 [target.'cfg(not(windows))'.dependencies]
 # Selects the pinned LLVM version and links its static libraries where they exist.
-inkwell = { version = "=0.11.0", default-features = false, features = ["llvm23-1-prefer-static"] }
+inkwell = { version = "=0.11.0", default-features = false, features = ["llvm23-1-prefer-static", "target-aarch64", "target-x86"] }
 
 [target.'cfg(windows)'.dependencies]
 # Selects the pinned LLVM version. The build script links the LLVM library itself on Windows.
-inkwell = { version = "=0.11.0", default-features = false, features = ["llvm23-1-no-llvm-linking"] }
+inkwell = { version = "=0.11.0", default-features = false, features = ["llvm23-1-no-llvm-linking", "target-aarch64", "target-x86"] }
 
 [dev-dependencies]
 bray-codegen = { path = "../bray-codegen", features = ["test-support"] }

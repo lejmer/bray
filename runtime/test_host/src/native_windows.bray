@@ -1,0 +1,121 @@
+@target(target.identity.NAME == "x86_64-pc-windows-msvc" || target.identity.NAME == "aarch64-pc-windows-msvc")
+trusted internal module bray.runtime.test_host.native;
+
+using core.memory;
+using core.target;
+using internal std.platform;
+using std.memory;
+using std.os.windows;
+using internal bray.runtime.test_host.session;
+using internal bray.runtime.test_host.capture;
+
+// The process has its own standard streams, so these functions reach the inherited ones directly.
+trusted internal func write(
+    pos stream: u32,
+    pos source: DataPointer<u8>,
+    pos length: u64,
+    pos transferred: DataPointer<u64>
+) -> std.platform.PlatformStatus
+    requires(
+        length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length as usize),
+        length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length as usize),
+        trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = transferred)
+    )
+{
+    let standard_stream = if stream == bray.runtime.test_host.capture.STREAM_OUTPUT
+    {
+        yield std.os.windows.STD_OUTPUT_HANDLE;
+    }
+    else
+    {
+        yield std.os.windows.STD_ERROR_HANDLE;
+    };
+
+    return trusted internal std.platform.handle_write(
+        0,
+        standard_stream = standard_stream,
+        source = source,
+        length = length,
+        transferred = transferred
+    );
+}
+
+trusted internal func read(
+    pos destination: DataPointer<u8>,
+    pos length: u64,
+    pos transferred: DataPointer<u64>
+) -> std.platform.PlatformStatus
+    requires(
+        length == 0 || trusted core.memory.valid_write<u8>(pointer = destination, count = length as usize),
+        trusted core.memory.valid_write<u64>(pointer = transferred, count = 1),
+        trusted core.memory.aligned_for<u64>(pointer = transferred)
+    )
+{
+    return trusted internal std.platform.handle_read(
+        0,
+        standard_stream = std.os.windows.STD_INPUT_HANDLE,
+        destination = destination,
+        length = length,
+        transferred = transferred
+    );
+}
+
+/// Ends the process at once. The runner reads the reason from the status.
+trusted internal func end_process(pos status: u8) -> never
+    uses(foreign_call, intrinsic)
+{
+    trusted std.os.windows.exit_process(status as u32);
+    trusted core.target.abort();
+}
+
+// The tasks of the threads that this process starts for itself. The runtime doesn't know these threads.
+internal const LISTENER: u32 = 0;
+
+internal const TIMER: u32 = 1;
+
+internal func run_thread(pos task: usize)
+{
+    if task == TIMER as usize
+    {
+        bray.runtime.test_host.session.wait_for_limit();
+    }
+    else
+    {
+        bray.runtime.test_host.session.listen();
+    }
+}
+
+@abi(system)
+trusted func enter_thread(pos context: DataPointer<u8>) -> u32
+    uses(intrinsic)
+{
+    run_thread(trusted core.target.expose_address<u8>(context));
+
+    return 0;
+}
+
+/// Starts a thread that ends with its task or the process. Returns zero, or the failure of the platform.
+trusted internal func start_thread(pos task: u32) -> i64
+    uses(foreign_call, intrinsic, layout_reinterpret)
+{
+    let entry: std.os.windows.BeginThreadRoutine = enter_thread;
+
+    let thread = trusted std.os.windows.begin_thread_ex(
+        std.memory.null<u8>(),
+        stack_size = 0,
+        entry = trusted std.memory.function_address<std.os.windows.BeginThreadRoutine>(entry),
+        context = trusted core.target.from_exposed_address<u8>(address = task as usize),
+        creation_flags = 0,
+        thread_identifier = std.memory.null<u32>()
+    );
+
+    if thread == 0
+    {
+        return trusted internal std.platform.read_native_i32(trusted std.os.windows.errno_location()) as i64;
+    }
+
+    _ = trusted std.os.windows.close_handle(trusted core.target.from_exposed_address<u8>(address = thread));
+
+    return 0;
+}

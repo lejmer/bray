@@ -320,7 +320,7 @@ fn decode_implementation_identity(
     storage.authenticated(
         identity_entry.payload.len(),
         identity_entry.decoded_length,
-        identity_entry.encoding == crate::InterfaceSectionEncoding::ZstdFrame,
+        identity_entry.encoding == crate::encoding::ImplementationPayloadEncoding::ZstdFrame,
     );
 
     let identity = decode_identity(&identity_payload, limits)?;

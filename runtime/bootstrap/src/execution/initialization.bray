@@ -98,12 +98,6 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
     )
     ensures(trusted view_owned(owner = &selected.acquisition))
 {
-    let provider = match consume trusted create_native_provider(&configuration)
-    {
-        case Ok(value) { yield value; }
-        case Error(status) { return status; }
-    };
-
     let active = trusted context(selected);
 
     let main = if active.driver.placement == 3
@@ -119,8 +113,6 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
 
     if formed matches none
     {
-        trusted finish_native_provider_option(provider);
-
         return 4;
     }
 
@@ -128,8 +120,6 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
 
     if !trusted open_execution(&execution)
     {
-        trusted finish_native_provider_option(provider);
-
         // The native entry that starts this execution also linked the report provider.
         let entered = trusted lambda()
             ensures(trusted bray.runtime.bootstrap.pool.protocol_access())
@@ -143,7 +133,6 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
     }
 
     trusted install_binding(selected, trusted own_binding(selected, execution));
-    trusted install_native_provider(selected, provider);
 
     return 0;
 }

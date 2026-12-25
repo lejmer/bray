@@ -221,9 +221,9 @@ pub(super) fn product_staging_error(error: LinkStagingError) -> ProductEmissionE
 pub(super) fn package_native_implementation(
     compilation: &Compilation,
     plan: &EmissionPlan,
-    staging: &LinkStaging,
+    staging: Option<&LinkStaging>,
     native: &NativeProductPlan,
-    contributions: &bray_emitter::BackendContributionSet,
+    contributions: Option<&bray_emitter::BackendContributionSet>,
     interface: &InterfaceArtifact,
     bundle: &PackageInterfaceExportBundle,
     linking: Option<(&bray_linker::Linker, &bray_emitter::ProductLinkInputs)>,
@@ -250,8 +250,8 @@ pub(super) fn package_native_implementation(
     let mut bitcode_is_opaque = false;
 
     let contributions: BTreeMap<_, _> = contributions
-        .contributions()
-        .iter()
+        .into_iter()
+        .flat_map(bray_emitter::BackendContributionSet::contributions)
         .map(|contribution| (contribution.id(), contribution))
         .collect();
 
@@ -261,7 +261,7 @@ pub(super) fn package_native_implementation(
         mappings_by_unit.entry(mapping.unit()).or_insert(mapping);
     }
 
-    for staged in staging.inputs() {
+    for staged in staging.into_iter().flat_map(LinkStaging::inputs) {
         let result = native_contribution_unit(plan, staged, contributions[staged.artifact()], native.native_links())?;
 
         let Some((key, unit, bytes)) = result else {
@@ -428,13 +428,15 @@ pub(super) fn package_native_implementation(
 fn package_opaque_archive(
     compilation: &Compilation,
     plan: &EmissionPlan,
-    staging: &LinkStaging,
+    staging: Option<&LinkStaging>,
     members: &[StagedArtifact],
     linking: Option<(&bray_linker::Linker, &bray_emitter::ProductLinkInputs)>,
     cancellation: &CancellationToken,
     contributions: &BTreeMap<&bray_emitter::ArtifactId, &bray_emitter::ArtifactContribution>,
 ) -> Result<(NativeUnit, Arc<[u8]>), ProductEmissionErrorKind> {
     let (linker, inputs) = linking.ok_or(ProductEmissionErrorKind::MissingLinker)?;
+
+    let staging = staging.expect("an opaque member must be staged");
 
     let archive = bray_emitter::construct_package_archive_plan(plan, staging, members, inputs, linker)
         .map_err(ProductEmissionErrorKind::LinkPlan)?;

@@ -322,8 +322,8 @@ mod tests {
     use bray_package_interface::{
         ExecutableTemplateDecodeError, ExecutableTemplateField, InterfaceArtifactHash, InterfaceFormatRevision,
         InterfaceLanguageRevision, InterfaceLimit, InterfaceMalformedCause, InterfaceProductIdentity,
-        InterfaceSectionHash, InterfaceSectionTag, InterfaceSemanticInternError, InterfaceSymbolReference,
-        InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField, InterfaceValidationPolicy,
+        InterfaceSectionTag, InterfaceSemanticInternError, InterfaceSymbolReference, InterfaceValidationContext,
+        InterfaceValidationError, InterfaceValidationField, InterfaceValidationPolicy,
     };
     use bray_runtime_interface::RuntimeAbiVersion;
     use bray_standard_library::{StandardLibraryArtifactDigest, StandardLibraryLoadError};
@@ -512,10 +512,10 @@ mod tests {
         bray_testing::assert_goal_state_diagnostic_kind(&hash, DiagnosticKind::InterfaceHashMismatch);
 
         let checksum = validation_diagnostics(
-            InterfaceValidationError::SectionChecksumMismatch {
+            InterfaceValidationError::SectionContentHashMismatch {
                 section: InterfaceSectionTag::DeclarationSemantics,
-                expected: InterfaceSectionHash::from_bytes([0; 32]),
-                actual: InterfaceSectionHash::from_bytes([1; 32]),
+                expected: [0; 32],
+                actual: [1; 32],
             },
             &input,
         );

@@ -100,7 +100,6 @@ fn numeric_records_and_native_signatures_agree_for_every_target() {
 
         let codegen_target = compilation
             .selected_target()
-            .target()
             .codegen_target()
             .expect("numeric target supports code generation");
 

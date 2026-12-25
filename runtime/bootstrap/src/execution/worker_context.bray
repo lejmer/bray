@@ -33,7 +33,6 @@ trusted internal func worker_context(pos scope: &bray.runtime.bootstrap.worker.S
         binding = internal std.memory.store_without_cleanup<(Binding?)>(installed),
         attachment = internal std.memory.store_without_cleanup<(bray.runtime.bootstrap.host.attachment.Owner?)>(none),
         previous = internal std.memory.store_without_cleanup<(bray.runtime.bootstrap.host.ExecutionOwner?)>(none),
-        provider = internal std.memory.store_without_cleanup<(NativeProviderScope?)>(none),
         phase = core.atomic.initialize<u32>(1),
         views = core.atomic.initialize<usize>(0),
         thread = value.attachment,
@@ -90,26 +89,10 @@ trusted internal func create_worker_context(
         };
     }
 
-    let provider = match consume trusted create_native_provider(&(trusted domain(owner)).configuration)
-    {
-        case Ok(value) { yield value; }
-        case Error(failure)
-        {
-            return
-            {
-                stage = 10,
-                category = failure,
-                native_code = 0
-            };
-        }
-    };
-
     let memory = bray.runtime.bootstrap.heap.value_memory<Context>();
 
     if std.memory.is_null<Context>(memory.address)
     {
-        trusted finish_native_provider_option(provider);
-
         return
         {
             stage = 6,
@@ -129,8 +112,6 @@ trusted internal func create_worker_context(
     {
         case Error(binding_status)
         {
-            trusted finish_native_provider_option(provider);
-
             _ = trusted bray.runtime.bootstrap.host.retire_execution(execution, 0);
 
             return
@@ -147,12 +128,6 @@ trusted internal func create_worker_context(
                 trusted core.target.abort();
             }
         }
-    }
-
-    {
-        let selected = trusted borrow_execution(&execution);
-
-        trusted install_native_provider(&selected, provider);
     }
 
     trusted bray.runtime.bootstrap.worker.install_execution(scope, execution);

@@ -3,6 +3,7 @@ use bray_declarations::SyntaxAnchor;
 use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, SymbolGraph};
 
+use crate::compilation::state::catalog_fragment;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::FactQueryError;
 
@@ -43,12 +44,7 @@ pub(super) fn symbol_span(
             )
         })?;
 
-    let fragment = semantics.surface().syntax_fragment().unwrap_or_else(|cause| {
-        panic!(
-            "semantic PreparsedSyntax construction failed: symbol={:?}, cause={:?}",
-            symbol, cause
-        )
-    });
+    let fragment = catalog_fragment(semantics.surface().source_id());
 
     Ok(fragment.source().span(fragment.root().range()))
 }

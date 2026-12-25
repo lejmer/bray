@@ -48,7 +48,7 @@ impl Compilation {
 
         Ok(RuntimeRequirements::new(
             runtime.map(|runtime| runtime.identity().clone()),
-            self.selected_target().target().runtime_abi(),
+            self.selected_target().runtime_abi(),
             runtime.map(|runtime| runtime.frame_abi()),
             target.identity().clone(),
             target.panic_abi().clone(),
@@ -142,12 +142,6 @@ impl Compilation {
 
         if kind == ProductKind::Test && !entries.is_empty() {
             runtime_roles.insert(RuntimeAbiRole::TestEntrySelection);
-
-            // A test root's capture sinks and cancellation reach its child tasks
-            // through the native task callbacks of the execution this host forms.
-            if has_async_entries {
-                runtime_roles.insert(RuntimeAbiRole::TestExecutionConfiguration);
-            }
         }
 
         let class = runtime_roles.iter().filter_map(|role| role.service_class()).max();

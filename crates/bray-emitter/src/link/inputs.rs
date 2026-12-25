@@ -106,6 +106,11 @@ impl ProductLinkInputs {
         self
     }
 
+    /// Returns the binary definitions that dead stripping must retain.
+    pub fn retained_symbols(&self) -> &[BinarySymbolName] {
+        &self.retained_symbols
+    }
+
     /// Supplies library and framework search paths in driver-visible order.
     pub fn with_search_paths(mut self, search_paths: impl IntoIterator<Item = LinkSearchPath>) -> Self {
         self.search_paths = search_paths.into_iter().collect::<Vec<_>>().into();

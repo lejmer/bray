@@ -159,3 +159,32 @@ fn patterns_evaluate_closed_local_constant_patterns() {
 
     crate::support::fixtures::assert_exhaustive_single_match(&compilation);
 }
+
+#[test]
+fn constants_that_depend_on_a_generic_argument_cover_no_values() {
+    for (last_arm, expected) in [
+        ("case _ { yield 2; }", DiagnosticKind::CheckingUseOfMovedStorage),
+        ("", DiagnosticKind::CheckingNonExhaustiveMatch),
+    ] {
+        let compilation = compilation(&format!(
+            "module app;
+             struct Item {{ id: i32; }}
+             func discard(pos item: Item) {{}}
+             func select<const N: u32>(pos value: u32, pos item: Item) -> u32
+             {{
+                 const LIMIT: u32 = N + 1;
+                 discard(item);
+                 discard(item);
+                 return match value {{ case LIMIT {{ yield 1; }} {last_arm} }};
+             }}"
+        ));
+
+        let kinds = compilation
+            .check_diagnostics()
+            .errors()
+            .map(bray_diagnostics::Diagnostic::kind)
+            .collect::<Vec<_>>();
+
+        assert!(kinds.contains(&expected), "{last_arm}: {kinds:?}");
+    }
+}

@@ -50,7 +50,6 @@ const fn semantic_data_kind(kind: SemanticDataKind) -> bray_diagnostics::Diagnos
         SemanticDataKind::GenericConstraint => Data::GenericConstraint,
         SemanticDataKind::GenericSubstitution => Data::GenericSubstitution,
         SemanticDataKind::Implementation => Data::Implementation,
-        SemanticDataKind::ImplementationCandidate => Data::ImplementationCandidate,
         SemanticDataKind::ImplementationUsing => Data::ImplementationUsing,
         SemanticDataKind::ImportedTemplate => Data::ImportedTemplate,
         SemanticDataKind::IterationProtocol => Data::IterationProtocol,
@@ -66,7 +65,6 @@ const fn semantic_data_kind(kind: SemanticDataKind) -> bray_diagnostics::Diagnos
         SemanticDataKind::ContainingModule => Data::ContainingModule,
         SemanticDataKind::TraitApplication => Data::TraitApplication,
         SemanticDataKind::Type => Data::Type,
-        SemanticDataKind::LifecycleMember => Data::LifecycleMember,
         SemanticDataKind::TypeSurface => Data::TypeSurface,
         SemanticDataKind::Diagnostic => Data::Diagnostic,
     }
