@@ -1,7 +1,7 @@
 use super::core::UnitTranslator;
 use super::support::{insert_value, integer_constant, llvm, real_width, real_words};
 use bray_codegen::{CodegenConstantMapping, CodegenFailure, CodegenTypeBehavior, CodegenTypeKind, CodegenTypeMapping};
-use bray_ir::{MirImmediateValue, MirOperand, MirPlace};
+use bray_ir::{MirImmediateValue, MirOperand, MirPlace, MirUnitKey};
 use bray_symbols::{ConstantValueId, ConstantValueKind, RealConstantBits};
 use inkwell::module::Linkage;
 use inkwell::types::BasicTypeEnum;
@@ -36,7 +36,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirOperand::Copy(place) => {
                 let value = self.observed_operand(operand)?;
 
-                self.retain_copied_value(value, place.ty())?;
+                // A predicate only reads its inputs and releases nothing, so its copies don't own what they refer to.
+                if !matches!(self.unit.key(), MirUnitKey::Predicate(_)) {
+                    self.retain_copied_value(value, place.ty())?;
+                }
 
                 Ok(value)
             }

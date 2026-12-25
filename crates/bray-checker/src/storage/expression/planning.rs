@@ -3,11 +3,13 @@ use bray_bound_tree::{
     BoundStructuredExpressionKind, OperatorTarget, SelectedOperation, SemanticSelection, StorageAccessId,
     StorageAccessPurpose, StorageIdentity, StorageValueConsumptionPhase,
 };
+use bray_compiler_known::RepresentationRole;
 use bray_symbols::BorrowKind;
 
 use super::super::plan::{PlanError, Planner, missing_node};
 use super::access::MemberStorage;
 use crate::CheckerRequestContext;
+use crate::representation::type_representation;
 
 impl<C> Planner<'_, C>
 where
@@ -290,7 +292,7 @@ where
         id: BoundExpressionId,
         operands: &[BoundExpressionId],
     ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
-        let purpose = self.operator_operand_purpose(id);
+        let purpose = self.operator_operand_purpose(id, operands.first().copied());
         let phase = self.value_consumer_phase(id);
 
         for (position, operand) in operands.iter().enumerate() {
@@ -321,7 +323,7 @@ where
         let destination_access = self.plan_expression(*destination, None)?;
 
         if operator.binary_operator().is_some() {
-            let purpose = self.operator_operand_purpose(id);
+            let purpose = self.operator_operand_purpose(id, Some(*destination));
 
             self.plan_invocation_input((*destination).into(), *destination, purpose)?;
 
@@ -341,7 +343,7 @@ where
         self.record_purpose(id, Some(StorageAccessPurpose::Assignment), destination_access)?;
 
         let value_purpose = if operator.binary_operator().is_some() {
-            self.operator_operand_purpose(id)
+            self.operator_operand_purpose(id, Some(*destination))
         } else {
             StorageAccessPurpose::ValueTransfer
         };
@@ -364,7 +366,11 @@ where
             .is_some_and(|target| target.present_right_operand().is_some())
     }
 
-    fn operator_operand_purpose(&self, id: BoundExpressionId) -> StorageAccessPurpose {
+    fn operator_operand_purpose(
+        &self,
+        id: BoundExpressionId,
+        first: Option<BoundExpressionId>,
+    ) -> StorageAccessPurpose {
         let target = self.selections.expression(id).and_then(|selection| match selection {
             SemanticSelection::Operation(operation) => operation.operator_target(),
             _ => None,
@@ -372,6 +378,15 @@ where
 
         match target {
             Some(OperatorTarget::Trait { .. } | OperatorTarget::TraitConstraint { .. }) => {
+                StorageAccessPurpose::Borrow(BorrowKind::Shared)
+            }
+            // A string owns memory, so its built-in comparison borrows it as the operator trait would.
+            Some(OperatorTarget::BuiltIn(_))
+                if first.is_some_and(|first| {
+                    type_representation(self.request, self.expression_type(first).ty())
+                        == Some(RepresentationRole::String)
+                }) =>
+            {
                 StorageAccessPurpose::Borrow(BorrowKind::Shared)
             }
             Some(OperatorTarget::BuiltIn(_)) | None => StorageAccessPurpose::Read,

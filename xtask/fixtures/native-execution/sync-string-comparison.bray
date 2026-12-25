@@ -1,0 +1,65 @@
+@link(name = "bray_allocation_probe")
+trusted module sync_string_comparison;
+
+struct Name
+{
+    text: string;
+}
+
+@abi(c)
+@symbol(name = "bray_allocation_probe_expect_shutdown")
+extern trusted func expect_nothing_allocated()
+    uses(foreign_call);
+
+func text(pos last: u8) -> string
+{
+    let bytes: [u8; 40] = [last; 40];
+
+    match consume string.from_utf8(&bytes[..])
+    {
+        case Ok(text) { return text; }
+        case Error(_) { panic("the bytes are valid UTF-8"); }
+    }
+}
+
+const func same_text(pos left: &Name, pos right: &Name) -> bool
+{
+    return left.text == right.text;
+}
+
+func require_same(pos left: &Name, pos right: &Name)
+    requires(assert(left.text == right.text), assert(same_text(left, right)), assert(left.text != "other")) {}
+
+func compare()
+{
+    let first: Name =
+    {
+        text = text(65)
+    };
+
+    let second: Name =
+    {
+        text = text(65)
+    };
+
+    let other: Name =
+    {
+        text = text(66)
+    };
+
+    assert(first.text == second.text);
+    assert(first.text != other.text);
+    assert(first.text != "A");
+    assert(text(65) == first.text);
+    assert(text(65) != text(66));
+
+    require_same(&first, &second);
+}
+
+trusted func main()
+    uses(foreign_call)
+{
+    compare();
+
+    trusted expect_nothing_allocated();
+}
