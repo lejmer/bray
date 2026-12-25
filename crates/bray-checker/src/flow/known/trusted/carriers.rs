@@ -277,12 +277,7 @@ impl TrustedConditions<'_, '_> {
     }
 
     /// Returns the name that a block gives a carrier where the edges from another block enter it.
-    pub(super) fn met_name(
-        &self,
-        carrier: &Carrier,
-        from: MirBlockId,
-        to: MirBlockId,
-    ) -> Option<ExecutionCondition> {
+    pub(super) fn met_name(&self, carrier: &Carrier, from: MirBlockId, to: MirBlockId) -> Option<ExecutionCondition> {
         let mut edges = self
             .edges
             .get(&to)?
