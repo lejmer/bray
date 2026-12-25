@@ -1,5 +1,4 @@
 use std::hash::{Hash, Hasher};
-use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use bray_symbols::{ProductIdentity, TypeId, UnionVariantSymbolId};
@@ -11,35 +10,6 @@ use crate::{
     RuntimeAbiVersion, RuntimeArtifactId, RuntimeCapability, RuntimeCompatibilityError, RuntimeContract,
     RuntimeIdentity, RuntimeRequirements, RuntimeRoleBinding, RuntimeRoleImplementation,
 };
-
-/// Product-wide hard execution capacity selected independently of library budgets.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ExecutionCapacityLimits {
-    tasks: Option<NonZeroU32>,
-    threads: Option<NonZeroU32>,
-    processes: Option<NonZeroU32>,
-}
-impl ExecutionCapacityLimits {
-    /// Creates hard task, native-thread, and child-process capacity limits.
-    pub const fn new(tasks: Option<NonZeroU32>, threads: Option<NonZeroU32>, processes: Option<NonZeroU32>) -> Self {
-        Self { tasks, threads, processes }
-    }
-
-    /// Returns the simultaneous task capacity, when constrained.
-    pub const fn tasks(self) -> Option<NonZeroU32> {
-        self.tasks
-    }
-
-    /// Returns the native-thread creation capacity, when constrained.
-    pub const fn threads(self) -> Option<NonZeroU32> {
-        self.threads
-    }
-
-    /// Returns the child-process creation capacity, when constrained.
-    pub const fn processes(self) -> Option<NonZeroU32> {
-        self.processes
-    }
-}
 
 /// How the compiler-generated host enters the source product root.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -133,7 +103,6 @@ struct ExecutableHostContractData {
     requirements: RuntimeRequirements,
     runtime: Option<RuntimeContract>,
     host_role_bindings: Arc<[RuntimeRoleBinding]>,
-    capacity_limits: ExecutionCapacityLimits,
 }
 
 /// Builder for one compiler-generated executable-host contract.
@@ -145,7 +114,6 @@ pub struct ExecutableHostContractBuilder {
     requirements: RuntimeRequirements,
     runtime: Option<RuntimeContract>,
     host_role_bindings: Vec<RuntimeRoleBinding>,
-    capacity_limits: ExecutionCapacityLimits,
 }
 
 impl ExecutableHostContractBuilder {
@@ -162,7 +130,6 @@ impl ExecutableHostContractBuilder {
             requirements,
             runtime: None,
             host_role_bindings: Vec::new(),
-            capacity_limits: ExecutionCapacityLimits::new(None, None, None),
         }
     }
 
@@ -193,11 +160,6 @@ impl ExecutableHostContractBuilder {
     /// Adds one private ABI role supplied outside the selected runtime artifact.
     pub fn push_role_binding(&mut self, binding: RuntimeRoleBinding) {
         self.host_role_bindings.push(binding);
-    }
-
-    /// Replaces product-wide hard execution capacity limits.
-    pub fn set_capacity_limits(&mut self, limits: ExecutionCapacityLimits) {
-        self.capacity_limits = limits;
     }
 
     /// Completes the host contract after validating selected runtime coverage.
@@ -244,7 +206,6 @@ impl ExecutableHostContractBuilder {
                 requirements: self.requirements,
                 runtime: self.runtime,
                 host_role_bindings,
-                capacity_limits: self.capacity_limits,
             }),
         })
     }
@@ -279,7 +240,6 @@ impl ExecutableHostContract {
         self.data.requirements.hash(state);
         self.data.runtime.hash(state);
         self.data.host_role_bindings.hash(state);
-        self.data.capacity_limits.hash(state);
 
         Ok(())
     }
@@ -359,11 +319,6 @@ impl ExecutableHostContract {
     /// Returns reachable execution-lane requirements in canonical order.
     pub fn lane_requirements(&self) -> &[ExecutionLaneRequirement] {
         self.requirements().lanes()
-    }
-
-    /// Returns product-wide execution capacity limits.
-    pub fn capacity_limits(&self) -> ExecutionCapacityLimits {
-        self.data.capacity_limits
     }
 }
 
