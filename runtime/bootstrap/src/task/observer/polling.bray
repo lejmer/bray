@@ -219,7 +219,9 @@ trusted internal func wait_with_thread(pos owner: &mut Invocation)
 trusted internal func poll(pos owner: &mut Invocation) -> bray.runtime.bootstrap.activation.Progress
     requires(
         trusted invoked(owner = &owner.acquisition.claim),
-        trusted bray.runtime.bootstrap.host.product.native_host()
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(
         trusted invoked(owner = &owner.acquisition.claim),
@@ -252,7 +254,7 @@ trusted internal func poll(pos owner: &mut Invocation) -> bray.runtime.bootstrap
 
     if (trusted read_state(&owner.*)).phase == READY || (trusted read_state(&owner.*)).phase == FAILED
     {
-        let status = trusted bray.runtime.bootstrap.task.retire_reference(trusted task_reference(&owner.*));
+        let status = trusted bray.runtime.bootstrap.execution.retire_with_thread(trusted task_reference(&owner.*));
 
         if status == 6
         {

@@ -107,7 +107,6 @@ trusted internal func dispatch_task(
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
         trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.owned_reference(owner = reference),
         trusted bray.runtime.bootstrap.execution.retained(owner = owner),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host(),
@@ -116,9 +115,16 @@ trusted internal func dispatch_task(
     ensures(
         trusted view_owned(owner = &selected.acquisition),
         trusted bray.runtime.bootstrap.execution.retained(owner = owner),
-        trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.owned_reference(owner = reference)
+        trusted bray.runtime.bootstrap.task.retained(owner = reference)
     )
+    when(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
+    {
+        ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
+    }
+    when(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
+    {
+        ensures(trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference))
+    }
     uses(intrinsic)
 {
     bray.runtime.bootstrap.entry.bridge.register_task_control(task_control);
@@ -168,6 +174,46 @@ trusted internal func dispatch_task(
     trusted bray.runtime.bootstrap.task.release_dispatch(claim, &failure);
 
     return returned;
+}
+
+// Requests the retirement of an observed task and runs it at once on this thread. Status 6 means that the task still
+// has to be dispatched, because it is bound to another thread or its last dispatch has not returned yet.
+trusted internal func retire_with_thread(pos reference: &bray.runtime.bootstrap.task.Reference) -> u32
+    requires(
+        trusted bray.runtime.bootstrap.task.retained(owner = reference),
+        trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(
+        trusted bray.runtime.bootstrap.task.retained(owner = reference),
+        trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference)
+    )
+{
+    let status = trusted bray.runtime.bootstrap.task.retire_reference(reference);
+
+    if status != 6
+    {
+        return status;
+    }
+
+    let selected = current();
+
+    if selected.status != 0
+    {
+        return status;
+    }
+
+    _ = trusted dispatch_task(
+        &selected,
+        trusted bray.runtime.bootstrap.task.execution_reference(reference),
+        reference,
+        trusted bray.runtime.bootstrap.task.scheduler_registration(reference),
+        trusted selected_lane(&selected)
+    );
+
+    return trusted bray.runtime.bootstrap.task.retire_reference(reference);
 }
 
 // Apply an execution control operation to the current Bray task, if any. Observation
