@@ -45,6 +45,13 @@ impl BodyPremises<'_> {
         let before_kept = conditions.goals.len();
         let kept = conditions.add_kept_goals(&owners)?;
 
+        let stored = conditions.stored_in_own_memory()?;
+
+        // The body has nothing to prove, and nothing that it copies or moves takes a guarantee along.
+        if conditions.goals.is_empty() && !conditions.have_witnesses() {
+            return Ok(UnprovenClauses { values: stored, ..UnprovenClauses::default() });
+        }
+
         conditions.rely_on_types()?;
 
         let (found, assumptions, unproven) = conditions.prove_goals();
@@ -67,7 +74,7 @@ impl BodyPremises<'_> {
 
         let mut clauses = UnprovenClauses {
             transferred_witnesses: conditions.transferred_witnesses(&found, &flow, &owners),
-            values: conditions.stored_in_own_memory()?,
+            values: stored,
             ..UnprovenClauses::default()
         };
 

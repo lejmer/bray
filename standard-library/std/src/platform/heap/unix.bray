@@ -1,10 +1,63 @@
 @target(target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin")
 trusted internal module std.platform.heap;
 
+using core.memory;
+using std.memory;
+
 trusted internal func allocate(pos bytes: usize, align: usize) -> DataPointer<u8>
+    executes(total)
     uses(foreign_call)
 {
     return trusted aligned_allocate(alignment = align, bytes = bytes);
+}
+
+// Moves an allocation when it can't grow where it is, with its first `kept` bytes. A null pointer asks for a new
+// allocation. A null result leaves the old one alone.
+trusted internal func reallocate(
+    pos allocation: DataPointer<u8>,
+    kept: usize,
+    bytes: usize,
+    align: usize,
+) -> DataPointer<u8>
+    requires(
+        trusted core.memory.valid_read<u8>(pointer = allocation, count = kept),
+        trusted core.memory.initialized_range_as<u8>(pointer = allocation, count = kept),
+    )
+    executes(total)
+    uses(foreign_call, raw_memory, unchecked_init)
+{
+    // The C library keeps only the alignment that it gives every allocation.
+    if align / 2 <= std.memory.align_of<DataPointer<u8>>()
+    {
+        return trusted resize(allocation, bytes = bytes);
+    }
+
+    let moved: DataPointer<u8> = allocate(bytes, align = align);
+
+    if std.memory.is_null<u8>(moved)
+    {
+        return moved;
+    }
+
+    let authorize = trusted lambda(pos source: DataPointer<u8>, pos destination: DataPointer<u8>, pos count: usize)
+        ensures(
+            trusted core.memory.valid_write<u8>(pointer = destination, count = count),
+            trusted core.memory.non_overlapping<u8>(
+                left = source,
+                left_count = count,
+                right = destination,
+                right_count = count,
+            ),
+        )
+        executes(pure, total) {};
+
+    authorize(allocation, moved, kept);
+
+    trusted core.memory.copy<u8>(source = allocation, destination = moved, count = kept);
+
+    deallocate(allocation);
+
+    return moved;
 }
 
 trusted internal func deallocate(pos allocation: DataPointer<u8>) -> unit
@@ -18,6 +71,14 @@ trusted internal func deallocate(pos allocation: DataPointer<u8>) -> unit
 @symbol(name = "aligned_alloc")
 @abi(c)
 extern trusted func aligned_allocate(pos alignment: usize, pos bytes: usize) -> DataPointer<u8>
+    executes(total)
+    uses(foreign_call);
+
+@link(name = "c", kind = system)
+@symbol(name = "realloc")
+@abi(c)
+extern trusted func resize(pos allocation: DataPointer<u8>, pos bytes: usize) -> DataPointer<u8>
+    executes(total)
     uses(foreign_call);
 
 @link(name = "c", kind = system)

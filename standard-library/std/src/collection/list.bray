@@ -86,9 +86,13 @@ struct List<T>
     /// Appends an element.
     trusted mut func push(pos value: T) -> Result<unit, std.memory.MemoryLayoutError>
     {
-        try self.reserve(additional = 1);
+        try internal std.memory.reserve_raw_buffer<T>(
+            buffer = &mut self.storage,
+            additional = 1,
+            growth = internal std.memory.CapacityGrowth.Amortized,
+        );
 
-        push_available<T>(&mut self, value);
+        internal std.memory.initialize_spare<T>(&mut self.storage, value);
 
         return Ok(unit);
     }
@@ -126,7 +130,7 @@ struct List<T>
 
         try self.reserve(additional = 1);
 
-        push_available<T>(&mut self, value);
+        internal std.memory.initialize_spare<T>(&mut self.storage, value);
 
         let mut current: usize = current_length;
 
@@ -184,11 +188,6 @@ struct List<T>
     {
         reverse_values<T>(trusted std.memory.initialized_slice_mut<T>(&mut self.storage));
     }
-}
-
-trusted internal func push_available<T>(pos list: &mut List<T>, pos value: T) -> unit
-{
-    internal std.memory.initialize_spare<T>(&mut list.storage, value);
 }
 
 trusted internal func take_last<T>(pos list: &mut List<T>) -> T

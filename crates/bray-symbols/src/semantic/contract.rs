@@ -1,3 +1,4 @@
+use std::hash::Hash;
 use std::marker::PhantomData;
 
 use crate::{
@@ -27,7 +28,7 @@ mod sealed {
 /// This sealed contract keeps the owner, value, and erased query category coupled at compile time.
 pub trait SymbolQueryContract: sealed::Sealed + Copy + Send + Sync + 'static {
     /// The exact symbol family that can own this query.
-    type Owner: Copy + Ord + Send + Sync + 'static;
+    type Owner: Copy + Hash + Ord + Send + Sync + 'static;
     /// The immutable semantic value supplied by the query.
     type Value: std::hash::Hash + Send + Sync + 'static;
 

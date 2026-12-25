@@ -19,6 +19,17 @@ trusted func allocate(pos bytes: usize, pos align: usize) -> DataPointer<u8>
     return core.memory.null<u8>();
 }
 
+trusted func reallocate(
+    pos pointer: DataPointer<u8>,
+    pos kept: usize,
+    pos bytes: usize,
+    pos align: usize,
+) -> DataPointer<u8>
+    executes(total)
+{
+    return core.memory.null<u8>();
+}
+
 trusted func deallocate(
     pos pointer: DataPointer<u8>,
     pos bytes: usize,

@@ -19,9 +19,11 @@ static void* nested_memory;
 // the overridden allocation functions as their builtin implementations.
 #ifdef _WIN32
 static void* (*volatile observed_allocate)(size_t, size_t) = _aligned_malloc;
+static void* (*volatile observed_resize)(void*, size_t, size_t) = _aligned_realloc;
 static void (*volatile observed_release)(void*) = _aligned_free;
 #else
 static void* (*volatile observed_allocate)(size_t, size_t) = aligned_alloc;
+static void* (*volatile observed_resize)(void*, size_t) = realloc;
 static void (*volatile observed_release)(void*) = free;
 #endif
 static void* (*volatile libc_allocate)(size_t) = malloc;
@@ -44,6 +46,20 @@ static void* allocate_observed(size_t bytes, size_t alignment)
     }
 
     return memory;
+}
+
+static void* resize_observed(void* memory, size_t bytes)
+{
+#ifdef _WIN32
+    void* resized = observed_resize(memory, bytes, 16);
+#else
+    void* resized = observed_resize(memory, bytes);
+#endif
+
+    if (resized != NULL)
+        atomic_fetch_add(&successful_allocations, 1);
+
+    return resized;
 }
 
 static void on_allocation(void)
@@ -127,6 +143,23 @@ int main(void)
     assert(allocate_observed(64, 16) == NULL);
     assert(bray_allocation_probe_end(before) == 1);
     assert(atomic_load(&live_allocations) == 0);
+
+    first = resize_observed(NULL, 64);
+    assert(first != NULL);
+    assert(atomic_load(&live_allocations) == 1);
+    ((unsigned char*)first)[63] = 0xa5;
+    first = resize_observed(first, 256);
+    assert(first != NULL);
+    assert(((const unsigned char*)first)[63] == 0xa5);
+    assert(atomic_load(&live_allocations) == 1);
+
+    before = bray_allocation_probe_begin();
+    assert(resize_observed(first, 512) == NULL);
+    assert(bray_allocation_probe_end(before) == 1);
+    assert(((const unsigned char*)first)[63] == 0xa5);
+    observed_release(first);
+    assert(atomic_load(&live_allocations) == 0);
+
     assert(allocate_observed(SIZE_MAX - 4095, 4096) == NULL);
 
     nested_memory = allocate_observed(64, 16);
@@ -176,7 +209,7 @@ int main(void)
     assert(report_allocations == NULL);
     assert(atomic_load(&release_callbacks) == atomic_load(&successful_allocations));
     assert(atomic_load(&allocation_callbacks) == atomic_load(&allocation_attempts));
-    assert(atomic_load(&allocation_attempts) == atomic_load(&successful_allocations) + 2);
-    puts("allocation probe: matched, untracked, reentrant, concurrent, refused, aligned");
+    assert(atomic_load(&allocation_attempts) == atomic_load(&successful_allocations) + 3);
+    puts("allocation probe: matched, untracked, reentrant, concurrent, refused, aligned, resized");
     return 0;
 }

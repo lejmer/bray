@@ -1,6 +1,7 @@
 trusted module bray.standard_library_tests.memory;
 
 using core.memory;
+using core.target;
 using std.memory;
 using internal std.memory;
 using std.testing;
@@ -75,6 +76,91 @@ trusted func layouts_and_raw_buffers() -> Result<unit, std.memory.MemoryLayoutEr
     mutable[1] = 30;
 
     assert(trusted std.memory.read<u32>(std.memory.address_of<u32>(&mutable[1])) == 30);
+
+    return Ok(unit);
+}
+
+/// A value that needs more alignment than a C library gives every allocation.
+@layout(stable, align = 256)
+struct WideValue
+{
+    number: usize;
+}
+
+trusted func append_wide_value(
+    pos buffer: &mut std.memory.RawBuffer<WideValue>,
+    pos number: usize,
+) -> Result<unit, std.memory.MemoryLayoutError>
+    uses(intrinsic)
+{
+    try internal std.memory.reserve_raw_buffer<WideValue>(
+        &mut buffer.*,
+        additional = 1,
+        growth = internal std.memory.CapacityGrowth.Exact,
+    );
+
+    let address: DataPointer<u8> = std.memory.byte_address<WideValue>(std.memory.pointer<WideValue>(&buffer.*));
+
+    assert(trusted core.target.expose_address<u8>(address) % 256 == 0);
+
+    internal std.memory.initialize_spare<WideValue>(
+        &mut buffer.*,
+        WideValue
+        {
+            number = number
+        },
+    );
+
+    return Ok(unit);
+}
+
+@test
+trusted func growth_keeps_a_large_alignment_and_the_values() -> Result<unit, std.memory.MemoryLayoutError>
+    uses(raw_memory)
+{
+    let mut left: std.memory.RawBuffer<WideValue> = std.memory.RawBuffer<WideValue>();
+    let mut right: std.memory.RawBuffer<WideValue> = std.memory.RawBuffer<WideValue>();
+    let count: usize = 64;
+
+    // Each buffer is in the way of the other, so they have to move.
+    for number in 0..count
+    {
+        try append_wide_value(&mut left, number);
+        try append_wide_value(&mut right, count + number);
+    }
+
+    let left_values: &[WideValue] = trusted std.memory.initialized_slice<WideValue>(&left);
+    let right_values: &[WideValue] = trusted std.memory.initialized_slice<WideValue>(&right);
+
+    for index in 0..count
+    {
+        assert(left_values[index].number == index);
+        assert(right_values[index].number == count + index);
+    }
+
+    return Ok(unit);
+}
+
+@test
+trusted func refused_growth_keeps_the_buffer() -> Result<unit, std.memory.MemoryLayoutError>
+    uses(raw_memory)
+{
+    let mut buffer: std.memory.RawBuffer<u8> = try std.memory.RawBuffer<u8>.with_capacity(2);
+
+    internal std.memory.initialize_spare<u8>(&mut buffer, 10);
+    internal std.memory.initialize_spare<u8>(&mut buffer, 20);
+
+    // No supported system has this much memory.
+    let additional: usize = internal std.memory.SIZE_LIMIT / 2;
+
+    assert(!(internal std.memory.try_reserve_bytes(&mut buffer, additional = additional)));
+    assert(std.memory.capacity<u8>(&buffer) == 2);
+
+    let values: &[u8] = trusted std.memory.initialized_slice<u8>(&buffer);
+
+    assert(values.length() == 2);
+    assert(values[0] == 10);
+    assert(values[1] == 20);
 
     return Ok(unit);
 }

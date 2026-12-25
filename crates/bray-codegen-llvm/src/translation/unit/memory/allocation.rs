@@ -225,7 +225,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.free_memory(operation_id, pointer, bytes, alignment)
     }
 
-    /// Frees memory with the standard library. The function promises `total`, so nothing reads its outcome.
+    /// Frees memory with the standard library.
     pub(in crate::translation::unit) fn free_memory(
         &mut self,
         operation_id: MirOperationId,
@@ -233,24 +233,51 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         bytes: IntValue<'context>,
         alignment: IntValue<'context>,
     ) -> Result<(), CodegenFailure> {
-        let helpers = self.operation_helpers(operation_id)?;
-
-        let helper = next_helper(
-            &mut helpers.iter(),
-            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate),
-        );
-
-        let outcome = self.checked_call_panic_report_context()?;
-
-        let result = self.invoke_helper_with_panic_report_context(
-            helper,
+        let result = self.call_total_memory_helper(
+            operation_id,
+            MirStandardLibraryHelper::MemoryDeallocate,
             &[pointer.into(), bytes.into(), alignment.into()],
-            outcome,
         )?;
 
         assert!(result.is_none(), "the function that frees memory returns nothing");
 
         Ok(())
+    }
+
+    /// Gives an allocation more bytes with the standard library, and keeps the first `kept` of them. A null pointer in
+    /// place of an allocation asks for a new one. A null result leaves the allocation as it is.
+    pub(super) fn reallocate_memory(
+        &mut self,
+        operation_id: MirOperationId,
+        pointer: PointerValue<'context>,
+        kept: IntValue<'context>,
+        bytes: IntValue<'context>,
+        alignment: IntValue<'context>,
+    ) -> Result<PointerValue<'context>, CodegenFailure> {
+        self.call_total_memory_helper(
+            operation_id,
+            MirStandardLibraryHelper::MemoryReallocate,
+            &[pointer.into(), kept.into(), bytes.into(), alignment.into()],
+        )
+        .map(|result| {
+            result
+                .and_then(pointer_value)
+                .expect("the function that reallocates memory returns a pointer")
+        })
+    }
+
+    /// Calls a memory function of the standard library that promises `total`, so nothing reads its outcome.
+    fn call_total_memory_helper(
+        &mut self,
+        operation_id: MirOperationId,
+        helper: MirStandardLibraryHelper,
+        arguments: &[BasicValueEnum<'context>],
+    ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
+        let helpers = self.operation_helpers(operation_id)?;
+        let helper = next_helper(&mut helpers.iter(), &MirHelperReference::StandardLibrary(helper));
+        let outcome = self.checked_call_panic_report_context()?;
+
+        self.invoke_helper_with_panic_report_context(helper, arguments, outcome)
     }
 
     pub(super) fn memory_aggregate_operand(

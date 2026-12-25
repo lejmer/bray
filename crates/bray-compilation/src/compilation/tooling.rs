@@ -15,6 +15,6 @@ mod tests;
 pub use completion::CompletionCandidate;
 pub use identifiers::IdentifierMeaning;
 pub use lookup::SemanticAvailability;
-pub(super) use lookup::declaration_for_syntax;
+pub(super) use lookup::declaration_containers;
 pub use position::CompletionPosition;
 pub(super) use references::SourceReferenceIndex;

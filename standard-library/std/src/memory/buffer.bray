@@ -69,14 +69,10 @@ struct RawBuffer<T>
 }
 
 trusted internal func initialize_spare<T>(pos buffer: &mut RawBuffer<T>, pos value: T) -> unit
+    requires(assert(buffer.initialized < buffer.capacity))
     ensures(buffer.initialized == old.buffer.initialized + 1, buffer.capacity == old.buffer.capacity)
     uses(raw_memory, unchecked_init)
 {
-    if buffer.initialized >= buffer.capacity
-    {
-        panic("raw buffer has no spare uninitialized slot");
-    }
-
     trusted internal raw_buffer_push<T>(buffer, value);
 }
 
@@ -187,6 +183,12 @@ extern trusted internal func raw_buffer_relocate<T>(
     executes(total)
     uses(raw_memory, unchecked_init);
 
+// Without memory for `capacity` elements, the buffer stays as it is and the result is `false`.
+extern trusted internal func raw_buffer_grow<T>(pos buffer: &mut RawBuffer<T>, capacity: usize) -> bool
+    requires(buffer.initialized <= capacity)
+    ensures(buffer.initialized == old.buffer.initialized, !result || buffer.capacity == capacity)
+    uses(manual_alloc);
+
 trusted internal func reserve_raw_buffer<T>(
     pos buffer: &mut RawBuffer<T>,
     additional: usize,
@@ -218,7 +220,7 @@ trusted internal func grow_raw_buffer<T>(
         buffer.initialized == old.buffer.initialized,
         result matches Error(_) || buffer.initialized + additional <= buffer.capacity,
     )
-    uses(manual_alloc, raw_memory, unchecked_init)
+    uses(manual_alloc)
 {
     if additional > SIZE_LIMIT || buffer.initialized > SIZE_LIMIT - additional
     {
@@ -234,28 +236,9 @@ trusted internal func grow_raw_buffer<T>(
 
     _ = try layout_of<T>(count = replacement_capacity);
 
-    let mut replacement: RawBuffer<T> = trusted internal allocate_buffer<T>(
-        capacity = replacement_capacity,
-        bytes = stride_of<T>() * replacement_capacity,
-        align = align_of<T>(),
-    );
+    let grown: bool = trusted raw_buffer_grow<T>(&mut buffer.*, capacity = replacement_capacity);
 
-    // The replacement is a new allocation, so the two share no memory.
-    let authorize = trusted lambda(pos source: &RawBuffer<T>, pos destination: &RawBuffer<T>)
-        ensures(
-            trusted core.memory.non_overlapping<T>(
-                left = source.pointer.address,
-                left_count = source.initialized,
-                right = destination.pointer.address,
-                right_count = source.initialized,
-            ),
-        )
-        executes(pure, total) {};
-
-    authorize(&buffer.*, &replacement);
-
-    trusted raw_buffer_relocate<T>(source = &mut buffer.*, destination = &mut replacement);
-    trusted raw_buffer_replace<T>(destination = &mut buffer.*, source = replacement);
+    assert(grown, "memory allocation failed");
 
     return Ok(unit);
 }

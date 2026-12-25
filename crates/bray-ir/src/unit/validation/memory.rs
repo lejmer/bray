@@ -90,6 +90,7 @@ pub(super) fn validate_memory_operation(
             | CheckedMemoryOperationKind::RawBufferSetInitializedCount
             | CheckedMemoryOperationKind::RawBufferRelease { .. }
             | CheckedMemoryOperationKind::RawBufferReplace { .. }
+            | CheckedMemoryOperationKind::RawBufferGrow { .. }
             | CheckedMemoryOperationKind::ByteBufferFill
             | CheckedMemoryOperationKind::ByteBufferRead
             | CheckedMemoryOperationKind::SequenceLength

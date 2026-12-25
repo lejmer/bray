@@ -6,6 +6,7 @@ use bray_bound_tree::{
 };
 use bray_declarations::{DeclarationRecord, DeclarationTable, SyntaxAnchor};
 use bray_diagnostics::DiagnosticResult;
+use bray_source::SourceId;
 use bray_syntax::{SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
 
 use crate::compilation::state::Compilation;
@@ -238,17 +239,28 @@ impl Compilation {
     }
 }
 
-pub(in crate::compilation) fn declaration_for_syntax(
+/// Returns the innermost declaration that contains `syntax`. To look up many nodes of one source, index its declarations
+/// once with [`declaration_containers`].
+pub(super) fn declaration_for_syntax(
     declarations: &DeclarationTable,
     syntax: SyntaxAnchor,
 ) -> Option<&DeclarationRecord> {
-    declarations
-        .source_declarations(syntax.source_id())
-        .iter()
-        .filter(|declaration| syntax_contains(declaration.syntax_anchor(), syntax))
-        .min_by(|left, right| {
-            compare_syntax_ranges(left.syntax_anchor(), right.syntax_anchor()).then_with(|| left.id().cmp(&right.id()))
-        })
+    declaration_containers(declarations, syntax.source_id())
+        .innermost(syntax)
+        .copied()
+}
+
+/// Indexes the declarations of one source by their syntax.
+pub(in crate::compilation) fn declaration_containers(
+    declarations: &DeclarationTable,
+    source: SourceId,
+) -> SyntaxContainers<&DeclarationRecord> {
+    SyntaxContainers::new(
+        declarations
+            .source_declarations(source)
+            .iter()
+            .map(|declaration| (declaration.syntax_anchor(), declaration)),
+    )
 }
 
 fn declaration_at_syntax(declarations: &DeclarationTable, syntax: SyntaxAnchor) -> Option<&DeclarationRecord> {
@@ -279,7 +291,7 @@ pub(super) fn expression_containers(bound: &BoundUnit) -> SyntaxContainers<Bound
 /// Values that belong to syntax nodes of one source, indexed to find the innermost node that contains another one.
 ///
 /// Syntax nodes are either nested or disjoint, so the containers of a node form a chain.
-pub(super) struct SyntaxContainers<T> {
+pub(in crate::compilation) struct SyntaxContainers<T> {
     /// The containers in source order. An outer container precedes the ones inside it.
     entries: Vec<SyntaxContainer<T>>,
 }
@@ -324,7 +336,7 @@ impl<T> SyntaxContainers<T> {
     }
 
     /// Returns the value of the innermost node that contains `syntax`, which may be `syntax` itself.
-    pub(super) fn innermost(&self, syntax: SyntaxAnchor) -> Option<&T> {
+    pub(in crate::compilation) fn innermost(&self, syntax: SyntaxAnchor) -> Option<&T> {
         let start = syntax.full_range().start();
 
         let mut candidate = self

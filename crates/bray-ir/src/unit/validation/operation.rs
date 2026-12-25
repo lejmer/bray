@@ -742,6 +742,7 @@ mod tests {
             (CheckedMemoryOperationKind::RawBufferInitializedSliceMut, 1, true),
             (CheckedMemoryOperationKind::RawBufferSparePointer { element: ty }, 1, true),
             (CheckedMemoryOperationKind::RawBufferRelocate { element: ty }, 2, false),
+            (CheckedMemoryOperationKind::RawBufferGrow { element: ty }, 2, true),
             (CheckedMemoryOperationKind::RawBufferSetInitializedCount, 2, false),
             (CheckedMemoryOperationKind::RawBufferRelease { element: ty }, 1, false),
             (CheckedMemoryOperationKind::RawBufferReplace { element: ty }, 2, false),

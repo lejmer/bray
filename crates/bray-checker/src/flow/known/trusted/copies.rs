@@ -11,7 +11,7 @@ use bray_symbols::{TypeData, TypeId};
 
 use super::collect::with_trusted;
 use super::flow::EvidenceFlow;
-use super::model::{FoundEvidence, Standing, TrustedConditions};
+use super::model::{Evidence, FoundEvidence, Standing, TrustedConditions};
 use crate::execution_guarantees::parts::{part_of, part_within};
 use crate::flow::accesses::source;
 use crate::flow::dataflow::BodyLocation;
@@ -23,11 +23,20 @@ use crate::flow::unproven::TransferredWitness;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 impl TrustedConditions<'_, '_> {
+    /// Whether some evidence is a guarantee that a copy of a value could share, or that a move could take apart.
+    pub(super) fn have_witnesses(&self) -> bool {
+        self.evidence.iter().any(|evidence| self.is_witness(evidence))
+    }
+
+    /// Whether evidence belongs to the value that carries it. The language's own predicates speak of the storage that
+    /// they name instead, and what a type requires holds for every value of it.
+    fn is_witness(&self, evidence: &Evidence) -> bool {
+        evidence.by_type.is_none() && !self.speaks_only_of_built_ins(&evidence.condition)
+    }
+
     /// Finds the copies of values that carry trusted guarantees, and the moves of parts out of them, while the guarantees
     /// stand. No copy contract says how a copy would share them, so the copy is rejected. A guarantee belongs to its
-    /// complete carrier, so moving a part that it speaks of out of the carrier is rejected too. The language's own
-    /// predicates speak of the storage that they name instead of the value, and what a type requires holds for every
-    /// value of it, so neither makes a value a witness.
+    /// complete carrier, so moving a part that it speaks of out of the carrier is rejected too.
     pub(super) fn transferred_witnesses(
         &self,
         found: &FoundEvidence,
@@ -210,7 +219,9 @@ impl TrustedConditions<'_, '_> {
         standing.evidence.iter().find_map(|(id, names)| {
             let evidence = &self.evidence[id.index()];
 
-            let is_witness = evidence.by_type.is_none() && !self.speaks_only_of_built_ins(&evidence.condition);
+            if !self.is_witness(evidence) {
+                return None;
+            }
 
             let names = names.as_deref().unwrap_or_default();
 
@@ -244,7 +255,7 @@ impl TrustedConditions<'_, '_> {
                 }
             };
 
-            if !is_witness || !is_transferred {
+            if !is_transferred {
                 return None;
             }
 
@@ -291,7 +302,7 @@ impl TrustedConditions<'_, '_> {
         standing.evidence.keys().find_map(|id| {
             let evidence = &self.evidence[id.index()];
 
-            if evidence.by_type.is_some() || self.speaks_only_of_built_ins(&evidence.condition) {
+            if !self.is_witness(evidence) {
                 return None;
             }
 

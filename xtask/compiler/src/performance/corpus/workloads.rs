@@ -54,7 +54,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         storage: Some(StorageExpectation {
             allocation_count: 5,
             allocated_bytes: 124,
-            copied_bytes: 60,
+            copied_bytes: 0,
         }),
         platform_operations: &[],
         retention: NO_RETENTION_CONTRACT,
@@ -92,7 +92,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         storage: Some(StorageExpectation {
             allocation_count: 11,
             allocated_bytes: 8_188,
-            copied_bytes: 4_092,
+            copied_bytes: 0,
         }),
     },
     crate::performance::workloads::DEQUE_MIXED_ENDS,
@@ -781,7 +781,7 @@ mod tests {
     use super::WORKLOADS;
 
     #[test]
-    fn incremental_growth_scales_logarithmic_allocations_and_linear_transfer_work() {
+    fn incremental_growth_scales_logarithmic_allocations_and_linear_storage() {
         let small = storage("incremental_bytes_small");
         let large = storage("incremental_bytes");
 
@@ -789,7 +789,6 @@ mod tests {
 
         assert_eq!(1_u64 << additional_allocations, 4096 / 64);
         assert_eq!(large.allocated_bytes + 4, (small.allocated_bytes + 4) * 64);
-        assert_eq!(large.copied_bytes + 4, (small.copied_bytes + 4) * 64);
     }
 
     #[test]
@@ -935,7 +934,7 @@ mod tests {
                 Some(super::StorageExpectation {
                     allocation_count: 3,
                     allocated_bytes: 313,
-                    copied_bytes: 56,
+                    copied_bytes: 28,
                 })
             );
         }
@@ -949,7 +948,7 @@ mod tests {
                 Some(super::StorageExpectation {
                     allocation_count: 3,
                     allocated_bytes: 371,
-                    copied_bytes: 56,
+                    copied_bytes: 0,
                 })
             );
         }

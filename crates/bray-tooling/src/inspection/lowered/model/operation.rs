@@ -598,6 +598,7 @@ fn memory_operation_parts(
         CheckedMemoryOperationKind::RawBufferRelocate { element } => {
             ("raw_buffer_relocate", vec![("element", element)])
         }
+        CheckedMemoryOperationKind::RawBufferGrow { element } => ("raw_buffer_grow", vec![("element", element)]),
         CheckedMemoryOperationKind::ByteBufferFill => ("byte_buffer_fill", Vec::new()),
         CheckedMemoryOperationKind::ByteBufferRead => ("byte_buffer_read", Vec::new()),
         CheckedMemoryOperationKind::SequenceLength => ("sequence_length", Vec::new()),

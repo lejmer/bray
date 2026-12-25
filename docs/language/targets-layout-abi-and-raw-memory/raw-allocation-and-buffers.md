@@ -197,11 +197,15 @@ reservation starts at four elements and doubles until it reaches the required le
 the [size limit](layout-contracts.md#size-limit), it selects the already-validated required length. A request that fits
 the existing spare capacity does not allocate.
 
-Reservation allocates one replacement owner and relocates the initialized prefix with a recognized operation. Relocation
-requires distinct mutable buffer owners and enough destination capacity. It transfers the initialized values as one
-representation range, sets the destination initialized length, and clears the source initialized length as one semantic
-ownership operation. It does not invoke element copy behavior, constructors, finalizers, or destructors. This contract
-permits native bulk transfer while ensuring the old allocation cannot destroy relocated non-copy values.
+Reservation uses the recognized internal `raw_buffer_grow<T>(&mut buffer, capacity)` operation. It either extends the
+allocation in place or moves the initialized prefix to a larger one as one representation range. It does not invoke
+element copy behavior, constructors, finalizers, or destructors. If the memory can't be provided, it returns `false`,
+and the buffer keeps its allocation and its values.
+
+The recognized internal relocation moves the initialized prefix from one buffer to another. It requires distinct mutable
+buffer owners and enough destination capacity. It transfers the initialized values as one representation range, sets the
+destination initialized length, and clears the source initialized length as one semantic ownership operation. This
+contract permits native bulk transfer while ensuring the old allocation cannot destroy relocated non-copy values.
 
 Zero-sized values follow the same element-count and initialized-prefix rules even though their transferred byte count is
 zero. The selected target layout supplies the alignment for non-zero bulk transfers.

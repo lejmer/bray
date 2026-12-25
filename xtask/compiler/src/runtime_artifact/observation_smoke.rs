@@ -227,18 +227,8 @@ fn smoke_test_generated_products(
 
     let memory_records = read_records(&memory_output)?;
 
-    let expected_memory_records = [
-        (1, 4),
-        (2, 0),
-        (1, 8),
-        (2, 4),
-        (1, 16),
-        (2, 8),
-        (1, 32),
-        (2, 16),
-        (1, 64),
-        (2, 32),
-    ];
+    // The buffer grows five times, and then a new buffer gets a copy of its bytes.
+    let expected_memory_records = [(1, 4), (1, 8), (1, 16), (1, 32), (1, 64), (1, 64), (2, 64)];
 
     if memory_records != expected_memory_records {
         return Err(CommandError::ObservationSmoke(format!(

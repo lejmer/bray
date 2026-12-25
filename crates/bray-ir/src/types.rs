@@ -246,7 +246,8 @@ pub(crate) fn collect_memory_types(kind: &CheckedMemoryOperationKind, types: &mu
         | CheckedMemoryOperationKind::RawBufferSparePointer { element }
         | CheckedMemoryOperationKind::RawBufferRelease { element }
         | CheckedMemoryOperationKind::RawBufferReplace { element }
-        | CheckedMemoryOperationKind::RawBufferRelocate { element } => {
+        | CheckedMemoryOperationKind::RawBufferRelocate { element }
+        | CheckedMemoryOperationKind::RawBufferGrow { element } => {
             types.insert(element);
         }
         CheckedMemoryOperationKind::RawAllocate

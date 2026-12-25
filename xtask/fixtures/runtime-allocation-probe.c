@@ -2,13 +2,15 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 #if defined(__APPLE__)
 #include <malloc/malloc.h>
 #elif defined(__linux__) && defined(__GLIBC__)
-// Bray's Linux native targets use glibc. Bypass our free symbol without a
-// dlsym initialization path that could itself free memory and reenter us.
+// Bray's Linux native targets use glibc. Bypass our symbols without a dlsym
+// initialization path that could itself free memory and reenter us.
 extern void __libc_free(void* memory);
+extern void* __libc_realloc(void* memory, size_t bytes);
 #elif !defined(_WIN32)
 #error Unsupported allocation probe host
 #endif
@@ -54,6 +56,26 @@ static void free_heap_memory(void* memory)
     malloc_zone_free(malloc_zone_from_ptr(memory), memory);
 #else
     __libc_free(memory);
+#endif
+}
+
+// Resizes memory that the probe didn't allocate. Such memory exists only where the C library itself
+// calls the replaced entry point.
+static void* resize_heap_memory(void* memory, size_t bytes, size_t alignment)
+{
+#ifdef _WIN32
+    // The probe provides every aligned allocation on Windows.
+    (void)memory;
+    (void)bytes;
+    (void)alignment;
+    abort();
+#elif defined(__APPLE__)
+    (void)alignment;
+    malloc_zone_t* zone = memory == NULL ? malloc_default_zone() : malloc_zone_from_ptr(memory);
+    return malloc_zone_realloc(zone, memory, bytes);
+#else
+    (void)alignment;
+    return __libc_realloc(memory, bytes);
 #endif
 }
 
@@ -252,10 +274,44 @@ static void release_report_memory(void* memory)
     }
 }
 
+// Always moves the memory, so a program that keeps using the old address fails.
+static void* resize_report_memory(void* memory, size_t bytes, size_t alignment)
+{
+    if (memory == NULL)
+        return allocate_report_memory(bytes, alignment);
+
+    lock_allocations();
+    const ReportAllocation* allocation = report_allocations;
+
+    while (allocation != NULL && allocation->memory != memory)
+        allocation = allocation->next;
+
+    size_t kept = allocation == NULL ? 0 : allocation->bytes;
+    unlock_allocations();
+
+    if (allocation == NULL)
+        return resize_heap_memory(memory, bytes, alignment);
+
+    void* resized = allocate_report_memory(bytes, alignment);
+
+    if (resized != NULL)
+    {
+        memcpy(resized, memory, kept < bytes ? kept : bytes);
+        release_report_memory(memory);
+    }
+
+    return resized;
+}
+
 #ifdef _WIN32
 void* _aligned_malloc(size_t bytes, size_t alignment)
 {
     return allocate_report_memory(bytes, alignment);
+}
+
+void* _aligned_realloc(void* memory, size_t bytes, size_t alignment)
+{
+    return resize_report_memory(memory, bytes, alignment);
 }
 
 void _aligned_free(void* memory)
@@ -266,6 +322,12 @@ void _aligned_free(void* memory)
 void* aligned_alloc(size_t alignment, size_t bytes)
 {
     return allocate_report_memory(bytes, alignment);
+}
+
+void* realloc(void* memory, size_t bytes)
+{
+    // The C library aligns every allocation to 16 bytes on the supported targets.
+    return resize_report_memory(memory, bytes, 16);
 }
 
 void free(void* memory)

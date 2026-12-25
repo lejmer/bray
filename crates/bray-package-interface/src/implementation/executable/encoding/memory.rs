@@ -184,6 +184,10 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_u32(23);
                 self.ty(element)?;
             }
+            Kind::RawBufferGrow { element } => {
+                self.wire.write_u32(62);
+                self.ty(element)?;
+            }
             Kind::ByteBufferRead => self.wire.write_u32(24),
             Kind::SequenceLength => self.wire.write_u32(25),
             Kind::CallbackState { state } => {

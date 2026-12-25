@@ -16,6 +16,16 @@ pub(crate) fn integer_constant(
     Ok(MirOperand::Constant { value, ty })
 }
 
+pub(crate) fn text_constant(
+    values: &SemanticValueStore,
+    ty: TypeId,
+    value: &str,
+) -> Result<MirOperand, SemanticValueStoreError> {
+    let value = values.intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::string(value)))?;
+
+    Ok(MirOperand::Constant { value, ty })
+}
+
 /// Builds Result payload branches for the caller to install through its ownership-aware sink.
 // Each branch owns the same Arc-backed provenance and only its active payload.
 pub(crate) fn branch_result(
