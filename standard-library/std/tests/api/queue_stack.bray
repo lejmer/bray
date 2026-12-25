@@ -23,8 +23,8 @@ using std.testing;
 @test
 trusted func queue_and_stack_share_storage_operations() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut queue: std.collection.Queue<i32> = try std.collection.Queue<i32>();
-    let mut stack: std.collection.Stack<i32> = try std.collection.Stack<i32>();
+    let mut queue: std.collection.Queue<i32> = std.collection.Queue<i32>();
+    let mut stack: std.collection.Stack<i32> = std.collection.Stack<i32>();
 
     try queue.reserve_exact(additional = 3);
     try stack.reserve(additional = 3);
@@ -58,7 +58,7 @@ trusted func queue_and_stack_share_storage_operations() -> Result<unit, std.memo
 /// Creates a queue that holds 1, 2 and 3 and whose storage wraps after the first value.
 trusted func wrapped_queue() -> Result<std.collection.Queue<i32>, std.memory.MemoryLayoutError>
 {
-    let mut queue: std.collection.Queue<i32> = try std.collection.Queue<i32>(capacity = 3);
+    let mut queue: std.collection.Queue<i32> = try std.collection.Queue<i32>.with_capacity(3);
 
     try queue.enqueue(-1);
     try queue.enqueue(0);
@@ -134,7 +134,7 @@ trusted func consuming_queue_iteration_follows_dequeue_order() -> Result<unit, s
 @test
 trusted func empty_queue_iteration_yields_nothing() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let queue: std.collection.Queue<i32> = try std.collection.Queue<i32>();
+    let queue: std.collection.Queue<i32> = std.collection.Queue<i32>();
 
     for _ in queue
     {
@@ -188,7 +188,7 @@ trusted func an_array_is_filled_from_a_stack() -> Result<unit, std.memory.Memory
 
 trusted func three_value_stack() -> Result<std.collection.Stack<i32>, std.memory.MemoryLayoutError>
 {
-    let mut stack: std.collection.Stack<i32> = try std.collection.Stack<i32>();
+    let mut stack: std.collection.Stack<i32> = std.collection.Stack<i32>();
 
     try stack.push(1);
     try stack.push(2);
@@ -290,7 +290,7 @@ struct DroppedValue
 trusted func abandoned_queue_iteration_drops_every_value_once() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let dropped = core.atomic.initialize<usize>(0);
-    let mut queue: std.collection.Queue<DroppedValue> = try std.collection.Queue<DroppedValue>();
+    let mut queue: std.collection.Queue<DroppedValue> = std.collection.Queue<DroppedValue>();
 
     let end: usize = 4;
 
@@ -322,7 +322,7 @@ trusted func abandoned_queue_iteration_drops_every_value_once() -> Result<unit, 
 trusted func abandoned_stack_iteration_drops_every_value_once() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let dropped = core.atomic.initialize<usize>(0);
-    let mut stack: std.collection.Stack<DroppedValue> = try std.collection.Stack<DroppedValue>();
+    let mut stack: std.collection.Stack<DroppedValue> = std.collection.Stack<DroppedValue>();
 
     let end: usize = 4;
 

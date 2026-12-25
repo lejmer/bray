@@ -536,6 +536,28 @@ impl Compilation {
         Ok(promised)
     }
 
+    /// Returns the calls whose result can hold an owner that needs cleanup capacity, apart from those that promise to end
+    /// normally, which need none. A declaration has one answer for all its type arguments, and a call has its own.
+    fn owner_results(
+        &self,
+        mir: &MirUnit,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeSet<MirOperationId>, FactQueryError> {
+        let mut calls = BTreeSet::new();
+
+        for (id, operation) in mir.operations_with_ids() {
+            if let MirOperationKind::Call(call) = operation.kind()
+                && let Some(behaviors) = call.phase_behaviors()
+                && !behaviors.body().promises(ExecutionProperty::Total)
+                && self.holds_owner_with_capacity(call.result().completion_type(), cancellation)?
+            {
+                calls.insert(id);
+            }
+        }
+
+        Ok(calls)
+    }
+
     /// Returns the operations of a body that end a value whose end can fail.
     pub(super) fn reporting_ends(
         &self,
@@ -573,11 +595,13 @@ impl Compilation {
         let checked = cleanup.result().value();
         let known = analysis.scope.known(key);
         let reporting_ends = self.reporting_ends(analysis, key, cancellation)?;
+        let owner_results = self.owner_results(mir, cancellation)?;
 
         let code = CalledCode {
             reporting_ends: &reporting_ends,
             defaults,
             promised,
+            owner_results: &owner_results,
         };
 
         let mut rule = |ty, ending, effect: &PromisedEffect| {

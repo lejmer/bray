@@ -8,9 +8,19 @@ struct List<T>
 {
     internal mut storage: std.memory.RawBuffer<T>;
 
-    trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
+    /// Creates an empty list without allocating memory.
+    const construct() -> Self
     {
-        let storage: std.memory.RawBuffer<T> = try std.memory.RawBuffer<T>(capacity = capacity);
+        return
+        {
+            storage = std.memory.RawBuffer<T>(),
+        };
+    }
+
+    /// Creates an empty list with room for `capacity` elements.
+    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    {
+        let storage: std.memory.RawBuffer<T> = try std.memory.RawBuffer<T>.with_capacity(capacity);
 
         let list: List<T> =
         {

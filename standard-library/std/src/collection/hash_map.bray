@@ -23,10 +23,19 @@ struct HashMap<Key, Value>
 {
     internal mut table: HashTable<MapItem<Key, Value>>;
 
-    /// Creates an empty map able to retain at least `capacity` entries without growing.
-    trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
+    /// Creates an empty map without allocating memory.
+    const construct() -> Self
     {
-        let table: HashTable<MapItem<Key, Value>> = try HashTable<MapItem<Key, Value>>(capacity = capacity);
+        return
+        {
+            table = HashTable<MapItem<Key, Value>>(),
+        };
+    }
+
+    /// Creates an empty map able to retain at least `capacity` entries without growing.
+    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    {
+        let table: HashTable<MapItem<Key, Value>> = try HashTable<MapItem<Key, Value>>.with_capacity(capacity);
 
         return Ok(
             {

@@ -54,7 +54,7 @@ struct ByteSink
 
     construct(capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
     {
-        let buffer: std.bytes.Buffer = try std.bytes.Buffer(capacity = capacity);
+        let buffer: std.bytes.Buffer = try std.bytes.Buffer.with_capacity(capacity);
 
         let sink: ByteSink =
         {

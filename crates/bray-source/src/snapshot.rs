@@ -54,9 +54,12 @@ impl From<SourceChecksum> for u64 {
 
 /// Immutable source text plus identity and provenance metadata.
 ///
-/// Cloning a snapshot shares the source text allocation.
+/// Every syntax node holds the snapshot of its source, so clones share all of its data.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct SourceSnapshot {
+pub struct SourceSnapshot(Arc<SourceSnapshotData>);
+
+#[derive(Debug, Eq, Hash, PartialEq)]
+struct SourceSnapshotData {
     source_id: SourceId,
     identity: SourceIdentity,
     origin: SourceOrigin,
@@ -64,38 +67,31 @@ pub struct SourceSnapshot {
     checksum: SourceChecksum,
     text_len: TextSize,
     text: Arc<str>,
-    line_index: SharedTable<LineIndex>,
-    layout: SharedTable<SourceLayout>,
+    line_index: DerivedTable<LineIndex>,
+    layout: DerivedTable<SourceLayout>,
 }
 
-/// A table that is built once from the text of a snapshot and that all clones share.
+/// A table that is built once from the text of a snapshot.
 ///
 /// The table follows from the text, so it takes no part in the identity of a snapshot.
 #[derive(Debug)]
-struct SharedTable<T>(Arc<OnceLock<T>>);
+struct DerivedTable<T>(OnceLock<T>);
 
-impl<T> Default for SharedTable<T> {
+impl<T> Default for DerivedTable<T> {
     fn default() -> Self {
-        Self(Arc::default())
+        Self(OnceLock::new())
     }
 }
 
-impl<T> Clone for SharedTable<T> {
-    fn clone(&self) -> Self {
-        // Cloning the Arc shares the immutable table.
-        Self(Arc::clone(&self.0))
-    }
-}
-
-impl<T> PartialEq for SharedTable<T> {
+impl<T> PartialEq for DerivedTable<T> {
     fn eq(&self, _other: &Self) -> bool {
         true
     }
 }
 
-impl<T> Eq for SharedTable<T> {}
+impl<T> Eq for DerivedTable<T> {}
 
-impl<T> Hash for SharedTable<T> {
+impl<T> Hash for DerivedTable<T> {
     fn hash<H: Hasher>(&self, _state: &mut H) {}
 }
 
@@ -112,7 +108,7 @@ impl SourceSnapshot {
         let text_len = TextSize::try_from(text.len())?;
         let checksum = SourceChecksum::for_text(text.as_ref());
 
-        Ok(Self {
+        Ok(Self(Arc::new(SourceSnapshotData {
             source_id,
             identity,
             origin,
@@ -120,16 +116,17 @@ impl SourceSnapshot {
             checksum,
             text_len,
             text,
-            line_index: SharedTable::default(),
-            layout: SharedTable::default(),
-        })
+            line_index: DerivedTable::default(),
+            layout: DerivedTable::default(),
+        })))
     }
 
     /// Returns the index that maps text offsets to line-column and LSP positions.
     pub fn line_index(&self) -> &LineIndex {
-        self.line_index
+        self.0
+            .line_index
             .0
-            .get_or_init(|| LineIndex::new(&self.text).expect("the text of a snapshot fits its offsets"))
+            .get_or_init(|| LineIndex::new(&self.0.text).expect("the text of a snapshot fits its offsets"))
     }
 
     /// Returns the table that maps between text offsets and stable positions.
@@ -138,58 +135,59 @@ impl SourceSnapshot {
     ///
     /// Panics before the source is parsed, because the table follows from the syntax.
     pub fn layout(&self) -> &SourceLayout {
-        self.layout
+        self.0
+            .layout
             .0
             .get()
-            .unwrap_or_else(|| panic!("source {:?} has no layout before it is parsed", self.source_id))
+            .unwrap_or_else(|| panic!("source {:?} has no layout before it is parsed", self.0.source_id))
     }
 
     /// Returns the span that reports `range`, which starts and ends in or at the text of tokens.
     pub fn span(&self, range: TextRange) -> SourceSpan {
-        SourceSpan::new(self.source_id, self.layout().stable_range(range))
+        SourceSpan::new(self.0.source_id, self.layout().stable_range(range))
     }
 
     /// Publishes the stable position table that the parser built for this text.
     ///
     /// A source can be parsed more than once. The text determines the table, so the first one stays.
     pub fn publish_layout(&self, layout: impl FnOnce() -> SourceLayout) {
-        self.layout.0.get_or_init(layout);
+        self.0.layout.0.get_or_init(layout);
     }
 
     /// Returns the source snapshot identity.
-    pub const fn source_id(&self) -> SourceId {
-        self.source_id
+    pub fn source_id(&self) -> SourceId {
+        self.0.source_id
     }
 
     /// Returns the logical source identity.
-    pub const fn identity(&self) -> SourceIdentity {
-        self.identity
+    pub fn identity(&self) -> SourceIdentity {
+        self.0.identity
     }
 
     /// Returns the source origin.
-    pub const fn origin(&self) -> &SourceOrigin {
-        &self.origin
+    pub fn origin(&self) -> &SourceOrigin {
+        &self.0.origin
     }
 
     /// Returns the source version.
-    pub const fn version(&self) -> SourceVersion {
-        self.version
+    pub fn version(&self) -> SourceVersion {
+        self.0.version
     }
 
     /// Returns the checksum of the source text.
-    pub const fn checksum(&self) -> SourceChecksum {
-        self.checksum
+    pub fn checksum(&self) -> SourceChecksum {
+        self.0.checksum
     }
 
     /// Returns the source text.
     pub fn text(&self) -> &str {
-        self.text.as_ref()
+        self.0.text.as_ref()
     }
 
     /// Returns a cheap shared handle to the immutable source text.
     pub fn shared_text(&self) -> Arc<str> {
         // Cloning the Arc shares immutable source text without copying bytes.
-        Arc::clone(&self.text)
+        Arc::clone(&self.0.text)
     }
 
     /// Returns the source text as UTF-8 bytes.
@@ -211,18 +209,18 @@ impl SourceSnapshot {
     }
 
     /// Returns the source text byte length.
-    pub const fn text_len(&self) -> TextSize {
-        self.text_len
+    pub fn text_len(&self) -> TextSize {
+        self.0.text_len
     }
 
     /// Returns the full source text range.
-    pub const fn full_range(&self) -> TextRange {
-        TextRange::new(TextSize::ZERO, self.text_len)
+    pub fn full_range(&self) -> TextRange {
+        TextRange::new(TextSize::ZERO, self.0.text_len)
     }
 
     /// Returns whether the source text is empty.
-    pub const fn is_empty(&self) -> bool {
-        self.text_len.bytes() == 0
+    pub fn is_empty(&self) -> bool {
+        self.0.text_len.bytes() == 0
     }
 }
 

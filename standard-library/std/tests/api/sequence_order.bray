@@ -29,7 +29,7 @@ func digit(pos written: &core.atomic.Atomic<u64>, pos digit: u64) -> Digit
 
 func three_in_list(pos written: &core.atomic.Atomic<u64>) -> std.collection.List<Digit>
 {
-    let mut list: std.collection.List<Digit> = std.testing.assert_ok(std.collection.List<Digit>());
+    let mut list: std.collection.List<Digit> = std.collection.List<Digit>();
 
     std.testing.assert_ok(list.push(digit(written, 1)));
     std.testing.assert_ok(list.push(digit(written, 2)));
@@ -41,7 +41,7 @@ func three_in_list(pos written: &core.atomic.Atomic<u64>) -> std.collection.List
 /// Returns a deque whose values continue at the first slot after the last one.
 func three_in_deque(pos written: &core.atomic.Atomic<u64>) -> std.collection.Deque<Digit>
 {
-    let mut deque: std.collection.Deque<Digit> = std.testing.assert_ok(std.collection.Deque<Digit>(capacity = 4));
+    let mut deque: std.collection.Deque<Digit> = std.testing.assert_ok(std.collection.Deque<Digit>.with_capacity(4));
 
     std.testing.assert_ok(deque.push_back(digit(written, 2)));
     std.testing.assert_ok(deque.push_back(digit(written, 3)));
@@ -52,7 +52,7 @@ func three_in_deque(pos written: &core.atomic.Atomic<u64>) -> std.collection.Deq
 
 func three_in_stack(pos written: &core.atomic.Atomic<u64>) -> std.collection.Stack<Digit>
 {
-    let mut stack: std.collection.Stack<Digit> = std.testing.assert_ok(std.collection.Stack<Digit>());
+    let mut stack: std.collection.Stack<Digit> = std.collection.Stack<Digit>();
 
     std.testing.assert_ok(stack.push(digit(written, 1)));
     std.testing.assert_ok(stack.push(digit(written, 2)));

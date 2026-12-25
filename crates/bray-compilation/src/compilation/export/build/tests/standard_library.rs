@@ -1109,7 +1109,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
             using internal std.collection;
 
             internal func escape() -> Result< &i32, std.memory.MemoryLayoutError> {
-                let table = try std.collection.HashTable<i32>(capacity = 4);
+                let table = try std.collection.HashTable<i32>.with_capacity(4);
                 return Ok(std.collection.hash_table_item<i32>(&table, index = 0));
             }
             "#,
@@ -2052,7 +2052,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
             uses(unchecked_init)
         {
             let count: usize = source.length();
-            let created: Result<RawBuffer<u8>, MemoryLayoutError> = RawBuffer<u8>(capacity = count);
+            let created: Result<RawBuffer<u8>, MemoryLayoutError> = RawBuffer<u8>.with_capacity(count);
 
             match consume created {
                 case Ok(buffer) {
@@ -2830,7 +2830,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             {
                 internal value: bool;
 
-                internal construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
+                internal construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
                 {
                     let buffer: Buffer =
                     {
@@ -4028,7 +4028,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
 
             trusted func create_buffer(pos anchor: &mut Owner) -> std.memory.RawBuffer<{element}>
             {{
-                let mut storage: std.memory.RawBuffer<{element}> = match std.memory.RawBuffer<{element}>(capacity = 1)
+                let mut storage: std.memory.RawBuffer<{element}> = match std.memory.RawBuffer<{element}>.with_capacity(1)
                 {{
                     case Ok(buffer)
                     {{
@@ -4142,7 +4142,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
             with(disposable<T>())
         {
             let moved = value;
-            let mut buffer: std.memory.RawBuffer<T> = match std.memory.RawBuffer<T>(capacity = 1)
+            let mut buffer: std.memory.RawBuffer<T> = match std.memory.RawBuffer<T>.with_capacity(1)
             {
                 case Ok(buffer) { yield buffer; }
                 case Error(_) { panic("buffer layout failed"); }

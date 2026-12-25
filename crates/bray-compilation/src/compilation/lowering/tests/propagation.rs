@@ -78,7 +78,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
     {
         let bytes: [u8; 1] = [7];
-        let mut values: std.collection.Deque<Probe> = try std.collection.Deque<Probe>();
+        let mut values: std.collection.Deque<Probe> = std.collection.Deque<Probe>();
 
         try values.push_back(
             {

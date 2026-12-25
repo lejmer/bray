@@ -77,7 +77,7 @@ func element(pos ends: &Ends, pos id: u64) -> Element
 func wrapped_deque(pos ends: &Ends, count: u64) -> std.collection.Deque<Element>
 {
     let mut deque: std.collection.Deque<Element> = std.testing.assert_ok(
-        std.collection.Deque<Element>(capacity = count as usize)
+        std.collection.Deque<Element>.with_capacity(count as usize)
     );
 
     for id in count / 2..count
@@ -95,7 +95,7 @@ func wrapped_deque(pos ends: &Ends, count: u64) -> std.collection.Deque<Element>
 
 func hash_map(pos ends: &Ends, count: u64) -> std.collection.HashMap<u64, Element>
 {
-    let mut map: std.collection.HashMap<u64, Element> = std.testing.assert_ok(std.collection.HashMap<u64, Element>());
+    let mut map: std.collection.HashMap<u64, Element> = std.collection.HashMap<u64, Element>();
 
     for id in 0..count
     {
@@ -107,9 +107,7 @@ func hash_map(pos ends: &Ends, count: u64) -> std.collection.HashMap<u64, Elemen
 
 func ordered_map(pos ends: &Ends, count: u64) -> std.collection.OrderedMap<u64, Element>
 {
-    let mut map: std.collection.OrderedMap<u64, Element> = std.testing.assert_ok(
-        std.collection.OrderedMap<u64, Element>()
-    );
+    let mut map: std.collection.OrderedMap<u64, Element> = std.collection.OrderedMap<u64, Element>();
 
     for id in 0..count
     {
@@ -318,7 +316,7 @@ async func a_wrapped_deque_cancels_all_tasks_before_an_element_ends()
     let ended = core.atomic.initialize<u64>(0);
 
     {
-        let mut deque: std.collection.Deque<Waiting> = std.testing.assert_ok(std.collection.Deque<Waiting>());
+        let mut deque: std.collection.Deque<Waiting> = std.collection.Deque<Waiting>();
 
         std.testing.assert_ok(deque.push_back(await waiting(&ended, count = 3)));
         std.testing.assert_ok(deque.push_front(await waiting(&ended, count = 3)));
@@ -335,9 +333,7 @@ async func a_hash_map_cancels_all_tasks_before_an_element_ends()
     let count: u64 = 20;
 
     {
-        let mut map: std.collection.HashMap<u64, Waiting> = std.testing.assert_ok(
-            std.collection.HashMap<u64, Waiting>()
-        );
+        let mut map: std.collection.HashMap<u64, Waiting> = std.collection.HashMap<u64, Waiting>();
 
         for key in 0..count
         {
@@ -355,9 +351,7 @@ async func an_ordered_map_cancels_all_tasks_before_an_element_ends()
     let count: u64 = 20;
 
     {
-        let mut map: std.collection.OrderedMap<u64, Waiting> = std.testing.assert_ok(
-            std.collection.OrderedMap<u64, Waiting>()
-        );
+        let mut map: std.collection.OrderedMap<u64, Waiting> = std.collection.OrderedMap<u64, Waiting>();
 
         for key in 0..count
         {
@@ -403,7 +397,7 @@ func a_deque_keeps_its_other_elements_when_one_panics_during_clear()
     let count: u64 = 3;
 
     {
-        let mut deque: std.collection.Deque<Fragile> = std.testing.assert_ok(std.collection.Deque<Fragile>());
+        let mut deque: std.collection.Deque<Fragile> = std.collection.Deque<Fragile>();
 
         for id in 0..count
         {
@@ -435,9 +429,7 @@ func a_hash_map_stays_usable_when_an_element_panics_during_clear()
     let count: u64 = 40;
 
     {
-        let mut map: std.collection.HashMap<u64, Fragile> = std.testing.assert_ok(
-            std.collection.HashMap<u64, Fragile>()
-        );
+        let mut map: std.collection.HashMap<u64, Fragile> = std.collection.HashMap<u64, Fragile>();
 
         for id in 0..cleared
         {
@@ -471,9 +463,7 @@ func an_ordered_map_stays_usable_when_an_element_panics_during_clear()
     let count: u64 = 40;
 
     {
-        let mut map: std.collection.OrderedMap<u64, Fragile> = std.testing.assert_ok(
-            std.collection.OrderedMap<u64, Fragile>()
-        );
+        let mut map: std.collection.OrderedMap<u64, Fragile> = std.collection.OrderedMap<u64, Fragile>();
 
         for id in 0..cleared
         {

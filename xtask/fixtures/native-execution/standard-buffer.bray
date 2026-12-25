@@ -5,14 +5,14 @@ using std.memory;
 func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
     {
-        let empty: Buffer = try Buffer(capacity = 0);
+        let empty: Buffer = Buffer();
 
         assert(empty.length() == 0);
         assert(empty.capacity() == 0);
     }
 
     {
-        let allocated: Buffer = try Buffer(capacity = 5);
+        let allocated: Buffer = try Buffer.with_capacity(5);
 
         assert(allocated.length() == 0);
         assert(allocated.capacity() == 5);

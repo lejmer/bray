@@ -1,0 +1,104 @@
+module bray.standard_library_tests.collection_static;
+
+using std.bytes;
+using std.collection;
+using std.memory;
+using std.sync;
+using std.testing;
+using std.thread;
+
+struct Index
+{
+    mut names: std.collection.List<string>;
+    mut counts: std.collection.HashMap<u64, u64>;
+}
+
+static INDEX: std.sync.Mutex<Index> = std.sync.Mutex<Index>(
+    {
+        names = std.collection.List<string>(),
+        counts = std.collection.HashMap<u64, u64>(),
+    }
+);
+
+static BYTES: std.sync.Mutex<std.bytes.Buffer> = std.sync.Mutex<std.bytes.Buffer>(std.bytes.Buffer());
+
+static NO_VALUES: std.collection.List<u32> = std.collection.List<u32>();
+
+static NO_ENTRIES: std.collection.HashMap<u64, u64> = std.collection.HashMap<u64, u64>();
+
+static NO_HASHES: std.collection.HashSet<u64> = std.collection.HashSet<u64>();
+
+static NO_ORDERED_ENTRIES: std.collection.OrderedMap<u64, u64> = std.collection.OrderedMap<u64, u64>();
+
+static NO_ORDERED_VALUES: std.collection.OrderedSet<u64> = std.collection.OrderedSet<u64>();
+
+static NO_ELEMENTS: std.collection.Deque<u32> = std.collection.Deque<u32>();
+
+static NOTHING_QUEUED: std.collection.Queue<u32> = std.collection.Queue<u32>();
+
+static NOTHING_STACKED: std.collection.Stack<u32> = std.collection.Stack<u32>();
+
+internal func add_name(pos state: u64)
+{
+    let mut guard: std.sync.MutexGuard<Index> = INDEX.lock();
+    let index: &mut Index = guard.get_mut();
+
+    std.testing.assert_ok<unit, std.memory.MemoryLayoutError>(index.names.push("name"));
+
+    _ = std.testing.assert_ok<u64?, std.memory.MemoryLayoutError>(index.counts.insert(state, state * 2));
+
+    guard.keep();
+}
+
+@test
+func threads_fill_collections_that_start_empty_in_a_static() -> Result<unit, std.thread.ThreadError>
+{
+    let mut first: std.thread.Thread<unit> = std.testing.assert_ok<std.thread.Thread<unit>, std.thread.ThreadError>(
+        std.thread.start<u64, unit>(add_name, 1)
+    );
+
+    add_name(2);
+
+    try first.join();
+
+    let mut guard: std.sync.MutexGuard<Index> = INDEX.lock();
+    let index: &mut Index = guard.get_mut();
+
+    assert(index.names.length() == 2);
+    assert(index.counts.length() == 2);
+
+    guard.keep();
+
+    return Ok(unit);
+}
+
+@test
+func a_static_buffer_allocates_on_its_first_insertion() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut guard: std.sync.MutexGuard<std.bytes.Buffer> = BYTES.lock();
+    let bytes: &mut std.bytes.Buffer = guard.get_mut();
+
+    assert(bytes.capacity() == 0);
+
+    try bytes.push(7);
+
+    assert(bytes.capacity() > 0);
+    assert(bytes.as_slice()[0] == 7);
+
+    guard.keep();
+
+    return Ok(unit);
+}
+
+@test
+func every_empty_collection_can_be_a_static()
+{
+    assert(NO_VALUES.is_empty() && NO_VALUES.capacity() == 0);
+    assert(NO_ENTRIES.is_empty() && NO_ENTRIES.capacity() == 0);
+    assert(NO_HASHES.is_empty() && NO_HASHES.capacity() == 0);
+    assert(NO_ORDERED_ENTRIES.is_empty() && NO_ORDERED_ENTRIES.capacity() == 0);
+    assert(NO_ORDERED_VALUES.is_empty() && NO_ORDERED_VALUES.capacity() == 0);
+    assert(NO_ELEMENTS.is_empty() && NO_ELEMENTS.capacity() == 0);
+    assert(NOTHING_QUEUED.is_empty() && NOTHING_QUEUED.capacity() == 0);
+    assert(NOTHING_STACKED.is_empty() && NOTHING_STACKED.capacity() == 0);
+}

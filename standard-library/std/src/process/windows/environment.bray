@@ -14,7 +14,7 @@ trusted internal func windows_environment(
 {
     let count: usize = entries.length();
 
-    let mut ordered: std.memory.RawBuffer<usize> = match std.memory.RawBuffer<usize>(capacity = count)
+    let mut ordered: std.memory.RawBuffer<usize> = match std.memory.RawBuffer<usize>.with_capacity(count)
     {
         case Ok(value) { yield value; }
         case Error(_) { return Error(internal std.platform.exhausted_status()); }
@@ -52,7 +52,7 @@ trusted internal func windows_environment(
     let mut keys: std.memory.RawBuffer<u16> = try internal std.platform.zeroed_windows_text(key_total);
     let key_units: &mut [u16] = trusted std.memory.initialized_slice_mut<u16>(&mut keys);
 
-    let mut offsets: std.memory.RawBuffer<usize> = match std.memory.RawBuffer<usize>(capacity = count)
+    let mut offsets: std.memory.RawBuffer<usize> = match std.memory.RawBuffer<usize>.with_capacity(count)
     {
         case Ok(value) { yield value; }
         case Error(_) { return Error(internal std.platform.exhausted_status()); }

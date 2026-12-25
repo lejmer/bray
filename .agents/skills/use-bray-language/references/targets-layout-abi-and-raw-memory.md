@@ -405,7 +405,7 @@ trusted func anchored_write<T, Capability>(
 trusted func allocate_words(count: usize) -> Result<std.memory.RawBuffer<u32>, std.memory.MemoryLayoutError>
     uses(layout_reinterpret, manual_alloc)
 {
-    return trusted std.memory.RawBuffer<u32>(capacity = count);
+    return trusted std.memory.RawBuffer<u32>.with_capacity(count);
 }
 ```
 

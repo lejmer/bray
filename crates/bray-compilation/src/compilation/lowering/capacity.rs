@@ -19,9 +19,19 @@ use crate::compilation::binder::binding_query_error;
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
+/// The end of a value that another one can hold.
+struct HeldEnd {
+    /// Whether a declared finalizer or destructor ends the value.
+    is_declared: bool,
+    /// Whether the value lies in memory that its holder owns.
+    is_apart: bool,
+    effects: EndEffects,
+}
+
 impl Compilation {
     /// Whether a value of a declared type can hold an owner that needs cleanup capacity of its own. The caller supplies
-    /// every value of a type parameter, so a `const` callable creates no such owner.
+    /// every value of a type parameter, so a `const` callable creates no such owner. But a value that holds its contents
+    /// in memory of its own needs capacity for ends of theirs that can suspend, also when their type is a parameter.
     pub(in crate::compilation) fn declares_owner_with_capacity(
         &self,
         declared: &TypeExpressionTemplate,
@@ -45,7 +55,11 @@ impl Compilation {
         ty: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        self.holds_owner(ty, |effects| effects.report != MirCleanupReport::Nothing, cancellation)
+        self.holds_owner(
+            ty,
+            |held| (held.is_declared || held.is_apart) && held.effects.report != MirCleanupReport::Nothing,
+            cancellation,
+        )
     }
 
     /// Whether a unit has a value that a declared finalizer or destructor ends.
@@ -57,7 +71,9 @@ impl Compilation {
         let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
         for entry in semantics.result().value().types().entries() {
-            if !entry.result().is_recovered() && self.holds_owner(entry.result().ty(), |_| true, cancellation)? {
+            if !entry.result().is_recovered()
+                && self.holds_owner(entry.result().ty(), |held| held.is_declared, cancellation)?
+            {
                 return Ok(true);
             }
         }
@@ -65,21 +81,21 @@ impl Compilation {
         Ok(false)
     }
 
-    /// Whether a value of a type can hold one that a declared finalizer or destructor ends, with effects that match.
+    /// Whether a value of a type is or can hold one whose end matches.
     fn holds_owner(
         &self,
         ty: TypeId,
-        matches: impl Fn(&EndEffects) -> bool,
+        matches: impl Fn(&HeldEnd) -> bool,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         let context = self.binding_context(cancellation)?;
 
         // A declaration tells its callers the same as its body, so the answer can't depend on what either one knows.
         let known = KnownConditions::default();
-        let mut seen = BTreeSet::from([ty]);
-        let mut pending = vec![ty];
+        let mut seen = BTreeSet::from([(ty, false)]);
+        let mut pending = vec![(ty, false)];
 
-        while let Some(ty) = pending.pop() {
+        while let Some((ty, is_apart)) = pending.pop() {
             cancellation.check()?;
 
             // The declaration of an implementation reports what is wrong with its subject.
@@ -87,11 +103,25 @@ impl Compilation {
             let mut reached = ReachedByEnd::default();
             let effects = self.own_end_effects(ty, ValueEnding::Whole, &mut reached, &known, cancellation)?;
 
-            if !reached.lifecycle.is_empty() && matches(&effects) {
+            let held = HeldEnd {
+                is_declared: !reached.lifecycle.is_empty(),
+                is_apart,
+                effects,
+            };
+
+            if matches(&held) {
                 return Ok(true);
             }
 
-            pending.extend(reached.contents.into_iter().filter(|content| seen.insert(*content)));
+            let is_apart = is_apart || self.holds_contents_apart(ty, cancellation)?;
+
+            pending.extend(
+                reached
+                    .contents
+                    .into_iter()
+                    .map(|content| (content, is_apart))
+                    .filter(|content| seen.insert(*content)),
+            );
         }
 
         Ok(false)

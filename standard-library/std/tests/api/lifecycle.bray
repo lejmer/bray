@@ -10,7 +10,7 @@ using std.task;
 @test
 func imported_buffer_is_destroyed() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut buffer: std.bytes.Buffer = try std.bytes.Buffer(capacity = 2);
+    let mut buffer: std.bytes.Buffer = try std.bytes.Buffer.with_capacity(2);
 
     try buffer.push(b"A"[0]);
     try buffer.push(b"B"[0]);
@@ -103,7 +103,7 @@ trusted async func borrowed_buffer_release_can_repeat_and_refill() -> Result<uni
     uses(manual_alloc, raw_memory, unchecked_init)
 {
     let counts = cleanup_counts();
-    let mut buffer: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<BufferElement>(capacity = 2);
+    let mut buffer: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<BufferElement>.with_capacity(2);
 
     trusted internal std.memory.raw_buffer_push<BufferElement>(
         &mut buffer,
@@ -117,7 +117,7 @@ trusted async func borrowed_buffer_release_can_repeat_and_refill() -> Result<uni
     trusted internal std.memory.raw_buffer_release<BufferElement>(&mut buffer);
     trusted internal std.memory.raw_buffer_release<BufferElement>(&mut buffer);
 
-    let mut replacement: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<BufferElement>(capacity = 2);
+    let mut replacement: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<BufferElement>.with_capacity(2);
 
     trusted internal std.memory.raw_buffer_push<BufferElement>(
         &mut replacement,
@@ -144,7 +144,7 @@ trusted async func buffer_cleanup_continues_after_suspending_finalizer_failure(
     uses(manual_alloc, raw_memory, unchecked_init)
 {
     let counts = cleanup_counts();
-    let mut buffer: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<BufferElement>(capacity = 4);
+    let mut buffer: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<BufferElement>.with_capacity(4);
 
     trusted internal std.memory.raw_buffer_push<BufferElement>(
         &mut buffer,
@@ -203,13 +203,13 @@ trusted async func buffer_replacement_installs_new_contents_before_cleanup_failu
     let counts = cleanup_counts();
 
     {
-        let mut destination: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<BufferElement>(
-            capacity = 1
-        );
+        let mut destination: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<
+            BufferElement
+        >.with_capacity(1);
 
-        let mut replacement: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<BufferElement>(
-            capacity = 1
-        );
+        let mut replacement: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<
+            BufferElement
+        >.with_capacity(1);
 
         trusted internal std.memory.raw_buffer_push<BufferElement>(
             &mut destination,

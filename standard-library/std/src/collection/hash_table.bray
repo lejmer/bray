@@ -43,11 +43,27 @@ internal struct HashTable<Item>
     mut storage: std.memory.SlotBuffer<HashedItem<Item>, HashTableTags>;
     mut count: usize;
 
-    trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
+    const construct() -> Self
+    {
+        return
+        {
+            storage =
+            {
+                slots = std.memory.RawBuffer<HashedItem<Item>>(),
+                occupancy =
+                {
+                    groups = std.memory.RawBuffer<u64>(),
+                },
+            },
+            count = 0,
+        };
+    }
+
+    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
     {
         let bucket_count: usize = try hash_table_bucket_count(capacity);
         let tags = try hash_table_empty_tags(bucket_count / HASH_TABLE_GROUP_BUCKETS);
-        let buckets = try std.memory.RawBuffer<HashedItem<Item>>(capacity = bucket_count);
+        let buckets = try std.memory.RawBuffer<HashedItem<Item>>.with_capacity(bucket_count);
 
         return Ok(
             {
@@ -110,7 +126,7 @@ trusted internal func hash_table_empty_tags(
     pos group_count: usize
 ) -> Result<std.memory.RawBuffer<u64>, std.memory.MemoryLayoutError>
 {
-    let mut tags: std.memory.RawBuffer<u64> = try std.memory.RawBuffer<u64>(capacity = group_count);
+    let mut tags: std.memory.RawBuffer<u64> = try std.memory.RawBuffer<u64>.with_capacity(group_count);
 
     for _ in 0..group_count
     {
@@ -509,7 +525,7 @@ trusted internal func hash_table_reallocate<Item>(
     uses(manual_alloc)
 {
     let requested_capacity: usize = hash_table_bucket_capacity(bucket_count);
-    let mut replacement: HashTable<Item> = try HashTable<Item>(capacity = requested_capacity);
+    let mut replacement: HashTable<Item> = try HashTable<Item>.with_capacity(requested_capacity);
 
     let mut next: usize? = hash_table_next<Item>(&table.*, from = 0);
 

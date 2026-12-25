@@ -467,9 +467,10 @@ impl<'body> PromiseScan<'body> {
         let is_constant = calls_constant(self.unit, self.loans.loans.values(), call);
 
         // Only cleanup capacity keeps a `const` function from ending normally or from being `confined`. Any other callee
-        // that needs capacity doesn't promise to end normally either.
+        // that needs capacity doesn't promise to end normally either. A `const` function only creates such an owner for its
+        // result.
         match effect {
-            PromisedEffect::Capacity if !is_constant => return None,
+            PromisedEffect::Capacity if !is_constant || !self.code.owner_results.contains(&id) => return None,
             PromisedEffect::Total | PromisedEffect::Confined if is_constant => return None,
             _ => {}
         }

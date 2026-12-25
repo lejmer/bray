@@ -104,7 +104,7 @@ fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
 
         trusted async func construct_suspending() -> Result<unit, std.memory.MemoryLayoutError>
         {
-            let buffer: std.memory.RawBuffer<Suspending> = try std.memory.RawBuffer<Suspending>(capacity = 1);
+            let buffer: std.memory.RawBuffer<Suspending> = try std.memory.RawBuffer<Suspending>.with_capacity(1);
 
             return Ok(unit);
         }

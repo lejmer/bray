@@ -31,9 +31,13 @@ independent of host locale. Case conversion and normalization have separate poli
 
 ## Bytes and sequences
 
+The constructor without a name of `std.bytes.Buffer` and of each type in `std.collection` that owns its elements creates
+an empty value. It allocates nothing, can't fail and can run at compile time, so a static can hold an empty collection.
+`with_capacity` also reserves memory for the given number of elements.
+
 `std.bytes.Buffer` owns a byte sequence. Its shared and mutable views depend on that owner. Equality compares byte
-contents, not capacity. Construction and capacity arithmetic report `MemoryLayoutError` for unrepresentable layouts,
-while allocation failure follows the language's allocation panic contract.
+contents, not capacity. Operations that reserve memory report `MemoryLayoutError` for unrepresentable layouts, while
+allocation failure follows the language's allocation panic contract.
 
 `reserve` provides capacity for the current length plus the requested additional amount without changing contents.
 `reserve_exact` requests only the required capacity. `resize` preserves the existing prefix, truncates when shrinking,

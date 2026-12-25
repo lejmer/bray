@@ -120,6 +120,8 @@ pub struct CalledCode<'body> {
     pub defaults: &'body BTreeMap<MirOperationId, CallFacts>,
     /// What the called declarations promise in some domains only, for each call.
     pub promised: &'body BTreeMap<(MirOperationId, ExecutionProperty), PromisedEntries>,
+    /// The calls whose result can hold an owner that needs cleanup capacity.
+    pub owner_results: &'body BTreeSet<MirOperationId>,
 }
 
 /// Something in a body that breaks a promise, unless the body proves that it never happens.
