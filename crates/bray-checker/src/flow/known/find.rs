@@ -61,6 +61,15 @@ impl<F> Default for BlockFacts<F> {
     }
 }
 
+impl<F> BlockFacts<F> {
+    /// Returns everything that the block says once it has completed.
+    pub(super) fn facts(&self) -> impl Iterator<Item = &F> {
+        let operations = self.operations.iter().flat_map(|operation| operation.holding(true));
+
+        self.start.iter().chain(operations)
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct OperationFacts<F = Fact> {
     pub(super) operation: MirOperationId,
