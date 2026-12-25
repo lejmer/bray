@@ -64,28 +64,6 @@ impl super::super::Compilation {
         )
     }
 
-    pub(super) fn imported_semantic_graph_result_with_cancellation(
-        &self,
-        interface: ImportedInterfaceId,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<&DiagnosticResult<Option<Arc<ImportedSemantics>>>>, FactQueryError> {
-        let Some(index) = interface.to_index() else {
-            return Ok(None);
-        };
-
-        let Some(cache) = self.state.imported_semantic_graphs.get(index) else {
-            return Ok(None);
-        };
-
-        self.query_with_cancellation(
-            CompilationFactKey::ImportedSemanticGraph(interface),
-            cache,
-            cancellation,
-            |cancellation| self.compute_imported_semantic_graph(interface, cancellation),
-        )
-        .map(Some)
-    }
-
     pub(in crate::compilation) fn imported_semantics_with_cancellation(
         &self,
         key: ImportedSemanticRecordKey,
@@ -263,76 +241,14 @@ impl super::super::Compilation {
         }
     }
 
-    fn compute_imported_semantic_graph(
-        &self,
-        interface: ImportedInterfaceId,
-        cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Option<Arc<ImportedSemantics>>>, FactQueryError> {
-        let Some(loaded) = self.loaded_dependency_interface_with_cancellation(interface, cancellation)? else {
-            panic!("imported publication invariant MissingLoadedInterface: {:?}", interface);
-        };
-
-        let Some(input) = self.dependency_interface_input(interface) else {
-            panic!("imported publication invariant MissingDependencyInput: {:?}", interface);
-        };
-
-        let (Some(validated), Some(surface)) = (loaded.validated(), loaded.surface()) else {
-            return Ok(DiagnosticResult::without_diagnostics(None));
-        };
-
-        let skeleton = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
-
-        let Some(skeleton) = skeleton.value() else {
-            return Ok(DiagnosticResult::without_diagnostics(None));
-        };
-
-        cancellation.check()?;
-
-        let decoded = match validated.decode_semantics(surface) {
-            Ok(decoded) => decoded,
-            Err(error) => {
-                return Ok(DiagnosticResult::new(None, validation_diagnostics(error, input)));
-            }
-        };
-
-        self.intern_imported_semantics(interface, input, decoded, skeleton, cancellation)
-    }
-
     fn compute_imported_semantics(
         &self,
         key: ImportedSemanticRecordKey,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Arc<[ImportedSemanticRecord]>>, FactQueryError> {
-        if let Some(graph) = self.compute_selected_imported_semantic_graph(key, cancellation)? {
-            let selected = self.imported_semantics_from_graph(key, &graph, cancellation)?;
+        let graph = self.compute_selected_imported_semantic_graph(key, cancellation)?;
 
-            // Compare against a complete graph that another record already required,
-            // without forcing that decode on lazy consumers.
-            #[cfg(debug_assertions)]
-            if graph.value().is_some()
-                && let Some(complete) = key
-                    .interface()
-                    .to_index()
-                    .and_then(|index| self.state.imported_semantic_graphs.get(index))
-                    .and_then(|cache| cache.get())
-            {
-                let expected = self.imported_semantics_from_graph(key, complete, cancellation)?;
-
-                assert_eq!(
-                    selected.value(),
-                    expected.value(),
-                    "selected imported semantics differ from the complete graph for {key:?}"
-                );
-            }
-
-            return Ok(selected);
-        }
-
-        let graph = self
-            .imported_semantic_graph_result_with_cancellation(key.interface(), cancellation)?
-            .unwrap_or_else(|| panic!("imported publication invariant MissingSemanticGraph: {:?}", key));
-
-        self.imported_semantics_from_graph(key, graph, cancellation)
+        self.imported_semantics_from_graph(key, &graph, cancellation)
     }
 
     fn imported_semantics_from_graph(
@@ -378,7 +294,7 @@ impl super::super::Compilation {
         &self,
         key: ImportedSemanticRecordKey,
         cancellation: &CancellationToken,
-    ) -> Result<Option<DiagnosticResult<Option<Arc<ImportedSemantics>>>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<Arc<ImportedSemantics>>>, FactQueryError> {
         let loaded = self
             .loaded_dependency_interface_with_cancellation(key.interface(), cancellation)?
             .unwrap_or_else(|| panic!("imported publication invariant MissingLoadedInterface: {:?}", key.interface()));
@@ -388,27 +304,25 @@ impl super::super::Compilation {
             .unwrap_or_else(|| panic!("imported publication invariant MissingDependencyInput: {:?}", key.interface()));
 
         let (Some(validated), Some(surface)) = (loaded.validated(), loaded.surface()) else {
-            return Ok(Some(DiagnosticResult::without_diagnostics(None)));
+            return Ok(DiagnosticResult::without_diagnostics(None));
         };
 
         let skeleton = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
 
         let Some(skeleton) = skeleton.value() else {
-            return Ok(Some(DiagnosticResult::without_diagnostics(None)));
+            return Ok(DiagnosticResult::without_diagnostics(None));
         };
 
         cancellation.check()?;
 
         let decoded = match validated.decode_selected_semantic_graph(surface, key.owner(), key.kind()) {
-            Ok(Some(decoded)) => decoded,
-            Ok(None) => return Ok(None),
+            Ok(decoded) => decoded,
             Err(error) => {
-                return Ok(Some(DiagnosticResult::new(None, validation_diagnostics(error, input))));
+                return Ok(DiagnosticResult::new(None, validation_diagnostics(error, input)));
             }
         };
 
         self.intern_imported_semantics(key.interface(), input, decoded, skeleton, cancellation)
-            .map(Some)
     }
 
     pub(in crate::compilation) fn loaded_interface_views(
@@ -534,7 +448,7 @@ pub(super) mod tests {
     use bray_diagnostics::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind};
     use bray_package_interface::{
         ImportedSemanticRecord, InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceSemanticRecordKind,
-        InterfaceValidationPolicy, test_support::encoded_semantic_test_interface,
+        InterfaceSymbolReference, InterfaceValidationPolicy, test_support::encoded_semantic_test_interface,
     };
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
     use bray_standard_library::{
@@ -975,19 +889,10 @@ pub(super) mod tests {
             signatures[0].value().as_ref(),
             [ImportedSemanticRecord::CallableSignature(_)]
         ));
-
-        let interface_index = interface
-            .to_index()
-            .unwrap_or_else(|| panic!("test interface ID must fit the host index"));
-
-        assert!(
-            compilation.state.imported_semantic_graphs[interface_index].get().is_none(),
-            "templates and signatures decode only their own record closure"
-        );
     }
 
     #[test]
-    fn predicate_definition_states_decode_without_unrelated_semantics() {
+    fn predicate_definitions_decode_with_their_state() {
         let fixture = encoded_semantic_test_interface();
 
         let dependency = DependencyInterfaceInput::new(
@@ -1021,20 +926,63 @@ pub(super) mod tests {
 
         assert_eq!(state(fixture.opaque_predicate_owner), PredicateDefinitionState::OpaqueTrusted);
 
-        // Interface diagnostics cover loading and identity only, so reporting them
-        // decodes no semantic graph either.
-        assert!(!compilation.imported_diagnostics().has_errors());
-
-        let interface_index = interface
-            .to_index()
-            .unwrap_or_else(|| panic!("test interface ID must fit the host index"));
-
-        assert!(compilation.state.imported_semantic_graphs[interface_index].get().is_none());
-
         assert!(matches!(
             state(fixture.defined_predicate_owner),
             PredicateDefinitionState::Defined(_)
         ));
+    }
+
+    #[test]
+    fn selected_records_equal_those_of_the_complete_semantics() {
+        let fixture = encoded_semantic_test_interface();
+        let compilation = compilation([crate::test_support::encoded_semantic_dependency(&fixture)]);
+        let cancellation = CancellationToken::new();
+
+        let interface = compilation
+            .dependency_interface_id(&fixture.package, &fixture.product)
+            .expect("the dependency has an interface");
+
+        let loaded = compilation.loaded_dependency_interface(interface).expect("the interface loads");
+
+        let (Some(validated), Some(surface)) = (loaded.validated(), loaded.surface()) else {
+            panic!("the interface is valid");
+        };
+
+        let complete = validated.decode_semantics(surface).expect("the interface has valid semantics");
+        let records = complete.semantic_directory();
+
+        let input = compilation
+            .dependency_interface_input(interface)
+            .expect("a loaded interface has its input");
+
+        let skeleton = compilation
+            .imported_symbol_skeleton_result_with_cancellation(&cancellation)
+            .expect("the symbols of the interface load");
+
+        let skeleton = skeleton.value().as_ref().expect("the interface has symbols");
+
+        let complete = compilation
+            .intern_imported_semantics(interface, input, complete, skeleton, &cancellation)
+            .expect("the semantics intern");
+
+        assert!(complete.value().is_some());
+
+        for record in records.iter() {
+            let InterfaceSymbolReference::Local(owner) = *record.owner() else {
+                panic!("an interface describes its own symbols: {record:?}");
+            };
+
+            let key = ImportedSemanticRecordKey::new(interface, owner, record.kind());
+
+            let expected = compilation
+                .imported_semantics_from_graph(key, &complete, &cancellation)
+                .expect("the complete semantics have the record");
+
+            let actual = compilation.imported_semantics(key).expect("the record decodes alone");
+
+            assert!(!expected.value().is_empty(), "{key:?}");
+            assert_eq!(*actual, expected, "{key:?}");
+        }
     }
 
     #[test]
@@ -1084,12 +1032,6 @@ pub(super) mod tests {
         assert!(implementation.coherence().is_some());
         assert_eq!(implementation.constraints().len(), 1);
         assert_eq!(implementation.target_dependencies().len(), 1);
-
-        let interface_index = interface
-            .to_index()
-            .unwrap_or_else(|| panic!("test interface ID must fit the host index"));
-
-        assert!(compilation.state.imported_semantic_graphs[interface_index].get().is_none());
     }
 
     #[test]

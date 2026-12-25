@@ -640,7 +640,6 @@ const fn query_phrase(query: ProfileQueryKind) -> &'static str {
         ProfileQueryKind::GenericConstraintSatisfaction => "generic constraint satisfaction",
         ProfileQueryKind::ImplementationSelection => "implementation selection",
         ProfileQueryKind::IterationSource => "iteration source",
-        ProfileQueryKind::ImportedSemanticGraph => "imported semantic graph",
         ProfileQueryKind::ImportedSemanticRecord => "imported semantic record",
         ProfileQueryKind::ImportedConstantCallableBody => "imported constant callable body",
         ProfileQueryKind::ImportedExecutableTemplate => "imported executable template",

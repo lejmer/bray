@@ -75,7 +75,8 @@ impl InterfaceSemantics {
         self.validate_checked_template(surface, declaration.template(), limits)
     }
 
-    pub(crate) fn validate_checked_template(
+    /// Validates a checked template that refers to these values.
+    pub fn validate_checked_template(
         &self,
         surface: &PackageInterfaceSurface,
         template: &InterfaceCheckedTemplate,

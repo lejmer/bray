@@ -150,13 +150,6 @@ fn reuse_resolved_queries(previous: &super::state::CompilationState, updated: &m
         dependency_implementation_key,
     );
 
-    reuse_indexed_cells(
-        &previous.imported_semantic_graphs,
-        &mut updated.imported_semantic_graphs,
-        &reusable,
-        imported_semantic_graph_key,
-    );
-
     // A reused constant can have code in it. A template that is built again records its own. The owners of the code have
     // other numbers in another symbol graph, but then no such constant is reused.
     if reusable.contains(&CompilationFactKey::SymbolGraph) {
@@ -597,14 +590,6 @@ fn dependency_implementation_key(index: u32) -> CompilationFactKey {
     };
 
     CompilationFactKey::DependencyImplementation(interface)
-}
-
-fn imported_semantic_graph_key(index: u32) -> CompilationFactKey {
-    let Some(interface) = ImportedInterfaceId::try_from_index(index as usize) else {
-        unreachable!("imported semantic graph index must fit its compact identity");
-    };
-
-    CompilationFactKey::ImportedSemanticGraph(interface)
 }
 
 #[cfg(test)]

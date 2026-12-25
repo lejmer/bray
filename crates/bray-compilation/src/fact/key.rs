@@ -509,8 +509,6 @@ pub(crate) enum CompilationFactKey {
     ImplementationSelection(ImplementationRequirementKey),
     /// The exact protocol operations selected for one iteration source occurrence.
     IterationSource(IterationSourceQueryKey),
-    /// Decoded and remapped semantics for one compiled dependency interface.
-    ImportedSemanticGraph(ImportedInterfaceId),
     /// One exact decoded and remapped imported symbol-owned semantic record.
     ImportedSemanticRecord(ImportedSemanticRecordKey),
     /// The checked body or requirement of one imported const callable, selected from an implementation artifact.
@@ -658,7 +656,6 @@ impl CompilationFactKey {
             | Self::TraitImplementationConformance(_)
             | Self::GenericConstraintSatisfaction(_)
             | Self::ImplementationSelection(_)
-            | Self::ImportedSemanticGraph(_)
             | Self::ImportedSemanticRecord(_)
             | Self::ImportedConstantCallableBody(_)
             | Self::ImportedExecutableTemplate(_)

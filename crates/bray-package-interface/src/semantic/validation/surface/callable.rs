@@ -353,13 +353,15 @@ impl InterfaceSemantics {
         Ok(())
     }
 
+    /// Returns whether a condition has an execution requirement. The condition states the meaning of every defined
+    /// predicate that it uses, so it has the requirements of these too.
     fn predicate_uses_execution(
         &self,
         condition: Option<crate::InterfaceConstantTermId>,
     ) -> Result<bool, InterfaceValidationError> {
         let mut execution = false;
 
-        self.visit_constant_term_graph(condition, |term, child| {
+        self.visit_constant_term_graph(condition, |term| {
             if let crate::InterfaceConstantTerm::PredicateCall { predicate, arguments } = term {
                 let predicate = predicate.definition();
 
@@ -387,14 +389,6 @@ impl InterfaceSemantics {
                     }
 
                     execution = true;
-                } else if let Some(definition) = self
-                    .predicate_definitions
-                    .iter()
-                    .find(|definition| definition.signature().owner() == predicate)
-                    && let bray_symbols::PredicateDefinitionState::Defined(summary) = definition.state()
-                    && let Some(condition) = summary.condition()
-                {
-                    child(condition);
                 }
             }
 

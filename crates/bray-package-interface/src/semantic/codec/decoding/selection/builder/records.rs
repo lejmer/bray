@@ -5,9 +5,10 @@ use bray_symbols::InterfaceSymbolId;
 use crate::semantic::codec::decoding::surface;
 use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::{
-    InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableSignature, InterfaceCoherenceRecord,
-    InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration,
-    InterfaceGenericNeeds, InterfaceSemanticRecordKind, InterfaceTargetPropertyDependency, InterfaceTraitRefinement,
+    InterfaceAbiDependency, InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableParameterDefault,
+    InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstraint, InterfaceDeclarationTemplate,
+    InterfaceDeclaredType, InterfaceGenericDeclaration, InterfaceGenericNeeds, InterfacePredicateDefinition,
+    InterfaceSemanticRecordKind, InterfaceTargetPropertyDependency, InterfaceTraitRefinement,
     InterfaceTypeRequirements,
 };
 use crate::{InterfaceSymbolReference, InterfaceValidationError};
@@ -170,6 +171,47 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         Ok(())
     }
 
+    pub(super) fn include_callable_parameter_default(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
+        let tables = self
+            .tables
+            .declarations
+            .as_ref()
+            .expect("selections that reach this record load its table");
+
+        let default: InterfaceCallableParameterDefault =
+            tables
+                .callable_parameter_defaults
+                .decode(index, &mut self.context, decode_value)?;
+
+        if default.parameter() != &self.owner {
+            return Err(self.directory_rule(Rule::DirectoryRecordOwner));
+        }
+
+        self.records.callable_parameter_defaults.insert(index, default);
+
+        Ok(())
+    }
+
+    pub(super) fn include_predicate_definition(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
+        let tables = self
+            .tables
+            .declarations
+            .as_ref()
+            .expect("selections that reach this record load its table");
+
+        let definition: InterfacePredicateDefinition =
+            tables.predicate_definitions.decode(index, &mut self.context, decode_value)?;
+
+        if definition.signature().owner() != self.owner {
+            return Err(self.directory_rule(Rule::DirectoryRecordOwner));
+        }
+
+        self.include_value(&definition);
+        self.records.predicate_definitions.insert(index, definition);
+
+        Ok(())
+    }
+
     pub(super) fn include_declared_type(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
         let tables = self
             .tables
@@ -269,6 +311,25 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
 
         self.include_value(&target);
         self.records.target_dependencies.insert(index, target);
+
+        Ok(())
+    }
+
+    pub(super) fn include_abi(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
+        let tables = self
+            .tables
+            .targets
+            .as_ref()
+            .expect("selections that reach this record load its table");
+
+        let abi: InterfaceAbiDependency = tables.abis.decode(index, &mut self.context, decode_value)?;
+
+        if abi.symbol != self.owner {
+            return Err(self.directory_rule(Rule::DirectoryRecordOwner));
+        }
+
+        self.include_value(&abi);
+        self.records.abi_dependencies.insert(index, abi);
 
         Ok(())
     }

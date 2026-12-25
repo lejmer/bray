@@ -198,20 +198,6 @@ impl ValidatedPackageInterface {
         )
     }
 
-    /// Decodes the semantic dependency graph required by one symbol-owned record category.
-    pub fn decode_semantic_graph(
-        &self,
-        surface: &crate::PackageInterfaceSurface,
-        owner: bray_symbols::InterfaceSymbolId,
-        kind: crate::InterfaceSemanticRecordKind,
-    ) -> Result<crate::InterfaceSemantics, InterfaceValidationError> {
-        if let Some(semantics) = self.decode_selected_semantic_graph(surface, owner, kind)? {
-            return Ok(semantics);
-        }
-
-        self.decode_semantics(surface)
-    }
-
     /// Decodes only the interface values that one executable template references, with the
     /// renumbering its decoder reads through.
     pub fn decode_selected_template_values(
@@ -231,20 +217,33 @@ impl ValidatedPackageInterface {
         )
     }
 
-    /// Decodes the independently addressable semantic dependency graph for one symbol-owned record.
-    ///
-    /// Returns `None` when the record category requires the complete semantic graph.
+    /// Decodes only the interface values that one checked template references. The returned template refers to these
+    /// values.
+    pub fn decode_selected_checked_template(
+        &self,
+        surface: &crate::PackageInterfaceSurface,
+        owner: bray_symbols::InterfaceSymbolId,
+        template: &crate::InterfaceCheckedTemplate,
+    ) -> Result<(crate::InterfaceSemantics, crate::InterfaceCheckedTemplate), InterfaceValidationError> {
+        let sections = self.sections_by_tag(crate::semantic::COMPLETE_SEMANTIC_SECTIONS)?;
+
+        crate::semantic::decode_selected_checked_template(
+            &sections,
+            surface,
+            owner,
+            template,
+            crate::semantic::SemanticDecodeContext::with_index(self.limits, Arc::clone(&self.semantic_records)),
+        )
+    }
+
+    /// Decodes the records of one kind that a symbol owns, with everything that they refer to.
     pub fn decode_selected_semantic_graph(
         &self,
         surface: &crate::PackageInterfaceSurface,
         owner: bray_symbols::InterfaceSymbolId,
         kind: crate::InterfaceSemanticRecordKind,
-    ) -> Result<Option<crate::InterfaceSemantics>, InterfaceValidationError> {
-        let Some(tags) = crate::semantic::selected_semantic_sections(kind) else {
-            return Ok(None);
-        };
-
-        let sections = self.sections_by_tag(tags)?;
+    ) -> Result<crate::InterfaceSemantics, InterfaceValidationError> {
+        let sections = self.sections_by_tag(crate::semantic::selected_semantic_sections(kind))?;
 
         crate::semantic::decode_selected_semantic_graph(
             &sections,

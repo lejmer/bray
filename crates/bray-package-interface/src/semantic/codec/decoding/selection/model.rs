@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 
 use crate::semantic::model::{
-    InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableParameterDefault,
-    InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstantTerm, InterfaceConstantValue,
-    InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration,
-    InterfaceGenericNeeds, InterfaceGenericSubstitution, InterfaceImplementationInstance,
-    InterfaceImplementationRecord, InterfaceRuntimeRequirement, InterfaceTargetPropertyDependency,
-    InterfaceTraitApplication, InterfaceTraitRefinement, InterfaceType, InterfaceTypeRepresentation,
-    InterfaceTypeRequirements,
+    InterfaceAbiDependency, InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableInstance,
+    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstantTerm,
+    InterfaceConstantValue, InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType,
+    InterfaceGenericDeclaration, InterfaceGenericNeeds, InterfaceGenericSubstitution, InterfaceImplementationInstance,
+    InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceRuntimeRequirement,
+    InterfaceTargetPropertyDependency, InterfaceTraitApplication, InterfaceTraitRefinement, InterfaceType,
+    InterfaceTypeRepresentation, InterfaceTypeRequirements,
 };
 
 pub(super) struct RecordSet<T> {
@@ -50,10 +50,12 @@ pub(super) struct SelectedRecords {
     pub(super) generic_needs: RecordSet<InterfaceGenericNeeds>,
     pub(super) generic_declarations: RecordSet<InterfaceGenericDeclaration>,
     pub(super) callable_parameter_defaults: RecordSet<InterfaceCallableParameterDefault>,
+    pub(super) predicate_definitions: RecordSet<InterfacePredicateDefinition>,
     pub(super) declared_types: RecordSet<InterfaceDeclaredType>,
     pub(super) implementations: RecordSet<InterfaceImplementationRecord>,
     pub(super) coherence: RecordSet<InterfaceCoherenceRecord>,
     pub(super) target_dependencies: RecordSet<InterfaceTargetPropertyDependency>,
+    pub(super) abi_dependencies: RecordSet<InterfaceAbiDependency>,
     pub(super) runtime_requirements: RecordSet<InterfaceRuntimeRequirement>,
     pub(super) declaration_templates: RecordSet<InterfaceDeclarationTemplate>,
 }
@@ -78,10 +80,12 @@ impl SelectedRecords {
             generic_needs: RecordSet::new(),
             generic_declarations: RecordSet::new(),
             callable_parameter_defaults: RecordSet::new(),
+            predicate_definitions: RecordSet::new(),
             declared_types: RecordSet::new(),
             implementations: RecordSet::new(),
             coherence: RecordSet::new(),
             target_dependencies: RecordSet::new(),
+            abi_dependencies: RecordSet::new(),
             runtime_requirements: RecordSet::new(),
             declaration_templates: RecordSet::new(),
         }
