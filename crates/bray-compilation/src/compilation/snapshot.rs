@@ -471,6 +471,8 @@ fn reuse_mapped_cells(
         CompilationFactKey::DeclaredTypeRepresentation(*key)
     });
 
+    reuse!(type_fields, |key| { CompilationFactKey::TypeFields(key.0, key.1) });
+
     reuse!(declared_type_requirements, |key| {
         CompilationFactKey::DeclaredTypeRequirements(*key)
     });

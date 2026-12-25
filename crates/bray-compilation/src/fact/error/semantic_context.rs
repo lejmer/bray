@@ -418,6 +418,12 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "declared_type_representation"
         }
+        Fact::TypeFields(ty, substitution) => {
+            push_symbol(fields, "symbol_kind", "named_type", ty.into_any());
+            fields.push(identity_field("generic_substitution", substitution));
+
+            "type_fields"
+        }
         Fact::DeclaredTypeRequirements(declaration) => {
             push_symbol(fields, "symbol_kind", "declaration", *declaration);
 

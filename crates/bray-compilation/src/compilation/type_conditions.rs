@@ -264,9 +264,13 @@ impl Compilation {
 
         let search = ConditionSearch::new(self, premises, cancellation);
 
-        for part in self.type_fields(definition, *substitution, cancellation)?.unwrap_or_default() {
+        for part in self
+            .type_fields(definition, *substitution, cancellation)?
+            .unwrap_or_default()
+            .iter()
+        {
             if !search.holds(condition, part.ty)? {
-                return Ok(Some(part));
+                return Ok(Some(*part));
             }
         }
 

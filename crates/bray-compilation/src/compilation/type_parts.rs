@@ -1,6 +1,7 @@
 //! The parts that a value of a type is made of.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
 use bray_checker::flow::ContainedParts;
@@ -15,7 +16,7 @@ use super::Compilation;
 use super::basic_types::ContentLocation;
 use super::checker::CompilationCheckerContext;
 use super::type_cycles::TELLING_VERSIONS;
-use crate::fact::{CancellationToken, FactQueryError};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 /// One part of a value of a struct or union.
 #[derive(Clone, Copy, Debug)]
@@ -36,14 +37,31 @@ impl Compilation {
         definition: NamedTypeSymbolId,
         substitution: GenericSubstitutionId,
         cancellation: &CancellationToken,
-    ) -> Result<Option<Vec<TypePart>>, FactQueryError> {
+    ) -> Result<Option<Arc<[TypePart]>>, FactQueryError> {
+        let cell = self.state.type_fields.cell((definition, substitution));
+
+        cell.get_or_compute(
+            &self.state.fact_runtime,
+            CompilationFactKey::TypeFields(definition, substitution),
+            cancellation,
+            || self.compute_type_fields(definition, substitution, cancellation),
+        )
+        .cloned()
+    }
+
+    fn compute_type_fields(
+        &self,
+        definition: NamedTypeSymbolId,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Arc<[TypePart]>>, FactQueryError> {
         let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;
 
         let declared = representation.value();
 
         // An invalid declaration was reported where it is written.
         if declared.is_recovered() || declared.is_incomplete() {
-            return Ok(Some(Vec::new()));
+            return Ok(Some(Arc::default()));
         }
 
         if declared.opaque_size().is_some() {
@@ -87,7 +105,7 @@ impl Compilation {
                     ty,
                 })
             })
-            .collect::<Result<Vec<_>, _>>()
+            .collect::<Result<_, _>>()
             .map(Some)
     }
 
@@ -145,7 +163,7 @@ impl Compilation {
                     Some(role) if is_raw_pointer(role) => Vec::new(),
                     Some(RepresentationRole::Future) => self.type_arguments(*substitution)?,
                     _ => match self.type_fields(*definition, *substitution, cancellation)? {
-                        Some(fields) => fields.into_iter().map(|part| part.ty).collect(),
+                        Some(fields) => fields.iter().map(|part| part.ty).collect(),
                         // The arguments of a type that doesn't show its parts say what they can be.
                         None => self.type_arguments(*substitution)?,
                     },
@@ -230,7 +248,7 @@ impl Compilation {
                 None => self
                     .type_fields(*definition, *substitution, cancellation)?
                     .unwrap_or_default()
-                    .into_iter()
+                    .iter()
                     .map(|part| (part.selector, part.ty))
                     .collect(),
             });
@@ -278,4 +296,73 @@ const fn is_raw_pointer(role: RepresentationRole) -> bool {
         role,
         RepresentationRole::RawPointer | RepresentationRole::DevicePointer | RepresentationRole::FunctionPointer
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use bray_symbols::{TypeData, TypeId};
+
+    use super::TypePart;
+    use crate::Compilation;
+    use crate::test_support::{compilation, source_function_parameter_type, source_input};
+
+    const SOURCE: &str = r"module app;
+
+        struct Pair<T>
+        {
+            first: T;
+            second: i32;
+        }
+
+        func take(pos pair: Pair<i64>) -> i64 { return pair.first; }
+        func short(pos value: i32) -> i32 { return value; }
+        func long(pos value: i64) -> i64 { return value; }";
+
+    #[test]
+    fn fields_have_the_types_that_the_generic_arguments_give_them() {
+        let compilation = compilation(SOURCE);
+        let short = source_function_parameter_type(&compilation, "short");
+        let long = source_function_parameter_type(&compilation, "long");
+
+        assert_eq!(field_types(&compilation), [long, short]);
+        assert!(Arc::ptr_eq(&fields(&compilation), &fields(&compilation)));
+    }
+
+    #[test]
+    fn an_edited_field_gets_its_new_type() {
+        let previous = compilation(SOURCE);
+
+        assert_eq!(field_types(&previous).len(), 2);
+
+        let edited = previous.updated_sources(vec![source_input(
+            &SOURCE.replace("second: i32", "second: i64"),
+            1,
+        )]);
+
+        let long = source_function_parameter_type(&edited, "long");
+
+        assert_eq!(field_types(&edited), [long, long]);
+    }
+
+    fn field_types(compilation: &Compilation) -> Vec<TypeId> {
+        fields(compilation).iter().map(|field| field.ty).collect()
+    }
+
+    /// Returns the fields of the type of the parameter of `take`.
+    fn fields(compilation: &Compilation) -> Arc<[TypePart]> {
+        let values = compilation.semantic_value_store().expect("fixture has semantic values");
+
+        let TypeData::Named { definition, substitution } =
+            *values.type_data(source_function_parameter_type(compilation, "take"))
+        else {
+            panic!("fixture parameter has a struct type");
+        };
+
+        compilation
+            .type_fields(definition, substitution, &compilation.state.cancellation)
+            .expect("fixture fields resolve")
+            .expect("a struct shows its fields")
+    }
 }

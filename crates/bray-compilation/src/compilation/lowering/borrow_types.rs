@@ -223,13 +223,14 @@ impl Compilation {
                             return Ok(true);
                         }
 
-                        let Some(fields) = self.known_field_types(*definition, *substitution, cancellation)? else {
+                        let Some(fields) = self.known_fields(*definition, *substitution, cancellation)? else {
                             visiting.remove(definition);
 
                             return Ok(true);
                         };
 
-                        let several = self.hold_several_borrows(&fields, visiting, borrows)?;
+                        let several =
+                            self.hold_several_borrows(fields.iter().map(|field| field.ty), visiting, borrows)?;
 
                         visiting.remove(definition);
 
@@ -244,21 +245,21 @@ impl Compilation {
             | TypeData::TraitView(_) => return Ok(true),
         };
 
-        self.hold_several_borrows(&parts, visiting, borrows)
+        self.hold_several_borrows(parts, visiting, borrows)
     }
 
     /// Returns whether the parts of a value can contain more than one borrow together.
     fn hold_several_borrows(
         &self,
-        parts: &[TypeId],
+        parts: impl IntoIterator<Item = TypeId>,
         visiting: &mut BTreeSet<NamedTypeSymbolId>,
         borrows: &mut TypeContents,
     ) -> Result<bool, FactQueryError> {
         let mut found = false;
 
         for part in parts {
-            if self.may_contain(*part, borrows)? {
-                if found || self.holds_several_borrows(*part, visiting, borrows)? {
+            if self.may_contain(part, borrows)? {
+                if found || self.holds_several_borrows(part, visiting, borrows)? {
                     return Ok(true);
                 }
 
