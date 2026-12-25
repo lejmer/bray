@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::collection::TypedSymbolRecords;
+use crate::collection::{SymbolTable, TypedSymbolRecords};
 use crate::record::{DeclarationSymbolIdentity, ImportedSymbolBacking, ModuleSymbolInput, for_each_declaration_symbol};
 use crate::relationship::{ModuleRelationships, RelationshipIndex, callable_owner};
 use crate::{
@@ -10,7 +10,7 @@ use crate::{
     SymbolRootKey, UnionPayloadDefaultProviderSymbol,
 };
 
-use super::build::AssignedIdentity;
+use super::build::{AssignedIdentity, SymbolContainers};
 
 macro_rules! define_record_vectors {
     ($($record:ident, $id:ident, $variant:ident, $singular:ident, $plural:ident, $relationships:ty;)+) => {
@@ -67,7 +67,7 @@ macro_rules! define_record_vectors {
                 self,
                 external_index: Vec<(crate::ExternalSymbolKey, AnySymbolId)>,
                 lookups: super::snapshot::ImportedLookups,
-                member_names: BTreeMap<AnySymbolId, (crate::SymbolName, MemberVisibility)>,
+                member_names: SymbolTable<Option<(crate::SymbolName, MemberVisibility)>>,
                 relationship_index: &RelationshipIndex,
             ) -> ImportedSymbolSkeleton {
                 let modules = self
@@ -102,7 +102,7 @@ macro_rules! define_record_vectors {
                             .children(owner)
                             .iter()
                             .filter_map(|member| {
-                                member_names.get(member).map(|(name, visibility)| {
+                                member_names.get(member.symbol_id())?.as_ref().map(|(name, visibility)| {
                                     MemberEntry::new(
                                         *member,
                                         name.clone(),
@@ -189,14 +189,14 @@ macro_rules! push_default_provider {
 
 pub(super) fn build_records(
     assigned: Vec<AssignedIdentity>,
-    containers: &BTreeMap<AnySymbolId, Option<AnySymbolId>>,
+    containers: &SymbolContainers,
     provider_subjects: &BTreeMap<AnySymbolId, AnySymbolId>,
     relationship_index: &RelationshipIndex,
 ) -> Result<RecordVectors, ImportedSymbolSkeletonBuildError> {
     let mut records = RecordVectors::default();
 
     for assigned in assigned {
-        let container = containers.get(&assigned.id).copied().flatten();
+        let container = containers.get(assigned.id.symbol_id()).copied().flatten();
         let key = imported_symbol_key(&assigned.identity);
         let backing = ImportedSymbolBacking::new(assigned.interface, assigned.identity.id());
 

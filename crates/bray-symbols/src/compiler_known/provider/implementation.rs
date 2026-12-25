@@ -618,7 +618,7 @@ fn build_declarations(
         completion_children,
     } = signature_symbols;
 
-    let mut relationships = RelationshipIndex::default();
+    let mut relationships = RelationshipIndex::new(SymbolId::new(0));
     let mut identities = Vec::new();
 
     for descriptor in catalog.compiler_known_declarations() {
@@ -654,11 +654,13 @@ fn build_declarations(
 
         relationships.add_symbol(symbol, owner);
 
-        if surface.signature().is_mutable() {
+        let signature = surface.signature();
+
+        if signature.is_mutable() {
             relationships.allow_mutation(symbol);
         }
 
-        if surface.signature().is_positional() {
+        if signature.is_positional() {
             relationships.allow_positional(symbol);
         }
 

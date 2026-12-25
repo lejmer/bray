@@ -43,6 +43,9 @@ macro_rules! define_symbol_graph_builder {
                 $(let $plural = compiler_known.$plural();)+
                 let receiver_parameters = compiler_known.receivers();
 
+                let first_symbol = crate::SymbolId::try_from_index(compiler_known.next_symbol_index())
+                    .expect("the symbols of a package follow the compiler-known symbols");
+
                 Self {
                     roots,
                     compiler_known,
@@ -51,7 +54,7 @@ macro_rules! define_symbol_graph_builder {
                     declaration_index: BTreeMap::new(),
                     pending_sources: Vec::new(),
                     member_entries: BTreeMap::new(),
-                    relationship_index: RelationshipIndex::default(),
+                    relationship_index: RelationshipIndex::new(first_symbol),
                     callable_parameter_default_providers: Vec::new(),
                     struct_field_default_providers: Vec::new(),
                     union_payload_default_providers: Vec::new(),
