@@ -174,6 +174,7 @@ mod tests {
     #[test]
     fn small_callees_are_copied_into_the_units_that_call_them() {
         let callee = instance(1, &[]);
+
         let [caller, sibling] = [2, 3].map(|ordinal| instance(ordinal, &[&callee]));
 
         let units = placements(
@@ -191,6 +192,7 @@ mod tests {
     fn functions_that_a_copy_calls_stay_shared() {
         let inner = instance(1, &[]);
         let copied = instance(2, &[&inner]);
+
         let [caller, sibling] = [3, 4].map(|ordinal| instance(ordinal, &[&copied]));
 
         let units = placements(
@@ -207,7 +209,9 @@ mod tests {
     #[test]
     fn exported_functions_are_neither_local_nor_copied() {
         let callee = instance(1, &[]);
+
         let [caller, sibling] = [2, 3].map(|ordinal| instance(ordinal, &[&callee]));
+
         let roots = [&caller, &sibling];
 
         let together = placements(OPTIMIZED, CodegenLinkage::Export, &roots, &[&[&caller, &sibling, &callee]]);
@@ -220,7 +224,9 @@ mod tests {
     #[test]
     fn units_that_the_backend_does_not_optimize_share_all_they_contain() {
         let callee = instance(1, &[]);
+
         let [caller, sibling] = [2, 3].map(|ordinal| instance(ordinal, &[&callee]));
+
         let roots = [&caller, &sibling];
 
         for policy in [

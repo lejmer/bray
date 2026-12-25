@@ -1029,6 +1029,7 @@ mod tests {
                 apply_linkage(&module, function, &link_once, request.target(), Some(placement)),
                 Ok(())
             );
+
             assert_eq!(function.get_linkage(), linkage);
             assert!(function.as_global_value().get_comdat().is_none());
         }
