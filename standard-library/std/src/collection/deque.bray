@@ -118,11 +118,7 @@ struct Deque<T>
     {
         if self.storage.occupancy.count == self.storage.slots.capacity
         {
-            try reserve_deque<T>(
-                &mut self,
-                additional = 1,
-                growth = internal std.memory.CapacityGrowth.Amortized,
-            );
+            try reserve_deque<T>(&mut self, additional = 1, growth = internal std.memory.CapacityGrowth.Amortized);
         }
 
         internal std.collection.ring.store_front<T>(&mut self.storage, value);
@@ -134,11 +130,7 @@ struct Deque<T>
     {
         if self.storage.occupancy.count == self.storage.slots.capacity
         {
-            try reserve_deque<T>(
-                &mut self,
-                additional = 1,
-                growth = internal std.memory.CapacityGrowth.Amortized,
-            );
+            try reserve_deque<T>(&mut self, additional = 1, growth = internal std.memory.CapacityGrowth.Amortized);
         }
 
         internal std.collection.ring.store_back<T>(&mut self.storage, value);

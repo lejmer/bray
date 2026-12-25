@@ -116,11 +116,11 @@ fn moved_report<'unit>(
     report: &MirOperand,
 ) -> Option<&'unit MirPlace> {
     match operation {
-        MirOperationKind::Store {
-            kind: MirStoreKind::Initialize,
-            destination,
-            value,
-        } if value == report && is_whole_temporary(unit, destination) => Some(destination),
+        MirOperationKind::Store { kind: MirStoreKind::Initialize, destination, value }
+            if value == report && is_whole_temporary(unit, destination) =>
+        {
+            Some(destination)
+        }
         _ => None,
     }
 }
@@ -258,5 +258,49 @@ mod tests {
     #[test]
     fn a_store_outside_of_the_temporaries_keeps_its_route() {
         assert!(!shared_cleanup_is_direct(0, MirStorageKind::Return));
+    }
+
+    /// A route that moves the report into a storage of the given kind, and propagates it from there.
+    fn moved_report_is_direct(kind: MirStorageKind) -> bool {
+        let Fixture { mut builder, source, entry, report, .. } = fixture();
+
+        let route = builder
+            .push_block(source.clone(), MirBlockKind::Ordinary)
+            .expect("fixture block must fit its identity space");
+
+        let storage = builder
+            .push_storage(source.clone(), kind, report.ty())
+            .expect("fixture storage must fit its identity space");
+
+        let shared = MirPlace::new(storage, [], report.ty());
+
+        builder
+            .push_operation(
+                route,
+                source.clone(),
+                MirOperationKind::Store {
+                    kind: MirStoreKind::Initialize,
+                    destination: shared.clone(),
+                    value: MirOperand::Move(report.clone()),
+                },
+                None,
+            )
+            .expect("fixture operation must fit its identity space");
+
+        let runtime = MirRuntimeReference::new(RuntimeAbiRole::PanicPropagation, builder.target().runtime_abi());
+
+        builder.set_terminator(
+            route,
+            source,
+            MirTerminatorKind::PropagatePanic { report: MirOperand::Move(shared), runtime },
+        );
+
+        direct_panic_propagation(&builder.finish(entry), &MirCallReportEdge::new(MirEdge::new(route, []), report))
+    }
+
+    #[test]
+    fn a_report_that_only_moves_into_a_temporary_goes_straight_to_the_caller() {
+        assert!(moved_report_is_direct(MirStorageKind::Temporary));
+        assert!(!moved_report_is_direct(MirStorageKind::Return));
     }
 }

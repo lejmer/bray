@@ -78,11 +78,8 @@ const INLINING: &str = inlining!();
 ///
 /// Inlining and removing what it makes redundant lets the linker see small functions. It also saves the linker work.
 /// The global value numbering forwards the empty call outcomes, which the passes before it cannot do across a loop.
-const LINK_TIME_PREPARATION: &str = concat!(
-    "globaldce,",
-    inlining!(),
-    ",globaldce,function(gvn,simplifycfg),hotcoldsplit"
-);
+const LINK_TIME_PREPARATION: &str =
+    concat!("globaldce,", inlining!(), ",globaldce,function(gvn,simplifycfg),hotcoldsplit");
 
 const fn optimization_pipeline(options: CodegenOptions, link_time_optimization: bool) -> Option<&'static str> {
     if !options.runs_backend_optimizations() {
@@ -100,9 +97,15 @@ const fn optimization_pipeline(options: CodegenOptions, link_time_optimization: 
 
 #[cfg(test)]
 mod tests {
-    use bray_codegen::{CodegenOptions, DebugInformationMode, OptimizationLevel, SizePreference};
+    use bray_codegen::{CodegenOptions, CodegenTarget, DebugInformationMode, OptimizationLevel, SizePreference};
+    use bray_target::NativeTarget;
+    use inkwell::context::Context;
+    use inkwell::memory_buffer::MemoryBuffer;
+    use inkwell::module::Linkage;
+    use inkwell::values::AnyValue;
 
-    use super::{LINK_TIME_PREPARATION, optimization_pipeline};
+    use super::{LINK_TIME_PREPARATION, inline_by_size, optimization_pipeline};
+    use crate::machine::LlvmTargetMachine;
 
     #[test]
     fn optimization_intent_selects_canonical_llvm_pipelines() {
@@ -143,6 +146,66 @@ mod tests {
             optimization_pipeline(options(OptimizationLevel::None, SizePreference::None), true),
             None
         );
+    }
+
+    #[test]
+    fn a_rare_large_part_with_one_caller_does_not_keep_its_caller_out_of_other_functions() {
+        // The volatile writes make the growth too large to copy into both callers of the push.
+        let growth = "store volatile i64 0, ptr %buffer\n".repeat(100);
+
+        let ir = format!(
+            "define internal void @grow(ptr %buffer) {{
+                {growth}
+                ret void
+            }}
+
+            define internal void @push(ptr %buffer, i1 %full, i8 %value) {{
+                br i1 %full, label %grows, label %stores
+            grows:
+                call void @grow(ptr %buffer)
+                br label %stores
+            stores:
+                %data = load ptr, ptr %buffer
+                store i8 %value, ptr %data
+                ret void
+            }}
+
+            define void @first(ptr %buffer, i1 %full) {{
+                call void @push(ptr %buffer, i1 %full, i8 1)
+                ret void
+            }}
+
+            define void @second(ptr %buffer, i1 %full) {{
+                call void @push(ptr %buffer, i1 %full, i8 2)
+                ret void
+            }}"
+        );
+
+        let context = Context::create();
+        let buffer = MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "fixture");
+        let module = context.create_module_from_ir(buffer).expect("fixture IR is valid");
+        let target = CodegenTarget::for_native(NativeTarget::X86_64LinuxGnu);
+        let machine = LlvmTargetMachine::create(&target).expect("native target is supported");
+
+        machine.configure_module(&module);
+        inline_by_size(&module, &machine).expect("the calls of the fixture inline");
+
+        let push = module.get_function("push").expect("only the usual pipeline removes functions");
+
+        assert_eq!(push.get_linkage(), Linkage::Internal);
+
+        machine.run_passes(&module, "default<O2>").expect("the fixture optimizes");
+
+        for caller in ["first", "second"] {
+            let body = module
+                .get_function(caller)
+                .expect("the fixture defines the caller")
+                .print_to_string()
+                .to_string();
+
+            assert!(!body.contains("@push"), "{body}");
+            assert!(body.contains("@grow"), "{body}");
+        }
     }
 
     const fn options(optimization: OptimizationLevel, size_preference: SizePreference) -> CodegenOptions {
