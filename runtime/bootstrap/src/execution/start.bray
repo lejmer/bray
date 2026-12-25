@@ -6,6 +6,7 @@ using core.target;
 using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
+using internal bray.runtime.bootstrap.entry.test_host;
 using internal bray.runtime.bootstrap.activation;
 using internal bray.runtime.bootstrap.scheduler;
 
@@ -120,7 +121,7 @@ trusted internal func root_execution(
                 thread = active.thread
             };
 
-            let (reference, admission_status) = trusted admit_source_task(selected, true, secured = false);
+            let (reference, admission_status) = trusted admit_source_task(selected, secured = false);
 
             if reference matches none
             {
@@ -162,7 +163,13 @@ trusted internal func root_execution(
     // failure at once. The native host still resolves the returned handle.
     _ = trusted finish_entry_scope(scope);
 
-    if result.status != 0
+    if result.status == 0
+    {
+        _ = bray.runtime.bootstrap.entry.test_host.notify(
+            bray.runtime.bootstrap.entry.test_host.Event.Admitted(handle = result.task)
+        );
+    }
+    else
     {
         // The finished scope returned this thread to the caller's native entry.
         let restored = trusted lambda()

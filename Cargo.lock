@@ -648,18 +648,6 @@ name = "bray-runtime-abi"
 version = "0.0.0"
 
 [[package]]
-name = "bray-runtime-adapter"
-version = "0.0.0"
-dependencies = [
- "bray-platform",
- "bray-platform-abi-support",
- "bray-runtime",
- "bray-runtime-abi",
- "bray-source",
- "bray-test-protocol",
-]
-
-[[package]]
 name = "bray-runtime-interface"
 version = "0.0.0"
 dependencies = [

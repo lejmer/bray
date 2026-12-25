@@ -4,10 +4,11 @@ use std::path::{Path, PathBuf};
 use bray_base::NonEmptySharedStr;
 use bray_compilation::{BuildConfiguration, WorkerBudget};
 use bray_driver::{
-    BuildPhase, DriverBackend, DriverCompilationConfiguration, DriverInspectionArtifact, DriverOptions,
+    BuildPhase, DriverBackend, DriverCompilationConfiguration, DriverDependencyInterface, DriverInspectionArtifact, DriverOptions,
     DriverProductConfiguration, OutputFormat, run_build_request,
 };
 use bray_emitter::ArtifactKind;
+use bray_package_interface::InterfaceProductIdentity;
 use bray_project::{PackageRole, ProjectGraph, ProjectPackage, ProjectProduct, load_project_graph};
 use bray_runtime_interface::{RuntimeAbiRole, RuntimeRoleSourceBinding};
 use bray_standard_library::{PackageSourceAuthority, StandardLibraryRoot};
@@ -18,15 +19,17 @@ use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 pub(super) enum BrayRuntimeComponent {
     Bootstrap,
     Observation,
+    TestHost,
 }
 
 impl BrayRuntimeComponent {
-    pub(super) const ALL: [Self; 2] = [Self::Bootstrap, Self::Observation];
+    pub(super) const ALL: [Self; 3] = [Self::Bootstrap, Self::Observation, Self::TestHost];
 
     const fn package(self) -> &'static str {
         match self {
             Self::Bootstrap => "bray_runtime_bootstrap",
             Self::Observation => "bray_runtime_observation",
+            Self::TestHost => "bray_runtime_test_host",
         }
     }
 
@@ -34,6 +37,7 @@ impl BrayRuntimeComponent {
         match self {
             Self::Bootstrap => "runtime",
             Self::Observation => "observation",
+            Self::TestHost => "test_host",
         }
     }
 
@@ -41,6 +45,7 @@ impl BrayRuntimeComponent {
         match self {
             Self::Bootstrap => super::command::RuntimeArchiveKind::Bootstrap,
             Self::Observation => super::command::RuntimeArchiveKind::Observation,
+            Self::TestHost => super::command::RuntimeArchiveKind::TestHost,
         }
     }
 
@@ -61,6 +66,7 @@ impl BrayRuntimeComponent {
         match self {
             Self::Bootstrap => bray_runtime_interface::RuntimeRoleArtifact::Bootstrap,
             Self::Observation => bray_runtime_interface::RuntimeRoleArtifact::Observation,
+            Self::TestHost => bray_runtime_interface::RuntimeRoleArtifact::TestHost,
         }
     }
 }
@@ -240,6 +246,7 @@ pub(super) fn build_runtime_components(
     target: NativeTarget,
     bootstrap: &Path,
     observation: &Path,
+    test_host: &Path,
     inspections: &[DriverInspectionArtifact],
 ) -> Result<(), String> {
     build_components(
@@ -248,6 +255,8 @@ pub(super) fn build_runtime_components(
         &[
             (BrayRuntimeComponent::Bootstrap, bootstrap),
             (BrayRuntimeComponent::Observation, observation),
+            // Its package uses that of the bootstrap, which is built first.
+            (BrayRuntimeComponent::TestHost, test_host),
         ],
         inspections,
     )
@@ -364,7 +373,7 @@ fn build_component(
         package.version().clone(),
         product.kind(),
         target,
-        Vec::new(),
+        dependencies(product, target, destination)?,
         product.platform_services().to_vec(),
         native_links,
     )
@@ -444,6 +453,35 @@ fn selected_product(
     });
 
     selected.ok_or_else(|| format!("runtime project has no {} root product", component.product()))
+}
+
+/// Returns the interfaces of the runtime packages that a product depends on. They were published beside its archive.
+fn dependencies(
+    product: &ProjectProduct,
+    target: NativeTarget,
+    destination: &Path,
+) -> Result<Vec<DriverDependencyInterface>, String> {
+    let output = destination.parent().expect("runtime archive must have an output directory");
+
+    product
+        .dependencies()
+        .iter()
+        .map(|dependency| {
+            let component = BrayRuntimeComponent::ALL
+                .into_iter()
+                .find(|component| component.package() == dependency.product().package().as_str())
+                .ok_or_else(|| format!("runtime project has no component {}", dependency.product().package().as_str()))?;
+
+            let artifact = |kind| component.artifact_path(output, target, kind);
+
+            Ok(DriverDependencyInterface::new(
+                dependency.product().package().clone(),
+                InterfaceProductIdentity::try_new(dependency.product().name()).expect("a project product has a valid name"),
+                artifact(TargetOutputKind::PackageInterface),
+                Some(artifact(TargetOutputKind::PackageImplementation)),
+            ))
+        })
+        .collect()
 }
 
 fn runtime_bindings(component: BrayRuntimeComponent) -> Vec<RuntimeRoleSourceBinding> {

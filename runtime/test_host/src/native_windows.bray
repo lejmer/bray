@@ -4,7 +4,9 @@ trusted internal module bray.runtime.test_host.native;
 using core.memory;
 using core.target;
 using internal std.platform;
+using std.memory;
 using std.os.windows;
+using internal bray.runtime.test_host.session;
 using internal bray.runtime.test_host.capture;
 
 // The process has its own standard streams, so these functions reach the inherited ones directly.
@@ -65,4 +67,55 @@ trusted internal func end_process(pos status: u8) -> never
 {
     trusted std.os.windows.exit_process(status as u32);
     trusted core.target.abort();
+}
+
+// The tasks of the threads that this process starts for itself. The runtime doesn't know these threads.
+internal const LISTENER: u32 = 0;
+
+internal const TIMER: u32 = 1;
+
+internal func run_thread(pos task: usize)
+{
+    if task == TIMER as usize
+    {
+        bray.runtime.test_host.session.wait_for_limit();
+    }
+    else
+    {
+        bray.runtime.test_host.session.listen();
+    }
+}
+
+@abi(system)
+trusted func enter_thread(pos context: DataPointer<u8>) -> u32
+    uses(intrinsic)
+{
+    run_thread(trusted core.target.expose_address<u8>(context));
+
+    return 0;
+}
+
+/// Starts a thread that ends with its task or the process. Returns zero, or the failure of the platform.
+trusted internal func start_thread(pos task: u32) -> i64
+    uses(foreign_call, intrinsic)
+{
+    let entry: std.os.windows.BeginThreadRoutine = enter_thread;
+
+    let thread = trusted std.os.windows.begin_thread_ex(
+        std.memory.null<u8>(),
+        stack_size = 0,
+        entry = trusted std.memory.function_address<std.os.windows.BeginThreadRoutine>(entry),
+        context = trusted core.target.from_exposed_address<u8>(address = task as usize),
+        creation_flags = 0,
+        thread_identifier = std.memory.null<u32>()
+    );
+
+    if thread == 0
+    {
+        return trusted internal std.platform.read_native_i32(trusted std.os.windows.errno_location()) as i64;
+    }
+
+    _ = trusted std.os.windows.close_handle(trusted core.target.from_exposed_address<u8>(address = thread));
+
+    return 0;
 }

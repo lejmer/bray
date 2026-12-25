@@ -188,7 +188,7 @@ pub(super) fn add_package_dependencies(
             llvm_tool_path(DiagnosticLlvmToolRole::Archiver).map_err(CommandError::NativeCompilerToolUnavailable)?;
 
         let bytes = crate::native_archive::archive_bytes(&archiver, &members, "o")
-            .map_err(CommandError::RuntimePartitionTool)?;
+            .map_err(CommandError::RuntimeArchiver)?;
 
         let archive = directory.join(
             TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)

@@ -405,27 +405,23 @@ trusted internal func destroy_reference(
 
     let execution = trusted bray.runtime.bootstrap.task.execution_reference(reference);
 
-    // The cell transfers both registrations at once. The actual task owner
-    // continues to retain execution until both resources have retired.
-    let (registration, metadata) =
+    // The actual task owner continues to retain execution until the registration
+    // has retired.
+    let registration =
     {
         let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
         let control = guard.get();
         let registration = control.registration;
-        let metadata = control.native_context;
 
         control.registration = 0;
-        control.native_context = 0;
 
-        yield (registration, metadata);
+        yield registration;
     };
 
     if registration != 0
     {
         trusted withdraw_registration(execution, registration);
     }
-
-    trusted release_context(execution, metadata);
 
     return 0;
 }

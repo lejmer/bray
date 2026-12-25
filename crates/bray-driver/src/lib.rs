@@ -7,7 +7,7 @@ mod run;
 
 pub use bray_tooling::{InspectionTarget, OutputFormat};
 pub use command::{
-    DriverBackend, DriverCliError, DriverCommand, DriverCommandKind, DriverCompilationConfiguration,
+    DriverBackend, DriverCliError, DriverCommand, DriverCommandKind, DriverCompilationConfiguration, DriverDependencyInterface,
     DriverInspectionArtifact, DriverInvocation, DriverOptions, DriverProductConfiguration, DriverRuntimeProfile,
     DriverRuntimeSelection,
 };

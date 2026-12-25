@@ -305,6 +305,11 @@ impl Compilation {
 
             let linkage = if platform_overrides.contains(&role) {
                 CodegenLinkage::Import
+            } else if matches!(instance.template(), MirUnitKey::Bound(_))
+                && !self.package_source_authority().is_standard_library()
+            {
+                // Another package binds a service to replace the one of the standard library.
+                CodegenLinkage::Export
             } else {
                 CodegenLinkage::Fallback
             };

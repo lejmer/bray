@@ -57,8 +57,6 @@ fn native_exit_authority_is_required_by_actual_production_operations() {
                 Some(DiagnosticKind::CheckingTrustedObligationNotProven),
             ),
             ("probe_mark_main", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-            ("probe_bridge_install", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
-            ("probe_bridge_current", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
             (
                 "probe_fabricated_owner",
                 Some(DiagnosticKind::CheckingTrustedObligationNotProven),
@@ -80,8 +78,6 @@ fn native_exit_authority_is_required_by_actual_production_operations() {
             ("probe_attachment_leave", "thread_attachment_leave()"),
             ("probe_attachment_enter", "thread_attachment_enter()"),
             ("probe_mark_main", "thread_attachment_mark_main()"),
-            ("probe_bridge_install", "entry.bridge.install("),
-            ("probe_bridge_current", "entry.bridge.current()"),
             ("probe_thread_storage_exit", "thread_storage_exit(std.memory.null"),
             ("probe_finish_native_attachment", "finish_native_attachment(std.memory.null"),
         ],

@@ -255,11 +255,6 @@ fn start_root(descriptor: &ActivationDescriptor) -> RootHandle {
         task_capacity: 8,
         timer_capacity: 8,
         capabilities: 15,
-        invoke: std::ptr::null(),
-        admit_context: std::ptr::null(),
-        release_context: std::ptr::null(),
-        scope_enter: 0,
-        scope_finish: 0,
     }) == Status::SUCCESS);
 
     let frame = admit(descriptor);
@@ -367,11 +362,6 @@ fn main() {
             task_capacity: 8,
             timer_capacity: 8,
             capabilities: 15,
-            invoke: std::ptr::null(),
-            admit_context: std::ptr::null(),
-            release_context: std::ptr::null(),
-            scope_enter: 0,
-            scope_finish: 0,
         }) == Status::SUCCESS
     );
 

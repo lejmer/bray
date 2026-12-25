@@ -90,10 +90,7 @@ macro_rules! define_runtime_roles {
                     return None;
                 }
 
-                Some(match self.artifact_owner() {
-                    RuntimeRoleArtifact::Observation => RuntimeRoleArtifact::Observation,
-                    _ => RuntimeRoleArtifact::Bootstrap,
-                })
+                Some(self.artifact_owner())
             }
 
             /// Returns the toolchain-owned trusted Bray source binding for this role.
@@ -103,7 +100,10 @@ macro_rules! define_runtime_roles {
                 let module = match self.source_artifact()? {
                     RuntimeRoleArtifact::Bootstrap => "bray.runtime.bootstrap",
                     RuntimeRoleArtifact::Observation => "bray.runtime.observation",
-                    _ => unreachable!("source roles belong to trusted Bray components"),
+                    RuntimeRoleArtifact::TestHost => "bray.runtime.test_host",
+                    RuntimeRoleArtifact::Compiler => {
+                        unreachable!("source roles belong to trusted Bray components")
+                    }
                 };
 
                 let path = format!("{module}.{declaration}");

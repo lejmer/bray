@@ -298,18 +298,11 @@ pub(crate) fn runtime_configuration_type<'context>(
 ) -> StructType<'context> {
     let usize = pointer_integer_type(context, target);
 
-    let pointer = context.ptr_type(AddressSpace::default());
-
     context.struct_type(
         &[
             usize.into(),
             usize.into(),
             context.i32_type().into(),
-            pointer.into(),
-            pointer.into(),
-            pointer.into(),
-            usize.into(),
-            usize.into(),
         ],
         false,
     )

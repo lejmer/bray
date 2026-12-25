@@ -577,7 +577,7 @@ pub(super) fn c_fixture_library(
         llvm_tool_path(DiagnosticLlvmToolRole::Archiver).map_err(CommandError::NativeCompilerToolUnavailable)?;
 
     let bytes =
-        crate::native_archive::archive_bytes(&archiver, &[bytes], "o").map_err(CommandError::RuntimePartitionTool)?;
+        crate::native_archive::archive_bytes(&archiver, &[bytes], "o").map_err(CommandError::RuntimeArchiver)?;
 
     fs::write(&archive, bytes).map_err(|error| CommandError::write(&archive, error))?;
 

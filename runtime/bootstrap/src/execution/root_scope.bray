@@ -183,30 +183,6 @@ trusted internal func nested_context(
     return value;
 }
 
-trusted internal func retain_owner(pos owner: &Owner) -> Owner
-    requires(
-        trusted service_owner(owner = owner),
-        trusted retained(owner = &owner.execution),
-        trusted pinned(owner = &owner.execution)
-    )
-    ensures(
-        trusted service_owner(owner = owner),
-        trusted retained(owner = &owner.execution),
-        trusted pinned(owner = &owner.execution),
-        trusted retained(owner = &result.execution),
-        trusted service_owner(owner = &result),
-        trusted pinned(owner = &result.execution)
-    )
-    writes(owner)
-    uses(intrinsic)
-{
-    return match consume trusted try_retain_owner(&owner.execution)
-    {
-        case ?acquired { yield acquired; }
-        case none { yield trusted core.target.abort(); }
-    };
-}
-
 // A storage pin preserves cleanup access after admission closes. Only an open
 // execution can turn that pin into a new service owner.
 internal predicate optional_owner(owner: &(Owner?)) = owner matches none || service_owner(

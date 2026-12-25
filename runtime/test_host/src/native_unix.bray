@@ -8,7 +8,9 @@ using core.memory;
 using core.target;
 using internal std.platform;
 using internal std.os.unix;
+using std.memory;
 using std.numeric;
+using internal bray.runtime.test_host.session;
 
 // The process has its own standard streams, so these functions reach the inherited ones directly.
 trusted internal func write(
@@ -57,4 +59,50 @@ trusted internal func end_process(pos status: u8) -> never
 {
     std.os.unix.exit_process(status as i32);
     trusted core.target.abort();
+}
+
+// The tasks of the threads that this process starts for itself. The runtime doesn't know these threads.
+internal const LISTENER: u32 = 0;
+
+internal const TIMER: u32 = 1;
+
+internal func run_thread(pos task: usize)
+{
+    if task == TIMER as usize
+    {
+        bray.runtime.test_host.session.wait_for_limit();
+    }
+    else
+    {
+        bray.runtime.test_host.session.listen();
+    }
+}
+
+@abi(c)
+trusted func enter_thread(pos context: DataPointer<u8>) -> DataPointer<u8>
+    uses(intrinsic)
+{
+    run_thread(trusted core.target.expose_address<u8>(context));
+
+    return std.memory.null<u8>();
+}
+
+/// Starts a thread that ends with its task or the process. Returns zero, or the failure of the platform.
+trusted internal func start_thread(pos task: u32) -> i64
+    uses(intrinsic)
+{
+    let entry: std.os.unix.ThreadStartRoutine = enter_thread;
+
+    let (status, thread) = std.os.unix.pthread_create(
+        attributes = std.memory.null<std.os.unix.PThreadAttribute>(),
+        entry = entry,
+        context = trusted core.target.from_exposed_address<u8>(address = task as usize)
+    );
+
+    if status == 0
+    {
+        _ = std.os.unix.pthread_detach(thread);
+    }
+
+    return status as i64;
 }

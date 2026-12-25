@@ -203,96 +203,6 @@ macro_rules! runtime_role_catalog {
                 capabilities: [CooperativeExecution],
                 effects: [EstablishRootRun, TransferFrame]
             }
-            EntryContextRegistration {
-                "Exchange a scoped Rust context bridge under an owned thread attachment.", "entry_context_registration",
-                native: (ENTRY_CONTEXT_REGISTRATION_SYMBOL = "bray_runtime_entry_context_registration", [Pointer, Pointer] -> U32),
-                call_hook: (),
-                compiler: C [Pointer, Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("entry.bridge.install"), host_control: false,
-                capabilities: [],
-                effects: []
-            }
-            ExecutionScopeEnter {
-                "Transfer a complete Source entry scope into native-owned protected storage.", "execution_scope_enter",
-                native: (EXECUTION_SCOPE_ENTER_SYMBOL = "bray_runtime_execution_scope_enter", [Pointer, Usize, Usize, U32] -> U64),
-                call_hook: (),
-                compiler: C [Pointer, Usize, Usize, U32] -> U64,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.native_scope_enter"), host_control: false,
-                capabilities: [], effects: []
-            }
-            ExecutionScopeFinish {
-                "Consume the complete saved Source scope and restore its displaced owners.", "execution_scope_finish",
-                native: (EXECUTION_SCOPE_FINISH_SYMBOL = "bray_runtime_execution_scope_finish", [Pointer] -> U32),
-                call_hook: (),
-                compiler: C [Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.native_scope_finish"), host_control: false,
-                capabilities: [], effects: []
-            }
-            ExecutionOwnerCurrent {
-                "Retain the current complete execution owner into native storage.", "execution_owner_current",
-                native: (EXECUTION_OWNER_CURRENT_SYMBOL = "bray_runtime_execution_owner_current", [Pointer] -> U32),
-                call_hook: (), compiler: C [Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.native_owner_current"), host_control: false,
-                capabilities: [], effects: []
-            }
-            ExecutionStartup {
-                "Establish an Origin driver and execution domain without granting Main authority.", "execution_startup",
-                native: (EXECUTION_STARTUP_SYMBOL = "bray_runtime_execution_startup", [Configuration] -> U32),
-                call_hook: (), compiler: Bray [] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.startup"), host_control: false,
-                capabilities: [], effects: []
-            }
-            ExecutionOwnerClone {
-                "Retain an independent service claim from the borrowed execution owner.", "execution_owner_clone",
-                native: (EXECUTION_OWNER_CLONE_SYMBOL = "bray_runtime_execution_owner_clone", [Pointer, Pointer] -> Void),
-                call_hook: (), compiler: C [Pointer, Pointer] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.native_owner_clone"), host_control: false,
-                capabilities: [], effects: []
-            }
-            ExecutionOwnerRelease {
-                "Consume the actual native execution owner and retire its service claim and pin.", "execution_owner_release",
-                native: (EXECUTION_OWNER_RELEASE_SYMBOL = "bray_runtime_execution_owner_release", [Pointer, Pointer] -> Void),
-                call_hook: (), compiler: C [Pointer, Pointer] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.native_owner_release"), host_control: false,
-                capabilities: [], effects: []
-            }
-            ExecutionOwnerScopeEnter {
-                "Bind a borrowed execution owner through the complete native entry scope.", "execution_owner_scope_enter",
-                native: (EXECUTION_OWNER_SCOPE_ENTER_SYMBOL = "bray_runtime_execution_owner_scope_enter", [Pointer, Usize, Usize, Pointer] -> U64),
-                call_hook: (), compiler: C [Pointer, Usize, Usize, Pointer] -> U64,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.native_owner_scope_enter"), host_control: false,
-                capabilities: [], effects: []
-            }
-            ExecutionTimeoutPreparation {
-                "Prepare the retained execution's deadline broker and progress worker.", "execution_timeout_preparation",
-                native: (EXECUTION_TIMEOUT_PREPARATION_SYMBOL = "bray_runtime_execution_timeout_preparation", [Pointer, Pointer] -> U32),
-                call_hook: (), compiler: C [Pointer, Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.native_timeout_prepare"), host_control: false,
-                capabilities: [], effects: []
-            }
-            ExecutionTimeoutRegistration {
-                "Register cancellation on the broker owned by the retained execution.", "execution_timeout_registration",
-                native: (EXECUTION_TIMEOUT_REGISTRATION_SYMBOL = "bray_runtime_execution_timeout_registration", [Pointer, U64, Pointer, Pointer] -> U32),
-                call_hook: (), compiler: C [Pointer, U64, Pointer, Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.native_timeout_registration"), host_control: false,
-                capabilities: [], effects: []
-            }
-            ExecutionTimeoutWithdrawal {
-                "Withdraw cancellation while borrowing its actual retained execution owner.", "execution_timeout_withdrawal",
-                native: (EXECUTION_TIMEOUT_WITHDRAWAL_SYMBOL = "bray_runtime_execution_timeout_withdrawal", [Pointer, U64] -> U32),
-                call_hook: (), compiler: C [Pointer, U64] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.native_timeout_withdrawal"), host_control: false,
-                capabilities: [], effects: []
-            }
-            EntryContinuation {
-                "Continue an admitted native entry inside its scoped context bridge.", "entry_continuation",
-                native: (ENTRY_CONTINUATION_SYMBOL = "bray_runtime_entry_continuation", [Pointer, Usize, U32, Pointer] -> U32),
-                call_hook: (),
-                compiler: C [Pointer, Usize, U32, Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("entry.invoke"), host_control: false,
-                capabilities: [],
-                effects: []
-            }
             SynchronousRootExecution {
                 "Execute one synchronous entry callback behind the product panic boundary.", "synchronous_root_execution",
                 native: (SYNCHRONOUS_ROOT_EXECUTION_SYMBOL = "bray_runtime_synchronous_root_execution", [Pointer, Usize, Pointer] -> U32),
@@ -1038,14 +948,6 @@ macro_rules! runtime_role_catalog {
                 capabilities: [CooperativeExecution],
                 effects: []
             }
-            TaskNativeContextPublication {
-                "Transfer an admitted native task context to its retained Source cell.", "task_native_context_publication",
-                native: (TASK_NATIVE_CONTEXT_PUBLICATION_SYMBOL = "bray_runtime_task_native_context_publication", [Pointer, Usize] -> Void),
-                service: Execution,
-                call_hook: (), compiler: C [Pointer, Usize] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("task.native_context_publication"), host_control: false,
-                capabilities: [CooperativeExecution], effects: []
-            }
             ExecutionTaskWake {
                 "Wake a task through its retained Source execution owner.", "execution_task_wake",
                 native: (EXECUTION_TASK_WAKE_SYMBOL = "bray_runtime_execution_task_wake", [Pointer, U32] -> U32),
@@ -1649,18 +1551,9 @@ macro_rules! runtime_role_catalog {
                 native: (TEST_ENTRY_SELECTION_SYMBOL = "bray_runtime_test_entry_selection", [U32] -> U8),
                 call_hook: (),
                 compiler: Bray [] -> Void,
-                owner: TestHost, availability: Test, bootstrap: (), host_control: false,
+                owner: TestHost, availability: Test, bootstrap: ("session.test_entry_selection"), host_control: false,
                 capabilities: [],
                 effects: [SelectTestEntry]
-            }
-            TestExecutionConfiguration {
-                "Add the test host's native task callbacks before the host forms its execution.", "test_execution_configuration",
-                native: (TEST_EXECUTION_CONFIGURATION_SYMBOL = "bray_runtime_test_execution_configuration", [Pointer] -> Void),
-                call_hook: (),
-                compiler: C [Pointer] -> Void,
-                owner: TestHost, availability: Test, bootstrap: (), host_control: false,
-                capabilities: [],
-                effects: []
             }
             ReportShutdown {
                 "Return the report storage of a program that formed no host.", "report_shutdown",

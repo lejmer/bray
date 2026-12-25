@@ -85,7 +85,7 @@ pub(super) fn build(
     let producer = bray_native_artifact::NativeContentDigest::from_hex(&input)
         .expect("computed runtime input identity must be a SHA-256 digest");
 
-    build_contents(target, publication.contents(), profile, producer, inspections)?;
+    build_contents(target, publication.contents(), producer, inspections)?;
 
     let archives = package(publication.contents(), target)?
         .components
@@ -107,28 +107,16 @@ pub(super) fn build(
 fn build_contents(
     target: NativeTarget,
     output: &Path,
-    profile: &str,
     producer: bray_native_artifact::NativeContentDigest,
     inspections: &[DriverInspectionArtifact],
 ) -> Result<(), CommandError> {
     let root = workspace::root().map_err(CommandError::Workspace)?;
 
     xtask::progress::run("Auditing runtime dependency boundaries", || {
-        audit_dependency_boundaries(&root)?;
-
-        super::super::contract::validate(&root).map_err(CommandError::RoleContract)
+        audit_dependency_boundaries(&root)
     })?;
 
     let metadata_path = output.join(METADATA_FILE_NAME);
-
-    let test_host = xtask::progress::run("Building the test host archive", || {
-        crate::native_archive::build_rust_static_library(&root, target, "bray-runtime-adapter", profile, &["test-host"])
-            .map_err(CommandError::NativeArchive)
-    })?;
-
-    let support = xtask::progress::run("Partitioning the test host archive", || {
-        super::super::partition::partition_test_host(target, test_host.archive(), output)
-    })?;
 
     xtask::progress::run("Building the trusted Bray runtime archives", || {
         super::super::bootstrap::build_runtime_components(
@@ -136,6 +124,7 @@ fn build_contents(
             target,
             &output.join(archive_file_name(target, RuntimeArchiveKind::Bootstrap)),
             &output.join(archive_file_name(target, RuntimeArchiveKind::Observation)),
+            &output.join(archive_file_name(target, RuntimeArchiveKind::TestHost)),
             inspections,
         )
         .map_err(CommandError::Bootstrap)
@@ -147,11 +136,9 @@ fn build_contents(
         .into_iter()
         .map(|kind| BuiltComponent {
             kind,
-            archive: output.join(archive_file_name(target, kind)),
             native_links: match kind {
                 RuntimeArchiveKind::Observation => Vec::new(),
-                RuntimeArchiveKind::Bootstrap => bootstrap_links.clone(),
-                RuntimeArchiveKind::TestHost => test_host.native_links().to_vec(),
+                RuntimeArchiveKind::Bootstrap | RuntimeArchiveKind::TestHost => bootstrap_links.clone(),
             },
         })
         .collect::<Vec<_>>();
@@ -161,7 +148,7 @@ fn build_contents(
     })?;
 
     let native_indexes = xtask::progress::run("Publishing runtime native indexes", || {
-        super::super::native_index::publish(target, output, producer, &components, &support)
+        super::super::native_index::publish(target, output, producer, &components)
     })?;
 
     let metadata_value = metadata(

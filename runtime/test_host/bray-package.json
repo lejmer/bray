@@ -18,8 +18,23 @@
         "x86-64-macos",
         "x86-64-windows"
       ],
-      "dependencies": [],
-      "outputs": ["package_interface", "package_implementation", "static_library"]
+      "dependencies": [
+        { "package": "bray_runtime_bootstrap", "product": "runtime" }
+      ],
+      "outputs": ["package_interface", "package_implementation", "static_library"],
+      "platform_services": [
+        { "role": "platform.standard_input.read", "declaration": "bray.runtime.test_host.streams.platform_standard_input_read" },
+        { "role": "platform.standard_input.lock", "declaration": "bray.runtime.test_host.streams.platform_standard_input_lock" },
+        { "role": "platform.standard_input.unlock", "declaration": "bray.runtime.test_host.streams.platform_standard_input_unlock" },
+        { "role": "platform.standard_output.write", "declaration": "bray.runtime.test_host.streams.platform_standard_output_write" },
+        { "role": "platform.standard_output.flush", "declaration": "bray.runtime.test_host.streams.platform_standard_output_flush" },
+        { "role": "platform.standard_output.lock", "declaration": "bray.runtime.test_host.streams.platform_standard_output_lock" },
+        { "role": "platform.standard_output.unlock", "declaration": "bray.runtime.test_host.streams.platform_standard_output_unlock" },
+        { "role": "platform.standard_error.write", "declaration": "bray.runtime.test_host.streams.platform_standard_error_write" },
+        { "role": "platform.standard_error.flush", "declaration": "bray.runtime.test_host.streams.platform_standard_error_flush" },
+        { "role": "platform.standard_error.lock", "declaration": "bray.runtime.test_host.streams.platform_standard_error_lock" },
+        { "role": "platform.standard_error.unlock", "declaration": "bray.runtime.test_host.streams.platform_standard_error_unlock" }
+      ]
     }
   ]
 }

@@ -9,17 +9,8 @@ using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.host.attachment;
 using internal bray.runtime.bootstrap.report.chain;
 using internal bray.runtime.bootstrap.entry.bridge;
+using internal bray.runtime.bootstrap.entry.test_host;
 using internal bray.runtime.bootstrap.execution;
-
-internal callable Continuation =
-    @abi(c)
-    trusted func(
-        pos callback: DataPointer<u8>,
-        pos context: usize,
-        pos main: u32,
-        pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-    ) -> u32
-        requires(trusted native_entry());
 
 @abi(c)
 trusted internal func root(
@@ -101,27 +92,7 @@ trusted internal func dispatch(
     pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(trusted native_entry())
-    uses(layout_reinterpret, foreign_call)
 {
-    let selected = trusted bray.runtime.bootstrap.entry.bridge.current();
-
-    let selected_bridge = match consume selected
-    {
-        case Ok(value) { yield value; }
-        case Error(status) { return status; }
-    };
-
-    if let ?active_bridge = selected_bridge
-    {
-        let continuation: Continuation = invoke;
-
-        let address = trusted std.memory.function.to_data<Continuation>(
-            trusted std.memory.function_address<Continuation>(continuation)
-        );
-
-        return trusted active_bridge(address, callback, context, main, outcome);
-    }
-
     // The entered code starts its own run, so it doesn't observe the run of the thread that called it.
     let displaced = bray.runtime.bootstrap.entry.bridge.selected_control();
 
@@ -140,7 +111,6 @@ trusted internal func dispatch(
     return status;
 }
 
-@abi(c)
 trusted internal func invoke(
     pos callback: DataPointer<u8>,
     pos context: usize,
@@ -188,6 +158,7 @@ trusted internal func invoke(
         }
     }
 
+    let tested = main != 0 && bray.runtime.bootstrap.entry.test_host.start_root();
     let scope = bray.runtime.bootstrap.execution.entry_scope(main == 0);
 
     let records_status = trusted bray.runtime.bootstrap.report.chain.invoke(
@@ -200,14 +171,19 @@ trusted internal func invoke(
     );
 
     let execution_status = trusted bray.runtime.bootstrap.execution.finish_entry_scope(scope);
-    let attachment_status = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
 
-    if records_status != bray.runtime.bootstrap.STATUS_SUCCESS
+    if tested
     {
-        return records_status;
+        bray.runtime.bootstrap.entry.bridge.replace_control(0);
     }
 
-    return if execution_status != 0
+    let attachment_status = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
+
+    let status = if records_status != bray.runtime.bootstrap.STATUS_SUCCESS
+    {
+        yield records_status;
+    }
+    else if execution_status != bray.runtime.bootstrap.STATUS_SUCCESS
     {
         yield execution_status;
     }
@@ -215,4 +191,39 @@ trusted internal func invoke(
     {
         yield attachment_status;
     };
+
+    if tested
+    {
+        publish_root(outcome, status);
+    }
+
+    return status;
+}
+
+// The entry has written its outcome, which its caller only reads after this call.
+trusted func publish_root(pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>, pos status: u32)
+    uses(raw_memory, unchecked_alias)
+{
+    let written = trusted lambda(pos pointer: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
+        ensures(
+            trusted core.memory.valid_read<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer),
+            trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer),
+            trusted core.memory.shared_alias_valid<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<bray.runtime.bootstrap.ReportOutcome>(pointer = pointer, count = 1)
+        )
+        executes(pure, total) {};
+
+    written(outcome);
+    bray.runtime.bootstrap.entry.test_host.publish_outcome(trusted &outcome.*);
+
+    if status != bray.runtime.bootstrap.STATUS_SUCCESS
+    {
+        _ = bray.runtime.bootstrap.entry.test_host.notify(
+            bray.runtime.bootstrap.entry.test_host.Event.LeaveFailed(status = status)
+        );
+    }
 }

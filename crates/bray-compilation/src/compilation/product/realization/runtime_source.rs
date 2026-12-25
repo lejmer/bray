@@ -80,10 +80,7 @@ macro_rules! define_runtime_source_fields {
     (@field PanicReportPointer) => { AbiField::NativePointer };
     (@field PanicReport) => { PANIC_REPORT };
     (@field FrameState) => { AbiField::Struct(&[U32, U32]) };
-    (@field Configuration) => { AbiField::Struct(&[
-        AbiField::Struct(&[]), USIZE, USIZE, U32,
-        AbiField::NativePointer, AbiField::NativePointer, AbiField::NativePointer, USIZE, USIZE,
-    ]) };
+    (@field Configuration) => { AbiField::Struct(&[AbiField::Struct(&[]), USIZE, USIZE, U32]) };
     (@field RootStart) => { AbiField::Struct(&[U32, U64]) };
     (@field TaskAllocation) => { AbiField::Struct(&[U32, U64]) };
     (@field RunOutcome) => { RUN_OUTCOME };
@@ -159,11 +156,9 @@ pub(super) fn runtime_source_contract_matches(
 ) -> Result<bool, FactQueryError> {
     if !matches!(
         role,
-        RuntimeAbiRole::EntryContextRegistration
-            | RuntimeAbiRole::SynchronousRootExecution
+        RuntimeAbiRole::SynchronousRootExecution
             | RuntimeAbiRole::UnattachedRootExecution
             | RuntimeAbiRole::ForeignCallbackExecution
-            | RuntimeAbiRole::EntryContinuation
             | RuntimeAbiRole::RealPower
             | RuntimeAbiRole::ComplexMultiply
             | RuntimeAbiRole::ComplexDivide
@@ -372,11 +367,9 @@ mod tests {
     #[ignore = "tier:exhaustive"]
     fn attachment_retirement_roles_require_one_opaque_entry_condition_independent_of_spelling() {
         for (role, function) in [
-            (RuntimeAbiRole::EntryContextRegistration, "install"),
             (RuntimeAbiRole::SynchronousRootExecution, "root"),
             (RuntimeAbiRole::UnattachedRootExecution, "unattached_root"),
             (RuntimeAbiRole::ForeignCallbackExecution, "foreign"),
-            (RuntimeAbiRole::EntryContinuation, "invoke"),
             (RuntimeAbiRole::ThreadAttachmentMarkMain, "thread_attachment_mark_main"),
             (RuntimeAbiRole::ThreadStorageExit, "thread_storage_exit"),
             (RuntimeAbiRole::ContextStorageExit, "context_storage_exit"),

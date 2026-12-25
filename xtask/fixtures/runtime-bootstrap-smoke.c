@@ -79,22 +79,6 @@ static atomic_uint key_load_attempts;
 static atomic_uint live_keys;
 static atomic_bool reenter_key_creation;
 static atomic_uint recursive_key_status;
-static atomic_bool retire_control_on_load;
-static uint32_t control_retirement_status;
-static unsigned control_retirement_keys;
-
-static int before_control_load(void)
-{
-    atomic_fetch_add(&key_load_attempts, 1);
-
-    if (!atomic_exchange(&retire_control_on_load, 0))
-        return 1;
-
-    control_retirement_status = bray_runtime_structured_shutdown();
-    control_retirement_keys = atomic_load(&live_keys);
-
-    return control_retirement_keys != 0;
-}
 
 #ifdef _WIN32
 DWORD WINAPI FlsAlloc(PFLS_CALLBACK_FUNCTION callback)
@@ -146,11 +130,7 @@ BOOL(WINAPI* __imp_FlsFree)(DWORD) = FlsFree;
 
 PVOID WINAPI FlsGetValue(DWORD key)
 {
-    if (!before_control_load())
-    {
-        SetLastError(ERROR_SUCCESS);
-        return NULL;
-    }
+    atomic_fetch_add(&key_load_attempts, 1);
 
     PVOID(WINAPI * load)(DWORD) =
         (PVOID(WINAPI*)(DWORD))GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "FlsGetValue");
@@ -162,8 +142,7 @@ PVOID(WINAPI* __imp_FlsGetValue)(DWORD) = FlsGetValue;
 #else
 void* pthread_getspecific(pthread_key_t key)
 {
-    if (!before_control_load())
-        return NULL;
+    atomic_fetch_add(&key_load_attempts, 1);
 
     void* (*load)(pthread_key_t) = (void* (*)(pthread_key_t))dlsym(RTLD_NEXT, "pthread_getspecific");
 
@@ -315,38 +294,9 @@ _Static_assert(sizeof(RunOutcome) == 184, "native outcome layout");
 
 extern uint32_t bray_runtime_initialization(void);
 
-static atomic_uint cleanup_shield_balance;
-
 extern void bray_runtime_cleanup_shield_enter(void);
 extern void bray_runtime_cleanup_shield_leave(void);
 extern uint8_t bray_runtime_current_run_cancellation_observation(void);
-extern uint8_t bray_runtime_current_run_cancellation_delivery(void);
-
-typedef struct
-{
-    void* context;
-    void* report;
-    uint32_t (*control)(uint32_t);
-} EntryCallbacks;
-
-extern uint32_t bray_runtime_entry_context_registration(const EntryCallbacks*, EntryCallbacks*);
-
-static uint32_t execution_control(uint32_t operation)
-{
-    if (operation == 0)
-        return atomic_load(&cleanup_shield_balance) == 0 ? 3 : 1;
-
-    if (operation == 1)
-    {
-        atomic_fetch_add(&cleanup_shield_balance, 1);
-        return 0;
-    }
-
-    if (operation != 2 || atomic_fetch_sub(&cleanup_shield_balance, 1) == 0)
-        abort();
-
-    return 0;
-}
 
 extern uint32_t bray_runtime_execution_shutdown(void);
 
@@ -729,71 +679,17 @@ static int check_partial_host_formation(unsigned failure_ordinal)
 }
 #endif
 
-static int check_execution_control_bridge(void)
+static int check_unselected_control(void)
 {
-    EntryCallbacks selected = {.control = execution_control};
-    EntryCallbacks previous = {0};
-    EntryCallbacks replaced = {0};
-
 #if defined(_WIN32) || defined(__linux__)
     unsigned loads = atomic_load(&key_load_attempts);
 
-    // A domain that has never installed a provider needs no TLS lookup.
+    // A domain in which no entry selected a control needs no TLS lookup.
     bray_runtime_cleanup_shield_enter();
     bray_runtime_cleanup_shield_leave();
 
     if (bray_runtime_current_run_cancellation_observation() != 0 || atomic_load(&key_load_attempts) != loads)
         return 78;
-#endif
-
-    if (bray_runtime_thread_attachment_enter() != 0 ||
-        bray_runtime_entry_context_registration(&selected, &previous) != 0 ||
-        previous.context != NULL ||
-        previous.report != NULL ||
-        previous.control != NULL ||
-        bray_runtime_current_run_cancellation_observation() != 1)
-        return 78;
-
-    if (bray_runtime_current_run_cancellation_delivery() != 1)
-        return 78;
-
-    bray_runtime_cleanup_shield_enter();
-    bray_runtime_cleanup_shield_enter();
-
-    // The request stays visible during cleanup, but it cannot take effect.
-    if (bray_runtime_current_run_cancellation_observation() != 1 ||
-        bray_runtime_current_run_cancellation_delivery() != 0)
-        return 78;
-
-    bray_runtime_cleanup_shield_leave();
-    bray_runtime_cleanup_shield_leave();
-
-    if (bray_runtime_current_run_cancellation_delivery() != 1 ||
-        bray_runtime_entry_context_registration(&previous, &replaced) != 0 ||
-        replaced.control != execution_control ||
-        bray_runtime_current_run_cancellation_observation() != 0 ||
-        bray_runtime_thread_attachment_leave() != 0)
-        return 78;
-
-    return 0;
-}
-
-static int check_control_storage_retirement(void)
-{
-#if defined(_WIN32) || defined(__linux__)
-    unsigned destructions = atomic_load(&key_destruction_attempts);
-
-    if (bray_runtime_current_native_thread_identity() != 0 || atomic_load(&live_keys) != 3)
-        return 79;
-
-    atomic_store(&retire_control_on_load, 1);
-    bray_runtime_cleanup_shield_enter();
-
-    if (control_retirement_status != 4 ||
-        control_retirement_keys != 3 ||
-        atomic_load(&live_keys) != 3 ||
-        atomic_load(&key_destruction_attempts) != destructions)
-        return 79;
 #endif
 
     return 0;
@@ -2983,15 +2879,10 @@ int main(void)
     if (attachment_status != 0)
         return attachment_status;
 
-    int control_status = check_execution_control_bridge();
+    int control_status = check_unselected_control();
 
     if (control_status != 0)
         return control_status;
-
-    int control_retirement = check_control_storage_retirement();
-
-    if (control_retirement != 0)
-        return control_retirement;
 
     int concurrent_status = check_concurrent_attachments();
 
@@ -3179,9 +3070,6 @@ int main(void)
 
     if (root_status != 0)
         return root_status;
-
-    if (atomic_load_explicit(&cleanup_shield_balance, memory_order_relaxed) != 0)
-        return 7;
 
 #if defined(_WIN32) || defined(__linux__)
     if (atomic_load(&live_keys) != 0)

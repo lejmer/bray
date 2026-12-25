@@ -207,7 +207,7 @@ fn runtime_archive(runtime: &Package, target: NativeTarget, directory: &Path) ->
     let archive = directory.join("controlled-runtime.a");
 
     let bytes =
-        crate::native_archive::archive_bytes(&archiver, &members, "bc").map_err(CommandError::RuntimePartitionTool)?;
+        crate::native_archive::archive_bytes(&archiver, &members, "bc").map_err(CommandError::RuntimeArchiver)?;
 
     fs::write(&archive, bytes).map_err(|error| CommandError::write(&archive, error))?;
 

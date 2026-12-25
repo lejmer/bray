@@ -178,8 +178,6 @@ internal struct AttachmentRetirement
                 native_thread = native_thread,
                 depth = 0,
                 closing = true,
-                context_bridge = none,
-                report_observer = none,
                 cleanup = none,
                 execution = none,
                 worker = none,

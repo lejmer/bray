@@ -149,7 +149,7 @@ internal struct Source
 internal struct Report
 {
     cause: u32;
-    source: Source?;
+    mut source: Source?;
     worker_stage: u32;
     worker_category: u32;
     worker_native_code: i64;

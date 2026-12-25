@@ -273,28 +273,3 @@ trusted internal func take_cell(
 
     return reference;
 }
-
-// The native provider transfers its admitted owner only when its complete task
-// context is installed. The task cell then owns release of that provider gate.
-trusted internal predicate native_context_transfer(owner: &DataPointer<Reference>, context: usize);
-
-@abi(c)
-trusted internal func native_context_publication(pos pointer: DataPointer<Reference>, pos context: usize)
-    requires(
-        trusted reference_slot(owner = &pointer),
-        trusted native_context_transfer(owner = &pointer, context = context),
-        context != 0
-    )
-    uses(intrinsic)
-{
-    let reference = trusted borrow_reference(&pointer);
-    let mut guard = trusted lock_cell(reference);
-    let control = guard.get();
-
-    if !(control.phase matches Phase.Admitted) || control.registration != 0 || control.native_context != 0
-    {
-        trusted core.target.abort();
-    }
-
-    control.native_context = context;
-}

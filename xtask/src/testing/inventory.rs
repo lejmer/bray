@@ -10,7 +10,6 @@ use super::options::{Options, Packages, Tier};
 /// `runtime-artifact build` publishes. The task runner and tool packages do not depend on the compiler.
 const NON_COMPILER_PACKAGES: &[&str] = &[
     "bray-runtime",
-    "bray-runtime-adapter",
     "xtask",
     "prose-style",
     "rust-style",
