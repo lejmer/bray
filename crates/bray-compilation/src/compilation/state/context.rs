@@ -8,7 +8,7 @@ use bray_bound_tree::{
 use bray_codegen::{CodegenConfiguration, CodegenOutcome};
 use bray_declarations::{DeclarationChunkResult, DeclarationTableResult, ModulePartId};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_package_interface::{ImportedSemanticRecord, ImportedSemantics, PackageInterfaceExportBundle};
+use bray_package_interface::{ImportedSemanticRecord, PackageInterfaceExportBundle};
 use bray_parser::SyntaxTreeResult;
 use bray_source::SourceStore;
 use bray_symbols::{
@@ -90,8 +90,6 @@ pub(in crate::compilation) struct CompilationState {
         FactCell<DiagnosticResult<Option<Arc<ImportedSymbolSkeleton>>>>,
     pub(in crate::compilation) imported_standard_library_recognition:
         FactCell<Option<crate::compilation::standard_library::ImportedStandardLibraryRecognition>>,
-    pub(in crate::compilation) imported_semantic_graphs:
-        Vec<FactCell<DiagnosticResult<Option<Arc<ImportedSemantics>>>>>,
     pub(in crate::compilation) imported_semantics:
         FactCellMap<ImportedSemanticRecordKey, Arc<DiagnosticResult<Arc<[ImportedSemanticRecord]>>>>,
     pub(in crate::compilation) imported_constant_callable_bodies: FactCellMap<

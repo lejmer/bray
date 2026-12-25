@@ -87,48 +87,15 @@ pub(crate) fn decode_semantics_with_context(
     Ok(semantics)
 }
 
-#[cfg(test)]
-fn decode_semantic_graph(
-    sections: &[ValidatedInterfaceSection<'_>],
-    surface: &PackageInterfaceSurface,
-    owner: bray_symbols::InterfaceSymbolId,
-    kind: crate::InterfaceSemanticRecordKind,
-    limits: InterfaceValidationLimits,
-) -> Result<InterfaceSemantics, InterfaceValidationError> {
-    let expected = decode_selected_semantic_graph(sections, surface, owner, kind, SemanticDecodeContext::new(limits));
-
-    let index = std::sync::Arc::new(crate::semantic::SemanticRecordIndex::default());
-
-    for _ in 0..2 {
-        let actual = decode_selected_semantic_graph(
-            sections,
-            surface,
-            owner,
-            kind,
-            SemanticDecodeContext::with_index(limits, std::sync::Arc::clone(&index)),
-        );
-
-        assert_eq!(actual, expected);
-    }
-
-    match expected? {
-        Some(semantics) => Ok(semantics),
-        None => decode_semantics(sections, surface, limits),
-    }
-}
-
 pub(crate) fn decode_selected_semantic_graph(
     sections: &[ValidatedInterfaceSection<'_>],
     surface: &PackageInterfaceSurface,
     owner: bray_symbols::InterfaceSymbolId,
     kind: crate::InterfaceSemanticRecordKind,
     context: SemanticDecodeContext,
-) -> Result<Option<InterfaceSemantics>, InterfaceValidationError> {
+) -> Result<InterfaceSemantics, InterfaceValidationError> {
     let limits = context.limits();
-
-    let Some(required_tags) = selected_semantic_sections(kind) else {
-        return Ok(None);
-    };
+    let required_tags = selected_semantic_sections(kind);
 
     let selected_sections = sections
         .iter()
@@ -154,32 +121,36 @@ pub(crate) fn decode_selected_template_values(
     selection::decode_selected_template_values(sections, surface, owner, references, context)
 }
 
-pub(crate) fn selected_semantic_sections(
+/// Decodes the interface values that one checked template references. The returned template refers to these values.
+pub(crate) fn decode_selected_checked_template(
+    sections: &[ValidatedInterfaceSection<'_>],
+    surface: &PackageInterfaceSurface,
+    owner: bray_symbols::InterfaceSymbolId,
+    template: &crate::InterfaceCheckedTemplate,
+    context: SemanticDecodeContext,
+) -> Result<(InterfaceSemantics, crate::InterfaceCheckedTemplate), InterfaceValidationError> {
+    validate_decode_allocation(sections, context.limits())?;
+
+    selection::decode_selected_checked_template(sections, surface, owner, template, context)
+}
+
+pub(crate) const fn selected_semantic_sections(
     kind: crate::InterfaceSemanticRecordKind,
-) -> Option<&'static [InterfaceSectionTag]> {
-    const GENERIC_CONSTRAINT_SECTIONS: &[InterfaceSectionTag] = &[
+) -> &'static [InterfaceSectionTag] {
+    const VALUE_SECTIONS: &[InterfaceSectionTag] = &[
         InterfaceSectionTag::SemanticRecordDirectory,
         InterfaceSectionTag::SemanticTypes,
         InterfaceSectionTag::Constants,
         InterfaceSectionTag::Contracts,
     ];
 
-    const CALLABLE_SIGNATURE_SECTIONS: &[InterfaceSectionTag] = &[
+    const DECLARATION_SECTIONS: &[InterfaceSectionTag] = &[
         InterfaceSectionTag::SemanticRecordDirectory,
         InterfaceSectionTag::SemanticTypes,
         InterfaceSectionTag::Constants,
         InterfaceSectionTag::Contracts,
         InterfaceSectionTag::DeclarationSemantics,
     ];
-
-    const GENERIC_DECLARATION_SECTIONS: &[InterfaceSectionTag] = CALLABLE_SIGNATURE_SECTIONS;
-
-    const CALLABLE_PARAMETER_DEFAULT_SECTIONS: &[InterfaceSectionTag] = &[
-        InterfaceSectionTag::SemanticRecordDirectory,
-        InterfaceSectionTag::DeclarationSemantics,
-    ];
-
-    const PREDICATE_DEFINITION_SECTIONS: &[InterfaceSectionTag] = COMPLETE_SEMANTIC_SECTIONS;
 
     const IMPLEMENTATION_SECTIONS: &[InterfaceSectionTag] = &[
         InterfaceSectionTag::SemanticRecordDirectory,
@@ -190,7 +161,7 @@ pub(crate) fn selected_semantic_sections(
         InterfaceSectionTag::TargetDependencies,
     ];
 
-    const TARGET_SEMANTIC_SECTIONS: &[InterfaceSectionTag] = &[
+    const TARGET_SECTIONS: &[InterfaceSectionTag] = &[
         InterfaceSectionTag::SemanticRecordDirectory,
         InterfaceSectionTag::SemanticTypes,
         InterfaceSectionTag::Constants,
@@ -199,23 +170,23 @@ pub(crate) fn selected_semantic_sections(
     ];
 
     match kind {
-        crate::InterfaceSemanticRecordKind::CallableSignature => Some(COMPLETE_SEMANTIC_SECTIONS),
-        crate::InterfaceSemanticRecordKind::GenericDeclaration => Some(GENERIC_DECLARATION_SECTIONS),
-        crate::InterfaceSemanticRecordKind::CallableParameterDefault => Some(CALLABLE_PARAMETER_DEFAULT_SECTIONS),
-        crate::InterfaceSemanticRecordKind::PredicateDefinition => Some(PREDICATE_DEFINITION_SECTIONS),
-        crate::InterfaceSemanticRecordKind::DeclaredType => Some(CALLABLE_SIGNATURE_SECTIONS),
-        crate::InterfaceSemanticRecordKind::TypeRepresentation => Some(CALLABLE_SIGNATURE_SECTIONS),
-        crate::InterfaceSemanticRecordKind::GenericConstraint => Some(GENERIC_CONSTRAINT_SECTIONS),
-        crate::InterfaceSemanticRecordKind::CallableContracts => Some(COMPLETE_SEMANTIC_SECTIONS),
-        crate::InterfaceSemanticRecordKind::CallFacts => Some(GENERIC_CONSTRAINT_SECTIONS),
-        crate::InterfaceSemanticRecordKind::TypeRequirements => Some(GENERIC_CONSTRAINT_SECTIONS),
-        crate::InterfaceSemanticRecordKind::TraitRefinement => Some(GENERIC_CONSTRAINT_SECTIONS),
-        crate::InterfaceSemanticRecordKind::GenericNeeds => Some(GENERIC_CONSTRAINT_SECTIONS),
-        crate::InterfaceSemanticRecordKind::Implementation => Some(IMPLEMENTATION_SECTIONS),
-        crate::InterfaceSemanticRecordKind::TargetProperty => Some(TARGET_SEMANTIC_SECTIONS),
-        crate::InterfaceSemanticRecordKind::Runtime => Some(TARGET_SEMANTIC_SECTIONS),
-        crate::InterfaceSemanticRecordKind::DeclarationTemplate => Some(COMPLETE_SEMANTIC_SECTIONS),
-        crate::InterfaceSemanticRecordKind::Abi => None,
+        crate::InterfaceSemanticRecordKind::CallableSignature
+        | crate::InterfaceSemanticRecordKind::CallableContracts
+        | crate::InterfaceSemanticRecordKind::PredicateDefinition
+        | crate::InterfaceSemanticRecordKind::DeclarationTemplate => COMPLETE_SEMANTIC_SECTIONS,
+        crate::InterfaceSemanticRecordKind::GenericDeclaration
+        | crate::InterfaceSemanticRecordKind::CallableParameterDefault
+        | crate::InterfaceSemanticRecordKind::DeclaredType
+        | crate::InterfaceSemanticRecordKind::TypeRepresentation => DECLARATION_SECTIONS,
+        crate::InterfaceSemanticRecordKind::GenericConstraint
+        | crate::InterfaceSemanticRecordKind::CallFacts
+        | crate::InterfaceSemanticRecordKind::TypeRequirements
+        | crate::InterfaceSemanticRecordKind::TraitRefinement
+        | crate::InterfaceSemanticRecordKind::GenericNeeds => VALUE_SECTIONS,
+        crate::InterfaceSemanticRecordKind::Implementation => IMPLEMENTATION_SECTIONS,
+        crate::InterfaceSemanticRecordKind::TargetProperty
+        | crate::InterfaceSemanticRecordKind::Abi
+        | crate::InterfaceSemanticRecordKind::Runtime => TARGET_SECTIONS,
     }
 }
 
@@ -296,8 +267,9 @@ mod tests {
         OwnedSection, append_record, owned_section_views, record_directory_entry, record_range,
         record_range_with_local_owner,
     };
-    use super::{decode_semantic_graph, decode_semantics, selected_semantic_sections};
-    use crate::semantic::codec::{encode_semantics, encode_validated_semantics};
+    use super::{decode_selected_semantic_graph, decode_semantics, selected_semantic_sections};
+    use crate::semantic::codec::common::SemanticDecodeContext;
+    use crate::semantic::codec::{SemanticRecordIndex, encode_semantics, encode_validated_semantics};
     use crate::test_support::{local_by_kind, package_interface_export_bundle};
     use crate::{
         InterfaceCallFacts, InterfaceCallableParameterDefault, InterfaceCallableSignature,
@@ -306,8 +278,33 @@ mod tests {
         InterfaceRuntimeRequirement, InterfaceSectionTag, InterfaceSemanticRecordKind, InterfaceSemantics,
         InterfaceSymbolReference, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
         InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField, InterfaceValidationLimits,
-        PackageInterfaceSurface,
+        PackageInterfaceSurface, ValidatedInterfaceSection,
     };
+
+    /// Decodes one record, and checks that the shared record index doesn't change the result.
+    fn decode_semantic_graph(
+        sections: &[ValidatedInterfaceSection<'_>],
+        surface: &PackageInterfaceSurface,
+        owner: InterfaceSymbolId,
+        kind: InterfaceSemanticRecordKind,
+        limits: InterfaceValidationLimits,
+    ) -> Result<InterfaceSemantics, InterfaceValidationError> {
+        let expected =
+            decode_selected_semantic_graph(sections, surface, owner, kind, SemanticDecodeContext::new(limits));
+
+        let index = Arc::new(SemanticRecordIndex::default());
+
+        for _ in 0..2 {
+            let context = SemanticDecodeContext::with_index(limits, Arc::clone(&index));
+
+            assert_eq!(
+                decode_selected_semantic_graph(sections, surface, owner, kind, context),
+                expected
+            );
+        }
+
+        expected
+    }
 
     #[test]
     fn implementation_record_decoding_ignores_unrelated_template_bytes() {
@@ -463,8 +460,7 @@ mod tests {
             panic!("test runtime requirement owner must be local");
         };
 
-        let selected_tags = selected_semantic_sections(InterfaceSemanticRecordKind::Runtime)
-            .unwrap_or_else(|| panic!("runtime semantics must support selective decoding"));
+        let selected_tags = selected_semantic_sections(InterfaceSemanticRecordKind::Runtime);
 
         let selected_views = views
             .iter()
@@ -726,12 +722,11 @@ mod tests {
 
             assert_eq!(definition.signature().is_trusted(), is_trusted);
 
-            // The meaning of a defined predicate can reach every semantic value, so it loads them all.
             let is_defined = kind == SymbolKind::TraitPredicateFulfillment;
 
             assert_eq!(matches!(definition.state(), PredicateDefinitionState::Defined(_)), is_defined);
-            assert_eq!(predicate.predicate_definitions().len() == 1, !is_defined);
-            assert_eq!(predicate.declaration_templates().is_empty(), !is_defined);
+            assert_eq!(predicate.predicate_definitions().len(), 1);
+            assert_eq!(predicate.declaration_templates().len(), usize::from(is_defined));
         }
     }
 

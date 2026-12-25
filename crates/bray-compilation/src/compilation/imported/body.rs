@@ -411,7 +411,7 @@ impl super::super::Compilation {
                 )
             });
 
-        let Some(surface) = loaded.surface() else {
+        let (Some(validated), Some(surface)) = (loaded.validated(), loaded.surface()) else {
             return Ok(DiagnosticResult::without_diagnostics(None));
         };
 
@@ -420,19 +420,6 @@ impl super::super::Compilation {
 
         let Some(artifact) = artifact.value() else {
             return Ok(DiagnosticResult::new(None, artifact.diagnostics().clone()));
-        };
-
-        let graph_result = self
-            .imported_semantic_graph_result_with_cancellation(address.interface(), cancellation)?
-            .unwrap_or_else(|| {
-                panic!(
-                    "imported publication invariant MissingLoadedSemanticGraph: {:?}",
-                    address.interface()
-                )
-            });
-
-        let Some(graph) = graph_result.value() else {
-            return Ok(DiagnosticResult::new(None, graph_result.diagnostics().clone()));
         };
 
         let body = match artifact.constant_callable_body(address.symbol(), code, surface) {
@@ -445,39 +432,46 @@ impl super::super::Compilation {
             }
         };
 
-        if let Err(error) =
-            graph.validate_checked_template(surface, body.template(), InterfaceValidationLimits::default())
-        {
-            return Ok(DiagnosticResult::new(None, implementation_validation_diagnostics(error, input)));
-        }
-
         let skeleton = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
 
         let Some(skeleton) = skeleton.value() else {
             return Ok(DiagnosticResult::new(None, skeleton.diagnostics().clone()));
         };
 
+        // The body needs only the interface values that it references.
+        let (values, template) =
+            match validated.decode_selected_checked_template(surface, address.symbol(), body.template()) {
+                Ok(selected) => selected,
+                Err(error) => {
+                    return Ok(DiagnosticResult::new(None, implementation_validation_diagnostics(error, input)));
+                }
+            };
+
+        if let Err(error) = values.validate_checked_template(surface, &template, InterfaceValidationLimits::default()) {
+            return Ok(DiagnosticResult::new(None, implementation_validation_diagnostics(error, input)));
+        }
+
+        let graph = self.intern_imported_semantics(address.interface(), input, values, skeleton, cancellation)?;
+
+        let Some(graph) = graph.value() else {
+            return Ok(DiagnosticResult::new(None, graph.diagnostics().clone()));
+        };
+
         cancellation.check()?;
 
         let resolver = self.imported_symbol_resolver(address.interface(), skeleton, cancellation)?;
 
-        let template = match graph.intern_checked_template(body.template(), &resolver, self.semantic_value_store()?) {
+        let template = match graph.intern_checked_template(&template, &resolver, self.semantic_value_store()?) {
             Ok(template) => template,
             Err(error) => {
                 let diagnostics =
                     implementation_artifact_diagnostics(super::construction::semantic_content_diagnostic(error), input);
 
-                return Ok(DiagnosticResult::new(
-                    None,
-                    DiagnosticBag::merged_all([graph_result.diagnostics(), &diagnostics]),
-                ));
+                return Ok(DiagnosticResult::new(None, diagnostics));
             }
         };
 
-        Ok(DiagnosticResult::new(
-            Some(Arc::new(template)),
-            graph_result.diagnostics().clone(),
-        ))
+        Ok(DiagnosticResult::without_diagnostics(Some(Arc::new(template))))
     }
 }
 

@@ -247,16 +247,6 @@ impl ImportedSemantics {
         InternState::from_imported(self, store).convert_template(template, symbols)
     }
 
-    /// Validates one separately stored checked template against this imported semantic graph.
-    pub fn validate_checked_template(
-        &self,
-        surface: &crate::PackageInterfaceSurface,
-        template: &crate::InterfaceCheckedTemplate,
-        limits: crate::InterfaceValidationLimits,
-    ) -> Result<(), crate::InterfaceValidationError> {
-        self.interface_semantics.validate_checked_template(surface, template, limits)
-    }
-
     /// Returns the exact semantics selected by symbol owner and category.
     pub fn symbol_semantics(
         &self,

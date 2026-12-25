@@ -648,13 +648,7 @@ mod tests {
         assert!(root.is_some());
         assert!(compilation.state.imported_symbol_skeleton.get().is_some());
 
-        assert!(
-            compilation
-                .state
-                .imported_semantic_graphs
-                .iter()
-                .all(|graph| graph.get().is_none())
-        );
+        assert!(compilation.state.imported_semantics.keys().is_empty());
 
         assert_eq!(root.map(|root| root.consumed_components()), Some(components.len()));
     }
@@ -1082,14 +1076,6 @@ mod tests {
                 .is_published(key)
                 .expect("selected imported records must have available cache state")
         }));
-
-        assert!(
-            compilation
-                .state
-                .imported_semantic_graphs
-                .iter()
-                .all(|graph| graph.get().is_none())
-        );
     }
 
     fn candidates(

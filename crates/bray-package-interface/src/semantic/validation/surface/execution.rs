@@ -208,7 +208,7 @@ impl InterfaceSemantics {
         result: bool,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
-        self.visit_constant_term_graph([term], |term, _| {
+        self.visit_constant_term_graph([term], |term| {
             match term {
                 InterfaceConstantTerm::Typed { .. }
                 | InterfaceConstantTerm::NullablePresent(_)
@@ -279,10 +279,7 @@ impl InterfaceSemantics {
     pub(super) fn visit_constant_term_graph(
         &self,
         roots: impl IntoIterator<Item = InterfaceConstantTermId>,
-        mut visit: impl FnMut(
-            &InterfaceConstantTerm,
-            &mut dyn FnMut(InterfaceConstantTermId),
-        ) -> Result<(), InterfaceValidationError>,
+        mut visit: impl FnMut(&InterfaceConstantTerm) -> Result<(), InterfaceValidationError>,
     ) -> Result<(), InterfaceValidationError> {
         let mut pending = roots.into_iter().map(|term| (term, false)).collect::<Vec<_>>();
         let mut active = BTreeSet::new();
@@ -308,7 +305,7 @@ impl InterfaceSemantics {
             let term = self.constant_term_at(id)?;
 
             pending.push((id, true));
-            visit(term, &mut |child| pending.push((child, false)))?;
+            visit(term)?;
 
             term.references(|reference| {
                 if let SemanticReference::ConstantTerm(child) = reference {

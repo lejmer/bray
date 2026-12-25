@@ -203,7 +203,6 @@ impl Compilation {
                 loaded_dependency_implementations: empty_query_caches(dependency_count),
                 imported_symbol_skeleton: FactCell::new(),
                 imported_standard_library_recognition: FactCell::new(),
-                imported_semantic_graphs: empty_query_caches(dependency_count),
                 imported_semantics: FactCellMap::new(),
                 imported_constant_callable_bodies: FactCellMap::new(),
                 imported_executable_templates: FactCellMap::new(),

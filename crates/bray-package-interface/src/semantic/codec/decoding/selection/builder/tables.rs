@@ -39,6 +39,7 @@ impl<'bytes> SelectedTables<'bytes> {
             kind,
             InterfaceSemanticRecordKind::Implementation
                 | InterfaceSemanticRecordKind::TargetProperty
+                | InterfaceSemanticRecordKind::Abi
                 | InterfaceSemanticRecordKind::Runtime
         ) {
             let section = bundle::required_section(sections, InterfaceSectionTag::TargetDependencies)?;
@@ -53,6 +54,9 @@ impl<'bytes> SelectedTables<'bytes> {
             InterfaceSemanticRecordKind::CallableSignature
                 | InterfaceSemanticRecordKind::CallableContracts
                 | InterfaceSemanticRecordKind::GenericDeclaration
+                | InterfaceSemanticRecordKind::CallableParameterDefault
+                | InterfaceSemanticRecordKind::PredicateDefinition
+                | InterfaceSemanticRecordKind::DeclarationTemplate
                 | InterfaceSemanticRecordKind::DeclaredType
                 | InterfaceSemanticRecordKind::TypeRepresentation
         ) {
@@ -63,7 +67,10 @@ impl<'bytes> SelectedTables<'bytes> {
             None
         };
 
-        let templates = if kind == InterfaceSemanticRecordKind::DeclarationTemplate {
+        let templates = if matches!(
+            kind,
+            InterfaceSemanticRecordKind::PredicateDefinition | InterfaceSemanticRecordKind::DeclarationTemplate
+        ) {
             let section = bundle::required_section(sections, InterfaceSectionTag::DeclarationTemplates)?;
 
             Some(template::decode_template_table(section, context)?)

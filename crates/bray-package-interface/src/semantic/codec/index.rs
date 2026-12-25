@@ -9,7 +9,6 @@ type RecordTable = Arc<OnceLock<Result<RecordTableFrame, InterfaceValidationErro
 #[derive(Debug, Default)]
 pub(crate) struct SemanticRecordIndex {
     pub(super) directory: OnceLock<Result<SemanticDirectory, InterfaceValidationError>>,
-    pub(super) declaration_templates: OnceLock<Result<(), InterfaceValidationError>>,
     tables: Mutex<BTreeMap<(InterfaceSectionTag, usize), RecordTable>>,
 }
 

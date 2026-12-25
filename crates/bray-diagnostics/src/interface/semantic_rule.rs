@@ -229,8 +229,6 @@ define_interface_rules! {
         DirectoryRecordSection => "directory_record_section";
         /// A directory lists no record for an owner that requires exactly one.
         DirectoryRecordMissing => "directory_record_missing";
-        /// The directory entries of declaration templates do not name each template record exactly once.
-        DirectoryTemplateRecords => "directory_template_records";
         /// A module key belongs to a symbol that is not a package.
         ModuleOwnerNotPackage => "module_owner_not_package";
         /// An external declaration key names a kind that another package cannot declare.

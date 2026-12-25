@@ -360,11 +360,6 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "iteration_source"
         }
-        Fact::ImportedSemanticGraph(interface) => {
-            fields.push(count_field("imported_interface", u64::from(interface.raw())));
-
-            "imported_semantic_graph"
-        }
         Fact::ImportedSemanticRecord(record) => {
             fields.extend([
                 count_field("imported_interface", u64::from(record.interface().raw())),

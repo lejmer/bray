@@ -2,7 +2,7 @@ use bray_symbols::SemanticValue;
 
 use super::mapping::RecordMaps;
 use super::model::{RecordSet, SelectedRecords};
-use crate::semantic::model::{InterfaceSemantics, Renumber};
+use crate::semantic::model::{InterfaceCheckedTemplate, InterfaceSemantics, Renumber};
 use crate::{InterfaceIds, InterfaceValidationError};
 
 /// Remaps a template's selected values and keeps the slot maps its decoder reads through.
@@ -12,6 +12,16 @@ pub(super) fn remap_selected_template_values(
     let slots = RecordMaps::new(&records).template_slots();
 
     Ok((remap_selected_records(records)?, slots))
+}
+
+/// Remaps a checked template together with the values that it refers to.
+pub(super) fn remap_selected_checked_template(
+    records: SelectedRecords,
+    template: &InterfaceCheckedTemplate,
+) -> Result<(InterfaceSemantics, InterfaceCheckedTemplate), InterfaceValidationError> {
+    let template = template.map_ids(&mut Renumber(&RecordMaps::new(&records)))?;
+
+    Ok((remap_selected_records(records)?, template))
 }
 
 pub(super) fn remap_selected_records(records: SelectedRecords) -> Result<InterfaceSemantics, InterfaceValidationError> {
@@ -35,10 +45,12 @@ pub(super) fn remap_selected_records(records: SelectedRecords) -> Result<Interfa
     let generic_needs = renumber(records.generic_needs, &maps)?;
     let generic_declarations = records.generic_declarations.into_values();
     let callable_parameter_defaults = records.callable_parameter_defaults.into_values();
+    let predicate_definitions = renumber(records.predicate_definitions, &maps)?;
     let declared_types = renumber(records.declared_types, &maps)?;
     let implementations = renumber(records.implementations, &maps)?;
     let coherence = renumber(records.coherence, &maps)?;
     let target_dependencies = renumber(records.target_dependencies, &maps)?;
+    let abi_dependencies = renumber(records.abi_dependencies, &maps)?;
     let runtime_requirements = records.runtime_requirements.into_values();
     let type_representations = renumber(records.type_representations, &maps)?;
     let declaration_templates = renumber(records.declaration_templates, &maps)?;
@@ -52,11 +64,16 @@ pub(super) fn remap_selected_records(records: SelectedRecords) -> Result<Interfa
         .with_type_requirements(type_requirements)
         .with_trait_refinements(trait_refinements)
         .with_generic_needs(generic_needs)
-        .with_declarations(callable_signatures, generic_declarations, callable_parameter_defaults, [])
+        .with_declarations(
+            callable_signatures,
+            generic_declarations,
+            callable_parameter_defaults,
+            predicate_definitions,
+        )
         .with_declared_types(declared_types)
         .with_type_representations(type_representations)
         .with_implementations(implementations, coherence)
-        .with_target_dependencies(target_dependencies, [])
+        .with_target_dependencies(target_dependencies, abi_dependencies)
         .with_runtime_requirements(runtime_requirements))
 }
 
