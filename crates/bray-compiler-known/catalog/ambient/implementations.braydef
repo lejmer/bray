@@ -1778,6 +1778,7 @@ scope Ambient at ambient {
 
         surface {
             trusted static func release(pos storage: Heap)
+                executes(total)
                 uses(manual_alloc)
             {}
         }

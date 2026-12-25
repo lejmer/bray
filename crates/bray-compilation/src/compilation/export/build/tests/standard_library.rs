@@ -2703,6 +2703,7 @@ fn built_in_string_and_real_comparisons_satisfy_source_and_imported_generic_cons
     let provider = standard_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
+        include_str!("../../../../../../../standard-library/std/src/character.bray"),
         include_str!("../../../../../../../standard-library/std/src/string.bray"),
         r#"
             module bray.standard_library_tests.string_operations;
