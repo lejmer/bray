@@ -398,7 +398,7 @@ impl PackageImplementationArtifact {
         self.storage.authenticated(
             entry.payload.len(),
             entry.decoded_length,
-            entry.encoding == crate::InterfaceSectionEncoding::ZstdFrame,
+            entry.encoding == crate::encoding::ImplementationPayloadEncoding::ZstdFrame,
         );
 
         if entry.kind == Some(ImplementationPayloadKind::NativeUnit) {

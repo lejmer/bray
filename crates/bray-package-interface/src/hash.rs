@@ -4,12 +4,11 @@ use blake3::Hasher;
 
 use crate::InterfaceSectionTag;
 use crate::header::InterfaceHeader;
-use crate::section::DirectoryEntry;
 use bray_base::WireEncoder;
 
+const ARTIFACT_HASH_DOMAIN: &[u8] = b"bray.package-interface.artifact.v1";
 const CONTENT_HASH_DOMAIN: &[u8] = b"bray.package-interface.content.v1";
 const SECTION_CONTENT_HASH_DOMAIN: &[u8] = b"bray.package-interface.section-content.v1";
-const SECTION_HASH_DOMAIN: &[u8] = b"bray.package-interface.section.v1";
 
 macro_rules! interface_hash {
     ($visibility:vis $name:ident, $documentation:literal) => {
@@ -46,41 +45,16 @@ macro_rules! interface_hash {
 
 interface_hash!(
     pub InterfaceArtifactHash,
-    "BLAKE3 digest of one exact canonical package-interface artifact."
+    "Domain-separated BLAKE3 digest that identifies one exact package-interface artifact."
 );
 interface_hash!(
     pub InterfaceContentHash,
     "BLAKE3 digest of the semantic package-interface sections."
 );
 interface_hash!(
-    pub InterfaceSectionHash,
-    "Domain-separated BLAKE3 digest of one package-interface section."
-);
-interface_hash!(
     pub(crate) InterfaceSectionContentHash,
-    "Domain-separated BLAKE3 digest of one decoded package-interface section payload."
+    "Domain-separated BLAKE3 digest of one package-interface section payload."
 );
-
-pub(crate) fn compute_section_hash(entry: &DirectoryEntry, payload: &[u8]) -> InterfaceSectionHash {
-    let mut prefix = WireEncoder::new();
-
-    prefix.write_u32(entry.raw_tag());
-    prefix.write_u16(entry.section_revision().raw());
-    prefix.write_u8(entry.raw_compatibility());
-    prefix.write_u8(entry.raw_encoding());
-    prefix.write_u64(entry.record_count());
-    prefix.write_u64(entry.encoded_length());
-    prefix.write_u64(entry.decoded_length());
-    prefix.write_bytes(entry.content_hash().as_bytes());
-
-    let mut hasher = Hasher::new();
-
-    hasher.update(SECTION_HASH_DOMAIN);
-    hasher.update(prefix.bytes());
-    hasher.update(payload);
-
-    InterfaceSectionHash::from_bytes(*hasher.finalize().as_bytes())
-}
 
 pub(crate) fn compute_section_content_hash(tag: InterfaceSectionTag, payload: &[u8]) -> InterfaceSectionContentHash {
     let mut prefix = WireEncoder::new();
@@ -112,7 +86,7 @@ pub(crate) fn compute_content_hash(
     hasher.update(CONTENT_HASH_DOMAIN);
     hasher.update(prefix.bytes());
 
-    for (tag, decoded_length, content_hash) in sections {
+    for (tag, length, content_hash) in sections {
         if !tag.contributes_to_content_hash() {
             continue;
         }
@@ -120,7 +94,7 @@ pub(crate) fn compute_content_hash(
         let mut section_prefix = WireEncoder::new();
 
         section_prefix.write_u32(tag.wire_value());
-        section_prefix.write_u64(decoded_length);
+        section_prefix.write_u64(length);
         section_prefix.write_bytes(content_hash.as_bytes());
 
         hasher.update(section_prefix.bytes());
@@ -129,23 +103,21 @@ pub(crate) fn compute_content_hash(
     InterfaceContentHash::from_bytes(*hasher.finalize().as_bytes())
 }
 
-pub(crate) fn compute_artifact_hash(bytes: &[u8]) -> Option<InterfaceArtifactHash> {
+/// Hashes the header and the directory. The directory holds the content hash of every section, so the hash identifies
+/// all bytes of the artifact.
+pub(crate) fn compute_artifact_hash(bytes: &[u8], directory_offset: usize) -> InterfaceArtifactHash {
     let mut hasher = Hasher::new();
 
-    let (before, after_hash) = bytes.split_at_checked(InterfaceHeader::ARTIFACT_HASH_OFFSET)?;
+    hasher.update(ARTIFACT_HASH_DOMAIN);
+    hasher.update(&bytes[..InterfaceHeader::ARTIFACT_HASH_OFFSET]);
+    hasher.update(&bytes[directory_offset..]);
 
-    let (_, after) = after_hash.split_at_checked(InterfaceArtifactHash::LENGTH)?;
-
-    hasher.update(before);
-    hasher.update(&[0; InterfaceArtifactHash::LENGTH]);
-    hasher.update(after);
-
-    Some(InterfaceArtifactHash::from_bytes(*hasher.finalize().as_bytes()))
+    InterfaceArtifactHash::from_bytes(*hasher.finalize().as_bytes())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{InterfaceArtifactHash, InterfaceContentHash, InterfaceSectionContentHash, InterfaceSectionHash};
+    use super::{InterfaceArtifactHash, InterfaceContentHash, InterfaceSectionContentHash};
 
     #[test]
     fn interface_hashes_preserve_exact_digest_bytes() {
@@ -155,8 +127,6 @@ mod tests {
         assert_eq!(InterfaceContentHash::from_bytes(bytes).as_bytes(), &bytes);
 
         assert_eq!(InterfaceSectionContentHash::from_bytes(bytes).as_bytes(), &bytes);
-
-        assert_eq!(InterfaceSectionHash::from_bytes(bytes).as_bytes(), &bytes);
 
         assert_eq!(InterfaceContentHash::from_bytes(bytes).to_string(), "5a".repeat(32));
     }

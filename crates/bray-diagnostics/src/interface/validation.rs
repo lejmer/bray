@@ -48,7 +48,6 @@ define_interface_validation_fields! {
     SectionTag => "section_tag", "Section tag.";
     SectionRevision => "section_revision", "Section revision.";
     SectionCompatibility => "section_compatibility", "Section compatibility policy.";
-    SectionEncoding => "section_encoding", "Section payload encoding.";
     SectionOffset => "section_offset", "Section payload offset.";
     EncodedLength => "encoded_length", "Encoded byte length.";
     DecodedLength => "decoded_length", "Decoded byte length.";
@@ -645,24 +644,6 @@ pub enum DiagnosticInterfaceValidationFailure {
         /// Dependency declared by the implementation artifact, if present.
         actual: Option<Box<DiagnosticInterfaceDependency>>,
     },
-    /// A known section checksum does not match its bytes.
-    SectionChecksumMismatch {
-        /// Section whose bytes failed checksum validation.
-        section: DiagnosticInterfaceSection,
-        /// Checksum declared by the section directory.
-        expected: DiagnosticArtifactDigest,
-        /// Checksum computed from retained bytes.
-        actual: DiagnosticArtifactDigest,
-    },
-    /// An unknown optional section checksum does not match its bytes.
-    UnknownSectionChecksumMismatch {
-        /// Raw tag of the unknown optional section.
-        raw_tag: u32,
-        /// Checksum declared by the section directory.
-        expected: DiagnosticArtifactDigest,
-        /// Checksum computed from retained bytes.
-        actual: DiagnosticArtifactDigest,
-    },
     /// A decoded section content hash does not match its payload.
     SectionContentHashMismatch {
         /// Section whose decoded content failed validation.
@@ -723,8 +704,6 @@ impl DiagnosticInterfaceValidationFailure {
             Self::InvalidPackageVersion { .. } => "invalid_package_version",
             Self::ImplementationInterfaceIdentityMismatch { .. } => "implementation_interface_identity_mismatch",
             Self::ImplementationDependencyMismatch { .. } => "implementation_dependency_mismatch",
-            Self::SectionChecksumMismatch { .. } => "section_checksum_mismatch",
-            Self::UnknownSectionChecksumMismatch { .. } => "unknown_section_checksum_mismatch",
             Self::SectionContentHashMismatch { .. } => "section_content_hash_mismatch",
             Self::NativeArtifact { .. } => "native_artifact",
             Self::ResourceLimitExceeded { .. } => "resource_limit_exceeded",

@@ -21,7 +21,6 @@ pub(super) const fn format_english_interface_field(field: DiagnosticInterfaceVal
         Field::SectionTag => "section tag",
         Field::SectionRevision => "section revision",
         Field::SectionCompatibility => "section compatibility",
-        Field::SectionEncoding => "section encoding",
         Field::SectionOffset => "section offset",
         Field::EncodedLength => "encoded length",
         Field::DecodedLength => "decoded length",
