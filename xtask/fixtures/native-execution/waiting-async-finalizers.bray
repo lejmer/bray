@@ -126,7 +126,11 @@ async func bound_child()
 {
     assert(std.thread.is_main(), "a child of a finalizer left the main thread");
 
-    await std.task.yield_now();
+    // Long enough to outlive the task that started it.
+    for turn in 0..100
+    {
+        await std.task.yield_now();
+    }
 
     _ = core.atomic.fetch_add<usize, 3>(&CHILDREN, value = 1);
 }
