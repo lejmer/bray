@@ -78,8 +78,11 @@ func wrapping_and_saturating_arithmetic()
     assert(std.numeric.saturating_subtract(one_hundred, two_hundred) == 0);
     assert(std.numeric.saturating_multiply(two_hundred, 2) == 255);
     assert(std.numeric.saturating_add(two_hundred, 5) == 205);
+    assert(std.numeric.saturating_add(std.numeric.I8_MIN, -1) == std.numeric.I8_MIN);
     assert(std.numeric.saturating_subtract(std.numeric.I8_MIN, 1) == std.numeric.I8_MIN);
+    assert(std.numeric.saturating_subtract(100 as i8, -100) == std.numeric.I8_MAX);
     assert(std.numeric.saturating_multiply(-100 as i8, 2) == std.numeric.I8_MIN);
+    assert(std.numeric.saturating_multiply(2 as i8, -100) == std.numeric.I8_MIN);
     assert(std.numeric.saturating_multiply(-100 as i8, -2) == std.numeric.I8_MAX);
     assert(std.numeric.saturating_add(std.numeric.I128_MAX, std.numeric.I128_MAX) == std.numeric.I128_MAX);
 }
@@ -89,10 +92,59 @@ func holds(pos outcome: Result<bool, PanicReport>) -> bool
     return outcome matches Ok(_);
 }
 
+func accept(pos left: i8, pos right: i8) -> bool
+{
+    _ = left;
+    _ = right;
+
+    return true;
+}
+
 func sum_is_not_below_minimum(pos left: i8, pos right: i8) -> bool
     requires(assert(left + right >= -128))
 {
     return true;
+}
+
+// The condition of a function value holds or fails for the exact result, also where that passes the other limit.
+@test
+func conditions_at_the_limits_of_a_type_use_exact_results()
+{
+    let sum_minimum: func(pos left: i8, pos right: i8) -> bool
+        requires(assert(left + right >= -128)) = accept;
+
+    let sum_maximum: func(pos left: i8, pos right: i8) -> bool
+        requires(assert(left + right <= 127)) = accept;
+
+    let difference_minimum: func(pos left: i8, pos right: i8) -> bool
+        requires(assert(left - right >= -128)) = accept;
+
+    let difference_maximum: func(pos left: i8, pos right: i8) -> bool
+        requires(assert(left - right <= 127)) = accept;
+
+    let product_minimum: func(pos left: i8, pos right: i8) -> bool
+        requires(assert(left * right >= -128)) = accept;
+
+    let product_maximum: func(pos left: i8, pos right: i8) -> bool
+        requires(assert(left * right <= 127)) = accept;
+
+    let values: [i8; 11] = [-128, -127, -64, -3, -1, 0, 1, 3, 64, 126, 127];
+
+    for left in values
+    {
+        for right in values
+        {
+            let wide_left: i32 = left.* as i32;
+            let wide_right: i32 = right.* as i32;
+
+            assert(holds(catch sum_minimum(left.*, right.*)) == (wide_left + wide_right >= -128));
+            assert(holds(catch sum_maximum(left.*, right.*)) == (wide_left + wide_right <= 127));
+            assert(holds(catch difference_minimum(left.*, right.*)) == (wide_left - wide_right >= -128));
+            assert(holds(catch difference_maximum(left.*, right.*)) == (wide_left - wide_right <= 127));
+            assert(holds(catch product_minimum(left.*, right.*)) == (wide_left * wide_right >= -128));
+            assert(holds(catch product_maximum(left.*, right.*)) == (wide_left * wide_right <= 127));
+        }
+    }
 }
 
 @test

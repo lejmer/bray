@@ -340,6 +340,45 @@ fn only_normal_returns_state_that_the_outcome_is_empty() {
 
 #[test]
 #[ignore = "tier:native"]
+fn both_limits_of_a_signed_operator_share_an_unlikely_overflow_test() {
+    for (operator, intrinsic) in [("+", "sadd"), ("-", "ssub"), ("*", "smul")] {
+        let ir = library_ir(
+            &format!(
+                "
+                module app;
+                func calculate(pos left: i64, pos right: i64) -> i64 {{ return left {operator} right; }}
+                "
+            ),
+            bray_codegen::OptimizationLevel::None,
+        );
+
+        let conditions = ir
+            .split("\ndefine ")
+            .skip(1)
+            .map(|function| function.split_once("\n}").expect("a function definition ends").0)
+            .filter(|function| function.lines().next().is_some_and(|line| line.contains("@bray_predicate_")))
+            .collect::<Vec<_>>();
+
+        assert_eq!(conditions.len(), 2, "{operator}: {ir}");
+
+        for condition in conditions {
+            let test = format!("@llvm.{intrinsic}.with.overflow.i64(");
+
+            // The backend only merges the two conditions when they start with the same test and a rare branch.
+            assert_eq!(condition.matches(&test).count(), 1, "{operator}: {condition}");
+
+            assert!(
+                condition
+                    .lines()
+                    .any(|line| line.contains("br i1 %overflows") && line.contains("!prof")),
+                "{operator}: {condition}"
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn an_inlined_optional_result_is_not_checked_after_its_tag_is_known() {
     let ir = library_ir(
         r"
