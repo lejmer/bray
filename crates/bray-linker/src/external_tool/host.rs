@@ -1,7 +1,9 @@
+use std::convert::Infallible;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::Duration;
 
@@ -16,6 +18,7 @@ use super::{
 };
 
 const PROCESS_POLL_INTERVAL: Duration = Duration::from_millis(10);
+const FIRST_EXIT_POLL_INTERVAL: Duration = Duration::from_micros(50);
 
 /// Injectable compiler-host boundary for one external tool invocation.
 pub trait ExternalToolHost: Send + Sync {
@@ -149,11 +152,24 @@ fn capture_output(
     thread::scope(|scope| {
         let stdin_writer = stdin.map(|(stdin, input)| scope.spawn(move || write_input(stdin, input)));
 
-        let stdout_reader = scope.spawn(move || read_output(stdout, ExternalToolStream::StandardOutput));
+        // Each reader holds a sender until its output ends, which closes the channel.
+        let (stdout_open, outputs_open) = mpsc::channel::<Infallible>();
 
-        let stderr_reader = scope.spawn(move || read_output(stderr, ExternalToolStream::StandardError));
+        let stderr_open = stdout_open.clone();
 
-        let status = wait_for_process(child, cancellation);
+        let stdout_reader = scope.spawn(move || {
+            let _open = stdout_open;
+
+            read_output(stdout, ExternalToolStream::StandardOutput)
+        });
+
+        let stderr_reader = scope.spawn(move || {
+            let _open = stderr_open;
+
+            read_output(stderr, ExternalToolStream::StandardError)
+        });
+
+        let status = wait_for_process(child, &outputs_open, cancellation);
         let delivery = stdin_writer.map_or(Ok(()), join_thread);
         let stdout = join_thread(stdout_reader);
         let stderr = join_thread(stderr_reader);
@@ -201,8 +217,11 @@ fn join_thread<Value>(
 
 fn wait_for_process(
     child: &mut NativeChildProcess,
+    outputs_open: &Receiver<Infallible>,
     cancellation: &dyn Cancellation,
 ) -> Result<NativeExitStatus, ExternalToolFailure> {
+    let mut exit_poll_interval = FIRST_EXIT_POLL_INTERVAL;
+
     loop {
         if cancellation.is_cancelled() {
             terminate_and_reap(child)?;
@@ -212,7 +231,14 @@ fn wait_for_process(
 
         match child.try_wait() {
             Ok(Some(status)) => return Ok(status),
-            Ok(None) => thread::sleep(PROCESS_POLL_INTERVAL),
+            Ok(None) => {
+                // A tool usually exits right after its outputs end, so the first checks after that follow quickly.
+                if let Err(RecvTimeoutError::Disconnected) = outputs_open.recv_timeout(PROCESS_POLL_INTERVAL) {
+                    thread::sleep(exit_poll_interval);
+
+                    exit_poll_interval = (exit_poll_interval * 2).min(PROCESS_POLL_INTERVAL);
+                }
+            }
             Err(error) => {
                 let cleanup = terminate_and_reap(child);
 
