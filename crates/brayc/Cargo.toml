@@ -7,7 +7,7 @@ rust-version.workspace = true
 
 [dependencies]
 bray-driver = { path = "../bray-driver" }
-mimalloc = { version = "0.1", default-features = false }
+mimalloc = { workspace = true }
 
 [dev-dependencies]
 bray-messages = { path = "../bray-messages", features = ["test-support"] }

@@ -37,6 +37,7 @@ bray-syntax = { path = "../../crates/bray-syntax" }
 bray-target = { path = "../../crates/bray-target" }
 bray-test-protocol = { path = "../../crates/bray-test-protocol", features = ["serialization"] }
 bray-tooling = { path = "../../crates/bray-tooling" }
+mimalloc = { workspace = true }
 # `read` parses object files, and `std` lets its errors convert to standard errors.
 object = { version = "=0.39.1", default-features = false, features = ["read", "std"] }
 quote = "1"

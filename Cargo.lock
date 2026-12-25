@@ -2509,6 +2509,7 @@ dependencies = [
  "bray-tooling",
  "cc",
  "inkwell",
+ "mimalloc",
  "object",
  "quote",
  "serde",
