@@ -163,7 +163,7 @@ func fail_with_list() -> Result<unit, std.memory.MemoryLayoutError>
 
 func fail_with_futures() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut calls: std.collection.List<Future<unit>> = try std.collection.List<Future<unit>>();
+    let mut calls: std.collection.List<Future<unit>> = std.collection.List<Future<unit>>();
 
     try calls.push(use_session(session()));
     try calls.push(use_value<Session>(session()));
