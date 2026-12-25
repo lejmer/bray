@@ -1,8 +1,9 @@
 use super::core::UnitTranslator;
-use super::merge::return_result;
+use super::merge::{SharedExit, is_aggregate};
 use super::support::{int_value, integer_constant, llvm, pointer_value};
 use bray_codegen::{CodegenFailure, CodegenResultMapping, CodegenSymbolKey, CodegenTypeKind};
 use bray_ir::{MirBlockId, MirOperand, MirPatternPredicate, MirTerminatorKind};
+use inkwell::builder::Builder;
 use inkwell::values::{BasicValueEnum, IntValue, PointerValue, StructValue};
 use inkwell::{FloatPredicate, IntPredicate};
 
@@ -485,8 +486,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     }
                 }
 
-                self.finish_normal_return()?;
-                llvm(self.builder.build_return(None))?;
+                self.return_without_value()?;
             }
             CodegenResultMapping::Direct { ty, coercion, .. } => {
                 let value = value.expect("checked MIR control translation requires an established mapping or value");
@@ -498,9 +498,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     None => self.abi_register_value(value, *ty)?,
                 };
 
-                self.finish_normal_return()?;
-
-                return_result(&self.builder, self.function, &mut self.aggregate_return, value)?;
+                self.return_value(value)?;
             }
             CodegenResultMapping::Indirect { pointee, .. } => {
                 let value = value.expect("checked MIR control translation requires an established mapping or value");
@@ -516,31 +514,96 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let value = self.convert(value, source_type, *pointee)?;
 
                 self.store_value(destination, value, *pointee)?;
-                self.finish_normal_return()?;
-                llvm(self.builder.build_return(None))?;
+                self.return_without_value()?;
             }
         }
 
         Ok(())
     }
 
-    /// Ends the work of a unit that succeeded, right before it returns to its caller.
-    fn finish_normal_return(&mut self) -> Result<(), CodegenFailure> {
+    /// Returns from a unit that succeeded and has no result in registers.
+    fn return_without_value(&mut self) -> Result<(), CodegenFailure> {
         self.clear_moved_reports()?;
 
-        // The caller takes a filled outcome for a failure, so each path that fills it leaves through a propagation.
-        // LLVM can't always see that. It keeps the check of the caller when the unit wrote through a pointer that could
-        // be the outcome as far as LLVM knows.
-        //
-        // Native code can call a function of another convention, and it does not promise an empty outcome.
-        if let Some(outcome) = self.panic_report_context
-            && self.signature.abi() == bray_symbols::CallableAbi::Bray
-            && self.request.options().runs_backend_optimizations()
-        {
-            crate::translation::panic::assume_empty_outcome(self.module, &self.builder, outcome)?;
-        }
+        // Each return stays on its own. LLVM would move the writes of an indirect result into a shared one and then
+        // write each field on every path.
+        self.assume_completed(&self.builder)?;
+
+        llvm(self.builder.build_return(None))?;
 
         Ok(())
+    }
+
+    /// Returns a result in registers from a unit that succeeded.
+    fn return_value(&mut self, value: BasicValueEnum<'context>) -> Result<(), CodegenFailure> {
+        self.clear_moved_reports()?;
+
+        if !self.request.options().runs_backend_optimizations() {
+            llvm(self.builder.build_return(Some(&value)))?;
+
+            return Ok(());
+        }
+
+        if self.completed_exit.is_none() {
+            let (exit, builder, result) = SharedExit::new(self.function, "return.completed", value.get_type())?;
+
+            self.assume_completed(&builder)?;
+            self.return_result(&builder, result)?;
+
+            self.completed_exit = Some(exit);
+        }
+
+        self.completed_exit
+            .as_ref()
+            .expect("the shared exit exists by now")
+            .enter(&self.builder, value)
+    }
+
+    /// States where a unit returns without a failure that the outcome of its caller is empty.
+    ///
+    /// The caller takes a filled outcome for a failure, so each path that fills it leaves through a propagation. LLVM
+    /// can't always see that. It keeps the check of the caller when the unit wrote through a pointer that could be the
+    /// outcome as far as LLVM knows.
+    fn assume_completed(&self, builder: &Builder<'context>) -> Result<(), CodegenFailure> {
+        // Native code can call a function of another convention, and it does not promise an empty outcome.
+        match self.panic_report_context {
+            Some(outcome)
+                if self.signature.abi() == bray_symbols::CallableAbi::Bray
+                    && self.request.options().runs_backend_optimizations() =>
+            {
+                crate::translation::panic::assume_empty_outcome(self.module, builder, outcome)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Returns a result in registers from the block of the builder, for a success or a failure.
+    ///
+    /// Optimized code returns an aggregate from one block, so that a caller which inlines the unit also gets the result
+    /// field by field.
+    pub(super) fn return_result(
+        &mut self,
+        builder: &Builder<'context>,
+        value: BasicValueEnum<'context>,
+    ) -> Result<(), CodegenFailure> {
+        if !is_aggregate(value) || !self.request.options().runs_backend_optimizations() {
+            llvm(builder.build_return(Some(&value)))?;
+
+            return Ok(());
+        }
+
+        if self.aggregate_exit.is_none() {
+            let (exit, builder, result) = SharedExit::new(self.function, "return", value.get_type())?;
+
+            llvm(builder.build_return(Some(&result)))?;
+
+            self.aggregate_exit = Some(exit);
+        }
+
+        self.aggregate_exit
+            .as_ref()
+            .expect("the shared exit exists by now")
+            .enter(builder, value)
     }
 
     fn return_machine_value(&mut self, value: BasicValueEnum<'context>) -> Result<(), CodegenFailure> {
@@ -551,7 +614,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     None => self.abi_register_value(value, *ty)?,
                 };
 
-                return_result(&self.builder, self.function, &mut self.aggregate_return, value)?;
+                llvm(self.builder.build_return(Some(&value)))?;
             }
             CodegenResultMapping::Indirect { pointee, .. } => {
                 let destination = self

@@ -295,7 +295,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 let ty = self.value_type(*parameter)?;
 
-                let merge = MergedValue::new(&self.builder, ty, &format!("value.{}", parameter.slot()))?;
+                let merge = MergedValue::new(
+                    &self.builder,
+                    ty,
+                    &format!("value.{}", parameter.slot()),
+                    self.request.options().runs_backend_optimizations(),
+                )?;
 
                 self.phis.insert(*parameter, merge);
             }

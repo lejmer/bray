@@ -1,13 +1,14 @@
-use bray_codegen::{CodegenFailure, CodegenSymbolKey, CodegenTarget};
+use bray_codegen::{CodegenFailure, CodegenMappings, CodegenSymbolKey, CodegenTarget};
 use bray_runtime_abi::NativeRunState;
 use bray_runtime_interface::{RuntimeAbiRole, RuntimeAbiVersion};
+use bray_symbols::CallableAbi;
 use inkwell::basic_block::BasicBlock;
 use inkwell::builder::Builder;
 use inkwell::context::Context;
 use inkwell::intrinsics::Intrinsic;
 use inkwell::module::Module;
 use inkwell::types::StructType;
-use inkwell::values::{BasicValueEnum, PointerValue};
+use inkwell::values::{BasicValueEnum, FunctionValue, PointerValue};
 
 use super::unit::{native_run_outcome, native_run_state_is};
 
@@ -313,6 +314,57 @@ pub(crate) fn clear_report_slot<'context>(
     }
 
     Ok(())
+}
+
+/// States in every function of a module that the outcome it receives is empty, as every caller leaves it.
+///
+/// LLVM then drops the check after a call that it inlined and that cannot fail. This prepares a module for link-time
+/// optimization, because LLVM removed the statements of the returns at the end of the previous optimization. A module
+/// that still has those must not get this one. LLVM would derive them from it and drop them before it inlines the
+/// function, although only they hold after a write that could reach the outcome as far as LLVM knows.
+pub(crate) fn assume_empty_entry_outcomes(
+    module: &Module<'_>,
+    mappings: &CodegenMappings,
+) -> Result<(), CodegenFailure> {
+    for symbol in mappings.symbols() {
+        let signature = symbol.signature();
+
+        // Native code can call a function of another convention, and it does not make this promise.
+        if !signature.has_panic_report_context() || signature.abi() != CallableAbi::Bray {
+            continue;
+        }
+
+        if let Some(function) = module.get_function(symbol.name().as_str()) {
+            assume_empty_entry_outcome(module, function)?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Adds the statement to one function, whose last parameter is the outcome. A declaration has no place for it.
+fn assume_empty_entry_outcome<'context>(
+    module: &Module<'context>,
+    function: FunctionValue<'context>,
+) -> Result<(), CodegenFailure> {
+    let Some(entry) = function.get_first_basic_block() else {
+        return Ok(());
+    };
+
+    let first = entry
+        .get_first_instruction()
+        .expect("a defined function starts with an instruction");
+
+    let outcome = function
+        .get_last_param()
+        .expect("a function that can fail receives an outcome")
+        .into_pointer_value();
+
+    let builder = module.get_context().create_builder();
+
+    builder.position_before(&first);
+
+    assume_empty_outcome(module, &builder, outcome)
 }
 
 /// States that an outcome is empty where the builder stands. LLVM removes a later check of its state if nothing can
