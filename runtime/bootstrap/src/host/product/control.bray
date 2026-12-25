@@ -145,7 +145,7 @@ trusted internal func operate_formed(pos key: usize, pos operation: u32) -> Obse
 }
 
 // A loaded image records the process state at its first entry with operation 0. Operation 1 ends the record. The entry
-// of a program does both by itself.
+// of a program records by itself.
 trusted internal func change_start_state(pos key: usize, pos operation: u32)
     requires(trusted native_host())
     uses(raw_memory, foreign_call, layout_reinterpret)

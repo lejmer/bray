@@ -11,6 +11,7 @@ internal struct TemporaryDescriptor
     value: i32;
 
     trusted destruct()
+        executes(total)
     {
         _ = std.os.unix.close(self.value);
     }
@@ -33,10 +34,30 @@ trusted internal func record_start_directory(
     pos observed: Result<Result<std.memory.RawBuffer<u8>, PlatformStatus>, PanicReport>
 ) -> StartDirectory
 {
+    let text: Result<std.memory.RawBuffer<u8>, PlatformStatus> = recorded_text(observed);
+
+    // The text and the descriptor name the same directory, also when another thread moves the process in between.
+    if let Ok(path) = &text
+    {
+        let named: Result<TemporaryDescriptor, PlatformStatus> = open_start_directory(std.memory.pointer<u8>(&path));
+
+        if named matches Ok(_)
+        {
+            return
+            {
+                text = text,
+                owner = named,
+            };
+        }
+    }
+
+    // The process can be in a directory that its path doesn't reach, such as a deleted one.
+    let current: bytes = b".\0";
+
     return
     {
-        text = recorded_text(observed),
-        owner = open_start_directory(),
+        text = text,
+        owner = open_start_directory(std.memory.address_of<u8>(&current[0])),
     };
 }
 
@@ -51,12 +72,10 @@ trusted internal func start_directory_descriptor() -> Result<i32, PlatformStatus
     }
 }
 
-trusted internal func open_start_directory() -> Result<TemporaryDescriptor, PlatformStatus>
+trusted internal func open_start_directory(pos path: DataPointer<u8>) -> Result<TemporaryDescriptor, PlatformStatus>
 {
-    let path: bytes = b".\0";
-
     let opened: i32 = std.os.unix.open_file(
-        std.memory.address_of<u8>(&path[0]),
+        path,
         flags = std.os.unix.O_SEARCH_DIRECTORY | std.os.unix.O_CLOEXEC,
         mode = 0,
     );

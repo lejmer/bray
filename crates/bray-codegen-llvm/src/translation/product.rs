@@ -85,15 +85,15 @@ pub(crate) fn unattached_statics<'context>(
         .into_int_value())
 }
 
-/// Records the process state with which a program starts, or ends that record when `close` is set.
+/// Records the process state with which a program starts.
 ///
-/// A loaded image does this in its product control, because it has no entry of its own.
+/// Native threads can still be in exported functions when the entry returns, so the record lives as long as the process.
+/// A loaded image records in its product control, because it has no entry of its own.
 pub(crate) fn start_record<'context>(
     context: &'context Context,
     module: &Module<'context>,
     request: CodegenRequest<'_>,
     builder: &Builder<'context>,
-    close: bool,
 ) -> Result<(), CodegenFailure> {
     if !request
         .mappings()
@@ -106,11 +106,11 @@ pub(crate) fn start_record<'context>(
     let runtime =
         crate::native::declare_runtime_function(module, context, request.target(), RuntimeAbiRole::ProcessStartState)?;
 
-    let close = context.i32_type().const_int(u64::from(close), false);
+    let record = context.i32_type().const_zero();
 
     // The first operation that needs a missing record reports it.
     builder
-        .build_call(runtime, &[close.into()], "product.start")
+        .build_call(runtime, &[record.into()], "product.start")
         .map_err(CodegenFailure::backend_library)?;
 
     Ok(())

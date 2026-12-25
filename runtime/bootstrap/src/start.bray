@@ -12,7 +12,8 @@ using internal std.platform;
 internal static RECORDED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
 // Operation 0 records the process state unless that happened, and returns its address. The result is 0 when there is no
-// memory for it. Operation 1 ends the record. The host calls it after the last source of the product has run.
+// memory for it. Operation 1 ends the record of a loaded image, after the last source of the image has run. A program
+// keeps its record until the process ends, so the record must not hold anything that a shutdown waits for.
 @abi(c)
 trusted internal func state(pos operation: u32) -> usize
     uses(intrinsic, raw_memory, unchecked_init)

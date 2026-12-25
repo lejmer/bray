@@ -39,6 +39,7 @@ typedef struct
     provider_handle handle;
     text_length directory;
     text_length value;
+    text_length finds_marker;
 } loaded_image;
 
 static char start_directory[4096];
@@ -100,7 +101,8 @@ static void load(loaded_image* image, const char* path)
 
     image->directory = (text_length)provider_host_symbol(library, "bray_provider_start_directory_length");
     image->value = (text_length)provider_host_symbol(library, "bray_provider_start_value_length");
-    assert(image->directory != NULL && image->value != NULL);
+    image->finds_marker = (text_length)provider_host_symbol(library, "bray_provider_start_finds_marker");
+    assert(image->directory != NULL && image->value != NULL && image->finds_marker != NULL);
 
     image->owner.library = library;
     image->owner.descriptor = (uintptr_t)descriptor;
@@ -247,6 +249,9 @@ int main(int count, char** arguments)
     move_to(start_directory);
     assert(strlen(start_directory) != root_length);
 
+    FILE* marker = fopen("provider-start-marker", "w");
+
+    assert(marker != NULL && fclose(marker) == 0);
     provider_host_initialize();
 
     // The first load can keep descriptors for the whole process.
@@ -266,6 +271,9 @@ int main(int count, char** arguments)
 
         assert(length == strlen(start_directory) || length == root_length);
         assert(image.directory() == length);
+
+        // Relative paths use the directory that the text names.
+        assert(image.finds_marker() == (length != root_length));
         unload(&image);
     }
 

@@ -65,6 +65,7 @@ const FILE_STATUS_SIZE: usize = std.os.linux.FILE_STATUS_SIZE;
 const FILE_STATUS_SIZE_OFFSET: usize = std.os.linux.FILE_STATUS_SIZE_OFFSET;
 
 trusted func close(pos descriptor: i32) -> i32
+    executes(total)
     uses(foreign_call)
 {
     return trusted std.os.linux.close(descriptor);
@@ -219,10 +220,15 @@ trusted func remove_file_at(pos directory: i32, pos path: DataPointer<u8>) -> i3
     return trusted std.os.linux.remove_path_at(directory, path, flags = 0);
 }
 
-trusted func rename_at(pos directory: i32, pos source: DataPointer<u8>, pos destination: DataPointer<u8>) -> i32
+trusted func rename_at(
+    pos source_directory: i32,
+    pos source: DataPointer<u8>,
+    pos destination_directory: i32,
+    pos destination: DataPointer<u8>,
+) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.linux.rename_at(directory, source, directory, destination);
+    return trusted std.os.linux.rename_at(source_directory, source, destination_directory, destination);
 }
 
 trusted func write(pos descriptor: i32, pos source: DataPointer<u8>, pos length: usize) -> isize

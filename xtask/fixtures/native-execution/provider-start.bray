@@ -1,5 +1,6 @@
 module provider_start;
 
+using std.fs;
 using std.path;
 using std.process;
 using std.testing;
@@ -14,6 +15,23 @@ func text_length(pos text: &std.path.NativeText) -> usize
 func directory_length() -> usize
 {
     return text_length(std.process.current_directory().as_native());
+}
+
+// Looks up a file that only the directory of the host has.
+@abi(c)
+@symbol(name = "bray_provider_start_finds_marker")
+func finds_marker() -> usize
+{
+    let marker: std.path.Path = std.testing.assert_ok<std.path.Path, std.path.PathError>(
+        std.path.Path.from_string(&"provider-start-marker")
+    );
+
+    if std.fs.metadata(&marker) matches Ok(_)
+    {
+        return 1;
+    }
+
+    return 0;
 }
 
 @abi(c)

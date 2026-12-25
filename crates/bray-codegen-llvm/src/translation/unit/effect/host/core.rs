@@ -110,7 +110,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     fn begin_product_entry(&mut self) -> Result<(), CodegenFailure> {
         self.admit_product_entry()?;
 
-        crate::translation::product::start_record(self.types.context(), self.module, self.request, &self.builder, false)
+        crate::translation::product::start_record(self.types.context(), self.module, self.request, &self.builder)
     }
 
     fn admit_product_entry(&mut self) -> Result<(), CodegenFailure> {
@@ -169,12 +169,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     fn finish_product_statics(&mut self) -> Result<(), CodegenFailure> {
-        self.clean_product_statics()?;
-
-        crate::translation::product::start_record(self.types.context(), self.module, self.request, &self.builder, true)
-    }
-
-    fn clean_product_statics(&mut self) -> Result<(), CodegenFailure> {
         let Some(host) = self.request.mappings().product_host() else {
             return Ok(());
         };

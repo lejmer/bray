@@ -61,17 +61,10 @@ trusted internal func platform_child_spawn(
     };
 
     // The child looks up its executable after it changed to its directory.
-    let program: std.path.Path? = if working_directory.length() == 0
+    let program: std.path.Path? = match consume internal std.fs.start_path(executable)
     {
-        yield none;
-    }
-    else
-    {
-        yield match consume internal std.fs.start_path(executable)
-        {
-            case Ok(value) { yield value; }
-            case Error(status) { return status; }
-        };
+        case Ok(value) { yield value; }
+        case Error(status) { return status; }
     };
 
     let program_span: &[u8] = match &program

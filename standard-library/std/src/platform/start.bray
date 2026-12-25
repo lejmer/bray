@@ -88,7 +88,7 @@ trusted internal func start_environment() -> Result<std.memory.RawBuffer<u8>, Pl
     }
 }
 
-// The runtime keeps a record that it published until the statics of the product have ended, and never changes it.
+// The runtime keeps a record that it published until no source of the product can run anymore, and never changes it.
 trusted internal func recorded_process_start(pos address: usize) -> DataPointer<ProcessStart>
     ensures(
         trusted core.memory.valid_read<ProcessStart>(pointer = result, count = 1),

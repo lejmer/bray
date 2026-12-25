@@ -314,7 +314,8 @@ trusted internal func platform_path_rename(
                         std.os.unix.rename_at(
                             source_path.directory,
                             source_path.text.pointer,
-                            destination = destination_path.text.pointer
+                            destination_path.directory,
+                            destination_path.text.pointer
                         )
                     );
                 }

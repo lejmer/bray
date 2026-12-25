@@ -88,6 +88,13 @@ func relative_paths_use_the_start_directory(pos start: &std.path.Path)
     std.testing.assert_ok<unit, std.io.IoError>(std.fs.rename(&first, &second));
     assert(exists(&joined(&absolute, "second")), "the file was renamed elsewhere");
 
+    // Each of the two paths has its own directory.
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.rename(&joined(&absolute, "second"), &first));
+
+    assert(exists(&joined(&absolute, "first")), "the relative destination is elsewhere");
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.rename(&first, &joined(&absolute, "second")));
+    assert(exists(&second), "the relative source is elsewhere");
+
     let mut entries: std.fs.Directory = std.testing.assert_ok<std.fs.Directory, std.io.IoError>(
         std.fs.Directory.open(&directory)
     );

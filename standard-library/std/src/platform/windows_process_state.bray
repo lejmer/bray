@@ -130,23 +130,23 @@ trusted internal func record_start_directory(
 trusted internal func working_directory_storage() -> Result<std.memory.RawBuffer<u8>, PlatformStatus>
     uses(foreign_call)
 {
-    let required: u32 = trusted std.os.windows.get_current_directory_w(0, destination = std.memory.null<u16>());
+    let mut required: u32 = trusted std.os.windows.get_current_directory_w(0, destination = std.memory.null<u16>());
 
-    if required == 0 || required > std.numeric.U32_MAX >> 1
+    while required > 0 && required <= std.numeric.U32_MAX >> 1
     {
-        return Error(windows_error_status());
+        let mut buffer: std.memory.RawBuffer<u8> = internal context_buffer(required as usize * 2);
+        let written: u32 = internal fill_working_directory(&mut buffer, required = required);
+
+        if written > 0 && written < required
+        {
+            return Ok(buffer);
+        }
+
+        // Another thread moved the process to a longer path, and the system returned the size for that one.
+        required = written;
     }
 
-    let bytes: usize = required as usize * 2;
-    let mut buffer: std.memory.RawBuffer<u8> = internal context_buffer(bytes);
-    let filled: bool = internal fill_working_directory(&mut buffer, required = required);
-
-    if !filled
-    {
-        return Error(windows_error_status());
-    }
-
-    return Ok(buffer);
+    return Error(windows_error_status());
 }
 
 trusted internal func argument_storage() -> std.memory.RawBuffer<u8>
@@ -684,13 +684,14 @@ trusted internal func prepare_native_environment_buffer(
     return internal std.memory.allocate_bytes(capacity = capacity);
 }
 
-trusted internal func fill_working_directory(pos buffer: &mut std.memory.RawBuffer<u8>, required: u32) -> bool
+// Returns what the system returned, and fills the buffer only when the path fits.
+trusted internal func fill_working_directory(pos buffer: &mut std.memory.RawBuffer<u8>, required: u32) -> u32
     uses(foreign_call, raw_memory, unchecked_init)
 {
     let wide: std.memory.RawBuffer<u16> = match internal zeroed_windows_text(required as usize)
     {
         case Ok(value) { yield value; }
-        case Error(_) { return false; }
+        case Error(_) { return 0; }
     };
 
     let written: u32 = trusted std.os.windows.get_current_directory_w(
@@ -700,7 +701,7 @@ trusted internal func fill_working_directory(pos buffer: &mut std.memory.RawBuff
 
     if written == 0 || written >= required
     {
-        return false;
+        return written;
     }
 
     let count: usize = written as usize * 2;
@@ -717,5 +718,5 @@ trusted internal func fill_working_directory(pos buffer: &mut std.memory.RawBuff
         bytes[index * 2 + 1] = std.numeric.truncate_to<u8>(units[index] >> 8);
     }
 
-    return true;
+    return written;
 }

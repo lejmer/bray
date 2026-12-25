@@ -572,6 +572,9 @@
           "initialization": "no output storage",
           "dependencies": [
             "foreign_call"
+          ],
+          "executes": [
+            "total"
           ]
         },
         {

@@ -5,6 +5,7 @@
 #if defined(_WIN32)
 #include <windows.h>
 #else
+#include <fcntl.h>
 #include <stdlib.h>
 #include <sys/resource.h>
 #include <unistd.h>
@@ -16,6 +17,12 @@ unsigned bray_process_state_change(void)
 #if defined(_WIN32)
     return SetCurrentDirectoryW(L"\\") && SetEnvironmentVariableW(L"BRAY_PROCESS_START", L"changed");
 #else
+    // The number of a closed standard stream stays free.
+    if (getenv("BRAY_PROCESS_START_CLOSE_INPUT") != NULL && fcntl(0, F_GETFD) != -1)
+    {
+        return 0;
+    }
+
     return chdir("/") == 0 && setenv("BRAY_PROCESS_START", "changed", 1) == 0;
 #endif
 }
