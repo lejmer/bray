@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use bray_ir::{MirAsyncOperation, MirOperation, MirOperationId, MirOperationKind};
 
@@ -88,7 +89,7 @@ impl MemoryOrigins<'_, '_> {
             let stored = self.of_operand(value, terms);
 
             for memory in self.of_term(&terms.place(destination)) {
-                extend(self.held.stored.entry(memory).or_default(), &stored);
+                store(&mut self.held.stored, memory, &stored);
             }
         }
     }
@@ -117,26 +118,29 @@ impl MemoryOrigins<'_, '_> {
 
             if !stored.is_empty() {
                 for memory in &change.changed {
-                    extend(places.entry(*memory).or_default(), stored);
+                    store(places, *memory, stored);
                 }
             }
 
-            self.held.shared.extend(&change.shared);
+            share(&mut self.held.shared, &change.shared);
         }
 
         self.changes.insert(location, changes);
     }
 }
 
-/// The origins of what memory may hold at some point of a body.
+/// The pointers that some code may have stored in memory, by where a pointer to that memory came from.
+type StoredPointers = BTreeMap<Origin, Origins>;
+
+/// The origins of what memory may hold at some point of a body. Most blocks add nothing, so they share what they hold.
 #[derive(Default)]
 pub(super) struct HeldPointers {
-    /// The pointers that the body may have stored in memory, by where a pointer to that memory came from.
-    stored: BTreeMap<Origin, Origins>,
+    /// What the body may have stored.
+    stored: Rc<StoredPointers>,
     /// The same for the code that it called.
-    stored_by_calls: BTreeMap<Origin, Origins>,
+    stored_by_calls: Rc<StoredPointers>,
     /// The memory that other code or other memory got to know.
-    shared: Origins,
+    shared: Rc<Origins>,
 }
 
 impl HeldPointers {
@@ -145,13 +149,13 @@ impl HeldPointers {
     pub(super) fn stored_in(&self, memory: &Origins) -> Origins {
         let mut found = Origins::new();
 
-        for (place, stored) in &self.stored {
+        for (place, stored) in &*self.stored {
             if memory.iter().any(|origin| origin.may_overlap(*place, &self.shared)) {
                 found.extend(stored);
             }
         }
 
-        for (place, stored) in &self.stored_by_calls {
+        for (place, stored) in &*self.stored_by_calls {
             if is_handed_over(memory, &Origins::from([*place])) {
                 found.extend(stored);
             }
@@ -167,16 +171,42 @@ impl HeldPointers {
 
     /// Adds what memory may hold elsewhere, and returns whether some of it is new.
     pub(super) fn extend(&mut self, other: &Self) -> bool {
-        let mut is_changed = extend(&mut self.shared, &other.shared);
+        let mut is_changed = share(&mut self.shared, &other.shared);
 
-        for (memory, stored) in &other.stored {
-            is_changed |= extend(self.stored.entry(*memory).or_default(), stored);
-        }
+        for (places, added) in [
+            (&mut self.stored, &other.stored),
+            (&mut self.stored_by_calls, &other.stored_by_calls),
+        ] {
+            if Rc::ptr_eq(places, added) {
+                continue;
+            }
 
-        for (memory, stored) in &other.stored_by_calls {
-            is_changed |= extend(self.stored_by_calls.entry(*memory).or_default(), stored);
+            if places.is_empty() {
+                *places = Rc::clone(added);
+                is_changed |= !added.is_empty();
+
+                continue;
+            }
+
+            for (memory, stored) in &**added {
+                is_changed |= store(places, *memory, stored);
+            }
         }
 
         is_changed
     }
+}
+
+/// Adds the origins of pointers stored in some memory, and returns whether some are new.
+fn store(places: &mut Rc<StoredPointers>, memory: Origin, stored: &Origins) -> bool {
+    if places.get(&memory).is_some_and(|known| stored.is_subset(known)) {
+        return false;
+    }
+
+    extend(Rc::make_mut(places).entry(memory).or_default(), stored)
+}
+
+/// Adds memory that other code got to know, and returns whether some is new.
+fn share(known: &mut Rc<Origins>, shared: &Origins) -> bool {
+    !shared.is_subset(known) && extend(Rc::make_mut(known), shared)
 }

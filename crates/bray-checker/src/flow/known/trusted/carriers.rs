@@ -16,8 +16,7 @@ impl Carrier {
     /// Returns the part of a value that the carrier is, when the value has the carrier whole and what the condition
     /// speaks of hasn't changed.
     pub(super) fn part_in(&self, holder: &ExecutionCondition) -> Option<Vec<StorageProjection>> {
-        let path = self.unchanged_in(holder)?;
-        let held = follow(holder, &path);
+        let (path, held) = self.unchanged_in(holder)?;
 
         let is_whole = overlay(&held).0 == overlay(&self.value).0
             && !overlay(&held).1.iter().any(|(_, part)| part.contains_unknown());
@@ -25,16 +24,19 @@ impl Carrier {
         is_whole.then_some(path)
     }
 
-    /// Returns the part of a value that the carrier is, when what the condition speaks of hasn't changed, whatever the
-    /// other parts of the value hold.
-    pub(super) fn unchanged_in(&self, holder: &ExecutionCondition) -> Option<Vec<StorageProjection>> {
+    /// Returns the part of a value that the carrier is, with what that part holds, when what the condition speaks of
+    /// hasn't changed, whatever the other parts of the value hold.
+    pub(super) fn unchanged_in(
+        &self,
+        holder: &ExecutionCondition,
+    ) -> Option<(Vec<StorageProjection>, ExecutionCondition)> {
         let path = part_within(holder, &self.value)?;
         let held = follow(holder, &path);
 
-        self.parts
-            .iter()
-            .all(|part| follow(&held, part) == follow(&self.value, part))
-            .then_some(path)
+        let is_unchanged =
+            held == self.value || self.parts.iter().all(|part| follow(&held, part) == follow(&self.value, part));
+
+        is_unchanged.then_some((path, held))
     }
 
     /// Returns the carrier under the name that it has at another point of the body.
