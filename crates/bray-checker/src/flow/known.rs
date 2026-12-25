@@ -33,7 +33,7 @@ pub(super) use calls::CalleeBodies;
 pub(super) use cleanup::CleanupCalls;
 pub use cleanup::cleanups_promise;
 pub(super) use established::Established;
-pub(super) use find::{BodyPremises, KnownFacts};
+pub(super) use find::{BodyPremises, Decisions, KnownFacts};
 pub(super) use inputs::BodyInput;
 pub use isolation::UnprovenIsolation;
 pub(super) use operations::ContractCall;

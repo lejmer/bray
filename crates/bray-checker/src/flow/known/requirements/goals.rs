@@ -4,13 +4,12 @@ use std::rc::Rc;
 use bray_ir::MirBlockId;
 use bray_symbols::{PredicateDomain, SemanticValueStoreError};
 
-use super::super::find::{BodyPremises, KnownFacts};
+use super::super::find::{BodyPremises, Decisions, KnownFacts};
 use super::super::operations::BlockPass;
 use super::breaks::{EarlierValue, PathPoint, UnprovenGoal};
 use super::changed::{ChangedValue, OtherChanges, ValueTerms};
 use super::implied::or;
 use super::points::{ValuePoint, ValuePoints};
-use crate::ExecutionCondition;
 use crate::execution_guarantees::Facts;
 use crate::execution_guarantees::parts::overlay;
 use crate::flow::dataflow::BodyLocation;
@@ -33,29 +32,9 @@ impl DecidedValues {
         self.proven.get(value).is_some_and(|proven| facts.dominates(*proven, block))
     }
 
-    pub(in crate::flow::known) fn extend(&mut self, other: Self) {
-        self.proven.extend(other.proven);
-        self.unproven.extend(other.unproven);
-    }
-
     /// Returns the requirements that the body doesn't prove.
     pub(in crate::flow::known) fn unproven(&self) -> impl Iterator<Item = &UnprovenGoal> {
         self.unproven.iter()
-    }
-}
-
-/// How the values of a block are checked as a pass goes through it.
-pub(in crate::flow::known) struct ValueChecks<'find, 'body> {
-    pub(in crate::flow::known) decided: DecidedValues,
-    points: ValuePoints<'find, 'body>,
-}
-
-impl<'find, 'body> ValueChecks<'find, 'body> {
-    pub(in crate::flow::known) fn new(premises: &'find BodyPremises<'body>, block: MirBlockId) -> Self {
-        Self {
-            decided: DecidedValues::default(),
-            points: ValuePoints::new(premises, block, OtherChanges::None),
-        }
     }
 }
 
@@ -66,43 +45,38 @@ impl BlockPass<'_, '_> {
         location: BodyLocation,
         terms: &TermsAt<'_>,
     ) -> Result<(), SemanticValueStoreError> {
-        if !self.premises.requires_ordinary_of_values() {
+        let premises = self.premises;
+
+        if self.decisions.is_none() || !premises.requires_ordinary_of_values() {
             return Ok(());
         }
 
         let terms = ValueTerms { contents: terms, owners: None };
 
-        let points = self.values.points.at(location, terms);
-
-        self.decide_values(points, location)
-    }
-
-    /// Decides whether values satisfy what their types require, from what holds so far.
-    fn decide_values(&mut self, points: Vec<ValuePoint>, at: BodyLocation) -> Result<(), SemanticValueStoreError> {
-        let premises = self.premises;
+        let points = self.points.at(location, terms);
 
         for point in points
             .into_iter()
             .filter(|point| premises.requires_of(&point.value, PredicateDomain::Value))
         {
-            let decided = [&self.known.values, &self.values.decided];
-
             // A requirement that uses the whole value it is about is circular wherever it does.
-            let is_decided = decided
-                .iter()
-                .any(|decided| decided.contains(premises.facts, &point.value, self.block))
-                || premises.is_own_value(&point.value.term)
-                    && decided
-                        .iter()
-                        .any(|decided| decided.unproven.iter().any(|other| premises.is_own_value(&other.value.term)));
+            let is_decided = self.decisions.as_ref().is_some_and(|Decisions { values, .. }| {
+                values.contains(premises.facts, &point.value, self.block)
+                    || premises.is_own_value(&point.value.term)
+                        && values.unproven().any(|other| premises.is_own_value(&other.value.term))
+            });
 
-            if !is_decided {
-                let mut facts = self.take_facts();
-
-                premises.decide_value(point, at, &mut facts, &mut self.failed, &mut self.values.decided)?;
-
-                self.facts = Some(facts);
+            if is_decided {
+                continue;
             }
+
+            let mut facts = self.take_facts();
+
+            if let Some(decisions) = self.decisions.as_deref_mut() {
+                premises.decide_value(point, location, &mut facts, decisions)?;
+            }
+
+            self.facts = Some(facts);
         }
 
         Ok(())
@@ -115,6 +89,7 @@ impl BodyPremises<'_> {
     pub(in crate::flow) fn unproven_values(
         &self,
         known: &KnownFacts,
+        decisions: &Decisions,
     ) -> Result<Vec<UnprovenValue>, SemanticValueStoreError> {
         let mut unproven = Vec::new();
 
@@ -134,7 +109,7 @@ impl BodyPremises<'_> {
                 .all(|condition| self.prove(&mut facts, &or(missing.clone(), condition.clone())))
         };
 
-        for goal in known.values.unproven() {
+        for goal in decisions.values.unproven() {
             let value = self.unproven_value(goal, None, is_shown)?;
 
             if !value.adds_to(&mut unproven) {
@@ -184,8 +159,9 @@ impl BodyPremises<'_> {
     /// types require.
     pub(in crate::flow::known) fn check_meeting_values(
         &self,
-        known: &mut KnownFacts,
+        known: &KnownFacts,
         block: MirBlockId,
+        decisions: &mut Decisions,
     ) -> Result<(), SemanticValueStoreError> {
         if !self.requires_ordinary_of_values() {
             return Ok(());
@@ -198,7 +174,8 @@ impl BodyPremises<'_> {
             let undecided = changed
                 .into_iter()
                 .filter(|value| {
-                    self.requires_of(value, PredicateDomain::Value) && !known.values.contains(self.facts, value, block)
+                    self.requires_of(value, PredicateDomain::Value)
+                        && !decisions.values.contains(self.facts, value, block)
                 })
                 .collect::<Vec<_>>();
 
@@ -207,15 +184,12 @@ impl BodyPremises<'_> {
             }
 
             let mut facts = self.after_edge(known, block, target);
-            let mut decided = DecidedValues::default();
 
             for value in undecided {
                 let at = BodyLocation::Terminator(block);
 
-                self.decide_value(ValuePoint::concerned(value), at, &mut facts, &mut known.failed, &mut decided)?;
+                self.decide_value(ValuePoint::concerned(value), at, &mut facts, decisions)?;
             }
-
-            known.values.extend(decided);
         }
 
         Ok(())
@@ -227,8 +201,7 @@ impl BodyPremises<'_> {
         point: ValuePoint,
         at: BodyLocation,
         facts: &mut Facts,
-        failed: &mut Vec<ExecutionCondition>,
-        decided: &mut DecidedValues,
+        decisions: &mut Decisions,
     ) -> Result<(), SemanticValueStoreError> {
         let ValuePoint { value, is_released } = point;
         let requirement = &self.clauses.types[&value.ty];
@@ -255,9 +228,9 @@ impl BodyPremises<'_> {
             }
 
             is_proven = false;
-            failed.push(goal);
+            decisions.failed.push(goal);
 
-            decided.unproven.push(UnprovenGoal {
+            decisions.values.unproven.push(UnprovenGoal {
                 value: value.clone(),
                 condition: *condition,
                 at,
@@ -266,7 +239,7 @@ impl BodyPremises<'_> {
         }
 
         if is_proven {
-            decided.proven.insert(value, self.facts.block(at));
+            decisions.values.proven.insert(value, self.facts.block(at));
         }
 
         Ok(())

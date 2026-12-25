@@ -14,7 +14,7 @@ mod slices;
 
 pub(super) use breaks::{EarlierValue, PathPoint, UnprovenGoal};
 pub(super) use changed::{MayBreak, OtherChanges};
-pub(super) use goals::{DecidedValues, ValueChecks};
+pub(super) use goals::DecidedValues;
 pub(in crate::flow) use implied::ImpliedFacts;
 pub(super) use implied::or;
-pub(super) use points::ValuePoint;
+pub(super) use points::{ValuePoint, ValuePoints};
