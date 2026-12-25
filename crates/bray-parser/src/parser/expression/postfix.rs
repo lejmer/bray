@@ -202,7 +202,8 @@ impl Parser {
         builder.push_dot_token(self.expect(SyntaxKind::DotToken));
 
         match self.peek().kind() {
-            SyntaxKind::DecimalIntegerLiteralToken => {
+            // Outside this place, the positions in `entry.1.0` are a real number.
+            SyntaxKind::DecimalIntegerLiteralToken | SyntaxKind::RealLiteralToken => {
                 let index = self.consume_tuple_element_index_after_dot();
 
                 if index.kind() == SyntaxKind::TupleElementIndexToken {
@@ -386,6 +387,35 @@ mod tests {
 
             assert_eq!(expression.full_text(), text);
             assert_eq!(expression.is_recovered(), !valid, "{text}");
+        }
+    }
+
+    #[test]
+    fn positions_after_each_other_are_no_real_number() {
+        for (text, positions) in [
+            ("entry.1.0", 2),
+            ("entry.1.2.3", 3),
+            ("entry.0.10.value", 2),
+        ] {
+            let sources = source_store([text]);
+            let mut parser = Parser::new(source(&sources, 0));
+            let expression = parser.parse_expression_until(&mut |_| false);
+
+            assert_eq!(expression.full_text(), text);
+            assert!(!expression.is_recovered(), "{text}");
+            assert!(parser.finish().is_empty(), "{text}");
+
+            let mut found = 0;
+
+            bray_syntax::walk_syntax_node(&expression, |event| {
+                if let bray_syntax::SyntaxWalkEvent::Token(token) = event {
+                    found += usize::from(token.kind() == SyntaxKind::TupleElementIndexToken);
+                }
+
+                bray_syntax::SyntaxWalkControl::Continue
+            });
+
+            assert_eq!(found, positions, "{text}");
         }
     }
 

@@ -27,12 +27,12 @@ impl Parser {
         let name = self.lookahead(1);
 
         if name.kind() == SyntaxKind::IdentifierToken
-            && let Some(text) = self.token_text(&name)
+            && let Some(text) = self.token_text(name)
             && let Some(kind) = SyntaxKind::directive_from_name(text)
         {
             let source = self.syntax_source();
 
-            self.record_syntax_diagnostic(crate::diagnostic::invalid_directive_target(&source, &marker, &name, kind));
+            self.record_syntax_diagnostic(crate::diagnostic::invalid_directive_target(&source, marker, name, kind));
         }
 
         self.recover_current_and_until(builder, stop_kinds);
@@ -237,7 +237,7 @@ impl Parser {
 
         let name_token = self.lookahead(1);
 
-        name_token.kind() == SyntaxKind::IdentifierToken && self.token_text(&name_token) == Some(name)
+        name_token.kind() == SyntaxKind::IdentifierToken && self.token_text(name_token) == Some(name)
     }
 
     fn at_static_directive_selector(&mut self) -> bool {

@@ -272,7 +272,7 @@ impl Parser {
                     let diagnostic = crate::diagnostic::expected_operator(
                         &self.syntax_source(),
                         SyntaxKind::CloseBraceToken,
-                        &actual,
+                        actual,
                     );
 
                     self.record_syntax_diagnostic(diagnostic);

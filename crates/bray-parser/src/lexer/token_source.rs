@@ -1,50 +1,40 @@
-use bray_diagnostics::DiagnosticBag;
+use std::sync::Arc;
+
+use bray_diagnostics::{Diagnostic, DiagnosticBag};
 use bray_source::{SourceSnapshot, TextSize};
 use bray_syntax::SyntaxToken;
 
 use super::scanner::{LexerScanMode, scan_token_at};
-use super::text::first_character;
-use super::trivia::scan_leading_trivia;
+use super::stream::lex_source_unit;
 
-/// Controls whether a lexer token source stores tokens produced for lookahead.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
-pub enum LexerCachePolicy {
-    /// Store produced lookahead tokens for repeated parser access.
-    #[default]
-    CacheTokens,
-    /// Re-scan from the current cursor for every lookahead request.
-    DoNotCacheTokens,
-}
-
-/// Lazy lexical token source over an immutable source snapshot.
+/// A position in the tokens of one source.
 ///
-/// The lexer produces tokens on demand and may cache tokens produced for
-/// lookahead. Whitespace and comments are preserved as token trivia. Lexical
-/// diagnostics are accumulated as tokens are scanned, including tokens scanned
-/// for lookahead.
+/// Creating it reads the whole source once. A clone shares the tokens, so trying out a way to read them is cheap.
+/// Whitespace and comments are preserved as token trivia.
 #[derive(Clone, Debug)]
 pub struct LexerTokenSource {
     snapshot: SourceSnapshot,
-    cursor: TextSize,
-    cache_policy: LexerCachePolicy,
-    cached_tokens: Vec<SyntaxToken>,
+    /// All tokens of the source. The last one is the end of the source.
+    tokens: Arc<[SyntaxToken]>,
+    /// The first of `tokens` that starts at the position or after it.
+    next: usize,
+    /// The tokens from the position up to `next`, the last one first. The position is inside one of `tokens` only after
+    /// the parser took a part of it.
+    rescanned: Vec<SyntaxToken>,
     diagnostics: DiagnosticBag,
 }
 
 impl LexerTokenSource {
-    /// Creates a lazy token source with token caching enabled.
+    /// Reads the tokens of a source and starts at the first one.
     pub fn new(snapshot: SourceSnapshot) -> Self {
-        Self::with_cache_policy(snapshot, LexerCachePolicy::default())
-    }
+        let (tokens, diagnostics) = lex_source_unit(&snapshot).into_parts();
 
-    /// Creates a lazy token source with an explicit cache policy.
-    pub fn with_cache_policy(snapshot: SourceSnapshot, cache_policy: LexerCachePolicy) -> Self {
         Self {
             snapshot,
-            cursor: TextSize::ZERO,
-            cache_policy,
-            cached_tokens: Vec::new(),
-            diagnostics: DiagnosticBag::new(),
+            tokens: tokens.into(),
+            next: 0,
+            rescanned: Vec::new(),
+            diagnostics,
         }
     }
 
@@ -53,69 +43,50 @@ impl LexerTokenSource {
         &self.snapshot
     }
 
-    /// Returns the current lexer cursor as a UTF-8 byte offset.
-    pub const fn current_offset(&self) -> TextSize {
-        self.cursor
+    /// Returns the current position as a UTF-8 byte offset.
+    pub fn current_offset(&self) -> TextSize {
+        self.peek().full_range().start()
     }
 
-    /// Returns the current cache policy.
-    pub const fn cache_policy(&self) -> LexerCachePolicy {
-        self.cache_policy
-    }
-
-    /// Returns lexical diagnostics produced by tokens scanned so far.
+    /// Returns the lexical diagnostics of the source.
     pub const fn diagnostics(&self) -> &DiagnosticBag {
         &self.diagnostics
     }
 
-    /// Consumes the token source and returns lexical diagnostics produced so far.
+    /// Consumes the token source and returns its lexical diagnostics.
     pub fn into_diagnostics(self) -> DiagnosticBag {
         self.diagnostics
     }
 
-    pub(crate) fn merge_diagnostics_from(&mut self, diagnostics: &DiagnosticBag) {
-        self.record_diagnostics(diagnostics);
-    }
-
     /// Returns the next token without consuming it.
-    pub fn peek(&mut self) -> SyntaxToken {
+    pub fn peek(&self) -> &SyntaxToken {
         self.lookahead(0)
     }
 
-    /// Returns the token `distance` positions after the current cursor.
+    /// Returns the token `distance` positions after the current one.
     ///
     /// `distance == 0` is the same token returned by [`peek`](Self::peek).
-    /// Lookahead past the end of the source returns the stable EOF token.
-    pub fn lookahead(&mut self, distance: usize) -> SyntaxToken {
-        match self.cache_policy {
-            LexerCachePolicy::CacheTokens => self.cached_lookahead(distance),
-            LexerCachePolicy::DoNotCacheTokens => self.uncached_lookahead(distance),
-        }
-    }
-
-    /// Returns a window of upcoming tokens without consuming them.
-    ///
-    /// The returned vector has exactly `len` tokens. If the requested window
-    /// reaches past the end of source, EOF tokens fill the remaining entries.
-    pub fn lookahead_window(&mut self, len: usize) -> Vec<SyntaxToken> {
-        if len == 0 {
-            return Vec::new();
-        }
-
-        match self.cache_policy {
-            LexerCachePolicy::CacheTokens => self.cached_lookahead_window(len),
-            LexerCachePolicy::DoNotCacheTokens => self.uncached_lookahead_window(len),
+    /// Lookahead past the end of the source returns the end-of-file token.
+    pub fn lookahead(&self, distance: usize) -> &SyntaxToken {
+        match distance.checked_sub(self.rescanned.len()) {
+            None => &self.rescanned[self.rescanned.len() - 1 - distance],
+            Some(distance) => &self.tokens[(self.next + distance).min(self.tokens.len() - 1)],
         }
     }
 
     /// Consumes and returns the next token.
     ///
-    /// Consuming EOF is idempotent: the cursor remains at the source end and
+    /// Consuming EOF is idempotent: the position remains at the source end and
     /// later consumes return EOF again.
     pub fn consume(&mut self) -> SyntaxToken {
-        let token = self.lookahead(0);
+        // A token shares its immutable trivia with its clones.
+        let token = self.peek().clone();
 
-        self.advance_after_consuming(&token);
+        if token.is_end_of_file() {
+            self.move_to(token.full_range().end());
+        } else if self.rescanned.pop().is_none() {
+            self.next += 1;
+        }
 
         token
     }
@@ -134,137 +105,73 @@ impl LexerTokenSource {
     }
 
     fn consume_with_mode(&mut self, mode: LexerScanMode) -> SyntaxToken {
-        self.cached_tokens.clear();
+        let token = self.scan_token_at(self.current_offset(), mode);
 
-        let token = self.scan_token_at(self.cursor, mode);
-
-        self.cursor = token.full_range().end();
+        self.move_to(token.full_range().end());
 
         token
     }
 
     pub(crate) fn at_generic_close(&self) -> bool {
-        let leading = scan_leading_trivia(&self.snapshot, self.cursor);
-
-        first_character(&self.snapshot, leading.end()) == Some('>')
+        self.peek().text(self.snapshot.text()).is_some_and(|text| text.starts_with('>'))
     }
 
-    fn cached_lookahead(&mut self, distance: usize) -> SyntaxToken {
-        self.ensure_cached(distance);
+    /// Moves forward to an offset, which can lie inside a token that was read in another mode.
+    fn move_to(&mut self, mut offset: TextSize) {
+        self.rescanned.clear();
 
-        match self.cached_tokens.get(distance) {
-            Some(token) => share_token(token),
-            None => panic!("lexer cache did not contain requested lookahead token"),
-        }
-    }
-
-    fn uncached_lookahead(&mut self, distance: usize) -> SyntaxToken {
-        let mut offset = self.cursor;
-        let mut token = self.scan_token_at(offset, LexerScanMode::Normal);
-
-        for _ in 0..distance {
-            if is_eof(&token) {
-                return token;
+        loop {
+            while !self.tokens[self.next].is_end_of_file() && self.tokens[self.next].full_range().end() <= offset {
+                self.next += 1;
             }
 
+            if self.tokens[self.next].full_range().start() == offset {
+                break;
+            }
+
+            let token = self.scan_token_at(offset, LexerScanMode::Normal);
+            let reached_end = token.is_end_of_file();
+
             offset = token.full_range().end();
-            token = self.scan_token_at(offset, LexerScanMode::Normal);
+            self.rescanned.push(token);
+
+            if reached_end {
+                break;
+            }
+        }
+
+        self.rescanned.reverse();
+    }
+
+    /// Reads a part of a token. What is wrong with it joins the diagnostics where its text stands in the source.
+    fn scan_token_at(&mut self, offset: TextSize, mode: LexerScanMode) -> SyntaxToken {
+        let scan = scan_token_at(&self.snapshot, offset, mode);
+
+        // A bag shares its diagnostics with its clones.
+        let diagnostics = scan.diagnostics().clone();
+        let token = scan.into_token();
+
+        if !diagnostics.is_empty() {
+            let end = token.full_range().end();
+
+            let is_before = |diagnostic: &&Diagnostic| {
+                diagnostic
+                    .primary_span()
+                    .is_some_and(|span| span.resolve(&self.snapshot).range().start() < end)
+            };
+
+            self.diagnostics = self
+                .diagnostics
+                .iter()
+                .take_while(is_before)
+                .chain(diagnostics.iter())
+                .chain(self.diagnostics.iter().skip_while(is_before))
+                .cloned()
+                .collect();
         }
 
         token
     }
-
-    fn cached_lookahead_window(&mut self, len: usize) -> Vec<SyntaxToken> {
-        self.ensure_cached(len - 1);
-
-        self.cached_tokens.iter().take(len).map(share_token).collect()
-    }
-
-    fn uncached_lookahead_window(&mut self, len: usize) -> Vec<SyntaxToken> {
-        let mut tokens = Vec::with_capacity(len);
-        let mut offset = self.cursor;
-
-        while tokens.len() < len {
-            let token = self.scan_token_at(offset, LexerScanMode::Normal);
-            let reached_eof = is_eof(&token);
-            let next_offset = token.full_range().end();
-
-            tokens.push(token);
-
-            if reached_eof {
-                fill_with_eof(&mut tokens, len, next_offset);
-                break;
-            }
-
-            offset = next_offset;
-        }
-
-        tokens
-    }
-
-    fn ensure_cached(&mut self, distance: usize) {
-        while self.cached_tokens.len() <= distance {
-            if let Some(eof) = self.cached_tokens.last().filter(|token| is_eof(token)) {
-                let eof_offset = eof.start();
-
-                fill_with_eof(&mut self.cached_tokens, distance + 1, eof_offset);
-                return;
-            }
-
-            let offset = match self.cached_tokens.last() {
-                Some(token) => token.full_range().end(),
-                None => self.cursor,
-            };
-
-            let token = self.scan_token_at(offset, LexerScanMode::Normal);
-
-            self.cached_tokens.push(token);
-        }
-    }
-
-    fn scan_token_at(&mut self, offset: TextSize, mode: LexerScanMode) -> SyntaxToken {
-        let scan = scan_token_at(&self.snapshot, offset, mode);
-
-        self.record_diagnostics(scan.diagnostics());
-
-        scan.into_token()
-    }
-
-    fn record_diagnostics(&mut self, diagnostics: &DiagnosticBag) {
-        if diagnostics.is_empty() {
-            return;
-        }
-
-        self.diagnostics = self.diagnostics.merged(diagnostics);
-    }
-
-    fn advance_after_consuming(&mut self, token: &SyntaxToken) {
-        if is_eof(token) {
-            self.cursor = token.full_range().end();
-            return;
-        }
-
-        self.cursor = token.full_range().end();
-
-        if self.cache_policy == LexerCachePolicy::CacheTokens && !self.cached_tokens.is_empty() {
-            self.cached_tokens.remove(0);
-        }
-    }
-}
-
-fn is_eof(token: &SyntaxToken) -> bool {
-    token.is_end_of_file()
-}
-
-fn fill_with_eof(tokens: &mut Vec<SyntaxToken>, len: usize, offset: TextSize) {
-    while tokens.len() < len {
-        tokens.push(SyntaxToken::end_of_file(offset));
-    }
-}
-
-fn share_token(token: &SyntaxToken) -> SyntaxToken {
-    // SyntaxToken clones copy compact range/kind data and share immutable trivia storage.
-    token.clone()
 }
 
 #[cfg(test)]
@@ -274,7 +181,7 @@ mod tests {
     use bray_testing::{assert_goal_state_diagnostics, diagnostics_of_kind};
     use std::ops::Deref;
 
-    use super::{LexerCachePolicy, LexerTokenSource};
+    use super::LexerTokenSource;
     use crate::test_support::{diagnostic_kinds, token_kinds};
     use bray_source::{SourceSnapshot, TextRange, TextSize};
     use bray_syntax::{SyntaxKind, SyntaxToken, SyntaxTrivia};
@@ -285,7 +192,8 @@ mod tests {
 
         let mut source = LexerTokenSource::new(snapshot);
 
-        let token = source.peek();
+        // The comparison below outlives the borrow of the source.
+        let token = source.peek().clone();
 
         assert_eq!(token.kind(), SyntaxKind::IdentifierToken);
         assert_eq!(token_text(source.source().text(), &token), "ab");
@@ -301,25 +209,13 @@ mod tests {
     }
 
     #[test]
-    fn lookahead_windows_are_zero_based_and_do_not_advance() {
-        let snapshot = snapshot("a b c");
+    fn lookahead_is_zero_based_and_does_not_advance() {
+        let source = LexerTokenSource::new(snapshot("a b c"));
 
-        let mut source = LexerTokenSource::new(snapshot);
-
-        let first = source.lookahead(0);
-        let second = source.lookahead(1);
-        let third = source.lookahead(2);
-
-        assert_eq!(token_text(source.source().text(), &first), "a");
-        assert_eq!(token_text(source.source().text(), &second), "b");
-        assert_eq!(token_text(source.source().text(), &third), "c");
-
-        let window = source.lookahead_window(4);
-
-        let texts: Vec<&str> = window.iter().map(|token| token_text(source.source().text(), token)).collect();
+        let texts = [0, 1, 2, 3].map(|distance| token_text(source.source().text(), source.lookahead(distance)));
 
         assert_eq!(texts, ["a", "b", "c", ""]);
-        assert_eq!(window[3].kind(), SyntaxKind::EndOfFileToken);
+        assert_eq!(source.lookahead(3).kind(), SyntaxKind::EndOfFileToken);
         assert_eq!(source.current_offset(), TextSize::ZERO);
     }
 
@@ -352,7 +248,7 @@ mod tests {
 
         let mut source = LexerTokenSource::new(snapshot);
 
-        let peeked = source.peek();
+        let peeked = source.peek().clone();
         let consumed = source.consume();
         let consumed_again = source.consume();
 
@@ -385,7 +281,7 @@ mod tests {
     fn lookahead_past_eof_returns_eof() {
         let snapshot = snapshot("a");
 
-        let mut source = LexerTokenSource::new(snapshot);
+        let source = LexerTokenSource::new(snapshot);
 
         let token = source.lookahead(5);
 
@@ -395,33 +291,13 @@ mod tests {
     }
 
     #[test]
-    fn cache_policy_can_disable_token_caching() {
-        let snapshot = snapshot("a b");
-
-        let mut source = LexerTokenSource::with_cache_policy(snapshot, LexerCachePolicy::DoNotCacheTokens);
-
-        assert_eq!(source.cache_policy(), LexerCachePolicy::DoNotCacheTokens);
-
-        let peeked = source.peek();
-        let lookahead = source.lookahead(1);
-        let first = source.consume();
-        let second = source.consume();
-
-        assert_eq!(token_text(source.source().text(), &peeked), "a");
-        assert_eq!(token_text(source.source().text(), &lookahead), "b");
-        assert_eq!(token_text(source.source().text(), &first), "a");
-        assert_eq!(token_text(source.source().text(), &second), "b");
-        assert_eq!(source.consume().kind(), SyntaxKind::EndOfFileToken);
-    }
-
-    #[test]
     fn tuple_index_scan_after_dot_has_a_parser_driven_entrypoint() {
         let snapshot = snapshot(".1");
 
         let mut source = LexerTokenSource::new(snapshot);
 
         let dot = source.consume();
-        let cached_ordinary_next = source.lookahead(0);
+        let cached_ordinary_next = source.lookahead(0).clone();
         let tuple_index = source.consume_tuple_element_index_after_dot();
 
         assert_eq!(token_text(source.source().text(), &dot), ".");
@@ -597,35 +473,30 @@ mod tests {
 
     #[test]
     fn type_punctuation_runs_keep_longest_expression_tokens() {
-        for policy in [
-            LexerCachePolicy::CacheTokens,
-            LexerCachePolicy::DoNotCacheTokens,
-        ] {
-            let mut source = LexerTokenSource::with_cache_policy(snapshot("&&&&&T >>>>>T &&+ <&T"), policy);
+        let mut source = LexerTokenSource::new(snapshot("&&&&&T >>>>>T &&+ <&T"));
 
-            let expected = [
-                SyntaxKind::AmpersandAmpersandToken,
-                SyntaxKind::AmpersandAmpersandToken,
-                SyntaxKind::AmpersandToken,
-                SyntaxKind::IdentifierToken,
-                SyntaxKind::GreaterGreaterToken,
-                SyntaxKind::GreaterGreaterToken,
-                SyntaxKind::GreaterToken,
-                SyntaxKind::IdentifierToken,
-                SyntaxKind::AmpersandAmpersandToken,
-                SyntaxKind::PlusToken,
-                SyntaxKind::LessToken,
-                SyntaxKind::AmpersandToken,
-                SyntaxKind::IdentifierToken,
-            ];
+        let expected = [
+            SyntaxKind::AmpersandAmpersandToken,
+            SyntaxKind::AmpersandAmpersandToken,
+            SyntaxKind::AmpersandToken,
+            SyntaxKind::IdentifierToken,
+            SyntaxKind::GreaterGreaterToken,
+            SyntaxKind::GreaterGreaterToken,
+            SyntaxKind::GreaterToken,
+            SyntaxKind::IdentifierToken,
+            SyntaxKind::AmpersandAmpersandToken,
+            SyntaxKind::PlusToken,
+            SyntaxKind::LessToken,
+            SyntaxKind::AmpersandToken,
+            SyntaxKind::IdentifierToken,
+        ];
 
-            for kind in expected {
-                assert_eq!(source.peek().kind(), kind);
-                assert_eq!(source.consume().kind(), kind);
-            }
-
-            assert!(source.diagnostics().is_empty());
+        for kind in expected {
+            assert_eq!(source.peek().kind(), kind);
+            assert_eq!(source.consume().kind(), kind);
         }
+
+        assert!(source.diagnostics().is_empty());
     }
 
     #[test]
@@ -640,33 +511,47 @@ mod tests {
     }
 
     #[test]
-    fn generic_close_probe_preserves_cursor_and_deferred_diagnostics() {
-        for policy in [
-            LexerCachePolicy::CacheTokens,
-            LexerCachePolicy::DoNotCacheTokens,
+    fn generic_close_probe_keeps_the_position() {
+        for (text, expected) in [
+            (" /* c */ >==", true),
+            ("\r>", false),
+            ("&&T", false),
+            ("/*", false),
         ] {
-            for (text, expected) in [
-                (" /* c */ >==", true),
-                ("\r>", false),
-                ("&&T", false),
-                ("/*", false),
-            ] {
-                let mut source = LexerTokenSource::with_cache_policy(snapshot(text), policy);
-                let offset = source.current_offset();
+            let mut source = LexerTokenSource::new(snapshot(text));
+            let offset = source.current_offset();
 
-                assert_eq!(source.at_generic_close(), expected, "{text}");
-                assert_eq!(source.current_offset(), offset);
-                assert!(source.diagnostics().is_empty());
+            assert_eq!(source.at_generic_close(), expected, "{text}");
+            assert_eq!(source.current_offset(), offset);
 
-                if expected {
-                    assert_eq!(source.consume_type_punctuation().kind(), SyntaxKind::GreaterToken);
-                } else {
-                    source.consume();
-                }
-
-                assert_eq!(!source.diagnostics().is_empty(), text == "\r>" || text == "/*");
+            if expected {
+                assert_eq!(source.consume_type_punctuation().kind(), SyntaxKind::GreaterToken);
             }
         }
+    }
+
+    #[test]
+    fn a_part_of_a_token_is_read_again_until_the_tokens_of_the_source_continue() {
+        let mut source = LexerTokenSource::new(snapshot("x.1.2.3 >>= y"));
+
+        source.consume();
+        source.consume();
+
+        assert_eq!(source.consume_tuple_element_index_after_dot().range().start(), TextSize::new(2));
+
+        let rest = [0, 1, 2].map(|distance| token_text(source.source().text(), source.lookahead(distance)));
+
+        assert_eq!(rest, [".", "2.3", ">>="]);
+
+        let mut fork = source.clone();
+
+        fork.consume();
+        fork.consume();
+
+        assert_eq!(fork.consume_type_punctuation().kind(), SyntaxKind::GreaterToken);
+        assert_eq!(fork.peek().kind(), SyntaxKind::GreaterEqualsToken);
+        assert_eq!(token_text(fork.source().text(), fork.lookahead(1)), "y");
+        assert_eq!(token_text(source.source().text(), source.peek()), ".");
     }
 
     #[test]
@@ -1051,15 +936,19 @@ mod tests {
     }
 
     #[test]
-    fn repeated_uncached_lookahead_deduplicates_lexical_diagnostics() {
-        let mut source = LexerTokenSource::with_cache_policy(snapshot("$"), LexerCachePolicy::DoNotCacheTokens);
+    fn diagnostics_of_a_part_of_a_token_keep_the_order_of_the_source() {
+        let mut source = LexerTokenSource::new(snapshot("x.01 $"));
 
-        assert_eq!(source.lookahead(0).kind(), SyntaxKind::InvalidToken);
-        assert_eq!(source.lookahead(0).kind(), SyntaxKind::InvalidToken);
+        source.consume();
+        source.consume();
+        source.consume_tuple_element_index_after_dot();
 
         assert_eq!(
             diagnostic_kinds(source.diagnostics()),
-            [DiagnosticKind::LexicalInvalidCharacter]
+            [
+                DiagnosticKind::LexicalMalformedNumericLiteral,
+                DiagnosticKind::LexicalInvalidCharacter
+            ]
         );
     }
 
