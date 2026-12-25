@@ -66,7 +66,9 @@ impl BodyPremises<'_> {
         let mut vouched = Vec::new();
         let mut seen = HashSet::new();
 
-        for evidence in &TrustedConditions::find(self, known, &owners)?.evidence {
+        let (conditions, _) = TrustedConditions::collect(self, known, &owners)?;
+
+        for evidence in &conditions.evidence {
             visit_parts(&evidence.condition, &mut |part| {
                 if matches!(part.kind(), ExecutionConditionKind::Trusted(_)) && seen.insert(part.clone()) {
                     vouched.push(part.clone());

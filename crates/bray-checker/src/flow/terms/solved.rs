@@ -517,6 +517,7 @@ impl ArgumentTerm {
 }
 
 /// What holds a value in a body.
+#[derive(Clone, Copy)]
 pub(in crate::flow) enum Holder {
     Value(MirValueId),
     Storage,
@@ -525,8 +526,12 @@ pub(in crate::flow) enum Holder {
 }
 
 impl TermsAt<'_> {
-    /// Visits what each storage and each value of the body holds, with its type.
-    pub(in crate::flow) fn visit_held(&self, mut visit: impl FnMut(Holder, TypeId, &ExecutionCondition)) {
+    /// Visits what each storage and each value of the body holds, with its type, as far as the holder is wanted.
+    pub(in crate::flow) fn visit_held(
+        &self,
+        is_wanted: impl Fn(Holder, TypeId) -> bool,
+        mut visit: impl FnMut(Holder, TypeId, ExecutionCondition),
+    ) {
         let unit = self.analysis.unit;
 
         for ((id, storage), term) in unit.storages_with_ids().zip(self.state.storages.iter()) {
@@ -539,19 +544,23 @@ impl TermsAt<'_> {
                     Holder::Storage
                 };
 
-                visit(
-                    holder,
-                    storage.ty(),
-                    &self.analysis.without_inner_borrows(self.state, term.clone()),
-                );
+                if is_wanted(holder, storage.ty()) {
+                    let term = self.analysis.without_inner_borrows(self.state, term.clone());
+
+                    visit(holder, storage.ty(), term);
+                }
             }
         }
 
         for (index, (value, term)) in unit.values().iter().zip(self.state.values.iter()).enumerate() {
             if let Some(term) = term {
-                let term = self.analysis.without_inner_borrows(self.state, term.clone());
+                let holder = Holder::Value(value_id(unit.unit(), index));
 
-                visit(Holder::Value(value_id(unit.unit(), index)), value.ty(), &term);
+                if is_wanted(holder, value.ty()) {
+                    let term = self.analysis.without_inner_borrows(self.state, term.clone());
+
+                    visit(holder, value.ty(), term);
+                }
             }
         }
     }

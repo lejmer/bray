@@ -40,6 +40,38 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         known: &'find KnownFacts,
         owners: &BodyTerms<'_>,
     ) -> Result<Self, SemanticValueStoreError> {
+        let (mut conditions, owned) = Self::collect(premises, known, owners)?;
+
+        // Only a pointer to a variable of the body can tell that the variable lost its value.
+        let addressed = conditions.origins.addressed();
+
+        for step in conditions.steps.values_mut() {
+            step.changes.retain_mut(|change| {
+                change
+                    .changed
+                    .retain(|origin| !matches!(origin, Origin::Storage(_)) || addressed.contains(origin));
+
+                change.affects_memory()
+            });
+        }
+
+        conditions.add_scope_ends(&addressed);
+        conditions.find_held(owners);
+
+        if conditions.evidence.iter().any(|evidence| evidence.condition.names_owner()) {
+            conditions.known = Cow::Owned(premises.with_owners(known, &owned, &conditions.edges)?);
+        }
+
+        Ok(conditions)
+    }
+
+    /// Collects the evidence and the goals of the body, with the inputs of its calls by owner. Whoever asks where the
+    /// evidence holds needs `find`.
+    pub(super) fn collect(
+        premises: &'find BodyPremises<'body>,
+        known: &'find KnownFacts,
+        owners: &BodyTerms<'_>,
+    ) -> Result<(Self, HashMap<MirOperationId, CallInputs>), SemanticValueStoreError> {
         let mut conditions = Self {
             premises,
             known: Cow::Borrowed(known),
@@ -85,27 +117,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             result?;
         }
 
-        // Only a pointer to a variable of the body can tell that the variable lost its value.
-        let addressed = conditions.origins.addressed();
-
-        for step in conditions.steps.values_mut() {
-            step.changes.retain_mut(|change| {
-                change
-                    .changed
-                    .retain(|origin| !matches!(origin, Origin::Storage(_)) || addressed.contains(origin));
-
-                change.affects_memory()
-            });
-        }
-
-        conditions.add_scope_ends(&addressed);
-        conditions.find_held(owners);
-
-        if conditions.evidence.iter().any(|evidence| evidence.condition.names_owner()) {
-            conditions.known = Cow::Owned(premises.with_owners(known, &owned, &conditions.edges)?);
-        }
-
-        Ok(conditions)
+        Ok((conditions, owned))
     }
 
     /// Adds where variables that some pointer leads to go out of scope.
