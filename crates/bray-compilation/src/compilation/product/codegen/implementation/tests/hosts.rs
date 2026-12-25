@@ -441,8 +441,12 @@ fn timed_synchronous_entries_repeat_inside_one_runtime_root() {
     assert!(callback.contains(bray_runtime_abi::PERFORMANCE_INTERVAL_BEGIN_SYMBOL));
     assert!(callback.contains(bray_runtime_abi::PERFORMANCE_INTERVAL_END_SYMBOL));
     assert!(callback.contains("performance.iteration"));
-    assert!(callback.contains("root.performance.succeeded"));
-    assert!(callback.contains("root.performance.state.value"));
+
+    // Another round needs the success of the round before it, not only a count that is still open.
+    assert!(
+        callback.contains("%performance.iteration.more = and i1 %performance.iteration.within_count, %"),
+        "{callback}"
+    );
 
     let interval_end = callback
         .find(bray_runtime_abi::PERFORMANCE_INTERVAL_END_SYMBOL)

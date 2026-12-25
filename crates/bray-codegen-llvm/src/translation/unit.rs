@@ -10,6 +10,7 @@ mod edge;
 mod effect;
 mod forwarding;
 mod memory;
+mod merge;
 mod numeric;
 mod outgoing;
 mod packed;
