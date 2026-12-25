@@ -161,9 +161,9 @@ The built-in traits and contracts are:
 
 The built-in default storage policy is `Heap`.
 
-Bray provides the named generic implementation `impl HeapStorage = Heap(Storage<T>)` with the exact `Storage<T>` members
-and contracts defined by [type forms](../types/type-forms.md). Its `release` also executes totally, because freeing the
-memory of a box can't fail.
+Bray provides the named generic implementation `impl HeapStorage = Heap(Storage<T>)`. It has the members and
+contracts of `Storage<T>` defined by [type forms](../types/type-forms.md), and its `release` also executes totally,
+because freeing memory can't fail.
 
 For each target-available integer scalar type `T`, Bray provides exact implementations for:
 
