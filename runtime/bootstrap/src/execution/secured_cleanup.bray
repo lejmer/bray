@@ -1,0 +1,702 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.execution;
+
+using core.atomic;
+using core.memory;
+using core.target;
+using std.memory;
+using std.numeric;
+using internal std.memory;
+using internal bray.runtime.bootstrap;
+using internal bray.runtime.bootstrap.host;
+using internal bray.runtime.bootstrap.outgoing;
+using internal bray.runtime.bootstrap.scheduler;
+using internal bray.runtime.bootstrap.storage;
+using internal bray.runtime.bootstrap.task;
+
+// Synchronous code can end a value with an asynchronous finalizer on any thread, and it has to
+// wait there. The value's admission secures that wait, so ending the value never allocates.
+//
+// Every open execution keeps a free task cell and scheduler row for each secured wait that isn't
+// running in it. Ordinary tasks grow the tables before they use these. A thread that has no
+// execution joins the shared one, which exists as long as a wait can be secured.
+
+// The first level. Each further one doubles it, so a program rarely secures more storage.
+internal const FIRST_LEVEL: usize = 4;
+
+// Admits owners whose end can wait, `waits` of them. The bundle has an extra record for each task that ends one.
+@abi(c)
+trusted internal func waiting_admission(
+    pos pointer: DataPointer<bray.runtime.bootstrap.storage.Bundle>,
+    pos waits: usize,
+    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+)
+    requires(
+        trusted bray.runtime.bootstrap.pool.protocol_access(),
+        trusted core.memory.valid_read<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer, count = 1),
+        trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer),
+        trusted core.memory.aligned_for<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer),
+        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
+        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
+    )
+    uses(raw_memory, unchecked_alias)
+{
+    let bundle = trusted std.memory.read<bray.runtime.bootstrap.storage.Bundle>(pointer);
+    let synchronization = trusted &bray.runtime.bootstrap.host.synchronization_pointer().*;
+
+    if trusted secure_waits(synchronization, waits)
+    {
+        if trusted bray.runtime.bootstrap.outgoing.accept(bundle)
+        {
+            return;
+        }
+    }
+
+    _ = core.atomic.fetch_sub<usize, 3>(&synchronization.cleanup_waits, waits);
+
+    trusted refuse_waits(outcome);
+}
+
+trusted internal func refuse_waits(pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
+    requires(
+        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
+        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
+    )
+    uses(raw_memory, unchecked_init)
+{
+    trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(
+        outcome,
+        bray.runtime.bootstrap.allocation_failure(bray.runtime.bootstrap.consume_address())
+    );
+}
+
+@abi(c)
+trusted internal func waiting_discharge(
+    pos pointer: DataPointer<bray.runtime.bootstrap.storage.Bundle>,
+    pos waits: usize
+)
+    requires(
+        trusted bray.runtime.bootstrap.pool.protocol_access(),
+        trusted core.memory.valid_read<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer, count = 1),
+        trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer),
+        trusted core.memory.aligned_for<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer),
+    )
+    uses(raw_memory, unchecked_alias, intrinsic)
+{
+    let synchronization = trusted &bray.runtime.bootstrap.host.synchronization_pointer().*;
+
+    trusted bray.runtime.bootstrap.outgoing.discharge(pointer);
+
+    if core.atomic.fetch_sub<usize, 3>(&synchronization.cleanup_waits, waits) < waits
+    {
+        trusted core.target.abort();
+    }
+}
+
+// Counts the waits. The caller withdraws them again if this or a later step is refused.
+trusted internal func secure_waits(
+    pos synchronization: &bray.runtime.bootstrap.host.Synchronization,
+    pos waits: usize
+) -> bool
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    let required = core.atomic.fetch_add<usize, 3>(&synchronization.cleanup_waits, waits) + waits;
+
+    if required <= core.atomic.load<usize, 1>(&synchronization.cleanup_level)
+    {
+        return true;
+    }
+
+    // Generated code admits the owner inside the program's own entry.
+    let entered = trusted lambda()
+        ensures(
+            trusted bray.runtime.bootstrap.entry.native_entry(),
+            trusted bray.runtime.bootstrap.host.product.native_host()
+        )
+        executes(pure, total) {};
+
+    entered();
+
+    return match consume catch trusted raise_level(required)
+    {
+        case Ok(raised) { yield raised; }
+        case Error(_) { yield false; }
+    };
+}
+
+internal func level_for(pos required: usize) -> usize
+    ensures(result >= required)
+{
+    let mut level = FIRST_LEVEL;
+
+    while level < required
+    {
+        level = if level > std.numeric.USIZE_MAX / 2
+        {
+            yield required;
+        }
+        else
+        {
+            yield level * 2;
+        };
+    }
+
+    return level;
+}
+
+trusted internal func raise_level(pos required: usize) -> bool
+    requires(
+        required != 0,
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+{
+    let level = level_for(required);
+
+    loop
+    {
+        match consume trusted next_unsecured(required, level)
+        {
+            case Ok(execution)
+            {
+                if execution matches none
+                {
+                    return true;
+                }
+
+                let owner = trusted take_pin(execution);
+                let secured = trusted secure_execution(&owner, level);
+
+                trusted release_pin(owner);
+
+                if !secured
+                {
+                    return false;
+                }
+            }
+            case Error(open)
+            {
+                if !open || !trusted form_shared()
+                {
+                    return false;
+                }
+            }
+        }
+    }
+}
+
+internal predicate pinned_result(owner: &Result<(Reference?), bool>) = owner matches Error(_) || optional_pin(
+    owner = present_result(owner)
+);
+
+internal const func present_result(pos owner: &Result<(Reference?), bool>) -> &(Reference?)
+    requires(owner matches Ok(_))
+    executes(pure, total)
+{
+    return match owner
+    {
+        case Ok(value) { yield &value; }
+        case Error(_) { panic("missing execution"); }
+    };
+}
+
+// Returns an open execution that lacks storage for `target` waits. If none does, it publishes the
+// level. The error says whether the host is open and only the shared execution is missing.
+trusted internal func next_unsecured(pos required: usize, pos target: usize) -> Result<(Reference?), bool>
+    requires(trusted bray.runtime.bootstrap.host.product.native_host())
+    ensures(trusted pinned_result(owner = &result))
+{
+    let lease = bray.runtime.bootstrap.host.host_access();
+
+    if !lease.active
+    {
+        return Error(false);
+    }
+
+    let synchronization = trusted bray.runtime.bootstrap.host.lease_synchronization(&lease);
+
+    if core.atomic.load<usize, 0>(&synchronization.cleanup_level) >= required
+    {
+        return Ok(none);
+    }
+
+    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+    let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
+
+    if host.transitioning
+    {
+        return Error(false);
+    }
+
+    if host.cleanup_execution == 0
+    {
+        return Error(true);
+    }
+
+    let mut address = host.open_executions;
+
+    while address != 0
+    {
+        let execution = open_reference(address);
+        let value = trusted domain(&execution);
+
+        if core.atomic.load<usize, 0>(&value.secured) < target
+        {
+            let selected: Reference? = trusted pin(&execution);
+
+            return Ok(selected);
+        }
+
+        address = core.atomic.load<usize, 0>(&value.next);
+    }
+
+    core.atomic.store<usize, 2>(&synchronization.cleanup_level, target);
+
+    return Ok(none);
+}
+
+// An execution leaves the list under the host lock before its storage can end.
+trusted internal func open_reference(pos address: usize) -> Reference
+    requires(address != 0)
+    ensures(trusted retained(owner = &result))
+    uses(intrinsic)
+{
+    return
+    {
+        acquisition = Acquisition {},
+        pointer = std.memory.counted_pointer<Domain>(
+            trusted core.target.from_exposed_address<Domain>(address = address)
+        )
+    };
+}
+
+trusted internal func secure_execution(pos owner: &Reference, pos count: usize) -> bool
+    requires(count != 0, trusted retained(owner = owner), trusted bray.runtime.bootstrap.host.product.native_host())
+    ensures(trusted retained(owner = owner))
+{
+    let value = trusted domain(owner);
+
+    if !trusted bray.runtime.bootstrap.task.secure_cells(&value.arena, count)
+    {
+        return false;
+    }
+
+    if !trusted bray.runtime.bootstrap.scheduler.secure_entries(trusted scheduler_reference(owner), count)
+    {
+        return false;
+    }
+
+    let mut previous = core.atomic.load<usize, 0>(&value.secured);
+
+    while previous < count
+    {
+        let (observed, exchanged) = core.atomic.compare_exchange<usize, 3, 1>(
+            &value.secured,
+            expected = previous,
+            desired = count
+        );
+
+        if exchanged
+        {
+            return true;
+        }
+
+        previous = observed;
+    }
+
+    return true;
+}
+
+// Other modules reach the storage for waits only through this published entry.
+@abi(c)
+trusted internal func secure_open(pos execution: usize, pos count: usize) -> bool
+    requires(count != 0, trusted bray.runtime.bootstrap.host.product.native_host())
+{
+    if execution == 0
+    {
+        return false;
+    }
+
+    let owner = open_reference(execution);
+
+    return trusted secure_execution(&owner, count);
+}
+
+// Every secured wait can run in the execution once it is open.
+trusted internal func open_execution(pos owner: &Owner) -> bool
+    requires(trusted open_owner(owner = owner), trusted bray.runtime.bootstrap.host.product.native_host())
+    ensures(trusted open_owner(owner = owner))
+    uses(foreign_call, intrinsic)
+{
+    let value = trusted domain(&owner.execution);
+
+    loop
+    {
+        let address = trusted core.target.expose_address<Domain>(owner.execution.pointer.address);
+
+        let (level, securing) =
+        {
+            let lease = bray.runtime.bootstrap.host.host_access();
+
+            if !lease.active
+            {
+                return false;
+            }
+
+            let synchronization = trusted bray.runtime.bootstrap.host.lease_synchronization(&lease);
+            let level = core.atomic.load<usize, 0>(&synchronization.cleanup_level);
+
+            let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+            let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
+
+            if core.atomic.load<usize, 0>(&value.secured) >= level
+            {
+                core.atomic.store<usize, 0>(&value.next, host.open_executions);
+
+                host.open_executions = address;
+
+                return true;
+            }
+
+            yield (level, host.cleanup_securing);
+        };
+
+        if let ?secure = securing
+        {
+            if !trusted secure(address, level)
+            {
+                return false;
+            }
+        }
+        else
+        {
+            // A level is published only after the way to reach it.
+            trusted core.target.abort();
+        }
+    }
+}
+
+internal predicate open_owner(owner: &Owner) = service_owner(owner = owner) && retained(owner = &owner.execution) &&
+    pinned(owner = &owner.execution);
+
+// The last service owner withdraws the execution. One that never opened isn't in the list.
+trusted internal func withdraw_execution(pos owner: &Reference)
+    requires(trusted retained(owner = owner), trusted bray.runtime.bootstrap.host.product.native_host())
+    ensures(trusted retained(owner = owner))
+    uses(intrinsic)
+{
+    let lease = bray.runtime.bootstrap.host.host_access();
+
+    if !lease.active
+    {
+        trusted core.target.abort();
+    }
+
+    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+    let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
+    let withdrawn = trusted core.target.expose_address<Domain>(owner.pointer.address);
+    let next = core.atomic.load<usize, 0>(&(trusted domain(owner)).next);
+
+    if host.open_executions == withdrawn
+    {
+        host.open_executions = next;
+
+        return;
+    }
+
+    let mut address = host.open_executions;
+
+    while address != 0
+    {
+        let execution = open_reference(address);
+        let value = trusted domain(&execution);
+        let following = core.atomic.load<usize, 0>(&value.next);
+
+        if following == withdrawn
+        {
+            core.atomic.store<usize, 0>(&value.next, next);
+
+            return;
+        }
+
+        address = following;
+    }
+}
+
+// Forms the shared execution, unless another thread has published one in the meantime.
+trusted internal func form_shared() -> bool
+    requires(
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+{
+    if !trusted prepare_shared_key()
+    {
+        return false;
+    }
+
+    let formed = trusted form_domain(shared_configuration(), 0, shared = true);
+
+    if formed matches none
+    {
+        return false;
+    }
+
+    let owner = trusted take_owner(formed);
+
+    let opened = trusted ensure_workers(&owner.execution) == 0 && trusted ensure_deadlines(&owner.execution) == 0 &&
+        trusted open_execution(&owner);
+
+    let rejected = if opened
+    {
+        yield trusted publish_shared(owner);
+    }
+    else
+    {
+        let unpublished: Owner? = owner;
+
+        yield unpublished;
+    };
+
+    if rejected matches ?_
+    {
+        trusted close_shared(trusted take_owner(rejected));
+    }
+
+    return opened;
+}
+
+trusted internal func prepare_shared_key() -> bool
+    requires(trusted bray.runtime.bootstrap.entry.native_entry())
+{
+    let prepare = trusted lambda()
+        requires(trusted bray.runtime.bootstrap.entry.native_entry())
+        ensures(trusted bray.runtime.bootstrap.host.attachment.native_acquisition())
+        executes(pure, total) {};
+
+    trusted prepare();
+
+    let attachment = trusted bray.runtime.bootstrap.host.attachment.acquire();
+
+    if attachment.status != 0
+    {
+        return false;
+    }
+
+    let status = trusted bray.runtime.bootstrap.host.prepare_execution_key(&attachment);
+
+    return trusted bray.runtime.bootstrap.host.attachment.finish(attachment) == 0 && status == 0;
+}
+
+trusted internal func publish_shared(pos owner: Owner) -> Owner?
+    requires(trusted open_owner(owner = &owner))
+    ensures(trusted optional_owner(owner = &result))
+    uses(intrinsic, layout_reinterpret)
+{
+    let lease = bray.runtime.bootstrap.host.host_access();
+
+    if !lease.active
+    {
+        trusted core.target.abort();
+    }
+
+    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+    let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
+
+    if host.cleanup_execution != 0
+    {
+        return owner;
+    }
+
+    let retirement: bray.runtime.bootstrap.host.CleanupRetirement = retire_shared;
+    let securing: bray.runtime.bootstrap.host.CleanupSecuring = secure_open;
+
+    let address = trusted std.memory.function.to_data<bray.runtime.bootstrap.host.CleanupRetirement>(
+        trusted std.memory.function_address<bray.runtime.bootstrap.host.CleanupRetirement>(retirement)
+    );
+
+    let synchronization = trusted bray.runtime.bootstrap.host.lease_synchronization(&lease);
+
+    core.atomic.store<usize, 2>(&synchronization.cleanup_retirement, trusted core.target.expose_address<u8>(address));
+
+    host.cleanup_securing = securing;
+    host.cleanup_execution = trusted core.target.expose_address<Domain>(owner.execution.pointer.address);
+
+    return none;
+}
+
+@abi(c)
+trusted internal func retire_shared()
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    let published = shared_owner(take_shared());
+
+    // The entry has ended, and its caller still runs on the same native host.
+    let entered = trusted lambda()
+        ensures(
+            trusted bray.runtime.bootstrap.entry.native_entry(),
+            trusted bray.runtime.bootstrap.host.product.native_host()
+        )
+        executes(pure, total) {};
+
+    entered();
+
+    trusted close_shared(published);
+}
+
+trusted internal func take_shared() -> usize
+    uses(intrinsic)
+{
+    let lease = bray.runtime.bootstrap.host.host_access();
+
+    if !lease.active
+    {
+        trusted core.target.abort();
+    }
+
+    let synchronization = trusted bray.runtime.bootstrap.host.lease_synchronization(&lease);
+    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+    let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
+
+    core.atomic.store<usize, 2>(&synchronization.cleanup_level, 0);
+
+    return std.memory.replace<usize>(&mut host.cleanup_execution, 0);
+}
+
+// Takes over the owner that `publish_shared` left in the host.
+trusted internal func shared_owner(pos address: usize) -> Owner
+    ensures(trusted open_owner(owner = &result))
+    uses(intrinsic)
+{
+    if address == 0
+    {
+        trusted core.target.abort();
+    }
+
+    let adopt = trusted lambda(pos execution: Reference) -> Owner
+        ensures(trusted open_owner(owner = &result))
+        executes(pure, total)
+    {
+        return
+        {
+            acquisition = Acquisition {},
+            execution = execution
+        };
+    };
+
+    return adopt(open_reference(address));
+}
+
+trusted internal func close_shared(pos owner: Owner)
+    requires(
+        trusted open_owner(owner = &owner),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+{
+    let selected = current();
+
+    trusted release_pin(trusted close_owner(&selected, owner));
+}
+
+// The value that ends keeps its wait secured, so the shared execution stays published.
+trusted internal func pin_shared() -> Reference
+    ensures(trusted retained(owner = &result), trusted pinned(owner = &result))
+    uses(intrinsic)
+{
+    let lease = bray.runtime.bootstrap.host.host_access();
+
+    if !lease.active
+    {
+        trusted core.target.abort();
+    }
+
+    let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
+    let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
+
+    if host.cleanup_execution == 0
+    {
+        trusted core.target.abort();
+    }
+
+    let execution = open_reference(host.cleanup_execution);
+
+    return trusted pin(&execution);
+}
+
+trusted internal func shared_context(pos attachment: bray.runtime.bootstrap.host.attachment.Owner) -> Context
+    requires(trusted bray.runtime.bootstrap.host.attachment.acquired(owner = &attachment), attachment.status == 0)
+    ensures(trusted context_owned(owner = &result))
+{
+    let execution = pin_shared();
+
+    let mut value = if bray.runtime.bootstrap.host.on_main_thread()
+    {
+        // The established main thread keeps its lane while it waits.
+        let establish = trusted lambda()
+            ensures(trusted bray.runtime.bootstrap.host.native_main_entry())
+            executes(pure, total) {};
+
+        establish();
+
+        trusted bray.runtime.bootstrap.scheduler.join_main(
+            trusted scheduler_reference(&execution),
+            attachment.identity
+        );
+
+        yield trusted root_context(attachment);
+    }
+    else
+    {
+        yield trusted origin_context(attachment);
+    };
+
+    value.binding = internal std.memory.store_without_cleanup<(Binding?)>(trusted pin_binding(execution));
+
+    return value;
+}
+
+internal func shared_configuration() -> Configuration
+    ensures(trusted native_configuration(owner = &result))
+{
+    // An execution of Bray code needs no hooks of a native host.
+    let absent = trusted lambda() -> core.memory.SharedPointer<u8>
+        executes(pure, total)
+    {
+        let address = std.memory.null<u8>();
+
+        let unshared = trusted lambda(pos address: DataPointer<u8>)
+            ensures(trusted core.memory.shared_access<u8>(pointer = address))
+            executes(pure, total) {};
+
+        unshared(address);
+
+        return
+        {
+            address = address
+        };
+    };
+
+    let acquire = trusted lambda() -> Acquisition
+        ensures(trusted configuration_owned(owner = &result))
+        executes(pure, total)
+    {
+        return {};
+    };
+
+    return
+    {
+        acquisition = acquire(),
+        tasks = std.numeric.USIZE_MAX,
+        timers = std.numeric.USIZE_MAX,
+        capabilities = 15,
+        invoke = absent(),
+        admit_context = absent(),
+        release_context = absent(),
+        scope_enter = 0,
+        scope_finish = 0
+    };
+}

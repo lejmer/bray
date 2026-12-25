@@ -429,6 +429,42 @@ trusted internal func insert_attachment(
     return Ok(true);
 }
 
+// Ends the shared cleanup execution once no value whose end can wait is left.
+trusted internal func retire_cleanup_execution()
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+    uses(raw_memory, unchecked_alias, foreign_call, intrinsic, layout_reinterpret)
+{
+    let synchronization = trusted &synchronization_pointer().*;
+
+    // A value that is still alive keeps the storage for its end, and the host open.
+    if core.atomic.load<usize, 1>(&synchronization.cleanup_waits) != 0
+    {
+        return;
+    }
+
+    let address = core.atomic.exchange<usize, 3>(&synchronization.cleanup_retirement, 0);
+
+    if address == 0
+    {
+        return;
+    }
+
+    let callback = trusted std.memory.function.from_data<CleanupRetirement>(
+        trusted core.target.from_exposed_address<u8>(address = address)
+    );
+
+    // Only the published address of a retirement gets here.
+    let published = trusted lambda(pos callback: FunctionPointer<CleanupRetirement>)
+        ensures(trusted core.memory.callable_address_valid<CleanupRetirement>(pointer = callback))
+        executes(pure, total) {};
+
+    published(callback);
+
+    let retire = trusted std.memory.callable_from_pointer<CleanupRetirement>(callback);
+
+    trusted retire();
+}
+
 trusted internal func shutdown_host() -> u32
 {
     let retire_storage = trusted lambda() -> (u32, HostStorage?, Result<std.platform.PlatformStatus, PanicReport>)
@@ -478,7 +514,7 @@ trusted internal func shutdown_host() -> u32
                 {
                     // Independent bindings retire through epoch invalidation and
                     // resident release, including every outstanding callback pin.
-                    if row.provider matches ?_ || row.callers != 0 || !(row.state.phase matches Closed | Failed)
+                    if row.provider matches ?_ || !(row.state.phase matches Closed | Failed)
                     {
                         return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
                     }

@@ -184,7 +184,7 @@ Waiter and queue links needed for mandatory cleanup are admitted before use. Exp
 
 The caller's owner holds the graceful shutdown obligation. The resident host owns product storage and admitted fallback cleanup from formation. Both use one terminal cleanup state and cannot perform cleanup twice. Formation secures the fallback's storage, reporting and execution requirements before publishing the caller owner.
 
-An explicit shutdown attempt closes new entry and checks eligibility. External dependencies that prevent cleanup produce a retryable status while preserving the caller's unresolved owner. The attempt does not wait for those dependencies to disappear. Eligible terminal cleanup may perform asynchronous work where required.
+An explicit shutdown attempt closes new entry and checks eligibility. External dependencies that prevent cleanup produce a retryable status while preserving the caller's unresolved owner. The attempt does not wait for those dependencies to disappear. Terminal cleanup never suspends, because the type of a static is disposable.
 
 This avoids a circular wait when the caller holds a report that it can release only after shutdown returns. Cleanup legality follows ordinary dependency and lifecycle rules. The API adds no language-wide deadlock guarantee.
 

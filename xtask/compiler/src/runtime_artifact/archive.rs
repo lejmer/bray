@@ -109,6 +109,8 @@ mod tests {
             RuntimeAbiRole::ReportMessageRelease,
             RuntimeAbiRole::OutgoingAdmission,
             RuntimeAbiRole::OutgoingDischarge,
+            RuntimeAbiRole::WaitingAdmission,
+            RuntimeAbiRole::WaitingDischarge,
             RuntimeAbiRole::OutgoingActivation,
             RuntimeAbiRole::OutgoingRetirement,
             RuntimeAbiRole::PanicReportSuppression,

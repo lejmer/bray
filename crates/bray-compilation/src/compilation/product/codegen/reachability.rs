@@ -241,6 +241,9 @@ impl Compilation {
 
         let raw = synchronous.as_ref().unwrap_or(raw);
 
+        let crossing = self.expand_boundary_mir(realization, raw, cancellation)?;
+        let raw = crossing.as_ref().unwrap_or(raw);
+
         let empty = self.empty_outgoing_operations(realization, raw, target, cancellation)?;
 
         let admitted = bray_lowering::resolve_empty_admissions(raw, &empty)?;
@@ -248,6 +251,13 @@ impl Compilation {
 
         let expanded = self.expand_lifecycle_mir(realization, raw, cancellation)?;
         let raw = expanded.as_ref().unwrap_or(raw);
+
+        // The expansion adds discharges of its own, so the roles are selected after it.
+        let waiting = self.waiting_outgoing_operations(realization, raw, cancellation)?;
+
+        // The unexpanded body is shared with other options.
+        let secured = (!waiting.is_empty()).then(|| bray_lowering::with_waiting_owners(raw.clone(), &waiting));
+        let raw = secured.as_ref().unwrap_or(raw);
 
         if options.optimization() == OptimizationLevel::None {
             return Ok(raw.clone());

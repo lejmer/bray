@@ -107,6 +107,8 @@ trusted internal func structured_shutdown() -> u32
         return STATUS_RUNTIME_FAILURE;
     }
 
+    trusted bray.runtime.bootstrap.host.retire_cleanup_execution();
+
     let shutdown: u32 = bray.runtime.bootstrap.host.shutdown_host();
 
     // An inactive product still reclaims report pool capacity that failed admission left behind.

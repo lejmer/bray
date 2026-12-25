@@ -27,7 +27,6 @@ trusted internal func root_scope(pos storage: &mut Uninit<Context>) -> EntryScop
             owner = &result.previous
         )
     )
-    uses(intrinsic)
 {
     let nested =
     {
@@ -36,29 +35,70 @@ trusted internal func root_scope(pos storage: &mut Uninit<Context>) -> EntryScop
         yield selected.status == 0 && core.atomic.load<usize, 0>(&(trusted context(&selected)).task) != 0;
     };
 
-    let mut scope = entry_scope(nested);
+    let scope = entry_scope(nested);
 
     if !nested || scope.status != 0
     {
         return scope;
     }
 
-    let access = trusted lambda(pos scope: &EntryScope)
-        requires(
-            trusted view_owned(owner = &scope.current.acquisition),
-            scope.previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(
-                owner = &scope.previous
-            )
+    return trusted install_context(scope, storage, joining = false);
+}
+
+// A thread without an execution joins the shared one until its value has ended.
+trusted internal func shared_scope(pos storage: &mut Uninit<Context>) -> EntryScope
+    requires(
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host()
+    )
+    ensures(
+        trusted view_owned(owner = &result.current.acquisition),
+        trusted optional_current(owner = &result.operation),
+        result.previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(
+            owner = &result.previous
         )
+    )
+{
+    let scope = entry_scope(true);
+
+    if scope.status != 0
+    {
+        return scope;
+    }
+
+    return trusted install_context(scope, storage, joining = true);
+}
+
+trusted internal func install_context(
+    pos mut scope: EntryScope,
+    pos storage: &mut Uninit<Context>,
+    joining: bool
+) -> EntryScope
+    requires(
+        trusted entry_scope_owned(owner = &scope),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host()
+    )
+    ensures(
+        trusted view_owned(owner = &result.current.acquisition),
+        trusted optional_current(owner = &result.operation),
+        result.previous matches none || trusted bray.runtime.bootstrap.host.execution_option_owned(
+            owner = &result.previous
+        )
+    )
+    uses(intrinsic)
+{
+    let access = trusted lambda(pos scope: &EntryScope)
+        requires(trusted entry_scope_owned(owner = scope))
         ensures(
-            trusted view_owned(owner = &scope.current.acquisition),
+            trusted entry_scope_owned(owner = scope),
             trusted bray.runtime.bootstrap.host.attachment.native_acquisition()
         )
         executes(pure, total) {};
 
     trusted access(&scope);
 
-    if scope.current.status != 0
+    if !joining && scope.current.status != 0
     {
         trusted core.target.abort();
     }
@@ -83,11 +123,16 @@ trusted internal func root_scope(pos storage: &mut Uninit<Context>) -> EntryScop
 
     lend(pointer);
 
-    scope.status = trusted commit_driver(
-        pointer,
-        trusted nested_context(&scope.current, attachment),
-        retire = retire_nested_driver
-    );
+    let value = if joining
+    {
+        yield trusted shared_context(attachment);
+    }
+    else
+    {
+        yield trusted nested_context(&scope.current, attachment);
+    };
+
+    scope.status = trusted commit_driver(pointer, value, retire = retire_nested_driver);
 
     if scope.status == 0
     {

@@ -157,6 +157,17 @@ impl CodegenCleanupRequirement {
     pub const fn execution(&self) -> CallableExecution {
         self.execution
     }
+
+    /// Returns whether synchronous code waits for this invocation when it ends the owner.
+    pub fn waits(&self) -> bool {
+        matches!(
+            self.callable.template(),
+            bray_ir::MirUnitKey::GeneratedLifecycle(lifecycle)
+                if lifecycle.execution() == CallableExecution::Asynchronous
+                    && lifecycle.role()
+                        == bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution)
+        )
+    }
 }
 
 /// Ordered generated helpers required to realize one MIR operation.

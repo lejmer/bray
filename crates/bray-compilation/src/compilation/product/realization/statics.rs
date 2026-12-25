@@ -70,14 +70,19 @@ impl Compilation {
         for (operation_id, operation) in mir.operations_with_ids() {
             let result_type = operation_result_type(mir, operation);
 
-            if let bray_ir::MirOperationKind::AdmitOutgoing { owner: bray_ir::MirOutgoingOwner::Value(ty), .. }
-            | bray_ir::MirOperationKind::DischargeOutgoing {
-                owner: bray_ir::MirOutgoingOwner::Value(ty), ..
-            } = operation.kind()
+            if let bray_ir::MirOperationKind::AdmitOutgoing { owner: value, .. }
+            | bray_ir::MirOperationKind::DischargeOutgoing { owner: value, .. } = operation.kind()
+                && let Some(owners) = self.outgoing_owner_types(owner, value, cancellation)?
             {
-                let ty = self.concrete_codegen_type(*ty, owner.substitution(), Some(owner), cancellation)?;
-
-                for (callee, _, execution) in self.owner_outgoing_calls(ty, cancellation)? {
+                for (callee, _, execution) in owners
+                    .into_iter()
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .map(|ty| self.owner_outgoing_calls(ty, cancellation))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into_iter()
+                    .flatten()
+                {
                     if execution == CallableExecution::Asynchronous {
                         dependencies
                             .push(ConcreteCodegenDemand::definition(callee, NativeDemandReason::GeneratedHelper));

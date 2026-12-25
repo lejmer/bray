@@ -26,7 +26,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let count = self.pointer_integer_type().const_int(1, false);
 
-        let bundle = crate::mapping::cleanup::bundle(&self.builder, descriptor.as_pointer_value(), count, self.types)?;
+        let bundle =
+            crate::mapping::cleanup::bundle(&self.builder, descriptor.as_pointer_value(), count, count, self.types)?;
 
         self.invoke_native_runtime(
             MirRuntimeReference::new(RuntimeAbiRole::OutgoingAdmission, self.unit.target().runtime_abi()),
@@ -90,22 +91,53 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 crate::mapping::frame::factory_field(self.types.context(), &self.builder, factory, 1)?
             }
-            bray_ir::MirOutgoingOwner::Value(_) | bray_ir::MirOutgoingOwner::Invocation { .. } => {
-                self.outgoing_descriptors(operation)?
+            bray_ir::MirOutgoingOwner::Value(_)
+            | bray_ir::MirOutgoingOwner::Contents(_)
+            | bray_ir::MirOutgoingOwner::Invocation { .. } => self.outgoing_descriptors(operation)?,
+            bray_ir::MirOutgoingOwner::Held(_) | bray_ir::MirOutgoingOwner::Unused(_) => {
+                panic!("expansion replaces {owner:?} before translation")
             }
         };
 
-        let bundle = crate::mapping::cleanup::bundle(&self.builder, descriptors, count, self.types)?;
+        let waits = matches!(
+            runtime.role(),
+            RuntimeAbiRole::WaitingAdmission | RuntimeAbiRole::WaitingDischarge
+        )
+        .then(|| {
+            let waits = self
+                .outgoing_requirements(operation)
+                .iter()
+                .filter(|requirement| requirement.waits())
+                .count();
 
-        if runtime.role() == RuntimeAbiRole::OutgoingAdmission {
+            u64::try_from(waits).expect("the number of waits fits")
+        });
+
+        // The task that ends a waiting owner has a record of its own.
+        let records = self
+            .pointer_integer_type()
+            .const_int(u64::from(capacity) + waits.unwrap_or_default(), false);
+
+        let bundle = crate::mapping::cleanup::bundle(&self.builder, descriptors, count, records, self.types)?;
+
+        let mut arguments = vec![bundle.into()];
+
+        if let Some(waits) = waits {
+            arguments.push(self.pointer_integer_type().const_int(waits, false).into());
+        }
+
+        if matches!(
+            runtime.role(),
+            RuntimeAbiRole::OutgoingAdmission | RuntimeAbiRole::WaitingAdmission
+        ) {
             let context = self.checked_call_panic_report_context()?;
 
             self.set_pending_call_context(context)?;
 
-            self.invoke_runtime(runtime, &[bundle.into(), context.into()])?;
-        } else {
-            self.invoke_runtime(runtime, &[bundle.into()])?;
+            arguments.push(context.into());
         }
+
+        self.invoke_runtime(runtime, &arguments)?;
 
         Ok(())
     }

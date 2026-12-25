@@ -60,6 +60,11 @@ impl Lowerer<'_> {
         let source = self.source(block.origin());
         let is_clause = self.input.unit().root() == BoundUnitRoot::ExpressionSequence(id);
 
+        if self.active_scopes.is_empty() {
+            // A refused admission leaves the parameters to the caller, so no scope ends them yet.
+            current = self.admit_foreign_parameters(current, &source)?;
+        }
+
         self.active_scopes.push(id.into());
 
         if self.active_scopes.len() == 1 && self.input.unit_kind().protected_frame().is_some() {

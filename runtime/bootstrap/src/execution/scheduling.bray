@@ -28,6 +28,12 @@ trusted internal func select_lane(
         requirements
     );
 
+    // Only the main thread's own wait drives the main lane of a shared execution.
+    if status == 0 && lane.placement == 3 && (trusted domain(owner)).shared && execution.origin != lane.thread
+    {
+        return (lane, 3);
+    }
+
     if status == 0
     {
         if let ?selected = driver

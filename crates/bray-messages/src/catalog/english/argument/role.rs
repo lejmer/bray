@@ -171,6 +171,8 @@ pub(super) const fn format_english_runtime_role(role: DiagnosticRuntimeRole) -> 
         Role::CleanupStorageRelease => "cleanup storage release",
         Role::OutgoingAdmission => "outgoing admission",
         Role::OutgoingDischarge => "outgoing discharge",
+        Role::WaitingAdmission => "waiting admission",
+        Role::WaitingDischarge => "waiting discharge",
         Role::OutgoingActivation => "outgoing activation",
         Role::OutgoingRetirement => "outgoing retirement",
         Role::PanicReportSuppression => "panic report suppression",

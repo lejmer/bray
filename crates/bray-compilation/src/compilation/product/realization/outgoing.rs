@@ -45,6 +45,35 @@ impl Compilation {
         Ok(empty)
     }
 
+    /// Returns the admissions and discharges of concrete owners whose end can wait in synchronous code.
+    pub(in crate::compilation::product) fn waiting_outgoing_operations(
+        &self,
+        owner: &ConcreteCodegenInstance,
+        unit: &bray_ir::MirUnit,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeSet<bray_ir::MirOperationId>, CodegenPreparationError> {
+        let mut waiting = BTreeSet::new();
+
+        for (id, operation) in unit.operations_with_ids() {
+            // A frame that is created or invoked here waits in its own caller.
+            let (MirOperationKind::AdmitOutgoing { owner: value, .. }
+            | MirOperationKind::DischargeOutgoing { owner: value, .. }) = operation.kind()
+            else {
+                continue;
+            };
+
+            for ty in self.outgoing_owner_types(owner, value, cancellation)?.unwrap_or_default() {
+                if self.synchronous_resolution_waits(ty, cancellation)? {
+                    waiting.insert(id);
+
+                    break;
+                }
+            }
+        }
+
+        Ok(waiting)
+    }
+
     pub(super) fn operation_outgoing_requirements(
         &self,
         owner: &ConcreteCodegenInstance,
@@ -54,12 +83,6 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Option<Vec<CodegenCleanupRequirement>>, CodegenPreparationError> {
         match operation {
-            MirOperationKind::AdmitOutgoing { owner: bray_ir::MirOutgoingOwner::Value(ty), .. }
-            | MirOperationKind::DischargeOutgoing { owner: bray_ir::MirOutgoingOwner::Value(ty), .. } => {
-                let ty = self.concrete_codegen_type(*ty, owner.substitution(), Some(owner), cancellation)?;
-
-                self.owner_outgoing_requirements(ty, cancellation).map(Some)
-            }
             MirOperationKind::AdmitOutgoing {
                 owner: bray_ir::MirOutgoingOwner::Invocation { selection, result },
                 ..
@@ -89,7 +112,41 @@ impl Compilation {
                 )
                 .map(Some)
             }
+            MirOperationKind::AdmitOutgoing { owner: value, .. }
+            | MirOperationKind::DischargeOutgoing { owner: value, .. } => {
+                let Some(owners) = self.outgoing_owner_types(owner, value, cancellation)? else {
+                    return Ok(None);
+                };
+
+                let mut requirements = Vec::new();
+
+                for ty in owners {
+                    requirements.extend(self.owner_outgoing_requirements(ty, cancellation)?);
+                }
+
+                Ok(Some(requirements))
+            }
             _ => Ok(None),
+        }
+    }
+
+    /// Returns the concrete types whose own lifecycle actions an admission or discharge covers. An invocation or a frame
+    /// factory covers none.
+    pub(super) fn outgoing_owner_types(
+        &self,
+        owner: &ConcreteCodegenInstance,
+        value: &bray_ir::MirOutgoingOwner,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Vec<TypeId>>, CodegenPreparationError> {
+        let concrete = |ty| self.concrete_codegen_type(ty, owner.substitution(), Some(owner), cancellation);
+
+        match value {
+            bray_ir::MirOutgoingOwner::Value(ty) => Ok(Some(vec![concrete(*ty)?])),
+            bray_ir::MirOutgoingOwner::Contents(ty) => self.boundary_owners(concrete(*ty)?, cancellation).map(Some),
+            bray_ir::MirOutgoingOwner::Invocation { .. } | bray_ir::MirOutgoingOwner::FrameFactory(_) => Ok(None),
+            bray_ir::MirOutgoingOwner::Held(_) | bray_ir::MirOutgoingOwner::Unused(_) => {
+                panic!("expansion replaces {value:?} before {:?} is realized", owner.key())
+            }
         }
     }
 

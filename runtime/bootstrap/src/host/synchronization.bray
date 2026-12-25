@@ -19,6 +19,13 @@ internal struct Synchronization
     task_control: core.atomic.Atomic<usize>;
     main: core.atomic.Atomic<u64>;
 
+    // Values whose end can wait, and how many of these waits every execution has storage for.
+    cleanup_waits: core.atomic.Atomic<usize>;
+    cleanup_level: core.atomic.Atomic<usize>;
+
+    // The address of the `CleanupRetirement` once the shared execution is published.
+    cleanup_retirement: core.atomic.Atomic<usize>;
+
     // Changes when a closing product loses its last pending reservation or worker, and when its cleanup ends.
     progress: core.atomic.Atomic<u32>;
 }
@@ -35,6 +42,9 @@ internal static SYNCHRONIZATION: Uninit<Synchronization> = internal std.memory.s
         control_used = core.atomic.initialize<u64>(0),
         task_control = core.atomic.initialize<usize>(0),
         main = core.atomic.initialize<u64>(0),
+        cleanup_waits = core.atomic.initialize<usize>(0),
+        cleanup_level = core.atomic.initialize<usize>(0),
+        cleanup_retirement = core.atomic.initialize<usize>(0),
         progress = core.atomic.initialize<u32>(0)
     }
 );

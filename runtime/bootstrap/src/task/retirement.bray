@@ -307,6 +307,7 @@ trusted internal func take_released(
         slot.next = next;
         entries.free = index;
         entries.active -= 1;
+        entries.available += 1;
     }
 
     return retired;

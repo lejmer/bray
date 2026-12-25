@@ -39,10 +39,12 @@ pub use predicate::{PredicateLoweringContext, PredicateViewEntry, lower_predicat
 pub use realization::{
     ConcreteMirContext, InlineSignature, InlineSitePolicy, InliningContext, inline_concrete_mir, join_moved_slots,
     resolve_empty_admissions, simplify_concrete_mir, synchronous_body, with_frame_execution_requirements,
+    with_waiting_owners,
 };
 pub use result::{CompileTimeUnit, LoweredUnit};
 pub use synthetic::{
     DestructionBody, HeapStorageLoweringInput, HeapStorageMethod, SyntheticLoweringContext, SyntheticLoweringError,
-    TypeFormPart, expand_lifecycle_continuations, expand_sequence_calls, lower_heap_storage, lower_iteration_callable,
-    lower_lifecycle, lower_numeric_callable, lower_type_form_comparison, synchronous_resolution_waits,
+    TypeFormPart, expand_boundary_owners, expand_lifecycle_continuations, expand_sequence_calls, lower_heap_storage,
+    lower_iteration_callable, lower_lifecycle, lower_numeric_callable, lower_type_form_comparison,
+    synchronous_resolution_waits,
 };

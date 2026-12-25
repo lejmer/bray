@@ -109,12 +109,14 @@ impl Lowerer<'_> {
                 result_type,
             )?;
 
+            let admitted = self.admitted_owner(result_type);
+
             let (completed, empty) = self.finish_typed_call_panic_check(
                 current,
                 &source,
                 &empty,
                 result_type,
-                Some(result_type),
+                admitted.as_slice(),
                 crate::lowering::expression::CallOutcome::Runtime,
             )?;
 

@@ -61,6 +61,9 @@ internal struct Entries
     mut free: usize;
     mut total: usize;
     mut active: usize;
+    mut available: usize;
+    // Cells that only a secured cleanup may take. Ordinary admission grows before it uses one of them.
+    mut reserved: usize;
 }
 
 // Binary search is over geometrically admitted slabs, rather than live tasks.
@@ -137,14 +140,34 @@ trusted internal func prepare_growth(pos prepared: &mut Prepared, pos request: G
     }
 }
 
-trusted internal func grow(pos entries: &mut Entries, pos prepared: &mut Prepared) -> Result<bool, Growth>
-    uses(intrinsic)
+// Leaves more than `kept` cells available, or requests the storage that it still needs.
+trusted internal func grow(
+    pos entries: &mut Entries,
+    pos prepared: &mut Prepared,
+    pos kept: usize
+) -> Result<bool, Growth>
 {
-    if entries.free != 0
+    while entries.available <= kept
     {
-        return Ok(true);
+        match consume add_slab(entries, prepared)
+        {
+            case Ok(added)
+            {
+                if !added
+                {
+                    return Ok(false);
+                }
+            }
+            case Error(request) { return Error(request); }
+        }
     }
 
+    return Ok(true);
+}
+
+trusted internal func add_slab(pos entries: &mut Entries, pos prepared: &mut Prepared) -> Result<bool, Growth>
+    uses(intrinsic)
+{
     let maximum: usize = 0xffffffff;
 
     if entries.total == maximum
@@ -209,7 +232,7 @@ trusted internal func grow(pos entries: &mut Entries, pos prepared: &mut Prepare
                         0,
                         if index == first
                         {
-                            yield 0;
+                            yield entries.free;
                         }
                         else
                         {
@@ -235,6 +258,7 @@ trusted internal func grow(pos entries: &mut Entries, pos prepared: &mut Prepare
             }
 
             entries.total += count;
+            entries.available += count;
             entries.free = entries.total;
 
             return Ok(true);

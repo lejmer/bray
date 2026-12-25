@@ -44,6 +44,13 @@ pub enum MirOutgoingOwner {
     FrameFactory(MirOperand),
     /// The selected lifecycle actions of a concrete value.
     Value(TypeId),
+    /// The lifecycle actions of a value and of everything that a value of its type can contain, in every variant of a
+    /// union. It crosses a foreign boundary as a whole.
+    Contents(TypeId),
+    /// The lifecycle actions of a value and of what it contains now. Expansion reads the active variants.
+    Held(MirOperand),
+    /// What `Contents` has beyond `Held` for a value. Expansion reads the active variants.
+    Unused(MirOperand),
     /// One concrete invocation, independent of represented child obligations.
     Invocation {
         /// Complete checked direct selection, including trait dispatch and witnesses.
@@ -51,6 +58,23 @@ pub enum MirOutgoingOwner {
         /// Immediate result or inactive asynchronous frame.
         result: bray_bound_tree::BoundCallResult,
     },
+}
+
+impl MirOutgoingOwner {
+    /// Returns the evaluated operand that selects the obligations, if one does.
+    pub const fn operand(&self) -> Option<&MirOperand> {
+        match self {
+            Self::FrameFactory(operand) | Self::Held(operand) | Self::Unused(operand) => Some(operand),
+            Self::Value(_) | Self::Contents(_) | Self::Invocation { .. } => None,
+        }
+    }
+
+    pub(crate) const fn operand_mut(&mut self) -> Option<&mut MirOperand> {
+        match self {
+            Self::FrameFactory(operand) | Self::Held(operand) | Self::Unused(operand) => Some(operand),
+            Self::Value(_) | Self::Contents(_) | Self::Invocation { .. } => None,
+        }
+    }
 }
 
 /// One explicit MIR operation.

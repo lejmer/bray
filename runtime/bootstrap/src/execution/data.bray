@@ -61,6 +61,11 @@ internal struct Domain
     task_services: bray.runtime.bootstrap.task.Services;
     owners: core.atomic.Atomic<usize>;
     pins: core.atomic.Atomic<usize>;
+    // Threads without an execution of their own share this one while a value ends.
+    shared: bool;
+    // The next open execution, and the waits that this one has storage for. The host lock orders both.
+    next: core.atomic.Atomic<usize>;
+    secured: core.atomic.Atomic<usize>;
     completion: core.atomic.Atomic<u32>;
     workers: std.sync.Once<bray.runtime.bootstrap.worker.Reference>;
     deadlines: std.sync.Once<bray.runtime.bootstrap.deadline.Reference>;

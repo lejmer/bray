@@ -707,7 +707,6 @@ mod tests {
                 "panic_report_construction",
                 "allocation_failure",
                 "attach_worker",
-                "acquire_caller",
                 "clean_static",
                 "progress",
                 "domain_access",
@@ -758,7 +757,6 @@ mod tests {
                             "HostAnchor",
                             "AttachmentExit",
                             "Product",
-                            "ShutdownOwner",
                             "AdmittedStatic",
                             "PendingCleanup",
                         ]
@@ -774,7 +772,7 @@ mod tests {
                 })
                 .collect::<std::collections::BTreeSet<_>>();
 
-            assert_eq!(types.len(), 12);
+            assert_eq!(types.len(), 11);
 
             let target = compilation
                 .selected_target()

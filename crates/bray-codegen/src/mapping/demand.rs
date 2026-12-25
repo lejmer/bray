@@ -79,8 +79,8 @@ fn collect_operation_values(operation: &MirOperationKind, demands: &mut Constant
     match operation {
         MirOperationKind::AnonymousCallable(_) | MirOperationKind::DeclaredCallable(_) => {}
         MirOperationKind::AdmitOutgoing { owner, .. } | MirOperationKind::DischargeOutgoing { owner, .. } => {
-            if let bray_ir::MirOutgoingOwner::FrameFactory(callee) = owner {
-                collect_operand_value(callee, demands);
+            if let Some(operand) = owner.operand() {
+                collect_operand_value(operand, demands);
             }
         }
         MirOperationKind::Store { destination, value, .. } => {

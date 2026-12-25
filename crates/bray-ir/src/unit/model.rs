@@ -433,6 +433,36 @@ impl MirUnit {
         self
     }
 
+    /// Selects the runtime roles that also secure a wait for the admissions and discharges in `waiting`.
+    pub fn with_waiting_owners(
+        mut self,
+        _capability: bray_mir_construction::MirConstructionCapability,
+        waiting: &std::collections::BTreeSet<MirOperationId>,
+    ) -> Self {
+        let operations = Arc::make_mut(&mut self.operations);
+
+        for id in waiting {
+            let operation = id
+                .to_index()
+                .and_then(|index| operations.get_mut(index))
+                .expect("a waiting owner belongs to the body");
+
+            let (runtime, role) = match &mut operation.kind {
+                crate::MirOperationKind::AdmitOutgoing { runtime, .. } => {
+                    (runtime, bray_runtime_interface::RuntimeAbiRole::WaitingAdmission)
+                }
+                crate::MirOperationKind::DischargeOutgoing { runtime, .. } => {
+                    (runtime, bray_runtime_interface::RuntimeAbiRole::WaitingDischarge)
+                }
+                kind => panic!("only an admission or a discharge can secure a wait, got {kind:?}"),
+            };
+
+            *runtime = crate::MirRuntimeReference::new(role, runtime.abi_version());
+        }
+
+        self
+    }
+
     /// Replaces what calls of the body promise with stronger contracts than the ones they select. A call that can't fail
     /// any more continues where it completes. Nothing changes its identity.
     pub fn with_call_behaviors(

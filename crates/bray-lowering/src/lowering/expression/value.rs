@@ -343,12 +343,14 @@ impl Lowerer<'_> {
         )?;
 
         let (block, value) = if matches!(target, ConstructionTarget::TypeForm { .. }) {
+            let admitted = self.admitted_owner(owner_type);
+
             self.finish_typed_call_panic_check(
                 block,
                 &source,
                 &value,
                 owner_type,
-                Some(owner_type),
+                admitted.as_slice(),
                 crate::lowering::expression::CallOutcome::Selected,
             )?
         } else {

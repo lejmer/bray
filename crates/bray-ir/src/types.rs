@@ -99,8 +99,10 @@ fn collect_operation_types(operation: &MirOperationKind, types: &mut BTreeSet<Ty
     match operation {
         MirOperationKind::AdmitOutgoing { owner, .. } | MirOperationKind::DischargeOutgoing { owner, .. } => {
             match owner {
-                crate::MirOutgoingOwner::FrameFactory(callee) => collect_operand_types(callee, types),
-                crate::MirOutgoingOwner::Value(ty) => {
+                crate::MirOutgoingOwner::FrameFactory(operand)
+                | crate::MirOutgoingOwner::Held(operand)
+                | crate::MirOutgoingOwner::Unused(operand) => collect_operand_types(operand, types),
+                crate::MirOutgoingOwner::Value(ty) | crate::MirOutgoingOwner::Contents(ty) => {
                     types.insert(*ty);
                 }
                 crate::MirOutgoingOwner::Invocation { result, .. } => {

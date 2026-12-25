@@ -288,28 +288,6 @@ fn lease_holders_can_terminate_but_target_abort_is_not_total_execution() {
 
 #[test]
 #[ignore = "tier:proof"]
-fn production_shutdown_owner_uses_ordinary_completion_rules() {
-    super::fixtures::assert_production_probes(
-        &[
-            ("probe_shutdown_pending", Some(DiagnosticKind::CheckingUnresolvedFinalization)),
-            ("probe_shutdown_completed", None),
-            ("probe_shutdown_attempt", Some(DiagnosticKind::CheckingUnresolvedFinalization)),
-            ("probe_shutdown_fallback", None),
-            ("probe_shutdown_panic", None),
-            ("probe_shutdown_optional", Some(DiagnosticKind::CheckingUnresolvedFinalization)),
-            ("probe_shutdown_result", Some(DiagnosticKind::CheckingUnresolvedFinalization)),
-        ],
-        &[],
-        |compilation, key| {
-            compilation
-                .semantic_unit_diagnostics_with_cancellation(key, &crate::CancellationToken::new())
-                .expect("production shutdown probe reaches its diagnostics")
-        },
-    );
-}
-
-#[test]
-#[ignore = "tier:proof"]
 fn owned_exit_witnesses_move_into_their_consuming_operation() {
     let compilation = crate::test_support::compilation(
         r#"

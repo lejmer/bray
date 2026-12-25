@@ -42,7 +42,7 @@ impl Lowerer<'_> {
             &source,
             &awaited.value.expect("await publishes its completion value"),
             completion,
-            None,
+            &[],
             crate::lowering::expression::CallOutcome::Selected,
         )?;
 
@@ -249,6 +249,9 @@ impl Lowerer<'_> {
                 })
             }
             None => match call.result() {
+                BoundCallResult::Immediate(_) if call.target().abi() != bray_symbols::CallableAbi::Bray => {
+                    return self.lower_foreign_call(expression, block, source, call, result_type);
+                }
                 BoundCallResult::Immediate(_) => MirOperationKind::Call(Box::new(call)),
                 BoundCallResult::LazyFuture(_) => MirOperationKind::Async(MirAsyncOperation::CreateFrame {
                     frame: MirFrameReference::Erased,

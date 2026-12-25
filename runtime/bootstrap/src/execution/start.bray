@@ -120,7 +120,7 @@ trusted internal func root_execution(
                 thread = active.thread
             };
 
-            let (reference, admission_status) = trusted admit_source_task(selected, true);
+            let (reference, admission_status) = trusted admit_source_task(selected, true, secured = false);
 
             if reference matches none
             {
@@ -133,7 +133,7 @@ trusted internal func root_execution(
 
             let owner = trusted bray.runtime.bootstrap.task.take_retained(reference);
             let token = trusted root_frame(&mut frame);
-            let status = trusted token.start_frame(selected, &owner, lane, outcome);
+            let status = trusted token.start_frame(selected, &owner, lane, outcome, secured = false);
             let admission = trusted publish_admission(&owner, status);
 
             if status != 0
@@ -182,7 +182,8 @@ impl bray.runtime.bootstrap.activation.Producer
         pos selected: &Current,
         pos reference: &bray.runtime.bootstrap.task.Reference,
         pos driver: bray.runtime.bootstrap.scheduler.Lane?,
-        pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+        pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
+        secured: bool
     ) -> u32
         requires(
             trusted view_owned(owner = &selected.acquisition),
@@ -221,7 +222,7 @@ impl bray.runtime.bootstrap.activation.Producer
             case Ok(value)
             {
                 let mut preparation = value;
-                let status = trusted commit_preparation(&mut preparation, driver, outcome);
+                let status = trusted commit_preparation(&mut preparation, driver, outcome, secured = secured);
 
                 trusted release_preparation(preparation);
 

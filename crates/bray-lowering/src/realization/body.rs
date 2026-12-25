@@ -52,6 +52,11 @@ pub fn resolve_empty_admissions(
     Ok(Some(unit))
 }
 
+/// Lets the admissions and discharges in `waiting` secure the wait for the async finalizer of their owner.
+pub fn with_waiting_owners(unit: MirUnit, waiting: &BTreeSet<MirOperationId>) -> MirUnit {
+    unit.with_waiting_owners(MirConstructionCapability::obtain(), waiting)
+}
+
 /// Retains only the synchronous body after its cleanup entries have been handed to callers.
 pub fn synchronous_body(unit: &MirUnit) -> Result<MirUnit, MirCapacityError> {
     unit.synchronous_body(MirConstructionCapability::obtain())

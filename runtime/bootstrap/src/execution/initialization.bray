@@ -98,8 +98,6 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
     )
     ensures(trusted view_owned(owner = &selected.acquisition))
 {
-    let services = empty_services();
-
     let provider = match consume trusted create_native_provider(&configuration)
     {
         case Ok(value) { yield value; }
@@ -108,26 +106,65 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
 
     let active = trusted context(selected);
 
+    let main = if active.driver.placement == 3
+    {
+        yield active.thread;
+    }
+    else
+    {
+        yield 0;
+    };
+
+    let formed = trusted form_domain(configuration, main, shared = false);
+
+    if formed matches none
+    {
+        trusted finish_native_provider_option(provider);
+
+        return 4;
+    }
+
+    let execution = trusted take_owner(formed);
+
+    if !trusted open_execution(&execution)
+    {
+        trusted finish_native_provider_option(provider);
+
+        // The native entry that starts this execution also linked the report provider.
+        let entered = trusted lambda()
+            ensures(trusted bray.runtime.bootstrap.pool.protocol_access())
+            executes(pure, total) {};
+
+        entered();
+
+        trusted release_pin(trusted close_owner(selected, execution));
+
+        return 4;
+    }
+
+    trusted install_binding(selected, trusted own_binding(selected, execution));
+    trusted install_native_provider(selected, provider);
+
+    return 0;
+}
+
+trusted internal func form_domain(pos configuration: Configuration, pos main: u64, shared: bool) -> Owner?
+    requires(
+        trusted native_configuration(owner = &configuration),
+        trusted bray.runtime.bootstrap.host.product.native_host()
+    )
+    ensures(trusted optional_owner(owner = &result))
+{
+    let services = empty_services();
+
     let scheduler = match consume trusted bray.runtime.bootstrap.scheduler.create(
         configuration.capabilities,
-        if active.driver.placement == 3
-        {
-            yield active.thread;
-        }
-        else
-        {
-            yield 0;
-        },
+        main,
         configuration.tasks
     )
     {
         case ?value { yield value; }
-        case none
-        {
-            trusted finish_native_provider_option(provider);
-
-            return 4;
-        }
+        case none { return none; }
     };
 
     let storage = trusted bray.runtime.bootstrap.task.create_arena();
@@ -136,9 +173,7 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
     {
         trusted bray.runtime.bootstrap.scheduler.destroy_reference(scheduler);
 
-        trusted finish_native_provider_option(provider);
-
-        return 4;
+        return none;
     }
 
     let arena = trusted bray.runtime.bootstrap.task.take_arena(storage);
@@ -149,15 +184,25 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
     {
         trusted bray.runtime.bootstrap.task.release_arena(arena);
         trusted bray.runtime.bootstrap.scheduler.destroy_reference(scheduler);
-        trusted finish_native_provider_option(provider);
 
-        return 4;
+        return none;
     }
 
-    let execution = trusted initialize_domain(memory, scheduler, arena, configuration, services);
+    return trusted initialize_domain(memory, scheduler, arena, configuration, services, shared = shared);
+}
 
-    trusted install_binding(selected, trusted own_binding(selected, execution));
-    trusted install_native_provider(selected, provider);
-
-    return 0;
+trusted internal func take_owner(pos owner: Owner?) -> Owner
+    requires(trusted optional_owner(owner = &owner))
+    ensures(
+        trusted retained(owner = &result.execution),
+        trusted service_owner(owner = &result),
+        trusted pinned(owner = &result.execution)
+    )
+    uses(intrinsic)
+{
+    return match consume owner
+    {
+        case ?value { yield value; }
+        case none { yield trusted core.target.abort(); }
+    };
 }

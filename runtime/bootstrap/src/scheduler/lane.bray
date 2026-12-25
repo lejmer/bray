@@ -1,6 +1,7 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.scheduler;
 
+using core.atomic;
 using core.memory;
 using std.memory;
 using internal bray.runtime.bootstrap.host.product;
@@ -109,7 +110,7 @@ trusted internal func select(
     ensures(trusted retained(owner = owner))
 {
     let value = trusted domain(owner);
-    let (mut lane, status) = choose_lane(value.capabilities, value.main, requirements);
+    let (mut lane, status) = choose_lane(value.capabilities, core.atomic.load<u64, 1>(&value.main), requirements);
 
     if status == 0 && registration != 0
     {

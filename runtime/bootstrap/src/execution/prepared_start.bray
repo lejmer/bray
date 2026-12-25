@@ -43,7 +43,8 @@ trusted internal func release_preparation(pos owner: PreparedStart)
 trusted internal func commit_preparation(
     pos owner: &mut PreparedStart,
     pos driver: bray.runtime.bootstrap.scheduler.Lane?,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
+    secured: bool
 ) -> u32
     requires(
         trusted inactive_start(owner = &owner.*),
@@ -60,7 +61,19 @@ trusted internal func commit_preparation(
         return status;
     }
 
-    let registration = trusted register_task(&owner.execution.execution, owner.reference.handle, lane, driver);
+    let registration = if secured
+    {
+        yield trusted bray.runtime.bootstrap.scheduler.register_secured(
+            trusted scheduler_reference(&owner.execution.execution),
+            owner.reference.handle,
+            lane,
+            driver
+        );
+    }
+    else
+    {
+        yield trusted register_task(&owner.execution.execution, owner.reference.handle, lane, driver);
+    };
 
     if registration == 0
     {

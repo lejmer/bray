@@ -15,7 +15,6 @@ internal struct Product
     identity: Identity;
     mut descriptor: Descriptor?;
     mut state: State;
-    mut callers: usize;
 
     // Attaching threads that are securing their cleanup. They read the descriptor, so cleanup waits for them.
     mut reservers: usize;
@@ -260,7 +259,6 @@ trusted internal func fresh_product(
                 bytes = [0; 32]
             }
         },
-        callers = 0,
         reservers = 0,
         failure = none,
         statics = none,

@@ -208,8 +208,8 @@ impl MirOperationKind {
                 | crate::MirHostOperation::StructuredShutdown { .. } => {}
             },
             Self::AdmitOutgoing { owner, .. } | Self::DischargeOutgoing { owner, .. } => {
-                if let crate::MirOutgoingOwner::FrameFactory(callee) = owner {
-                    visit_operand(callee, &mut visit);
+                if let Some(operand) = owner.operand() {
+                    visit_operand(operand, &mut visit);
                 }
             }
             Self::AnonymousCallable(_) | Self::DeclaredCallable(_) => {}

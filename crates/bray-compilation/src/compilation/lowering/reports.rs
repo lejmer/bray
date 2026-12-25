@@ -144,6 +144,15 @@ impl Compilation {
             };
 
             let report = match owner {
+                // This is the report of the whole value, so it covers everything that the value contains.
+                MirOutgoingOwner::Contents(ty) => {
+                    self.end_effects(*ty, ValueEnding::Whole, checked, &known, cancellation)?.report
+                }
+                MirOutgoingOwner::Held(value) | MirOutgoingOwner::Unused(value) => {
+                    let ty = mir.operand_type(value).expect("a discharged value has a type");
+
+                    self.end_effects(ty, ValueEnding::Whole, checked, &known, cancellation)?.report
+                }
                 MirOutgoingOwner::Value(ty) => {
                     let mut reached = ReachedByEnd::default();
 

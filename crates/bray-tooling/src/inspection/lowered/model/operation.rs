@@ -409,6 +409,9 @@ fn outgoing_owner_parts(
     match owner {
         bray_ir::MirOutgoingOwner::FrameFactory(callee) => parts.operand("factory", callee, context),
         bray_ir::MirOutgoingOwner::Value(ty) => parts.r#type("owner", *ty, context),
+        bray_ir::MirOutgoingOwner::Contents(ty) => parts.r#type("contents", *ty, context),
+        bray_ir::MirOutgoingOwner::Held(value) => parts.operand("held", value, context),
+        bray_ir::MirOutgoingOwner::Unused(value) => parts.operand("unused", value, context),
         bray_ir::MirOutgoingOwner::Invocation { selection, result } => {
             callable_reference("callable", selection.reference(), parts, context);
 
