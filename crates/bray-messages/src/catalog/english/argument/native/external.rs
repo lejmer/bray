@@ -7,21 +7,6 @@ pub(crate) const fn format_english_external_tool_operation(operation: Diagnostic
         DiagnosticExternalToolOperation::ProcessSpawn => "start the linker process",
         DiagnosticExternalToolOperation::ProcessSignal => "signal the linker process",
         DiagnosticExternalToolOperation::ProcessWait => "wait for the linker process",
-        DiagnosticExternalToolOperation::ThreadSpawn => "start a host thread",
-        DiagnosticExternalToolOperation::ThreadJoin => "join a host thread",
-        DiagnosticExternalToolOperation::ThreadRuntimeInitialization => "initialize host thread runtime state",
-        DiagnosticExternalToolOperation::Event => "wait for or wake a host event",
-        DiagnosticExternalToolOperation::EventPoll => "poll host events",
-        DiagnosticExternalToolOperation::EventRegistration => "register a host event",
-        DiagnosticExternalToolOperation::VirtualMemory => "allocate host virtual memory",
-        DiagnosticExternalToolOperation::SocketAddressResolution => "resolve a socket address",
-        DiagnosticExternalToolOperation::SocketAddress => "resolve a socket address",
-        DiagnosticExternalToolOperation::SocketBind => "bind a socket",
-        DiagnosticExternalToolOperation::SocketConfiguration => "configure a socket",
-        DiagnosticExternalToolOperation::SocketConnect => "connect a socket",
-        DiagnosticExternalToolOperation::SocketAccept => "accept a socket connection",
-        DiagnosticExternalToolOperation::SocketReceive => "receive socket data",
-        DiagnosticExternalToolOperation::SocketSend => "send socket data",
         DiagnosticExternalToolOperation::StandardOutputPipe => "open the standard-output pipe",
         DiagnosticExternalToolOperation::StandardErrorPipe => "open the standard-error pipe",
         DiagnosticExternalToolOperation::StandardInputDelivery => "write standard input",
@@ -35,15 +20,7 @@ pub(crate) const fn format_english_external_tool_operation(operation: Diagnostic
 pub(crate) const fn format_english_external_tool_failure(kind: DiagnosticExternalToolFailureKind) -> &'static str {
     match kind {
         DiagnosticExternalToolFailureKind::Io => "host I/O failure",
-        DiagnosticExternalToolFailureKind::InvalidSize => "invalid host size",
-        DiagnosticExternalToolFailureKind::ThreadIdentityExhausted => "host thread identities are exhausted",
-        DiagnosticExternalToolFailureKind::EventGenerationExhausted => "host event generations are exhausted",
-        DiagnosticExternalToolFailureKind::InvalidEventIdentity => "invalid host event identity",
-        DiagnosticExternalToolFailureKind::RuntimeThreadAlreadyInitialized => {
-            "host runtime thread is already initialized"
-        }
         DiagnosticExternalToolFailureKind::SynchronizationPoisoned => "host synchronization state is unavailable",
-        DiagnosticExternalToolFailureKind::Unsupported => "operation is unsupported on this host",
         DiagnosticExternalToolFailureKind::OutputCapture => "output capture failed",
     }
 }

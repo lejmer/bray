@@ -239,13 +239,7 @@ pub(in crate::output::diagnostic::json) enum DiagnosticProjectProcessFailureJson
     Io {
         error: &'static str,
     },
-    InvalidSize,
-    ThreadIdentityExhausted,
-    EventGenerationExhausted,
-    InvalidEventIdentity,
-    RuntimeThreadAlreadyInitialized,
     SynchronizationPoisoned,
-    Unsupported,
 }
 
 impl DiagnosticProjectProcessFailureJson {
@@ -254,13 +248,7 @@ impl DiagnosticProjectProcessFailureJson {
 
         match failure {
             Failure::Io(error) => Self::Io { error: error.as_str() },
-            Failure::InvalidSize => Self::InvalidSize,
-            Failure::ThreadIdentityExhausted => Self::ThreadIdentityExhausted,
-            Failure::EventGenerationExhausted => Self::EventGenerationExhausted,
-            Failure::InvalidEventIdentity => Self::InvalidEventIdentity,
-            Failure::RuntimeThreadAlreadyInitialized => Self::RuntimeThreadAlreadyInitialized,
             Failure::SynchronizationPoisoned => Self::SynchronizationPoisoned,
-            Failure::Unsupported => Self::Unsupported,
         }
     }
 }

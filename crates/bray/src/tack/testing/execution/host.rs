@@ -10,7 +10,6 @@ use bray_diagnostics::{DiagnosticIoErrorKind, DiagnosticProjectProcessFailure};
 use bray_platform::PlatformError;
 use bray_platform::{
     NativeChildProcess, NativeExitStatus, NativePipeReader, NativePipeWriter, NativeProcessCommand, NativeStdio,
-    RunOutputContext, RunOutputStream, begin_current_run_output_operation, with_run_output_context,
 };
 use bray_test_protocol::{
     CapturedStream, TEST_HOST_COMMAND_REJECTED_EXIT_CODE, TEST_HOST_COMMAND_UNREADABLE_EXIT_CODE,
@@ -268,15 +267,13 @@ impl ReapedChild {
     fn new(mut process: NativeChildProcess, policy: TestCapturePolicy) -> Self {
         let capture = match policy {
             TestCapturePolicy::Captured(limits) => Some(HostCapture {
-                output: RunOutputContext::captured(
-                    usize::try_from(limits.per_stream_byte_limit()).unwrap_or(usize::MAX),
-                    usize::try_from(limits.invocation_byte_limit()).unwrap_or(usize::MAX),
-                ),
-                pipes: [
-                    Some(process.take_stdout().expect("captured host owns its configured stdout pipe")),
-                    Some(process.take_stderr().expect("captured host owns its configured stderr pipe")),
-                ],
-                failures: [None, None],
+                stream_byte_limit: usize::try_from(limits.per_stream_byte_limit()).unwrap_or(usize::MAX),
+                remaining_bytes: usize::try_from(limits.invocation_byte_limit()).unwrap_or(usize::MAX),
+                streams: [
+                    process.take_stdout().expect("captured host owns its configured stdout pipe"),
+                    process.take_stderr().expect("captured host owns its configured stderr pipe"),
+                ]
+                .map(StreamCapture::new),
             }),
             TestCapturePolicy::Inherited | TestCapturePolicy::Discarded => None,
         };
@@ -343,53 +340,20 @@ impl Drop for ReapedChild {
     }
 }
 
+/// The output of one test host. Both streams share the bytes that the whole invocation may retain.
 struct HostCapture {
-    output: RunOutputContext,
-    pipes: [Option<NativePipeReader>; 2],
-    failures: [Option<TestStreamFailure>; 2],
+    stream_byte_limit: usize,
+    remaining_bytes: usize,
+    streams: [StreamCapture; 2],
 }
 
 impl HostCapture {
     fn drain(&mut self) -> bool {
         let mut read = false;
-        let mut buffer = [0_u8; 8192];
 
-        // The collector uses the same bounded sinks as ordinary test output.
-        with_run_output_context(self.output.clone(), || {
-            for ((pipe, failure), stream) in self.pipes.iter_mut().zip(self.failures.iter_mut()).zip([
-                RunOutputStream::StandardOutput,
-                RunOutputStream::StandardError,
-            ]) {
-                let Some(reader) = pipe.as_mut() else {
-                    continue;
-                };
-
-                let sink = begin_current_run_output_operation(stream)
-                    .expect("a host collector has no reentrant output operation")
-                    .expect("a host collector has bounded output sinks");
-
-                // Bound each polling turn so an output flood cannot postpone cancellation.
-                for _ in 0..8 {
-                    match reader.read_available(&mut buffer) {
-                        Ok(0) => break,
-                        Ok(count) => {
-                            sink.write(&buffer[..count]);
-                            read = true;
-                        }
-                        Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-                        Err(error) => {
-                            *failure = Some(TestStreamFailure::new(
-                                TestStreamFailureKind::Platform,
-                                error.raw_os_error().map(i64::from),
-                            ));
-
-                            *pipe = None;
-                            break;
-                        }
-                    }
-                }
-            }
-        });
+        for stream in &mut self.streams {
+            read |= stream.drain(self.stream_byte_limit, &mut self.remaining_bytes);
+        }
 
         read
     }
@@ -401,28 +365,82 @@ impl HostCapture {
         // waiting for EOF, and bound work if that descendant continues writing.
         while self.drain() {
             if Instant::now() >= deadline {
-                for failure in &mut self.failures {
-                    failure.get_or_insert(TestStreamFailure::new(TestStreamFailureKind::ResourceExhausted, None));
+                for stream in &mut self.streams {
+                    stream
+                        .failure
+                        .get_or_insert(TestStreamFailure::new(TestStreamFailureKind::ResourceExhausted, None));
                 }
 
                 break;
             }
         }
 
-        let [stdout, stderr] = [
-            (RunOutputStream::StandardOutput, self.failures[0]),
-            (RunOutputStream::StandardError, self.failures[1]),
-        ]
-        .map(|(stream, failure)| {
-            let captured = self
-                .output
-                .captured_stream(stream)
-                .expect("host output has bounded capture sinks");
-
-            CapturedStream::captured(captured.bytes().iter().copied(), captured.discarded_byte_count(), failure)
-        });
+        let [stdout, stderr] = self.streams.map(StreamCapture::finish);
 
         (stdout, stderr)
+    }
+}
+
+/// The first bytes of one stream and the number of bytes that exceeded a limit.
+struct StreamCapture {
+    pipe: Option<NativePipeReader>,
+    bytes: Vec<u8>,
+    discarded_byte_count: u64,
+    failure: Option<TestStreamFailure>,
+}
+
+impl StreamCapture {
+    const fn new(pipe: NativePipeReader) -> Self {
+        Self { pipe: Some(pipe), bytes: Vec::new(), discarded_byte_count: 0, failure: None }
+    }
+
+    fn drain(&mut self, byte_limit: usize, remaining_bytes: &mut usize) -> bool {
+        let mut read = false;
+        let mut buffer = [0_u8; 8192];
+
+        // Bound each polling turn so an output flood cannot postpone cancellation.
+        for _ in 0..8 {
+            let Some(reader) = self.pipe.as_mut() else {
+                break;
+            };
+
+            match reader.read_available(&mut buffer) {
+                Ok(0) => break,
+                Ok(count) => {
+                    self.retain(&buffer[..count], byte_limit, remaining_bytes);
+                    read = true;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => {
+                    self.failure = Some(TestStreamFailure::new(
+                        TestStreamFailureKind::Platform,
+                        error.raw_os_error().map(i64::from),
+                    ));
+
+                    self.pipe = None;
+                }
+            }
+        }
+
+        read
+    }
+
+    fn retain(&mut self, bytes: &[u8], byte_limit: usize, remaining_bytes: &mut usize) {
+        let retained = byte_limit
+            .saturating_sub(self.bytes.len())
+            .min(*remaining_bytes)
+            .min(bytes.len());
+
+        self.bytes.extend_from_slice(&bytes[..retained]);
+        *remaining_bytes -= retained;
+
+        let discarded = u64::try_from(bytes.len() - retained).unwrap_or(u64::MAX);
+
+        self.discarded_byte_count = self.discarded_byte_count.saturating_add(discarded);
+    }
+
+    fn finish(self) -> CapturedStream {
+        CapturedStream::captured(self.bytes, self.discarded_byte_count, self.failure)
     }
 }
 

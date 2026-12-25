@@ -24,15 +24,7 @@ pub(crate) fn operation_diagnostics(failure: DiagnosticProjectCommandFailure) ->
 pub(crate) fn platform_failure(error: PlatformError) -> DiagnosticProjectProcessFailure {
     match error.kind() {
         PlatformErrorKind::Io(error) => DiagnosticProjectProcessFailure::Io(DiagnosticIoErrorKind::from(error)),
-        PlatformErrorKind::InvalidSize => DiagnosticProjectProcessFailure::InvalidSize,
-        PlatformErrorKind::ThreadIdentityExhausted => DiagnosticProjectProcessFailure::ThreadIdentityExhausted,
-        PlatformErrorKind::EventGenerationExhausted => DiagnosticProjectProcessFailure::EventGenerationExhausted,
-        PlatformErrorKind::InvalidEventIdentity => DiagnosticProjectProcessFailure::InvalidEventIdentity,
-        PlatformErrorKind::RuntimeThreadAlreadyInitialized => {
-            DiagnosticProjectProcessFailure::RuntimeThreadAlreadyInitialized
-        }
         PlatformErrorKind::SynchronizationPoisoned => DiagnosticProjectProcessFailure::SynchronizationPoisoned,
-        PlatformErrorKind::Unsupported => DiagnosticProjectProcessFailure::Unsupported,
     }
 }
 
@@ -89,24 +81,9 @@ const fn diagnostic_tool_stream(stream: ToolStream) -> DiagnosticToolStream {
 
 const fn platform_operation(operation: PlatformOperation) -> DiagnosticExternalToolOperation {
     match operation {
-        PlatformOperation::ThreadSpawn => DiagnosticExternalToolOperation::ThreadSpawn,
-        PlatformOperation::ThreadJoin => DiagnosticExternalToolOperation::ThreadJoin,
-        PlatformOperation::ThreadRuntimeInitialization => DiagnosticExternalToolOperation::ThreadRuntimeInitialization,
-        PlatformOperation::Event => DiagnosticExternalToolOperation::Event,
-        PlatformOperation::EventPoll => DiagnosticExternalToolOperation::EventPoll,
-        PlatformOperation::EventRegistration => DiagnosticExternalToolOperation::EventRegistration,
-        PlatformOperation::VirtualMemory => DiagnosticExternalToolOperation::VirtualMemory,
         PlatformOperation::ProcessSpawn => DiagnosticExternalToolOperation::ProcessSpawn,
         PlatformOperation::ProcessSignal => DiagnosticExternalToolOperation::ProcessSignal,
         PlatformOperation::ProcessWait => DiagnosticExternalToolOperation::ProcessWait,
-        PlatformOperation::SocketAddressResolution => DiagnosticExternalToolOperation::SocketAddressResolution,
-        PlatformOperation::SocketAddress => DiagnosticExternalToolOperation::SocketAddress,
-        PlatformOperation::SocketBind => DiagnosticExternalToolOperation::SocketBind,
-        PlatformOperation::SocketConfiguration => DiagnosticExternalToolOperation::SocketConfiguration,
-        PlatformOperation::SocketConnect => DiagnosticExternalToolOperation::SocketConnect,
-        PlatformOperation::SocketAccept => DiagnosticExternalToolOperation::SocketAccept,
-        PlatformOperation::SocketReceive => DiagnosticExternalToolOperation::SocketReceive,
-        PlatformOperation::SocketSend => DiagnosticExternalToolOperation::SocketSend,
     }
 }
 
