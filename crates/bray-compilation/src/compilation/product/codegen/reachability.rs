@@ -477,7 +477,7 @@ impl Compilation {
     pub(in crate::compilation) fn codegen_graph_for_test(
         &self,
     ) -> Result<bray_codegen::CodegenReachability, NativeProductPlanningError> {
-        let target = self.selected_target().target().codegen_target().map_err(FactQueryError::from)?;
+        let target = self.selected_target().codegen_target().map_err(FactQueryError::from)?;
 
         let semantic = self.product_semantics()?;
 

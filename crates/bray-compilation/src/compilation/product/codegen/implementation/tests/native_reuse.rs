@@ -635,7 +635,6 @@ fn reused_native_c_body_retains_its_distinct_callable_address() {
 
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .expect("fixture target must support code generation");
 
@@ -729,7 +728,6 @@ fn imported_async_companions_keep_the_selected_native_constructor_identity() {
 
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .expect("fixture target must support code generation");
 

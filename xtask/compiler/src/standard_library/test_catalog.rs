@@ -200,7 +200,6 @@ impl SourceTestInventory {
                 product,
                 compilation
                     .selected_target()
-                    .target()
                     .native_target()
                     .expect("test inventory selects a native target")
                     .as_str(),

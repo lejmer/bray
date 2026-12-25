@@ -275,7 +275,6 @@ fn private_lifecycle_static_is_a_retained_product_root() {
 
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .unwrap_or_else(|error| panic!("test codegen target must validate: {error:?}"));
 

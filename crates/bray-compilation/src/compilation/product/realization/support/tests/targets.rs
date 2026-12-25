@@ -5,7 +5,6 @@ use crate::{Compilation, SelectedTarget};
 pub(super) fn codegen_target(compilation: &Compilation) -> CodegenTarget {
     compilation
         .selected_target()
-        .target()
         .codegen_target()
         .expect("test codegen target must validate")
 }

@@ -12,7 +12,7 @@ use bray_package_interface::{ImportedSemanticRecord, ImportedSemantics, PackageI
 use bray_parser::SyntaxTreeResult;
 use bray_source::SourceStore;
 use bray_symbols::{
-    AnySymbolId, CallableTypeDirectiveKey, CompilerKnownSymbolProvider, ConstantExpressionExpectedType,
+    AnySymbolId, AvailableCompilerKnownSymbols, CallableTypeDirectiveKey, ConstantExpressionExpectedType,
     ConstantExpressionOccurrenceKey, ConstantTermId, DeclaredTypeRepresentation, DirectiveSurface,
     ForeignCallableContract, ForeignStaticContract, FunctionSymbolId, GenericConstraintObligationKey,
     ImplementationCandidateSet, ImplementationCoherenceDomainKey, ImplementationParticipationQuery,
@@ -73,8 +73,7 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) product_source_graph: FactCell<Result<ProductSourceGraph, FactQueryError>>,
     pub(in crate::compilation) product_semantics: FactCell<DiagnosticResult<ProductSemantics>>,
     pub(in crate::compilation) test_discoveries: FactCellMap<ProductIdentity, Arc<DiagnosticResult<TestDiscovery>>>,
-    pub(in crate::compilation) compiler_known_symbols: Arc<CompilerKnownSymbolProvider>,
-    pub(in crate::compilation) selected_target: crate::SelectedTargetContext,
+    pub(in crate::compilation) available_compiler_known_symbols: OnceLock<AvailableCompilerKnownSymbols>,
     pub(in crate::compilation) module_contribution_gates:
         FactCellMap<ModulePartId, Arc<DiagnosticResult<bray_symbols::ModuleContributionGate>>>,
     pub(in crate::compilation) callable_type_directives:

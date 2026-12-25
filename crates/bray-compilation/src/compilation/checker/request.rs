@@ -280,10 +280,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     }
 
     fn available_compiler_known_symbols(&self) -> &AvailableCompilerKnownSymbols {
-        self.binding_context
-            .compilation()
-            .selected_target()
-            .available_compiler_known_symbols()
+        self.binding_context.compilation().available_compiler_known_symbols()
     }
 
     fn recognized_standard_library_implementation_hook(
@@ -344,7 +341,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     }
 
     fn selected_target(&self) -> &TargetProfile {
-        self.binding_context.compilation().selected_target().target().profile()
+        self.binding_context.compilation().selected_target().profile()
     }
 
     fn checked_constant_expression(

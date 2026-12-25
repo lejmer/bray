@@ -45,7 +45,7 @@ fn a_library_without_generated_code_publishes_its_native_implementation() {
 
     assert!(plan.units().is_empty());
 
-    let profile = compilation.selected_target().target().profile().clone();
+    let profile = compilation.selected_target().profile().clone();
 
     let name = TargetOutputName::try_new(TargetOutputKind::PackageNativeImplementation, "", "-native.brayimpl")
         .expect("native implementation name must be valid");

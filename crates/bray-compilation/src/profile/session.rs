@@ -1175,9 +1175,10 @@ mod tests {
 
             assert!(semantic_waves.waves >= 1);
 
-            // The query plans the four functions as callables, as declarations and as bodies, and lists the units of the
-            // only source twice. The check for unread variables plans that source and its four bodies.
-            assert_eq!(semantic_waves.planned_items, 19);
+            // The query plans the checks of declarations and of implementations. It plans the four functions as callables,
+            // as declarations and as bodies, and lists the units of the only source twice. The check for unread
+            // variables plans that source and its four bodies.
+            assert_eq!(semantic_waves.planned_items, 21);
             assert!(semantic_waves.ready_width.maximum >= 4);
 
             let bodies = report
