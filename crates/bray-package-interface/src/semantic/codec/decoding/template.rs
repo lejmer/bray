@@ -116,7 +116,7 @@ mod tests {
             SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
 
         let imported = semantics
-            .intern(&store, &resolver)
+            .intern(&store, &resolver, &std::collections::BTreeSet::new())
             .unwrap_or_else(|error| panic!("template interning failed: {error:?}"));
 
         assert_eq!(imported.declaration_templates().len(), 5);
@@ -317,7 +317,7 @@ mod tests {
             SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
 
         let imported = semantics
-            .intern(&store, &resolver)
+            .intern(&store, &resolver, &std::collections::BTreeSet::new())
             .unwrap_or_else(|error| panic!("operation interning failed: {error:?}"));
 
         let [template] = imported.declaration_templates() else {

@@ -1,0 +1,33 @@
+module marks;
+
+using fixture.base.marks;
+
+// The base package has another implementation, which doesn't take part here.
+impl OtherMark = fixture.base.marks.Key(fixture.base.marks.Marked)
+{
+    func mark() -> i32
+        executes(pure, total)
+    {
+        return 10;
+    }
+}
+
+func hold_key() -> fixture.base.marks.Holder<fixture.base.marks.Key>
+{
+    return fixture.base.marks.hold<fixture.base.marks.Key>(fixture.base.marks.Key {});
+}
+
+func own_mark() -> i32
+{
+    let holder = hold_key();
+
+    return fixture.base.marks.shared_mark<fixture.base.marks.Key>(&holder);
+}
+
+// The value keeps the implementation of the base package.
+func base_mark() -> i32
+{
+    let holder = fixture.base.marks.hold_key();
+
+    return fixture.base.marks.shared_mark(&holder);
+}

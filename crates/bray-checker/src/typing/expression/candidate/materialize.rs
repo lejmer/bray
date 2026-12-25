@@ -175,16 +175,21 @@ where
             continue;
         };
 
-        explicit.extend(inferred);
+        explicit.extend(inferred.arguments);
 
         let resolved = match template {
-            CallableCandidateTemplate::Declaration(template) => {
-                resolve_declaration_candidate_with_arguments(request, template, explicit, &mut diagnostics)?
-            }
+            CallableCandidateTemplate::Declaration(template) => resolve_declaration_candidate_with_arguments(
+                request,
+                template,
+                explicit,
+                inferred.choices,
+                &mut diagnostics,
+            )?,
             CallableCandidateTemplate::Predicate(template) => Some(resolve_predicate_candidate_with_arguments(
                 request,
                 template,
                 explicit,
+                inferred.choices,
                 &mut diagnostics,
             )?),
             CallableCandidateTemplate::Value(_) => {

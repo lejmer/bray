@@ -97,15 +97,33 @@ A static constraint can prove two otherwise distinct open const arguments equal 
 context. Such a proof does not globally identify the two open type expressions outside the context. After concrete
 substitution, exact closed values determine type identity.
 
-Two concrete generic instantiations are the same type only when they use the same generic declaration and the same
-ordered generic arguments. Two open instantiations have the same global stable identity when their ordered open argument
-terms are stable matches. A contextual proof of equality does not change that global identity.
+Two concrete generic instantiations are the same type only when they use the same generic declaration, the same ordered
+generic arguments and the same implementations for the trait constraints of the declaration. Two open instantiations
+have the same global stable identity when their ordered open argument terms are stable matches. A contextual proof of
+equality does not change that global identity.
 
 ```bray
 Pair<i32, string>
 Pair<i32, string> // same type
 Pair<string, i32> // different type
 ```
+
+The implementation that satisfies a trait constraint can differ between packages, because each package has its own
+[coherence domain](implementations.md#trait-coherence). A package that writes `Set<Key>` means the implementation of
+`Key(Hashable)` that participates in its own coherence domain. A value from another package keeps the type that the other
+package gave it. Its members, finalizer and destructor use the implementation of that type, also where the using package
+can't name the implementation or the trait.
+
+```bray
+struct Set<T>
+    with(T: Hashable)
+{
+    ...
+}
+```
+
+If the two packages use different implementations of `Key(Hashable)`, their types `Set<Key>` are different types. A set
+that was filled with one hash function can therefore never be searched with another.
 
 One generic instantiation is never coerced to another by covariance, contravariance, or structural similarity.
 

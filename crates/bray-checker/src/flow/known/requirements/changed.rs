@@ -73,7 +73,7 @@ pub(in crate::flow::known) struct ValueTerms<'terms, 'body> {
 }
 
 /// The terms of one value in both kinds of terms that a search reads.
-#[derive(Clone)]
+#[derive(Clone, Eq, PartialEq)]
 pub(super) struct Seen {
     pub(super) term: ExecutionCondition,
     pub(super) owner: Option<ExecutionCondition>,

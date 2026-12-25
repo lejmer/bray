@@ -8,7 +8,7 @@ use bray_base::shared_slice;
 use bray_symbols::{
     CallableContractTemplate, CallableDefinitionId, CallableSignatureTemplate, GenericArgumentTemplate,
     GenericDeclarationTemplate, ImplementationRequirementKey, PredicateDefinitionSymbolId, PredicateSignatureTemplate,
-    SymbolKey,
+    SatisfiedConstraint, SymbolKey,
 };
 
 /// Why an exact semantic candidate request has no candidate surface.
@@ -104,6 +104,12 @@ impl CallableDeclarationCandidateTemplate {
     /// Returns explicit generic arguments bound for this candidate.
     pub fn generic_arguments(&self) -> &[GenericArgumentTemplate] {
         self.declaration.generic_arguments()
+    }
+
+    /// Returns what satisfies the trait constraints of the type that contains the declaration, where the receiver
+    /// states it.
+    pub fn inherited_choices(&self) -> &[SatisfiedConstraint] {
+        self.declaration.inherited_choices()
     }
 
     /// Returns parameter defaults in declaration order.

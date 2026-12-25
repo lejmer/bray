@@ -7,7 +7,7 @@ use bray_symbols::{
     CallableAbi, CallableConstness, CallableExecution, CallableInstanceData, CallableParameterData,
     CallableParameterMode, CallablePosition, CallableSignature, CallableSignatureTemplate, CallableTrust,
     CallableTypeData, GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
-    GenericSubstitutionId, PredicateInstanceData, TypeData, TypeExpressionTemplate, TypeId,
+    GenericSubstitutionId, PredicateInstanceData, SatisfiedConstraint, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use crate::{
@@ -40,7 +40,7 @@ where
         TemplateResolution::Unsupported => return Ok(TemplateResolution::Unsupported),
     };
 
-    resolve_predicate_candidate_with_arguments(request, template, arguments, diagnostics)
+    resolve_predicate_candidate_with_arguments(request, template, arguments, [], diagnostics)
 }
 
 pub(super) fn resolve_open_predicate_candidate<C>(
@@ -54,7 +54,7 @@ where
 {
     let arguments = open_generic_arguments_with_prefix(request, explicit, template.generic().parameters());
 
-    match resolve_predicate_candidate_with_arguments(request, template, arguments, diagnostics)? {
+    match resolve_predicate_candidate_with_arguments(request, template, arguments, [], diagnostics)? {
         TemplateResolution::Resolved(candidate) => Ok(candidate),
         TemplateResolution::Unsupported => {
             panic!(
@@ -68,16 +68,26 @@ pub(super) fn resolve_predicate_candidate_with_arguments<C>(
     request: crate::CheckerUnitView<'_, C>,
     template: &PredicateCandidateTemplate,
     arguments: Vec<GenericArgument>,
+    choices: impl IntoIterator<Item = SatisfiedConstraint>,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<TemplateResolution<CallableCandidate>, CheckerQueryError<C::UpstreamError>>
 where
     C: crate::CheckerRequestContext + ?Sized,
 {
+    let values = request.semantic_values();
+
+    // The trait of the predicate is named with the arguments that satisfy its constraints.
+    let inherited = template
+        .requirement()
+        .map(|requirement| values.trait_application_data(requirement.trait_application()).substitution())
+        .map_or(&[][..], |application| values.generic_substitution_data(application).choices());
+
     let substitution = GenericSubstitutionData::try_new(
         template.generic().owner(),
         template.generic().parameters().iter().copied(),
         arguments,
-    ).unwrap_or_else(|error| panic!("Generic substitution construction rejected an exact parameter-to-argument relationship. in resolve_predicate_candidate_with_arguments: {error:?}"));
+    ).unwrap_or_else(|error| panic!("Generic substitution construction rejected an exact parameter-to-argument relationship. in resolve_predicate_candidate_with_arguments: {error:?}"))
+    .with_choices(inherited.iter().cloned().chain(choices));
 
     // The types of a trait's predicate can name the `Self` that stands for the type it is named on.
     let typed = match template.requirement() {
@@ -221,7 +231,7 @@ where
         TemplateResolution::Unsupported => return Ok(Some(TemplateResolution::Unsupported)),
     };
 
-    resolve_declaration_candidate_with_arguments(request, template, arguments, diagnostics)
+    resolve_declaration_candidate_with_arguments(request, template, arguments, [], diagnostics)
 }
 
 pub(super) fn resolve_open_declaration_candidate<C>(
@@ -235,7 +245,7 @@ where
 {
     let arguments = open_generic_arguments_with_prefix(request, explicit, template.generic().parameters());
 
-    resolve_declaration_candidate_with_arguments(request, template, arguments, diagnostics)
+    resolve_declaration_candidate_with_arguments(request, template, arguments, [], diagnostics)
 }
 
 /// Returns `None` if the declaration belongs to an implementation for other type arguments.
@@ -243,6 +253,7 @@ pub(super) fn resolve_declaration_candidate_with_arguments<C>(
     request: crate::CheckerUnitView<'_, C>,
     template: &CallableDeclarationCandidateTemplate,
     arguments: Vec<GenericArgument>,
+    choices: impl IntoIterator<Item = SatisfiedConstraint>,
     diagnostics: &mut DiagnosticBag,
 ) -> CheckerQueryResult<Option<TemplateResolution<CallableCandidate>>, C::UpstreamError>
 where
@@ -254,7 +265,8 @@ where
         template.generic().owner(),
         template.generic().parameters().iter().copied(),
         arguments,
-    ).unwrap_or_else(|error| panic!("Generic substitution construction rejected an exact parameter-to-argument relationship. in resolve_declaration_candidate_with_arguments: {error:?}"));
+    ).unwrap_or_else(|error| panic!("Generic substitution construction rejected an exact parameter-to-argument relationship. in resolve_declaration_candidate_with_arguments: {error:?}"))
+    .with_choices(template.inherited_choices().iter().cloned().chain(choices));
 
     let substitution = values
         .intern_generic_substitution(substitution).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in resolve_declaration_candidate_with_arguments: {error:?}"));

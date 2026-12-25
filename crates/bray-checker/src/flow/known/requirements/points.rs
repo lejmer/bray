@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use bray_bound_tree::{ConversionTarget, StorageProjection};
@@ -6,7 +7,7 @@ use bray_ir::{
     MirBlockId, MirOperand, MirOperation, MirOperationKind, MirPlaceEffect, MirProjection, MirStorage, MirStorageId,
     MirStorageKind, MirUnitKey,
 };
-use bray_symbols::{BorrowKind, PredicateDomain, SymbolKind, TypeData};
+use bray_symbols::{BorrowKind, PredicateDomain, SymbolKind, TypeData, TypeId};
 
 use super::super::find::BodyPremises;
 use super::super::merges::replace;
@@ -28,6 +29,16 @@ pub(in crate::flow::known) struct ValuePoints<'find, 'body> {
     /// The storages whose references the block may still use from each location on, once the pass needs to know.
     in_use: Option<HashMap<BodyLocation, HashSet<MirStorageId>>>,
     others: OtherChanges<'find>,
+    /// What the last search behind the references of a storage read and found, with and without other changes. Most
+    /// locations change few storages, so the next one mostly asks for the same.
+    behind: HashMap<(MirStorageId, bool), SearchBehind>,
+}
+
+/// A search behind the references of a storage.
+struct SearchBehind {
+    /// What the storage held.
+    held: Seen,
+    found: Rc<[ChangedValue]>,
 }
 
 /// A value that has to satisfy what its type requires at a location.
@@ -45,12 +56,24 @@ impl ValuePoint {
 }
 
 impl<'find, 'body> ValuePoints<'find, 'body> {
-    pub(in crate::flow::known) const fn new(
+    pub(in crate::flow::known) fn new(
         premises: &'find BodyPremises<'body>,
         block: MirBlockId,
         others: OtherChanges<'find>,
     ) -> Self {
-        Self { premises, block, in_use: None, others }
+        Self {
+            premises,
+            block,
+            in_use: None,
+            others,
+            behind: HashMap::new(),
+        }
+    }
+
+    /// Continues the pass in another block.
+    pub(in crate::flow::known) fn enter(&mut self, block: MirBlockId) {
+        self.block = block;
+        self.in_use = None;
     }
 
     /// Returns the values that a location is done with or uses whole, which have to satisfy what their types require
@@ -109,22 +132,14 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
                 continue;
             }
 
-            let find_behind = |others| {
-                let mut behind = ChangedValues::new(others);
-                let Seen { term, owner } = terms.held_in(id);
+            let held = terms.held_in(id);
 
-                // A place that the body moved a value out of holds no references any more.
-                let term = owner
-                    .as_ref()
-                    .map_or_else(|| term.clone(), |owner| owned_contents(&term, owner, others));
-
-                premises.add_changed(&Seen { term, owner }, storage.ty(), Where::BehindReferences, &mut behind);
-
-                behind.values
-            };
-
-            let readable = |changed: ChangedValue| {
-                let seen = terms.readable(&Seen { term: changed.term, owner: changed.owner });
+            let readable = |changed: &ChangedValue| {
+                // Terms share their parts.
+                let seen = terms.readable(&Seen {
+                    term: changed.term.clone(),
+                    owner: changed.owner.clone(),
+                });
 
                 ChangedValue { term: seen.term, owner: seen.owner, ty: changed.ty }
             };
@@ -138,18 +153,14 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
                 )
                 && premises.kept_inputs().contains(&id);
 
-            let behind = find_behind(if waits {
-                OtherChanges::None
-            } else {
-                self.others
-            });
+            let behind = self.behind(id, storage.ty(), &held, !waits);
 
             if waits && is_end {
-                let all = find_behind(self.others);
+                let all = self.behind(id, storage.ty(), &held, true);
 
                 dropped
                     .values
-                    .extend(all.into_iter().filter(|value| !behind.contains(value)).map(readable));
+                    .extend(all.iter().filter(|value| !behind.contains(value)).map(readable));
             }
 
             if behind.is_empty() {
@@ -182,12 +193,50 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
 
             released.extend(
                 behind
-                    .into_iter()
+                    .iter()
                     .map(|value| ValuePoint { value: readable(value), is_released: !is_end }),
             );
         }
 
         dropped.values.into_iter().map(ValuePoint::concerned).chain(released).collect()
+    }
+
+    /// Returns the changed values that the references in a storage lead to.
+    fn behind(&mut self, storage: MirStorageId, ty: TypeId, held: &Seen, with_others: bool) -> Rc<[ChangedValue]> {
+        let key = (storage, with_others);
+
+        if let Some(last) = self.behind.get(&key)
+            && last.held == *held
+        {
+            return Rc::clone(&last.found);
+        }
+
+        let others = if with_others {
+            self.others
+        } else {
+            OtherChanges::None
+        };
+
+        // A place that the body moved a value out of holds no references any more.
+        let term = held
+            .owner
+            .as_ref()
+            .map_or_else(|| held.term.clone(), |owner| owned_contents(&held.term, owner, others));
+
+        // Terms share their parts.
+        let owner = held.owner.clone();
+        let mut found = ChangedValues::new(others);
+
+        self.premises
+            .add_changed(&Seen { term, owner }, ty, Where::BehindReferences, &mut found);
+
+        let search = SearchBehind { held: held.clone(), found: found.values.into() };
+
+        let found = Rc::clone(&search.found);
+
+        self.behind.insert(key, search);
+
+        found
     }
 }
 

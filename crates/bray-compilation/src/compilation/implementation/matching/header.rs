@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_symbols::{
     CallableTypeData, ConstantTermData, ConstantTermId, ConstantValueKind, GenericArgument, GenericParameterSymbolId,
     GenericSubstitutionData, GenericSubstitutionId, GenericSubstitutionShapeError, ImplementationSymbolId,
-    SemanticValueStore, SemanticValueStoreError, TraitApplicationId, TypeData, TypeId,
+    InferredChoices, SemanticValueStore, SemanticValueStoreError, TraitApplicationId, TypeData, TypeId,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -76,6 +76,8 @@ pub(super) fn match_header(
 pub(super) struct HeaderMatcher<'values> {
     pub(super) parameters: BTreeSet<GenericParameterSymbolId>,
     pub(super) arguments: BTreeMap<GenericParameterSymbolId, GenericArgument>,
+    /// What satisfies the constraints of the implementation, where the actual types state it.
+    choices: InferredChoices,
     pub(super) values: &'values SemanticValueStore,
     /// The type of an argument that comes from the length of an array.
     pub(super) usize: TypeId,
@@ -92,6 +94,7 @@ impl<'values> HeaderMatcher<'values> {
         Self {
             parameters: parameters.iter().copied().collect(),
             arguments: BTreeMap::new(),
+            choices: InferredChoices::default(),
             values,
             usize,
             needs_values: false,
@@ -129,7 +132,8 @@ impl<'values> HeaderMatcher<'values> {
         };
 
         let substitution = GenericSubstitutionData::try_new(owner, parameters.iter().copied(), arguments)
-            .map_err(ImplementationMatchError::InvalidSubstitution)?;
+            .map_err(ImplementationMatchError::InvalidSubstitution)?
+            .with_choices(self.choices.into_choices());
 
         self.values
             .intern_generic_substitution(substitution)
@@ -321,7 +325,7 @@ impl<'values> HeaderMatcher<'values> {
             }
         }
 
-        Ok(true)
+        Ok(self.choices.match_choices(pattern.choices(), actual.choices()))
     }
 
     fn match_argument(
