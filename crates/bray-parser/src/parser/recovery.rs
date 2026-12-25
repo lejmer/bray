@@ -79,7 +79,7 @@ impl Parser {
 
         let source = self.syntax_source();
 
-        self.record_syntax_diagnostic(crate::diagnostic::expected_token(&source, expected, &actual));
+        self.record_syntax_diagnostic(crate::diagnostic::expected_token(&source, expected, actual));
     }
 
     pub(super) fn recover_until(&mut self, builder: &mut impl RecoverySyntaxSink, stop_kinds: &[SyntaxKind]) -> bool {

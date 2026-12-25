@@ -17,16 +17,18 @@ Associativity and precedence are explicit properties of the expression engine.
 Parser decisions depend only on syntax. Ambiguity is resolved through lookahead or speculative cursor forks, without
 querying names, types, targets, or package semantics.
 
-## Demand-driven token access
+## Token access
 
 Lexer operations use the `scan_*` prefix, complementing `parse_*` for parsing operations.
 
-A parser cursor mediates token consumption and stable lookahead. It demands lexical tokens as needed, so parsing does
-not require eager tokenization of the source. Helpers that can demand tokens expose that work through their names and
-mutable access rather than looking like passive predicates.
+The lexer reads a source once into an immutable token list, which ends with the end of the source. A parser cursor is a
+position in that list. Looking ahead only reads the list, so it needs no mutable access.
 
-Speculation isolates parser position, diagnostics, recovery, and builder state until a branch is selected. Lexical
-tokens already demanded by a scan remain reusable, with deterministic diagnostic ownership.
+The lexical grammar depends on the syntax in a few places, such as a tuple index after a dot or a closing `>` in a type.
+There the parser takes a part of a token, and the cursor reads the text after it again until a token of the list starts.
+
+Speculation isolates parser position, diagnostics, recovery, and builder state until a branch is selected. Cursors share
+the token list, so speculation reads no source text again except inside such a token.
 
 ## Lossless syntax
 

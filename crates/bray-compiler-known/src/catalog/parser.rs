@@ -635,15 +635,16 @@ impl CatalogParser {
         }
     }
 
-    fn peek(&mut self) -> SyntaxToken {
-        self.tokens.peek()
+    fn peek(&self) -> SyntaxToken {
+        // The parser records diagnostics and moves on while it uses the token, which shares its trivia with its clones.
+        self.tokens.peek().clone()
     }
 
-    fn at(&mut self, kind: SyntaxKind) -> bool {
+    fn at(&self, kind: SyntaxKind) -> bool {
         self.peek().kind() == kind
     }
 
-    fn at_word(&mut self, word: &str) -> bool {
+    fn at_word(&self, word: &str) -> bool {
         let token = self.peek();
 
         self.token_text(&token).as_ref() == word

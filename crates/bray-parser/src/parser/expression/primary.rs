@@ -456,7 +456,7 @@ impl Parser {
         let actual = self.peek();
         let source = self.syntax_source();
 
-        self.record_syntax_diagnostic(diagnostic::expected_expression(&source, &actual));
+        self.record_syntax_diagnostic(diagnostic::expected_expression(&source, actual));
 
         self.recover_current_and_until_predicate(&mut builder, |parser| parser.at_primary_tail_boundary(at_boundary));
 
@@ -472,7 +472,7 @@ impl Parser {
         let actual = self.peek();
         let source = self.syntax_source();
 
-        self.record_syntax_diagnostic(diagnostic::expected_expression(&source, &actual));
+        self.record_syntax_diagnostic(diagnostic::expected_expression(&source, actual));
 
         self.recover_current_and_until_predicate(&mut builder, |parser| parser.at_primary_tail_boundary(at_boundary));
 

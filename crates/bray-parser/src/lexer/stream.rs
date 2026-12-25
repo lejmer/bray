@@ -1,8 +1,8 @@
 use bray_diagnostics::DiagnosticBag;
-use bray_source::SourceSnapshot;
+use bray_source::{SourceSnapshot, TextSize};
 use bray_syntax::SyntaxToken;
 
-use super::LexerTokenSource;
+use super::scanner::{LexerScanMode, scan_token_at};
 
 /// Result of lexing one source unit.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -34,25 +34,26 @@ impl LexResult {
 
 /// Lexes one source snapshot into a token stream and lexical diagnostics.
 pub fn lex_source_unit(snapshot: &SourceSnapshot) -> LexResult {
-    // LexerTokenSource owns its snapshot. Cloning shares immutable source text.
-    let mut token_source = LexerTokenSource::new(snapshot.clone());
-
-    let tokens = drain_tokens(&mut token_source);
-
-    LexResult::new(tokens, token_source.into_diagnostics())
-}
-
-fn drain_tokens(token_source: &mut LexerTokenSource) -> Vec<SyntaxToken> {
     let mut tokens = Vec::new();
+    let mut diagnostics = Vec::new();
+    let mut offset = TextSize::ZERO;
 
     loop {
-        let token = token_source.consume();
+        let scan = scan_token_at(snapshot, offset, LexerScanMode::Normal);
+
+        if !scan.diagnostics().is_empty() {
+            // A bag shares its diagnostics with its clones.
+            diagnostics.push(scan.diagnostics().clone());
+        }
+
+        let token = scan.into_token();
         let reached_end = token.is_end_of_file();
 
+        offset = token.full_range().end();
         tokens.push(token);
 
         if reached_end {
-            return tokens;
+            return LexResult::new(tokens, DiagnosticBag::merged_all(&diagnostics));
         }
     }
 }
