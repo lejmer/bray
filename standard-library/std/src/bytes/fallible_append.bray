@@ -1,0 +1,24 @@
+trusted module std.bytes;
+
+using std.memory;
+
+impl Buffer
+{
+    // Appends a byte slice, or returns `false` and leaves the buffer alone when no memory is available.
+    trusted internal mut func try_append(pos bytes: &[u8]) -> bool
+        uses(unchecked_init)
+    {
+        let byte_count: usize = bytes.length();
+
+        if !(internal std.memory.try_reserve_bytes(&mut self.storage, additional = byte_count))
+        {
+            return false;
+        }
+
+        let initialized: usize = internal std.memory.copy_spare_bytes(&mut self.storage, bytes, count = byte_count);
+
+        trusted std.memory.set_initialized_count<u8>(buffer = &mut self.storage, count = initialized);
+
+        return true;
+    }
+}

@@ -2,7 +2,6 @@ trusted module std.memory;
 
 using core.memory;
 using std.numeric;
-using internal std.runtime.memory;
 
 struct RawBuffer<T>
     requires(
@@ -264,81 +263,6 @@ trusted internal func grow_raw_buffer<T>(
 trusted internal func grow_byte_buffer(pos buffer: &mut RawBuffer<u8>) -> Result<unit, MemoryLayoutError>
 {
     return internal reserve_raw_buffer<u8>(buffer = buffer, additional = 1, growth = CapacityGrowth.Amortized);
-}
-
-// Makes room for more bytes, or returns `false` and leaves the buffer alone when no memory is available.
-trusted internal func try_reserve_bytes(pos buffer: &mut RawBuffer<u8>, additional: usize) -> bool
-    ensures(buffer.initialized == old.buffer.initialized, !result || buffer.initialized + additional <= buffer.capacity)
-    uses(manual_alloc, raw_memory, unchecked_init)
-{
-    if additional <= buffer.capacity - buffer.initialized
-    {
-        return true;
-    }
-
-    if additional > SIZE_LIMIT || buffer.initialized > SIZE_LIMIT - additional
-    {
-        return false;
-    }
-
-    let grown: usize = growth_capacity(
-        current_length = buffer.initialized,
-        current_capacity = buffer.capacity,
-        additional = additional,
-        growth = CapacityGrowth.Amortized,
-    );
-
-    let allocation: DataPointer<u8> = internal std.runtime.memory.try_allocate(grown, align_of<u8>());
-
-    if is_null<u8>(allocation)
-    {
-        return false;
-    }
-
-    // The allocation is new, so nothing else owns or initialized it.
-    let authorize = trusted lambda(pos pointer: DataPointer<u8>, pos bytes: usize)
-        ensures(
-            trusted core.memory.sole_ownership<u8>(pointer),
-            trusted core.memory.valid_write<u8>(pointer = pointer, count = bytes),
-            trusted core.memory.owned_allocation(
-                pointer = core.memory.byte_address<u8>(pointer),
-                bytes = stride_of<u8>() * bytes,
-                align = align_of<u8>(),
-            ),
-            trusted core.memory.initialized_range_as<u8>(pointer = pointer, count = 0),
-        )
-        executes(pure, total) {};
-
-    authorize(allocation, grown);
-
-    let mut replacement: RawBuffer<u8> =
-    {
-        pointer =
-        {
-            address = allocation
-        },
-        capacity = grown,
-        initialized = 0,
-    };
-
-    // The replacement is a new allocation, so the two share no memory.
-    let separate = trusted lambda(pos source: &RawBuffer<u8>, pos destination: &RawBuffer<u8>)
-        ensures(
-            trusted core.memory.non_overlapping<u8>(
-                left = source.pointer.address,
-                left_count = source.initialized,
-                right = destination.pointer.address,
-                right_count = source.initialized,
-            ),
-        )
-        executes(pure, total) {};
-
-    separate(&buffer.*, &replacement);
-
-    trusted raw_buffer_relocate<u8>(source = &mut buffer.*, destination = &mut replacement);
-    trusted raw_buffer_replace<u8>(destination = &mut buffer.*, source = replacement);
-
-    return true;
 }
 
 trusted internal func copy_bytes(pos destination: &mut [u8], pos source: &[u8])
