@@ -106,6 +106,10 @@ internal struct Context
     mut blocking: core.atomic.Atomic<u32>;
     // A wait in this context keeps the thread from returning to synchronous code below it.
     mut nested: bool;
+    // The task that waits in a nested context, or zero.
+    mut waiter: u64;
+    // Set while no other worker could start for the announced blocking.
+    mut stranded: core.atomic.Atomic<u32>;
     // How far the wait of a nested context has come. See `relieve`.
     relief: core.atomic.Atomic<u32>;
     task: core.atomic.Atomic<usize>;

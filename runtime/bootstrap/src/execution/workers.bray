@@ -63,12 +63,11 @@ trusted internal func announce_blocking(pos entering: bool)
 
     if selected.status == 0 && trusted has_execution(&selected)
     {
-        _ = trusted announce(&selected, entering);
+        trusted announce(&selected, entering);
     }
 }
 
-// Reports whether another worker can continue the movable tasks.
-trusted internal func announce(pos selected: &Current, pos entering: bool) -> bool
+trusted internal func announce(pos selected: &Current, pos entering: bool)
     requires(
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
@@ -82,14 +81,14 @@ trusted internal func announce(pos selected: &Current, pos entering: bool) -> bo
 
     if !value.worker_attached
     {
-        return true;
+        return;
     }
 
     let operation: u32 = if entering
     {
         if core.atomic.fetch_add<u32, 0>(&value.blocking, 1) != 0
         {
-            return true;
+            return;
         }
 
         yield 1;
@@ -105,7 +104,7 @@ trusted internal func announce(pos selected: &Current, pos entering: bool) -> bo
 
         if previous != 1
         {
-            return true;
+            return;
         }
 
         yield 2;
@@ -115,17 +114,25 @@ trusted internal func announce(pos selected: &Current, pos entering: bool) -> bo
     {
         // Only a native host attaches workers. A failed start leaves the blocked
         // worker's tasks for the workers that remain.
-        return (trusted bray.runtime.bootstrap.worker.request(service, operation)).stage == 0;
-    }
+        let failure = trusted bray.runtime.bootstrap.worker.request(service, operation);
 
-    return true;
+        core.atomic.store<u32, 0>(
+            &value.stranded,
+            if entering && failure.stage != 0
+            {
+                yield 1;
+            }
+            else
+            {
+                yield 0;
+            }
+        );
+    }
 }
 
 const FIRST_TURN: u32 = 1;
 
-const RELIEVED: u32 = 2;
-
-const UNRELIEVED: u32 = 3;
+const ANNOUNCED: u32 = 2;
 
 // A nested wait blocks its thread like an announced operation, once its task has paused.
 trusted internal func relieve(pos selected: &Current)
@@ -139,29 +146,20 @@ trusted internal func relieve(pos selected: &Current)
 {
     let value = trusted context(selected);
 
-    if core.atomic.load<u32, 0>(&value.relief) >= RELIEVED
+    if core.atomic.load<u32, 0>(&value.relief) == ANNOUNCED
     {
         return;
     }
 
-    core.atomic.store<u32, 0>(
-        &value.relief,
-        if trusted announce(selected, true)
-        {
-            yield RELIEVED;
-        }
-        else
-        {
-            yield UNRELIEVED;
-        }
-    );
+    core.atomic.store<u32, 0>(&value.relief, ANNOUNCED);
+    trusted announce(selected, true);
 }
 
 trusted internal func end_relief(pos selected: &Current)
     requires(trusted view_owned(owner = &selected.acquisition))
     ensures(trusted view_owned(owner = &selected.acquisition))
 {
-    if selected.status == 0 && core.atomic.load<u32, 0>(&(trusted context(selected)).relief) >= RELIEVED
+    if selected.status == 0 && core.atomic.load<u32, 0>(&(trusted context(selected)).relief) == ANNOUNCED
     {
         // Only an attached worker of a native host was relieved.
         let authorize = trusted lambda()
@@ -173,7 +171,7 @@ trusted internal func end_relief(pos selected: &Current)
 
         authorize();
 
-        _ = trusted announce(selected, false);
+        trusted announce(selected, false);
     }
 }
 
@@ -204,7 +202,7 @@ trusted internal func waiting_lanes(pos selected: &Current, pos nested: bool) ->
 
     trusted relieve(selected);
 
-    return if core.atomic.load<u32, 0>(&value.relief) == RELIEVED
+    return if core.atomic.load<u32, 0>(&value.stranded) == 0
     {
         yield value.lanes & 14;
     }

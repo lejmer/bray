@@ -126,80 +126,6 @@ trusted internal func read_lane(pos pointer: DataPointer<Lane>) -> Lane
     return trusted std.memory.read<Lane>(pointer);
 }
 
-// Follows the chain of tasks that started a task or wait for it. A registration that has ended breaks the chain.
-trusted internal func depends_on(pos state: &mut State, pos index: usize, pos root: usize) -> bool
-{
-    let mut selected = index;
-
-    let mut remaining = if let ?entries = state.entries
-    {
-        yield entries.initialized;
-    }
-    else
-    {
-        yield 0;
-    };
-
-    // Tasks that wait for each other form a cycle.
-    while selected != 0 && remaining != 0
-    {
-        if selected == root
-        {
-            return true;
-        }
-
-        let parent = entry(state, selected).parent;
-
-        selected = index_of(state, parent);
-        remaining -= 1;
-    }
-
-    return false;
-}
-
-trusted internal func first_dependency(pos state: &mut State, pos first: usize, pos root: usize) -> usize
-{
-    let mut index = first;
-
-    while index != 0 && !depends_on(state, index, root)
-    {
-        index = entry(state, index).next;
-    }
-
-    return index;
-}
-
-// Records that a task waits for the end of another one.
-trusted internal func link_registration(pos owner: &Reference, pos registration: u64, pos parent: u64)
-    requires(trusted retained(owner = owner))
-    ensures(trusted retained(owner = owner))
-{
-    let value = trusted domain(owner);
-
-    let notifications: u32 =
-    {
-        let mut guard = trusted lock(value);
-        let state = guard.get();
-        let index = index_of(state, registration);
-
-        if index == 0 || entry(state, index).parent == parent
-        {
-            return;
-        }
-
-        entry(state, index).parent = parent;
-
-        if !state.selective
-        {
-            return;
-        }
-
-        yield prepare_signal(value, &state.*);
-    };
-
-    notify(value, notifications);
-}
-
 // A nested wait passes the registration of its task as `within`. It then takes only the tasks that this task
 // depends on. Any other task would run on top of the waiting one, which couldn't continue until that task pauses.
 internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32, pos within: u64?) -> Observation?
@@ -236,68 +162,69 @@ internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32, po
             yield 0;
         };
 
-        let mut queue_index = state.head;
-
-        let completed: Observation? = loop
+        let index = if root == 0
         {
-            if queue_index == 0
-            {
-                break none;
-            }
-
-            let lane = queue(state, queue_index).lane;
-            let bit = 1 << lane.placement;
-
-            let index = if lanes & bit != 0 && (lane.placement == 0 || lane.thread == thread)
-            {
-                let first = queue(state, queue_index).head;
-
-                yield if root == 0
-                {
-                    yield first;
-                }
-                else
-                {
-                    yield first_dependency(state, first, root);
-                };
-            }
-            else
-            {
-                yield 0;
-            };
-
-            if index != 0
-            {
-                let result = observation(state, index);
-
-                unlink(state, index);
-
-                if queue(state, queue_index).head != 0 && state.tail != queue_index
-                {
-                    unlink_queue(state, queue_index);
-                    append_queue(state, queue_index);
-                }
-
-                {
-                    let row = entry(state, index);
-
-                    row.phase = 2;
-                    row.pending = 0;
-                    row.slot = true;
-                }
-
-                state.running += 1;
-
-                break result;
-            }
-
-            queue_index = queue(state, queue_index).next;
+            yield first_ready(state, thread, lanes);
+        }
+        else
+        {
+            yield first_dependency(state, root, thread, lanes);
         };
 
-        yield completed;
+        if index == 0
+        {
+            return none;
+        }
+
+        let result = observation(state, index);
+        let queue_index = entry(state, index).queue;
+
+        unlink(state, index);
+
+        if queue(state, queue_index).head != 0 && state.tail != queue_index
+        {
+            unlink_queue(state, queue_index);
+            append_queue(state, queue_index);
+        }
+
+        {
+            let row = entry(state, index);
+
+            row.phase = 2;
+            row.pending = 0;
+            row.slot = true;
+        }
+
+        state.running += 1;
+
+        yield result;
     };
 
     return selected;
+}
+
+trusted internal func first_ready(pos state: &mut State, pos thread: u64, pos lanes: u32) -> usize
+{
+    let mut index = state.head;
+
+    while index != 0
+    {
+        let selected = queue(state, index);
+
+        if selected.head != 0 && serves(selected.lane, thread, lanes)
+        {
+            return selected.head;
+        }
+
+        index = selected.next;
+    }
+
+    return 0;
+}
+
+internal func serves(pos lane: Lane, pos thread: u64, pos lanes: u32) -> bool
+{
+    return lanes & (1 << lane.placement) != 0 && (lane.placement == 0 || lane.thread == thread);
 }
 
 trusted internal func release_registration(

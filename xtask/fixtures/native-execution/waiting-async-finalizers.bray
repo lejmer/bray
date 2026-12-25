@@ -127,7 +127,7 @@ async func start_child() -> Task<unit>
 }
 
 // Waits for its own child, first through a static and then through its end. The second child comes from a task
-// that has ended.
+// that has ended, and the finalizer again waits for its effect first.
 struct Starting
 {
     async finalize()
@@ -140,6 +140,11 @@ struct Starting
 
         let received: Task<unit> = try await start_child().start().join();
 
+        while core.atomic.load<usize, 1>(&CHILDREN) != 2
+        {
+            await std.task.yield_now();
+        }
+
         try await received.join();
 
         _ = core.atomic.fetch_add<usize, 3>(&ENDED, value = 1);
@@ -149,6 +154,55 @@ struct Starting
 func end_starting() -> Result<unit, i32>
 {
     let starting: Starting = {};
+
+    return Error(1);
+}
+
+async func bound_step()
+    requires(main_thread_execution())
+{
+    await std.task.yield_now();
+}
+
+struct Inner
+{
+    async finalize()
+    {
+        try await bound_step().start().join();
+
+        _ = core.atomic.fetch_add<usize, 3>(&ENDED, value = 1);
+    }
+}
+
+func end_inner() -> Result<unit, i32>
+{
+    let inner: Inner = {};
+
+    return Error(1);
+}
+
+async func waiting_inside()
+{
+    // The wait of the main thread leaves this task to another thread.
+    await std.task.yield_now();
+
+    _ = end_inner();
+}
+
+// Waits for a task that itself waits in synchronous code, for a finalizer that needs the main thread.
+struct Outer
+{
+    async finalize()
+    {
+        try await waiting_inside().start().join();
+
+        _ = core.atomic.fetch_add<usize, 3>(&ENDED, value = 1);
+    }
+}
+
+func end_outer() -> Result<unit, i32>
+{
+    let outer: Outer = {};
 
     return Error(1);
 }
@@ -299,4 +353,8 @@ async func main()
     );
 
     assert(core.atomic.load<usize, 1>(&STOPPED) == 6, "a task in a rejected value did not stop");
+
+    _ = end_outer();
+
+    assert(core.atomic.load<usize, 1>(&ENDED) == 9, "a finalizer that needs another nested wait did not end");
 }

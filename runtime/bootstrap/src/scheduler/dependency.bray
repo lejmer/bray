@@ -1,0 +1,151 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.scheduler;
+
+// Each task has at most one parent, which is the task that waits for its end or else the one that started it.
+// A nested wait runs only the tasks below its own one.
+trusted internal func set_parent(pos state: &mut State, pos index: usize, pos parent: usize)
+{
+    let row = entry(state, index);
+    let former = row.parent;
+    let previous = row.previous_sibling;
+    let next = row.next_sibling;
+
+    row.parent = 0;
+    row.previous_sibling = 0;
+    row.next_sibling = 0;
+
+    if previous != 0
+    {
+        entry(state, previous).next_sibling = next;
+    }
+    else if former != 0
+    {
+        entry(state, former).first_child = next;
+    }
+
+    if next != 0
+    {
+        entry(state, next).previous_sibling = previous;
+    }
+
+    if parent == 0 || parent == index
+    {
+        return;
+    }
+
+    let first = entry(state, parent).first_child;
+
+    entry(state, parent).first_child = index;
+
+    if first != 0
+    {
+        entry(state, first).previous_sibling = index;
+    }
+
+    let child = entry(state, index);
+
+    child.parent = parent;
+    child.next_sibling = first;
+}
+
+// The children of a task that ends move to its parent, so a wait still reaches them.
+trusted internal func leave_family(pos state: &mut State, pos index: usize)
+{
+    let parent = entry(state, index).parent;
+
+    set_parent(state, index, 0);
+
+    loop
+    {
+        let child = entry(state, index).first_child;
+
+        if child == 0
+        {
+            return;
+        }
+
+        set_parent(state, child, parent);
+    }
+}
+
+// Selects the task that became ready first, from `root` and all tasks below it. Tasks that wait for each other form
+// a cycle, which leads back to `root`.
+trusted internal func first_dependency(pos state: &mut State, pos root: usize, pos thread: u64, pos lanes: u32) -> usize
+{
+    let mut index = root;
+    let mut selected: usize = 0;
+    let mut order: u64 = 0;
+
+    loop
+    {
+        let row = entry(state, index);
+
+        if row.phase == 1 && serves(row.lane, thread, lanes) && (selected == 0 || row.order < order)
+        {
+            selected = index;
+            order = row.order;
+        }
+
+        let first = row.first_child;
+        let mut next = other_than(state, first, root);
+
+        while next == 0 && index != root
+        {
+            let sibling = entry(state, index).next_sibling;
+
+            next = other_than(state, sibling, root);
+            index = entry(state, index).parent;
+        }
+
+        if next == 0
+        {
+            return selected;
+        }
+
+        index = next;
+    }
+}
+
+trusted internal func other_than(pos state: &mut State, pos index: usize, pos root: usize) -> usize
+{
+    return if index == root
+    {
+        yield entry(state, root).next_sibling;
+    }
+    else
+    {
+        yield index;
+    };
+}
+
+// Records that a task waits for the end of another one.
+trusted internal func link_registration(pos owner: &Reference, pos registration: u64, pos waiter: u64)
+    requires(trusted retained(owner = owner))
+    ensures(trusted retained(owner = owner))
+{
+    let value = trusted domain(owner);
+
+    let notifications: u32 =
+    {
+        let mut guard = trusted lock(value);
+        let state = guard.get();
+        let index = index_of(state, registration);
+        let parent = index_of(state, waiter);
+
+        if index == 0 || parent == 0 || entry(state, index).parent == parent
+        {
+            return;
+        }
+
+        set_parent(state, index, parent);
+
+        if !state.selective
+        {
+            return;
+        }
+
+        yield prepare_signal(value, &state.*);
+    };
+
+    notify(value, notifications);
+}

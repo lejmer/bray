@@ -199,7 +199,6 @@ trusted internal func take_entry(
         row.generation += 1;
         row.phase = 0;
         row.task = task;
-        row.parent = parent;
         row.lane = lane;
         row.next = 0;
         row.previous = 0;
@@ -215,6 +214,13 @@ trusted internal func take_entry(
 
     state.free = next;
     state.available -= 1;
+
+    if generation != 0
+    {
+        let started_by = index_of(state, parent);
+
+        set_parent(state, index, started_by);
+    }
 
     return if generation == 0
     {

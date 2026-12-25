@@ -60,8 +60,11 @@ internal struct Entry
     mut generation: u32;
     mut phase: u32;
     mut task: u64;
-    // The registration of the task that started this one, or that waits for its end.
-    mut parent: u64;
+    // The live rows that `set_parent` links.
+    mut parent: usize;
+    mut first_child: usize;
+    mut previous_sibling: usize;
+    mut next_sibling: usize;
     mut lane: Lane;
     mut queue: usize;
     mut previous: usize;
@@ -70,6 +73,8 @@ internal struct Entry
     mut pending: u32;
     mut wakes: u64;
     mut queued_at: u64;
+    // The value of `readied` when the row became ready.
+    mut order: u64;
     mut slot: bool;
     mut driver: Lane?;
 }
@@ -88,6 +93,7 @@ internal struct State
     mut head: usize;
     mut tail: usize;
     mut running: usize;
+    mut readied: u64;
     mut waiters: [usize; 2];
     // A wait has taken only the tasks that it depends on. A changed parent can then make a queued task eligible.
     mut selective: bool;
@@ -124,6 +130,9 @@ internal func empty_entry(pos next: usize) -> Entry
         phase = 3,
         task = 0,
         parent = 0,
+        first_child = 0,
+        previous_sibling = 0,
+        next_sibling = 0,
         lane =
         {
             placement = 0,
@@ -136,6 +145,7 @@ internal func empty_entry(pos next: usize) -> Entry
         pending = 0,
         wakes = 0,
         queued_at = 0,
+        order = 0,
         slot = false,
         driver = none
     };
