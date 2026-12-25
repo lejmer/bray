@@ -2,6 +2,7 @@
 
 use bray_diagnostics::{DiagnosticKind, SeverityKind};
 use bray_messages::DiagnosticRenderer;
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 use crate::test_support::compilation;
 
@@ -50,6 +51,21 @@ fn unread_stores(body: &str) -> Vec<String> {
             source[range].to_owned()
         })
         .collect()
+}
+
+#[test]
+fn each_warning_shows_what_nothing_reads() {
+    for (body, kind) in [
+        ("let value: i32 = 1; return 0;", DiagnosticKind::BindingUnreadVariable),
+        (
+            "let mut value: i32 = 1; value = 2; return value;",
+            DiagnosticKind::CheckingUnreadStore,
+        ),
+    ] {
+        let compilation = compilation(&format!("module app;\n\nfunc run() -> i32 {{ {body} }}\n"));
+
+        assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), kind);
+    }
 }
 
 #[test]

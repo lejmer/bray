@@ -309,7 +309,7 @@ fn observation_product(
 
     let diagnostics = compilation.check_diagnostics();
 
-    if !diagnostics.is_empty() {
+    if diagnostics.has_errors() {
         return Err(CommandError::ObservationSmoke(format!(
             "generated observation product did not pass compilation checks: {diagnostics:?}"
         )));
