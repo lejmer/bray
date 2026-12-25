@@ -9,6 +9,7 @@ mod exposed;
 mod indices;
 mod named;
 mod names;
+mod needed;
 mod operands;
 mod reach;
 mod reached;

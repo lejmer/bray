@@ -297,6 +297,8 @@ pub struct BorrowRules<'body> {
     /// Whether a value of a type leads to raw memory that can hold a borrow, in a body where an `isolated(...)` condition
     /// has to be proven.
     pub leads_to_raw_borrows: &'body dyn Fn(TypeId) -> bool,
+    /// Whether a type can require something of its values, or of what they contain or borrow.
+    pub can_have_requirements: &'body dyn Fn(TypeId) -> bool,
     /// What the callable that an operation runs declares, for a call and for an operation that replaces one. Without a
     /// known declaration the callee may return and store whatever it gets.
     pub declared: &'body dyn Fn(&MirOperationKind) -> Option<Arc<DeclaredInputs>>,
@@ -386,6 +388,7 @@ impl BorrowRules<'static> {
         raw_pointer_target: &|_| None,
         leads_to_pointers: &|_| false,
         leads_to_raw_borrows: &|_| false,
+        can_have_requirements: &|_| false,
         borrowing_parts: &BTreeMap::new(),
         declared: &|_| None,
         viewed_receiver: &|_| None,

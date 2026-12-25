@@ -446,3 +446,54 @@ fn values_leave_and_take_their_cleanup_capacity_at_a_foreign_boundary() {
 
     assert_eq!(steps("callee"), ["admit contents", "discharge unused", "discharge held"]);
 }
+
+#[test]
+fn an_operand_survives_every_call_that_is_evaluated_after_it() {
+    for source in [
+        "module app;
+        async func work() -> usize { return 1; }
+        async func visit(pos count: usize) -> usize
+        {
+            let pair = (count + 1, work());
+
+            return pair.0;
+        }",
+        "module app;
+        async func work() -> usize { return 1; }
+        async func visit(pos count: usize) -> usize
+        {
+            let future = work();
+            let pair = (count + 1, future.start());
+
+            return pair.0;
+        }",
+        "module app;
+        async func work() -> usize { return 1; }
+        async func visit(pos count: usize) -> usize
+        {
+            let task = work().start();
+            let pair = (count + 1, task.join());
+
+            return pair.0;
+        }",
+        "trusted module app;
+        using core.memory;
+        trusted func visit(pos count: usize) -> usize
+            uses(manual_alloc)
+        {
+            let pair = trusted (count + 1, core.memory.allocate(bytes = 8, align = 8));
+
+            trusted core.memory.deallocate(pair.1, bytes = 8, align = 8);
+
+            return pair.0;
+        }",
+    ] {
+        let compilation = compilation(source);
+
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}\n{:#?}",
+            compilation.check_diagnostics()
+        );
+    }
+}
