@@ -12,7 +12,7 @@ use crate::typing::inference::{is_absence, is_never, makes_present_value, possib
 use crate::{CallableCandidate, CheckerRequestContext, CheckerUnitView};
 
 /// The generic arguments that the arguments of a call select.
-#[derive(Default)]
+#[derive(Default, Eq, PartialEq)]
 pub(super) struct InferredArguments {
     pub(super) arguments: Vec<GenericArgument>,
     /// What satisfies the trait constraints of the callable, where the types of the arguments state it.
