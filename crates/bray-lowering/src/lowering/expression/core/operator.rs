@@ -280,9 +280,10 @@ impl Lowerer<'_> {
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         match selection {
             OperatorTarget::BuiltIn(_) => {
-                // Strings are the only built-in operands that are borrowed.
-                if matches!(self.input.semantic_values().type_data(operand_type), TypeData::Borrow { .. }) {
-                    return self.lower_string_equality(id, current, source, operator, operand_type, [left, right]);
+                let compared = self.input.semantic_values().unborrowed_type(operand_type);
+
+                if self.type_representation(compared) == Some(RepresentationRole::String) {
+                    return self.lower_string_equality(id, current, source, operator, [left, right]);
                 }
 
                 let checks = self.input.operator_checks(operator, false, operand_type);

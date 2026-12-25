@@ -11,7 +11,7 @@ struct Name
 extern trusted func expect_nothing_allocated()
     uses(foreign_call);
 
-func text(pos last: u8) -> string
+func filled(pos last: u8) -> string
 {
     let bytes: [u8; 40] = [last; 40];
 
@@ -34,26 +34,52 @@ func compare()
 {
     let first: Name =
     {
-        text = text(65)
+        text = filled(65)
     };
 
     let second: Name =
     {
-        text = text(65)
+        text = filled(65)
     };
 
     let other: Name =
     {
-        text = text(66)
+        text = filled(66)
     };
 
     assert(first.text == second.text);
     assert(first.text != other.text);
     assert(first.text != "A");
-    assert(text(65) == first.text);
-    assert(text(65) != text(66));
+    assert(filled(65) == first.text);
+    assert(filled(65) != filled(66));
 
     require_same(&first, &second);
+    compare_borrowed();
+}
+
+func compare_borrowed()
+{
+    let owned: string = filled(65);
+    let mut changing: string = filled(65);
+    let number: &i32 = &7;
+
+    let borrowed: &string = &owned;
+
+    assert(borrowed == owned);
+    assert(owned == borrowed);
+    assert(borrowed == borrowed);
+    assert(borrowed != "A");
+    assert("A" != borrowed);
+    assert(borrowed == filled(65));
+
+    let exclusive: &mut string = &mut changing;
+
+    assert(exclusive == borrowed);
+    assert(borrowed == exclusive);
+    assert(exclusive == owned);
+
+    // The built-in comparisons of other types look through a borrow too.
+    assert(number == 7 && number != 8 && number < 8);
 }
 
 trusted func main()
