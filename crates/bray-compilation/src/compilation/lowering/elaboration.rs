@@ -24,8 +24,8 @@ use bray_ir::{
 use bray_lowering::{CompileTimeUnit, EndCalls};
 use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
-    AnySymbolId, CallFacts, CallableSymbolId, NamedTypeSymbolId, StructSymbolId, SymbolGraph, TargetInputs, TypeData,
-    TypeId,
+    AnySymbolId, CallFacts, CallableSymbolId, NamedTypeSymbolId, SemanticValueStore, StructSymbolId, SymbolGraph,
+    TargetInputs, TypeData, TypeId,
 };
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
@@ -258,6 +258,7 @@ impl Compilation {
             raw_pointer_target: &|ty| raw_pointer_target(self, constants, ty),
             leads_to_pointers: &|ty| pointers.known(ty),
             leads_to_raw_borrows: &|ty| isolation.raw_borrows.known(ty),
+            can_have_requirements: &|ty| self.can_have_requirements(constants, ty),
             borrowing_parts: &isolation.borrowing_parts,
             declared: &|operation| callee(operation).map(|callee| Arc::clone(&declared[&callee])),
             viewed_receiver: &|operand| viewed.get(operand).copied(),
@@ -681,6 +682,22 @@ impl Compilation {
         self.semantic_value_store()?
             .intern_non_generic_named_type(NamedTypeSymbolId::Struct(symbol))
             .map_err(FactQueryError::SemanticValueStore)
+    }
+
+    /// Whether a type, or the type of a part of its values or of what they borrow, can have a `requires(...)` clause.
+    fn can_have_requirements(&self, values: &SemanticValueStore, ty: TypeId) -> bool {
+        match values.type_data(ty) {
+            TypeData::ExactInteger { .. } => false,
+            TypeData::Borrow { target: part, .. }
+            | TypeData::Nullable(part)
+            | TypeData::Slice(part)
+            | TypeData::Array { element: part, .. } => self.can_have_requirements(values, *part),
+            TypeData::Tuple(parts) => parts.iter().any(|part| self.can_have_requirements(values, *part)),
+            _ => !self
+                .available_compiler_known_symbols()
+                .type_representation(values, ty)
+                .is_some_and(is_plain),
+        }
     }
 
     /// Returns where a declaration states the input at a position. `self` has no source of its own, so the part of the

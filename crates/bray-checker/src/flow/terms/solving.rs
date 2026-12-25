@@ -213,6 +213,12 @@ impl TermAnalysis<'_> {
 
             let (root, _, parts) = self.parts(*path);
 
+            if !self.is_needed(start, root) {
+                self.replace(state, root, &[], ExecutionCondition::unknown());
+
+                continue;
+            }
+
             let name = self.path_value(BodyValueName::Joined(start, *path), *path);
 
             let term = match changed {

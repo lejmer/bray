@@ -12,13 +12,14 @@ use bray_ir::{
 use bray_symbols::{ConstantTermId, SemanticValueStore, TypeId};
 
 use super::names::{BodyValueName, absent, body_value, slot, value_id};
+use super::needed::needed_storages;
 use super::reach::{Reach, changes, stops_the_body};
 use super::supports::{ChangedPlace, all_supports, borrows_behind_references};
 use crate::ExecutionCondition;
 use crate::execution_guarantees::parts::{TermStep, overlay, part_of, with_elements, with_part};
 use crate::execution_guarantees::{ValueTypes, decode_condition, is_arithmetic};
-use crate::flow::dataflow::{BodyLocation, ForwardAnalysis};
-use crate::flow::dense::DenseIndex;
+use crate::flow::dataflow::{BackwardResults, BodyLocation, ForwardAnalysis};
+use crate::flow::dense::{DenseIndex, DenseSet};
 use crate::flow::facts::BodyFacts;
 use crate::flow::initialization::starts_initialized;
 use crate::flow::loans::BodyLoans;
@@ -95,6 +96,8 @@ pub struct TermAnalysis<'body> {
     pub(super) types: Option<Arc<ValueTypes>>,
     /// Found when the solver first needs it, because most bodies need no terms.
     reach: Rc<OnceCell<Reach>>,
+    /// The storages whose values something can still speak of after each block starts.
+    needed: Rc<OnceCell<BackwardResults<DenseSet<MovePathId>>>>,
 }
 
 impl<'body> TermAnalysis<'body> {
@@ -119,6 +122,7 @@ impl<'body> TermAnalysis<'body> {
             indices: Rc::default(),
             types: None,
             reach: Rc::default(),
+            needed: Rc::default(),
         }
     }
 
@@ -143,6 +147,16 @@ impl<'body> TermAnalysis<'body> {
 
     pub(super) fn reach(&self) -> &Reach {
         self.reach.get_or_init(|| Reach::new(self.unit, self.facts, self.body))
+    }
+
+    /// Whether something can still speak of the value of a storage after a block starts. Where paths meet, only such a
+    /// value gets a new name.
+    pub(super) fn is_needed(&self, block: MirBlockId, storage: MovePathId) -> bool {
+        let needed = self
+            .needed
+            .get_or_init(|| needed_storages(self.unit, self.facts, self.body.loans.rules.can_have_requirements));
+
+        needed.entry(block).contains(storage)
     }
 
     pub(super) fn opaque_value(&self, value: MirValueId) -> ExecutionCondition {
@@ -707,7 +721,13 @@ impl ForwardAnalysis for TermAnalysis<'_> {
 
         for index in state.storages.unshared(&incoming.storages) {
             changed |= join_term(&mut state.storages, index, &incoming.storages, |term, incoming| {
-                self.join_path(block, MovePathId::from_index(index), term, incoming)
+                let root = MovePathId::from_index(index);
+
+                if self.is_needed(block, root) {
+                    self.join_path(block, root, term, incoming)
+                } else {
+                    ExecutionCondition::unknown()
+                }
             });
         }
 

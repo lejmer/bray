@@ -216,5 +216,8 @@ fn an_iteration_without_a_yield_is_reported_beside_a_value_that_ends_in_it() {
         .map(|diagnostic| diagnostic.kind())
         .collect::<Vec<_>>();
 
-    assert_eq!(kinds, [bray_diagnostics::DiagnosticKind::CheckingArrayGeneratorCardinalityNotProvable]);
+    assert_eq!(
+        kinds,
+        [bray_diagnostics::DiagnosticKind::CheckingArrayGeneratorCardinalityNotProvable]
+    );
 }
