@@ -1175,8 +1175,9 @@ mod tests {
 
             assert!(semantic_waves.waves >= 1);
 
-            // The query plans the four bodies and lists the units of the only source twice.
-            assert_eq!(semantic_waves.planned_items, 6);
+            // The query plans the four functions as callables, as declarations and as bodies, and lists the units of the
+            // only source twice.
+            assert_eq!(semantic_waves.planned_items, 14);
             assert!(semantic_waves.ready_width.maximum >= 4);
 
             let bodies = report

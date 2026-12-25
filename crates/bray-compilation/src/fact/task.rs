@@ -213,6 +213,11 @@ impl FactTaskContext {
     }
 
     fn record_fixed_input(&self, bit: u32) -> Result<(), FactQueryError> {
+        // The threads of an evaluation ask for the same few again and again, so most requests need no lock.
+        if self.data.fixed_inputs.load(Ordering::Acquire) & bit != 0 {
+            return Ok(());
+        }
+
         let state = self.state();
 
         if state.phase != FactTaskPhase::Recording {
@@ -225,6 +230,11 @@ impl FactTaskContext {
     }
 
     fn record_frozen_fact(&self, bit: u8) -> Result<(), FactQueryError> {
+        // The threads of an evaluation ask for the same few again and again, so most requests need no lock.
+        if self.data.frozen_facts.load(Ordering::Acquire) & bit != 0 {
+            return Ok(());
+        }
+
         let state = self.state();
 
         if state.phase != FactTaskPhase::Recording {
