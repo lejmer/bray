@@ -29,8 +29,8 @@ internal const LIMIT_BYTES: u8 = 2;
 /// What the test wrote to one of its output streams.
 internal struct Stream
 {
-    bytes: std.bytes.Buffer;
-    discarded: u64;
+    mut bytes: std.bytes.Buffer;
+    mut discarded: u64;
 }
 
 /// The first bound of the protocol that a result exceeds.
@@ -92,7 +92,7 @@ internal func encode_result(
     return finish(bare);
 }
 
-internal func empty_stream() -> Stream
+internal const func empty_stream() -> Stream
 {
     return
     {
