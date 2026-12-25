@@ -222,6 +222,22 @@ pub enum MirUnitKey {
     ExternalRuntimeDefault(AnySymbolId),
 }
 
+impl MirUnitKey {
+    /// Whether the unit belongs to a static, not to something that can be called.
+    pub fn belongs_to_static(&self) -> bool {
+        match self {
+            Self::Bound(key) => key.declared_owner().kind() == bray_symbols::SymbolKind::Static,
+            Self::ImportedExecutable(key) => matches!(key.owner(), AnySymbolId::Static(_)),
+            Self::ExecutableHost(_)
+            | Self::GeneratedLifecycle(_)
+            | Self::Predicate(_)
+            | Self::CompilerProvidedCallable(_)
+            | Self::ExternalCallable(_)
+            | Self::ExternalRuntimeDefault(_) => false,
+        }
+    }
+}
+
 /// One immutable backend-independent MIR unit.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct MirUnit {

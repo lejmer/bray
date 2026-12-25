@@ -119,33 +119,44 @@ pub struct CodegenPartitionPolicy {
     lower_bound: CodegenWork,
     target_work: CodegenWork,
     upper_bound: CodegenWork,
+    call_group_bound: CodegenWork,
+    copied_definition_bound: CodegenWork,
 }
 
 impl CodegenPartitionPolicy {
-    /// The most work that a group reaches by taking in functions with a single caller.
-    ///
-    /// It may exceed the bounds of a library unit, because whoever needs the caller needs these functions too. A
-    /// change needs a new revision of every policy.
-    pub(super) const SOLE_CALLER_BOUND: CodegenWork = Self::NATIVE_BALANCED.upper_bound;
-
-    /// Policy used for balanced native compilation.
+    /// Policy used for balanced native compilation without backend optimization.
     pub const NATIVE_BALANCED: Self = Self {
         identity: 1,
-        revision: 3,
+        revision: 4,
         cost_model_revision: MIR_STRUCTURE_COST_MODEL_REVISION,
         lower_bound: CodegenWork::new(1_024),
         target_work: CodegenWork::new(2_048),
         upper_bound: CodegenWork::new(4_096),
+        call_group_bound: CodegenWork::new(4_096),
+        copied_definition_bound: CodegenWork::new(0),
+    };
+
+    /// Policy for native compilation that the backend optimizes. It keeps more calls inside one unit.
+    pub const NATIVE_OPTIMIZED: Self = Self {
+        identity: 3,
+        revision: 1,
+        upper_bound: CodegenWork::new(8_192),
+        call_group_bound: CodegenWork::new(8_192),
+        copied_definition_bound: CodegenWork::new(128),
+        ..Self::NATIVE_BALANCED
     };
 
     /// Publishes bounded, independently selectable groups while preserving mandatory co-location.
     pub const NATIVE_LIBRARY_PUBLICATION: Self = Self {
         identity: 2,
-        revision: 5,
+        revision: 6,
         cost_model_revision: MIR_STRUCTURE_COST_MODEL_REVISION,
         lower_bound: CodegenWork::new(64),
         target_work: CodegenWork::new(128),
         upper_bound: CodegenWork::new(256),
+        // Whoever needs a caller needs the functions that only it calls, so these may exceed the unit bound.
+        call_group_bound: CodegenWork::new(4_096),
+        copied_definition_bound: CodegenWork::new(0),
     };
 
     /// Creates a policy when its identities and work bounds are valid.
@@ -179,6 +190,8 @@ impl CodegenPartitionPolicy {
             lower_bound,
             target_work,
             upper_bound,
+            call_group_bound: upper_bound,
+            copied_definition_bound: CodegenWork::new(0),
         })
     }
 
@@ -210,6 +223,16 @@ impl CodegenPartitionPolicy {
     /// Returns the hard work bound for a divisible unit.
     pub const fn upper_bound(self) -> CodegenWork {
         self.upper_bound
+    }
+
+    /// Returns the most work that a group reaches by taking in functions that only it calls.
+    pub(super) const fn call_group_bound(self) -> CodegenWork {
+        self.call_group_bound
+    }
+
+    /// Returns the most work of a definition that every calling unit may get a copy of.
+    pub(super) const fn copied_definition_bound(self) -> CodegenWork {
+        self.copied_definition_bound
     }
 
     pub(super) fn estimate(self, instance: &CodegenInstance) -> CodegenWork {

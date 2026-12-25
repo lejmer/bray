@@ -116,16 +116,23 @@ impl CodegenSymbolMapping {
         self.linkage
     }
 
-    /// Whether this unit emits the mapped definition rather than a reference.
-    pub fn defines_in(&self, unit: &CodegenUnitKey) -> bool {
+    /// Returns what a unit does with the mapped definition, or `None` when it only refers to it.
+    pub fn placement_in(&self, unit: &CodegenUnitKey) -> Option<crate::CodegenPlacement> {
         match &self.key {
             CodegenSymbolKey::Instance(instance)
             | CodegenSymbolKey::CleanupStorage(instance)
-            | CodegenSymbolKey::FrameFactory(instance) => {
-                unit.instances().contains(instance) && self.linkage != CodegenLinkage::Import
+            | CodegenSymbolKey::FrameFactory(instance)
+                if self.linkage != CodegenLinkage::Import =>
+            {
+                unit.placement(instance)
             }
-            CodegenSymbolKey::Runtime(_) | CodegenSymbolKey::ProtectedFrame { .. } => false,
+            _ => None,
         }
+    }
+
+    /// Whether a unit emits the mapped definition for the other units too.
+    pub fn defines_in(&self, unit: &CodegenUnitKey) -> bool {
+        self.placement_in(unit) == Some(crate::CodegenPlacement::Shared)
     }
 
     /// Returns the complete selected machine signature.

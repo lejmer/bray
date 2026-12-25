@@ -1,7 +1,7 @@
 use bray_codegen::{
     CodegenCallableSignature, CodegenFailure, CodegenIndirectParameterKind, CodegenInstance, CodegenIntegerExtension,
-    CodegenLinkage, CodegenMappings, CodegenParameterMapping, CodegenResultMapping, CodegenSymbolMapping,
-    CodegenTarget, CodegenValueAttribute,
+    CodegenLinkage, CodegenMappings, CodegenParameterMapping, CodegenPlacement, CodegenResultMapping,
+    CodegenSymbolMapping, CodegenTarget, CodegenValueAttribute,
 };
 use bray_ir::MirUnitKey;
 use bray_symbols::SymbolKind;
@@ -21,7 +21,7 @@ pub(crate) fn declare_symbols<'context, 'mappings>(
     types: &mut LlvmTypeMappings<'context, 'mappings>,
 ) -> Result<(), CodegenFailure> {
     for mapping in mappings.symbols() {
-        let defines_symbol = mapping.defines_in(mappings.unit());
+        let placement = mapping.placement_in(mappings.unit());
 
         let data_type = match mapping.key() {
             bray_codegen::CodegenSymbolKey::CleanupStorage(_) => {
@@ -32,13 +32,15 @@ pub(crate) fn declare_symbols<'context, 'mappings>(
         };
 
         if let Some(data_type) = data_type {
-            declare_constant(module, data_type, target, mapping, defines_symbol);
+            let defined = placement.is_some_and(|placement| placement != CodegenPlacement::Copy);
+
+            declare_constant(module, data_type, target, mapping, defined);
             continue;
         }
 
-        declare_symbol(module, mapping, target, defines_symbol, types)?;
+        declare_symbol(module, mapping, target, placement, types)?;
 
-        declare_native_entry(module, mapping, target, defines_symbol, types)?;
+        declare_native_entry(module, mapping, target, placement, types)?;
     }
 
     super::static_storage::declare_static_storages(module, mappings, target, types)?;
@@ -75,7 +77,7 @@ fn declare_symbol<'context>(
     module: &Module<'context>,
     mapping: &CodegenSymbolMapping,
     target: &CodegenTarget,
-    defines_symbol: bool,
+    placement: Option<CodegenPlacement>,
     types: &mut LlvmTypeMappings<'context, '_>,
 ) -> Result<FunctionValue<'context>, CodegenFailure> {
     let native_type = crate::native::symbol_function_type(types.context(), target, mapping.key());
@@ -83,7 +85,7 @@ fn declare_symbol<'context>(
     let function_type = native_type.unwrap_or(types.function_type(mapping.signature())?);
     let function = module.add_function(mapping.name().as_str(), function_type, None);
 
-    apply_linkage(module, function, mapping, target, defines_symbol)?;
+    apply_linkage(module, function, mapping, target, placement)?;
 
     if native_type.is_some() {
         function.set_call_conventions(0);
@@ -125,7 +127,7 @@ fn declare_native_entry<'context>(
     module: &Module<'context>,
     mapping: &CodegenSymbolMapping,
     target: &CodegenTarget,
-    defines_symbol: bool,
+    placement: Option<CodegenPlacement>,
     types: &mut LlvmTypeMappings<'context, '_>,
 ) -> Result<Option<FunctionValue<'context>>, CodegenFailure> {
     let Some(native_entry) = mapping.native_entry() else {
@@ -139,7 +141,7 @@ fn declare_native_entry<'context>(
         mapping.signature().clone().without_panic_report_context(),
     );
 
-    declare_symbol(module, &entry_mapping, target, defines_symbol, types).map(Some)
+    declare_symbol(module, &entry_mapping, target, placement, types).map(Some)
 }
 
 pub(crate) fn apply_instance_optimization_attributes(
@@ -232,7 +234,7 @@ pub(crate) fn project_fallbacks<'context>(
 
         // Calls and addresses must resolve through the public provider even within this unit.
         // COFF weak externals suppress lazy archive searches, so use a deferred alternate name.
-        let declaration = declare_symbol(module, mapping, target, false, types)?;
+        let declaration = declare_symbol(module, mapping, target, None, types)?;
 
         function.replace_all_uses_with(declaration);
 
@@ -278,15 +280,19 @@ fn apply_linkage(
     function: FunctionValue<'_>,
     mapping: &CodegenSymbolMapping,
     target: &CodegenTarget,
-    defines_symbol: bool,
+    placement: Option<CodegenPlacement>,
 ) -> Result<(), CodegenFailure> {
-    let linkage = match (mapping.linkage(), defines_symbol) {
-        (CodegenLinkage::Weak | CodegenLinkage::Fallback | CodegenLinkage::LinkOnce, false) => Linkage::External,
+    let linkage = match (mapping.linkage(), placement) {
+        // The unit that emits the definition decides about its section and its merging.
+        (_, Some(CodegenPlacement::Copy)) => Linkage::AvailableExternally,
+        // LLVM can drop the definition once it has inlined every call.
+        (_, Some(CodegenPlacement::Local)) => Linkage::Internal,
+        (CodegenLinkage::Weak | CodegenLinkage::Fallback | CodegenLinkage::LinkOnce, None) => Linkage::External,
         (CodegenLinkage::Private, _) => Linkage::Private,
         (CodegenLinkage::Internal, _) => Linkage::External,
         (CodegenLinkage::External | CodegenLinkage::Import | CodegenLinkage::Export, _) => Linkage::External,
-        (CodegenLinkage::Weak | CodegenLinkage::Fallback, true) => Linkage::WeakAny,
-        (CodegenLinkage::LinkOnce, true) => Linkage::WeakODR,
+        (CodegenLinkage::Weak | CodegenLinkage::Fallback, Some(CodegenPlacement::Shared)) => Linkage::WeakAny,
+        (CodegenLinkage::LinkOnce, Some(CodegenPlacement::Shared)) => Linkage::WeakODR,
         (CodegenLinkage::Common, _) => panic!(
             "function linkage mapping receives no common linkage, which no realization produces: symbol {} on target {:?}",
             mapping.name().as_str(),
@@ -296,7 +302,11 @@ fn apply_linkage(
 
     function.set_linkage(linkage);
 
-    if mapping.linkage() == CodegenLinkage::LinkOnce && defines_symbol {
+    if linkage == Linkage::Internal {
+        return Ok(());
+    }
+
+    if linkage == Linkage::WeakODR {
         crate::comdat::attach_any(
             module,
             function.as_global_value(),
@@ -648,9 +658,9 @@ mod tests {
     use bray_codegen::test_support::codegen_request;
     use bray_codegen::{
         CodegenCallableSignature, CodegenIndirectParameterKind, CodegenInstance, CodegenIntegerExtension,
-        CodegenLinkage, CodegenMappings, CodegenNativeEntryMapping, CodegenParameterMapping, CodegenResultMapping,
-        CodegenSymbolMapping, CodegenTarget, CodegenTypeKind, CodegenTypeMapping, CodegenValueAttribute,
-        TargetAddressSpaceKind,
+        CodegenLinkage, CodegenMappings, CodegenNativeEntryMapping, CodegenParameterMapping, CodegenPlacement,
+        CodegenResultMapping, CodegenSymbolMapping, CodegenTarget, CodegenTypeKind, CodegenTypeMapping,
+        CodegenValueAttribute, TargetAddressSpaceKind,
     };
     use bray_ir::{
         MirBlockKind, MirExecutableTemplateId, MirFrameDescriptor, MirFrameState, MirFrameStateId,
@@ -703,7 +713,7 @@ mod tests {
             request.mappings().symbols()[0].signature().clone(),
         );
 
-        let function = super::declare_symbol(&module, &mapping, &target, false, &mut types)
+        let function = super::declare_symbol(&module, &mapping, &target, None, &mut types)
             .expect("fixture `super::declare_symbol` call must succeed");
 
         let zero_extend = inkwell::attributes::Attribute::get_named_enum_kind_id("zeroext");
@@ -731,7 +741,10 @@ mod tests {
 
         let function = module.add_function(weak.name().as_str(), context.void_type().fn_type(&[], false), None);
 
-        assert_eq!(apply_linkage(&module, function, &weak, request.target(), true), Ok(()));
+        assert_eq!(
+            apply_linkage(&module, function, &weak, request.target(), Some(CodegenPlacement::Shared)),
+            Ok(())
+        );
 
         assert_eq!(function.get_linkage(), Linkage::WeakAny);
 
@@ -743,7 +756,7 @@ mod tests {
             reference_module.add_function(weak.name().as_str(), context.void_type().fn_type(&[], false), None);
 
         assert_eq!(
-            apply_linkage(&reference_module, reference, &weak, request.target(), false,),
+            apply_linkage(&reference_module, reference, &weak, request.target(), None),
             Ok(())
         );
 
@@ -777,7 +790,7 @@ mod tests {
 
         let mut types = LlvmTypeMappings::new(&context, request.mappings(), request.target(), &target_data);
 
-        let declaration = declare_native_entry(&module, &callback, request.target(), false, &mut types)
+        let declaration = declare_native_entry(&module, &callback, request.target(), None, &mut types)
             .unwrap_or_else(|error| panic!("callback entry must declare: {error:?}"))
             .unwrap_or_else(|| panic!("callback entry must exist"));
 
@@ -804,7 +817,10 @@ mod tests {
 
         let function = module.add_function(fallback.name().as_str(), context.void_type().fn_type(&[], false), None);
 
-        assert_eq!(apply_linkage(&module, function, &fallback, &target, true), Ok(()));
+        assert_eq!(
+            apply_linkage(&module, function, &fallback, &target, Some(CodegenPlacement::Shared)),
+            Ok(())
+        );
 
         assert_eq!(function.get_linkage(), Linkage::WeakAny);
         assert!(!module.print_to_string().to_string().contains("comdat"));
@@ -861,8 +877,14 @@ mod tests {
             let caller_body = context.append_basic_block(caller, "caller.body");
             let builder = context.create_builder();
 
-            super::apply_linkage(&module, function, &mappings.symbols()[0], request.target(), true)
-                .expect("fixture `apply_linkage` call must succeed");
+            super::apply_linkage(
+                &module,
+                function,
+                &mappings.symbols()[0],
+                request.target(),
+                Some(CodegenPlacement::Shared),
+            )
+            .expect("fixture `apply_linkage` call must succeed");
 
             builder.position_at_end(body);
 
@@ -935,7 +957,10 @@ mod tests {
             let function =
                 module.add_function(link_once.name().as_str(), context.void_type().fn_type(&[], false), None);
 
-            assert_eq!(apply_linkage(&module, function, &link_once, &target, true), Ok(()));
+            assert_eq!(
+                apply_linkage(&module, function, &link_once, &target, Some(CodegenPlacement::Shared)),
+                Ok(())
+            );
 
             assert_eq!(function.get_linkage(), Linkage::WeakODR);
 
@@ -967,11 +992,46 @@ mod tests {
 
         let function = module.add_function(link_once.name().as_str(), context.void_type().fn_type(&[], false), None);
 
-        assert_eq!(apply_linkage(&module, function, &link_once, request.target(), true), Ok(()));
+        assert_eq!(
+            apply_linkage(&module, function, &link_once, request.target(), Some(CodegenPlacement::Shared)),
+            Ok(())
+        );
 
         assert_eq!(function.get_linkage(), Linkage::WeakODR);
 
         assert_eq!(function.as_global_value().get_visibility(), inkwell::GlobalVisibility::Hidden);
+    }
+
+    #[test]
+    fn local_definitions_and_copies_never_reach_another_unit() {
+        let fixture = codegen_request();
+        let request = fixture.request();
+        let mapping = &request.mappings().symbols()[0];
+
+        let link_once = CodegenSymbolMapping::new(
+            mapping.key().clone(),
+            mapping.name().clone(),
+            CodegenLinkage::LinkOnce,
+            mapping.signature().clone(),
+        );
+
+        for (placement, linkage) in [
+            (CodegenPlacement::Local, Linkage::Internal),
+            (CodegenPlacement::Copy, Linkage::AvailableExternally),
+        ] {
+            let context = Context::create();
+            let module = context.create_module("placement");
+
+            let function =
+                module.add_function(link_once.name().as_str(), context.void_type().fn_type(&[], false), None);
+
+            assert_eq!(
+                apply_linkage(&module, function, &link_once, request.target(), Some(placement)),
+                Ok(())
+            );
+            assert_eq!(function.get_linkage(), linkage);
+            assert!(function.as_global_value().get_comdat().is_none());
+        }
     }
 
     #[test]
@@ -993,7 +1053,8 @@ mod tests {
 
         let target = CodegenTarget::for_native(NativeTarget::X86_64WindowsMsvc);
 
-        apply_linkage(&module, function, &exported, &target, true).expect("fixture `apply_linkage` call must succeed");
+        apply_linkage(&module, function, &exported, &target, Some(CodegenPlacement::Shared))
+            .expect("fixture `apply_linkage` call must succeed");
 
         assert_eq!(function.get_linkage(), Linkage::External);
 
@@ -1019,7 +1080,7 @@ mod tests {
 
         let target = CodegenTarget::for_native(NativeTarget::X86_64WindowsMsvc);
 
-        assert_eq!(apply_linkage(&module, function, &imported, &target, false), Ok(()));
+        assert_eq!(apply_linkage(&module, function, &imported, &target, None), Ok(()));
 
         assert_eq!(function.as_global_value().get_dll_storage_class(), DLLStorageClass::Default);
     }
@@ -1198,7 +1259,7 @@ mod tests {
             signature.clone().with_panic_report_context(),
         );
 
-        let function = super::declare_symbol(&module, &protected, request.target(), false, &mut types)
+        let function = super::declare_symbol(&module, &protected, request.target(), None, &mut types)
             .expect("fixture `super::declare_symbol` call must succeed");
 
         assert_eq!(function.count_params(), 4);
@@ -1240,7 +1301,7 @@ mod tests {
             CodegenCallableSignature::new([], signature.result().clone(), CallableAbi::Bray, false),
         );
 
-        let function = super::declare_symbol(&module, &internal, request.target(), false, &mut types)
+        let function = super::declare_symbol(&module, &internal, request.target(), None, &mut types)
             .expect("fixture `super::declare_symbol` call must succeed");
 
         let declaration = inkwell::values::AnyValue::print_to_string(&function).to_string();
