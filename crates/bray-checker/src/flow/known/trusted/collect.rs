@@ -88,10 +88,14 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
         // Only a pointer to a variable of the body can tell that the variable lost its value.
         let addressed = conditions.origins.addressed();
 
-        for change in conditions.steps.values_mut().flat_map(|step| &mut step.changes) {
-            change
-                .changed
-                .retain(|origin| !matches!(origin, Origin::Storage(_)) || addressed.contains(origin));
+        for step in conditions.steps.values_mut() {
+            step.changes.retain_mut(|change| {
+                change
+                    .changed
+                    .retain(|origin| !matches!(origin, Origin::Storage(_)) || addressed.contains(origin));
+
+                change.affects_memory()
+            });
         }
 
         conditions.add_scope_ends(&addressed);
