@@ -103,7 +103,8 @@ static int check_event_names(void)
 
             for (unsigned index = 0; index < count; ++index)
             {
-                if (names[index] == created[0] || names[index] == created[1] ||
+                if (names[index] == created[0] ||
+                    names[index] == created[1] ||
                     bray_runtime_event_signal(names[index]) != 3)
                     return 244;
             }
