@@ -55,6 +55,7 @@ union CompareExchangeOrder
 
 /// Owns one value whose supported operations are atomic for the selected target.
 struct Atomic<T>
+    with(atomic<T>())
 {
     internal storage: core.atomic.Atomic<T>;
 
@@ -202,6 +203,7 @@ impl Atomic<T>
 
     /// Adds a value and returns the value that preceded the update.
     func fetch_add(pos value: T, order: ReadModifyWriteOrder) -> T
+        with(integer<T>())
     {
         match order
         {
@@ -218,6 +220,7 @@ impl Atomic<T>
 
     /// Subtracts a value and returns the value that preceded the update.
     func fetch_sub(pos value: T, order: ReadModifyWriteOrder) -> T
+        with(integer<T>())
     {
         match order
         {
@@ -234,6 +237,7 @@ impl Atomic<T>
 
     /// Applies bitwise AND and returns the value that preceded the update.
     func fetch_and(pos value: T, order: ReadModifyWriteOrder) -> T
+        with(integer<T>())
     {
         match order
         {
@@ -250,6 +254,7 @@ impl Atomic<T>
 
     /// Applies bitwise OR and returns the value that preceded the update.
     func fetch_or(pos value: T, order: ReadModifyWriteOrder) -> T
+        with(integer<T>())
     {
         match order
         {
@@ -266,6 +271,7 @@ impl Atomic<T>
 
     /// Applies bitwise XOR and returns the value that preceded the update.
     func fetch_xor(pos value: T, order: ReadModifyWriteOrder) -> T
+        with(integer<T>())
     {
         match order
         {

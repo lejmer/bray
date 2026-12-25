@@ -173,17 +173,17 @@ internal func fixed_real_text<const WORDS: usize>(
 
     let fraction_bits: usize = std.numeric.truncate_to<usize>(-exponent);
     let count: usize = (fraction_bits + 63) / 64;
-    let mut integer: u128 = 0;
+    let mut whole: u128 = 0;
 
     // The words above the fraction receive the integer part. It is zero where they don't exist.
     place_real_bits(&mut words[..], significand, count * 64 - fraction_bits);
 
     if count + 1 < WORDS
     {
-        integer = words[count + 1] as u128 << 64 | words[count] as u128;
+        whole = words[count + 1] as u128 << 64 | words[count] as u128;
     }
 
-    let mut start: usize = render_wide_decimal_digits(storage, point, integer);
+    let mut start: usize = render_wide_decimal_digits(storage, point, whole);
     let mut end: usize = point;
     let mut position: usize = point + 1;
     let mut first: usize = 0;

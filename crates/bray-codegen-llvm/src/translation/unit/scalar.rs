@@ -228,9 +228,44 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 )?
                 .into()
             }
+            Operator::AddOverflows => self.integer_overflow("add", left, right, signed)?.into(),
+            Operator::SubtractOverflows => self.integer_overflow("sub", left, right, signed)?.into(),
+            Operator::MultiplyOverflows => self.integer_overflow("mul", left, right, signed)?.into(),
         };
 
         Ok(value)
+    }
+
+    /// Tells whether the exact result of `operation` is outside the operand type.
+    ///
+    /// The test carries no hint that it is unlikely, because the optimization after linking doesn't remove
+    /// `llvm.expect` and can't simplify a test behind it.
+    fn integer_overflow(
+        &self,
+        operation: &str,
+        left: IntValue<'context>,
+        right: IntValue<'context>,
+        signed: bool,
+    ) -> Result<IntValue<'context>, CodegenFailure> {
+        let sign = if signed {
+            's'
+        } else {
+            'u'
+        };
+
+        let name = format!("llvm.{sign}{operation}.with.overflow");
+
+        let function = inkwell::intrinsics::Intrinsic::find(&name)
+            .unwrap_or_else(|| panic!("LLVM supplies {name}"))
+            .get_declaration(self.module, &[left.get_type().into()])
+            .unwrap_or_else(|| panic!("{name} is overloaded on one type"));
+
+        let result = llvm(self.builder.build_call(function, &[left.into(), right.into()], "checked"))?
+            .try_as_basic_value()
+            .unwrap_basic()
+            .into_struct_value();
+
+        llvm(self.builder.build_extract_value(result, 1, "overflows")).map(BasicValueEnum::into_int_value)
     }
 
     fn integer_power(
@@ -385,7 +420,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | Operator::BitwiseOr
             | Operator::BitwiseXor
             | Operator::ShiftLeft
-            | Operator::ShiftRight => {
+            | Operator::ShiftRight
+            | Operator::AddOverflows
+            | Operator::SubtractOverflows
+            | Operator::MultiplyOverflows => {
                 panic!("checked MIR translation violated an established compiler contract")
             }
         };

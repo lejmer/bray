@@ -98,11 +98,11 @@ trusted func main() -> i32
         }
     );
 
-    let wrapped_previous = core.atomic.fetch_add<Counter, 0>(
+    let wrapped_previous = core.atomic.exchange<Counter, 0>(
         &wrapped,
         Counter
         {
-            value = 2
+            value = 13
         }
     );
 

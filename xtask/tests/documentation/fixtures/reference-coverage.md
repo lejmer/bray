@@ -170,8 +170,8 @@ When the syntax grammar changes, update this fixture and the reference examples 
 
 | Grammar nonterminal     | Reference        | Example      |
 |-------------------------|------------------|--------------|
-| `tuple-expression`      | `expressions.md` | `(integer,)` |
-| `tuple-expression-tail` | `expressions.md` | `(integer,)` |
+| `tuple-expression`      | `expressions.md` | `(number,)` |
+| `tuple-expression-tail` | `expressions.md` | `(number,)` |
 
 ## Array expressions
 

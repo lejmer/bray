@@ -212,11 +212,11 @@ overload parse =
 func selection_forms(pos values: &Buffer<i32, 4>)
 {
     let element: &i32 = element_at<i32, 4>(values, index = 1);
-    let integer: i64 = parse("ff", radix = 16);
+    let number: i64 = parse("ff", radix = 16);
     let real: r64 = parse("1.5");
     let direct: i64 = parse_integer("10");
 
-    inspect(element, integer, real, direct);
+    inspect(element, number, real, direct);
 }
 ```
 

@@ -44,7 +44,7 @@ Install Rust and Cargo through `rustup`. The checkout pins its Rust release in
 [`rust-toolchain.toml`](rust-toolchain.toml), and `rustup` installs it on first use. The
 [LLVM guide](docs/contributing/llvm.md#rust-toolchain) explains why the pin follows the bundled LLVM.
 
-Clone the repository and create a feature branch from `develop`:
+Clone the repository and create a branch from `develop`:
 
 ```sh
 git clone https://github.com/lejmer/bray.git
@@ -52,6 +52,9 @@ cd bray
 git switch develop
 git switch -c feature/my-change
 ```
+
+The prefix of a branch says what kind of change it holds. Use `feature/` for a feature, `bugfix/` for a bug fix and
+`hotfix/` for an urgent fix, such as when `develop` is broken.
 
 Run repository commands from the checkout root. Provision the pinned LLVM toolchain before building compiler tools:
 

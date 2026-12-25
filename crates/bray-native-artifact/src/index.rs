@@ -242,6 +242,11 @@ impl NativeArtifactIndex {
         self.target.object_format()
     }
 
+    /// Returns whether this is the same loaded index as another one, without comparing their units.
+    pub fn is_same_index(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.units, &other.units)
+    }
+
     /// Returns units ordered by content identity.
     pub fn units(&self) -> &[NativeUnit] {
         &self.units

@@ -17,10 +17,6 @@ extern const func truncate_to<Target, Source>(pos source: Source) -> Target
     requires(in_truncation_domain<Target, Source>(source))
     executes(pure, total);
 
-/// Whether `T` is a fixed-width or machine-sized integer type.
-extern const func integer<T>() -> bool
-    executes(pure, total);
-
 /// Returns the exact result of `left + right` reduced to the bit width of `T`.
 extern func wrapping_add<T>(pos left: T, pos right: T) -> T
     with(integer<T>())

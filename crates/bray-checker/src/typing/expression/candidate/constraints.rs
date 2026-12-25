@@ -141,8 +141,7 @@ pub(super) enum CandidateRejection {
 
 /// Returns why a candidate whose constraints were disproven was rejected, or nothing when no more is known.
 ///
-/// A recognized integer arithmetic policy has one constraint, that its type argument is an integer type. Any other
-/// candidate gets a hint when it asks for a trait refinement of a type that implements the refined trait.
+/// A candidate that asks for a trait refinement of a type that implements the refined trait gets a hint.
 fn disproven_candidate_hint<C>(
     request: CheckerUnitView<'_, C>,
     candidate: &CallableCandidate,
@@ -154,17 +153,11 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    let bray_bound_tree::BoundCallableTarget::Declaration(instance) = candidate.resolution().target() else {
+    if !matches!(
+        candidate.resolution().target(),
+        bray_bound_tree::BoundCallableTarget::Declaration(_)
+    ) {
         return Ok(None);
-    };
-
-    if request
-        .implementation_hook(instance.definition().symbol())?
-        .is_some_and(|hook| hook.hook().is_integer_arithmetic())
-    {
-        return Ok(Some(CandidateRejection::Hint(
-            DiagnosticNoteKind::IntegerPolicyNeedsIntegerType,
-        )));
     }
 
     if let Some(rejection) = candidate_condition_rejection(request, candidate, diagnostics)? {

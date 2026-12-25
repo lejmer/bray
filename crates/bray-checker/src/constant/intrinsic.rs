@@ -540,16 +540,6 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
     }
 
     let value = match (hook, arguments) {
-        (ImplementationHook::NumericInteger, []) => {
-            let integer = bray_symbols::integer_policy_representation(
-                values,
-                context.available_compiler_known_symbols(),
-                callable,
-            )
-            .is_some();
-
-            values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(integer)))?
-        }
         // A policy that branches isn't a `const` function.
         (hook, _) if hook.branches() => return Ok(None),
         (ImplementationHook::NumericTruncationSupported, []) => {
