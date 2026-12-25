@@ -27,10 +27,8 @@ struct IndexedWork<'work> {
     len: usize,
     evaluate: &'work (dyn Fn(usize) -> Result<(), FactQueryError> + Sync),
     next: AtomicUsize,
-    /// Helpers spawned so far. There are never more than `len - 1`.
+    /// Helpers whose lane has not finished yet. There are never more than `len - 1`.
     helpers: AtomicUsize,
-    /// Helpers whose lane has not finished yet.
-    running: AtomicUsize,
     error: Mutex<Option<(usize, FactQueryError)>>,
     panic: Mutex<Option<Box<dyn Any + Send>>>,
 }
@@ -138,7 +136,8 @@ impl FactScheduler {
     /// Evaluates the items on the current thread, with helper threads on free slots.
     ///
     /// The owner claims items like its helpers, so it finishes alone when no slot is free. A
-    /// helper only starts on a slot it already holds, so no item waits for a slot to start.
+    /// helper only starts on a slot it already holds, so no item waits for a slot to start. A
+    /// helper ends between two items when a more urgent request waits for a slot.
     fn run_indexed(
         &self,
         priority: &QueryPriorityDemand,
@@ -155,7 +154,6 @@ impl FactScheduler {
             evaluate,
             next: AtomicUsize::new(0),
             helpers: AtomicUsize::new(0),
-            running: AtomicUsize::new(0),
             error: Mutex::new(None),
             panic: Mutex::new(None),
         };
@@ -163,12 +161,12 @@ impl FactScheduler {
         let suspended = std::thread::scope(|scope| {
             let mut helpers = Vec::new();
 
-            if let Err(panic) = catch_unwind(AssertUnwindSafe(|| self.run_lane(scope, &work, &mut helpers))) {
+            if let Err(panic) = catch_unwind(AssertUnwindSafe(|| self.run_lane(scope, &work, &mut helpers, || false))) {
                 work.record_panic(panic);
             }
 
             // Only waiting for a running helper releases the slot.
-            let suspended = if work.running.load(Ordering::Relaxed) == 0 {
+            let suspended = if work.helpers.load(Ordering::Relaxed) == 0 {
                 Ok(None)
             } else {
                 self.suspend_current_slot()
@@ -198,8 +196,9 @@ impl FactScheduler {
         scope: &'scope Scope<'scope, '_>,
         work: &'scope IndexedWork<'scope>,
         helpers: &mut Vec<ScopedJoinHandle<'scope, ()>>,
+        must_yield: impl Fn() -> bool,
     ) {
-        loop {
+        while !must_yield() {
             self.add_helpers(scope, work, helpers);
 
             let index = work.next.fetch_add(1, Ordering::Relaxed);
@@ -247,15 +246,12 @@ impl FactScheduler {
                 }
             };
 
-            work.running.fetch_add(1, Ordering::Relaxed);
-
             let spawned =
                 large_stack().spawn_scoped(scope, move || on_large_stack(|| self.run_helper(scope, slot, work)));
 
             // A failed spawn drops the helper with its slot, and the existing lanes finish the
             // items.
             if spawned.is_err() {
-                work.running.fetch_sub(1, Ordering::Relaxed);
                 work.helpers.fetch_sub(1, Ordering::Relaxed);
 
                 return;
@@ -282,13 +278,13 @@ impl FactScheduler {
 
             let _active = ActiveSchedulerGuard::enter(self.identity(), Arc::clone(&slot.lease))?;
 
-            self.run_lane(scope, work, &mut helpers);
+            self.run_lane(scope, work, &mut helpers, || self.slots.must_yield(work.priority));
 
             Ok::<_, FactQueryError>(())
         }));
 
         drop(slot);
-        work.running.fetch_sub(1, Ordering::Relaxed);
+        work.helpers.fetch_sub(1, Ordering::Relaxed);
 
         match lane {
             Ok(Ok(())) => {}
@@ -1061,6 +1057,43 @@ mod tests {
                 .expect("fixture `run` call must succeed"),
             42
         );
+    }
+
+    #[test]
+    fn a_helper_leaves_its_slot_to_a_waiting_interactive_request() {
+        let scheduler = FactScheduler::new(worker_budget(2));
+        let started = AtomicUsize::new(0);
+        let served = AtomicBool::new(false);
+
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                wait_until(|| started.load(Ordering::SeqCst) == 2);
+
+                scheduler
+                    .run(QueryPriority::Interactive, || served.store(true, Ordering::SeqCst))
+                    .expect("interactive request must get a slot");
+            });
+
+            // The first two items take both slots. The lane that finishes first belongs to the helper, and the item of
+            // the other lane only ends once the request ran.
+            let owner = std::thread::current().id();
+
+            scheduler
+                .map_indexed(QueryPriority::Normal, 8, |_| {
+                    let position = started.fetch_add(1, Ordering::SeqCst);
+
+                    if std::thread::current().id() == owner {
+                        wait_until(|| served.load(Ordering::SeqCst));
+                    } else if position < 2 {
+                        scheduler.slots.wait_until_queued(1, 0);
+                    } else {
+                        assert!(served.load(Ordering::SeqCst), "the request must run before another item");
+                    }
+                })
+                .expect("ordinary work must complete");
+        });
+
+        assert_eq!(started.load(Ordering::SeqCst), 8);
     }
 
     #[test]

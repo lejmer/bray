@@ -506,7 +506,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "lifecycle mapping retains the selected MIR dependency"
         );
 
-        if helper.symbol().is_none() && !helper.is_hidden() {
+        if helper.runs_nothing() {
             if self.checked_call_operations.contains(&operation) {
                 let context = self.checked_call_panic_report_context()?;
 

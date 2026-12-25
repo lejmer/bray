@@ -123,9 +123,15 @@ pub(super) fn set_native_codegen_plan(
             let mut linkages = BTreeSet::new();
             let mut visibilities = BTreeSet::new();
 
-            for instance in unit.instances() {
+            let (copies, defined): (Vec<_>, Vec<_>) = unit
+                .instances()
+                .iter()
+                .map(bray_codegen::CodegenInstance::key)
+                .partition(|&key| unit.key().placement(key) == Some(bray_codegen::CodegenPlacement::Copy));
+
+            for key in &defined {
                 let compatibility = unit
-                    .compatibility(instance.key())
+                    .compatibility(key)
                     .unwrap_or_else(|| panic!("validated codegen unit must retain every compatibility class"));
 
                 packages.insert(compatibility.package().as_str().to_owned());
@@ -133,11 +139,7 @@ pub(super) fn set_native_codegen_plan(
                 visibilities.insert(visibility_name(compatibility.visibility()).to_owned());
             }
 
-            let instances = unit
-                .instances()
-                .iter()
-                .map(|instance| identities[instance.key()])
-                .collect::<Vec<_>>();
+            let instances = defined.into_iter().map(|key| identities[key]).collect::<Vec<_>>();
 
             let inclusion_path = instances
                 .iter()
@@ -153,6 +155,7 @@ pub(super) fn set_native_codegen_plan(
                 id: u32::try_from(index).unwrap_or_else(|_| panic!("codegen unit identity must fit u32")),
                 work: unit.estimated_work().units(),
                 instances,
+                copies: copies.into_iter().map(|key| identities[key]).collect(),
                 inclusion_path,
                 packages: packages.into_iter().collect(),
                 linkages: linkages.into_iter().collect(),

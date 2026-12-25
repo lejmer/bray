@@ -488,6 +488,7 @@ dependencies = [
  "bray-tooling",
  "clap",
  "crossbeam-channel",
+ "mimalloc",
  "serde",
  "serde_json",
  "tempfile",

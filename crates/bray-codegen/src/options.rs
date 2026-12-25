@@ -111,6 +111,12 @@ impl CodegenOptions {
         self.size_preference
     }
 
+    /// Whether the backend optimizes the code and does not only translate it.
+    pub const fn runs_backend_optimizations(self) -> bool {
+        // Development builds keep Bray's bounded MIR optimizations and skip those of the backend.
+        matches!(self.optimization, OptimizationLevel::Full) || !matches!(self.size_preference, SizePreference::None)
+    }
+
     /// Returns the requested debug-information mode.
     pub const fn debug_information(self) -> DebugInformationMode {
         self.debug_information

@@ -348,9 +348,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 == Some(bray_codegen::CodegenTypeBehavior::PanicReport)
         };
 
+        let runs_nothing = |operation| {
+            request.mappings().operation(instance.key(), operation).is_some_and(|mapping| {
+                !mapping.helpers().is_empty()
+                    && mapping.helpers().iter().all(bray_codegen::CodegenHelperMapping::runs_nothing)
+            })
+        };
+
         let resident_report = signature
             .has_panic_report_context()
-            .then(|| super::forwarding::resident_report(unit, is_report))
+            .then(|| super::forwarding::resident_report(unit, is_report, runs_nothing))
             .flatten();
 
         // Calls that may run while the resident report holds a value use their own outcome.
@@ -379,7 +386,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 mapping
                     .helpers()
                     .iter()
-                    .all(|helper| (helper.symbol().is_none() && !helper.is_hidden()) || helper.cancellation_free())
+                    .all(|helper| helper.runs_nothing() || helper.cancellation_free())
             })
         });
 

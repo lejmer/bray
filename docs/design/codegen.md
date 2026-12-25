@@ -38,8 +38,14 @@ Partitioning belongs to backend-neutral codegen policy. Units balance optimizati
 and reuse. Stable co-placement groups preserve required relationships, and stable MIR-based cost estimates avoid
 timing-dependent partition decisions.
 
-A function with a single caller shares the unit of that caller, up to a work bound. The backend can then inline it
+A function whose callers are all in one unit joins that unit, up to a work bound. The backend can then inline it
 wherever the unit boundaries fall. Exported functions stay selectable on their own.
+
+An optimized unit also receives copies of the small functions that it calls in other units. The backend uses a copy only
+to inline it. A function that no other unit refers to is local to its unit, so the backend can remove it after inlining.
+
+When a product is linked with link-time optimization, its units are only prepared for it. The linker runs the full
+optimization once, with the rest of the program in view.
 
 Partition policy and its bounds participate in artifact identity. Mutable backend residency and worker concurrency are
 bounded separately from unit size. Local changes should invalidate a bounded set of units without changing external

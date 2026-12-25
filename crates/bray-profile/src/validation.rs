@@ -291,6 +291,7 @@ fn valid_native_codegen_inventory(inventory: &crate::CompilationProfileNativeCod
             || !valid_canonical_strings(&unit.linkages)
             || !valid_canonical_strings(&unit.visibilities)
             || unit.instances.windows(2).any(|ids| ids[0] >= ids[1])
+            || !valid_unit_copies(inventory, unit)
             || !unit
                 .instances
                 .contains(&demand_path_target(inventory, &unit.inclusion_path).unwrap_or(u32::MAX))
@@ -334,6 +335,20 @@ fn valid_native_codegen_inventory(inventory: &crate::CompilationProfileNativeCod
         .library_artifacts
         .iter()
         .all(|artifact| !artifact.path.trim().is_empty() && (artifact.modules == 0) == (artifact.bytes == 0))
+}
+
+fn valid_unit_copies(
+    inventory: &crate::CompilationProfileNativeCodegen,
+    unit: &crate::CompilationProfileCodegenUnit,
+) -> bool {
+    unit.copies.windows(2).all(|ids| ids[0] < ids[1])
+        && unit.copies.iter().all(|&id| {
+            !unit.instances.contains(&id)
+                && usize::try_from(id)
+                    .ok()
+                    .and_then(|id| inventory.instances.get(id))
+                    .is_some_and(|instance| !instance.external)
+        })
 }
 
 fn valid_inclusion_path(inventory: &crate::CompilationProfileNativeCodegen, target: u32, path: &[u32]) -> bool {
@@ -765,6 +780,7 @@ mod tests {
                 id: 0,
                 work: 1,
                 instances: vec![0],
+                copies: Vec::new(),
                 inclusion_path: vec![0],
                 packages: vec!["example".to_owned()],
                 linkages: vec!["export".to_owned()],
@@ -820,6 +836,17 @@ mod tests {
 
         assert_eq!(
             invalid_bytes.validate(),
+            Err(CompilationProfileValidationError::InvalidNativeCodegenInventory)
+        );
+
+        let mut copied_definition = report(1_000_000);
+        let mut copying_inventory = inventory.clone();
+
+        copying_inventory.units[0].copies = vec![0];
+        copied_definition.native_codegen = Some(copying_inventory);
+
+        assert_eq!(
+            copied_definition.validate(),
             Err(CompilationProfileValidationError::InvalidNativeCodegenInventory)
         );
 

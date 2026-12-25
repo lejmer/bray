@@ -16,7 +16,8 @@ pub(super) fn diagnostics(
     renderer: DiagnosticRenderer,
     cancellation: &CancellationToken,
 ) -> Result<DocumentDiagnosticReport, QueryError> {
-    let diagnostics = document_diagnostics(document, cancellation)?;
+    // The check of a file takes every free worker, and the requests that someone waits for go first.
+    let diagnostics = document_diagnostics(document, cancellation, QueryPriority::Normal)?;
 
     Ok(DocumentDiagnosticReport {
         kind: "full",
@@ -33,7 +34,7 @@ pub(super) fn code_actions(
 ) -> Result<Vec<CodeAction>, QueryError> {
     let source = source(document)?;
     let sources = document.compilation.sources();
-    let diagnostics = document_diagnostics(document, cancellation)?;
+    let diagnostics = document_diagnostics(document, cancellation, QueryPriority::Interactive)?;
 
     Ok(suggestion_actions(
         source,
@@ -118,20 +119,14 @@ fn suggestion_actions(
 fn document_diagnostics(
     document: &DocumentSnapshot,
     cancellation: &CancellationToken,
+    priority: QueryPriority,
 ) -> Result<DiagnosticBag, QueryError> {
     let compilation = document.compilation.as_ref();
 
-    let mut diagnostics =
-        compilation.diagnostics_for_source(document.source_id, cancellation, QueryPriority::Interactive)?;
+    let source = compilation.diagnostics_for_source(document.source_id, cancellation, priority)?;
+    let semantic = compilation.semantic_diagnostics_for_source(document.source_id, cancellation, priority)?;
 
-    for unit in compilation.bound_units_for_source(document.source_id, cancellation, QueryPriority::Interactive)? {
-        let unit_diagnostics =
-            compilation.diagnostics_for_unit(unit.value().key().clone(), cancellation, QueryPriority::Interactive)?;
-
-        diagnostics = diagnostics.merged(&unit_diagnostics);
-    }
-
-    Ok(diagnostics)
+    Ok(source.merged(&semantic))
 }
 
 fn lsp_diagnostics(

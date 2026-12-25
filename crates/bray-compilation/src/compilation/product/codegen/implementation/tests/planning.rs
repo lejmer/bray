@@ -21,6 +21,36 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 #[test]
+fn planning_a_product_keeps_the_place_of_a_constant_cycle() {
+    let source = r#"
+        module application;
+
+        const FIRST: i32 = SECOND;
+        const SECOND: i32 = FIRST;
+
+        func main()
+        {
+            let value: i32 = SECOND;
+        }
+    "#;
+
+    let request = || {
+        source_request_with_runtime(
+            &[source],
+            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
+        )
+    };
+
+    let checked = crate::Compilation::load_with_codegen(request(), codegen_configuration().1);
+    let planned = crate::Compilation::load_with_codegen(request(), codegen_configuration().1);
+
+    let _ = development_native_plan(&planned);
+
+    assert!(checked.check_diagnostics().has_errors());
+    assert_eq!(planned.check_diagnostics(), checked.check_diagnostics());
+}
+
+#[test]
 #[ignore = "tier:native"]
 fn compiler_lowered_roots_do_not_select_a_product_report_provider() {
     for source in [

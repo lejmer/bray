@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_ir::{
-    MirBlockId, MirCallReportEdge, MirOperand, MirOperationKind, MirPlace, MirStorageId, MirStoreKind,
+    MirBlockId, MirCallReportEdge, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirStorageId, MirStoreKind,
     MirTerminatorKind, MirUnit,
 };
 
@@ -27,15 +27,16 @@ impl ResidentReport {
 /// Finds a report storage moved by failure propagation that can rest in the incoming
 /// outcome. The blocks reachable from its references cover every point where it may
 /// hold a report, and none of them may complete normally, so the caller never observes
-/// a stale report.
+/// a stale report. An operation that runs nothing uses none of the storages it names.
 pub(in crate::translation::unit) fn resident_report(
     unit: &MirUnit,
     is_report: impl Fn(bray_symbols::TypeId) -> bool,
+    runs_nothing: impl Fn(MirOperationId) -> bool,
 ) -> Option<ResidentReport> {
     let mut references = BTreeMap::<MirStorageId, usize>::new();
 
     for block in unit.blocks() {
-        for operation in block.operations() {
+        for operation in block.operations().iter().filter(|operation| !runs_nothing(**operation)) {
             bray_ir::for_each_operation_storage(
                 unit.operation(*operation).expect("MIR block retains its operations").kind(),
                 |storage| *references.entry(storage).or_default() += 1,
@@ -60,18 +61,22 @@ pub(in crate::translation::unit) fn resident_report(
     // so the most used slot rests in the outcome.
     candidates.sort_by_key(|storage| std::cmp::Reverse(references.get(storage).copied()));
 
-    candidates
-        .into_iter()
-        .find_map(|storage| resident_region(unit, storage).map(|region| ResidentReport { storage, region }))
+    candidates.into_iter().find_map(|storage| {
+        resident_region(unit, storage, &runs_nothing).map(|region| ResidentReport { storage, region })
+    })
 }
 
-fn resident_region(unit: &MirUnit, storage: MirStorageId) -> Option<BTreeSet<MirBlockId>> {
+fn resident_region(
+    unit: &MirUnit,
+    storage: MirStorageId,
+    runs_nothing: &impl Fn(MirOperationId) -> bool,
+) -> Option<BTreeSet<MirBlockId>> {
     let mut pending = Vec::new();
 
     for (id, block) in unit.blocks_with_ids() {
         let mut references = false;
 
-        for operation in block.operations() {
+        for operation in block.operations().iter().filter(|operation| !runs_nothing(**operation)) {
             bray_ir::for_each_operation_storage(
                 unit.operation(*operation).expect("MIR block retains its operations").kind(),
                 |referenced| references |= referenced == storage,
@@ -290,7 +295,7 @@ mod tests {
         let Fixture { builder, entry, completed, panicked, primary, .. } = fixture();
 
         let unit = builder.finish(entry);
-        let resident = resident_report(&unit, |_| true).expect("the panic route propagates one slot");
+        let resident = resident_report(&unit, |_| true, |_| false).expect("the panic route propagates one slot");
 
         assert_eq!(resident.storage(), primary.storage());
         assert!(resident.may_be_live(panicked));
@@ -309,7 +314,7 @@ mod tests {
         )
         .expect("fewer slots must fit the identity space");
 
-        let resident = resident_report(&unit, |_| true).expect("the panic route propagates the shared slot");
+        let resident = resident_report(&unit, |_| true, |_| false).expect("the panic route propagates the shared slot");
 
         assert!(unit.block(panicked).is_some_and(|block| block.operations().is_empty()));
         assert!(!resident.may_be_live(entry));
@@ -341,8 +346,32 @@ mod tests {
 
         let unit = builder.finish(entry);
 
-        assert!(resident_report(&unit, |_| true).is_none());
-        assert!(resident_report(&fixture().builder.finish(entry), |_| false).is_none());
+        assert!(resident_report(&unit, |_| true, |_| false).is_none());
+        assert!(resident_report(&fixture().builder.finish(entry), |_| false, |_| false).is_none());
+    }
+
+    #[test]
+    fn a_cleanup_that_runs_nothing_does_not_use_the_slot_it_reports_to() {
+        let Fixture { mut builder, source, entry, completed, primary, .. } = fixture();
+
+        let cleanup = builder
+            .push_operation(
+                completed,
+                source,
+                MirOperationKind::Cleanup {
+                    collection: None,
+                    phase: bray_ir::MirCleanupPhase::LifecycleResolution,
+                    place: primary,
+                },
+                None,
+            )
+            .expect("fixture operation must fit its identity space")
+            .operation();
+
+        let unit = builder.finish(entry);
+
+        assert!(resident_report(&unit, |_| true, |_| false).is_none());
+        assert!(resident_report(&unit, |_| true, |operation| operation == cleanup).is_some());
     }
 
     /// Adds a cancellation that propagates a report carried by a block parameter.
@@ -389,7 +418,7 @@ mod tests {
             ty: primary.ty(),
         });
 
-        assert!(resident_report(&unit, |_| true).is_some());
+        assert!(resident_report(&unit, |_| true, |_| false).is_some());
     }
 
     #[test]
@@ -404,7 +433,7 @@ mod tests {
             MirOperand::Move(MirPlace::new(other, [], primary.ty()))
         });
 
-        let resident = resident_report(&unit, |_| true).expect("the panic slot can rest in the outcome");
+        let resident = resident_report(&unit, |_| true, |_| false).expect("the panic slot can rest in the outcome");
 
         assert_eq!(resident.storage(), primary.storage());
     }
@@ -425,7 +454,7 @@ mod tests {
             );
         });
 
-        let resident = resident_report(&unit, |_| true).expect("the panic slot can rest in the outcome");
+        let resident = resident_report(&unit, |_| true, |_| false).expect("the panic slot can rest in the outcome");
 
         assert_eq!(resident.storage(), primary.storage());
     }

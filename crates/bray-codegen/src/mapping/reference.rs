@@ -334,6 +334,11 @@ impl CodegenHelperMapping {
         self.hidden
     }
 
+    /// Returns whether the operation that names the helper runs nothing, because its type has nothing to clean up.
+    pub const fn runs_nothing(&self) -> bool {
+        self.symbol.is_none() && !self.hidden
+    }
+
     /// Publishes requirements established by the concrete lifecycle analysis.
     pub const fn with_execution_requirements(
         mut self,

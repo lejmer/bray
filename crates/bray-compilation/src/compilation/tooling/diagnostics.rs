@@ -1,4 +1,3 @@
-use bray_bound_tree::BoundUnitKey;
 use bray_diagnostics::DiagnosticBag;
 use bray_source::SourceId;
 
@@ -38,15 +37,31 @@ impl Compilation {
         })
     }
 
-    /// Returns all semantic diagnostics owned by one bound unit.
-    pub fn diagnostics_for_unit(
+    /// Returns the semantic diagnostics of every bound unit rooted in one source.
+    pub fn semantic_diagnostics_for_source(
         &self,
-        key: BoundUnitKey,
+        source_id: SourceId,
         cancellation: &CancellationToken,
         priority: QueryPriority,
     ) -> Result<DiagnosticBag, FactQueryError> {
         self.run_semantic_query(cancellation, priority, || {
-            self.semantic_unit_diagnostics_with_cancellation(key, cancellation)
+            if !self.admits_semantic_analysis() {
+                return Ok(DiagnosticBag::new());
+            }
+
+            // The definitions of other sources can wait until something asks for them.
+            let declarations = self.product_source_graph()?.declarations().source_declarations(source_id);
+
+            self.evaluate_definitions_in_order(declarations, cancellation)?;
+
+            let units = self.bound_units_for_source(source_id, cancellation, priority)?;
+
+            let diagnostics = self.check_each(&units, cancellation, |unit| {
+                // Each check owns the shared identity of its unit.
+                self.semantic_unit_diagnostics_with_cancellation(unit.value().key().clone(), cancellation)
+            })?;
+
+            Ok(DiagnosticBag::merged_all(&diagnostics))
         })
     }
 

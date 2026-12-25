@@ -7,8 +7,15 @@ use bray_ir::{MirTargetContract, MirUnit};
 
 use super::{
     CodegenInstance, CodegenInstanceKey, CodegenOversizedUnit, CodegenPartitionCompatibility, CodegenPartitionPolicy,
-    CodegenWork,
+    CodegenPlacement, CodegenWork,
 };
+
+/// One definition that goes into a new unit.
+pub(super) struct UnitMember {
+    pub(super) instance: CodegenInstance,
+    pub(super) compatibility: CodegenPartitionCompatibility,
+    pub(super) placement: CodegenPlacement,
+}
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct CodegenUnitKeyData {
@@ -36,17 +43,22 @@ pub struct CodegenUnitKey(Arc<CodegenUnitKeyData>);
 struct CodegenUnitRecipe {
     instances: Arc<[CodegenInstanceKey]>,
     compatibilities: Arc<[CodegenPartitionCompatibility]>,
+    placements: Arc<[CodegenPlacement]>,
 }
 
 impl CodegenUnitKey {
     /// Returns the package, source, linkage, and visibility class of one definition.
     pub fn compatibility(&self, instance: &CodegenInstanceKey) -> Option<&CodegenPartitionCompatibility> {
-        self.0
-            .recipe
-            .instances
-            .binary_search(instance)
-            .ok()
-            .map(|index| &self.0.recipe.compatibilities[index])
+        self.position(instance).map(|index| &self.0.recipe.compatibilities[index])
+    }
+
+    /// Returns what the unit does with one definition that it contains.
+    pub fn placement(&self, instance: &CodegenInstanceKey) -> Option<CodegenPlacement> {
+        self.position(instance).map(|index| self.0.recipe.placements[index])
+    }
+
+    fn position(&self, instance: &CodegenInstanceKey) -> Option<usize> {
+        self.0.recipe.instances.binary_search(instance).ok()
     }
 
     /// Returns deterministic estimated generation work.
@@ -109,11 +121,14 @@ impl CodegenUnit {
         instances: impl IntoIterator<Item = CodegenInstance>,
         mir_content_identity: impl Fn(&MirUnit) -> [u8; 32],
     ) -> Result<Self, CodegenUnitBuildError> {
-        // Every recipe entry owns the Arc-backed package identity after this call returns.
         Self::try_from_partition(
             partition_policy,
-            instances,
-            |_| Some(compatibility.clone()),
+            instances.into_iter().map(|instance| UnitMember {
+                instance,
+                // Every recipe entry owns the Arc-backed package identity after this call returns.
+                compatibility: compatibility.clone(),
+                placement: CodegenPlacement::Shared,
+            }),
             false,
             &mir_content_identity,
         )
@@ -121,29 +136,58 @@ impl CodegenUnit {
 
     pub(super) fn try_from_partition(
         partition_policy: CodegenPartitionPolicy,
-        instances: impl IntoIterator<Item = CodegenInstance>,
-        compatibility: impl Fn(&CodegenInstance) -> Option<CodegenPartitionCompatibility>,
+        members: impl IntoIterator<Item = UnitMember>,
         indivisible: bool,
         mir_content_identity: &impl Fn(&MirUnit) -> [u8; 32],
     ) -> Result<Self, CodegenUnitBuildError> {
-        let mut instances: Vec<_> = instances.into_iter().collect();
+        let mut members: Vec<_> = members.into_iter().collect();
 
-        if instances.is_empty() {
-            return Err(CodegenUnitBuildError::Empty);
-        }
+        members.sort_unstable_by(|left, right| left.instance.key().cmp(right.instance.key()));
 
-        instances.sort_unstable_by(|left, right| left.key().cmp(right.key()));
-
-        if instances.windows(2).any(|pair| pair[0].key() == pair[1].key()) {
+        if members.windows(2).any(|pair| pair[0].instance.key() == pair[1].instance.key()) {
             return Err(CodegenUnitBuildError::DuplicateInstance);
         }
 
-        let Some(compatibilities) = instances.iter().map(compatibility).collect::<Option<Vec<_>>>() else {
-            return Err(CodegenUnitBuildError::MissingCompatibility);
+        let work = |counts: fn(CodegenPlacement) -> bool| {
+            members.iter().filter(|member| counts(member.placement)).fold(
+                (0, CodegenWork::new(0)),
+                |(definitions, work), member| {
+                    (
+                        definitions + 1,
+                        work.saturating_add(partition_policy.estimate(&member.instance)),
+                    )
+                },
+            )
         };
 
+        let (_, estimated_work) = work(|_| true);
+
+        // Copies come on top of the definitions that the policy divides into units.
+        let (own_definitions, own_work) = work(|placement| placement != CodegenPlacement::Copy);
+
+        let oversized = if own_work > partition_policy.upper_bound() {
+            if !indivisible {
+                return Err(CodegenUnitBuildError::WorkBoundExceeded);
+            }
+
+            Some(CodegenOversizedUnit::indivisible(
+                own_definitions,
+                own_work,
+                partition_policy.upper_bound(),
+            ))
+        } else {
+            None
+        };
+
+        let placements = shared_slice(members.iter().map(|member| member.placement));
+
+        let (instances, compatibilities): (Vec<_>, Vec<_>) = members
+            .into_iter()
+            .map(|member| (member.instance, member.compatibility))
+            .unzip();
+
         // The unit owns target properties independently of its instance collection.
-        let target = instances[0].key().target().clone();
+        let target = instances.first().ok_or(CodegenUnitBuildError::Empty)?.key().target().clone();
 
         if instances.iter().any(|instance| instance.key().target() != &target) {
             return Err(CodegenUnitBuildError::TargetMismatch);
@@ -165,27 +209,10 @@ impl CodegenUnit {
         let instance_keys = shared_slice(instances.iter().map(|instance| instance.key().clone()));
         let compatibilities = shared_slice(compatibilities);
 
-        let estimated_work = instances.iter().fold(CodegenWork::new(0), |work, instance| {
-            work.saturating_add(partition_policy.estimate(instance))
-        });
-
-        let oversized = if estimated_work > partition_policy.upper_bound() {
-            if !indivisible {
-                return Err(CodegenUnitBuildError::WorkBoundExceeded);
-            }
-
-            Some(CodegenOversizedUnit::indivisible(
-                instances.len(),
-                estimated_work,
-                partition_policy.upper_bound(),
-            ))
-        } else {
-            None
-        };
-
         let content_identity = content_identity(
             partition_policy,
             &compatibilities,
+            &placements,
             estimated_work,
             oversized,
             &instances,
@@ -200,7 +227,11 @@ impl CodegenUnit {
                 content_identity,
                 // The key retains target identity independently of the unit payload.
                 target: target.clone(),
-                recipe: Arc::new(CodegenUnitRecipe { instances: instance_keys, compatibilities }),
+                recipe: Arc::new(CodegenUnitRecipe {
+                    instances: instance_keys,
+                    compatibilities,
+                    placements,
+                }),
             })),
             target,
             estimated_work,
@@ -264,6 +295,7 @@ impl CodegenUnit {
 fn content_identity(
     partition_policy: CodegenPartitionPolicy,
     compatibilities: &[CodegenPartitionCompatibility],
+    placements: &[CodegenPlacement],
     estimated_work: CodegenWork,
     oversized: Option<CodegenOversizedUnit>,
     instances: &[CodegenInstance],
@@ -274,6 +306,7 @@ fn content_identity(
     hasher.write(b"bray.codegen-unit-content");
     partition_policy.hash(&mut hasher);
     compatibilities.hash(&mut hasher);
+    placements.hash(&mut hasher);
     estimated_work.hash(&mut hasher);
     oversized.hash(&mut hasher);
     instances.len().hash(&mut hasher);
@@ -294,8 +327,6 @@ pub enum CodegenUnitBuildError {
     Empty,
     /// Two entries describe the same concrete definition.
     DuplicateInstance,
-    /// One concrete definition has no package, linkage, or visibility class.
-    MissingCompatibility,
     /// Concrete definitions were lowered for different targets.
     TargetMismatch,
     /// Divisible membership exceeds the selected policy upper bound.
