@@ -19,6 +19,10 @@ use bray_tooling::{
 };
 use clap::Parser;
 
+// Every worker allocates, and an allocator that keeps memory for each thread would hold more after each edit.
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
 

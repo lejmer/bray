@@ -123,7 +123,10 @@ impl Compilation {
         let options = configuration.codegen_options();
 
         if self.admits_semantic_analysis() {
-            self.evaluate_definitions_in_order(cancellation)?;
+            self.evaluate_definitions_in_order(
+                self.product_source_graph()?.declarations().declarations(),
+                cancellation,
+            )?;
         }
 
         let semantic = self.product_semantics_with_cancellation(cancellation)?;
