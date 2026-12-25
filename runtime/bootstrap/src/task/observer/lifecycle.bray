@@ -21,8 +21,6 @@ trusted internal predicate factory_returned(
     outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 );
 
-trusted internal predicate cleanup_returned(outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>);
-
 internal callable Factory =
     @abi(c)
     trusted func(
@@ -42,8 +40,7 @@ trusted internal predicate cleanup_entry(
 internal callable Cleanup =
     @abi(c)
     trusted func(pos value: DataPointer<u8>, pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
-        requires(trusted cleanup_entry(value = value, outcome = outcome))
-        ensures(trusted cleanup_returned(outcome = outcome));
+        requires(trusted cleanup_entry(value = value, outcome = outcome));
 
 trusted internal func cleanup_shape(
     pos owner: &Invocation,
@@ -99,39 +96,30 @@ trusted internal func discharge_helper(pos owner: &mut Invocation)
     );
 }
 
-trusted internal func synchronous_cleanup(
-    pos owner: &mut Invocation,
-    pos pointer: DataPointer<u8>
-) -> bray.runtime.bootstrap.activation.Progress
+// Runs one lifecycle operation on the result. Its failures join those that earlier operations collected.
+trusted internal func synchronous_cleanup(pos owner: &mut Invocation, pos pointer: DataPointer<u8>)
     requires(trusted invoked(owner = &owner.acquisition.claim), trusted bray.runtime.bootstrap.pool.protocol_access())
-    ensures(
-        trusted invoked(owner = &owner.acquisition.claim),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report)
-    )
+    ensures(trusted invoked(owner = &owner.acquisition.claim))
     uses(intrinsic, layout_reinterpret, foreign_call)
 {
     if std.memory.is_null<u8>(pointer)
     {
-        return progress(1);
+        return;
     }
 
-    let mut outcome = bray.runtime.bootstrap.task.empty_outcome();
-
-    outcome.state = 0;
-
     let value = trusted core.target.from_exposed_address<u8>(address = (trusted read_state(&owner.*)).result);
-    let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
+    let collection = trusted outcome_pointer(&owner.*, false);
 
     let authorize = trusted lambda(
         pos owner: &Invocation,
         pos callback: DataPointer<u8>,
         pos value: DataPointer<u8>,
-        pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+        pos collection: DataPointer<bray.runtime.bootstrap.ReportOutcome>
     ) -> FunctionPointer<Cleanup>
         requires(trusted invoked(owner = &owner.acquisition.claim))
         ensures(
             trusted core.memory.callable_address_valid<Cleanup>(pointer = result),
-            trusted cleanup_entry(value = value, outcome = outcome)
+            trusted cleanup_entry(value = value, outcome = collection)
         )
         uses(layout_reinterpret)
     {
@@ -139,56 +127,10 @@ trusted internal func synchronous_cleanup(
     };
 
     let callback = trusted std.memory.callable_from_pointer<Cleanup>(
-        trusted authorize(&owner.*, pointer, value, output)
+        trusted authorize(&owner.*, pointer, value, collection)
     );
 
-    trusted callback(value, output);
-
-    return trusted cleanup_output(output);
-}
-
-// The callable producer owns this actual output slot. Reading it moves the
-// report before clearing the sender, rather than certifying a decoded argument.
-trusted internal func cleanup_output(
-    pos output: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-) -> bray.runtime.bootstrap.activation.Progress
-    requires(trusted cleanup_returned(outcome = output))
-    ensures(
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report),
-        !trusted cleanup_returned(outcome = output),
-    )
-    uses(raw_memory, unchecked_init)
-{
-    let permit = trusted lambda(pos output: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
-        requires(trusted cleanup_returned(outcome = output))
-        ensures(
-            trusted core.memory.valid_read<bray.runtime.bootstrap.ReportOutcome>(pointer = output, count = 1),
-            trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = output, count = 1),
-            trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportOutcome>(pointer = output),
-            trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = output)
-        )
-        executes(pure, total) {};
-
-    trusted permit(output);
-
-    let outcome = trusted std.memory.read<bray.runtime.bootstrap.ReportOutcome>(output);
-
-    trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(
-        output,
-        {
-            state = 0,
-            payload = 0,
-            report = bray.runtime.bootstrap.empty_panic_report()
-        }
-    );
-
-    return
-    {
-        kind = outcome.state + 1,
-        state = 0,
-        payload = 0,
-        report = outcome.report
-    };
+    trusted callback(value, collection);
 }
 
 trusted internal func begin_helper(pos owner: &mut Invocation) -> bray.runtime.bootstrap.activation.Progress

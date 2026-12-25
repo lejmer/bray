@@ -42,6 +42,9 @@ trusted internal func cleanup_result(pos owner: &mut Invocation) -> bray.runtime
 {
     if (trusted read_state(&owner.*)).phase == RETIRED
     {
+        // The result only exists now, so nothing has asked its tasks to stop yet.
+        trusted broadcast_result(owner);
+
         return trusted begin_helper(owner);
     }
 
@@ -51,6 +54,16 @@ trusted internal func cleanup_result(pos owner: &mut Invocation) -> bray.runtime
     }
 
     return progress(1);
+}
+
+// Asks the tasks that the result owns to stop. Repeating it changes nothing.
+trusted internal func broadcast_result(pos owner: &mut Invocation)
+    requires(trusted invoked(owner = &owner.acquisition.claim), trusted bray.runtime.bootstrap.pool.protocol_access())
+    ensures(trusted invoked(owner = &owner.acquisition.claim))
+{
+    let callback = (trusted read_state(&owner.*)).glue.broadcast.address;
+
+    trusted synchronous_cleanup(owner, callback);
 }
 
 // Ends an observation that never ran for synchronous code. The task was already
@@ -67,7 +80,6 @@ trusted internal func dispose(pos owner: &mut Invocation) -> bray.runtime.bootst
     trusted wait_with_thread(owner);
 
     let retired = (trusted read_state(&owner.*)).phase == RETIRED;
-    let end = (trusted read_state(&owner.*)).glue.end.address;
 
     trusted set_phase(owner, DISPOSED);
 
@@ -76,7 +88,13 @@ trusted internal func dispose(pos owner: &mut Invocation) -> bray.runtime.bootst
         return progress(1);
     }
 
-    return trusted synchronous_cleanup(owner, end);
+    trusted broadcast_result(owner);
+
+    let end = (trusted read_state(&owner.*)).glue.end.address;
+
+    trusted synchronous_cleanup(owner, end);
+
+    return trusted collected(owner);
 }
 
 @abi(c)
@@ -127,9 +145,9 @@ trusted internal func broadcast(pos output: DataPointer<bray.runtime.bootstrap.a
     // not project that value while the helper owns its mutable borrow.
     let result = if !(trusted read_state(&owner.*)).helping && (trusted read_state(&owner.*)).phase == RETIRED
     {
-        let callback = (trusted read_state(&owner.*)).glue.broadcast.address;
+        trusted broadcast_result(owner);
 
-        yield trusted synchronous_cleanup(owner, callback);
+        yield trusted collected(owner);
     }
     else
     {

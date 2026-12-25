@@ -135,6 +135,49 @@ async func verify<T>(pos value: T, pos running: bool, pos cancelling: bool, pos 
     assert(core.atomic.load<usize, 1>(&DESTROYED) == 1, "the result was not destroyed once");
 }
 
+async func started_future() -> Future<Waiting>
+    requires(same_thread_execution())
+{
+    core.atomic.store<bool, 2>(&STARTED, true);
+
+    return pending<Waiting>(Waiting {});
+}
+
+async func started_task() -> Task<Waiting>
+    requires(same_thread_execution())
+{
+    let task = pending<Waiting>(Waiting {}).start();
+
+    while !core.atomic.load<bool, 1>(&STARTED)
+    {
+        await std.task.yield_now();
+    }
+
+    return task;
+}
+
+// The result exists before the observation ends, and nobody has asked the work inside it to stop.
+async func verify_nested<T>(pos task: Task<T>, pos waiting: bool)
+    requires(same_thread_execution())
+{
+    for turn in 0..20
+    {
+        await std.task.yield_now();
+    }
+
+    if waiting
+    {
+        _ = await drop_later(task.join());
+    }
+    else
+    {
+        _ = drop_now(task.join());
+    }
+
+    assert(core.atomic.load<usize, 1>(&FINALIZED) == 1, "the nested value was not finalized once");
+    assert(core.atomic.load<usize, 1>(&DESTROYED) == 1, "the nested value was not destroyed once");
+}
+
 func reset()
 {
     core.atomic.store<usize, 4>(&FINALIZED, 0);
@@ -170,6 +213,10 @@ async func main()
     {
         let waiting = mode == 1;
 
+        reset();
+        await verify_nested(started_future().start(), waiting);
+        reset();
+        await verify_nested(started_task().start(), waiting);
         await verify_panic(waiting);
     }
 }
