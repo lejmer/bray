@@ -702,10 +702,18 @@ trusted internal func shutdown_host() -> u32
             products
         );
 
+        // A name of this directory stays invalid in every later one.
+        if let ?directory = host.events
+        {
+            host.retired_events = std.numeric.saturating_add<usize>(host.retired_events, directory.initialized);
+        }
+
         internal std.memory.swap_values<(std.memory.RawBuffer<bray.runtime.bootstrap.event.DirectoryEntry>?)>(
             &mut host.events,
             events
         );
+
+        host.empty_event = 0;
 
         host.transitioning = false;
 

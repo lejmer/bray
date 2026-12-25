@@ -1,6 +1,8 @@
 module bray.standard_library_tests.time;
 
+using std.concurrent;
 using std.string;
+using std.task;
 using std.testing;
 using std.time;
 
@@ -36,6 +38,80 @@ func negative_durations_are_values_but_not_sleep_intervals() -> Result<unit, std
         std.testing.assert_error<unit, std.time.ClockError>(std.time.sleep(negative)) matches
             std.time.ClockError.OutOfRange
     );
+
+    return Ok(unit);
+}
+
+@test
+async func suspended_sleep_waits_for_the_whole_duration() -> Result<unit, std.time.ClockError>
+{
+    let start: std.time.Instant = try std.time.monotonic_now();
+    let delay: std.time.Duration = try std.time.Duration(seconds = 0, nanoseconds = 1000000);
+
+    try await std.time.sleep_async(delay);
+
+    let end: std.time.Instant = try std.time.monotonic_now();
+    let elapsed: std.time.Duration = try end.duration_since(&start);
+
+    assert(elapsed.seconds() > 0 || elapsed.nanoseconds() >= 1000000);
+
+    return Ok(unit);
+}
+
+@test
+async func suspended_sleep_rejects_negative_durations() -> Result<unit, std.time.ClockError>
+{
+    let negative: std.time.Duration = try std.time.Duration(seconds = -1, nanoseconds = 0);
+    let result: Result<unit, std.time.ClockError> = await std.time.sleep_async(negative);
+
+    assert(std.testing.assert_error<unit, std.time.ClockError>(result) matches std.time.ClockError.OutOfRange);
+
+    return Ok(unit);
+}
+
+/// The longest duration, which no test can wait for.
+const func longest() -> std.time.Duration
+{
+    return match consume std.time.Duration(seconds = 9223372036854775807, nanoseconds = 999999999)
+    {
+        case Ok(duration) { yield duration; }
+        case Error(_) { panic("the longest duration is valid"); }
+    };
+}
+
+async func answer_after_sleep(pos answer: i32, delay: std.time.Duration) -> i32
+{
+    std.testing.assert_ok<unit, std.time.ClockError>(await std.time.sleep_async(delay));
+
+    return answer;
+}
+
+@test
+async func cancellation_ends_a_suspended_sleep()
+    requires(same_thread_execution())
+{
+    let sleeper: Task<i32> = answer_after_sleep(1, delay = longest()).start();
+
+    await std.task.yield_now();
+
+    std.testing.assert_cancelled<i32>(await sleeper.cancel());
+}
+
+@test
+async func a_suspended_sleep_leaves_its_thread_to_other_tasks() -> Result<unit, std.time.ClockError>
+    requires(same_thread_execution())
+{
+    let delay: std.time.Duration = try std.time.Duration(seconds = 0, nanoseconds = 1000000);
+
+    let first: RunResult<i32> = await std.concurrent.first<i32, 3>(
+        [
+            answer_after_sleep(1, delay = longest()),
+            answer_after_sleep(2, delay = delay),
+            answer_after_sleep(3, delay = longest()),
+        ]
+    );
+
+    assert(std.testing.assert_completed<i32>(first) == 2);
 
     return Ok(unit);
 }

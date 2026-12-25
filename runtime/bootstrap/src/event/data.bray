@@ -20,8 +20,7 @@ internal struct Reference
 
 internal callable Wake =
     @abi(c)
-    trusted func(pos context: usize, pos notify: u32) -> u32
-        executes(total);
+    trusted func(pos context: usize, pos notify: u32) -> u32;
 
 @layout(c)
 internal struct Callback
@@ -62,12 +61,15 @@ internal predicate owned_reference(owner: &Reference) = owned_count(owner = &own
 
 trusted internal predicate release_entry(pointer: &DataPointer<Reference>);
 
-// Native names are owned by the resident host, separately from event state.
+// Native names are owned by the resident host, separately from event state. A name holds the number of its entry
+// and the generation of the entry. Entries are numbered from one across all directories of a process.
 internal struct DirectoryEntry
 {
-    identity: usize;
-    runtime: u64;
+    mut generation: u32;
+    mut runtime: u64;
     mut owner: Reference?;
+    // The position of the next empty entry in this directory, counted from one, or zero.
+    mut next: usize;
 }
 
 trusted internal predicate registration_entry(
