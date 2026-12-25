@@ -207,6 +207,24 @@ struct Buffer
     }
 }
 
+/// Decodes the eight bytes of `bytes` from `index` on in little-endian byte order.
+internal func u64_from_little_endian(pos bytes: &[u8], index: usize) -> u64
+    requires(index <= bytes.length() && bytes.length() - index >= 8)
+{
+    // Written out like this, the eight bytes become a single load.
+    let mut value: u64 = bytes[index] as u64;
+
+    value |= bytes[index + 1] as u64 << 8;
+    value |= bytes[index + 2] as u64 << 16;
+    value |= bytes[index + 3] as u64 << 24;
+    value |= bytes[index + 4] as u64 << 32;
+    value |= bytes[index + 5] as u64 << 40;
+    value |= bytes[index + 6] as u64 << 48;
+    value |= bytes[index + 7] as u64 << 56;
+
+    return value;
+}
+
 func equals(pos left: &[u8], pos right: &[u8]) -> bool
 {
     let count: usize = left.length();
