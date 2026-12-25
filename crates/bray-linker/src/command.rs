@@ -243,9 +243,10 @@ fn arguments_for_with_directory(plan: &LinkPlan, flavor: LldFlavor, current_dire
     push_search_paths(&mut arguments, plan, flavor, current_directory);
 
     let rescan_archives = flavor == LldFlavor::Elf
-        && plan.inputs().iter().any(|input| {
-            input.kind() == LinkInputKind::Archive || matches!(input.source(), LinkInputSource::StaticNativeLibrary(_))
-        });
+        && plan
+            .inputs()
+            .iter()
+            .any(|input| matches!(input.kind(), LinkInputKind::Archive | LinkInputKind::NativeLibrary));
 
     if rescan_archives {
         // Dependency cycles have no one-pass archive order. Rescan required members
@@ -968,9 +969,11 @@ mod tests {
                 OsString::from("--undefined=bray_keep"),
                 OsString::from("-L"),
                 OsString::from("native/lib"),
+                OsString::from("--start-group"),
                 OsString::from("first.o"),
                 OsString::from("second.o"),
                 OsString::from("-lpthread"),
+                OsString::from("--end-group"),
             ]
         );
     }
