@@ -380,7 +380,6 @@ fn runtime_native_references_select_ordinary_library_dependencies() {
 
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .expect("fixture target must support code generation");
 
@@ -404,7 +403,7 @@ fn runtime_native_references_select_ordinary_library_dependencies() {
 
     let requirements = bray_runtime_interface::RuntimeRequirements::new(
         None,
-        compilation.selected_target().target().runtime_abi(),
+        compilation.selected_target().runtime_abi(),
         None,
         target.identity().clone(),
         target.panic_abi().clone(),

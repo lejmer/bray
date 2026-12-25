@@ -109,6 +109,10 @@ impl Compilation {
             }
         }
 
+        if fixed.is_empty() {
+            return Ok(term);
+        }
+
         values
             .replace_term_constants(term, &fixed)
             .map_err(FactQueryError::SemanticValueStore)

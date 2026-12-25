@@ -300,8 +300,8 @@ fn a_generic_call_reads_its_types_from_a_function_name() {
 
     assert_error(
         "only(visit = other);",
-        DiagnosticKind::CheckingNoApplicableCandidate,
-        "only(visit = other)",
+        DiagnosticKind::CheckingIncompatibleExpressionType,
+        "other",
     );
 }
 

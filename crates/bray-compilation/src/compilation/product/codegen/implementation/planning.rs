@@ -118,7 +118,7 @@ impl Compilation {
         linker: Option<(&Linker, bray_linker::LinkedProductKind)>,
         cancellation: &CancellationToken,
     ) -> Result<NativeProductPlan, NativeProductPlanningError> {
-        let target = self.selected_target().target().codegen_target().map_err(FactQueryError::from)?;
+        let target = self.selected_target().codegen_target().map_err(FactQueryError::from)?;
 
         let options = configuration.codegen_options();
 

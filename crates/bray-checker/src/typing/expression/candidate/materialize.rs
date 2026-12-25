@@ -119,12 +119,16 @@ where
 
     let mut diagnostics = DiagnosticBag::new();
 
-    for template in prepared
-        .generic_candidates
-        .iter()
-        .filter(|_| !from_member)
-        .chain(&member_templates)
-    {
+    let templates = if from_member {
+        &member_templates
+    } else {
+        &prepared.generic_candidates
+    };
+
+    // With several candidates, the reason of one of them doesn't say what is wrong with the call.
+    let is_only_candidate = templates.len() == 1 && candidates.is_empty() && prepared.values.is_empty();
+
+    for template in templates {
         let arguments = match template {
             CallableCandidateTemplate::Declaration(template) => template.generic_arguments(),
             CallableCandidateTemplate::Predicate(template) => template.generic_arguments(),
@@ -169,11 +173,17 @@ where
             );
         };
 
-        let Some(inferred) =
-            infer_call_generic_arguments(request, prepared.expression, &open, parameters, types, is_final)
-        else {
-            continue;
-        };
+        let inferred =
+            match infer_call_generic_arguments(request, prepared.expression, &open, parameters, types, is_final) {
+                Ok(inferred) => inferred,
+                Err(failure) => {
+                    if is_only_candidate {
+                        rejection_hint = Some(super::constraints::CandidateRejection::GenericArguments(failure));
+                    }
+
+                    continue;
+                }
+            };
 
         explicit.extend(inferred.arguments);
 

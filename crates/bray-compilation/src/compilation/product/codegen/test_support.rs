@@ -18,7 +18,7 @@ pub(in crate::compilation::product) fn reachability_for_compilation(
 ) -> ConcreteCodegenReachability {
     let cancellation = CancellationToken::new();
 
-    let target = compilation.selected_target().target().codegen_target().expect("test target");
+    let target = compilation.selected_target().codegen_target().expect("test target");
 
     let semantic = compilation.product_semantics().expect("product semantics");
 

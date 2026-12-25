@@ -471,7 +471,7 @@ impl Compilation {
         ty: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<Option<TargetAtomicRepresentation>, FactQueryError> {
-        let target = match self.selected_target().target().codegen_target() {
+        let target = match self.selected_target().codegen_target() {
             Ok(target) => target,
             // A target without native code generation has no atomic storage.
             Err(bray_codegen::CodegenTargetBuildError::UnsupportedProfile) => return Ok(None),
@@ -502,7 +502,7 @@ impl Compilation {
         ty: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<Option<TargetAtomicRepresentation>, FactQueryError> {
-        let target = self.selected_target().target().profile();
+        let target = self.selected_target().profile();
 
         match atomic_representation_for_type(self, ty, target, cancellation) {
             Ok(Some(representation))

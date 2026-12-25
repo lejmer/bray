@@ -494,7 +494,7 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
     }
 
     fn selected_target(&self) -> &bray_target::TargetProfile {
-        self.compilation.selected_target().target().profile()
+        self.compilation.selected_target().profile()
     }
 
     fn symbol_semantics(&self) -> &Self::SymbolSemantics {

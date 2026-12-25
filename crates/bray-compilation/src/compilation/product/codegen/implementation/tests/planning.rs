@@ -431,7 +431,7 @@ fn fresh_native_plans_ignore_unrelated_semantic_interning() {
             generated_artifacts(&second_backend, &second),
         );
 
-        let profile = first_compilation.selected_target().target().profile().clone();
+        let profile = first_compilation.selected_target().profile().clone();
 
         let name = bray_target::TargetOutputName::for_native(
             profile.machine().object_format(),
@@ -449,7 +449,7 @@ fn fresh_native_plans_ignore_unrelated_semantic_interning() {
                 test_product_identity(),
                 ProductKind::Library,
                 None,
-                compilation.selected_target().target().profile().identity().clone(),
+                compilation.selected_target().profile().identity().clone(),
                 bray_emitter::RequestedArtifactDestination::FilesystemDirectory(output.path().to_path_buf().into()),
                 [bray_emitter::RequestedArtifact::new(
                     bray_emitter::ArtifactKind::RelocatableObject,

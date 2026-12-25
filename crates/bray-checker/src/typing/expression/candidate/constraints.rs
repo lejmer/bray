@@ -8,6 +8,7 @@ use bray_symbols::{
     ProofOutcome, SelfTypeContext, SymbolQueryRequest, TraitSymbolId, TypeCondition, TypeData, TypeId,
 };
 
+use super::super::generic_inference::InferenceFailure;
 use crate::{
     CallableCandidate, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,
     CheckerUnitView,
@@ -134,6 +135,8 @@ pub(super) enum CandidateRejection {
         condition: TypeCondition,
         subject: TypeId,
     },
+    /// The arguments of the call don't decide the generic arguments that it leaves out.
+    GenericArguments(InferenceFailure),
 }
 
 /// Returns why a candidate whose constraints were disproven was rejected, or nothing when no more is known.

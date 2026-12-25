@@ -48,7 +48,7 @@ impl Compilation {
 
         Ok(RuntimeRequirements::new(
             runtime.map(|runtime| runtime.identity().clone()),
-            self.selected_target().target().runtime_abi(),
+            self.selected_target().runtime_abi(),
             runtime.map(|runtime| runtime.frame_abi()),
             target.identity().clone(),
             target.panic_abi().clone(),

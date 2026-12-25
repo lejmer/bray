@@ -63,12 +63,7 @@ impl<'compilation> ConcreteMirQueries<'compilation> {
 
 impl ConcreteMirQueries<'_> {
     fn pointer_width_bits(&self) -> NonZeroU16 {
-        self.compilation
-            .selected_target()
-            .target()
-            .profile()
-            .machine()
-            .pointer_width_bits()
+        self.compilation.selected_target().profile().machine().pointer_width_bits()
     }
 }
 

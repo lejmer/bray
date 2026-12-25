@@ -30,7 +30,7 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
         }
 
         // Reading the target here records it as an input of every request, not only of the first one.
-        let target = compilation.selected_target().target();
+        let target = compilation.selected_target();
 
         Some(
             self.binding_context
@@ -152,7 +152,7 @@ impl Compilation {
 
                 let standard_library = standard_library_package_identity();
 
-                let target = self.selected_target().target();
+                let target = self.selected_target();
 
                 Ok(Some(ImportedStandardLibraryRecognition {
                     all: Arc::clone(imported).recognize_standard_library(&standard_library, |_| true),
