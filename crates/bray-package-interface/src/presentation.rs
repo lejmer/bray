@@ -60,10 +60,8 @@ const fn diagnostic_kind(error: &InterfaceValidationError) -> DiagnosticKind {
         | InterfaceValidationError::ContentHashMismatch { .. }
         | InterfaceValidationError::RuntimeRequirementsIdentityMismatch { .. }
         | InterfaceValidationError::NativeUnitDigestMismatch { .. }
-        | InterfaceValidationError::PayloadContentHashMismatch { .. }
-        | InterfaceValidationError::UnknownSectionChecksumMismatch { .. } => DiagnosticKind::InterfaceHashMismatch,
-        InterfaceValidationError::SectionChecksumMismatch { .. }
-        | InterfaceValidationError::SectionContentHashMismatch { .. }
+        | InterfaceValidationError::PayloadContentHashMismatch { .. } => DiagnosticKind::InterfaceHashMismatch,
+        InterfaceValidationError::SectionContentHashMismatch { .. }
         | InterfaceValidationError::PayloadChecksumMismatch { .. } => DiagnosticKind::InterfaceSectionChecksumMismatch,
         InterfaceValidationError::ResourceLimitExceeded { .. } => DiagnosticKind::InterfaceResourceLimitExceeded,
     }
@@ -170,20 +168,6 @@ pub(crate) fn diagnostic_failure(error: &InterfaceValidationError) -> Diagnostic
         }
         InterfaceValidationError::ContentHashMismatch { expected, actual } => {
             DiagnosticInterfaceValidationFailure::ContentHashMismatch {
-                expected: diagnostic_digest(*expected.as_bytes()),
-                actual: diagnostic_digest(*actual.as_bytes()),
-            }
-        }
-        InterfaceValidationError::SectionChecksumMismatch { section, expected, actual } => {
-            DiagnosticInterfaceValidationFailure::SectionChecksumMismatch {
-                section: diagnostic_section(*section),
-                expected: diagnostic_digest(*expected.as_bytes()),
-                actual: diagnostic_digest(*actual.as_bytes()),
-            }
-        }
-        InterfaceValidationError::UnknownSectionChecksumMismatch { raw_tag, expected, actual } => {
-            DiagnosticInterfaceValidationFailure::UnknownSectionChecksumMismatch {
-                raw_tag: *raw_tag,
                 expected: diagnostic_digest(*expected.as_bytes()),
                 actual: diagnostic_digest(*actual.as_bytes()),
             }
@@ -306,7 +290,6 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::SectionTag => Diagnostic::SectionTag,
         Field::SectionRevision => Diagnostic::SectionRevision,
         Field::SectionCompatibility => Diagnostic::SectionCompatibility,
-        Field::SectionEncoding => Diagnostic::SectionEncoding,
         Field::SectionOffset => Diagnostic::SectionOffset,
         Field::EncodedLength => Diagnostic::EncodedLength,
         Field::DecodedLength => Diagnostic::DecodedLength,
@@ -571,28 +554,6 @@ const fn diagnostic_utf8_failure(cause: InterfaceUtf8Failure) -> DiagnosticInter
 const fn diagnostic_compression_failure(cause: InterfaceCompressionFailure) -> DiagnosticInterfaceCompressionFailure {
     match cause {
         InterfaceCompressionFailure::Encoding { code } => DiagnosticInterfaceCompressionFailure::Encoding { code },
-        InterfaceCompressionFailure::FrameLength { code } => {
-            DiagnosticInterfaceCompressionFailure::FrameLength { code }
-        }
-        InterfaceCompressionFailure::FrameLengthMismatch { expected, actual } => {
-            DiagnosticInterfaceCompressionFailure::FrameLengthMismatch { expected, actual }
-        }
-        InterfaceCompressionFailure::ContentSize => DiagnosticInterfaceCompressionFailure::ContentSize,
-        InterfaceCompressionFailure::ContentSizeMismatch { expected, actual } => {
-            DiagnosticInterfaceCompressionFailure::ContentSizeMismatch { expected, actual }
-        }
-        InterfaceCompressionFailure::MissingHeaderByte { offset } => {
-            DiagnosticInterfaceCompressionFailure::MissingHeaderByte { offset }
-        }
-        InterfaceCompressionFailure::InvalidHeaderFlags { descriptor } => {
-            DiagnosticInterfaceCompressionFailure::InvalidHeaderFlags { descriptor }
-        }
-        InterfaceCompressionFailure::WindowSizeOverflow { descriptor } => {
-            DiagnosticInterfaceCompressionFailure::WindowSizeOverflow { descriptor }
-        }
-        InterfaceCompressionFailure::WindowSizeExceeded { actual, maximum } => {
-            DiagnosticInterfaceCompressionFailure::WindowSizeExceeded { actual, maximum }
-        }
         InterfaceCompressionFailure::Decoding { code } => DiagnosticInterfaceCompressionFailure::Decoding { code },
         InterfaceCompressionFailure::DecodedLengthMismatch { expected, actual } => {
             DiagnosticInterfaceCompressionFailure::DecodedLengthMismatch { expected, actual }

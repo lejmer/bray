@@ -357,7 +357,7 @@ struct StoredImplementationPayload {
     discriminator: [u8; 32],
     family_size: u32,
     platform_service: Option<bray_runtime_interface::PlatformServiceRole>,
-    encoding: crate::InterfaceSectionEncoding,
+    encoding: crate::encoding::ImplementationPayloadEncoding,
     decoded_length: u64,
     content_hash: [u8; 32],
     encoded: Vec<u8>,
@@ -377,7 +377,7 @@ impl StoredImplementationPayload {
             compute_payload_content_hash(payload.owner, payload.kind as u8, payload.discriminator, &payload.decoded);
 
         let (encoding, encoded) =
-            crate::encoding::encode_section(crate::InterfaceValidationContext::Artifact, &payload.decoded)?;
+            crate::encoding::encode_payload(crate::InterfaceValidationContext::Artifact, &payload.decoded)?;
 
         Ok(Self {
             owner: payload.owner,

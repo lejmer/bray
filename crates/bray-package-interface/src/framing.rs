@@ -56,10 +56,6 @@ pub(crate) fn allocate_items<T>(
     Ok(values)
 }
 
-pub(crate) const fn ranges_overlap(left: &Range<usize>, right: &Range<usize>) -> bool {
-    left.start < right.end && right.start < left.end
-}
-
 pub(crate) fn range_validation_error(
     context: InterfaceValidationContext,
     field: InterfaceValidationField,
@@ -107,21 +103,6 @@ pub(crate) const fn malformed(
     InterfaceValidationError::Malformed { context, cause }
 }
 
-pub(crate) fn invalid_index(
-    context: InterfaceValidationContext,
-    index: usize,
-    available: usize,
-) -> InterfaceValidationError {
-    malformed(
-        context,
-        InterfaceMalformedCause::InvalidReference {
-            field: InterfaceValidationField::Index,
-            index: usize_to_u64_saturating(index),
-            available: usize_to_u64_saturating(available),
-        },
-    )
-}
-
 pub(crate) fn directory_entry_context(index: usize, raw_tag: u32) -> InterfaceValidationContext {
     InterfaceValidationContext::DirectoryEntry { index: usize_to_u64_saturating(index), raw_tag }
 }
@@ -132,22 +113,6 @@ pub(crate) fn available_length(offset: u64, file_length: usize) -> u64 {
     };
 
     usize_to_u64_saturating(file_length.saturating_sub(start))
-}
-
-pub(crate) fn overlapping_range(
-    context: InterfaceValidationContext,
-    range: &Range<usize>,
-    conflicting: &Range<usize>,
-) -> InterfaceValidationError {
-    malformed(
-        context,
-        InterfaceMalformedCause::RangeOverlap {
-            offset: usize_to_u64_saturating(range.start),
-            length: usize_to_u64_saturating(range.len()),
-            conflicting_offset: usize_to_u64_saturating(conflicting.start),
-            conflicting_length: usize_to_u64_saturating(conflicting.len()),
-        },
-    )
 }
 
 pub(crate) const fn header_field(offset: usize) -> InterfaceValidationField {
@@ -162,21 +127,6 @@ pub(crate) const fn header_field(offset: usize) -> InterfaceValidationField {
         40..48 => InterfaceValidationField::DirectoryLength,
         48..80 => InterfaceValidationField::ContentHash,
         _ => InterfaceValidationField::ArtifactHash,
-    }
-}
-
-pub(crate) const fn directory_field(offset: usize) -> InterfaceValidationField {
-    match offset {
-        0..4 => InterfaceValidationField::SectionTag,
-        4..6 => InterfaceValidationField::SectionRevision,
-        6 => InterfaceValidationField::SectionCompatibility,
-        7 => InterfaceValidationField::SectionEncoding,
-        8..16 => InterfaceValidationField::SectionOffset,
-        16..24 => InterfaceValidationField::EncodedLength,
-        24..32 => InterfaceValidationField::DecodedLength,
-        32..40 => InterfaceValidationField::RecordCount,
-        40..72 => InterfaceValidationField::Hash,
-        _ => InterfaceValidationField::ContentHash,
     }
 }
 

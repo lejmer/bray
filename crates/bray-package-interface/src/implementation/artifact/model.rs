@@ -67,7 +67,7 @@ pub(in crate::implementation) struct ImplementationDirectoryEntry {
     pub(in crate::implementation) raw_kind: u8,
     pub(in crate::implementation) kind: Option<ImplementationPayloadKind>,
     pub(in crate::implementation) compatibility: crate::InterfaceSectionCompatibility,
-    pub(in crate::implementation) encoding: crate::InterfaceSectionEncoding,
+    pub(in crate::implementation) encoding: crate::encoding::ImplementationPayloadEncoding,
     pub(in crate::implementation) discriminator: [u8; 32],
     pub(in crate::implementation) family_size: u32,
     pub(in crate::implementation) platform_service: Option<bray_runtime_interface::PlatformServiceRole>,

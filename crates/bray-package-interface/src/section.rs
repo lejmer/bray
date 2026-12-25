@@ -1,8 +1,7 @@
-use crate::InterfaceSectionEncoding;
-use crate::hash::{InterfaceSectionContentHash, InterfaceSectionHash};
-use bray_base::{WireDecodeError, WireReader};
+use crate::hash::InterfaceSectionContentHash;
+use bray_base::{WireDecodeError, WireEncoder, WireReader};
 
-/// Exact revision of one package-interface section's decoded representation.
+/// Exact revision of one package-interface section's representation.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct InterfaceSectionRevision(u16);
 
@@ -194,97 +193,59 @@ impl InterfaceSectionTag {
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct DirectoryEntry {
-    raw_tag: u32,
-    section_revision: InterfaceSectionRevision,
-    raw_compatibility: u8,
-    raw_encoding: u8,
-    offset: u64,
-    encoded_length: u64,
-    decoded_length: u64,
-    record_count: u64,
-    checksum: InterfaceSectionHash,
-    content_hash: InterfaceSectionContentHash,
+    pub(crate) raw_tag: u32,
+    pub(crate) section_revision: InterfaceSectionRevision,
+    pub(crate) raw_compatibility: u8,
+    pub(crate) offset: u64,
+    pub(crate) length: u64,
+    pub(crate) record_count: u64,
+    pub(crate) content_hash: InterfaceSectionContentHash,
 }
 
 impl DirectoryEntry {
-    pub(crate) const LENGTH: usize = 104;
-    pub(crate) const WIRE_LENGTH: u64 = 104;
-    #[cfg(test)]
-    pub(crate) const CHECKSUM_OFFSET: usize = 40;
+    pub(crate) const LENGTH: usize = 63;
+    pub(crate) const WIRE_LENGTH: u64 = 63;
 
-    pub(crate) fn decode(bytes: &[u8]) -> Result<DecodedDirectoryEntry, WireDecodeError> {
-        let mut reader = WireReader::new(bytes);
-
-        let raw_tag = reader.read_u32()?;
-        let section_revision = InterfaceSectionRevision::new(reader.read_u16()?);
-        let raw_compatibility = reader.read_u8()?;
-        let raw_encoding = reader.read_u8()?;
-        let offset = reader.read_u64()?;
-        let encoded_length = reader.read_u64()?;
-        let decoded_length = reader.read_u64()?;
-        let record_count = reader.read_u64()?;
-        let checksum = InterfaceSectionHash::from_bytes(reader.read_array::<32>()?);
-        let content_hash = InterfaceSectionContentHash::from_bytes(reader.read_array::<32>()?);
-
-        Ok(DecodedDirectoryEntry {
-            raw_tag,
-            section_revision,
-            raw_compatibility,
-            raw_encoding,
-            offset,
-            encoded_length,
-            decoded_length,
-            record_count,
-            checksum,
-            content_hash,
-        })
-    }
-
-    pub(crate) const fn from_decoded(decoded: DecodedDirectoryEntry) -> Self {
-        Self {
-            raw_tag: decoded.raw_tag,
-            section_revision: decoded.section_revision,
-            raw_compatibility: decoded.raw_compatibility,
-            raw_encoding: decoded.raw_encoding,
-            offset: decoded.offset,
-            encoded_length: decoded.encoded_length,
-            decoded_length: decoded.decoded_length,
-            record_count: decoded.record_count,
-            checksum: decoded.checksum,
-            content_hash: decoded.content_hash,
-        }
-    }
-
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "encoded section identity retains distinct framing lengths, count, and integrity hashes"
-    )]
-    pub(crate) const fn for_encoded(
+    pub(crate) const fn new(
         tag: InterfaceSectionTag,
-        encoding: InterfaceSectionEncoding,
         offset: u64,
-        encoded_length: u64,
-        decoded_length: u64,
+        length: u64,
         record_count: u64,
-        checksum: InterfaceSectionHash,
         content_hash: InterfaceSectionContentHash,
     ) -> Self {
         Self {
             raw_tag: tag.wire_value(),
             section_revision: InterfaceSectionRevision::CURRENT,
             raw_compatibility: tag.compatibility().wire_value(),
-            raw_encoding: encoding.wire_value(),
             offset,
-            encoded_length,
-            decoded_length,
+            length,
             record_count,
-            checksum,
             content_hash,
         }
     }
 
-    pub(crate) const fn raw_tag(self) -> u32 {
-        self.raw_tag
+    pub(crate) fn decode(bytes: &[u8; Self::LENGTH]) -> Result<Self, WireDecodeError> {
+        let mut reader = WireReader::new(bytes);
+
+        Ok(Self {
+            raw_tag: reader.read_u32()?,
+            section_revision: InterfaceSectionRevision::new(reader.read_u16()?),
+            raw_compatibility: reader.read_u8()?,
+            offset: reader.read_u64()?,
+            length: reader.read_u64()?,
+            record_count: reader.read_u64()?,
+            content_hash: InterfaceSectionContentHash::from_bytes(reader.read_array::<32>()?),
+        })
+    }
+
+    pub(crate) fn encode(&self, encoder: &mut WireEncoder) {
+        encoder.write_u32(self.raw_tag);
+        encoder.write_u16(self.section_revision.raw());
+        encoder.write_u8(self.raw_compatibility);
+        encoder.write_u64(self.offset);
+        encoder.write_u64(self.length);
+        encoder.write_u64(self.record_count);
+        encoder.write_bytes(self.content_hash.as_bytes());
     }
 
     pub(crate) const fn tag(self) -> Option<InterfaceSectionTag> {
@@ -294,7 +255,6 @@ impl DirectoryEntry {
 
         if self.section_revision.raw() != InterfaceSectionRevision::CURRENT.raw()
             || self.raw_compatibility != tag.compatibility().wire_value()
-            || InterfaceSectionEncoding::from_wire_value(self.raw_encoding).is_none()
         {
             return None;
         }
@@ -302,67 +262,12 @@ impl DirectoryEntry {
         Some(tag)
     }
 
-    pub(crate) const fn section_revision(self) -> InterfaceSectionRevision {
-        self.section_revision
+    pub(crate) fn payload(self, bytes: &[u8]) -> &[u8] {
+        let start = usize::try_from(self.offset).expect("the directory of a loaded interface is in bounds");
+        let length = usize::try_from(self.length).expect("the directory of a loaded interface is in bounds");
+
+        &bytes[start..start + length]
     }
-
-    pub(crate) const fn raw_compatibility(self) -> u8 {
-        self.raw_compatibility
-    }
-
-    pub(crate) const fn encoding(self) -> Option<InterfaceSectionEncoding> {
-        InterfaceSectionEncoding::from_wire_value(self.raw_encoding)
-    }
-
-    pub(crate) const fn raw_encoding(self) -> u8 {
-        self.raw_encoding
-    }
-
-    pub(crate) const fn encoded_length(self) -> u64 {
-        self.encoded_length
-    }
-
-    pub(crate) const fn decoded_length(self) -> u64 {
-        self.decoded_length
-    }
-
-    pub(crate) const fn offset(self) -> u64 {
-        self.offset
-    }
-
-    pub(crate) const fn record_count(self) -> u64 {
-        self.record_count
-    }
-
-    pub(crate) const fn checksum(self) -> InterfaceSectionHash {
-        self.checksum
-    }
-
-    pub(crate) const fn content_hash(self) -> InterfaceSectionContentHash {
-        self.content_hash
-    }
-
-    pub(crate) fn payload(self, bytes: &[u8]) -> Option<&[u8]> {
-        let start = usize::try_from(self.offset).ok()?;
-        let length = usize::try_from(self.encoded_length).ok()?;
-        let end = start.checked_add(length)?;
-
-        bytes.get(start..end)
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(crate) struct DecodedDirectoryEntry {
-    pub(crate) raw_tag: u32,
-    pub(crate) section_revision: InterfaceSectionRevision,
-    pub(crate) raw_compatibility: u8,
-    pub(crate) raw_encoding: u8,
-    pub(crate) offset: u64,
-    pub(crate) encoded_length: u64,
-    pub(crate) decoded_length: u64,
-    pub(crate) record_count: u64,
-    pub(crate) checksum: InterfaceSectionHash,
-    pub(crate) content_hash: InterfaceSectionContentHash,
 }
 
 /// Read-only view of one structurally validated package-interface section.
@@ -370,30 +275,18 @@ pub(crate) struct DecodedDirectoryEntry {
 pub struct ValidatedInterfaceSection<'bytes> {
     tag: InterfaceSectionTag,
     revision: InterfaceSectionRevision,
-    encoding: InterfaceSectionEncoding,
     record_count: u64,
-    checksum: InterfaceSectionHash,
     bytes: &'bytes [u8],
 }
 
 impl<'bytes> ValidatedInterfaceSection<'bytes> {
-    pub(crate) const fn new(entry: DirectoryEntry, bytes: &'bytes [u8]) -> Option<Self> {
-        let Some(tag) = entry.tag() else {
-            return None;
-        };
-
-        let Some(encoding) = entry.encoding() else {
-            return None;
-        };
-
-        Some(Self {
+    pub(crate) const fn new(entry: DirectoryEntry, tag: InterfaceSectionTag, bytes: &'bytes [u8]) -> Self {
+        Self {
             tag,
-            revision: entry.section_revision(),
-            encoding,
-            record_count: entry.record_count(),
-            checksum: entry.checksum(),
+            revision: entry.section_revision,
+            record_count: entry.record_count,
             bytes,
-        })
+        }
     }
 
     #[cfg(test)]
@@ -401,9 +294,7 @@ impl<'bytes> ValidatedInterfaceSection<'bytes> {
         Self {
             tag,
             revision: InterfaceSectionRevision::CURRENT,
-            encoding: InterfaceSectionEncoding::Raw,
             record_count,
-            checksum: InterfaceSectionHash::from_bytes([0; 32]),
             bytes,
         }
     }
@@ -413,24 +304,14 @@ impl<'bytes> ValidatedInterfaceSection<'bytes> {
         self.tag
     }
 
-    /// Returns the exact decoded representation revision.
+    /// Returns the exact representation revision.
     pub const fn revision(self) -> InterfaceSectionRevision {
         self.revision
-    }
-
-    /// Returns the exact stored payload encoding.
-    pub const fn encoding(self) -> InterfaceSectionEncoding {
-        self.encoding
     }
 
     /// Returns the validated record count declared by the section.
     pub const fn record_count(self) -> u64 {
         self.record_count
-    }
-
-    /// Returns the validated section checksum.
-    pub const fn checksum(self) -> InterfaceSectionHash {
-        self.checksum
     }
 
     /// Returns the immutable length-delimited section payload.

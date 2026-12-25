@@ -150,8 +150,9 @@ fn concurrent_demands_share_one_lazily_decompressed_payload() {
 fn packed_storage_above_interface_ceiling_keeps_metadata_and_payload_bounds() {
     use std::io::{Seek, SeekFrom, Write};
 
+    use crate::encoding::ImplementationPayloadEncoding;
     use crate::implementation::hash::{compute_metadata_hash, compute_payload_content_hash};
-    use crate::{InterfaceLimit, InterfaceSectionCompatibility, InterfaceSectionEncoding};
+    use crate::{InterfaceLimit, InterfaceSectionCompatibility};
 
     let fixture = artifact_fixture();
 
@@ -184,7 +185,7 @@ fn packed_storage_above_interface_ceiling_keeps_metadata_and_payload_bounds() {
         entry.raw_kind = u8::MAX;
         entry.kind = None;
         entry.compatibility = InterfaceSectionCompatibility::PreserveOpaque;
-        entry.encoding = InterfaceSectionEncoding::Raw;
+        entry.encoding = ImplementationPayloadEncoding::Raw;
         entry.discriminator = [ordinal; 32];
         entry.family_size = 0;
         entry.platform_service = None;
