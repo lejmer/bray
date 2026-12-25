@@ -97,7 +97,7 @@ trusted func enter_thread(pos context: DataPointer<u8>) -> u32
 
 /// Starts a thread that ends with its task or the process. Returns zero, or the failure of the platform.
 trusted internal func start_thread(pos task: u32) -> i64
-    uses(foreign_call, intrinsic)
+    uses(foreign_call, intrinsic, layout_reinterpret)
 {
     let entry: std.os.windows.BeginThreadRoutine = enter_thread;
 
