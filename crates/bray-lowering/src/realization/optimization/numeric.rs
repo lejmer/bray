@@ -83,12 +83,13 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
                     return Ok(Scalar::Overdefined);
                 }
 
-                let folded = self.context.fold_integer_binary(
-                    bound_binary_operator(*operator),
-                    left,
-                    right,
-                    role.integer_representation().expect("integer role has a representation"),
-                );
+                let Some(operator) = bound_binary_operator(*operator) else {
+                    return Ok(Scalar::Overdefined);
+                };
+
+                let representation = role.integer_representation().expect("integer role has a representation");
+
+                let folded = self.context.fold_integer_binary(operator, left, right, representation);
 
                 self.intern_folded(result, folded)
             }
@@ -179,8 +180,10 @@ fn unresolved_pair(left: Scalar, right: Scalar) -> Scalar {
         Scalar::Overdefined
     }
 }
-fn bound_binary_operator(operator: MirBinaryOperator) -> BoundOperator {
-    match operator {
+
+/// Returns the source operator behind a MIR operator. An overflow test has none.
+fn bound_binary_operator(operator: MirBinaryOperator) -> Option<BoundOperator> {
+    Some(match operator {
         MirBinaryOperator::Add => BoundOperator::Add,
         MirBinaryOperator::Subtract => BoundOperator::Subtract,
         MirBinaryOperator::Multiply | MirBinaryOperator::ComplexMultiply => BoundOperator::Multiply,
@@ -200,5 +203,8 @@ fn bound_binary_operator(operator: MirBinaryOperator) -> BoundOperator {
         MirBinaryOperator::Exponentiate
         | MirBinaryOperator::RealExponentiate
         | MirBinaryOperator::ComplexExponentiate => BoundOperator::Exponentiate,
-    }
+        MirBinaryOperator::AddOverflows
+        | MirBinaryOperator::SubtractOverflows
+        | MirBinaryOperator::MultiplyOverflows => return None,
+    })
 }

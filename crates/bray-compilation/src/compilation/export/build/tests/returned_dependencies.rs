@@ -180,9 +180,13 @@ fn guarded_borrowed_fields_compose_through_construction_and_calls() {
 
         trusted predicate live(owner: &Marker);
 
+        @link(name = "native")
+        @symbol(name = "acquire")
         trusted extern func acquire() -> Lease
             ensures(trusted live(owner = &result.marker));
 
+        @link(name = "native")
+        @symbol(name = "unproven")
         extern func unproven() -> Lease;
 
         struct Anchor
@@ -692,6 +696,8 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
                     r#"
                     module app;
                     using {prefix};
+                    @link(name = "native")
+                    @symbol(name = "opaque")
                     extern func opaque();
 
                     func caller()
@@ -752,6 +758,8 @@ fn independent_borrowed_results_do_not_claim_owned_marker_preservation() {
                 r#"
                 module app;
                 using {prefix};
+                @link(name = "native")
+                @symbol(name = "opaque")
                 extern func opaque();
 
                 func caller(pos holder: &{prefix}.Holder)
@@ -835,6 +843,8 @@ fn imported_static_publication_keeps_what_is_known_about_statics() {
                         r#"
                         module app;
                         using example.package.api;
+                        @link(name = "native")
+                        @symbol(name = "opaque")
                         extern func opaque();
 
                         func caller()
@@ -1631,6 +1641,8 @@ fn imported_union_payload_dependencies_resolve_at_the_owning_boundary() {
 fn generic_owner_forwarding_preserves_only_the_transferred_witness() {
     let forwarding = r#"
         module api;
+        @link(name = "native")
+        @symbol(name = "fail")
         extern func fail() -> never;
         struct Box<T> { value: T; }
         struct Cell { mut flag: bool; }
@@ -1872,6 +1884,8 @@ fn a_destructor_may_pass_a_scalar_field_to_an_imported_opaque_write() {
         r#"
         module api;
 
+        @link(name = "native")
+        @symbol(name = "alter")
         extern func alter<T>(pos value: &mut T);
 
         func forward<T>(pos value: &mut T)
@@ -1928,8 +1942,12 @@ fn imported_escape_effects_distinguish_retained_arguments_from_opaque_execution(
 
         trusted predicate live(value: &Marker);
 
+        @link(name = "native")
+        @symbol(name = "opaque")
         extern trusted func opaque();
 
+        @link(name = "native")
+        @symbol(name = "publish")
         extern trusted func publish(pos pointer: DataPointer<Owner>);
 
         trusted func make() -> Owner
@@ -2040,8 +2058,12 @@ fn returned_union_payload_addresses_remain_bounded_after_extraction() {
 
         trusted predicate live(marker: &Marker);
 
+        @link(name = "native")
+        @symbol(name = "pointer")
         extern func pointer() -> DataPointer<u32>;
 
+        @link(name = "native")
+        @symbol(name = "touch")
         extern func touch(pos pointer: DataPointer<u32>);
 
         func make() -> Result<Owner, bool>
@@ -2127,6 +2149,8 @@ fn destructors_accept_compound_assignments_with_opaque_operator_effects() {
             fail: bool;
         }
 
+        @link(name = "native")
+        @symbol(name = "replace")
         extern func replace(pos child: DataPointer<Child>);
 
         impl ValueAdd = Value(Add<Value>)
@@ -2486,7 +2510,11 @@ fn owned_computations_retain_checked_effects_without_granting_authority() {
         struct Owner { marker: Marker; }
 
         trusted predicate live(value: &Marker);
+        @link(name = "native")
+        @symbol(name = "opaque")
         extern trusted func opaque();
+        @link(name = "native")
+        @symbol(name = "publish")
         extern trusted func publish(pos pointer: DataPointer<Owner>);
 
         trusted func make() -> Owner
@@ -2626,8 +2654,14 @@ fn independent_pointer_origins_survive_calls_without_publishing_other_inputs() {
         struct Marker {}
         struct Owner { marker: Marker; }
         trusted predicate live(value: &Marker);
+        @link(name = "native")
+        @symbol(name = "opaque")
         extern trusted func opaque();
+        @link(name = "native")
+        @symbol(name = "external")
         extern trusted func external() -> DataPointer<Owner>;
+        @link(name = "native")
+        @symbol(name = "publish")
         extern trusted func publish(pos pointer: DataPointer<Owner>);
         trusted func make() -> Owner
             ensures(trusted live(&result.marker))
@@ -2715,9 +2749,17 @@ fn publishing_a_view_into_an_owner_loses_its_trusted_guarantee() {
         struct View { pointer: DataPointer<Owner>; }
         struct DeferredView { pointer: DataPointer<Owner>; computation: Future<View>; }
         trusted predicate live(value: &Marker);
+        @link(name = "native")
+        @symbol(name = "opaque")
         extern trusted func opaque();
+        @link(name = "native")
+        @symbol(name = "external")
         extern trusted func external() -> DataPointer<Owner>;
+        @link(name = "native")
+        @symbol(name = "publish")
         extern trusted func publish(pos value: View);
+        @link(name = "native")
+        @symbol(name = "publish_deferred")
         extern trusted func publish_deferred(pos value: DeferredView);
         trusted func make() -> Owner
             ensures(trusted live(&result.marker))

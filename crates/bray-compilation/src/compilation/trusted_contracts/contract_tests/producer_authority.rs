@@ -113,6 +113,8 @@ fn input_guarantees_do_not_make_unrelated_results_authority_witnesses() {
         }
         trusted predicate valid(owner: &Owner);
 
+        @link(name = "native")
+        @symbol(name = "address")
         extern trusted func address(pos owner: &Owner) -> DataPointer<u8>
             requires(trusted valid(owner = owner))
             ensures(

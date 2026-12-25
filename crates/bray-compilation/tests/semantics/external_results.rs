@@ -17,8 +17,14 @@ const DECLARATIONS: &str = r#"
 
     @link(name = "native") @symbol(name = "foreign") @abi(c)
     extern trusted func foreign() -> Handle uses(foreign_call);
+    @link(name = "native")
+    @symbol(name = "named")
     extern func named() -> &mut Holder borrows(external);
+    @link(name = "native")
+    @symbol(name = "fixed")
     extern func fixed() -> &u32;
+    @link(name = "native")
+    @symbol(name = "unborrowed")
     extern func unborrowed() -> &mut Holder;
 
     static NUMBER: u32 = 3;

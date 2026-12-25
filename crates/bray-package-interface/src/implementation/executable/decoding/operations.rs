@@ -269,6 +269,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             18 => Ok(MirBinaryOperator::ComplexDivide),
             19 => Ok(MirBinaryOperator::ComplexExponentiate),
             20 => Ok(MirBinaryOperator::RealExponentiate),
+            21 => Ok(MirBinaryOperator::AddOverflows),
+            22 => Ok(MirBinaryOperator::SubtractOverflows),
+            23 => Ok(MirBinaryOperator::MultiplyOverflows),
             other => Err(unknown_tag(field, other)),
         }
     }

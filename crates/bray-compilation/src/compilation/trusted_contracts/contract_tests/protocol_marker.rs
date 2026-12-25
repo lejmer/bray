@@ -21,6 +21,8 @@ fn complete_protocol_owners_survive_unrelated_calls() {
                 }}
                 trusted predicate live(owner: &Owner);
                 trusted predicate checked(owner: &Owner);
+                @link(name = "native")
+                @symbol(name = "inspect")
                 extern trusted func inspect(pos owner: &Owner)
                     requires(trusted live(owner)) ensures(trusted checked(owner)) executes(pure, total);
                 func observe(pos owner: &Owner)
@@ -28,8 +30,12 @@ fn complete_protocol_owners_survive_unrelated_calls() {
                     executes(pure, total)
                 {{
                 }}
+                @link(name = "native")
+                @symbol(name = "opaque")
                 extern func opaque()
                     executes(total);
+                @link(name = "native")
+                @symbol(name = "release_owner")
                 extern func release_owner(pos owner: Owner)
                     requires(trusted live(owner = &owner))
                     executes(total);
@@ -188,6 +194,8 @@ fn mutable_protocol_markers_survive_only_marker_free_writes() {
                 mut payload: u32;
             }}
             trusted predicate held(owner: &Marker);
+            @link(name = "native")
+            @symbol(name = "replace")
             extern func replace(pos owner: &mut Owner);
             func advance(pos value: &mut u32)
             {{
@@ -248,6 +256,8 @@ fn guarded_owner_authority_uses_entry_values_after_mutation_and_opaque_calls() {
                     acquisition = Marker {{}}
                 }};
             }}
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque()
                 executes(total);
             func release_owner(pos owner: Owner)
@@ -362,6 +372,8 @@ fn shared_component_borrow_preserves_only_its_marker_observations() {
                 }
             };
         }
+        @link(name = "native")
+        @symbol(name = "opaque")
         extern trusted func opaque();
         func observe(pos owner: &Owner)
             requires(trusted live(&owner.instance))

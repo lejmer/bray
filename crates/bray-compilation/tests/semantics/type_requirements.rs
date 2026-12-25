@@ -352,7 +352,11 @@ fn what_a_destructor_or_finalizer_requires_follows_from_the_type() {
 /// Declares a marker that a trusted predicate speaks of, and an owner whose type requires it of every value.
 const OWNER: &str = "struct Marker {}
     trusted predicate live(marker: &Marker);
+    @link(name = \"native\")
+    @symbol(name = \"create\")
     extern trusted func create() -> Marker ensures(trusted live(&result));
+    @link(name = \"native\")
+    @symbol(name = \"observe\")
     extern trusted func observe(pos marker: &Marker) requires(trusted live(marker));
     struct Owner requires(trusted live(&self.marker)) {
         marker: Marker;
@@ -373,7 +377,7 @@ fn code_relies_on_and_proves_trusted_requirements() {
 
     assert_eq!(
         trusted_errors(&format!("{OWNER}\n{}", functions.join("\n"))),
-        [(DiagnosticKind::CheckingTrustedObligationNotProven, 14)]
+        [(DiagnosticKind::CheckingTrustedObligationNotProven, 18)]
     );
 }
 
@@ -391,7 +395,7 @@ fn trusted_code_vouches_for_its_promises_and_ordinary_parts_can_hold_instead() {
 
     assert_eq!(
         trusted_errors(&format!("{OWNER}\n{declarations}")),
-        [(DiagnosticKind::CheckingTrustedObligationNotProven, 18)]
+        [(DiagnosticKind::CheckingTrustedObligationNotProven, 22)]
     );
 }
 
@@ -404,7 +408,7 @@ fn a_destructor_requires_only_trusted_conditions_that_the_type_requires() {
 
     assert_eq!(
         trusted_errors(&format!("{OWNER}\n{declarations}")),
-        [(DiagnosticKind::CheckingRequirementNotProven, 13)]
+        [(DiagnosticKind::CheckingRequirementNotProven, 17)]
     );
 }
 
@@ -426,9 +430,9 @@ fn a_destructor_or_finalizer_without_anything_else_to_prove_still_proves_what_it
     assert_eq!(
         trusted_errors(&format!("{OWNER}\n{declarations}")),
         [
-            (DiagnosticKind::CheckingRequirementNotProven, 13),
             (DiagnosticKind::CheckingRequirementNotProven, 17),
             (DiagnosticKind::CheckingRequirementNotProven, 21),
+            (DiagnosticKind::CheckingRequirementNotProven, 25),
         ]
     );
 }
@@ -646,6 +650,8 @@ fn a_value_inside_a_nullable_keeps_what_its_type_requires_after_a_call_changes_i
         capacity: usize;
         initialized: usize;
     }
+    @link(name = \"native\")
+    @symbol(name = \"slice_mut\")
     extern trusted func slice_mut<T>(pos buffer: &mut Buffer<T>) -> &mut [T]
         ensures(result.length() == buffer.initialized);
     struct Entry { tag: u32; }
@@ -680,9 +686,13 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
     trusted predicate ready();
     trusted predicate hosted();
     struct Provider requires(trusted hosted(), trusted ready()) { mut observing: bool; mut observed: u64?; }
+    @link(name = \"native\")
+    @symbol(name = \"pin\")
     extern trusted func pin(pos provider: &Provider) -> u32;
     struct Product { mut provider: Provider?; }
     struct Products { mut first: Product; }
+    @link(name = \"native\")
+    @symbol(name = \"find\")
     extern trusted func find(pos products: &mut Products) -> (&mut Product)?;
     func found(pos products: &mut Products) -> u32
     {
@@ -699,6 +709,8 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
         return 0;
     }
     struct Rows { pointer: DataPointer<Product>; count: usize; }
+    @link(name = \"native\")
+    @symbol(name = \"find_row\")
     extern trusted func find_row(pos rows: &mut Rows) -> (&mut Product)? borrows(rows.pointer[0..rows.count]);
     func stored(pos rows: &mut Rows) -> u32
     {
@@ -715,6 +727,8 @@ fn a_requirement_that_names_no_part_of_the_value_holds_after_a_write() {
         return 0;
     }
     struct Residency { epoch: u64; }
+    @link(name = \"native\")
+    @symbol(name = \"residency\")
     extern trusted func residency(pos provider: &Provider) -> &Residency;
     struct Host { mut rows: Rows?; }
     func probed(pos host: &mut Host, pos epoch: u64) -> u32 requires(trusted hosted())
@@ -850,9 +864,17 @@ fn a_loop_over_a_range_can_change_values_with_requirements() {
 #[test]
 fn a_call_leaves_a_value_valid_that_it_gets_whole() {
     let declarations = "struct Outer { mut span: Span; mut count: u32; }
+        @link(name = \"native\")
+        @symbol(name = \"lower\")
         extern func lower(pos end: &mut u32) writes(end);
+        @link(name = \"native\")
+        @symbol(name = \"shrink\")
         extern func shrink(pos span: &mut Span) writes(span.end);
+        @link(name = \"native\")
+        @symbol(name = \"shrink_later\")
         extern async func shrink_later(pos span: &mut Span) writes(span.end);
+        @link(name = \"native\")
+        @symbol(name = \"shrink_inner\")
         extern func shrink_inner(pos outer: &mut Outer) writes(outer.span.end);
         impl Span { mut func close() writes(self.end) { self.end = self.start; } }";
 

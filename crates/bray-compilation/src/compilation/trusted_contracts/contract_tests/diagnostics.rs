@@ -237,6 +237,8 @@ fn failed_conditions_name_the_complete_producer_call() {
 
             trusted predicate live(owner: &Owner);
 
+            @link(name = "native")
+            @symbol(name = "acquire")
             extern func acquire() -> Owner;
 
             func inspect(pos owner: Owner)
@@ -496,6 +498,8 @@ fn invalidated_trusted_conditions_identify_the_argument_change() {
             };
         }
 
+        @link(name = "native")
+        @symbol(name = "opaque")
         extern func opaque(pos owner: &mut Owner);
 
         func inspect_owner(pos owner: &Owner)

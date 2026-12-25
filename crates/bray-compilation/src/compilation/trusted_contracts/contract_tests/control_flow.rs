@@ -8,9 +8,13 @@ fn published_boolean_selects_the_initialized_extent() {
 
         using core.memory;
 
+        @link(name = "native")
+        @symbol(name = "initialize")
         extern trusted func initialize(pos pointer: DataPointer<u8>, pos extent: usize)
             ensures(trusted core.memory.initialized_range_as<u8>(pointer = pointer, count = extent));
 
+        @link(name = "native")
+        @symbol(name = "observe")
         extern trusted func observe(pos pointer: DataPointer<u8>, pos extent: usize)
             requires(trusted core.memory.initialized_range_as<u8>(pointer = pointer, count = extent));
 
@@ -81,9 +85,13 @@ fn borrowed_invariants_survive_loops_only_when_every_back_edge_preserves_them() 
                 mut value: usize;
             }}
             trusted predicate valid(owner: &Owner);
+            @link(name = "native")
+            @symbol(name = "observe")
             extern trusted func observe(pos owner: &Owner)
                 requires(trusted valid(owner = owner))
                 ensures(trusted valid(owner = owner));
+            @link(name = "native")
+            @symbol(name = "advance")
             extern trusted func advance(pos owner: &mut Owner)
                 requires(trusted valid(owner = &owner.*))
                 ensures(trusted valid(owner = &owner.*));
@@ -170,13 +178,19 @@ fn cursor_witness_survives_observation_and_independent_loop_counters() {
 
             if !observe {
                 source = source
-                    .replace("trusted func observe", "extern trusted func observe")
+                    .replace(
+                        "trusted func observe",
+                        "@link(name = \"native\") @symbol(name = \"observe\") extern trusted func observe",
+                    )
                     .replace("{\n            return (cursor.current, cursor.remaining);\n        }", ";");
             }
 
             if !advance {
                 source = source
-                    .replace("trusted func advance", "extern trusted func advance")
+                    .replace(
+                        "trusted func advance",
+                        "@link(name = \"native\") @symbol(name = \"advance\") extern trusted func advance",
+                    )
                     .replace("{\n            cursor.remaining -= 1;\n        }", ";");
             }
 

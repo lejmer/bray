@@ -19,7 +19,7 @@ use bray_syntax::{SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_tree};
 use bray_testing::test_source_inputs;
 
 use crate::test_support::{
-    PLATFORM_FLUSH_IMPLEMENTATION_SOURCE, declaration_diagnostics, source_function_body_key,
+    PLATFORM_FLUSH_IMPLEMENTATION_SOURCE, declaration_diagnostics, native_library, source_function_body_key,
     source_module_function_body_key, source_named_trait_callable_fulfillment_body_key,
 };
 use crate::{
@@ -258,6 +258,8 @@ fn platform_allocation_origins_survive_nullable_forwarding_without_access_author
     let declarations = r#"
         trusted module std.platform.heap;
 
+        @link(name = "native")
+        @symbol(name = "aligned_allocate")
         extern trusted func aligned_allocate(pos bytes: usize, pos alignment: usize) -> DataPointer<u8>
             uses(foreign_call);
     "#;
@@ -2291,6 +2293,8 @@ fn raw_reads_retire_initialization_after_moves_and_opaque_calls() {
 
             struct Token {{ value: i32; }}
 
+            @link(name = "native")
+            @symbol(name = "interfere")
             extern func interfere(pos pointer: DataPointer<i32>);
 
             trusted func invalid(pos pointer: DataPointer<{value_type}>)
@@ -4052,7 +4056,11 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
             using std.buffer_fixture;
             using std.memory;
 
+            @link(name = "native")
+            @symbol(name = "accept")
             extern trusted func accept(pos buffer: std.memory.RawBuffer<{element}>);
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern trusted func opaque();
 
             func inspect(pos owner: &std.buffer_fixture.Owner)
@@ -4601,9 +4609,13 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
 
         trusted predicate ready(pointer: DataPointer<u32>);
 
+        @link(name = "native")
+        @symbol(name = "produce")
         extern trusted func produce(pos pointer: DataPointer<u32>) -> u32
             ensures(result != 0 || trusted ready(pointer = pointer));
 
+        @link(name = "native")
+        @symbol(name = "make_ready")
         extern trusted func make_ready(pos pointer: DataPointer<u32>)
             ensures(trusted ready(pointer = pointer));
 
@@ -4615,6 +4627,8 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
             executes(pure, total)
             uses(foreign_call);
 
+        @link(name = "native")
+        @symbol(name = "after_input")
         extern trusted func after_input(pos pointer: DataPointer<u32>, pos ignored: u32)
             ensures(trusted ready(pointer = pointer));
 
@@ -4624,16 +4638,23 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
             return 0;
         }
 
+        @link(name = "native")
+        @symbol(name = "inspect")
         extern trusted func inspect(pos pointer: DataPointer<u32>)
             requires(trusted ready(pointer = pointer));
 
+        @link(name = "native")
+        @symbol(name = "mutate")
         extern trusted func mutate(pos pointer: DataPointer<u32>);
     "#;
 
-    let options = CompilationOptions::default().with_native_link_inputs([bray_symbols::NativeLinkRequirement::new(
-        bray_base::NonEmptySharedStr::try_new("c").expect("fixture native library name"),
-        bray_symbols::NativeLinkKind::System,
-    )]);
+    let options = CompilationOptions::default().with_native_link_inputs([
+        bray_symbols::NativeLinkRequirement::new(
+            bray_base::NonEmptySharedStr::try_new("c").expect("fixture native library name"),
+            bray_symbols::NativeLinkKind::System,
+        ),
+        native_library(),
+    ]);
 
     let provider = standard_library_compilation_with_options(
         [

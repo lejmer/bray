@@ -391,7 +391,9 @@ fn an_input_is_never_isolated_from_the_storage_that_it_leads_to() {
 fn a_raw_pointer_given_to_outside_code_ends_the_isolation_from_outside() {
     let keep = |body: &str| {
         format!(
-            "extern trusted func publish(pos pointer: DataPointer<Number>) writes(external);
+            "@link(name = \"native\") @symbol(name = \"publish\") extern trusted func publish(pos pointer: DataPointer<Number>) writes(external);
+            @link(name = \"native\")
+            @symbol(name = \"count\")
             extern trusted func count(pos count: usize) writes(external);
 
             func keep(pos item: &Number)
@@ -525,8 +527,12 @@ fn an_isolation_postcondition_about_a_lent_receiver_is_about_the_storage_that_th
 fn a_borrow_from_elsewhere_that_the_body_stores_outside_ends_the_isolation_from_there() {
     let keep = |body: &str| {
         format!(
-            "extern trusted func shared() -> &mut Holder borrows();
+            "@link(name = \"native\") @symbol(name = \"shared\") extern trusted func shared() -> &mut Holder borrows();
+            @link(name = \"native\")
+            @symbol(name = \"publish\")
             extern trusted func publish(pos given: Holder) writes(external);
+            @link(name = \"native\")
+            @symbol(name = \"look\")
             extern trusted func look(pos item: &Number) writes(external);
 
             func keep(pos item: &Number, pos given: Holder)
@@ -548,7 +554,11 @@ fn code_outside_the_program_can_change_raw_memory_that_it_owns() {
         format!(
             "struct Table {{ mut first: DataPointer<Holder>; }}
 
+            @link(name = \"native\")
+            @symbol(name = \"link_all\")
             extern trusted func link_all() writes(external);
+            @link(name = \"native\")
+            @symbol(name = \"count_all\")
             extern trusted func count_all() -> usize executes(pure);
 
             func keep(pos item: &Number, pos table: &Table)

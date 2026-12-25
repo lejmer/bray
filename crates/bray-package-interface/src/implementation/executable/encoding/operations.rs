@@ -363,6 +363,9 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirBinaryOperator::ComplexDivide => 18,
             MirBinaryOperator::ComplexExponentiate => 19,
             MirBinaryOperator::RealExponentiate => 20,
+            MirBinaryOperator::AddOverflows => 21,
+            MirBinaryOperator::SubtractOverflows => 22,
+            MirBinaryOperator::MultiplyOverflows => 23,
         });
     }
 

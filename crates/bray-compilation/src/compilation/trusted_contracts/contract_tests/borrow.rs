@@ -241,6 +241,8 @@ fn borrowed_payload_writes_preserve_marker_evidence_without_retiring_the_carrier
                 }}
                 func observe(pos guard: &Guard)
                     requires(trusted held({argument})) executes(pure, total) {{}}
+                @link(name = "native")
+                @symbol(name = "opaque")
                 extern func opaque();
                 func caller(pos flag: bool)
                 {{

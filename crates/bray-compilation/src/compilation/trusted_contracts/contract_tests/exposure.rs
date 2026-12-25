@@ -185,15 +185,25 @@ fn opaque_execution_preserves_only_unexposed_shared_carrier_references() {
             func observe(pos owner: &Owner)
                 requires(trusted live(&owner.instance)) {{}}
 
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern trusted func opaque();
+            @link(name = "native")
+            @symbol(name = "replace")
             extern trusted func replace(pos owner: &mut &Owner);
+            @link(name = "native")
+            @symbol(name = "replace_owner")
             extern trusted func replace_owner(pos owner: &mut Owner);
+            @link(name = "native")
+            @symbol(name = "publish")
             extern trusted func publish(pos pointer: DataPointer<Owner>);
             struct Holder
             {{
                 owner: &mut Owner;
             }}
 
+            @link(name = "native")
+            @symbol(name = "replace_holder")
             extern trusted func replace_holder(pos holder: Holder);
 
             trusted func caller()
@@ -243,7 +253,11 @@ fn unresolved_structured_escapes_do_not_publish_other_arguments() {
             };
         }
 
+        @link(name = "native")
+        @symbol(name = "previous")
         extern trusted func previous() -> Previous?;
+        @link(name = "native")
+        @symbol(name = "opaque")
         extern trusted func opaque();
 
         trusted func install(pos owner: &Current, pos previous: Previous?)
@@ -307,13 +321,19 @@ fn opaque_calls_preserve_unexposed_scalar_values_only() {
             using core.memory;
 
             using core.atomic;
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern trusted func opaque();
             static WORD: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
             func signal()
             {{
                 core.atomic.store<u32, 2>(&WORD, 1);
             }}
+            @link(name = "native")
+            @symbol(name = "replace")
             extern trusted func replace(pos value: &mut u32);
+            @link(name = "native")
+            @symbol(name = "publish")
             extern trusted func publish(pos pointer: DataPointer<u32>);
             trusted func caller(pos initial: u32) -> u32
                 ensures(result == initial)
@@ -354,7 +374,11 @@ fn opaque_returned_borrows_revoke_possible_inputs_but_not_unpassed_owners() {
                     marker = Marker {{}}
                 }};
             }}
+            @link(name = "native")
+            @symbol(name = "choose")
             extern trusted func choose(pos first: &mut Owner, pos second: &mut Owner) -> &mut Owner;
+            @link(name = "native")
+            @symbol(name = "replace")
             extern trusted func replace(pos owner: &mut Owner);
             func observe(pos owner: &Owner)
                 requires(trusted live(&owner.marker))
@@ -403,6 +427,8 @@ fn opaque_returned_owners_keep_their_carrier_inside_optional_result_payloads() {
                 finish: Native;
             }}
             trusted predicate held(owner: &Owner);
+            @link(name = "native")
+            @symbol(name = "fill")
             extern func fill(pos storage: &mut Uninit<[u64; 16]>);
             trusted func mark(pos owner: &Owner)
                 ensures(trusted held(owner))
@@ -608,8 +634,12 @@ fn returned_shared_views_do_not_freeze_mutable_referents() {
                 label: u32;
             }}
             trusted predicate observed(owner: &Owner);
+            @link(name = "native")
+            @symbol(name = "selected")
             extern trusted func selected(pos owner: &{input}) -> &{input}
                 ensures(trusted observed({observed})) executes(pure, total);
+            @link(name = "native")
+            @symbol(name = "change")
             extern func change();
             func observe(pos owner: &Owner)
                 requires(trusted observed(owner)) executes(pure, total) {{}}
@@ -661,9 +691,15 @@ fn opaque_calls_preserve_whole_unexposed_values_only_without_indirect_storage() 
                 mut value: {field};
             }}
             trusted predicate acquired(owner: &Owner);
+            @link(name = "native")
+            @symbol(name = "acquire")
             trusted extern func acquire() -> Owner
                 ensures(trusted acquired(&result));
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque({parameter});
+            @link(name = "native")
+            @symbol(name = "publish")
             extern func publish(pos pointer: DataPointer<Owner>);
             func inspect(pos owner: &Owner)
                 requires(trusted acquired(owner))
@@ -708,6 +744,8 @@ fn opaque_calls_change_atomic_storage_behind_input_shared_borrows() {
 
             trusted predicate observed(owner: &Owner);
 
+            @link(name = "native")
+            @symbol(name = "change")
             extern func change();
 
             func observe(pos owner: &Owner)
