@@ -1,6 +1,7 @@
 use bray_codegen::{CodegenFailure, CodegenOptions, CodegenRequest, LinkableArtifactKind, SizePreference};
 use bray_symbols::ProductKind;
-use inkwell::module::Module;
+use inkwell::GlobalVisibility;
+use inkwell::module::{Linkage, Module};
 
 use crate::machine::LlvmTargetMachine;
 
@@ -13,7 +14,40 @@ pub(crate) fn optimize_module(
         return Ok(());
     };
 
+    if request.options().size_preference() == SizePreference::None {
+        inline_by_size(module, machine)?;
+    }
+
     machine.run_passes(module, pipeline)
+}
+
+/// Inlines the calls of a module without regard to how many callers a function has.
+///
+/// LLVM gives a local function with one caller a bonus that lets it inline a function of almost any size. A short
+/// function with a rare large part, such as a push that sometimes grows its buffer, then becomes too large for its own
+/// callers. The usual pipeline comes after this and still gives the bonus to the functions that are left.
+fn inline_by_size(module: &Module<'_>, machine: &LlvmTargetMachine) -> Result<(), CodegenFailure> {
+    let local = module
+        .get_functions()
+        .filter(|function| function.count_basic_blocks() > 0)
+        .map(|function| (function, function.get_linkage()))
+        .filter(|(_, linkage)| matches!(linkage, Linkage::Internal | Linkage::Private))
+        .collect::<Vec<_>>();
+
+    // LLVM can only know all callers of a function that is local.
+    for (function, _) in &local {
+        function.set_linkage(Linkage::External);
+        function.as_global_value().set_visibility(GlobalVisibility::Hidden);
+    }
+
+    let result = machine.run_passes(module, INLINING);
+
+    for (function, linkage) in local {
+        function.as_global_value().set_visibility(GlobalVisibility::Default);
+        function.set_linkage(linkage);
+    }
+
+    result
 }
 
 /// Whether the linker optimizes the code of the unit again, together with the rest of the program.
@@ -26,18 +60,28 @@ fn link_time_optimization_follows(request: CodegenRequest<'_>) -> bool {
             .is_some_and(|linkable| linkable.kind() == LinkableArtifactKind::BackendBitcode)
 }
 
+/// Inlines calls from the innermost functions to the outermost, and simplifies each function before its callers see it.
+macro_rules! inlining {
+    () => {
+        concat!(
+            "inferattrs,",
+            "cgscc(inline,function-attrs,function(",
+            "simplifycfg,sroa,early-cse<memssa>,instcombine<no-verify-fixpoint>,dse,simplifycfg",
+            "))",
+        )
+    };
+}
+
+const INLINING: &str = inlining!();
+
 /// Prepares a unit for link-time optimization, which repeats everything that this leaves out.
 ///
 /// Inlining and removing what it makes redundant lets the linker see small functions. It also saves the linker work.
 /// The global value numbering forwards the empty call outcomes, which the passes before it cannot do across a loop.
 const LINK_TIME_PREPARATION: &str = concat!(
-    "inferattrs,",
-    "cgscc(inline,function-attrs,function(",
-    "simplifycfg,sroa,early-cse<memssa>,instcombine<no-verify-fixpoint>,dse,simplifycfg",
-    ")),",
     "globaldce,",
-    "function(gvn,simplifycfg),",
-    "hotcoldsplit",
+    inlining!(),
+    ",globaldce,function(gvn,simplifycfg),hotcoldsplit"
 );
 
 const fn optimization_pipeline(options: CodegenOptions, link_time_optimization: bool) -> Option<&'static str> {
