@@ -1,0 +1,378 @@
+internal module bray.runtime.test_host.result;
+
+using std.bytes;
+using std.numeric;
+using internal bray.runtime.test_host.command;
+using internal bray.runtime.test_host.outcome;
+using internal bray.runtime.test_host.record;
+
+internal const ITEM_LIMIT: usize = 1000000;
+
+// The parts of a result that a bound can concern.
+internal const PART_RECORD: u8 = 0;
+
+internal const PART_OUTCOME: u8 = 3;
+
+internal const PART_SUPPRESSED: u8 = 4;
+
+internal const PART_OUTPUT: u8 = 5;
+
+internal const PART_ERROR: u8 = 6;
+
+// The kinds of bounds.
+internal const LIMIT_RECORD: u8 = 0;
+
+internal const LIMIT_ITEMS: u8 = 1;
+
+internal const LIMIT_BYTES: u8 = 2;
+
+/// What the test wrote to one of its output streams.
+internal struct Stream
+{
+    bytes: std.bytes.Buffer;
+    discarded: u64;
+}
+
+/// The first bound of the protocol that a result exceeds.
+@copy
+internal struct Limit
+{
+    part: u8;
+    index: usize;
+    kind: u8;
+    field: u8;
+    actual: usize;
+    maximum: usize;
+}
+
+/// Encodes the message with the result. A result that exceeds a bound of the protocol is replaced by one that names
+/// the bound. That one keeps the output of the test when it fits. Returns `none` when no memory is available.
+internal func encode_result(
+    pos command: &bray.runtime.test_host.command.Command,
+    pos record: &bray.runtime.test_host.record.Record,
+    pos output: &Stream,
+    pos error: &Stream
+) -> std.bytes.Buffer?
+{
+    let limit = match exceeded(record, output, error)
+    {
+        case ?found { yield found; }
+        case none
+        {
+            let mut frame = begin(command);
+
+            encode_outcomes(&mut frame, record);
+            encode_streams(&mut frame, &command.capture, output, error);
+
+            if frame.bytes.length() - 4 <= bray.runtime.test_host.command.FRAME_LIMIT
+            {
+                return finish(frame);
+            }
+
+            yield record_limit(frame.bytes.length() - 4);
+        }
+    };
+
+    let mut replacement = begin(command);
+
+    encode_limit(&mut replacement, &limit);
+    encode_streams(&mut replacement, &command.capture, output, error);
+
+    if replacement.bytes.length() - 4 <= bray.runtime.test_host.command.FRAME_LIMIT
+    {
+        return finish(replacement);
+    }
+
+    let mut bare = begin(command);
+    let nothing = empty_stream();
+
+    encode_limit(&mut bare, &limit);
+    encode_streams(&mut bare, &Discarded, &nothing, &nothing);
+
+    return finish(bare);
+}
+
+internal func empty_stream() -> Stream
+{
+    return
+    {
+        bytes = std.bytes.Buffer(),
+        discarded = 0
+    };
+}
+
+// The length of the message comes first, and only its end knows it.
+internal func begin(pos command: &bray.runtime.test_host.command.Command) -> bray.runtime.test_host.outcome.Encoding
+{
+    let mut frame = bray.runtime.test_host.outcome.encoding();
+
+    frame.word(0);
+    frame.append(&b"BRAYTSRS"[..]);
+    frame.word(1);
+    frame.append(command.identity());
+
+    return frame;
+}
+
+internal func finish(pos encoded: bray.runtime.test_host.outcome.Encoding) -> std.bytes.Buffer?
+{
+    if !encoded.complete
+    {
+        return none;
+    }
+
+    let mut frame = encoded;
+    let length = std.bytes.u64_little_endian((frame.bytes.length() - 4) as u64);
+    let bytes = frame.bytes.as_slice_mut();
+
+    let prefix: usize = 4;
+
+    for index in 0..prefix
+    {
+        bytes[index] = length[index];
+    }
+
+    return frame.bytes;
+}
+
+internal func encode_outcomes(
+    pos frame: &mut bray.runtime.test_host.outcome.Encoding,
+    pos record: &bray.runtime.test_host.record.Record
+)
+{
+    let missing: bray.runtime.test_host.outcome.Failure =
+    {
+        kind = bray.runtime.test_host.outcome.NO_OUTCOME,
+        detail = none
+    };
+
+    match &record.failure
+    {
+        case ?failure { bray.runtime.test_host.outcome.encode_failure(frame, &failure); }
+        case none
+        {
+            match &record.outcome
+            {
+                case ?outcome { frame.append(outcome.encoded.bytes.as_slice()); }
+                case none { bray.runtime.test_host.outcome.encode_failure(frame, &missing); }
+            }
+        }
+    }
+
+    frame.word(std.numeric.truncate_to<u32>(suppressed_count(record)));
+
+    if record.failure matches ?_
+    {
+        match &record.outcome
+        {
+            case ?outcome
+            {
+                if !outcome.passed
+                {
+                    frame.append(outcome.encoded.bytes.as_slice());
+                }
+            }
+            case none { bray.runtime.test_host.outcome.encode_failure(frame, &missing); }
+        }
+    }
+
+    if let ?displaced = &record.displaced
+    {
+        frame.append(displaced.encoded.bytes.as_slice());
+    }
+
+    frame.append(record.others.bytes.as_slice());
+}
+
+// How many outcomes come before the ones that were observed later.
+internal func leading_count(pos record: &bray.runtime.test_host.record.Record) -> usize
+{
+    let mut count: usize = 0;
+
+    if record.failure matches ?_
+    {
+        count = match &record.outcome
+        {
+            case ?outcome
+            {
+                yield if outcome.passed
+                {
+                    yield 0;
+                }
+                else
+                {
+                    yield 1;
+                };
+            }
+            case none { yield 1; }
+        };
+    }
+
+    if record.displaced matches ?_
+    {
+        count += 1;
+    }
+
+    return count;
+}
+
+internal func suppressed_count(pos record: &bray.runtime.test_host.record.Record) -> usize
+{
+    return leading_count(record) + record.other_count;
+}
+
+internal func exceeded(
+    pos record: &bray.runtime.test_host.record.Record,
+    pos output: &Stream,
+    pos error: &Stream
+) -> Limit?
+{
+    if let ?outcome = &record.outcome
+    {
+        if let ?excess = outcome.excess
+        {
+            // A failure to keep an outcome takes the first place, so this one is the first of the others.
+            let part = if record.failure matches ?_
+            {
+                yield PART_SUPPRESSED;
+            }
+            else
+            {
+                yield PART_OUTCOME;
+            };
+
+            return text_limit(part, 0, &excess);
+        }
+    }
+
+    if suppressed_count(record) > ITEM_LIMIT
+    {
+        return Limit
+        {
+            part = PART_RECORD,
+            index = 0,
+            kind = LIMIT_ITEMS,
+            field = bray.runtime.test_host.outcome.FIELD_SUPPRESSED_OUTCOMES,
+            actual = suppressed_count(record),
+            maximum = ITEM_LIMIT
+        };
+    }
+
+    let leading = leading_count(record);
+
+    if let ?displaced = &record.displaced
+    {
+        if let ?excess = displaced.excess
+        {
+            return text_limit(PART_SUPPRESSED, leading - 1, &excess);
+        }
+    }
+
+    if let ?(position, excess) = record.other_excess
+    {
+        return text_limit(PART_SUPPRESSED, leading + position, &excess);
+    }
+
+    for (part, stream) in[(PART_OUTPUT, output), (PART_ERROR, error)]
+    {
+        if stream.bytes.length() > bray.runtime.test_host.command.FRAME_LIMIT
+        {
+            return Limit
+            {
+                part = part,
+                index = 0,
+                kind = LIMIT_BYTES,
+                field = bray.runtime.test_host.outcome.FIELD_CAPTURED_BYTES,
+                actual = stream.bytes.length(),
+                maximum = bray.runtime.test_host.command.FRAME_LIMIT
+            };
+        }
+    }
+
+    return none;
+}
+
+internal func text_limit(pos part: u8, pos index: usize, pos excess: &bray.runtime.test_host.outcome.Excess) -> Limit
+{
+    return
+    {
+        part = part,
+        index = index,
+        kind = LIMIT_BYTES,
+        field = excess.field,
+        actual = excess.length,
+        maximum = bray.runtime.test_host.command.TEXT_LIMIT
+    };
+}
+
+internal func record_limit(pos length: usize) -> Limit
+{
+    return
+    {
+        part = PART_RECORD,
+        index = 0,
+        kind = LIMIT_RECORD,
+        field = 0,
+        actual = length,
+        maximum = bray.runtime.test_host.command.FRAME_LIMIT
+    };
+}
+
+// The only outcome of a result that exceeded a bound.
+internal func encode_limit(pos frame: &mut bray.runtime.test_host.outcome.Encoding, pos limit: &Limit)
+{
+    frame.byte(7);
+    frame.byte(bray.runtime.test_host.outcome.RESULT_LIMIT);
+    frame.byte(limit.part);
+
+    if limit.part == PART_SUPPRESSED
+    {
+        frame.long(limit.index as u64);
+    }
+
+    frame.byte(limit.kind);
+
+    if limit.kind != LIMIT_RECORD
+    {
+        frame.byte(limit.field);
+    }
+
+    frame.long(limit.actual as u64);
+    frame.long(limit.maximum as u64);
+    bray.runtime.test_host.outcome.encode_failure_end(frame, none);
+
+    // No outcome follows it.
+    frame.word(0);
+}
+
+internal func encode_streams(
+    pos frame: &mut bray.runtime.test_host.outcome.Encoding,
+    pos capture: &bray.runtime.test_host.command.Capture,
+    pos output: &Stream,
+    pos error: &Stream
+)
+{
+    let policy: u8 = match capture
+    {
+        case bray.runtime.test_host.command.Capture.Captured(stream = _, invocation = _) { yield 0; }
+        case bray.runtime.test_host.command.Capture.Inherited { yield 1; }
+        case bray.runtime.test_host.command.Capture.Discarded { yield 2; }
+    };
+
+    encode_stream(frame, policy, output);
+    encode_stream(frame, policy, error);
+}
+
+internal func encode_stream(
+    pos frame: &mut bray.runtime.test_host.outcome.Encoding,
+    pos policy: u8,
+    pos stream: &Stream
+)
+{
+    frame.byte(policy);
+    frame.field(stream.bytes.as_slice());
+    frame.long(stream.discarded);
+
+    // Capturing into memory only discards bytes. It has no failure of its own.
+    frame.byte(0);
+}

@@ -12,6 +12,7 @@
   ],
   "packages": [
     { "path": "bootstrap", "role": "root" },
-    { "path": "observation", "role": "root" }
+    { "path": "observation", "role": "root" },
+    { "path": "test_host", "role": "root" }
   ]
 }

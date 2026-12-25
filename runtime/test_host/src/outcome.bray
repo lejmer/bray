@@ -1,0 +1,342 @@
+internal module bray.runtime.test_host.outcome;
+
+using internal std.bytes;
+using std.bytes;
+using std.numeric;
+using internal bray.runtime.test_host.command;
+
+// The numbers of the protocol's fields that a bound can name.
+internal const FIELD_ERROR_TYPE: u8 = 10;
+
+internal const FIELD_SUPPRESSED_OUTCOMES: u8 = 12;
+
+internal const FIELD_PANIC_MESSAGE: u8 = 18;
+
+internal const FIELD_FAILURE_MESSAGE: u8 = 19;
+
+internal const FIELD_ASSERTION_MESSAGE: u8 = 20;
+
+internal const FIELD_CAPTURED_BYTES: u8 = 31;
+
+// The numbers of the infrastructure failures that a test process can report itself.
+internal const ERROR_WITHOUT_TYPE: u8 = 0;
+
+internal const TIMEOUT_RUNTIME: u8 = 7;
+
+internal const TIMEOUT_CALLBACK: u8 = 8;
+
+internal const TIMEOUT_OVERFLOW: u8 = 9;
+
+internal const TIMEOUT_CAPACITY: u8 = 10;
+
+internal const TIMEOUT_STORAGE: u8 = 11;
+
+internal const TIMEOUT_IDENTITY: u8 = 12;
+
+internal const TIMEOUT_CLOSED: u8 = 13;
+
+internal const TIMEOUT_CLOCK: u8 = 14;
+
+internal const RESULT_LIMIT: u8 = 15;
+
+internal const RUNTIME_FAILURE: u8 = 16;
+
+internal const OUTCOME_STORAGE: u8 = 17;
+
+internal const MESSAGE_STORAGE: u8 = 18;
+
+internal const MESSAGE_COPY: u8 = 19;
+
+internal const NO_OUTCOME: u8 = 20;
+
+internal const CLEANUP: u8 = 21;
+
+// The causes of a panic report that decide which outcome it is.
+internal const CAUSE_ASSERTION: u32 = 1;
+
+internal const CAUSE_EXPLICIT_FAILURE: u32 = 2;
+
+internal const CAUSE_WORKER: u32 = 8;
+
+/// A bound of the protocol that a part of the result exceeds.
+@copy
+internal struct Excess
+{
+    field: u8;
+    length: usize;
+}
+
+/// Encoded bytes that grow as long as memory is available. Bytes that don't fit are left out and `complete` stays
+/// false from then on.
+internal struct Encoding
+{
+    mut bytes: std.bytes.Buffer;
+    mut complete: bool;
+
+    mut func append(pos value: &[u8])
+    {
+        if self.complete
+        {
+            self.complete = internal self.bytes.try_append(value);
+        }
+    }
+
+    mut func number(pos value: u64, pos width: usize)
+    {
+        let encoded = std.bytes.u64_little_endian(value);
+
+        self.append(&encoded[0..width]);
+    }
+
+    mut func byte(pos value: u8)
+    {
+        self.number(value as u64, 1);
+    }
+
+    mut func word(pos value: u32)
+    {
+        self.number(value as u64, 4);
+    }
+
+    mut func long(pos value: u64)
+    {
+        self.number(value, 8);
+    }
+
+    // The caller has checked the length against the bound of the field.
+    mut func field(pos value: &[u8])
+    {
+        self.word(std.numeric.truncate_to<u32>(value.length()));
+        self.append(value);
+    }
+
+    mut func optional(pos value: u64?, pos width: usize)
+    {
+        match value
+        {
+            case ?present
+            {
+                self.byte(1);
+                self.number(present, width);
+            }
+            case none { self.byte(0); }
+        }
+    }
+}
+
+internal func encoding() -> Encoding
+{
+    return
+    {
+        bytes = std.bytes.Buffer(),
+        complete = true
+    };
+}
+
+/// Where a report comes from.
+@copy
+internal struct Source
+{
+    namespace: [u64; 4];
+    file: u32;
+    start: u32;
+    end: u32;
+    version: u64;
+}
+
+/// A panic as the runtime reports it.
+@copy
+internal struct Report
+{
+    cause: u32;
+    source: Source?;
+    worker_stage: u32;
+    worker_category: u32;
+    worker_native_code: i64;
+}
+
+/// How many cleanups of one kind failed, and the status of the first one.
+@copy
+internal struct CleanupFailure
+{
+    mut count: u32;
+    mut first_status: u32?;
+}
+
+/// An infrastructure failure that needs no memory until the result is written.
+@copy
+internal struct Failure
+{
+    kind: u8;
+    detail: u64?;
+}
+
+internal func encode_passed(pos output: &mut Encoding)
+{
+    output.byte(0);
+}
+
+internal func encode_returned_error(pos output: &mut Encoding, pos error_type: &[u8])
+{
+    output.byte(1);
+    output.field(error_type);
+
+    // This process knows neither where the error came from nor how to show its value.
+    output.byte(0);
+
+    output.byte(0);
+}
+
+/// Encodes a panic, a failed assertion or an explicit failure. Returns the bound that the message exceeds, and leaves
+/// the message out then.
+internal func encode_report(pos output: &mut Encoding, pos report: &Report, pos message: &[u8]) -> Excess?
+{
+    let mut field = FIELD_PANIC_MESSAGE;
+
+    if report.cause == CAUSE_EXPLICIT_FAILURE
+    {
+        field = FIELD_FAILURE_MESSAGE;
+        output.byte(2);
+        encode_source(output, &report.source);
+    }
+    else if report.cause == CAUSE_ASSERTION && report.source matches ?_
+    {
+        // A failed assertion always has a source, so nothing marks its presence.
+        field = FIELD_ASSERTION_MESSAGE;
+
+        output.byte(3);
+
+        if let ?source = report.source
+        {
+            encode_present_source(output, &source);
+        }
+
+        if message.length() == 0
+        {
+            output.byte(0);
+
+            return none;
+        }
+
+        output.byte(1);
+    }
+    else
+    {
+        output.byte(4);
+        output.byte(std.numeric.truncate_to<u8>(report.cause));
+
+        if report.cause == CAUSE_WORKER
+        {
+            output.word(report.worker_stage);
+            output.word(report.worker_category);
+            output.long(std.numeric.truncate_to<u64>(report.worker_native_code));
+        }
+
+        encode_source(output, &report.source);
+    }
+
+    if message.length() > bray.runtime.test_host.command.TEXT_LIMIT
+    {
+        return Excess
+        {
+            field = field,
+            length = message.length()
+        };
+    }
+
+    output.field(message);
+
+    return none;
+}
+
+internal func encode_source(pos output: &mut Encoding, pos source: &(Source?))
+{
+    match source
+    {
+        case ?present
+        {
+            output.byte(1);
+            encode_present_source(output, &present);
+        }
+        case none { output.byte(0); }
+    }
+}
+
+internal func encode_present_source(pos output: &mut Encoding, pos source: &Source)
+{
+    output.word(32);
+
+    for index in 0..source.namespace.length()
+    {
+        output.long(source.namespace[index]);
+    }
+
+    output.word(source.file);
+    output.word(source.start);
+    output.word(source.end);
+    output.long(source.version);
+}
+
+internal func encode_timed_out(pos output: &mut Encoding, pos limit: u64)
+{
+    output.byte(5);
+    output.long(limit);
+}
+
+internal func encode_cancelled(pos output: &mut Encoding, by_runner: bool)
+{
+    output.byte(6);
+
+    if by_runner
+    {
+        output.byte(0);
+    }
+    else
+    {
+        output.byte(1);
+    }
+}
+
+internal func encode_failure(pos output: &mut Encoding, pos failure: &Failure)
+{
+    output.byte(7);
+    output.byte(failure.kind);
+    encode_failure_end(output, failure.detail);
+}
+
+internal func encode_clock_failure(pos output: &mut Encoding, category: u32, native_code: i64)
+{
+    output.byte(7);
+    output.byte(TIMEOUT_CLOCK);
+    output.word(category);
+    output.long(std.numeric.truncate_to<u64>(native_code));
+    encode_failure_end(output, none);
+}
+
+internal func encode_cleanup_failure(pos output: &mut Encoding, pos causes: &[CleanupFailure])
+{
+    output.byte(7);
+    output.byte(CLEANUP);
+
+    for index in 0..causes.length()
+    {
+        let cause = &causes[index];
+
+        output.word(cause.count);
+
+        match cause.first_status
+        {
+            case ?status { output.optional(status as u64, 4); }
+            case none { output.byte(0); }
+        }
+    }
+
+    encode_failure_end(output, none);
+}
+
+// Only the runner sees how a test process ended, so this process leaves that part empty.
+internal func encode_failure_end(pos output: &mut Encoding, pos detail: u64?)
+{
+    output.optional(detail, 8);
+    output.byte(0);
+}
