@@ -76,7 +76,7 @@ internal func cancel_root()
 
         kept(&handle);
 
-        _ = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.root_cancellation(handle);
+        _ = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.cancellation_action(&handle);
     }
 }
 
