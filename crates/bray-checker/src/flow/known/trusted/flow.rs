@@ -5,7 +5,9 @@ use std::rc::Rc;
 use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirOperationKind, MirSuccessor, MirTerminatorKind};
 use bray_symbols::TypeId;
 
-use super::model::{AssumptionId, Assumptions, Carrier, Claim, EvidenceId, HeldValue, Standing, TrustedConditions};
+use super::model::{
+    AssumptionId, Assumptions, Carrier, Claim, Evidence, EvidenceId, HeldValue, Standing, TrustedConditions,
+};
 use crate::execution_guarantees::Dependence;
 use crate::execution_guarantees::parts::{follow, overlay};
 use crate::flow::dataflow::{BodyLocation, ForwardAnalysis};
@@ -37,37 +39,43 @@ impl EvidenceFlow<'_, '_> {
         standing.evidence.insert(id, Some(names));
     }
 
-    /// Ends the evidence that has a carrier which isn't among the values that the body has. A write that the check
-    /// doesn't follow, or a merge of paths after one, gives a value or a value that holds it a new name, but the body
-    /// still has the value. Evidence that speaks only of raw memory follows it to that name where the parts that it
-    /// speaks of stay the same, because a change of the memory ends such evidence on its own.
-    pub(super) fn check_carriers(&self, standing: &mut Standing, held: Option<&Rc<[HeldValue]>>) {
-        let held = held.map_or(&[][..], |held| &**held);
+    /// Ends the evidence that has a carrier which isn't among the values that the body has after an operation.
+    pub(super) fn check_carriers(&self, standing: &mut Standing, operation: MirOperationId) {
+        let held = self.conditions.held.after.get(&operation).map_or(&[][..], |held| &**held);
 
         for (id, names) in &mut standing.evidence {
-            let Some(current) = names.as_ref() else {
-                continue;
-            };
-
             let evidence = &self.conditions.evidence[id.index()];
 
-            let renamed = evidence
-                .carriers
-                .iter()
-                .zip(current.iter())
-                .map(|(carrier, name)| {
-                    if self.conditions.holds(held, &carrier.named(name)) {
-                        return Some(name.clone());
-                    }
-
-                    let renamed = renamed(held, carrier, name)?;
-
-                    self.conditions.speaks_of_memory(&evidence.condition).then_some(renamed)
-                })
-                .collect::<Option<Rc<[_]>>>();
-
-            *names = renamed;
+            *names = names.as_ref().and_then(|names| {
+                evidence
+                    .carriers
+                    .iter()
+                    .zip(&**names)
+                    .map(|(carrier, name)| self.current_name(held, evidence, carrier, name))
+                    .collect()
+            });
         }
+    }
+
+    /// Returns what a carrier is called among the values that the body has. `None` when the body doesn't have it.
+    ///
+    /// A write that the check doesn't follow, or a merge of paths after one, gives a value or a value that holds it a new
+    /// name, but the body still has the value. Evidence that speaks only of raw memory follows it to that name where the
+    /// parts that it speaks of stay the same, because a change of the memory ends such evidence on its own.
+    fn current_name(
+        &self,
+        held: &[HeldValue],
+        evidence: &Evidence,
+        carrier: &Carrier,
+        name: &ExecutionCondition,
+    ) -> Option<ExecutionCondition> {
+        if self.conditions.holds(held, &carrier.named(name)) {
+            return Some(name.clone());
+        }
+
+        let renamed = renamed(held, carrier, name)?;
+
+        self.conditions.speaks_of_memory(&evidence.condition).then_some(renamed)
     }
 
     /// Applies what a location does to raw memory. A call keeps what the type of an input requires of it, unless it
@@ -240,19 +248,31 @@ impl EvidenceFlow<'_, '_> {
             self.end(standing, ended);
         }
 
+        let held = self.conditions.held.at_start.get(&to).map_or(&[][..], |held| &**held);
+
         for (id, names) in &mut standing.evidence {
-            let carriers = &self.conditions.evidence[id.index()].carriers;
+            let evidence = &self.conditions.evidence[id.index()];
 
             *names = names.as_ref().and_then(|names| {
-                carriers
+                evidence
+                    .carriers
                     .iter()
                     .zip(&**names)
-                    .map(|(carrier, name)| self.conditions.carried_over(&carrier.named(name), from, to))
+                    .map(|(carrier, name)| {
+                        // A name that the second block gives belongs to a value from before the edge.
+                        if !self.conditions.is_named_at_start(name, to)
+                            && self.conditions.holds(held, &carrier.named(name))
+                        {
+                            return Some(name.clone());
+                        }
+
+                        let met = self.conditions.met_name(&carrier.named(name), from, to)?;
+
+                        self.current_name(held, evidence, carrier, &met)
+                    })
                     .collect()
             });
         }
-
-        self.check_carriers(standing, self.conditions.held.at_start.get(&to));
     }
 
     /// Returns the check of how the last operation of a block ended, when its terminator makes one.
@@ -360,7 +380,7 @@ impl ForwardAnalysis for EvidenceFlow<'_, '_> {
             self.end(standing, ended);
         }
 
-        self.check_carriers(standing, self.conditions.held.after.get(&id));
+        self.check_carriers(standing, id);
     }
 
     fn apply_terminator(&self, state: &mut Self::State, block: MirBlockId, _: &MirTerminatorKind) {

@@ -182,7 +182,7 @@ impl EvidenceFlow<'_, '_> {
 
                         // The end of a scope explains itself, so it isn't reported.
                         if !self.conditions.ended_after.contains_key(&id) {
-                            self.check_carriers(&mut after, self.conditions.held.after.get(&id));
+                            self.check_carriers(&mut after, id);
                         }
                     }
                     BodyLocation::Terminator(block) => {
