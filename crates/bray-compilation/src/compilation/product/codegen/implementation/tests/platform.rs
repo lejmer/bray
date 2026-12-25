@@ -830,6 +830,12 @@ func platform_path_override_test()
     assert!(ir.lines().any(|line| line.starts_with("declare ") && line.contains(symbol)));
 
     assert!(!ir.lines().any(|line| line.starts_with("define ") && line.contains(symbol)));
+
+    // Only the product's own references select the unit that defines the override. A COFF or
+    // Mach-O link fails on a retained symbol whose unit was not selected.
+    let link = plan.link().expect("native test plan must own its link inputs");
+
+    assert!(link.retained_symbols().iter().all(|retained| retained.as_str() != symbol));
 }
 
 #[test]
