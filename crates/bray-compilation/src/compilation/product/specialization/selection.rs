@@ -148,7 +148,7 @@ impl Compilation {
             )),
             CodegenSpecialization::NonGeneric,
             [],
-            MirTargetContract::new(target.profile().clone(), self.selected_target().target().runtime_abi()),
+            MirTargetContract::new(target.profile().clone(), self.selected_target().runtime_abi()),
         );
 
         let context = ProductQueryContext::Instance(key.clone());
@@ -198,7 +198,7 @@ impl Compilation {
         let specialization = self.codegen_specialization(callable.substitution())?;
         let witnesses = self.concrete_codegen_witnesses(witnesses, cancellation)?;
 
-        let target = MirTargetContract::new(target.profile().clone(), self.selected_target().target().runtime_abi());
+        let target = MirTargetContract::new(target.profile().clone(), self.selected_target().runtime_abi());
 
         if default_provider.is_some() {
             return Ok(ConcreteCodegenInstance::specialized_helper(

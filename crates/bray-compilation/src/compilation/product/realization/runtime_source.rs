@@ -296,14 +296,7 @@ pub(super) fn runtime_role_abi(compilation: &Compilation, role: RuntimeAbiRole, 
     if matches!(
         role,
         RuntimeAbiRole::ThreadStorageExit | RuntimeAbiRole::ContextStorageExit | RuntimeAbiRole::WorkerWordEntry
-    ) && compilation
-        .selected_target()
-        .target()
-        .profile()
-        .properties()
-        .identity()
-        .system()
-        == "windows"
+    ) && compilation.selected_target().profile().properties().identity().system() == "windows"
     {
         return CallableAbi::System;
     }
@@ -776,7 +769,6 @@ mod tests {
 
             let target = compilation
                 .selected_target()
-                .target()
                 .codegen_target()
                 .expect("fixture target must support code generation");
 

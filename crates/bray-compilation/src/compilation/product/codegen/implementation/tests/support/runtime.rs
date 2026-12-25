@@ -147,7 +147,6 @@ fn runtime_artifact_with_roles_and_platform_services(
 ) -> RuntimeArtifact {
     let target = compilation
         .selected_target()
-        .target()
         .codegen_target()
         .unwrap_or_else(|error| panic!("test target must validate: {error:?}"));
 

@@ -196,7 +196,7 @@ impl Compilation {
             self.codegen_specialization(substitution)?,
             &self.concrete_codegen_witnesses(witnesses, cancellation)?,
             implementation,
-            MirTargetContract::new(target.profile().clone(), self.selected_target().target().runtime_abi()),
+            MirTargetContract::new(target.profile().clone(), self.selected_target().runtime_abi()),
         );
 
         self.concrete_codegen_anonymous_callable(&around, &reference, lambda.ty)

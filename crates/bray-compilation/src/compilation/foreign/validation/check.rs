@@ -328,20 +328,8 @@ fn named_type_is_supported(
     let representation = compilation.declared_type_representation_with_cancellation(definition, cancellation)?;
 
     let target = match abi {
-        CallableAbi::C => compilation
-            .selected_target()
-            .target()
-            .profile()
-            .properties()
-            .abis()
-            .c_contract(),
-        CallableAbi::System => compilation
-            .selected_target()
-            .target()
-            .profile()
-            .properties()
-            .abis()
-            .system_contract(),
+        CallableAbi::C => compilation.selected_target().profile().properties().abis().c_contract(),
+        CallableAbi::System => compilation.selected_target().profile().properties().abis().system_contract(),
         CallableAbi::Bray => None,
     };
 

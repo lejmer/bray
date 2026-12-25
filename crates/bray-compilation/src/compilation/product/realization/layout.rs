@@ -146,7 +146,7 @@ impl Compilation {
         ty: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Option<PhysicalType>>, FactQueryError> {
-        let target = self.selected_target().target().codegen_target()?;
+        let target = self.selected_target().codegen_target()?;
 
         let physical = self.concrete_codegen_type(ty, None, None, cancellation).and_then(|ty| {
             let mut mappings = BTreeMap::new();

@@ -13,6 +13,7 @@ use bray_symbols::{
 
 use super::unit::unit_order_key;
 use crate::compilation::Compilation;
+use crate::compilation::source_graph::ProductSourceGraph;
 use crate::compilation::substitution::empty_substitution;
 use crate::fact::{
     BatchWork, CancellationToken, CompilationFactKey, DiagnosticPublicationOrder, FactQueryError,
@@ -24,6 +25,11 @@ pub(in crate::compilation) struct SemanticDiagnosticPublication {
     diagnostics: DiagnosticBag,
     callable_contracts: BTreeMap<CallableSymbolId, Arc<DiagnosticResult<CallableContractSet>>>,
 }
+
+type CheckedDeclarations = (
+    Vec<DiagnosticBag>,
+    BTreeMap<CallableSymbolId, Arc<DiagnosticResult<CallableContractSet>>>,
+);
 
 impl Compilation {
     /// Returns diagnostics produced by binding and semantic analysis of this package.
@@ -161,10 +167,71 @@ impl Compilation {
             });
         }
 
-        self.evaluate_definitions_in_order(self.product_source_graph()?.declarations().declarations(), cancellation)?;
-
         let source_graph = self.product_source_graph()?;
 
+        self.evaluate_definitions_in_order(source_graph.declarations().declarations(), cancellation)?;
+
+        // Neither needs the result of the other, and both take a similar time in a small package.
+        let checked = self.state.fact_runtime.map_indexed(2, |index| match index {
+            0 => self.check_declarations(source_graph, cancellation).map(Some),
+            _ => self.implementation_coherence_diagnostics(cancellation).map(|_| None),
+        })?;
+
+        let (sources, checked_contracts) = checked
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()?
+            .swap_remove(0)
+            .expect("the first item must check the declarations");
+
+        let coherence = self.implementation_coherence_diagnostics(cancellation)?;
+        let execution_guarantees = self.execution_guarantee_diagnostics()?;
+        let callable_overloads = self.callable_overload_diagnostics(cancellation)?;
+        let foreign_callables = self.foreign_callable_diagnostics(cancellation)?;
+        let product = self.product_semantics_with_cancellation(cancellation)?;
+        let trusted_modules = self.trusted_module_diagnostics()?;
+
+        let mut bags = [source_graph.diagnostics(), &trusted_modules]
+            .into_iter()
+            .chain(sources.iter())
+            .chain([
+                coherence,
+                execution_guarantees,
+                callable_overloads,
+                foreign_callables,
+                product.diagnostics(),
+            ])
+            .collect::<Vec<_>>();
+
+        // Incomplete binding must not turn absent reference data into warnings about unused imports and variables.
+        let mut unused = Vec::new();
+
+        if !self.syntax_tree_result().diagnostics().has_errors() && bags.iter().all(|bag| !bag.has_errors()) {
+            unused.push(self.unused_using_diagnostics(cancellation)?);
+
+            let sources = self.sources().iter().map(|source| source.source_id()).collect::<Vec<_>>();
+
+            unused.extend(self.check_each(&sources, cancellation, |source| {
+                self.unread_variable_diagnostics(*source, cancellation)
+            })?);
+        }
+
+        bags.extend(&unused);
+
+        let collections = ordered_diagnostic_collections(bags);
+
+        Ok(SemanticDiagnosticPublication {
+            diagnostics: publish_diagnostics(self.state.fact_runtime.profile(), collections),
+            callable_contracts: checked_contracts,
+        })
+    }
+
+    /// Checks the declarations of the types and statics of the source.
+    /// Checks every source declaration and its body, and returns the contracts of the callables with their diagnostics.
+    fn check_declarations(
+        &self,
+        source_graph: &ProductSourceGraph,
+        cancellation: &CancellationToken,
+    ) -> Result<CheckedDeclarations, FactQueryError> {
         let symbols = self.symbol_graph()?;
 
         // Publication owns diagnostic bags after their analysis results are released.
@@ -329,49 +396,9 @@ impl Compilation {
             sources.extend(unit_sources);
         }
 
-        let coherence = self.implementation_coherence_diagnostics(cancellation)?;
-        let execution_guarantees = self.execution_guarantee_diagnostics()?;
-        let callable_overloads = self.callable_overload_diagnostics(cancellation)?;
-        let foreign_callables = self.foreign_callable_diagnostics(cancellation)?;
-        let product = self.product_semantics_with_cancellation(cancellation)?;
-        let trusted_modules = self.trusted_module_diagnostics()?;
-
-        let mut bags = [source_graph.diagnostics(), &trusted_modules]
-            .into_iter()
-            .chain(sources.iter())
-            .chain([
-                coherence,
-                execution_guarantees,
-                callable_overloads,
-                foreign_callables,
-                product.diagnostics(),
-            ])
-            .collect::<Vec<_>>();
-
-        // Incomplete binding must not turn absent reference data into warnings about unused imports and variables.
-        let mut unused = Vec::new();
-
-        if !self.syntax_tree_result().diagnostics().has_errors() && bags.iter().all(|bag| !bag.has_errors()) {
-            unused.push(self.unused_using_diagnostics(cancellation)?);
-
-            let sources = self.sources().iter().map(|source| source.source_id()).collect::<Vec<_>>();
-
-            unused.extend(self.check_each(&sources, cancellation, |source| {
-                self.unread_variable_diagnostics(*source, cancellation)
-            })?);
-        }
-
-        bags.extend(&unused);
-
-        let collections = ordered_diagnostic_collections(bags);
-
-        Ok(SemanticDiagnosticPublication {
-            diagnostics: publish_diagnostics(self.state.fact_runtime.profile(), collections),
-            callable_contracts: checked_contracts,
-        })
+        Ok((sources, checked_contracts))
     }
 
-    /// Checks the declarations of the types and statics of the source.
     fn type_declaration_diagnostics(
         &self,
         cancellation: &CancellationToken,

@@ -161,15 +161,6 @@ impl Compilation {
             record_source_metrics(profile, &sources);
         }
 
-        let compiler_known_symbols = super::inputs::shared_catalog();
-        let selected_target = options.selected_target().clone();
-
-        // The filtered view and compilation state retain the shared generated catalog.
-        let available_compiler_known_symbols =
-            Arc::clone(&compiler_known_symbols).available_symbols(|rule| selected_target.supports(rule));
-
-        let selected_target = crate::SelectedTargetContext::new(selected_target, available_compiler_known_symbols);
-
         if let Some(span) = load_span {
             span.finish(crate::CompilationProfileOutcome::Completed);
         }
@@ -201,8 +192,7 @@ impl Compilation {
                 product_source_graph: FactCell::new(),
                 product_semantics: FactCell::new(),
                 test_discoveries: FactCellMap::new(),
-                compiler_known_symbols,
-                selected_target,
+                available_compiler_known_symbols: OnceLock::new(),
                 module_contribution_gates: FactCellMap::new(),
                 callable_type_directives: FactCellMap::new(),
                 bound_unit_identities: BoundUnitIdentityMap::default(),
@@ -1046,7 +1036,7 @@ mod tests {
 
         assert!(std::ptr::eq(first, second));
 
-        assert_eq!(compilation.selected_target().target().integer_width_bits().get(), 64);
+        assert_eq!(compilation.selected_target().integer_width_bits().get(), 64);
 
         assert!(compilation.state.syntax_tree_result.get().is_none());
         assert!(compilation.state.declaration_table_result.get().is_none());

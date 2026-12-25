@@ -53,7 +53,7 @@ impl Compilation {
             || {
                 let semantic_values = self.semantic_value_store()?;
 
-                let available_compiler_known_symbols = self.selected_target().available_compiler_known_symbols();
+                let available_compiler_known_symbols = self.available_compiler_known_symbols();
 
                 let context = CompilationTypeRepresentationContext {
                     compilation: self,
@@ -495,13 +495,7 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
             panic!("integer_type_for_role requires retained checked input: role.integer_representation()")
         });
 
-        let target_width = self
-            .compilation
-            .selected_target()
-            .target()
-            .profile()
-            .machine()
-            .pointer_width_bits();
+        let target_width = self.compilation.selected_target().profile().machine().pointer_width_bits();
 
         Ok(RepresentationIntegerType::new(ty, representation, target_width))
     }

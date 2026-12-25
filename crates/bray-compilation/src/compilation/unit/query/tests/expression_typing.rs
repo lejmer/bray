@@ -139,7 +139,7 @@ fn literal_values_are_adapted_once_to_final_types_and_selected_target() {
 
     assert_eq!(
         values.value().target_integer_width_bits(),
-        compilation.selected_target().target().integer_width_bits()
+        compilation.selected_target().integer_width_bits()
     );
 
     let semantic_values = match compilation.semantic_value_store() {

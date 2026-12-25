@@ -240,7 +240,6 @@ fn atomic_alignment(
     Ok(Some(
         compilation
             .selected_target()
-            .target()
             .profile()
             .properties()
             .atomics()
@@ -295,13 +294,7 @@ fn representation_alignment(compilation: &Compilation, role: bray_compiler_known
     use bray_compiler_known::RepresentationRole;
 
     if let Some(scalar) = super::super::representation::target_scalar(role) {
-        return compilation
-            .selected_target()
-            .target()
-            .profile()
-            .properties()
-            .scalars()
-            .alignment(scalar);
+        return compilation.selected_target().profile().properties().scalars().alignment(scalar);
     }
 
     match role {
@@ -354,14 +347,7 @@ fn representation_alignment(compilation: &Compilation, role: bray_compiler_known
 }
 
 fn pointer_alignment(compilation: &Compilation) -> NonZeroU64 {
-    NonZeroU64::from(
-        compilation
-            .selected_target()
-            .target()
-            .profile()
-            .machine()
-            .pointer_alignment_bytes(),
-    )
+    NonZeroU64::from(compilation.selected_target().profile().machine().pointer_alignment_bytes())
 }
 
 #[cfg(test)]
