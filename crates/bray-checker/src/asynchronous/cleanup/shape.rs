@@ -582,6 +582,11 @@ where
         Ok(shape)
     }
 
+    /// Returns the type of a part, or nothing when it has an error. The declaration of the type, or the code that gives it
+    /// its generic arguments, reports the error.
+    ///
+    /// The parts of such a type could go on without end, because a constant argument without a value stays the expression
+    /// that computes it.
     pub(in crate::asynchronous) fn member_type(
         &mut self,
         template: &TypeExpressionTemplate,
@@ -591,9 +596,7 @@ where
 
         let (ty, diagnostics) = checked.into_parts();
 
-        self.diagnostics.add_range(diagnostics);
-
-        Ok(ty)
+        Ok(ty.filter(|_| !diagnostics.has_errors()))
     }
 }
 

@@ -146,3 +146,31 @@ fn growing_types_without_indirection_get_one_error() {
         application.check_diagnostics()
     );
 }
+
+/// The computed argument contains the earlier one twice, so following every occurrence would never end.
+#[test]
+fn a_type_that_doubles_its_constant_argument_is_accepted() {
+    let sources = growing_sources("struct Node<const N: usize> { next: (box Node<N + N>)?; }");
+
+    assert!(sources.is_empty(), "{sources:?}");
+}
+
+#[test]
+fn a_part_whose_constant_argument_has_no_value_is_the_only_error_of_a_use() {
+    for argument in ["N + N", "N * 2", "N - 1"] {
+        let application = compilation(&format!(
+            "module app;
+             struct Node<const N: usize> {{ next: (box Node<{argument}>)?; }}
+             func discard(pos node: Node<1>) {{}}"
+        ));
+
+        let diagnostics = application.check_diagnostics();
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            diagnostics,
+            DiagnosticKind::CheckingConstantValueNotRepresentable,
+        );
+
+        assert_eq!(diagnostics.len(), 1, "{argument}: {diagnostics:?}");
+    }
+}
