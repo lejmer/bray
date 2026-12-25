@@ -12,9 +12,6 @@ using internal bray.runtime.bootstrap.entry;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.host.product;
 
-// This output slot is disjoint from the retained native input owners.
-trusted internal predicate dispatch_failure(pointer: DataPointer<bray.runtime.bootstrap.worker.Failure>);
-
 trusted internal func frame_snapshot(
     pos owner: &Dispatch,
     pos cancellation: bool

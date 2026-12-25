@@ -8,13 +8,6 @@ using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.activation.requirements;
 using internal bray.runtime.bootstrap.host.product;
 
-// The current native producer invocation retains its exact checked frame and
-// disjoint metadata slot. This permission is independent of numeric frame IDs.
-trusted internal predicate callback_invocation(
-    reference: &DataPointer<Reference>,
-    execution: DataPointer<bray.runtime.bootstrap.activation.requirements.Execution>
-);
-
 trusted internal func enter_callback(
     pos reference: &Reference,
     pos execution: &bray.runtime.bootstrap.activation.requirements.Execution,
@@ -46,8 +39,6 @@ trusted internal func enter_callback(
         yield (previous, was_resumable);
     };
 }
-
-trusted internal predicate callback_restoration(reference: DataPointer<Reference>);
 
 trusted internal func leave_callback(pos reference: &Reference, pos previous: usize, pos was_resumable: bool)
     requires(trusted retained(owner = reference))

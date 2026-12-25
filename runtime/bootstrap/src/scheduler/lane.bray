@@ -116,10 +116,6 @@ trusted internal func select(
     return (lane, status);
 }
 
-// The native caller owns a continuing root driver through resolution of this
-// registration. Its optional worker scope is live on this exact OS entry.
-trusted internal predicate driver_entry(scope: DataPointer<DataPointer<bray.runtime.bootstrap.worker.Scope>>);
-
 trusted internal func retain_registration_driver(
     pos owner: &Reference,
     pos registration: u64,

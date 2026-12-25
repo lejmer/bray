@@ -94,15 +94,6 @@ trusted internal func snapshot(pos pointer: DataPointer<Reference>, pos output: 
     return 0;
 }
 
-// Publication transfers the producer's successfully activated root. The producer
-// has retained its frame, immutable description and callback provider through
-// final retirement. Rejection before this point keeps the inactive input owner.
-trusted internal predicate publication_entry(
-    reference: &DataPointer<Reference>,
-    root: usize,
-    execution: DataPointer<bray.runtime.bootstrap.activation.requirements.Execution>
-);
-
 // A dispatch keeps its own cell reference until all producer and notification
 // callbacks have returned. The active bit is only a branch condition. The
 // producer-issued contract on the complete carrier supplies authority.

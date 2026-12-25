@@ -38,11 +38,6 @@ internal struct Services
     cancel_wait: CancelWaitService;
 }
 
-// The native caller retains the whole table, its context and code providers
-// through dispatch and notification return. Scalar callback fields grant none
-// of that lifetime on their own.
-trusted internal predicate service_slot(owner: &DataPointer<Services>);
-
 trusted internal predicate native_services(owner: &Services);
 
 trusted internal func activation_callbacks(

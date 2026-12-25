@@ -19,8 +19,6 @@ internal const RUN_PANICKED: u32 = 2;
 
 internal const PANIC_ALLOCATION_FAILURE: u32 = 4;
 
-internal const ONE_USIZE: usize = 1;
-
 @layout(c)
 internal struct PanicReportData
 {

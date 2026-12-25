@@ -7,28 +7,6 @@ using std.memory;
 using internal bray.runtime.bootstrap.activation;
 using internal bray.runtime.bootstrap.activation.composition;
 
-// Native entry retains this exact active composition invocation, including its
-// parent, child, continuation, destination and admission callback.
-trusted internal predicate composition_slot(
-    owner: &DataPointer<Reference>,
-    token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-    state: u32,
-    origin: u64,
-    destination: usize,
-    disposition: u8,
-    ready: FunctionPointer<bray.runtime.bootstrap.activation.callback.Ready>
-);
-
-trusted internal predicate native_request(
-    owner: &Marker,
-    token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-    state: u32,
-    origin: u64,
-    destination: usize,
-    disposition: u8,
-    ready: FunctionPointer<bray.runtime.bootstrap.activation.callback.Ready>
-);
-
 // This relation retains the current invocation, not merely the task's storage.
 // Request ownership separately supplies the child, destination and callback.
 trusted internal predicate request_for_task(
