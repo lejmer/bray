@@ -93,17 +93,29 @@ func utf8_conversion_and_scalar_iteration()
 
     assert(third matches Error(_));
     assert(fourth matches Error(_));
+}
 
+@test
+func a_character_cursor_returns_every_character_once()
+{
+    // The first and the last character of each encoded width.
+    let value: string = "\u{0}\u{7f}\u{80}\u{7ff}\u{800}\u{ffff}\u{10000}\u{10ffff}";
+
+    let expected: [u32; 8] = [0x0, 0x7f, 0x80, 0x7ff, 0x800, 0xffff, 0x10000, 0x10ffff];
     let mut cursor: std.string.ScalarCursor = value.characters();
-    let first: char? = cursor(Iterator).next();
-    let second: char? = cursor(Iterator).next();
-    let exhausted: char? = cursor(Iterator).next();
 
-    let first_character: char = std.testing.assert_present<char>(first);
-    let second_character: char = std.testing.assert_present<char>(second);
+    for code_point in expected.*
+    {
+        let character: char = std.testing.assert_present<char>(cursor(Iterator).next());
 
-    assert(first_character == 'A');
-    assert(second_character == 'é');
+        assert(character.code_point() == code_point.*);
+    }
 
-    std.testing.assert_absent<char>(exhausted);
+    std.testing.assert_absent<char>(cursor(Iterator).next());
+    std.testing.assert_absent<char>(cursor(Iterator).next());
+
+    let empty: string = "";
+    let mut nothing: std.string.ScalarCursor = empty.characters();
+
+    std.testing.assert_absent<char>(nothing(Iterator).next());
 }

@@ -31,8 +31,7 @@ impl string
     {
         return ScalarCursor
         {
-            value = &self,
-            count = self.length(),
+            bytes = self.as_bytes(),
         };
     }
 
@@ -61,11 +60,11 @@ extern internal func utf8(pos value: &string) -> &[u8];
 extern internal func decode_utf8(pos bytes: &[u8]) -> Result<string, Utf8Error>
     borrows();
 
+/// Walks over the characters of a string.
 struct ScalarCursor
 {
-    value: &string;
-    mut index: usize = 0;
-    count: usize;
+    internal bytes: &[u8];
+    internal mut offset: usize = 0;
 }
 
 impl ScalarCursorIterator = ScalarCursor(Iterator)
@@ -74,23 +73,48 @@ impl ScalarCursorIterator = ScalarCursor(Iterator)
 
     mut func next() -> char?
     {
-        let index: usize = self.index;
-        let count: usize = self.count;
+        let bytes: &[u8] = self.bytes;
+        let start: usize = self.offset;
 
-        if index >= count
+        if start >= bytes.length()
         {
-            let exhausted: char? = none;
-
-            return exhausted;
+            return none;
         }
 
-        let next_index: usize = index + 1;
+        let first: u32 = bytes[start] as u32;
 
-        self.index = next_index;
+        if first < 0x80
+        {
+            self.offset = start + 1;
 
-        let scalar: char? = self.value.get(index = index);
+            return char.from_code_point(first);
+        }
 
-        return scalar;
+        // The first byte of a longer character has as many leading ones as the character has bytes. Each other byte adds
+        // six bits.
+        let second: u32 = bytes[start + 1] as u32 & 0x3f;
+
+        if first < 0xe0
+        {
+            self.offset = start + 2;
+
+            return char.from_code_point((first & 0x1f) << 6 | second);
+        }
+
+        let third: u32 = second << 6 | bytes[start + 2] as u32 & 0x3f;
+
+        if first < 0xf0
+        {
+            self.offset = start + 3;
+
+            return char.from_code_point((first & 0x0f) << 12 | third);
+        }
+
+        let fourth: u32 = third << 6 | bytes[start + 3] as u32 & 0x3f;
+
+        self.offset = start + 4;
+
+        return char.from_code_point((first & 0x07) << 18 | fourth);
     }
 }
 
