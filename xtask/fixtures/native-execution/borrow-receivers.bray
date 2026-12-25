@@ -1,0 +1,131 @@
+module borrow_receivers;
+
+struct Counter
+{
+    mut value: u32;
+}
+
+trait Source
+{
+    func take() -> u32;
+
+    mut func change(pos other: Self) -> u32;
+
+    consume func finish() -> u32;
+}
+
+impl &Counter(Source)
+{
+    func take() -> u32
+    {
+        return self.value;
+    }
+
+    mut func change(pos other: Self) -> u32
+    {
+        let before = self.value;
+
+        self = other;
+
+        return before + self.value;
+    }
+
+    consume func finish() -> u32
+    {
+        return self.value + 100;
+    }
+}
+
+trait Step
+{
+    mut func step() -> u32;
+}
+
+impl &mut Counter(Step)
+{
+    mut func step() -> u32
+    {
+        self.value += 1;
+
+        return self.value;
+    }
+}
+
+func generic_take<T>(pos source: &T) -> u32
+    with(T: Source)
+{
+    return source.take();
+}
+
+func generic_change<T>(pos source: &mut T, pos other: T) -> u32
+    with(T: Source)
+{
+    return source.change(other);
+}
+
+func generic_finish<T>(pos source: T) -> u32
+    with(T: Source)
+{
+    return source.finish();
+}
+
+func generic_step<T>(pos source: &mut T) -> u32
+    with(T: Step)
+{
+    return source.step();
+}
+
+func outer_take(pos source: &&Counter) -> u32
+{
+    return source.take();
+}
+
+func read_twice(pos source: &&Counter) -> u32
+{
+    return source.*.*.value;
+}
+
+func main()
+{
+    let first = Counter
+    {
+        value = 7
+    };
+
+    let second = Counter
+    {
+        value = 20
+    };
+
+    let mut borrow = &first;
+
+    assert(borrow.take() == 7);
+    assert((&first).take() == 7);
+    assert(generic_take(&borrow) == 7);
+    assert(generic_take(&(&first)) == 7);
+    assert(outer_take(&borrow) == 7);
+    assert(read_twice(&(&first)) == 7);
+
+    assert(borrow.change(&second) == 27);
+    assert(borrow.value == 20);
+    assert(first.value == 7);
+    assert(generic_change(&mut borrow, &first) == 27);
+    assert(borrow.value == 7);
+
+    assert(borrow.finish() == 107);
+    assert(generic_finish(&second) == 120);
+
+    let mut third = Counter
+    {
+        value = 1
+    };
+
+    {
+        let mut unique = &mut third;
+
+        assert(unique.step() == 2);
+        assert(generic_step(&mut unique) == 3);
+    }
+
+    assert(third.value == 3);
+}

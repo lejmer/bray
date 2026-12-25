@@ -47,7 +47,8 @@ impl Compilation {
             return Ok(Vec::new());
         };
 
-        let receiver_type = self.resolve_access_subject_type(binding_context, raw_type, &mut discarded)?;
+        let subjects = self.access_subject_types(binding_context, raw_type, &mut discarded)?;
+        let receiver_type = *subjects.last().expect("an access has a subject");
         let mut candidates = BTreeMap::new();
 
         self.receiver_type_members(binding_context, receiver_type, &mut candidates)?;
@@ -70,7 +71,7 @@ impl Compilation {
             }
         }
 
-        self.implemented_trait_members(binding_context, [raw_type, receiver_type], &mut candidates)?;
+        self.implemented_trait_members(binding_context, &subjects, &mut candidates)?;
 
         let site = OperationSite::new(binding_context, unit, expression);
         let mut accepted = Vec::new();
@@ -178,14 +179,14 @@ impl Compilation {
     fn implemented_trait_members(
         &self,
         binding_context: &CompilationBindingContext<'_>,
-        receiver_types: [TypeId; 2],
+        receiver_types: &[TypeId],
         candidates: &mut BTreeMap<SymbolName, AnySymbolId>,
     ) -> Result<(), FactQueryError> {
         let index = self.implementation_header_index(binding_context.cancellation())?;
         let values = binding_context.semantic_values();
 
         for header in index.value().headers() {
-            for receiver_type in receiver_types {
+            for receiver_type in receiver_types.iter().copied() {
                 let matched = self.match_implementation_subject(
                     header.implementation(),
                     header.parameters(),
