@@ -9,9 +9,7 @@ using internal bray.runtime.bootstrap.host;
 
 internal const WAKE_EXPLICIT: u32 = 1;
 
-internal const WAKE_TIMER: u32 = 2;
-
-internal const WAKE_CANCELLATION: u32 = 3;
+internal const WAKE_CANCELLATION: u32 = 2;
 
 // Each owned reference holds one queue-storage count. Borrowed access does not
 // create another count or grant permission to release the enclosing owner.
@@ -127,8 +125,6 @@ trusted internal predicate reference_owned(owner: &Acquisition);
 internal predicate owned_reference(owner: &Reference) = reference_owned(owner = &owner.acquisition);
 
 trusted internal predicate retiring(owner: &Reference);
-
-trusted internal predicate reference_slot(pointer: DataPointer<Reference>);
 
 internal func empty_entry(pos next: usize) -> Entry
 {

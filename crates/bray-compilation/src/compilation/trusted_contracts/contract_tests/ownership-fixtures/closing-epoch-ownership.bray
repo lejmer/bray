@@ -18,7 +18,7 @@ func probe_closing_epoch_moved(pos mut selected: AttachmentExit)
 func probe_closing_epoch_mutated(pos mut selected: AttachmentExit)
     requires(trusted attachment_exit_selected(owner = &selected))
 {
-    selected.cleanup = none;
+    selected.domain_cleanup = none;
     _ = complete_attachment_exit(selected);
 }
 
@@ -29,7 +29,6 @@ func probe_closing_epoch_fabricated_exit(pos mut selected: AttachmentExit)
     {
         identity = selected.identity,
         native_thread = selected.native_thread,
-        cleanup = none,
         domain_cleanup = none,
     };
 

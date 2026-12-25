@@ -230,10 +230,7 @@ int pthread_key_delete(pthread_key_t key)
 
 extern uint32_t bray_runtime_thread_attachment_enter(void);
 extern uint32_t bray_runtime_thread_attachment_leave(void);
-extern uint32_t bray_runtime_thread_attachment_cleanup(uint32_t (*callback)(uint64_t));
-extern uint32_t bray_runtime_thread_attachment_mark_main(void);
 extern uint64_t bray_runtime_current_native_thread_identity(void);
-extern uint64_t bray_runtime_main_native_thread_identity(void);
 
 static void before_allocation(void)
 {
@@ -658,50 +655,9 @@ static int release_nested_reports(void)
     return 0;
 }
 
-static atomic_uint attachment_cleanup_calls;
-static atomic_uint attachment_cleanup_failures;
 static uint64_t previous_attachment;
-static _Thread_local uint64_t cleanup_attachment;
 
-#ifdef _WIN32
-static _Thread_local DWORD attachment_native_thread;
-#else
-static _Thread_local pthread_t attachment_native_thread;
-#endif
-
-static uint32_t attachment_cleanup(uint64_t identity)
-{
-    int same_thread;
-
-#ifdef _WIN32
-    same_thread = attachment_native_thread == GetCurrentThreadId();
-#else
-    same_thread = pthread_equal(attachment_native_thread, pthread_self());
-#endif
-
-    if (!same_thread ||
-        identity == 0 ||
-        identity != cleanup_attachment ||
-        bray_runtime_current_native_thread_identity() != 0 ||
-        bray_runtime_thread_attachment_enter() != 4)
-        atomic_fetch_add(&attachment_cleanup_failures, 1);
-
-    atomic_fetch_add(&attachment_cleanup_calls, 1);
-
-    return 1;
-}
-
-static atomic_uint registered_cleanup_calls;
-
-static uint32_t registered_cleanup(uint64_t identity)
-{
-    (void)identity;
-    atomic_fetch_add(&registered_cleanup_calls, 1);
-
-    return 0;
-}
-
-static int attach_with_cleanup(void)
+static int attach_new_thread(void)
 {
     uint32_t entered = bray_runtime_thread_attachment_enter();
 
@@ -724,18 +680,9 @@ static int attach_with_cleanup(void)
         return 21;
 
     previous_attachment = identity;
-    cleanup_attachment = identity;
-
-#ifdef _WIN32
-    attachment_native_thread = GetCurrentThreadId();
-#else
-    attachment_native_thread = pthread_self();
-#endif
 
     if (bray_runtime_thread_attachment_enter() != 0 ||
-        bray_runtime_current_native_thread_identity() != identity ||
-        bray_runtime_thread_attachment_cleanup(attachment_cleanup) != 0 ||
-        bray_runtime_thread_attachment_cleanup(attachment_cleanup) != 4)
+        bray_runtime_current_native_thread_identity() != identity)
         return 22;
 
     return 0;
@@ -749,7 +696,7 @@ static void* attached_native_thread(void* context)
 {
     int* status = context;
 
-    *status = attach_with_cleanup();
+    *status = attach_new_thread();
     return 0;
 }
 
@@ -955,30 +902,9 @@ static int check_primitive_attachment(void)
 
     atomic_store(&reject_allocations, 0);
 
-    if (bray_runtime_thread_attachment_enter() != 0)
+    if (bray_runtime_thread_attachment_enter() != 0 || bray_runtime_thread_attachment_leave() != 0)
         return 31;
 
-    uint64_t registered_owner_identity = bray_runtime_current_native_thread_identity();
-    unsigned registration_allocations = atomic_load(&allocation_attempts);
-
-    // A native cleanup callback cannot unwind into the runtime, so registering it
-    // admits no report capacity. It succeeds while allocation is rejected.
-    atomic_store(&reject_allocations, 1);
-    uint32_t registration = bray_runtime_thread_attachment_cleanup(registered_cleanup);
-
-    if (registration != 0 ||
-        atomic_load(&allocation_attempts) != registration_allocations ||
-        bray_runtime_current_native_thread_identity() != registered_owner_identity ||
-        bray_runtime_thread_attachment_leave() != 0 ||
-        bray_runtime_current_native_thread_identity() != 0 ||
-        atomic_load(&registered_cleanup_calls) != 1 ||
-        atomic_load(&attachment_cleanup_calls) != 0)
-    {
-        fprintf(stderr, "cleanup registration changed allocation or attachment state: status=%u\n", registration);
-        return 32;
-    }
-
-    atomic_store(&reject_allocations, 0);
     atomic_store(&reenter_allocation, 1);
 
     // An allocation can attach its thread once the host has formed.
@@ -991,15 +917,13 @@ static int check_primitive_attachment(void)
 
     bray_runtime_outgoing_discharge(&growth);
 
-    int status = attach_with_cleanup();
+    int status = attach_new_thread();
 
     if (status != 0)
         return status;
 
     if (atomic_load(&recursive_attachment_status) != 0 ||
         atomic_load(&recursive_attachment_leave_status) != 0 ||
-        bray_runtime_thread_attachment_mark_main() != 0 ||
-        bray_runtime_main_native_thread_identity() != previous_attachment ||
         bray_runtime_thread_attachment_leave() != 0 ||
         bray_runtime_current_native_thread_identity() != previous_attachment)
         return 24;
@@ -1014,10 +938,8 @@ static int check_primitive_attachment(void)
     }
 
     if (before != atomic_load(&allocation_attempts) ||
-        bray_runtime_thread_attachment_leave() != 1 ||
-        bray_runtime_current_native_thread_identity() != 0 ||
-        bray_runtime_main_native_thread_identity() != 0 ||
-        atomic_load(&attachment_cleanup_calls) != 1)
+        bray_runtime_thread_attachment_leave() != 0 ||
+        bray_runtime_current_native_thread_identity() != 0)
         return 26;
 
     atomic_store(&reject_allocations, 0);
@@ -1038,17 +960,12 @@ static int check_primitive_attachment(void)
         return 27;
 #endif
 
-    if (status != 0 ||
-        atomic_load(&attachment_cleanup_calls) != 2 ||
-        atomic_load(&attachment_cleanup_failures) != 0 ||
-        before != atomic_load(&allocation_attempts))
+    if (status != 0 || before != atomic_load(&allocation_attempts))
     {
         fprintf(
             stderr,
-            "native attachment exit failed: status=%d cleanups=%u failures=%u allocations=%u->%u\n",
+            "native attachment exit failed: status=%d allocations=%u->%u\n",
             status,
-            atomic_load(&attachment_cleanup_calls),
-            atomic_load(&attachment_cleanup_failures),
             before,
             atomic_load(&allocation_attempts)
         );
@@ -1081,18 +998,8 @@ static void* concurrent_attachment(void* context)
 {
     ConcurrentAttachment* attachment = context;
 
-#ifdef _WIN32
-    attachment_native_thread = GetCurrentThreadId();
-#else
-    attachment_native_thread = pthread_self();
-#endif
-
     attachment->status = bray_runtime_thread_attachment_enter();
     attachment->identity = bray_runtime_current_native_thread_identity();
-    cleanup_attachment = attachment->identity;
-
-    if (attachment->status == 0)
-        attachment->status = bray_runtime_thread_attachment_cleanup(attachment_cleanup);
 
     atomic_fetch_add_explicit(&concurrent_ready, 1, memory_order_release);
 
@@ -1114,7 +1021,6 @@ static void* concurrent_attachment(void* context)
 static int check_concurrent_attachments(void)
 {
     ConcurrentAttachment attachments[concurrent_threads] = {0};
-    unsigned before = atomic_load(&attachment_cleanup_calls);
 
 #ifdef _WIN32
     HANDLE threads[concurrent_threads];
@@ -1175,10 +1081,6 @@ static int check_concurrent_attachments(void)
         if (attachments[index].status != 0)
             status = 38;
     }
-
-    if (atomic_load(&attachment_cleanup_calls) != before + concurrent_threads ||
-        atomic_load(&attachment_cleanup_failures) != 0)
-        status = 41;
 
     return status;
 }

@@ -235,14 +235,6 @@ trusted internal func invoke_retaining(
     return (progress, status);
 }
 
-// The native caller retains these distinct writable slots independently of the
-// dispatched frame and every provider callback, including consuming retirement.
-trusted internal predicate destinations(
-    pointer: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
-    records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
-);
-
 // Runs after the invocation passed readiness. Its output destinations remain
 // owned while frame records transfer into them.
 trusted internal func prepare_outputs(

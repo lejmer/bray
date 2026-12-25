@@ -1,4 +1,4 @@
-use super::fixtures::{production_host_compilation, standard_library};
+use super::fixtures::standard_library;
 use crate::test_support::{FixtureCases, source_function_body_key};
 use bray_diagnostics::DiagnosticKind;
 
@@ -82,57 +82,50 @@ fn async_ownership_composition_rejects_fabricated_and_moved_owners() {
 
 #[test]
 #[ignore = "tier:proof"]
-fn composition_requires_the_exact_parent_token_continuation_and_origin() {
-    for (parent, token, state, origin, destination, abandoning, valid) in [
-        ("parent", "token", "state", "origin", "destination", 0, true),
-        ("other", "token", "state", "origin", "destination", 0, false),
-        ("parent", "other_token", "state", "origin", "destination", 0, false),
-        ("parent", "token", "other_state", "origin", "destination", 0, false),
-        ("parent", "token", "state", "other_origin", "destination", 0, false),
-        ("parent", "token", "state", "origin", "other_destination", 0, false),
-        ("parent", "token", "state", "origin", "destination", 1, true),
-        ("parent", "other_token", "state", "origin", "destination", 1, false),
-    ] {
+fn composition_requires_the_exact_pending_owner() {
+    let cases = [
+        ("", false),
+        (
+            "requires(trusted bray.runtime.bootstrap.activation.composition.composition_pending(owner = &other))",
+            false,
+        ),
+        (
+            "requires(trusted bray.runtime.bootstrap.activation.composition.composition_pending(owner = &owner))",
+            true,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(case, (requirement, valid))| {
         let caller = format!(
             r#"
             trusted internal module bray.runtime.bootstrap;
 
-            using internal bray.runtime.bootstrap.activation;
+            using internal bray.runtime.bootstrap.activation.composition;
             using internal bray.runtime.bootstrap.entry;
             using internal bray.runtime.bootstrap.pool;
-            using core.memory;
-            trusted func production_probe(
-                pos parent: DataPointer<bray.runtime.bootstrap.activation.Header>,
-                pos other: DataPointer<bray.runtime.bootstrap.activation.Header>,
-                pos token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-                pos other_token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-                pos state: u32, pos other_state: u32, pos origin: u64, pos other_origin: u64,
-                pos destination: usize, pos other_destination: usize,
-                pos ready: FunctionPointer<bray.runtime.bootstrap.activation.callback.Ready>,
+            trusted func production_probe_{case}(
+                pos owner: bray.runtime.bootstrap.activation.composition.Composition,
+                pos other: bray.runtime.bootstrap.activation.composition.Composition,
             ) -> usize
                 requires(
-                    trusted bray.runtime.bootstrap.activation.execution.owned(pointer = parent),
                     trusted bray.runtime.bootstrap.pool.protocol_access(),
                     trusted bray.runtime.bootstrap.entry.native_entry(),
-                    trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Ready>(pointer = ready),
-                    trusted bray.runtime.bootstrap.activation.composition.authorized(
-                        parent = {parent}, token = {token}, state = {state}, origin = {origin}, destination = {destination}, disposition = {abandoning}
-                    ),
                 )
+                {requirement}
             {{
-                return bray.runtime.bootstrap.activation.composition.compose(parent, token, state, origin, destination, {abandoning}, ready);
+                return bray.runtime.bootstrap.activation.composition.compose_owned(owner);
             }}
         "#
         );
 
-        let compilation = production_host_compilation(&caller);
-
-        let lowered = crate::test_support::source_function_lowering(&compilation, "production_probe");
-
-        bray_testing::assert_goal_state_diagnostic_outcome(
-            lowered.diagnostics(),
+        (
+            caller,
             (!valid).then_some(DiagnosticKind::CheckingTrustedObligationNotProven),
-            &caller,
-        );
-    }
+            "return bray.runtime.bootstrap.activation.composition.compose_owned(owner)",
+            "composition_owned",
+        )
+    });
+
+    super::fixtures::assert_production_contracts(cases);
 }

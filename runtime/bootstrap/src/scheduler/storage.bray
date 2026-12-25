@@ -112,10 +112,6 @@ trusted internal func lock(pos value: &Domain) -> std.sync.SpinLockGuard<State>
     return value.state.lock();
 }
 
-// The native caller transfers its actual queue owner exactly once. Other
-// retained queue owners remain independent of this native handle.
-trusted internal predicate retirement_entry(pointer: DataPointer<Reference>);
-
 trusted internal func destroy_reference(pos reference: Reference)
     requires(trusted retained(owner = &reference), trusted owned_reference(owner = &reference))
 {

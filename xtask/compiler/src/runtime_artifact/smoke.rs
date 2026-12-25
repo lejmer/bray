@@ -489,7 +489,6 @@ fn audit_bootstrap_link_map(map: &Path) -> Result<(), CommandError> {
         bray_runtime_abi::symbols::STRUCTURED_SHUTDOWN_SYMBOL,
         bray_runtime_abi::symbols::THREAD_ATTACHMENT_ENTER_SYMBOL,
         bray_runtime_abi::symbols::THREAD_ATTACHMENT_LEAVE_SYMBOL,
-        bray_runtime_abi::symbols::THREAD_ATTACHMENT_CLEANUP_SYMBOL,
         bray_runtime_abi::symbols::CURRENT_NATIVE_THREAD_IDENTITY_SYMBOL,
         bray_runtime_abi::symbols::PRODUCT_HOST_CONTROL_RUNTIME_SYMBOL,
         bray_runtime_abi::symbols::THREAD_ATTACHMENT_IDENTITY_SYMBOL,

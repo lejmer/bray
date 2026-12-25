@@ -18,7 +18,7 @@ use super::smoke::{command_output, standard_library};
 
 // Each fixture is built in development and release modes and must exit with its code. It must write one report line
 // for each cleanup failure that no code receives or for its failed entry, and nothing else.
-const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 42] = [
+const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 43] = [
     (
         "async-panicked-entry",
         include_str!("../../../fixtures/native-execution/async-panicked-entry.bray"),
@@ -160,6 +160,12 @@ const EXECUTION_FIXTURES: [(&str, &str, i32, usize); 42] = [
     (
         "deep-calls",
         include_str!("../../../fixtures/native-execution/deep-calls.bray"),
+        0,
+        0,
+    ),
+    (
+        "repeated-waits",
+        include_str!("../../../fixtures/native-execution/repeated-waits.bray"),
         0,
         0,
     ),
@@ -323,6 +329,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 | "async-root-retained-error-future"
                 | "async-refused-allocation"
                 | "async-refused-records"
+                | "repeated-waits"
                 | "thread-refused-allocation"
                 | "sync-async-finalizers"
                 | "async-failing-finalizers" => vec![probe.clone()],

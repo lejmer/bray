@@ -103,10 +103,6 @@ mod tests {
     #[test]
     fn report_provider_roles_have_one_owner() {
         for role in [
-            RuntimeAbiRole::ReportRecordAdmission,
-            RuntimeAbiRole::ReportRecordTake,
-            RuntimeAbiRole::ReportRecordExchange,
-            RuntimeAbiRole::ReportRecordAppend,
             RuntimeAbiRole::ReportConsumer,
             RuntimeAbiRole::ReportMessageCopy,
             RuntimeAbiRole::ReportMessageRelease,

@@ -25,8 +25,6 @@ trusted internal predicate native_primary_callbacks(primary: &ReportPrimary);
 
 trusted internal predicate native_report_callbacks(report: &PanicReportData);
 
-trusted internal predicate native_primary_slot_callbacks(pointer: DataPointer<ReportPrimary>);
-
 trusted internal predicate native_report_slot_callbacks(pointer: DataPointer<PanicReportData>);
 
 internal callable ReportConsumer =
@@ -87,34 +85,6 @@ trusted internal func report_primary_value(pos report: PanicReportData) -> Repor
         provider_context = report.provider_context,
         provider_callbacks = report.provider_callbacks,
     };
-}
-
-// The C producer guarantees typed optional callbacks and retains their providers.
-// Reading arbitrary initialized bytes cannot establish this protocol. The slot holds an empty primary afterwards, so a
-// failure before the caller fills it again leaves no second owner.
-trusted internal func take_primary(pos pointer: DataPointer<ReportPrimary>) -> ReportPrimary
-    requires(
-        trusted native_primary_slot_callbacks(pointer = pointer),
-        trusted core.memory.valid_write<ReportPrimary>(pointer = pointer, count = 1),
-        trusted core.memory.valid_read<ReportPrimary>(pointer = pointer, count = 1),
-        trusted core.memory.aligned_for<ReportPrimary>(pointer = pointer),
-        trusted core.memory.initialized_as<ReportPrimary>(pointer = pointer),
-    )
-    ensures(
-        trusted native_primary_callbacks(primary = &result),
-        trusted core.memory.valid_write<ReportPrimary>(pointer = pointer, count = 1),
-        trusted core.memory.aligned_for<ReportPrimary>(pointer = pointer),
-        trusted native_primary_slot_callbacks(pointer = pointer),
-        trusted core.memory.initialized_as<ReportPrimary>(pointer = pointer),
-    )
-    executes(total)
-    uses(raw_memory, unchecked_init)
-{
-    let primary: ReportPrimary = trusted std.memory.read<ReportPrimary>(pointer);
-
-    trusted std.memory.write<ReportPrimary>(pointer, empty_primary());
-
-    return primary;
 }
 
 trusted internal func primary_callbacks(pos primary: &ReportPrimary) -> (PanicMessageCopy?, PanicMessageRelease?)

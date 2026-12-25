@@ -232,39 +232,9 @@ trusted internal func activate_secured_record() -> ReportRecords
     }
 }
 
-@abi(c)
-trusted internal func report_records_admit(pos count: usize, pos destination: DataPointer<ReportRecords>) -> u32
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_write<ReportRecords>(pointer = destination, count = 1),
-        trusted core.memory.aligned_for<ReportRecords>(pointer = destination),
-        trusted core.memory.valid_read<ReportRecords>(pointer = destination, count = 1),
-        trusted core.memory.initialized_as<ReportRecords>(pointer = destination)
-    )
-    uses(raw_memory, unchecked_init)
-{
-    let output: ReportRecords = trusted std.memory.read<ReportRecords>(destination);
-    let (status, updated) = trusted admit_record_values(count, output, destination);
-
-    trusted std.memory.write<ReportRecords>(destination, updated);
-
-    return status;
-}
-
-trusted internal func admit_record_values(
-    pos count: usize,
-    pos mut output: ReportRecords,
-    pos destination: DataPointer<ReportRecords>
-) -> (u32, ReportRecords)
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_write<ReportRecords>(pointer = destination, count = 1),
-        trusted core.memory.aligned_for<ReportRecords>(pointer = destination),
-    )
-    ensures(
-        trusted core.memory.valid_write<ReportRecords>(pointer = destination, count = 1),
-        trusted core.memory.aligned_for<ReportRecords>(pointer = destination),
-    )
+// Reserves and activates `count` records as one chain. Refused memory leaves the pool unchanged.
+trusted internal func admit_records(pos count: usize) -> ReportRecords?
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut prepared = bray.runtime.bootstrap.pool.growth.empty();
 
@@ -278,7 +248,7 @@ trusted internal func admit_record_values(
 
             if count > maximum - pool.credits
             {
-                return (1, output);
+                return none;
             }
 
             let requested = pool.credits + count;
@@ -290,9 +260,10 @@ trusted internal func admit_record_values(
                 {
                     if !ready
                     {
-                        return (1, output);
+                        return none;
                     }
 
+                    let mut output = empty_records();
                     let mut remaining = count;
 
                     while remaining != 0
@@ -303,14 +274,14 @@ trusted internal func admit_record_values(
                         remaining -= 1;
                     }
 
-                    return (0, output);
+                    return output;
                 }
             };
         };
 
         if !bray.runtime.bootstrap.pool.growth.prepare(&mut prepared, request)
         {
-            return (1, output);
+            return none;
         }
     }
 }

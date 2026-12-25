@@ -8,25 +8,6 @@ using internal bray.runtime.bootstrap.entry;
 using internal bray.runtime.bootstrap.pool;
 using std.memory;
 
-// The current run exclusively dispatches this parent and retains this exact
-// inactive token slot. The admission callback checks the combined requirements
-// before either owner changes. No callback can consume either owner before this
-// call returns. Failure preserves both.
-//
-// Ordinary composition requires a distinct, uninitialized, correctly aligned
-// parent-frame destination large enough for this exact child result. The parent
-// retains it until the transferred outcome is consumed before cancellation.
-//
-// Abandonment requires destination zero and never enters the body.
-trusted internal predicate authorized(
-    parent: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-    state: u32,
-    origin: u64,
-    destination: usize,
-    disposition: u8,
-);
-
 trusted internal func compose_owned(pos mut owner: Composition) -> usize
     requires(
         trusted composition_pending(owner = &owner),

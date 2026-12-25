@@ -93,7 +93,7 @@ trusted func a_task_keeps_the_cause_of_its_first_wake()
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.wake_registration(
             &owner,
             task,
-            bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.WAKE_TIMER,
+            bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT,
             40
         ) == 1
     );
@@ -111,7 +111,7 @@ trusted func a_task_keeps_the_cause_of_its_first_wake()
     {
         case ?ready
         {
-            assert(ready.cause == bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.WAKE_TIMER);
+            assert(ready.cause == bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT);
             assert(ready.queued_at == 40);
             assert(ready.wakes == 1);
         }

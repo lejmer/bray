@@ -11,12 +11,7 @@ trusted internal func prepare(pos input: Input, pos shape: bray.runtime.bootstra
     ensures(trusted prepared(owner = &result))
     uses(intrinsic)
 {
-    let mut destination = bray.runtime.bootstrap.storage.empty_lease();
-
-    let lease = trusted bray.runtime.bootstrap.storage.admit_value(
-        shape,
-        std.memory.address_of_mut<bray.runtime.bootstrap.storage.Lease>(&mut destination)
-    );
+    let lease = trusted bray.runtime.bootstrap.storage.admit_value(shape);
 
     if lease.slot != 0
     {
@@ -84,18 +79,16 @@ trusted internal func reserve_records(pos owner: &mut Prepared) -> bool
     requires(trusted prepared(owner = &owner.*), trusted bray.runtime.bootstrap.pool.protocol_access())
     ensures(trusted prepared(owner = &owner.*))
 {
-    // Native output writes target a separate value, then commit through the
-    // ordinary owner. Its preparation acquisition is never a native output slot.
-    let mut records = owner.records;
+    match consume trusted bray.runtime.bootstrap.admit_records(4)
+    {
+        case ?records
+        {
+            owner.records = records;
 
-    let status = trusted bray.runtime.bootstrap.report_records_admit(
-        4,
-        std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(&mut records)
-    );
-
-    owner.records = records;
-
-    return status == 0;
+            return true;
+        }
+        case none { return false; }
+    }
 }
 
 trusted internal func acquire_provider(pos owner: &mut Prepared) -> bool

@@ -10,13 +10,6 @@ using internal bray.runtime.bootstrap.activation;
 // Exact exclusive ownership keeps inspection from racing activation or disposal.
 trusted internal predicate inactive_owner(token: &bray.runtime.bootstrap.activation.Inactive);
 
-// The caller retains an exclusive inactive owner and this independent output
-// slot throughout the metadata callback. Neither may be activated by reentry.
-trusted internal predicate retained(
-    token: DataPointer<bray.runtime.bootstrap.activation.Inactive>,
-    output: DataPointer<Execution>,
-);
-
 trusted internal func read(
     pos token: &bray.runtime.bootstrap.activation.Producer,
     pos state: u32,

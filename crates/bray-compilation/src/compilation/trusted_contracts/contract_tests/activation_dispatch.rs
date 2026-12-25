@@ -14,7 +14,7 @@ fn inactive_exit_authority_requires_the_unchanged_whole_owner() {
         ),
         (
             r#"
-            selected.cleanup = none;
+            selected.domain_cleanup = none;
             inspect(&selected);
         "#,
             false,
@@ -25,7 +25,6 @@ fn inactive_exit_authority_requires_the_unchanged_whole_owner() {
                 {
                     identity = selected.identity,
                     native_thread = selected.native_thread,
-                    cleanup = none,
                     domain_cleanup = none
                 };
                 inspect(&fake);
@@ -43,12 +42,12 @@ fn inactive_exit_authority_requires_the_unchanged_whole_owner() {
             trusted internal module bray.runtime.bootstrap.host;
 
             trusted func inspect_{case}(pos owner: &AttachmentExit)
-                requires(trusted attachment_exit_inactive(owner = owner))
+                requires(trusted attachment_exit_selected(owner = owner))
             {{
             }}
 
             trusted func production_probe_{case}(pos mut selected: AttachmentExit)
-                requires(trusted attachment_exit_inactive(owner = &selected))
+                requires(trusted attachment_exit_selected(owner = &selected))
             {{
                 {body}
             }}
@@ -59,7 +58,7 @@ fn inactive_exit_authority_requires_the_unchanged_whole_owner() {
             caller,
             (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
             "inspect_",
-            "attachment_exit_inactive",
+            "attachment_exit_selected",
         )
     });
 
@@ -105,67 +104,6 @@ fn activation_dispatch_requires_exact_native_ownership() {
         );
 
         (caller, (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "let (progress, _, _, _) = bray.runtime.bootstrap.activation.execution.invoke", "selected")
-    });
-
-    super::fixtures::assert_production_contracts(cases);
-}
-
-#[test]
-#[ignore = "tier:proof"]
-fn native_activation_dispatch_requires_both_exact_callback_addresses() {
-    let cases = [
-        ("", false),
-        (
-            "requires(trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Invoke>(pointer = other), trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Ready>(pointer = ready))",
-            false,
-        ),
-        (
-            "requires(trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Invoke>(pointer = callback))",
-            false,
-        ),
-        (
-            "requires(trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Invoke>(pointer = callback), trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Ready>(pointer = other_ready))",
-            false,
-        ),
-        (
-            "requires(trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Invoke>(pointer = callback), trusted core.memory.callable_address_valid<bray.runtime.bootstrap.activation.callback.Ready>(pointer = ready))",
-            true,
-        ),
-    ].into_iter().enumerate().map(|(case, (requirement, valid))| {
-        let caller = format!(
-            r#"
-            trusted internal module bray.runtime.bootstrap;
-
-            using internal bray.runtime.bootstrap.activation;
-            using internal bray.runtime.bootstrap.entry;
-            using core.memory;
-            trusted func production_probe_{case}(
-                pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>,
-                pos callback: FunctionPointer<bray.runtime.bootstrap.activation.callback.Invoke>,
-                pos ready: FunctionPointer<bray.runtime.bootstrap.activation.callback.Ready>,
-                pos other_ready: FunctionPointer<bray.runtime.bootstrap.activation.callback.Ready>,
-                pos other: FunctionPointer<bray.runtime.bootstrap.activation.callback.Invoke>,
-                pos output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
-                pos records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
-            ) -> u32
-                requires(
-                    trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer),
-                    trusted bray.runtime.bootstrap.entry.native_entry(),
-                    trusted bray.runtime.bootstrap.pool.protocol_access(),
-                    trusted bray.runtime.bootstrap.activation.execution.destinations(pointer = pointer, output = output, records = records),
-                    trusted core.memory.valid_write<bray.runtime.bootstrap.activation.Progress>(pointer = output, count = 1),
-                    trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Progress>(pointer = output),
-                    trusted core.memory.valid_write<bray.runtime.bootstrap.ReportRecords>(pointer = records, count = 1),
-                    trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportRecords>(pointer = records),
-                )
-                {requirement}
-            {{
-                return bray.runtime.bootstrap.activation.execution.execute(pointer, callback, ready, 0, 0, output, records);
-            }}
-            "#
-        );
-
-        (caller, (!valid).then_some(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven), "return bray.runtime.bootstrap.activation.execution.execute", "callable_address_valid")
     });
 
     super::fixtures::assert_production_contracts(cases);
@@ -295,60 +233,6 @@ fn activation_callback_requires_one_exact_authorized_invocation() {
     );
 
     super::fixtures::assert_production_contracts(cases.chain(std::iter::once(double_invocation)));
-}
-
-#[test]
-#[ignore = "tier:proof"]
-fn active_snapshot_requires_exact_dispatch_ownership_and_retained_output() {
-    let cases = [
-        ("", "pointer", "output", Some("owned")),
-        ("other", "pointer", "output", Some("owned")),
-        ("pointer", "other", "output", Some("active_destination")),
-        ("pointer", "pointer", "other_output", Some("active_destination")),
-        ("pointer", "pointer", "output", None),
-    ].into_iter().enumerate().map(|(case, (owner, retained, output, missing))| {
-        let ownership = if owner.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "requires(trusted bray.runtime.bootstrap.activation.execution.owned(pointer = {owner}))"
-            )
-        };
-
-        let caller = format!(
-            r#"
-            trusted internal module bray.runtime.bootstrap;
-
-            using internal bray.runtime.bootstrap.activation;
-            using core.memory;
-            trusted func production_probe_{case}(
-                pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>,
-                pos other: DataPointer<bray.runtime.bootstrap.activation.Header>,
-                pos output: DataPointer<bray.runtime.bootstrap.activation.requirements.Execution>,
-                pos other_output: DataPointer<bray.runtime.bootstrap.activation.requirements.Execution>,
-            ) -> u32
-                {ownership}
-                requires(
-                    trusted bray.runtime.bootstrap.activation.requirements.active_destination(pointer = {retained}, output = {output}),
-                    trusted core.memory.valid_read<bray.runtime.bootstrap.activation.Header>(pointer = pointer, count = 1),
-                    trusted core.memory.initialized_as<bray.runtime.bootstrap.activation.Header>(pointer = pointer),
-                    trusted core.memory.aligned_for<bray.runtime.bootstrap.activation.Header>(pointer = pointer),
-                )
-            {{
-                return bray.runtime.bootstrap.activation.requirements.snapshot(pointer, 0, 0, 0, output);
-            }}
-            "#
-        );
-
-        (
-            caller,
-            missing.map(|_| bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-            "bray.runtime.bootstrap.activation.requirements.snapshot(pointer, 0, 0, 0, output)",
-            missing.unwrap_or_default(),
-        )
-    });
-
-    super::fixtures::assert_production_contracts(cases);
 }
 
 #[test]

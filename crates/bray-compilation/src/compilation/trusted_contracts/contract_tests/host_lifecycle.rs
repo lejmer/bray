@@ -16,8 +16,6 @@ fn production_retained_exit_execution_contracts_are_verified() {
         "insert_attachment",
         "enter_attachment_locked",
         "select_attachment_exit",
-        "publish_attachment_cleanup",
-        "store_attachment_cleanup",
         "release_attachment_exit",
     ] {
         let key = source_function_body_key(&compilation, name);
@@ -310,63 +308,4 @@ fn owned_exit_witnesses_move_into_their_consuming_operation() {
         "{:?}",
         compilation.check_diagnostics()
     );
-}
-
-#[test]
-#[ignore = "tier:proof"]
-fn cleanup_registration_requires_the_prepared_owner_and_exact_slot_lease() {
-    for (body, valid) in [
-        ("return store_attachment_cleanup(lease, selected, owner);", true),
-        ("return store_attachment_cleanup(other, selected, owner);", false),
-        (
-            r"let copied: AttachmentSelection =
-                {
-                    slot = { storage = selected.slot.storage },
-                    pending = selected.pending,
-                    status = selected.status
-                };
-                return store_attachment_cleanup(lease, &copied, owner);",
-            false,
-        ),
-        (
-            "owner.cleanup = none; return store_attachment_cleanup(lease, selected, owner);",
-            false,
-        ),
-    ] {
-        let caller = format!(
-            r#"
-            trusted internal module bray.runtime.bootstrap.host;
-
-            using core.memory;
-            func production_probe(pos lease: &HostLease, pos other: &HostLease,
-                pos selected: &AttachmentSelection, pos mut owner: AttachmentExit) -> u32
-                requires(
-                    trusted host_access_live(owner = &lease.acquisition),
-                    trusted host_access_live(owner = &other.acquisition),
-                    !selected.pending || trusted vacant_attachment_exit(slot = &selected.slot, lease = lease),
-                    !selected.pending || trusted core.memory.valid_write<(AttachmentExit?)>(pointer = selected.slot.storage, count = 1),
-                    !selected.pending || trusted core.memory.aligned_for<(AttachmentExit?)>(pointer = selected.slot.storage),
-                    trusted attachment_exit_inactive(owner = &owner),
-                    trusted prepared_attachment_exit(owner = &owner, slot = &selected.slot, lease = lease)
-                )
-                ensures(!selected.pending || !trusted vacant_attachment_exit(slot = &selected.slot, lease = lease))
-            {{
-                {body}
-            }}
-        "#
-        );
-
-        let compilation = production_host_compilation(&caller);
-
-        let checked = crate::test_support::source_function_lowering(&compilation, "production_probe");
-
-        assert_eq!(!checked.diagnostics().has_errors(), valid, "{body}: {checked:#?}");
-
-        if !valid {
-            bray_testing::assert_goal_state_diagnostic_kind(
-                checked.diagnostics(),
-                DiagnosticKind::CheckingTrustedObligationNotProven,
-            );
-        }
-    }
 }

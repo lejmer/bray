@@ -107,8 +107,6 @@ impl NativeEntryKind {
             | RuntimeAbiRole::RuntimeInitialization
             | RuntimeAbiRole::ThreadAttachmentEnter
             | RuntimeAbiRole::ThreadAttachmentLeave
-            | RuntimeAbiRole::ThreadAttachmentMarkMain
-            | RuntimeAbiRole::ThreadAttachmentCleanup
             | RuntimeAbiRole::ThreadStaticCleanupRegistration
             | RuntimeAbiRole::ProductHostControl
             | RuntimeAbiRole::UnattachedStaticControl

@@ -70,14 +70,13 @@ trusted internal func admit(pos count: usize) -> Owner
 
     trusted permit(&owner);
 
-    let mut destination = bray.runtime.bootstrap.empty_records();
-    let pointer = std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(&mut destination);
-
-    let (status, records) = trusted bray.runtime.bootstrap.admit_record_values(
-        count,
-        bray.runtime.bootstrap.empty_records(),
-        pointer
-    );
+    let (status, records): (u32, bray.runtime.bootstrap.ReportRecords) = match consume trusted bray.runtime.bootstrap.admit_records(
+        count
+    )
+    {
+        case ?records { yield (0, records); }
+        case none { yield (1, bray.runtime.bootstrap.empty_records()); }
+    };
 
     commit(&mut owner, status, records);
 

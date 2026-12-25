@@ -13,17 +13,12 @@ using internal bray.runtime.bootstrap.thread.destruction;
 
 trusted internal predicate attachment_exit_selected(owner: &AttachmentExit);
 
-// An inactive owner has not begun attachment exit. Changing
-// any field invalidates this witness, including changing a field back to None.
-trusted internal predicate attachment_exit_inactive(owner: &AttachmentExit);
-
 trusted internal predicate attachment_cleanup_completed(owner: &AttachmentRetirement);
 
 internal struct AttachmentExit
 {
     identity: u64;
     native_thread: u64;
-    mut cleanup: AttachmentCleanup?;
     mut domain_cleanup: DomainCleanup?;
 }
 
@@ -132,7 +127,9 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
     // The run that selected a control has ended, and the cleanup below ends the statics that its control can read.
     bray.runtime.bootstrap.entry.bridge.replace_control(0);
 
-    let mut failures = trusted cleanup_attachment_domains(&owner);
+    trusted cleanup_attachment_domains(&owner);
+
+    let mut failures: u32 = 0;
     let execution = trusted exchange_closing_execution(&owner, none);
 
     if execution matches ?_
@@ -178,7 +175,6 @@ internal struct AttachmentRetirement
                 native_thread = native_thread,
                 depth = 0,
                 closing = true,
-                cleanup = none,
                 execution = none,
                 worker = none,
                 domains = none
@@ -326,18 +322,13 @@ trusted internal func select_attachment_exit(
 
                 entry.closing = true;
 
-                match consume std.memory.take<AttachmentExit>(&mut entry.cleanup)
-                {
-                    case ?owner
+                return AttachmentExitSelection.Pending(
                     {
-                        let mut selected = owner;
-
-                        selected.domain_cleanup = domain_cleanup;
-
-                        return AttachmentExitSelection.Pending(selected);
+                        identity = scope.identity,
+                        native_thread = native_thread,
+                        domain_cleanup = domain_cleanup
                     }
-                    case none { return AttachmentExitSelection.Finished(4); }
-                }
+                );
             }
             case none { return AttachmentExitSelection.Finished(4); }
         }
@@ -433,7 +424,7 @@ trusted internal func bind_closing_execution(pos owner: &AttachmentExit)
 }
 
 // The selected closing epoch and its execution owner outlive every TLS and native callback.
-trusted internal func cleanup_attachment_domains(pos owner: &AttachmentExit) -> u32
+trusted internal func cleanup_attachment_domains(pos owner: &AttachmentExit)
     requires(
         trusted attachment_exit_selected(owner = owner),
         trusted bray.runtime.bootstrap.host.product.native_host(),
@@ -449,8 +440,7 @@ trusted internal func cleanup_attachment_domains(pos owner: &AttachmentExit) -> 
         trusted cleanup(owner.identity);
     }
 
-    // Source TLS cleanup has completed. Clear both native callback slots before
-    // the optional external callback, while its selected owner still retains context.
+    // Source TLS cleanup has completed. Clear both native callback slots, so that they do not run for this thread.
     let synchronization = trusted &synchronization_pointer().*;
 
     let callback_key = core.atomic.load<u64, 1>(&synchronization.key);
@@ -475,10 +465,4 @@ trusted internal func cleanup_attachment_domains(pos owner: &AttachmentExit) -> 
             trusted core.target.abort();
         }
     }
-
-    return match owner.cleanup
-    {
-        case ?cleanup { yield trusted cleanup(owner.identity); }
-        case none { yield 0; }
-    };
 }

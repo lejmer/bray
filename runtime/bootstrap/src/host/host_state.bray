@@ -11,10 +11,6 @@ using internal bray.runtime.bootstrap.entry.bridge;
 using internal std.platform;
 using internal std.memory;
 
-internal callable AttachmentCleanup =
-    @abi(c)
-    func(pos identity: u64) -> u32;
-
 // Product host support registers this with its first product. Only products create
 // thread domains, so a host without one leaves no domain for thread exit to clean.
 internal callable DomainCleanup =
@@ -110,7 +106,6 @@ internal struct Attachment
     mut native_thread: u64;
     mut depth: usize;
     mut closing: bool;
-    mut cleanup: AttachmentExit?;
     mut execution: ExecutionOwner?;
     mut worker: AttachedWorker?;
     mut domains: std.memory.RawBuffer<bray.runtime.bootstrap.host.product.ThreadDomain>?;

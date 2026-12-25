@@ -67,8 +67,8 @@ fn production_report_pool_mutation_requires_protocol_authority() {
             "bray.runtime.bootstrap.pool.lock()",
         ),
         (
-            "let mut records: bray.runtime.bootstrap.ReportRecords = bray.runtime.bootstrap.empty_records(); let status = bray.runtime.bootstrap.report_records_admit(1, std.memory.address_of_mut<bray.runtime.bootstrap.ReportRecords>(&mut records));",
-            "bray.runtime.bootstrap.report_records_admit(",
+            "let records = bray.runtime.bootstrap.admit_records(1);",
+            "bray.runtime.bootstrap.admit_records(1)",
         ),
         (
             "let records: bray.runtime.bootstrap.ReportRecords = { head = 1, tail = 1, count = 1 }; let result = bray.runtime.bootstrap.pop_record_value(records);",

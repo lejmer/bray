@@ -463,21 +463,21 @@ async func abandon(pos owner: Owner) { panic("body"); }
             trusted internal module bray.runtime.bootstrap.host;
             struct StoredExit { mut value: AttachmentExit; }
             func extract_nominal_witness(pos stored: StoredExit) -> AttachmentExit
-                requires(trusted attachment_exit_inactive(owner = &stored.value))
-                ensures(trusted attachment_exit_inactive(owner = &result))
+                requires(trusted attachment_exit_selected(owner = &stored.value))
+                ensures(trusted attachment_exit_selected(owner = &result))
             { return stored.value; }
             func retain_existing_exit(pos selected: AttachmentExit) -> (AttachmentExit, unit)
-                requires(trusted attachment_exit_inactive(owner = &selected))
-                ensures(trusted attachment_exit_inactive(owner = &result.0))
+                requires(trusted attachment_exit_selected(owner = &selected))
+                ensures(trusted attachment_exit_selected(owner = &result.0))
             { return (selected, unit); }
             func take_existing_exit(pos stored: (AttachmentExit, unit)) -> AttachmentExit
-                requires(trusted attachment_exit_inactive(owner = &stored.0))
-                ensures(trusted attachment_exit_inactive(owner = &result))
+                requires(trusted attachment_exit_selected(owner = &stored.0))
+                ensures(trusted attachment_exit_selected(owner = &result))
             { return stored.0; }
             func mutate_then_take(pos mut stored: (AttachmentExit, unit)) -> AttachmentExit
-                requires(trusted attachment_exit_inactive(owner = &stored.0))
-                ensures(trusted attachment_exit_inactive(owner = &result))
-            { stored.0.cleanup = none; return stored.0; }
+                requires(trusted attachment_exit_selected(owner = &stored.0))
+                ensures(trusted attachment_exit_selected(owner = &result))
+            { stored.0.domain_cleanup = none; return stored.0; }
         "#,
         );
 
@@ -561,11 +561,6 @@ async func abandon(pos owner: Owner) { panic("body"); }
             );
 
             for name in [
-                "select_cleanup_slot",
-                "prepare_attachment_cleanup",
-                "publish_attachment_cleanup",
-                "store_attachment_cleanup",
-                "thread_attachment_cleanup",
                 "select_attachment_exit",
                 "release_attachment_exit",
                 "finish_attachment",
@@ -576,28 +571,26 @@ async func abandon(pos owner: Owner) { panic("body"); }
 
                 assert!(!lowered.diagnostics().has_errors(), "{target:?}, {name}: {lowered:#?}");
 
-                if name != "prepare_attachment_cleanup" {
-                    let unit = crate::test_support::lowered_mir(&lowered);
+                let unit = crate::test_support::lowered_mir(&lowered);
 
-                    for operation in unit
-                        .blocks()
-                        .iter()
-                        .flat_map(|block| block.operations())
-                        .map(|operation| unit.operation(*operation).expect("fixture MIR operation must exist"))
+                for operation in unit
+                    .blocks()
+                    .iter()
+                    .flat_map(|block| block.operations())
+                    .map(|operation| unit.operation(*operation).expect("fixture MIR operation must exist"))
+                {
+                    if let bray_ir::MirOperationKind::AdmitOutgoing {
+                        owner: bray_ir::MirOutgoingOwner::Value(ty),
+                        ..
+                    } = operation.kind()
                     {
-                        if let bray_ir::MirOperationKind::AdmitOutgoing {
-                            owner: bray_ir::MirOutgoingOwner::Value(ty),
-                            ..
-                        } = operation.kind()
-                        {
-                            assert_eq!(
-                                compilation
-                                    .owner_outgoing_capacity(*ty, &crate::CancellationToken::new())
-                                    .expect("fixture `owner_outgoing_capacity` call must succeed"),
-                                0,
-                                "{target:?}, {name} must use existing backing"
-                            );
-                        }
+                        assert_eq!(
+                            compilation
+                                .owner_outgoing_capacity(*ty, &crate::CancellationToken::new())
+                                .expect("fixture `owner_outgoing_capacity` call must succeed"),
+                            0,
+                            "{target:?}, {name} must use existing backing"
+                        );
                     }
                 }
             }

@@ -102,9 +102,18 @@ extern void bray_allocation_probe_snapshot(unsigned*, unsigned*, size_t*, size_t
 extern void bray_runtime_panic_report_suppression(provider_report*, provider_report*);
 typedef struct
 {
-    size_t head, tail, count;
-} provider_records;
-extern uint32_t bray_runtime_report_records_admit(size_t, provider_records*);
+    size_t records;
+    const void* shapes;
+    size_t shape_count;
+} provider_bundle;
+typedef struct
+{
+    uint32_t state;
+    provider_report report;
+} provider_outcome;
+extern void bray_runtime_outgoing_admission(const provider_bundle*, provider_outcome*);
+extern uintptr_t bray_runtime_outgoing_activation(const void*, void*);
+extern void bray_runtime_outgoing_discharge(const provider_bundle*);
 
 static provider_report take_primary(provider_report* report)
 {
@@ -288,11 +297,17 @@ static void check_mixed_reports(const char* first, const char* second)
 
         // Native composition admits its outgoing record before accepting the
         // second primary, just as generated suppression does.
-        provider_records reservation = {0};
+        const provider_bundle bundle = {1, NULL, 0};
+        uintptr_t reserved = 0;
 
         if (index == 1)
         {
-            assert(bray_runtime_report_records_admit(1, &reservation) == 0);
+            provider_outcome admission = {0};
+
+            bray_runtime_outgoing_admission(&bundle, &admission);
+            assert(admission.state == 0);
+            reserved = bray_runtime_outgoing_activation(NULL, NULL);
+            bray_runtime_outgoing_discharge(&bundle);
         }
 
         produce_on_thread(produce, &reports[index]);
@@ -300,7 +315,7 @@ static void check_mixed_reports(const char* first, const char* second)
         if (index == 1)
         {
             assert(reports[index].reserved == 0);
-            reports[index].reserved = reservation.head;
+            reports[index].reserved = reserved;
         }
 
         provider_host_release((uintptr_t)&owners[index]);

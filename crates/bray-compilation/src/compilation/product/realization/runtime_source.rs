@@ -169,7 +169,6 @@ pub(super) fn runtime_source_contract_matches(
             | RuntimeAbiRole::ContextStorageExit
             | RuntimeAbiRole::ThreadAttachmentLeave
             | RuntimeAbiRole::ThreadAttachmentEnter
-            | RuntimeAbiRole::ThreadAttachmentMarkMain
             | RuntimeAbiRole::ThreadAttachmentIdentity
             | RuntimeAbiRole::ThreadStaticCleanupRegistration
             | RuntimeAbiRole::ProductHostControl
@@ -358,7 +357,6 @@ mod tests {
             (RuntimeAbiRole::SynchronousRootExecution, "root"),
             (RuntimeAbiRole::UnattachedRootExecution, "unattached_root"),
             (RuntimeAbiRole::ForeignCallbackExecution, "foreign"),
-            (RuntimeAbiRole::ThreadAttachmentMarkMain, "thread_attachment_mark_main"),
             (RuntimeAbiRole::ThreadStorageExit, "thread_storage_exit"),
             (RuntimeAbiRole::ContextStorageExit, "context_storage_exit"),
             (RuntimeAbiRole::ThreadAttachmentLeave, "thread_attachment_leave"),
@@ -616,7 +614,7 @@ mod tests {
             .expect("successful fixture query must contain its expected result");
 
         for role in [
-            RuntimeAbiRole::ReportRecordAppend,
+            RuntimeAbiRole::FrameCompletionMove,
             RuntimeAbiRole::ActivationCallback,
             RuntimeAbiRole::ActivationActionReadiness,
         ] {
@@ -627,7 +625,7 @@ mod tests {
             ] {
                 let signature = CodegenCallableSignature::new(
                     std::iter::once(CodegenParameterMapping::direct(parameter, None, [])).chain(
-                        (role == RuntimeAbiRole::ReportRecordAppend)
+                        (role == RuntimeAbiRole::FrameCompletionMove)
                             .then(|| CodegenParameterMapping::direct(pointer, None, [])),
                     ),
                     result,
@@ -945,7 +943,7 @@ mod tests {
             assert_eq!(
                 runtime_source_signature_matches(
                     &compilation,
-                    RuntimeAbiRole::ReportRecordAppend,
+                    RuntimeAbiRole::FrameCompletionMove,
                     &signature,
                     &CancellationToken::new(),
                     &mut bray_diagnostics::DiagnosticBag::new()

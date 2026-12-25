@@ -5,14 +5,6 @@ using core.target;
 using internal bray.runtime.bootstrap;
 using std.memory;
 
-// The claim retains these two independent native output slots. Producer
-// callbacks cannot alias them or consume their owner through same-run reentry.
-trusted internal predicate destinations(
-    root: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    output: DataPointer<bray.runtime.bootstrap.activation.Progress>,
-    records: DataPointer<bray.runtime.bootstrap.ReportRecords>,
-);
-
 trusted internal func snapshot(
     pos root: DataPointer<bray.runtime.bootstrap.activation.Header>,
     pos cancellation: bool

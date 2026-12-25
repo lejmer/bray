@@ -67,42 +67,6 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: []
             }
-            ReportRecordAdmission {
-                "Reserve records before a Rust producer accepts ownership.", "report_records_admit",
-                native: (REPORT_RECORDS_ADMIT_SYMBOL = "bray_runtime_report_records_admit", [Usize, Pointer] -> U32),
-                call_hook: (),
-                compiler: C [Usize, Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("report_records_admit"), host_control: false,
-                capabilities: [],
-                effects: [TransferCleanupIncident]
-            }
-            ReportRecordTake {
-                "Detach an admitted prefix without allocating.", "report_records_take",
-                native: (REPORT_RECORDS_TAKE_SYMBOL = "bray_runtime_report_records_take", [Pointer, Usize, Pointer] -> Void),
-                call_hook: (),
-                compiler: C [Pointer, Usize, Pointer] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("report_records_take"), host_control: false,
-                capabilities: [],
-                effects: [TransferCleanupIncident]
-            }
-            ReportRecordExchange {
-                "Exchange one owned record primary without releasing its payload.", "report_record_exchange",
-                native: (REPORT_RECORD_EXCHANGE_SYMBOL = "bray_runtime_report_record_exchange", [Usize, Pointer] -> Void),
-                call_hook: (),
-                compiler: C [Usize, Pointer] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("report_record_exchange"), host_control: false,
-                capabilities: [],
-                effects: [TransferCleanupIncident]
-            }
-            ReportRecordAppend {
-                "Splice exclusively owned chains in constant time.", "report_records_append",
-                native: (REPORT_RECORDS_APPEND_SYMBOL = "bray_runtime_report_records_append", [Pointer, Pointer] -> Void),
-                call_hook: (),
-                compiler: C [Pointer, Pointer] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("report_records_append"), host_control: false,
-                capabilities: [],
-                effects: [TransferCleanupIncident]
-            }
             CleanupIncidentConsumer {
                 "Report a borrowed cleanup failure that no code receives.", "cleanup_incident_consumer",
                 native: (CLEANUP_INCIDENT_CONSUMER_SYMBOL = "bray_runtime_cleanup_incident_consumer", [Pointer] -> U32),
@@ -258,24 +222,6 @@ macro_rules! runtime_role_catalog {
                 call_hook: (),
                 compiler: C [] -> U32,
                 owner: Bootstrap, availability: All, bootstrap: ("host.thread_attachment_leave"), host_control: false,
-                capabilities: [],
-                effects: [ObserveThreadAttachment]
-            }
-            ThreadAttachmentMarkMain {
-                "Select the current initialized attachment as the main thread.", "thread_attachment_mark_main",
-                native: (THREAD_ATTACHMENT_MARK_MAIN_SYMBOL = "bray_runtime_thread_attachment_mark_main", [] -> U32),
-                call_hook: (),
-                compiler: C [] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("host.thread_attachment_mark_main"), host_control: false,
-                capabilities: [],
-                effects: [ObserveThreadAttachment]
-            }
-            ThreadAttachmentCleanup {
-                "Bind existing exact-thread local cleanup to its primitive owner.", "thread_attachment_cleanup",
-                native: (THREAD_ATTACHMENT_CLEANUP_SYMBOL = "bray_runtime_thread_attachment_cleanup", [Pointer] -> U32),
-                call_hook: (),
-                compiler: C [Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("host.thread_attachment_cleanup"), host_control: false,
                 capabilities: [],
                 effects: [ObserveThreadAttachment]
             }

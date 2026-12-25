@@ -9,16 +9,9 @@ using internal bray.runtime.bootstrap;
 
 trusted internal predicate lease_slot(pointer: DataPointer<Lease>);
 
-trusted internal func admit_value(pos descriptor: Descriptor, pos destination: DataPointer<Lease>) -> Lease
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_write<Lease>(pointer = destination, count = 1),
-        trusted core.memory.aligned_for<Lease>(pointer = destination),
-    )
-    ensures(
-        trusted core.memory.valid_write<Lease>(pointer = destination, count = 1),
-        trusted core.memory.aligned_for<Lease>(pointer = destination),
-    )
+// Reserves storage of this shape for one owner. An empty lease means that the memory was refused.
+trusted internal func admit_value(pos descriptor: Descriptor) -> Lease
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut prepared = bray.runtime.bootstrap.pool.growth.empty();
 

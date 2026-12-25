@@ -376,6 +376,73 @@ static void check_refused_thread_statics(void)
     assert(result.status == 2 && result.thread_attachments == 0);
 }
 
+static _Thread_local int ending_thread;
+static unsigned ending_destroyed;
+
+static void ending_destroy(RunOutcome* outcome)
+{
+    // The exit runs on the ending thread, which can still enter and leave.
+    assert(ending_thread);
+    assert(bray_runtime_thread_attachment_enter() == 0 && bray_runtime_thread_attachment_leave() == 0);
+
+    ++ending_destroyed;
+    *outcome = (RunOutcome){0};
+}
+
+static StaticEntry ending_product_entry(size_t ordinal)
+{
+    StaticEntry entry = thread_product_entry(ordinal);
+
+    entry.destroy = ending_destroy;
+
+    return entry;
+}
+
+static const HostDescriptor ending_descriptor = {1, {7}, ending_product_entry, 2, NULL};
+
+#ifdef _WIN32
+static DWORD WINAPI end_without_leaving(void* context)
+#else
+static void* end_without_leaving(void* context)
+#endif
+{
+    ThreadRegistration registration = {(uintptr_t)&ending_descriptor, ending_product_entry(0).identity};
+
+    (void)context;
+    ending_thread = 1;
+
+    assert(bray_runtime_thread_attachment_enter() == 0);
+    assert(bray_runtime_thread_static_cleanup_registration(&registration) == 0);
+
+    return 0;
+}
+
+// A thread that ends while it is attached destroys its statics and releases its attachment.
+static void check_thread_end(void)
+{
+    HostObservation result;
+
+    product_failure = 0;
+
+    assert(bray_runtime_product_host_control((uintptr_t)&ending_descriptor, 0, &result) == 0);
+    assert(result.status == 0);
+
+#ifdef _WIN32
+    HANDLE thread = CreateThread(NULL, 0, end_without_leaving, NULL, 0, NULL);
+
+    assert(thread != NULL && WaitForSingleObject(thread, INFINITE) == WAIT_OBJECT_0);
+    CloseHandle(thread);
+#else
+    pthread_t thread;
+
+    assert(pthread_create(&thread, NULL, end_without_leaving, NULL) == 0 && pthread_join(thread, NULL) == 0);
+#endif
+
+    assert(ending_destroyed == 1);
+    assert(bray_runtime_product_host_control((uintptr_t)&ending_descriptor, 5, &result) == 0);
+    assert(result.status == 2 && result.thread_attachments == 0);
+}
+
 // A product stays open while a thread is attached or an external owner exists. An attachment counts before the
 // thread has used any static.
 static void check_product_obligations(void)
@@ -411,6 +478,7 @@ static void check_product_obligations(void)
 static void check_thread_product_teardown(void)
 {
     check_refused_thread_statics();
+    check_thread_end();
     check_product_obligations();
 
     static const HostDescriptor descriptor = {1, {5}, thread_product_entry, 2, NULL};
