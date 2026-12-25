@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_compiler_known::{
-    CatalogDeclarationSignature, CatalogGenericParameterKind, CompilerKnownCatalog, CompilerKnownDeclarationId,
+    CatalogDeclarationSignature, CatalogDeclarationSurfaceSyntax, CatalogGenericParameter, CatalogGenericParameterKind,
+    CompilerKnownCatalog, CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationId,
 };
 
 use crate::allocator::SymbolIdAllocator;
@@ -20,8 +21,36 @@ pub(super) struct CompilerKnownSignatureSymbols {
     pub(super) completion_children: BTreeMap<CompilerKnownDeclarationId, Box<[AnySymbolId]>>,
 }
 
-pub(super) fn allocate_signature_symbols(
+/// One declaration of the catalog with its syntax and its signature.
+pub(super) struct CatalogDeclaration<'a> {
+    pub(super) descriptor: &'a CompilerKnownDeclarationDescriptor,
+    pub(super) surface: &'a CatalogDeclarationSurfaceSyntax,
+    pub(super) signature: CatalogDeclarationSignature,
+}
+
+/// Returns the declarations of the catalog in its order.
+pub(super) fn catalog_declarations(
     catalog: &CompilerKnownCatalog,
+) -> Result<Vec<CatalogDeclaration<'_>>, CompilerKnownSymbolBuildError> {
+    catalog
+        .compiler_known_declarations()
+        .iter()
+        .map(|descriptor| {
+            let surface = catalog
+                .declaration_surface(descriptor.surface())
+                .ok_or(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() })?;
+
+            Ok(CatalogDeclaration {
+                descriptor,
+                surface,
+                signature: surface.signature(),
+            })
+        })
+        .collect()
+}
+
+pub(super) fn allocate_signature_symbols(
+    catalog_declarations: &[CatalogDeclaration<'_>],
     declaration_symbols: &BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
     declaration_keys: &BTreeMap<CompilerKnownDeclarationId, SymbolKey>,
     allocator: &mut SymbolIdAllocator,
@@ -29,9 +58,9 @@ pub(super) fn allocate_signature_symbols(
     let mut declarations = Vec::new();
     let mut receivers = Vec::new();
     let mut completion_children = BTreeMap::new();
-    let declared_names = declared_names(catalog, declaration_symbols)?;
+    let declared_names = declared_names(catalog_declarations, declaration_symbols)?;
 
-    for descriptor in catalog.compiler_known_declarations() {
+    for CatalogDeclaration { descriptor, signature, .. } in catalog_declarations {
         let owner = required_declaration_value(declaration_symbols, descriptor.id()).copied()?;
 
         if owner.kind() == SymbolKind::TrustedCapability {
@@ -40,12 +69,7 @@ pub(super) fn allocate_signature_symbols(
 
         let owner_key = required_declaration_value(declaration_keys, descriptor.id())?;
 
-        let Some(surface) = catalog.declaration_surface(descriptor.surface()) else {
-            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() });
-        };
-
-        let signature = surface.signature();
-        let children = signature_children(&signature, &declared_names);
+        let children = signature_children(signature, &declared_names);
         let origin = declaration_origin(descriptor.implementation_hook().is_some());
 
         let mut generic_children = Vec::new();
@@ -185,7 +209,7 @@ impl SignatureChildKind {
 
 fn signature_children(
     signature: &CatalogDeclarationSignature,
-    declared_names: &BTreeMap<SymbolName, Box<[CatalogGenericParameterKind]>>,
+    declared_names: &BTreeMap<SymbolName, &[CatalogGenericParameter]>,
 ) -> Vec<SignatureChild> {
     let mut children = Vec::new();
     let mut generic_ordinal = 0_u32;
@@ -239,7 +263,9 @@ fn signature_children(
         }
 
         let declared_kind = candidate.argument_of().and_then(|(declaration, ordinal)| {
-            declared_names.get(&SymbolName::try_new(declaration)?)?.get(ordinal).copied()
+            let parameter = declared_names.get(&SymbolName::try_new(declaration)?)?.get(ordinal)?;
+
+            Some(parameter.kind())
         });
 
         let kind = match declared_kind.unwrap_or(candidate.kind()) {
@@ -259,29 +285,18 @@ fn signature_children(
     children
 }
 
-/// Maps the name of every declaration to the categories of its generic parameters.
-fn declared_names(
-    catalog: &CompilerKnownCatalog,
+/// Maps the name of every declaration to its generic parameters.
+fn declared_names<'a>(
+    catalog_declarations: &'a [CatalogDeclaration<'_>],
     declaration_symbols: &BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
-) -> Result<BTreeMap<SymbolName, Box<[CatalogGenericParameterKind]>>, CompilerKnownSymbolBuildError> {
+) -> Result<BTreeMap<SymbolName, &'a [CatalogGenericParameter]>, CompilerKnownSymbolBuildError> {
     let mut names = BTreeMap::new();
 
-    for descriptor in catalog.compiler_known_declarations() {
+    for CatalogDeclaration { descriptor, surface, signature } in catalog_declarations {
         let symbol = required_declaration_value(declaration_symbols, descriptor.id()).copied()?;
 
-        let Some(surface) = catalog.declaration_surface(descriptor.surface()) else {
-            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() });
-        };
-
         if let Some(name) = super::lookup::member_name(surface, symbol.kind()) {
-            let parameters = surface
-                .signature()
-                .generic_parameters()
-                .iter()
-                .map(|parameter| parameter.kind())
-                .collect();
-
-            names.insert(name, parameters);
+            names.insert(name, signature.generic_parameters());
         }
     }
 

@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
@@ -456,7 +455,6 @@ pub struct PackageInterfaceSurface {
     pub(super) symbols: ImportedPackageIdentitySurface,
     pub(super) relationships: Arc<[SymbolRelationship]>,
     pub(super) exports: Arc<[ExportedLookupEdge]>,
-    pub(super) export_index: BTreeMap<(InterfaceSymbolId, SymbolName), usize>,
 }
 
 impl PackageInterfaceSurface {
@@ -504,9 +502,12 @@ impl PackageInterfaceSurface {
 
     /// Resolves one exported ordinary name from a package or module surface.
     pub fn exported_lookup(&self, owner: InterfaceSymbolId, name: &str) -> Option<&ExportedLookupEdge> {
-        let (_, index) = self.export_index.get_key_value(&(owner, SymbolName::try_new(name)?))?;
+        let position = self
+            .exports
+            .binary_search_by_key(&(owner, name), |edge| (edge.owner(), edge.name().as_str()))
+            .ok()?;
 
-        self.exports.get(*index)
+        Some(&self.exports[position])
     }
 }
 
