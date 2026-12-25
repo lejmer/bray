@@ -21,10 +21,19 @@ struct OrderedSet<Value>
 {
     internal mut tree: OrderedTree<OrderedSetItem<Value>>;
 
-    /// Creates an empty set able to retain at least `capacity` values without growing.
-    trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
+    /// Creates an empty set without allocating memory.
+    const construct() -> Self
     {
-        let tree: OrderedTree<OrderedSetItem<Value>> = try OrderedTree<OrderedSetItem<Value>>(capacity = capacity);
+        return
+        {
+            tree = OrderedTree<OrderedSetItem<Value>>(),
+        };
+    }
+
+    /// Creates an empty set able to retain at least `capacity` values without growing.
+    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    {
+        let tree: OrderedTree<OrderedSetItem<Value>> = try OrderedTree<OrderedSetItem<Value>>.with_capacity(capacity);
 
         return Ok(
             {

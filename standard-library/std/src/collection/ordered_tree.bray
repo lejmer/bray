@@ -86,7 +86,26 @@ internal struct OrderedTree<Item>
     mut used: usize;
     mut count: usize;
 
-    trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
+    const construct() -> Self
+    {
+        return
+        {
+            storage =
+            {
+                slots = std.memory.RawBuffer<Item>(),
+                occupancy =
+                {
+                    nodes = std.memory.RawBuffer<OrderedTreeNode>(),
+                },
+            },
+            root = none,
+            free = none,
+            used = 0,
+            count = 0,
+        };
+    }
+
+    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
     {
         let node_capacity: usize = ordered_tree_required_nodes(capacity);
 
@@ -99,10 +118,10 @@ internal struct OrderedTree<Item>
             {
                 storage =
                 {
-                    slots = try std.memory.RawBuffer<Item>(capacity = node_capacity * ORDERED_TREE_NODE_CAPACITY),
+                    slots = try std.memory.RawBuffer<Item>.with_capacity(node_capacity * ORDERED_TREE_NODE_CAPACITY),
                     occupancy =
                     {
-                        nodes = try std.memory.RawBuffer<OrderedTreeNode>(capacity = node_capacity),
+                        nodes = try std.memory.RawBuffer<OrderedTreeNode>.with_capacity(node_capacity),
                     },
                 },
                 root = none,

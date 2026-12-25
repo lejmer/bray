@@ -68,8 +68,8 @@ trusted internal func ordered_tree_reserve_nodes<Item>(
     }
 
     // The capacity follows from the nodes. When their allocation fails, larger item storage changes nothing.
-    let mut items: std.memory.RawBuffer<Item> = try std.memory.RawBuffer<Item>(
-        capacity = replacement * ORDERED_TREE_NODE_CAPACITY,
+    let mut items: std.memory.RawBuffer<Item> = try std.memory.RawBuffer<Item>.with_capacity(
+        replacement * ORDERED_TREE_NODE_CAPACITY,
     );
 
     let initialized_nodes: usize = std.memory.initialized_count<OrderedTreeNode>(&tree.storage.occupancy.nodes);

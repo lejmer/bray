@@ -36,7 +36,7 @@ using std.memory;
 
 func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut values: std.collection.Deque<u64> = try std.collection.Deque<u64>(capacity = 64);
+    let mut values: std.collection.Deque<u64> = try std.collection.Deque<u64>.with_capacity(64);
     let mut value: u64 = 0;
 
     while value < 64
@@ -139,7 +139,7 @@ using std.memory;
 
 func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut map: std.collection.HashMap<u64, u64> = try std.collection.HashMap<u64, u64>();
+    let mut map: std.collection.HashMap<u64, u64> = std.collection.HashMap<u64, u64>();
     let mut key: u64 = 0;
 
     while key < 4096
@@ -217,7 +217,7 @@ impl CollisionKeyHashable = CollisionKey(std.hash.Hashable<Sink>)
 func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut map: std.collection.HashMap<CollisionKey, u64> =
-        try std.collection.HashMap<CollisionKey, u64>(capacity = 48);
+        try std.collection.HashMap<CollisionKey, u64>.with_capacity(48);
 
     let mut value: u64 = 0;
 
@@ -277,8 +277,8 @@ using std.memory;
 
 func main() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut map: std.collection.OrderedMap<u64, u64> = try std.collection.OrderedMap<u64, u64>();
-    let mut set: std.collection.OrderedSet<u64> = try std.collection.OrderedSet<u64>();
+    let mut map: std.collection.OrderedMap<u64, u64> = std.collection.OrderedMap<u64, u64>();
+    let mut set: std.collection.OrderedSet<u64> = std.collection.OrderedSet<u64>();
     let mut value: u64 = 0;
 
     while value < 4096

@@ -160,7 +160,7 @@ impl CapturedOutputWriter = CapturedOutput(std.io.Writer)
 
 func main() -> Result<unit, std.io.IoError>
 {
-    let storage: std.bytes.Buffer = match std.bytes.Buffer(capacity = 4096)
+    let storage: std.bytes.Buffer = match std.bytes.Buffer.with_capacity(4096)
     {
         case Ok(buffer) { yield buffer; }
         case Error(_) { panic("captured output storage must be created"); }

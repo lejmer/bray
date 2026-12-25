@@ -289,7 +289,7 @@ async func reject_generator_admission()
 trusted async func represented_buffer()
     uses(foreign_call, raw_memory, unchecked_init)
 {
-    let mut owners: std.memory.RawBuffer<BufferOwner> = match std.memory.RawBuffer<BufferOwner>(capacity = 4)
+    let mut owners: std.memory.RawBuffer<BufferOwner> = match std.memory.RawBuffer<BufferOwner>.with_capacity(4)
     {
         case Ok(value) { yield value; }
         case Error(_) { panic("buffer layout"); }

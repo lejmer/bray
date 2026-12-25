@@ -158,7 +158,7 @@ func assert_matches_model(
 @test
 trusted func ordered_map_matches_a_model_under_mixed_updates() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut map: std.collection.OrderedMap<usize, u64> = try std.collection.OrderedMap<usize, u64>();
+    let mut map: std.collection.OrderedMap<usize, u64> = std.collection.OrderedMap<usize, u64>();
     let mut present: [bool; KEY_COUNT] = [false; KEY_COUNT];
     let mut values: [u64; KEY_COUNT] = [0; KEY_COUNT];
     let mut state: u64 = 1;
@@ -213,7 +213,7 @@ trusted func ordered_map_matches_a_model_under_mixed_updates() -> Result<unit, s
 /// arrive in steps of `stride`.
 trusted func assert_capacity_holds(stride: usize) -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut map: std.collection.OrderedMap<usize, u64> = try std.collection.OrderedMap<usize, u64>(capacity = 300);
+    let mut map: std.collection.OrderedMap<usize, u64> = try std.collection.OrderedMap<usize, u64>.with_capacity(300);
     let capacity: usize = map.capacity();
 
     assert(capacity >= 300);

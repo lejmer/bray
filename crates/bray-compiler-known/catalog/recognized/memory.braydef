@@ -526,20 +526,6 @@ scope StandardMemory at std.memory {
         surface { initialized: usize; }
     }
 
-    declaration StandardRawBufferConstructor {
-        owner StandardRawBuffer;
-        identity ordinal 0;
-        availability Allocation;
-
-        surface {
-            trusted construct(
-                capacity: usize,
-            ) -> Result<Self, MemoryLayoutError>
-                uses(manual_alloc)
-            {}
-        }
-    }
-
     declaration StandardSlotBuffer {
         identity name SlotBuffer;
         availability Allocation;

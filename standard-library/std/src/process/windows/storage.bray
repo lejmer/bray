@@ -88,7 +88,7 @@ trusted internal func windows_terminated_text(
 trusted internal func windows_buffer(pos size: usize) -> Result<std.memory.RawBuffer<u8>, std.platform.PlatformStatus>
     uses(unchecked_init)
 {
-    let mut buffer: std.memory.RawBuffer<u8> = match std.memory.RawBuffer<u8>(capacity = size)
+    let mut buffer: std.memory.RawBuffer<u8> = match std.memory.RawBuffer<u8>.with_capacity(size)
     {
         case Ok(value) { yield value; }
         case Error(_) { return Error(internal std.platform.exhausted_status()); }

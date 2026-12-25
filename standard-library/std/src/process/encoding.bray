@@ -33,7 +33,7 @@ trusted internal func context_table(pos storage: std.memory.RawBuffer<u8>, envir
 
     let created: Result<std.memory.RawBuffer<ProcessContextEntry>, std.memory.MemoryLayoutError> = std.memory.RawBuffer<
         ProcessContextEntry
-    >(capacity = count);
+    >.with_capacity(count);
 
     let mut entries: std.memory.RawBuffer<ProcessContextEntry> = match consume created
     {

@@ -99,7 +99,7 @@ func fail<T>(pos value: T)
 
 func fail_with_list() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut sessions: std.collection.List<Session> = try std.collection.List<Session>();
+    let mut sessions: std.collection.List<Session> = std.collection.List<Session>();
 
     try sessions.push(Session {});
     try sessions.push(Session {});

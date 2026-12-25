@@ -6,10 +6,19 @@ struct Buffer
 {
     internal mut storage: std.memory.RawBuffer<u8>;
 
-    /// Creates an empty byte buffer with an optional reserved capacity.
-    trusted construct(capacity: usize = 0) -> Result<Self, std.memory.MemoryLayoutError>
+    /// Creates an empty byte buffer without allocating memory.
+    const construct() -> Self
     {
-        let storage: std.memory.RawBuffer<u8> = try std.memory.RawBuffer<u8>(capacity = capacity);
+        return
+        {
+            storage = std.memory.RawBuffer<u8>(),
+        };
+    }
+
+    /// Creates an empty byte buffer with room for `capacity` bytes.
+    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    {
+        let storage: std.memory.RawBuffer<u8> = try std.memory.RawBuffer<u8>.with_capacity(capacity);
 
         let buffer: Buffer =
         {
@@ -27,10 +36,10 @@ struct Buffer
 
         if byte_count == 0
         {
-            return Buffer();
+            return Ok(Buffer());
         }
 
-        let mut buffer: Buffer = try Buffer();
+        let mut buffer: Buffer = Buffer();
 
         try internal std.memory.reserve_raw_buffer<u8>(
             &mut buffer.storage,

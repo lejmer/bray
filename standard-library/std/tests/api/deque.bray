@@ -72,7 +72,7 @@ func increment_all(pos values: &mut std.collection.Deque<usize>)
 func a_deque_keeps_its_order_while_its_storage_wraps_and_changes_size() -> Result<unit, std.memory.MemoryLayoutError>
 {
     // Pushes continue a run of numbers at both ends, so the two ends describe the whole content.
-    let mut values: std.collection.Deque<usize> = try std.collection.Deque<usize>(capacity = 0);
+    let mut values: std.collection.Deque<usize> = std.collection.Deque<usize>();
 
     let mut first: usize = 1000000;
     let mut end: usize = first;
@@ -146,7 +146,7 @@ func a_deque_keeps_its_order_while_its_storage_wraps_and_changes_size() -> Resul
 @test
 func a_full_wrapped_deque_grows_by_one_slot() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut values: std.collection.Deque<usize> = try std.collection.Deque<usize>(capacity = 5);
+    let mut values: std.collection.Deque<usize> = try std.collection.Deque<usize>.with_capacity(5);
     let size: usize = 5;
 
     for value in 0..size

@@ -57,10 +57,6 @@ struct ChildCommand
 
     construct(pos executable: std.path.Path) -> Result<Self, ChildError>
     {
-        let initial_arguments: std.collection.List<std.path.NativeText> = try empty_list<std.path.NativeText>(
-            kind = Creation
-        );
-
         let initial_environment: std.collection.List<EnvironmentEntry> = try inherited_environment();
 
         return Ok(
@@ -68,7 +64,7 @@ struct ChildCommand
                 state =
                 {
                     executable = executable,
-                    argument_values = initial_arguments,
+                    argument_values = std.collection.List<std.path.NativeText>(),
                     environment_values = initial_environment,
                     working_directory = none,
                     input_policy = ChildStreamPolicy.Inherit,
@@ -261,7 +257,7 @@ struct ChildProcess
 
 trusted internal func inherited_environment() -> Result<std.collection.List<EnvironmentEntry>, ChildError>
 {
-    let mut values: std.collection.List<EnvironmentEntry> = try empty_list<EnvironmentEntry>(kind = Creation);
+    let mut values: std.collection.List<EnvironmentEntry> = std.collection.List<EnvironmentEntry>();
 
     try append_inherited_environment(&mut values);
 
@@ -286,17 +282,6 @@ trusted internal func append_inherited_environment(
     }
 
     return Ok(unit);
-}
-
-trusted internal func empty_list<T>(kind: ChildErrorKind) -> Result<std.collection.List<T>, ChildError>
-{
-    let created: Result<std.collection.List<T>, std.memory.MemoryLayoutError> = std.collection.List<T>();
-
-    match consume created
-    {
-        case Ok(created_values) { return Ok(created_values); }
-        case Error(_) { return Error(internal std.process.allocation_child_error(kind = kind)); }
-    }
 }
 
 trusted internal func push_value<T>(
@@ -499,7 +484,7 @@ trusted internal func argument_spans(
     pos values: &std.collection.List<std.path.NativeText>
 ) -> Result<std.collection.List<&[u8]>, ChildError>
 {
-    let mut spans: std.collection.List<&[u8]> = try empty_list<&[u8]>(kind = Creation);
+    let mut spans: std.collection.List<&[u8]> = std.collection.List<&[u8]>();
 
     let entries: &[std.path.NativeText] = values.as_slice();
 
@@ -515,9 +500,7 @@ trusted internal func environment_spans(
     pos values: &std.collection.List<EnvironmentEntry>
 ) -> Result<std.collection.List<PlatformEnvironmentEntry>, ChildError>
 {
-    let mut spans: std.collection.List<PlatformEnvironmentEntry> = try empty_list<PlatformEnvironmentEntry>(
-        kind = Creation
-    );
+    let mut spans: std.collection.List<PlatformEnvironmentEntry> = std.collection.List<PlatformEnvironmentEntry>();
 
     let entries: &[EnvironmentEntry] = values.as_slice();
 

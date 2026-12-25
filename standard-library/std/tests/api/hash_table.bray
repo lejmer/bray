@@ -53,9 +53,10 @@ func assert_same_contents(pos map: &std.collection.HashMap<ClusteredKey, usize>,
 trusted func a_map_keeps_its_contents_while_clusters_grow_and_shrink() -> Result<unit, std.memory.MemoryLayoutError>
 {
     // The clusters fill most of the 16 groups, so they overlap and continue in the first group after the last one.
-    let mut map: std.collection.HashMap<ClusteredKey, usize> = try std.collection.HashMap<ClusteredKey, usize>(
-        capacity = 96
-    );
+    let mut map: std.collection.HashMap<ClusteredKey, usize> = try std.collection.HashMap<
+        ClusteredKey,
+        usize
+    >.with_capacity(96);
 
     let mut expected: [(usize?); 96] = [none; 96];
     let steps: usize = 6000;

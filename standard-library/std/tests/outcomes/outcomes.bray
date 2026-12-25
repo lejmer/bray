@@ -32,7 +32,7 @@ trusted internal func initialized_panicking_buffer() -> std.memory.RawBuffer<Pan
     let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = std.testing.assert_ok<
         std.memory.RawBuffer<PanickingBufferElement>,
         std.memory.MemoryLayoutError,
-    >(std.memory.RawBuffer<PanickingBufferElement>(capacity = 1));
+    >(std.memory.RawBuffer<PanickingBufferElement>.with_capacity(1));
 
     let value: PanickingBufferElement =
     {
@@ -368,10 +368,7 @@ trusted func raw_buffer_replace_preserves_destructor_panic()
 {
     let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = internal initialized_panicking_buffer();
 
-    let replacement: std.memory.RawBuffer<PanickingBufferElement> = std.testing.assert_ok<
-        std.memory.RawBuffer<PanickingBufferElement>,
-        std.memory.MemoryLayoutError,
-    >(std.memory.RawBuffer<PanickingBufferElement>(capacity = 0));
+    let replacement: std.memory.RawBuffer<PanickingBufferElement> = std.memory.RawBuffer<PanickingBufferElement>();
 
     trusted internal std.memory.raw_buffer_replace<PanickingBufferElement>(
         destination = &mut buffer,
@@ -394,7 +391,7 @@ trusted func raw_buffer_release_finishes_each_element_once()
     let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = std.testing.assert_ok<
         std.memory.RawBuffer<PanickingBufferElement>,
         std.memory.MemoryLayoutError,
-    >(std.memory.RawBuffer<PanickingBufferElement>(capacity = 2));
+    >(std.memory.RawBuffer<PanickingBufferElement>.with_capacity(2));
 
     internal std.memory.initialize_spare<PanickingBufferElement>(
         &mut buffer,

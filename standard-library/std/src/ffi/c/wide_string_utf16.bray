@@ -13,7 +13,7 @@ trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Resu
     let units: &[WideChar] = value.as_units();
     let count: usize = units.length();
 
-    let mut bytes: std.bytes.Buffer = match std.bytes.Buffer(capacity = count)
+    let mut bytes: std.bytes.Buffer = match std.bytes.Buffer.with_capacity(count)
     {
         case Ok(buffer) { yield buffer; }
         case Error(_) { return Error(StringError.Allocation); }
@@ -56,7 +56,7 @@ trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Resu
 /// `StringError.Allocation` when the owned wide string cannot be allocated.
 trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWideString, StringError>
 {
-    let mut units: std.collection.List<WideChar> = match std.collection.List<WideChar>(capacity = value.length())
+    let mut units: std.collection.List<WideChar> = match std.collection.List<WideChar>.with_capacity(value.length())
     {
         case Ok(list) { yield list; }
         case Error(_) { return Error(StringError.Allocation); }

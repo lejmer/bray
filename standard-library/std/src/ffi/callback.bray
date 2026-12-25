@@ -8,7 +8,7 @@ struct CallbackContext<State>
 
     trusted construct(pos state: State) -> Result<Self, std.memory.MemoryLayoutError>
     {
-        let mut storage: std.memory.RawBuffer<State> = try std.memory.RawBuffer<State>(capacity = 1);
+        let mut storage: std.memory.RawBuffer<State> = try std.memory.RawBuffer<State>.with_capacity(1);
 
         internal std.memory.initialize_spare<State>(&mut storage, state);
 

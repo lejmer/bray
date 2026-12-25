@@ -54,7 +54,7 @@ const LARGE_COUNT: usize = 1000;
 
 trusted func scrambled_list() -> Result<std.collection.List<u32>, std.memory.MemoryLayoutError>
 {
-    let mut values: std.collection.List<u32> = try std.collection.List<u32>(capacity = LARGE_COUNT);
+    let mut values: std.collection.List<u32> = try std.collection.List<u32>.with_capacity(LARGE_COUNT);
     let mut state: u32 = 1;
 
     for _ in 0..LARGE_COUNT
@@ -104,7 +104,7 @@ trusted func sort_unstable_orders_a_large_list() -> Result<unit, std.memory.Memo
 @test
 trusted func sort_stable_keeps_the_order_of_equal_owned_values() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut values: std.collection.List<KeyedValue> = try std.collection.List<KeyedValue>();
+    let mut values: std.collection.List<KeyedValue> = std.collection.List<KeyedValue>();
     let count: u32 = 200;
     let mut state: u32 = 1;
 
@@ -132,7 +132,7 @@ trusted func sort_stable_keeps_the_order_of_equal_owned_values() -> Result<unit,
 @test
 trusted func sorting_leaves_empty_and_single_element_lists_unchanged() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut values: std.collection.List<u32> = try std.collection.List<u32>();
+    let mut values: std.collection.List<u32> = std.collection.List<u32>();
 
     values.sort_stable();
     values.sort_unstable();
@@ -151,7 +151,9 @@ trusted func sorting_leaves_empty_and_single_element_lists_unchanged() -> Result
 /// Creates a full deque whose values continue at the start of the storage after its first half.
 trusted func wrapped_deque(count: u32) -> Result<std.collection.Deque<KeyedValue>, std.memory.MemoryLayoutError>
 {
-    let mut values: std.collection.Deque<KeyedValue> = try std.collection.Deque<KeyedValue>(capacity = count as usize);
+    let mut values: std.collection.Deque<KeyedValue> = try std.collection.Deque<KeyedValue>.with_capacity(
+        count as usize
+    );
 
     for _ in 0..count / 2
     {
@@ -219,7 +221,7 @@ trusted func sort_unstable_orders_a_wrapped_deque() -> Result<unit, std.memory.M
 @test
 trusted func deque_search_uses_logical_positions() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut values: std.collection.Deque<i32> = try std.collection.Deque<i32>(capacity = 3);
+    let mut values: std.collection.Deque<i32> = try std.collection.Deque<i32>.with_capacity(3);
 
     try values.push_back(0);
     try values.push_back(0);
@@ -242,7 +244,7 @@ trusted func deque_search_uses_logical_positions() -> Result<unit, std.memory.Me
 @test
 trusted func find_returns_the_first_equal_element() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut values: std.collection.List<i32> = try std.collection.List<i32>();
+    let mut values: std.collection.List<i32> = std.collection.List<i32>();
 
     try values.push(4);
     try values.push(2);
@@ -257,7 +259,7 @@ trusted func find_returns_the_first_equal_element() -> Result<unit, std.memory.M
 @test
 trusted func binary_search_finds_every_element_of_a_sorted_list() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    let mut values: std.collection.List<u32> = try std.collection.List<u32>();
+    let mut values: std.collection.List<u32> = std.collection.List<u32>();
 
     let count: u32 = 33;
 
@@ -333,7 +335,7 @@ trusted func a_failed_comparison_leaves_every_value_in_the_list() -> Result<unit
     let count: u32 = 40;
 
     {
-        let mut values: std.collection.List<FallibleValue> = try std.collection.List<FallibleValue>();
+        let mut values: std.collection.List<FallibleValue> = std.collection.List<FallibleValue>();
 
         for key in 0..count
         {

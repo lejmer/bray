@@ -80,23 +80,23 @@ trusted internal func spawn_storage(
         };
     }
 
-    let mut text: std.memory.RawBuffer<u8> = match std.memory.RawBuffer<u8>(capacity = total)
+    let mut text: std.memory.RawBuffer<u8> = match std.memory.RawBuffer<u8>.with_capacity(total)
     {
         case Ok(value) { yield value; }
         case Error(_) { return Error(internal std.platform.exhausted_status()); }
     };
 
-    let mut argument_pointers: std.memory.RawBuffer<DataPointer<u8>> = match std.memory.RawBuffer<DataPointer<u8>>(
-        capacity = argument_count + 2
-    )
+    let mut argument_pointers: std.memory.RawBuffer<DataPointer<u8>> = match std.memory.RawBuffer<
+        DataPointer<u8>
+    >.with_capacity(argument_count + 2)
     {
         case Ok(value) { yield value; }
         case Error(_) { return Error(internal std.platform.exhausted_status()); }
     };
 
-    let mut environment_pointers: std.memory.RawBuffer<DataPointer<u8>> = match std.memory.RawBuffer<DataPointer<u8>>(
-        capacity = environment_count + 1
-    )
+    let mut environment_pointers: std.memory.RawBuffer<DataPointer<u8>> = match std.memory.RawBuffer<
+        DataPointer<u8>
+    >.with_capacity(environment_count + 1)
     {
         case Ok(value) { yield value; }
         case Error(_) { return Error(internal std.platform.exhausted_status()); }
