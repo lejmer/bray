@@ -61,32 +61,43 @@ fn exact_native_binding_replaces_imported_mir_and_missing_binding_falls_back() {
             .all(|instance| !matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_)))
     );
 
-    for dependency in [
-        generic_dependency_from_fixture(true, false, fixture),
-        dependency_from_fixture_with_native(
+    let fallback = native_fixture_reachability(generic_dependency_from_fixture(true, false, fixture))
+        .expect("missing native specialization must use imported MIR");
+
+    assert!(
+        fallback
+            .graph()
+            .instances()
+            .iter()
+            .any(|instance| matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_)))
+    );
+
+    assert_eq!(fallback.selected_native_units().count(), 0);
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn unoptimized_products_reuse_optimized_code_but_not_the_reverse() {
+    let unoptimized = CodegenOptions::default();
+    let optimized = unoptimized.with_optimization(OptimizationLevel::Full);
+
+    for (published, requested, reused) in [(optimized, unoptimized, 1), (unoptimized, optimized, 0)] {
+        let dependency = dependency_from_fixture_with_native(
             true,
             false,
-            fixture,
-            Some((
-                CodegenOptions::default().with_optimization(OptimizationLevel::Full),
-                false,
-                false,
-                None,
-            )),
-        ),
-    ] {
-        let fallback =
-            native_fixture_reachability(dependency).expect("missing native specialization must use imported MIR");
-
-        assert!(
-            fallback
-                .graph()
-                .instances()
-                .iter()
-                .any(|instance| matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_)))
+            GenericDependencyFixture {
+                source: HOT_INCREMENT_DEPENDENCY,
+                runtime_frames: &[],
+                executable_templates: 1,
+                platform_service: None,
+            },
+            Some((published, false, false, None)),
         );
 
-        assert_eq!(fallback.selected_native_units().count(), 0);
+        let compilation = native_fixture_compilation(dependency, ProductKind::Executable, None);
+        let reachability = product_codegen_reachability(&compilation, requested).expect("imported callable must plan");
+
+        assert_eq!(reachability.selected_native_units().count(), reused, "{published:?}");
     }
 }
 
@@ -208,7 +219,7 @@ fn native_reuse_defers_optional_executable_body_decoding() {
         true,
         fixture,
         Some((
-            CodegenOptions::default().with_optimization(OptimizationLevel::Full),
+            CodegenOptions::default().with_optimization(OptimizationLevel::Basic),
             false,
             false,
             None,
