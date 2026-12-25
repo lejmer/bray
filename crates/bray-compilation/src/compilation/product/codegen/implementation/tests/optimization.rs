@@ -280,6 +280,65 @@ fn empty_normal_reports_do_not_write_the_callers_outcome() {
 
 #[test]
 #[ignore = "tier:native"]
+fn only_normal_returns_state_that_the_outcome_is_empty() {
+    // The loop uses one outcome for each call, and `checked` receives it as well.
+    let source = r"
+        module app;
+        func checked(pos allowed: bool, pos value: u64) -> u64 {
+            assert(allowed);
+            return value;
+        }
+        func repeated(pos limit: u64) -> u64 {
+            let mut sum: u64 = 0;
+            while sum < limit { sum += checked(sum != 7, 1); }
+            return sum;
+        }
+    ";
+
+    let (backend, compilation) = codegen_compilation(source_request_with_runtime(
+        &[source],
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
+    ));
+
+    let plan = super::support::compilation::development_native_plan(&compilation)
+        .expect("test library must reach native lowering");
+
+    let returning_blocks = |optimization| {
+        super::support::artifacts::generated_artifacts_of_kind_with_options(
+            &backend,
+            &plan,
+            bray_codegen::BackendArtifactKind::UnoptimizedBackendIr,
+            &plan.options().with_optimization(optimization),
+        )
+        .into_iter()
+        .flat_map(|bytes| {
+            String::from_utf8(bytes)
+                .expect("backend IR is UTF-8")
+                .split("\n\n")
+                .filter(|block| block.contains("  ret "))
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>()
+    };
+
+    let blocks = returning_blocks(bray_codegen::OptimizationLevel::Full);
+    let (failed, normal): (Vec<_>, Vec<_>) = blocks.iter().partition(|block| block.starts_with("outcome.propagated"));
+
+    assert!(!failed.is_empty() && !normal.is_empty(), "{blocks:#?}");
+    assert!(normal.iter().all(|block| block.contains("llvm.assume")), "{normal:#?}");
+    assert!(!failed.iter().any(|block| block.contains("llvm.assume")), "{failed:#?}");
+
+    // Nothing reads the statements when the backend does not optimize.
+    assert!(
+        !returning_blocks(bray_codegen::OptimizationLevel::None)
+            .iter()
+            .any(|block| block.contains("llvm.assume"))
+    );
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn inlined_normal_reports_transfer_directly_without_republishing_the_context() {
     let (backend, compilation) = codegen_compilation(source_request_with_runtime(
         &[r"

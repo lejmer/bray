@@ -484,7 +484,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     }
                 }
 
-                self.clear_moved_reports()?;
+                self.finish_normal_return()?;
                 llvm(self.builder.build_return(None))?;
             }
             CodegenResultMapping::Direct { ty, coercion, .. } => {
@@ -497,7 +497,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     None => self.abi_register_value(value, *ty)?,
                 };
 
-                self.clear_moved_reports()?;
+                self.finish_normal_return()?;
 
                 llvm(self.builder.build_return(Some(&value)))?;
             }
@@ -515,9 +515,25 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let value = self.convert(value, source_type, *pointee)?;
 
                 self.store_value(destination, value, *pointee)?;
-                self.clear_moved_reports()?;
+                self.finish_normal_return()?;
                 llvm(self.builder.build_return(None))?;
             }
+        }
+
+        Ok(())
+    }
+
+    /// Ends the work of a unit that succeeded, right before it returns to its caller.
+    fn finish_normal_return(&mut self) -> Result<(), CodegenFailure> {
+        self.clear_moved_reports()?;
+
+        // The caller takes a filled outcome for a failure, so each path that fills it leaves through a propagation.
+        // LLVM can't always see that. It keeps the check of the caller when the unit wrote through a pointer that could
+        // be the outcome as far as LLVM knows.
+        if let Some(outcome) = self.panic_report_context
+            && self.request.options().runs_backend_optimizations()
+        {
+            crate::translation::empty_outcome::assume_empty_outcome(self.module, &self.builder, outcome)?;
         }
 
         Ok(())
