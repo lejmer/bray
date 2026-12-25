@@ -1,5 +1,8 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeSet, HashMap};
+use std::hash::Hash;
 use std::sync::{Arc, Mutex};
+
+use bray_base::ContentHashBuilder;
 
 use super::{CompilationFactKey, FactCell, FactQueryError, SynchronizationComponent};
 
@@ -9,15 +12,16 @@ use super::{CompilationFactKey, FactCell, FactQueryError, SynchronizationCompone
 /// phase compute it again.
 #[derive(Debug)]
 pub(crate) struct FactCellMap<K, V> {
-    cells: Mutex<BTreeMap<K, Arc<FactCell<V>>>>,
+    // Keys contain the names and owners of what they identify, so comparing two of them takes long.
+    cells: Mutex<HashMap<K, Arc<FactCell<V>>, ContentHashBuilder>>,
 }
 
 impl<K, V> FactCellMap<K, V>
 where
-    K: Ord,
+    K: Eq + Hash,
 {
     pub(crate) fn new() -> Self {
-        Self { cells: Mutex::new(BTreeMap::new()) }
+        Self { cells: Mutex::new(HashMap::default()) }
     }
 
     pub(crate) fn cell(&self, key: K) -> Arc<FactCell<V>> {

@@ -9,7 +9,7 @@ use bray_syntax::{
     SyntaxKind, SyntaxToken, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node,
 };
 
-use super::lookup::{SemanticAvailability, declaration_for_syntax};
+use super::lookup::{SemanticAvailability, declaration_containers};
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::state::Compilation;
 use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
@@ -291,7 +291,7 @@ impl Compilation {
             .source_unit_syntax(source_id)
             .unwrap_or_else(|| panic!("indexed {source_id:?} has no syntax"));
 
-        let declarations = self.product_source_graph()?.declarations();
+        let declarations = declaration_containers(self.product_source_graph()?.declarations(), source_id);
         let symbols = self.symbol_graph()?;
         let binder = self.binding_context(cancellation)?;
         let mut paths = Vec::new();
@@ -300,7 +300,7 @@ impl Compilation {
             if let SyntaxWalkEvent::EnterNode(node) = event
                 && let Some(path) = node.cast::<bray_syntax::PathSyntax>()
                 && !path.is_recovered()
-                && let Some(declaration) = declaration_for_syntax(declarations, SyntaxAnchor::from_node(&path))
+                && let Some(&declaration) = declarations.innermost(SyntaxAnchor::from_node(&path))
                 && !matches!(
                     declaration.kind(),
                     bray_declarations::DeclarationKind::Module | bray_declarations::DeclarationKind::Using
@@ -365,7 +365,7 @@ impl Compilation {
             return Ok(());
         }
 
-        let declarations = self.product_source_graph()?.declarations();
+        let declarations = declaration_containers(self.product_source_graph()?.declarations(), source_id);
         let symbols = self.symbol_graph()?;
         let binder = self.binding_context(cancellation)?;
 
@@ -374,7 +374,7 @@ impl Compilation {
 
             let source = SyntaxAnchor::from_node(&path);
 
-            let Some(declaration) = declaration_for_syntax(declarations, source) else {
+            let Some(declaration) = declarations.innermost(source) else {
                 continue;
             };
 

@@ -17,7 +17,7 @@ use bray_symbols::{
 use bray_syntax::{AccessExpressionSyntax, PathSyntax, SourceSyntaxNode, SyntaxKind};
 
 use crate::compilation::Compilation;
-use crate::compilation::tooling::declaration_for_syntax;
+use crate::compilation::tooling::declaration_containers;
 use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
 
 impl Compilation {
@@ -152,6 +152,8 @@ impl Compilation {
             .source_reference_index(source, cancellation, QueryPriority::Background)?
             .expect("loaded source has a reference index");
 
+        let containers = declaration_containers(declarations, source);
+
         // The same name is written many times, and each one is compared with every `using` of its module.
         let mut written = BTreeSet::new();
 
@@ -165,7 +167,7 @@ impl Compilation {
 
                 let syntax = *reference;
 
-                let Some(declaration) = declaration_for_syntax(declarations, syntax) else {
+                let Some(declaration) = containers.innermost(syntax) else {
                     continue;
                 };
 
