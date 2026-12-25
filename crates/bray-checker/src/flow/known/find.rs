@@ -31,6 +31,17 @@ pub(in crate::flow) type Fact = (ExecutionCondition, bool);
 #[derive(Clone)]
 pub(in crate::flow) struct KnownFacts {
     pub(in crate::flow) blocks: Box<[BlockFacts]>,
+    /// How many path conditions the facts use.
+    pub(super) paths: u32,
+    /// The first path condition of each block where paths meet, when it has some. They are in the order of its edges.
+    pub(super) first_paths: HashMap<MirBlockId, u32>,
+    /// The calls that the body makes frames for, by the operation that makes each frame.
+    pub(super) frames: HashMap<MirOperationId, StartedCall>,
+}
+
+/// What the facts of a body decide about what its calls, its declaration and the types of its values ask for.
+#[derive(Default)]
+pub(in crate::flow) struct Decisions {
     /// The requirements of the body's calls that the facts don't prove.
     pub(in crate::flow) unproven: Vec<UnprovenRequirement>,
     /// What the body's own declaration promises and the facts don't prove where the body completes.
@@ -39,12 +50,6 @@ pub(in crate::flow) struct KnownFacts {
     pub(super) values: DecidedValues,
     /// The conditions that the body asked about and that the facts don't prove.
     pub(super) failed: Vec<ExecutionCondition>,
-    /// How many path conditions the facts use.
-    pub(super) paths: u32,
-    /// The first path condition of each block where paths meet, when it has some. They are in the order of its edges.
-    pub(super) first_paths: HashMap<MirBlockId, u32>,
-    /// The calls that the body makes frames for, by the operation that makes each frame.
-    pub(super) frames: HashMap<MirOperationId, StartedCall>,
 }
 
 /// What one block adds to what holds at the end of its immediate dominator.
@@ -121,46 +126,61 @@ pub(in crate::flow) struct BodyPremises<'body> {
     pub(in crate::flow) observed: HashMap<MirBlockId, ObservedTask>,
 }
 
-impl KnownFacts {
-    fn proves_everything(&self) -> bool {
+impl Decisions {
+    fn prove_everything(&self) -> bool {
         self.unproven.is_empty() && self.postconditions.is_empty() && self.values.unproven().next().is_none()
     }
 }
 
 impl BodyPremises<'_> {
     /// Finds the facts of the whole body, and decides what its calls require and what its declaration promises.
-    pub(in crate::flow) fn find(&self) -> Result<KnownFacts, SemanticValueStoreError> {
-        let known = self.find_keeping(self.facts.order(), &KeptFacts::new())?;
+    pub(in crate::flow) fn find(&self) -> Result<(KnownFacts, Decisions), SemanticValueStoreError> {
+        let mut decisions = Decisions::default();
+        let known = self.find_keeping(self.facts.order(), &KeptFacts::new(), Some(&mut decisions))?;
 
         // Most bodies prove everything without what their merges keep.
-        if known.proves_everything() {
-            return Ok(known);
+        if decisions.prove_everything() {
+            return Ok((known, decisions));
         }
 
-        let goals = known.failed.clone();
+        let known = self.find_with_merges(self.facts.order(), known, &decisions.failed, |found| {
+            let decisions = self.decide_all(found)?;
 
-        self.find_with_merges(self.facts.order(), known, &goals, |found| {
-            if found.proves_everything() {
+            Ok(if decisions.prove_everything() {
                 Vec::new()
             } else {
-                found.failed.clone()
-            }
-        })
+                decisions.failed
+            })
+        })?;
+
+        let decisions = self.decide_all(&known)?;
+
+        Ok((known, decisions))
+    }
+
+    /// Decides what the body's calls require and what its declaration promises, from facts of the whole body.
+    fn decide_all(&self, known: &KnownFacts) -> Result<Decisions, SemanticValueStoreError> {
+        let mut decisions = Decisions::default();
+
+        for block in self.facts.order() {
+            BlockPass::new(self, known, *block, Some(&mut decisions)).run()?;
+
+            self.check_meeting_values(known, *block, &mut decisions)?;
+        }
+
+        Ok(decisions)
     }
 
     /// Finds the facts of some blocks in one pass, given what their merges keep. `blocks` has every block that leads to one
-    /// of them, in order.
+    /// of them, in order. The pass also makes `decisions` when the caller wants them.
     pub(super) fn find_keeping(
         &self,
         blocks: &[MirBlockId],
         kept: &KeptFacts,
+        mut decisions: Option<&mut Decisions>,
     ) -> Result<KnownFacts, SemanticValueStoreError> {
         let mut known = KnownFacts {
             blocks: self.unit.blocks().iter().map(|_| BlockFacts::default()).collect(),
-            unproven: Vec::new(),
-            postconditions: Vec::new(),
-            values: DecidedValues::default(),
-            failed: Vec::new(),
             paths: self.cleanups.count(),
             first_paths: HashMap::new(),
             frames: HashMap::new(),
@@ -191,16 +211,14 @@ impl BodyPremises<'_> {
 
             known.blocks[block_index(*block)].start = start;
 
-            let found = BlockPass::new(self, &known, *block).run()?;
+            let found = BlockPass::new(self, &known, *block, decisions.as_deref_mut()).run()?;
 
             known.blocks[block_index(*block)].operations = found.operations;
-            known.unproven.extend(found.unproven);
-            known.postconditions.extend(found.postconditions);
-            known.values.extend(found.values);
-            known.failed.extend(found.failed);
             known.frames.extend(found.frames.into_iter().map(|call| (call.operation, call)));
 
-            self.check_meeting_values(&mut known, *block)?;
+            if let Some(decisions) = decisions.as_deref_mut() {
+                self.check_meeting_values(&known, *block, decisions)?;
+            }
         }
 
         Ok(known)

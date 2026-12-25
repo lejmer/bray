@@ -10,9 +10,9 @@ use bray_symbols::{
 };
 use num_bigint::BigInt;
 
-use super::find::{BodyPremises, Fact, KnownFacts, OperationFacts};
+use super::find::{BodyPremises, Decisions, Fact, KnownFacts, OperationFacts};
 use super::promises::{all_of, integer};
-use super::requirements::{DecidedValues, ValueChecks};
+use super::requirements::{OtherChanges, ValuePoints};
 use super::results::declared_call_result;
 use crate::ExecutionCondition;
 use crate::execution_guarantees::parts::{follow, part_of, part_within};
@@ -26,28 +26,22 @@ use crate::flow::suspension::ObservedTask;
 use crate::flow::terms::{ArgumentTerm, TermsAt, calculates_exactly};
 use crate::flow::unproven::{UnprovenPostcondition, UnprovenRequirement};
 
-/// What one block says and leaves unproven.
+/// What one block says.
 pub(super) struct FoundInBlock {
     pub(super) operations: Vec<OperationFacts>,
-    pub(super) unproven: Vec<UnprovenRequirement>,
-    pub(super) postconditions: Vec<UnprovenPostcondition>,
-    pub(super) values: DecidedValues,
-    /// Each condition that the block asked about without a proof.
-    pub(super) failed: Vec<ExecutionCondition>,
     /// The calls that the block makes frames for, which complete where the body awaits them.
     pub(super) frames: Vec<StartedCall>,
 }
 
-/// Finds what the operations of one block say, and decides what its calls require.
+/// Finds what the operations of one block say, and decides what its calls require when the caller wants the decisions.
 pub(super) struct BlockPass<'pass, 'body> {
     pub(super) premises: &'pass BodyPremises<'body>,
     pub(super) known: &'pass KnownFacts,
     pub(super) block: MirBlockId,
     operations: Vec<OperationFacts>,
-    unproven: Vec<UnprovenRequirement>,
-    postconditions: Vec<UnprovenPostcondition>,
-    pub(super) values: ValueChecks<'pass, 'body>,
-    pub(super) failed: Vec<ExecutionCondition>,
+    /// Has the decisions about the blocks before this one too.
+    pub(super) decisions: Option<&'pass mut Decisions>,
+    pub(super) points: ValuePoints<'pass, 'body>,
     /// What holds so far. Most blocks prove nothing, so the first proof collects it.
     pub(super) facts: Option<Facts>,
     /// A call that the pass just visited. What it promises speaks of what its arguments hold after it.
@@ -175,16 +169,19 @@ pub(super) fn is_trusted(predicate: &PredicateSemanticSummary) -> bool {
 }
 
 impl<'pass, 'body> BlockPass<'pass, 'body> {
-    pub(super) fn new(premises: &'pass BodyPremises<'body>, known: &'pass KnownFacts, block: MirBlockId) -> Self {
+    pub(super) fn new(
+        premises: &'pass BodyPremises<'body>,
+        known: &'pass KnownFacts,
+        block: MirBlockId,
+        decisions: Option<&'pass mut Decisions>,
+    ) -> Self {
         Self {
             premises,
             known,
             block,
             operations: Vec::new(),
-            unproven: Vec::new(),
-            postconditions: Vec::new(),
-            values: ValueChecks::new(premises, block),
-            failed: Vec::new(),
+            decisions,
+            points: ValuePoints::new(premises, block, OtherChanges::None),
             facts: None,
             started: None,
             frames: Vec::new(),
@@ -200,14 +197,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             }
         });
 
-        result.map(|()| FoundInBlock {
-            operations: self.operations,
-            unproven: self.unproven,
-            postconditions: self.postconditions,
-            values: self.values.decided,
-            failed: self.failed,
-            frames: self.frames,
-        })
+        result.map(|()| FoundInBlock { operations: self.operations, frames: self.frames })
     }
 
     fn visit(&mut self, location: BodyLocation, terms: &TermsAt<'_>) -> Result<(), SemanticValueStoreError> {
@@ -225,7 +215,9 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
 
         self.check_values(location, terms)?;
 
-        if let Some(completion) = completion_at(self.premises.unit, location) {
+        if self.decisions.is_some()
+            && let Some(completion) = completion_at(self.premises.unit, location)
+        {
             self.complete(location, &completion, terms)?;
         }
 
@@ -289,11 +281,21 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
 
         self.facts = Some(facts);
 
-        if !proven {
-            self.failed.push(goal.clone());
+        if let Some(decisions) = self.decisions.as_deref_mut().filter(|_| !proven) {
+            decisions.failed.push(goal.clone());
         }
 
         proven
+    }
+
+    /// Returns the decisions, to add what needs a condition, when the pass decides and what holds so far doesn't prove
+    /// the condition.
+    fn unproven(&mut self, goal: &ExecutionCondition) -> Option<&mut Decisions> {
+        if self.decisions.is_none() || self.proves(goal) {
+            return None;
+        }
+
+        self.decisions.as_deref_mut()
     }
 
     /// Decides what the body's declaration promises where the body completes.
@@ -329,8 +331,8 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
                 None => ExecutionCondition::unknown(),
             };
 
-            if !self.proves(&promised) {
-                self.postconditions.push(UnprovenPostcondition {
+            if let Some(decisions) = self.unproven(&promised) {
+                decisions.postconditions.push(UnprovenPostcondition {
                     clause,
                     source: source(unit, location),
                     evidence_ends: Vec::new(),
@@ -348,6 +350,7 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         call: &ContractCall<'_>,
         terms: &TermsAt<'_>,
     ) -> Result<(), SemanticValueStoreError> {
+        let premises = self.premises;
         let requirements = call.behaviors.invocation().predicate_requirements();
 
         let promises = call.constant().is_some()
@@ -380,9 +383,12 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
                 && predicate.domain() == PredicateDomain::Execution
                 && !self.premises.awaited.values().any(|frame| *frame == operation);
 
-            if !is_moved && needs_proof(predicate, self.premises.clauses.compile_time) && !self.proves(&required) {
-                self.unproven.push(UnprovenRequirement {
-                    source: source(self.premises.unit, BodyLocation::Operation(operation)),
+            if !is_moved
+                && needs_proof(predicate, premises.clauses.compile_time)
+                && let Some(decisions) = self.unproven(&required)
+            {
+                decisions.unproven.push(UnprovenRequirement {
+                    source: source(premises.unit, BodyLocation::Operation(operation)),
                     operation,
                     callable: call.callable(),
                     cleanup: call.is_cleanup(),

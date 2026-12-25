@@ -19,7 +19,7 @@ use super::dataflow::BodyLocation;
 use super::escapes::EntryPaths;
 use super::facts::BodyFacts;
 use super::filled_arrays::SourceElements;
-use super::known::{BodyInput, BodyPremises, CalleeBodies, CleanupCalls, ImpliedFacts, KnownFacts};
+use super::known::{BodyInput, BodyPremises, CalleeBodies, CleanupCalls, Decisions, ImpliedFacts, KnownFacts};
 use super::loans::DeclaredIsolation;
 use super::needs::{
     calls_with_evident_requirements, calls_with_requirements, calls_with_trusted_guarantees, takes_evidence,
@@ -154,7 +154,7 @@ pub struct FinalizerPromise {
 pub struct Obligations<'body> {
     pub(super) premises: BodyPremises<'body>,
     /// Found when the first obligation asks for a proof, because most bodies have none.
-    known: OnceCell<KnownFacts>,
+    known: OnceCell<(KnownFacts, Decisions)>,
     /// The trusted predicates that the body's evidence applies to values, found when something first asks for one.
     vouched: OnceCell<Vec<ExecutionCondition>>,
     decided: OnceCell<BTreeMap<MirBlockId, bool>>,
@@ -208,6 +208,10 @@ impl<'body> Obligations<'body> {
     }
 
     pub(super) fn known(&self) -> Result<&KnownFacts, SemanticValueStoreError> {
+        self.known_with_decisions().map(|(known, _)| known)
+    }
+
+    fn known_with_decisions(&self) -> Result<&(KnownFacts, Decisions), SemanticValueStoreError> {
         if let Some(known) = self.known.get() {
             return Ok(known);
         }
@@ -237,11 +241,11 @@ impl<'body> Obligations<'body> {
             || !clauses.ensures.is_empty()
             || !clauses.types.is_empty()
         {
-            let known = self.known()?;
+            let (known, decisions) = self.known_with_decisions()?;
 
-            unproven.requirements.clone_from(&known.unproven);
-            unproven.postconditions.clone_from(&known.postconditions);
-            unproven.values = self.premises.unproven_values(known)?;
+            unproven.requirements.clone_from(&decisions.unproven);
+            unproven.postconditions.clone_from(&decisions.postconditions);
+            unproven.values = self.premises.unproven_values(known, decisions)?;
         }
 
         let gets_evidence = calls_with_trusted_guarantees(unit);
@@ -461,11 +465,11 @@ impl<'body> Obligations<'body> {
         let blocks = self.premises.facts.leading_to([self.premises.facts.block(location)]);
 
         let known = self.premises.find_with_merges(&blocks, base, goals, |known| {
-            if !bounds || holds(known) {
+            Ok(if !bounds || holds(known) {
                 Vec::new()
             } else {
                 goals.to_vec()
-            }
+            })
         })?;
 
         Ok(holds(&known))
@@ -477,7 +481,7 @@ impl<'body> Obligations<'body> {
             return Ok(decided);
         }
 
-        let decided = self.premises.decided_checks(self.known()?)?;
+        let decided = self.premises.decided_checks(self.known.get().map(|(known, _)| known))?;
 
         Ok(self.decided.get_or_init(|| decided))
     }
@@ -759,7 +763,7 @@ mod tests {
 
             let known = obligations
                 .premises
-                .find_with_merges(facts.order(), known, &goals, |_| Vec::new())
+                .find_with_merges(facts.order(), known, &goals, |_| Ok(Vec::new()))
                 .expect("test conditions decode");
 
             let learned = obligations.premises.groups.learned_facts();
