@@ -1,8 +1,8 @@
-# Numeric runtime implementation and cost analysis
+# Numeric runtime
 
-This analysis records the numeric runtime implementation and measured costs from BRA-659, as part of the Bray native
-runtime migration. Build commands and packaging checks are documented in the
-[runtime artifact guide](../contributing/runtime-artifacts.md).
+This guide explains how the Bray runtime computes powers and complex products and quotients. Read it before changing
+`runtime/bootstrap/src/numeric`. The [runtime artifact guide](runtime-artifacts.md) documents the build commands and
+packaging checks.
 
 The `RealPower`, `ComplexMultiply`, `ComplexDivide` and `ComplexPower` runtime roles use the Bray bootstrap
 implementation. The role catalog remains the authority for ownership, symbols and native signatures. The compiler's
@@ -54,46 +54,4 @@ with constant expressions. Source and native standard-library reuse pass through
 runtime audit. That audit retains native-unit inclusion reasons and authenticates the actual linker-map members against
 the Bray implementation artifacts. Numeric demand does not introduce execution-service demand.
 
-## Linux x86-64 cost checkpoint
-
-A release consumer calling all four runtime roles changes as follows. Both runs use LLVM 22.1.8 and the same source.
-Compiler preparation and runtime packaging are excluded from consumer build time. The delivered compiler builds differ,
-so build durations are observations rather than an isolated comparison of compiler performance.
-
-| Cost | Rust provider | Bray provider |
-| --- | ---: | ---: |
-| Executable bytes | 5,236,544 | 1,062,944 |
-| Code/read-only bytes | 1,063,746 | 971,419 |
-| Data + BSS bytes | 16,288 | 3,160 |
-| Complete consumer build seconds | 1.054 | 0.909 |
-| Median process milliseconds, 20 interleaved launches | 1.473 | 1.005 |
-| Allocation count through shutdown | 5,963 | 7 |
-| Cumulative requested allocation bytes | 177,208 | 2,016 |
-| Peak usable allocation bytes | 8,080 | 1,960 |
-| Live usable allocation bytes at exit | 96 | 0 |
-
-Allocation measurements use the Linux/glibc process interposer described in the
-[synchronous footprint checkpoint](../contributing/runtime-artifacts.md#synchronous-footprint-checkpoint). The native plan's inclusion
-reasons and the actual map's 521 retained runtime members authenticate against the Bray implementation artifacts.
-No opaque or project-owned Rust runtime unit is selected. Numeric demand has no execution capabilities or lanes.
-
-The following complete binary64 kernel measurements use CPU time, changing input bit patterns and matching output
-checksums. Values are medians of seven samples, with 10,000 multiply/divide operations and 100 powers per sample.
-Bray includes its owned-value cleanup and performs no allocation per operation. The Rust reference calls the compiler's
-numerical API. The C++ reference uses MPFR at 256-bit guarded precision with reusable scratch values and its existing
-constant caches. These are arithmetic implementations with comparable guarded composition, not host `double` math.
-
-| Operation | Bray nanoseconds | Rust nanoseconds | MPFR nanoseconds |
-| --- | ---: | ---: | ---: |
-| Complex multiply | 323 | 1,147 | 306 |
-| Complex divide | 573 | 2,197 | 541 |
-| Real power | 19,670 | 237,840 | 8,440 |
-| Principal complex power | 70,820 | 542,940 | 22,450 |
-
-Common multiply/divide are close to MPFR on this workload. Powers improve substantially over the replaced Rust path
-but remain about 2.3 to 3.2 times slower than this MPFR reference. This checkpoint does not establish parity for every
-input, precision or machine. A separate binary128 phase-reduction case with an imaginary exponent of `2^16000`
-matches the compiler oracle and takes about 100 milliseconds in Bray versus 383 milliseconds in Rust on this host.
-That case exercises the larger-precision algorithms rather than only the fixed storage paths.
-
-See [runtime artifact verification](../contributing/runtime-artifacts.md#verify-packaging-and-native-linking) for the containing workflow.
+See [runtime artifact verification](runtime-artifacts.md#verify-packaging-and-native-linking) for the containing workflow.
