@@ -43,7 +43,7 @@ impl BodyPremises<'_> {
         blocks: &[MirBlockId],
         known: KnownFacts,
         goals: &[ExecutionCondition],
-        mut open: impl FnMut(&KnownFacts) -> Vec<ExecutionCondition>,
+        mut open: impl FnMut(&KnownFacts) -> Result<Vec<ExecutionCondition>, SemanticValueStoreError>,
     ) -> Result<KnownFacts, SemanticValueStoreError> {
         let merges = blocks
             .iter()
@@ -58,7 +58,7 @@ impl BodyPremises<'_> {
             .collect::<Vec<_>>();
 
         let found = self.find_keeping_goals(blocks, &merges, known.clone(), goals.to_vec(), HashMap::new())?;
-        let bounds = self.integer_bounds(&known, &merges, &open(&found));
+        let bounds = self.integer_bounds(&known, &merges, &open(&found)?);
 
         if bounds.is_empty() {
             return Ok(found);
@@ -132,7 +132,7 @@ impl BodyPremises<'_> {
         let mut known = known;
 
         while !kept.is_empty() {
-            known = self.find_keeping(blocks, &kept)?;
+            known = self.find_keeping(blocks, &kept, None)?;
 
             let mut dropped = false;
 
@@ -178,7 +178,7 @@ impl BodyPremises<'_> {
             kept.retain(|_, candidates| !candidates.is_empty());
 
             if kept.is_empty() {
-                known = self.find_keeping(blocks, &kept)?;
+                known = self.find_keeping(blocks, &kept, None)?;
             }
         }
 
