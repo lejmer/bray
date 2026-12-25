@@ -571,13 +571,10 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(checker_query_error)
     }
 
-    fn plain_storage_atomic_representation(
-        &self,
-        ty: TypeId,
-    ) -> CheckerQueryResult<Option<TargetAtomicRepresentation>> {
+    fn atomic_representation(&self, ty: TypeId) -> CheckerQueryResult<Option<TargetAtomicRepresentation>> {
         self.binding_context
             .compilation()
-            .plain_storage_atomic_representation(ty, self.binding_context.cancellation())
+            .atomic_representation_for_type(ty, self.binding_context.cancellation())
             .map_err(checker_query_error)
     }
 

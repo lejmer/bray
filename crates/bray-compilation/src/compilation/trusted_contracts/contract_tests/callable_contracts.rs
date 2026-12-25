@@ -120,7 +120,11 @@ fn callable_fields_do_not_expose_their_containing_owner() {
                         marker = Marker {{}}, callback = inert
                     }};
                 }}
+                @link(name = "native")
+                @symbol(name = "publish")
                 extern func publish(pos callback: Callback);
+                @link(name = "native")
+                @symbol(name = "mutate")
                 extern func mutate(pos owner: &mut Owner);
                 func touch(pos owner: &Owner)
                 {{

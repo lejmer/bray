@@ -85,7 +85,7 @@ fn machine_products_retain_proven_bounds_across_boolean_joins() {
         ("opaque_stride()", compound),
     ] {
         let source = format!(
-            r"
+            r#"
             trusted module app;
 
             struct Owner
@@ -102,6 +102,8 @@ fn machine_products_retain_proven_bounds_across_boolean_joins() {
                 }};
             }}
 
+            @link(name = "native")
+            @symbol(name = "opaque_stride")
             extern const func opaque_stride() -> usize;
 
             func inspect(pos owner: &Owner, pos stride: usize, pos capacity: usize)
@@ -124,7 +126,7 @@ fn machine_products_retain_proven_bounds_across_boolean_joins() {
 
                 trusted inspect(&owner, stride, capacity);
             }}
-        "
+        "#
         );
 
         let compilation = compilation(&source);

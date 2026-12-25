@@ -54,7 +54,7 @@ func value_forms()
     let start: usize = 1;
     let end: usize = 3;
 
-    let integer: i32 = 1;
+    let number: i32 = 1;
     let real: r64 = 1.0;
     let imaginary: c128 = 2.0i;
     let complex: c128 = 1.0 + 2.0i;
@@ -65,14 +65,14 @@ func value_forms()
     let done: unit = unit;
     let missing: i32? = none;
 
-    let grouped: i32 = (integer + 1);
-    let single = (integer,);
-    let pair: (i32, r64) = (integer, real);
+    let grouped: i32 = (number + 1);
+    let single = (number,);
+    let pair: (i32, r64) = (number, real);
     let array: [i32; 3] = [1, 2, 3];
     let repeated: [i32; 4] = [0; 4];
     let indices: Range<i32> = 0..4;
 
-    let name: i32 = integer;
+    let name: i32 = number;
     let qualified: r64 = math.pi;
     let acknowledged: usize = internal expression_example.detail.limit;
     let field: r64 = point.x;
@@ -86,9 +86,9 @@ func value_forms()
     let prefix: &[i32] = &items[..end];
     let whole: &[i32] = &items[..];
 
-    let function_result: i32 = add(integer, right = 2);
+    let function_result: i32 = add(number, right = 2);
     let defaulted_result: Retry = retry();
-    let generic_result: i32 = identity<i32>(integer);
+    let generic_result: i32 = identity<i32>(number);
     let method_result: usize = items.count();
     let static_result: Point = Point.origin();
     let qualified_result: i32 = reader(Reader<Bytes>).read_next();
@@ -124,7 +124,7 @@ func value_forms()
     point.x = 5.0;
     (point).x = 6.0;
 
-    let widened: i64 = integer as i64;
+    let widened: i64 = number as i64;
 
     assert(index < items.count());
     assert(start <= end, "invalid slice bounds");

@@ -1,10 +1,22 @@
 catalog compiler_known revision 1;
 
 scope Ambient at ambient {
+    declaration AtomicCondition {
+        implementation AtomicCondition;
+
+        surface { predicate atomic<T>(); }
+    }
+
     declaration DisposableCondition {
         implementation DisposableCondition;
 
         surface { predicate disposable<T>(); }
+    }
+
+    declaration IntegerCondition {
+        implementation IntegerCondition;
+
+        surface { predicate integer<T>(); }
     }
 
     declaration SameStorageCondition {

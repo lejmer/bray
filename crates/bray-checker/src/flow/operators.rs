@@ -24,7 +24,10 @@ pub(super) const fn binary_operator(operator: MirBinaryOperator) -> Option<Bound
         MirBinaryOperator::RealExponentiate
         | MirBinaryOperator::ComplexMultiply
         | MirBinaryOperator::ComplexDivide
-        | MirBinaryOperator::ComplexExponentiate => return None,
+        | MirBinaryOperator::ComplexExponentiate
+        | MirBinaryOperator::AddOverflows
+        | MirBinaryOperator::SubtractOverflows
+        | MirBinaryOperator::MultiplyOverflows => return None,
     })
 }
 

@@ -23,6 +23,8 @@ fn empty_construction_skips_admission_but_preserves_implicit_calls() {
             r#"
             module app;
             {declaration}
+            @link(name = "native")
+            @symbol(name = "risky")
             extern func risky() -> u64;
             func caller() -> Value {{ return {initializer}; }}
         "#
@@ -630,6 +632,8 @@ fn scoped_exit_errors_with_a_body_result_check_and_lower() {
         let source = format!(
             r#"
             module app;
+            @link(name = "native")
+            @symbol(name = "observe")
             extern func observe();
             async func pause() {{ observe(); }}
             async func inactive() {{}}
@@ -1919,6 +1923,8 @@ fn ordinary_finalizers_keep_selected_execution_in_the_enclosing_cleanup() {
             r#"
             module app;
 
+            @link(name = "native")
+            @symbol(name = "pause")
             extern {execution}func pause();
 
             {execution}func caller(pos owner: Owner, pos fail: bool)
@@ -2013,6 +2019,8 @@ fn ordinary_async_finalizers_suspend_with_live_owner_guards() {
         r#"
         module app;
 
+        @link(name = "native")
+        @symbol(name = "pause")
         extern async func pause();
 
         async func caller(pos owner: Owner) -> u32
@@ -2085,6 +2093,8 @@ fn async_finalization_composes_with_local_owner_transitions() {
         let compilation = compilation(&format!(
             r#"
             module app;
+            @link(name = "native")
+            @symbol(name = "pause")
             extern async func pause();
             async func caller(pos choice: bool) -> u32
             {{
@@ -2138,6 +2148,8 @@ fn failed_later_inputs_await_initialized_temporary_finalizers() {
     ] {
         let source = r#"
         module app;
+        @link(name = "native")
+        @symbol(name = "pause")
         extern async func pause();
         func rejected() -> u32 { panic("later input"); }
         struct Owner
@@ -2226,6 +2238,8 @@ fn unconsumed_frame_results_await_their_finalizers() {
     let application = compilation(
         r#"
         module app;
+        @link(name = "native")
+        @symbol(name = "pause")
         extern async func pause();
         struct Owner
         {
@@ -2723,6 +2737,8 @@ fn inactive_future_cleanup_composes_without_result_storage() {
                 values: [u64; 1024];
             }}
 
+            @link(name = "native")
+            @symbol(name = "child")
             extern async func child() -> Large;
 
             async func caller(pos choice: bool)
@@ -2839,7 +2855,11 @@ fn returned_error_owns_a_future_extracted_from_a_nullable_binding() {
         r#"
         module app;
 
+        @link(name = "native")
+        @symbol(name = "pause")
         extern async func pause();
+        @link(name = "native")
+        @symbol(name = "take")
         extern func take(pos source: &mut (Future<unit>?)) -> Future<unit>?
             borrows(source.*);
 
@@ -2937,6 +2957,8 @@ fn destructor_receiver_cleanup_uses_the_consuming_context() {
         let application = compilation(&format!(
             r#"
             module app;
+            @link(name = "native")
+            @symbol(name = "pause")
             extern async func pause();
             struct Child
             {{
@@ -3121,6 +3143,8 @@ fn destructors_consume_parts_only_when_their_finalizers_do_not_suspend() {
         let application = compilation(&format!(
             r#"
             module app;
+            @link(name = "native")
+            @symbol(name = "pause")
             extern async func pause();
             struct Child
             {{

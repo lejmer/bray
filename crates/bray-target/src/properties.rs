@@ -9,9 +9,7 @@ mod scalar;
 mod value;
 
 pub use abi::{TargetAbiScalars, TargetAbiSupport, TargetForeignAbiContract};
-pub use atomic::{
-    TargetAtomicOperations, TargetAtomicRepresentation, TargetAtomicRepresentationSupport, TargetAtomicSupport,
-};
+pub use atomic::{TargetAtomicRepresentation, TargetAtomicRepresentationSupport, TargetAtomicSupport};
 pub use c::{TargetCDataModel, TargetCScalarKind};
 pub use kind::TargetPropertyKind;
 pub use model::{

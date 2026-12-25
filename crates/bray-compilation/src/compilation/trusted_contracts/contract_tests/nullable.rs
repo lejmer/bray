@@ -86,6 +86,8 @@ fn nullable_borrowed_witnesses_preserve_their_portable_guards() {
                 acquisition: Marker;
             }}
             trusted predicate held(owner: &Marker);
+            @link(name = "native")
+            @symbol(name = "lend")
             extern func lend(pos owner: &Owner) -> &Owner
                 requires(trusted held(owner = &owner.acquisition))
                 ensures(trusted held(owner = &result.acquisition));
@@ -224,6 +226,8 @@ fn mutated_nullable_owners_keep_promised_evidence_through_extraction() {
 
             predicate optional_owner(owner: &(Owner?)) = owner matches none || acquired(owner = &present_owner(owner).marker);
 
+            @link(name = "native")
+            @symbol(name = "mutate")
             extern trusted {asynchronous}func mutate(pos owner: &mut(Owner?))
                 requires(owner matches none || trusted optional_owner(owner = &owner.*))
                 {postcondition};
@@ -669,8 +673,14 @@ fn nullable_input_adaptation_preserves_physical_owners_and_rejected_values() {
             predicate optional_live(owner: &(Owner?)) =
                 owner matches none || live(&present(owner).marker);
 
+            @link(name = "native")
+            @symbol(name = "exchange")
             extern func exchange(pos pointer: DataPointer<u8>?) -> DataPointer<u8>;
+            @link(name = "native")
+            @symbol(name = "replace")
             extern func replace(pos owner: (&mut Owner)?);
+            @link(name = "native")
+            @symbol(name = "activity")
             extern func activity();
             func observe(pos owner: &Owner)
                 requires(trusted live(&owner.marker))

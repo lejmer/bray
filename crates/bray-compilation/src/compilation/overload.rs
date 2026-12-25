@@ -543,7 +543,7 @@ overload choose =
         let compilation = compilation(
             r#"module app;
 
-func integer(pos value: bool) -> i32
+func number(pos value: bool) -> i32
 {
     return 1;
 }
@@ -555,7 +555,7 @@ func boolean(pos value: bool) -> bool
 
 overload choose =
 {
-    integer,
+    number,
     boolean,
 }
 "#,

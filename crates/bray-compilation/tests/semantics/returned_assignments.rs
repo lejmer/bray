@@ -514,11 +514,23 @@ fn a_reference_from_outside_the_body_cannot_take_in_a_borrow_of_a_local() {
                 struct Lent {{ mut holder: &mut Holder; }}
                 struct Both {{ mut holder: &mut Holder; mut value: &bool; }}
 
+                @link(name = "native")
+                @symbol(name = "shared")
                 extern trusted func shared() -> &mut Holder borrows(external);
+                @link(name = "native")
+                @symbol(name = "table")
                 extern trusted func table() -> &mut [Holder] borrows(external);
+                @link(name = "native")
+                @symbol(name = "lent")
                 extern trusted func lent() -> Lent borrows(external);
+                @link(name = "native")
+                @symbol(name = "get")
                 extern trusted func get<T>() -> T borrows(external);
+                @link(name = "native")
+                @symbol(name = "address")
                 extern trusted func address() -> DataPointer<Holder> borrows();
+                @link(name = "native")
+                @symbol(name = "at")
                 extern trusted func at(pos address: DataPointer<Holder>) -> &mut Holder borrows(address.*);
 
                 func set(pos holder: &mut Holder, pos given: Holder) {{ holder.value = given.value; }}

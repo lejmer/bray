@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use bray_base::NonEmptySharedStr;
 use bray_bound_tree::{
     BoundExpressionId, BoundUnitKey, CheckedExpressionTypes, CheckedSemanticSelections, SemanticSelection,
     SemanticSelectionEntry,
@@ -15,7 +16,8 @@ use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticResult};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 use bray_symbols::{
-    AnySymbolId, FunctionSymbolId, NamedTypeSymbolId, PackageIdentity, SymbolGraph, SymbolOrigin, TypeData,
+    AnySymbolId, FunctionSymbolId, NamedTypeSymbolId, NativeLinkKind, NativeLinkRequirement, PackageIdentity,
+    SymbolGraph, SymbolOrigin, TypeData,
 };
 
 /// An `await` in a synchronous callable, which is reported as an await outside an async callable.
@@ -120,7 +122,21 @@ pub(crate) fn compilation_with_options(source: &str, options: CompilationOptions
     compilation_with_sources_and_options(&[source], options)
 }
 
+/// The library that provides the extern functions of test sources through `@link(name = "native")`.
+pub(crate) fn native_library() -> NativeLinkRequirement {
+    let name = NonEmptySharedStr::try_new("native").unwrap_or_else(|| panic!("the library name isn't empty"));
+
+    NativeLinkRequirement::new(name, NativeLinkKind::Dynamic)
+}
+
+/// Compiles the sources with the test library, unless the options name other libraries.
 pub(crate) fn compilation_with_sources_and_options(sources: &[&str], options: CompilationOptions) -> Compilation {
+    let options = if options.native_link_inputs().is_empty() {
+        options.with_native_link_inputs([native_library()])
+    } else {
+        options
+    };
+
     let request = CompilationRequest::with_options(package_identity(), source_inputs(sources), options);
 
     Compilation::load(request)
@@ -135,13 +151,10 @@ pub(crate) fn compilation_with_sources_product_and_worker_budget(
     product_kind: bray_symbols::ProductKind,
     worker_budget: WorkerBudget,
 ) -> Compilation {
-    let request = CompilationRequest::with_options(
-        package_identity(),
-        source_inputs(sources),
+    compilation_with_sources_and_options(
+        sources,
         CompilationOptions::new(worker_budget, product_kind, bray_compilation::SelectedTarget::baseline()),
-    );
-
-    Compilation::load(request)
+    )
 }
 
 pub(crate) fn source_inputs(sources: &[&str]) -> Vec<SourceInput> {

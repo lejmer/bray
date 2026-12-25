@@ -308,13 +308,6 @@ where
         self.context.declared_type_representation(subject)
     }
 
-    pub(crate) fn plain_storage_atomic_representation(
-        self,
-        ty: bray_symbols::TypeId,
-    ) -> CheckerQueryResult<Option<bray_target::TargetAtomicRepresentation>, C::UpstreamError> {
-        self.context.plain_storage_atomic_representation(ty)
-    }
-
     pub(crate) fn declared_type_lifecycle(
         self,
         subject: bray_symbols::NamedTypeSymbolId,

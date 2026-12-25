@@ -96,7 +96,11 @@ fn an_entry_through_a_raw_pointer_names_the_value_stored_where_it_points() {
             using core.memory;
 
             struct Bytes {{ mut address: DataPointer<u8>; }}
+            @link(name = "native")
+            @symbol(name = "pointer_to")
             extern func pointer_to<T>(pos storage: &T) -> DataPointer<T>;
+            @link(name = "native")
+            @symbol(name = "read")
             extern trusted func read<T>(pos pointer: DataPointer<T>) -> T borrows({entry});
             trusted func copy(pos bytes: Bytes) -> Bytes borrows(bytes)
             {{
@@ -128,7 +132,11 @@ fn an_entry_through_a_raw_pointer_from_a_callable_value_leaves_out_what_the_call
 
         struct Bytes { mut address: DataPointer<u8>; }
         struct Selection { address: usize; }
+        @link(name = "native")
+        @symbol(name = "pointer_to")
         extern func pointer_to(pos selection: &Selection) -> DataPointer<Bytes>;
+        @link(name = "native")
+        @symbol(name = "read")
         extern trusted func read<T>(pos pointer: DataPointer<T>) -> T borrows(pointer.*);
 
         trusted func selected(pos selection: &Selection) -> Bytes borrows()

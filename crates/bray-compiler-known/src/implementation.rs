@@ -204,6 +204,10 @@ define_catalog_enum! {
         SelfContainedCondition => "SelfContainedCondition",
         /// Tests whether a value of a type can end anywhere.
         DisposableCondition => "DisposableCondition",
+        /// Tests whether the target reads, writes and replaces a value of a type in one atomic step.
+        AtomicCondition => "AtomicCondition",
+        /// Tests whether a type is an integer type.
+        IntegerCondition => "IntegerCondition",
         /// Tests whether two access paths name the same storage.
         SameStorageCondition => "SameStorageCondition",
         /// Observes whether cancellation is requested for the current run.
@@ -278,8 +282,6 @@ define_catalog_enum! {
         NumericTruncationSupported => "NumericTruncationSupported",
         /// Observes whether a scalar value belongs to its selected truncation domain.
         NumericTruncationDomain => "NumericTruncationDomain",
-        /// Checks whether a type is a fixed-width or machine-sized integer type.
-        NumericInteger => "NumericInteger",
         /// Adds two integers, wrapping the result to the type's bit width.
         IntegerWrappingAdd => "IntegerWrappingAdd",
         /// Subtracts two integers, wrapping the result to the type's bit width.
@@ -388,7 +390,6 @@ impl ImplementationHook {
             Self::NumericTruncate
                 | Self::NumericTruncationSupported
                 | Self::NumericTruncationDomain
-                | Self::NumericInteger
                 | Self::IntegerCheckedConvert
         ) || self.is_integer_arithmetic()
     }
@@ -638,6 +639,8 @@ mod tests {
             ImplementationHook::TransferableCondition,
             ImplementationHook::SelfContainedCondition,
             ImplementationHook::DisposableCondition,
+            ImplementationHook::AtomicCondition,
+            ImplementationHook::IntegerCondition,
             ImplementationHook::SameStorageCondition,
             ImplementationHook::CurrentRunCancellationObservation,
             ImplementationHook::CurrentRunCancellationDelivery,
@@ -681,7 +684,6 @@ mod tests {
             ImplementationHook::NumericTruncate,
             ImplementationHook::NumericTruncationSupported,
             ImplementationHook::NumericTruncationDomain,
-            ImplementationHook::NumericInteger,
             ImplementationHook::IntegerWrappingAdd,
             ImplementationHook::IntegerWrappingSubtract,
             ImplementationHook::IntegerWrappingMultiply,

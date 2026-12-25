@@ -194,6 +194,8 @@ fn extracted_fields_survive_sibling_extraction_and_parent_replacement() {
 
             predicate optional_owner(owner: &(Owner?)) = owner matches none || acquired(owner = &present_owner(owner).marker);
 
+            @link(name = "native")
+            @symbol(name = "change_owner")
             extern trusted func change_owner(pos owner: &mut(Owner?));
 
             func consume_marker(pos marker: Owner?)
@@ -319,6 +321,8 @@ fn input_postconditions_retain_the_complete_owner_after_replacement() {
                         marker = Marker {{}}, number = 0
                     }};
                 }}
+                @link(name = "native")
+                @symbol(name = "replace_root")
                 extern trusted func replace_root(pos child: &mut Child)
                     ensures(trusted held(marker = &child.marker));
                 func caller(pos mut parent: {input}) -> {output}

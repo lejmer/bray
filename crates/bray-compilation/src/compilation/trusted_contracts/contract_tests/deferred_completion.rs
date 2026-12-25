@@ -41,6 +41,8 @@ fn deferred_producers_require_live_entry_evidence_when_their_body_begins() {
             {{
             }}
 
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque();
 
             async func caller(pos mut epoch: u64, flag: bool)
@@ -128,6 +130,8 @@ fn deferred_body_effects_apply_when_driven_and_harmless_await_preserves_evidence
                 requires(trusted live(value))
             {{
             }}
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque();
             async func work()
             {{
@@ -164,6 +168,8 @@ fn deferred_completion_guarantees_do_not_escape_a_caught_panic() {
                 tag: bool;
             }}
             trusted predicate live(value: &Owner);
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque();
             trusted async func produce(pos value: &Owner)
                 ensures(trusted live(value))
@@ -201,6 +207,8 @@ fn failing_cleanup_does_not_publish_normal_completion_guarantees_to_a_catch() {
             r#"
             trusted module app;
             trusted predicate ready();
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque();
             struct Producer
             {{
@@ -238,6 +246,8 @@ fn failing_scoped_exit_does_not_publish_guarantees_to_a_catch() {
             r#"
             trusted module app;
             trusted predicate ready();
+            @link(name = "native")
+            @symbol(name = "opaque")
             extern func opaque();
             struct Resource
             {{

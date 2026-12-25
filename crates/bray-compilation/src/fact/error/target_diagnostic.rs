@@ -133,17 +133,13 @@ fn push_atomic_properties(
     for representation in bray_target::TargetAtomicRepresentation::ALL {
         let representation_name = representation.as_str();
         let support = atomics.representation(representation);
-        let operations = support.operations();
 
-        for (operation_name, available) in [
-            ("load_store", operations.load_store()),
-            ("exchange", operations.exchange()),
-            ("compare_exchange", operations.compare_exchange()),
-            ("fetch_arithmetic", operations.fetch_arithmetic()),
-            ("fetch_bitwise", operations.fetch_bitwise()),
-        ] {
-            push_boolean_property(context, names, ["atomic", representation_name, operation_name], available);
-        }
+        push_boolean_property(
+            context,
+            names,
+            ["atomic", representation_name, "available"],
+            support.is_available(),
+        );
 
         push_natural_property(
             context,

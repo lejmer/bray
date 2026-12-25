@@ -8,12 +8,12 @@ use bray_ir::{
     MirTerminatorKind, MirUnitBuilder,
 };
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, ConstantValueData, ConstantValueKind, IntegerConstant, IntegerSign,
-    NamedTypeSymbolId, SemanticValueStore, StructSymbolId, TypeData, TypeId, UnionPayloadFieldSymbolId,
-    UnionVariantSymbolId,
+    AvailableCompilerKnownSymbols, ConstantValueData, ConstantValueKind, IntegerConstant, NamedTypeSymbolId,
+    SemanticValueStore, StructSymbolId, TypeData, TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
 use crate::SyntheticLoweringError;
+use crate::overflow::{PassedLimit, integer_limits, integer_shape, is_below, passed_limit};
 
 /// What an integer arithmetic policy gives where the operator has no result.
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -84,13 +84,14 @@ impl IntegerPolicy<'_> {
 
         let fails = match operator {
             MirBinaryOperator::Add | MirBinaryOperator::Subtract | MirBinaryOperator::Multiply => {
-                let (below, above) = self.exact_outside(entry, operator, left.clone(), right.clone())?;
+                let overflow = operator.overflow().expect("a sum, a difference and a product can overflow");
+                let overflows = self.binary(entry, overflow, left.clone(), right.clone(), boolean)?;
 
                 if policy == Policy::Saturating {
-                    return self.saturate(entry, operator, (left, right), (below, above));
+                    return self.saturate(entry, operator, (left, right), overflows);
                 }
 
-                self.binary(entry, MirBinaryOperator::BitwiseOr, below, above, boolean)?
+                overflows
             }
             MirBinaryOperator::Divide | MirBinaryOperator::Remainder => {
                 let zero = self.integer(self.ty, &IntegerConstant::from_u64(0))?;
@@ -98,7 +99,7 @@ impl IntegerPolicy<'_> {
 
                 if self.signed() {
                     // The result of the minimum divided by -1 is one past the maximum.
-                    let minimum = self.integer(self.ty, &self.minimum())?;
+                    let minimum = self.integer(self.ty, &integer_limits(self.shape()).0)?;
                     let negative_one = self.integer(self.ty, &IntegerConstant::from_u64(1).negated())?;
 
                     let at_minimum = self.binary(entry, MirBinaryOperator::Equal, left.clone(), minimum, boolean)?;
@@ -115,7 +116,7 @@ impl IntegerPolicy<'_> {
                 }
             }
             MirBinaryOperator::ShiftLeft | MirBinaryOperator::ShiftRight => {
-                let width = self.integer(self.ty, &IntegerConstant::from_u64(u64::from(self.bits())))?;
+                let width = self.integer(self.ty, &IntegerConstant::from_u64(u64::from(self.shape().0)))?;
 
                 let too_far =
                     self.binary(entry, MirBinaryOperator::GreaterThanOrEqual, right.clone(), width, boolean)?;
@@ -135,15 +136,7 @@ impl IntegerPolicy<'_> {
         let absent = self.block()?;
         let present = self.block()?;
 
-        self.builder.set_terminator(
-            entry,
-            self.source.clone(),
-            MirTerminatorKind::Branch {
-                condition: fails,
-                then_edge: MirEdge::new(absent, []),
-                else_edge: MirEdge::new(present, []),
-            },
-        );
+        self.branch(entry, fails, absent, present);
 
         let none = MirOperand::Immediate {
             value: MirImmediateValue::NullableAbsent,
@@ -182,8 +175,10 @@ impl IntegerPolicy<'_> {
             .conversion_out_of_range()
             .expect("a checked conversion has the ConversionError representation");
 
+        let target_shape = integer_shape(target_representation, self.pointer_width);
+
         // Every value of both types fits one bit wider than the wider type, signed.
-        let wide_bits = self.width(self.representation).max(self.width(target_representation)) + 1;
+        let wide_bits = self.shape().0.max(target_shape.0) + 1;
 
         let wide = self
             .values
@@ -196,8 +191,11 @@ impl IntegerPolicy<'_> {
         let exact = self.push(entry, truncate(value.clone()), wide)?;
 
         let boolean = self.boolean()?;
-        let minimum = self.integer(wide, &self.minimum_of(target_representation))?;
-        let maximum = self.integer(wide, &self.maximum_of(target_representation))?;
+
+        let (minimum, maximum) = integer_limits(target_shape);
+
+        let minimum = self.integer(wide, &minimum)?;
+        let maximum = self.integer(wide, &maximum)?;
 
         let below = self.binary(entry, MirBinaryOperator::LessThan, exact.clone(), minimum, boolean)?;
         let above = self.binary(entry, MirBinaryOperator::GreaterThan, exact, maximum, boolean)?;
@@ -206,15 +204,7 @@ impl IntegerPolicy<'_> {
         let failed = self.block()?;
         let fits = self.block()?;
 
-        self.builder.set_terminator(
-            entry,
-            self.source.clone(),
-            MirTerminatorKind::Branch {
-                condition: outside,
-                then_edge: MirEdge::new(failed, []),
-                else_edge: MirEdge::new(fits, []),
-            },
-        );
+        self.branch(entry, outside, failed, fits);
 
         let reason = self.push(
             failed,
@@ -255,92 +245,47 @@ impl IntegerPolicy<'_> {
         )
     }
 
-    /// Returns whether the exact result of an operator is below and above the range of the operand type. The exact
-    /// result is calculated in an integer type wide enough for every result.
-    fn exact_outside(
-        &mut self,
-        entry: MirBlockId,
-        operator: MirBinaryOperator,
-        left: MirOperand,
-        right: MirOperand,
-    ) -> Result<(MirOperand, MirOperand), SyntheticLoweringError> {
-        let bits = self.bits();
-
-        let wide_bits = match operator {
-            MirBinaryOperator::Multiply => 2 * bits + 1,
-            _ => bits + 2,
-        };
-
-        let wide = self
-            .values
-            .intern_type(TypeData::ExactInteger {
-                bits: NonZeroU16::new(wide_bits).expect("a wide integer has bits"),
-                signed: true,
-            })
-            .map_err(SyntheticLoweringError::SemanticValue)?;
-
-        let widen = |this: &mut Self, operand| this.push(entry, truncate(operand), wide);
-
-        let left = widen(self, left)?;
-        let right = widen(self, right)?;
-
-        let exact = self.binary(entry, operator, left, right, wide)?;
-
-        let boolean = self.boolean()?;
-        let minimum = self.integer(wide, &self.minimum())?;
-        let maximum = self.integer(wide, &self.maximum())?;
-
-        let below = self.binary(entry, MirBinaryOperator::LessThan, exact.clone(), minimum, boolean)?;
-        let above = self.binary(entry, MirBinaryOperator::GreaterThan, exact, maximum, boolean)?;
-
-        Ok((below, above))
-    }
-
+    /// Returns the operator's result, or where it is outside the operand type the limit that it passes.
     fn saturate(
         mut self,
         entry: MirBlockId,
         operator: MirBinaryOperator,
         (left, right): (MirOperand, MirOperand),
-        (below, above): (MirOperand, MirOperand),
+        overflows: MirOperand,
     ) -> Result<(), SyntheticLoweringError> {
-        let to_maximum = self.block()?;
-        let not_above = self.block()?;
-        let to_minimum = self.block()?;
+        let outside = self.block()?;
         let fits = self.block()?;
 
-        // A value belongs to its block, so the second test reaches the next block as its parameter.
-        let boolean = self.boolean()?;
+        self.branch(entry, overflows, outside, fits);
 
-        let below_in_next = self
-            .builder
-            .push_block_parameter(not_above, self.source.clone(), boolean)
-            .map_err(SyntheticLoweringError::Capacity)?;
+        let (minimum, maximum) = integer_limits(self.shape());
 
-        self.builder.set_terminator(
-            entry,
-            self.source.clone(),
-            MirTerminatorKind::Branch {
-                condition: above,
-                then_edge: MirEdge::new(to_maximum, []),
-                else_edge: MirEdge::new(not_above, [below]),
-            },
-        );
+        let minimum = self.integer(self.ty, &minimum)?;
+        let maximum = self.integer(self.ty, &maximum)?;
 
-        self.builder.set_terminator(
-            not_above,
-            self.source.clone(),
-            MirTerminatorKind::Branch {
-                condition: MirOperand::Value(below_in_next),
-                then_edge: MirEdge::new(to_minimum, []),
-                else_edge: MirEdge::new(fits, []),
-            },
-        );
+        match passed_limit(operator, self.signed()) {
+            PassedLimit::Minimum => self.ret(outside, minimum),
+            PassedLimit::Maximum => self.ret(outside, maximum),
+            PassedLimit::BySign(sign) => {
+                let boolean = self.boolean()?;
+                let zero = self.integer(self.ty, &IntegerConstant::from_u64(0))?;
 
-        let maximum = self.integer(self.ty, &self.maximum())?;
-        let minimum = self.integer(self.ty, &self.minimum())?;
+                let below = is_below(
+                    sign,
+                    (left.clone(), right.clone()),
+                    (self.ty, boolean),
+                    zero,
+                    |operator, left, right, ty| self.binary(outside, operator, left, right, ty),
+                )?;
 
-        self.ret(to_maximum, maximum);
-        self.ret(to_minimum, minimum);
+                let to_minimum = self.block()?;
+                let to_maximum = self.block()?;
+
+                self.branch(outside, below, to_minimum, to_maximum);
+                self.ret(to_minimum, minimum);
+                self.ret(to_maximum, maximum);
+            }
+        }
 
         let value = self.binary(fits, operator, left, right, self.ty)?;
 
@@ -349,44 +294,25 @@ impl IntegerPolicy<'_> {
         Ok(())
     }
 
-    fn bits(&self) -> u16 {
-        self.width(self.representation)
+    fn branch(&mut self, block: MirBlockId, condition: MirOperand, holds: MirBlockId, fails: MirBlockId) {
+        self.builder.set_terminator(
+            block,
+            self.source.clone(),
+            MirTerminatorKind::Branch {
+                condition,
+                then_edge: MirEdge::new(holds, []),
+                else_edge: MirEdge::new(fails, []),
+            },
+        );
+    }
+
+    /// The bit count of the operand type, and whether it is signed.
+    const fn shape(&self) -> (u16, bool) {
+        integer_shape(self.representation, self.pointer_width)
     }
 
     const fn signed(&self) -> bool {
-        signed(self.representation)
-    }
-
-    fn minimum(&self) -> IntegerConstant {
-        self.minimum_of(self.representation)
-    }
-
-    fn maximum(&self) -> IntegerConstant {
-        self.maximum_of(self.representation)
-    }
-
-    const fn width(&self, representation: IntegerRepresentation) -> u16 {
-        match representation {
-            IntegerRepresentation::Signed(bits) | IntegerRepresentation::Unsigned(bits) => bits,
-            IntegerRepresentation::TargetSigned | IntegerRepresentation::TargetUnsigned => self.pointer_width,
-        }
-    }
-
-    fn minimum_of(&self, representation: IntegerRepresentation) -> IntegerConstant {
-        if signed(representation) {
-            IntegerConstant::new(
-                IntegerSign::Negative,
-                (1_u128 << (self.width(representation) - 1)).to_be_bytes(),
-            )
-        } else {
-            IntegerConstant::from_u64(0)
-        }
-    }
-
-    fn maximum_of(&self, representation: IntegerRepresentation) -> IntegerConstant {
-        let magnitude_bits = self.width(representation) - u16::from(signed(representation));
-
-        IntegerConstant::new(IntegerSign::NonNegative, (u128::MAX >> (128 - magnitude_bits)).to_be_bytes())
+        self.shape().1
     }
 
     fn boolean(&self) -> Result<TypeId, SyntheticLoweringError> {
@@ -446,13 +372,6 @@ impl IntegerPolicy<'_> {
         self.builder
             .set_terminator(block, self.source.clone(), MirTerminatorKind::Return { value: Some(value) });
     }
-}
-
-const fn signed(representation: IntegerRepresentation) -> bool {
-    matches!(
-        representation,
-        IntegerRepresentation::Signed(_) | IntegerRepresentation::TargetSigned
-    )
 }
 
 /// Converts an integer to another integer type of any width, keeping its low bits.

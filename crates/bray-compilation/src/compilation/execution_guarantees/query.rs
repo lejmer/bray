@@ -1410,7 +1410,7 @@ mod tests {
 
         let independent = include_str!("fixtures/fresh-allocation-returns.bray")
             .replace("return trusted core.memory.allocate(bytes = 8, align = 8);", "let temporary = trusted core.memory.allocate(bytes = 8, align = 8);\n    trusted core.memory.deallocate(temporary, bytes = 8, align = 8);\n    return existing();")
-            + "\nextern trusted func existing() -> DataPointer<u8>\n    ensures(trusted core.memory.owned_allocation(pointer = result, bytes = 8, align = 8), trusted core.memory.cleanup_resolved(pointer = result, count = 8));\n";
+            + "\n@link(name = \"native\") @symbol(name = \"existing\")\nextern trusted func existing() -> DataPointer<u8>\n    ensures(trusted core.memory.owned_allocation(pointer = result, bytes = 8, align = 8), trusted core.memory.cleanup_resolved(pointer = result, count = 8));\n";
 
         // A mutable borrow is incompatible with any other operation that ends the storage that it reaches, so no
         // deallocation ends what the active borrow of the owner reaches, whatever allocation it releases.
@@ -1436,6 +1436,8 @@ mod tests {
     return existing();",
             )
             + "
+@link(name = \"native\")
+@symbol(name = \"existing\")
 extern trusted func existing() -> DataPointer<u8>
     ensures(
         trusted core.memory.owned_allocation(pointer = result, bytes = 8, align = 8),

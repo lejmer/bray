@@ -457,6 +457,8 @@ fn run_result_retains_implicit_panic_report_cleanup() {
                 r#"
                 module app;
 
+                @link(name = "native")
+                @symbol(name = "pending")
                 extern async func pending() -> {result_type};
 
                 async func caller()
@@ -831,6 +833,8 @@ fn a_task_stays_on_its_thread_while_cleanup_waits_for_an_async_finalizer() {
     let application = compilation(
         r#"
         module app;
+        @link(name = "native")
+        @symbol(name = "pause")
         extern async func pause();
         struct Owner
         {
