@@ -117,7 +117,8 @@ where
         Ok(Arc::clone(published))
     }
 
-    #[cfg(test)]
+    /// Returns whether the result for a key is available without computing it. It can become available at any time, so
+    /// no result may depend on the answer.
     pub(crate) fn is_published(&self, key: &BoundUnitKey) -> Result<bool, FactQueryError> {
         self.cells.is_published(key)
     }
