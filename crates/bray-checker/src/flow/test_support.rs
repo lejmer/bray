@@ -455,6 +455,7 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         raw_pointer_target: &|_| None,
         leads_to_pointers: &|_| true,
         leads_to_raw_borrows: &|_| true,
+        can_have_requirements: &|_| false,
         borrowing_parts: &NO_PARTS,
         declared: &|_| None,
         viewed_receiver: &|_| None,

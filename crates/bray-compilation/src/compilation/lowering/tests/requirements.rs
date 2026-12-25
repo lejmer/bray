@@ -2423,3 +2423,50 @@ fn values_of_main_thread_types_are_created_there_and_keep_the_thread() {
         assert_eq!(kinds, Vec::from_iter(expected), "{declaration}");
     }
 }
+
+#[test]
+fn a_value_that_nothing_uses_again_meets_its_requirements_where_the_body_completes() {
+    use bray_diagnostics::DiagnosticKind::CheckingRequirementNotProven;
+
+    for (changes, is_accepted) in [
+        ("if flag { window.start = value; }", false),
+        ("if flag { window.start = value; } else { window.end = 0; }", false),
+        ("if flag { window = Window { start = value, end = 7 }; }", false),
+        ("while window.end < value { window.end += 1; window.start = value; }", false),
+        ("if flag { window.start = 2; }", true),
+        ("if flag { window = Window { start = value, end = value }; }", true),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            struct Window
+                requires(self.start <= self.end)
+            {{
+                mut start: usize;
+                mut end: usize;
+            }}
+
+            func change(pos flag: bool, pos value: usize)
+                requires(value < 1000)
+            {{
+                let mut window = Window {{ start = 1, end = 5 }};
+
+                {changes}
+            }}
+        "#
+        );
+
+        let checked = compilation(&source);
+
+        let kinds = checked
+            .check_diagnostics()
+            .iter()
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>();
+
+        let expected = (!is_accepted).then_some(CheckingRequirementNotProven);
+
+        assert_eq!(kinds, Vec::from_iter(expected), "{changes}");
+    }
+}

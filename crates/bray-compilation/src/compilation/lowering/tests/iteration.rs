@@ -181,3 +181,43 @@ fn counting_what_a_cursor_over_an_array_or_a_slice_still_gives_makes_no_call() {
         assert_lowered(source, |mir| assert_eq!(calls(mir), 0, "{source}\n{mir:#?}"));
     }
 }
+
+#[test]
+fn an_iteration_without_a_yield_is_reported_beside_a_value_that_ends_in_it() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        struct Owner
+        {
+            mut count: usize;
+
+            destruct()
+            {
+                self.count = 0;
+            }
+        }
+
+        func visit(pos values: [Owner; 2]) -> [usize; 2]
+        {
+            return [
+                each value in move values
+                {
+                    let owner = Owner { count = 1 };
+                }
+            ];
+        }
+    "#,
+    );
+
+    let kinds = compilation
+        .check_diagnostics()
+        .iter()
+        .map(|diagnostic| diagnostic.kind())
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        kinds,
+        [bray_diagnostics::DiagnosticKind::CheckingArrayGeneratorCardinalityNotProvable]
+    );
+}
