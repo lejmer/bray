@@ -23,12 +23,10 @@ impl CleanupOutcome {
         let value = value.expect("completed finalizer retains its result");
         let continuation = builder.push_block(source.clone(), builder.block_kind(block))?;
 
-        let abandoned = builder.push_block_parameter(continuation, source.clone(), self.boolean)?;
-
         builder.set_terminator(
             failed,
             source.clone(),
-            MirTerminatorKind::Goto(MirEdge::new(continuation, [Self::boolean(true, self.boolean)])),
+            MirTerminatorKind::Goto(MirEdge::new(continuation, [])),
         );
 
         if let Some((finalizer, (types, representation))) = fallible {
@@ -43,49 +41,18 @@ impl CleanupOutcome {
                 builder.set_terminator(
                     branch,
                     source.clone(),
-                    MirTerminatorKind::Goto(MirEdge::new(continuation, [Self::boolean(branch == error, self.boolean)])),
+                    MirTerminatorKind::Goto(MirEdge::new(continuation, [])),
                 );
             }
         } else {
             builder.set_terminator(
                 completed,
                 source.clone(),
-                MirTerminatorKind::Goto(MirEdge::new(continuation, [Self::boolean(false, self.boolean)])),
+                MirTerminatorKind::Goto(MirEdge::new(continuation, [])),
             );
         }
 
-        let pending = builder.push_block(source.clone(), builder.block_kind(continuation))?;
-        let destruction = builder.push_block(source.clone(), builder.block_kind(continuation))?;
-
-        let disposition = builder.push_block_parameter(destruction, source.clone(), self.boolean)?;
-
-        builder.set_terminator(
-            continuation,
-            source.clone(),
-            MirTerminatorKind::Branch {
-                condition: MirOperand::Value(abandoned),
-                then_edge: MirEdge::new(pending, []),
-                else_edge: MirEdge::new(destruction, [Self::boolean(false, self.boolean)]),
-            },
-        );
-
-        // Finalizer mutation can introduce child runs after the earlier broadcast.
-        // Resolve that current graph before terminal-only destruction starts.
-        let pending = self.resolve(
-            builder,
-            pending,
-            source,
-            owner,
-            MirOperationKind::Quiesce { place: owner.clone(), collection: None },
-        )?;
-
-        builder.set_terminator(
-            pending,
-            source.clone(),
-            MirTerminatorKind::Goto(MirEdge::new(destruction, [Self::boolean(true, self.boolean)])),
-        );
-
-        Ok((destruction, MirOperand::Value(disposition)))
+        Ok((continuation, Self::boolean(false, self.boolean)))
     }
 
     /// Reports an error that no code receives. The report borrows the error, which then ends as a value does on a
