@@ -248,25 +248,16 @@ impl<'body> TermAnalysis<'body> {
         let (operator, operands) = match operation.kind() {
             MirOperationKind::Binary { operator, left, right } => (binary_operator(*operator)?, vec![left, right]),
             MirOperationKind::Unary { operator, operand } => (unary_operator(*operator), vec![operand]),
-            // An operand of this comparison can be a borrow, but it compares what the borrow leads to.
             MirOperationKind::Text(text) if text.kind() == MirTextOperationKind::Equals => {
-                let operands = text
-                    .operands()
-                    .iter()
-                    .map(|operand| self.observed(state, self.operand(state, operand)))
-                    .collect();
-
-                return Some((
-                    BoundOperator::Equal,
-                    ExecutionCondition::operation(BoundOperator::Equal, operands),
-                ));
+                (BoundOperator::Equal, text.operands().iter().collect())
             }
             _ => return None,
         };
 
+        // An operand can be a borrow, but the operator applies to what the borrow leads to.
         let operands = operands
             .into_iter()
-            .map(|operand| self.without_inner_borrows(state, self.operand(state, operand)))
+            .map(|operand| self.observed(state, self.operand(state, operand)))
             .collect();
 
         Some((operator, ExecutionCondition::operation(operator, operands)))

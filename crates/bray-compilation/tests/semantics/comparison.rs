@@ -705,3 +705,43 @@ fn a_comparison_read_as_generic_arguments_suggests_parentheses() {
         "{selection:?}"
     );
 }
+
+#[test]
+fn a_comparison_through_a_local_borrow_is_about_the_borrowed_value() {
+    let compilation = compilation(
+        "
+        module app;
+        func needs_one(pos value: &i32) requires(value.* == 1) {}
+        func shared(pos value: i32) { let lent = &value; if lent == 1 { needs_one(lent); } }
+        func direct(pos value: i32) { let lent = &value; if lent == 1 { needs_one(&value); } }
+        ",
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{diagnostics:?}");
+}
+
+#[test]
+fn a_write_through_a_local_borrow_ends_what_a_comparison_said() {
+    let compilation = compilation(
+        "
+        module app;
+        func needs_three(pos value: i32) requires(value == 3) {}
+        func test(pos start: i32)
+        {
+            let mut value = start;
+            let lent = &mut value;
+            if lent == 1 { lent.* = 2; if lent != 1 { needs_three(4); } }
+        }
+        ",
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert_eq!(
+        diagnostics.by_kind(DiagnosticKind::CheckingRequirementNotProven).count(),
+        1,
+        "{diagnostics:?}"
+    );
+}
