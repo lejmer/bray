@@ -11,7 +11,7 @@ using internal std.platform;
 
 // Relative paths belong to the directory in which the product instance started, also after native code changed the
 // working directory of the process.
-trusted internal func prepare_start_path(pos path: PlatformPath) -> Result<PreparedPath, std.platform.PlatformStatus>
+trusted internal func prepare_joined_path(pos path: PlatformPath) -> Result<PreparedPath, std.platform.PlatformStatus>
     requires(
         trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
         trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
@@ -51,7 +51,7 @@ trusted internal func platform_path_create_directory(pos path: PlatformPath) -> 
     )
     uses(foreign_call, layout_reinterpret)
 {
-    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_start_path(path);
+    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_joined_path(path);
 
     match consume terminated
     {
@@ -76,7 +76,7 @@ trusted internal func platform_path_remove_file(pos path: PlatformPath) -> std.p
     )
     uses(foreign_call, layout_reinterpret)
 {
-    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_start_path(path);
+    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_joined_path(path);
 
     match consume terminated
     {
@@ -98,7 +98,7 @@ trusted internal func platform_path_remove_directory(pos path: PlatformPath) -> 
     )
     uses(foreign_call, layout_reinterpret)
 {
-    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_start_path(path);
+    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_joined_path(path);
 
     match consume terminated
     {
@@ -127,7 +127,7 @@ trusted internal func platform_path_rename(
     )
     uses(foreign_call, layout_reinterpret)
 {
-    let terminated_source: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_start_path(
+    let terminated_source: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_joined_path(
         source
     );
 
@@ -136,7 +136,7 @@ trusted internal func platform_path_rename(
         case Ok(source_path)
         {
             let terminated_destination: Result<PreparedPath, std.platform.PlatformStatus> =
-                trusted internal prepare_start_path(new_path);
+                trusted internal prepare_joined_path(new_path);
 
             match consume terminated_destination
             {
@@ -194,7 +194,7 @@ trusted internal func platform_path_metadata_value(pos path: PlatformPath) -> Re
     )
     uses(foreign_call, layout_reinterpret)
 {
-    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_start_path(path);
+    let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_joined_path(path);
 
     match consume terminated
     {
