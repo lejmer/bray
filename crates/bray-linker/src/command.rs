@@ -44,12 +44,14 @@ fn gnu_compiler_arguments(
 
     arguments.extend(["-pthread".into(), "-static-libgcc".into()]);
 
-    // The toolchain ships LLD beside its compiler driver. Another system's driver may only have its own linker.
-    if !through_wsl {
+    let thin_lto = matches!(plan.policy().optimization(), LinkTimeOptimizationPolicy::ThinLto { .. });
+
+    // The toolchain ships LLD beside its compiler driver. The driver inside WSL may only have the linker of its system.
+    if !through_wsl || thin_lto {
         arguments.push("-fuse-ld=lld".into());
     }
 
-    if matches!(plan.policy().optimization(), LinkTimeOptimizationPolicy::ThinLto { .. }) {
+    if thin_lto {
         arguments.push("-flto=thin".into());
     }
 
@@ -1307,6 +1309,20 @@ mod tests {
         wide.push(0xd800);
 
         OsString::from_wide(&wide).into()
+    }
+
+    #[test]
+    fn only_the_toolchain_driver_links_ordinary_elf_products_with_lld() {
+        let plan = executable_plan(TargetArchitecture::X86_64, ObjectFormat::Elf, "application", "main.o");
+
+        for (family, expected) in [
+            (SystemLinkerFamily::GnuCompiler, true),
+            (SystemLinkerFamily::WslGnuCompiler, false),
+        ] {
+            let arguments = system_arguments_for(&plan, family, None).expect("linker arguments");
+
+            assert_eq!(arguments.contains(&OsString::from("-fuse-ld=lld")), expected, "{family:?}");
+        }
     }
 
     #[test]
