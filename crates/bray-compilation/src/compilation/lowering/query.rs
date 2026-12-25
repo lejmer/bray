@@ -221,6 +221,7 @@ impl Compilation {
         // a body that uses a type with an error, even if only its declaration names the type.
         if diagnostics.has_errors()
             || unit.result().value().tree().is_recovered()
+            || patterns.result().value().is_recovered()
             || storage.result().value().is_recovered()
             || cleanup.result().value().is_recovered()
             || Self::calls_recovered_requirement(expressions.result().value().selections())

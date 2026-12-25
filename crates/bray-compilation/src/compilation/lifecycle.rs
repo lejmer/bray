@@ -32,31 +32,17 @@ impl Compilation {
 
         let surface = self.type_associated_surface_result_with_cancellation(*definition, cancellation)?;
 
-        let members = surface
+        // The surface reports every further member for the same slot.
+        let member = surface
             .value()
             .lifecycle_members()
             .iter()
-            .filter(|member| member.slot() == slot)
-            .map(|member| member.id())
-            .collect::<Vec<_>>();
+            .find(|member| member.slot() == slot)
+            .map(|member| member.id());
 
-        let member = match members.as_slice() {
-            [] => {
-                // The result retains surface diagnostics after releasing the query publication.
-                return Ok(DiagnosticResult::new(None, surface.diagnostics().clone()));
-            }
-            [member] => *member,
-            _ => {
-                return Err(SemanticQueryFailure::contract(
-                    SemanticQueryContext::Type(ty),
-                    SemanticQueryViolation::CountMismatch {
-                        data: SemanticDataKind::LifecycleMember,
-                        expected: 1,
-                        actual: members.len(),
-                    },
-                )
-                .into());
-            }
+        let Some(member) = member else {
+            // The result retains surface diagnostics after releasing the query publication.
+            return Ok(DiagnosticResult::new(None, surface.diagnostics().clone()));
         };
 
         let (callable, member_diagnostics) =

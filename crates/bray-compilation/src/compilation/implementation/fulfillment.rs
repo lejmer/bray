@@ -264,6 +264,8 @@ pub(in crate::compilation) fn implementation_fulfillments<'binding_context>(
     })
 }
 
+/// Returns the function that an implementation has for a function of its trait. One whose generic parameters don't line
+/// up with the trait's is none, and conformance reports it.
 pub(in crate::compilation) fn selected_callable(
     binding_context: &CompilationBindingContext<'_>,
     fulfillments: &[TraitCallableFulfillmentSymbolId],
@@ -272,10 +274,13 @@ pub(in crate::compilation) fn selected_callable(
     let name =
         fulfillment_name(binding_context, member.into())?.expect("checked trait callable member retains its name");
 
-    matching_fulfillment(binding_context, fulfillments, name)
+    let selected = matching_fulfillment(binding_context, fulfillments, name)?;
+
+    with_parameters_of(binding_context, selected, member.into())
 }
 
-/// Returns the predicate that an implementation has for a predicate of its trait.
+/// Returns the predicate that an implementation has for a predicate of its trait. One whose generic parameters don't
+/// line up with the trait's is none, and conformance reports it.
 pub(in crate::compilation) fn selected_predicate(
     binding_context: &CompilationBindingContext<'_>,
     fulfillments: &[bray_symbols::TraitPredicateFulfillmentSymbolId],
@@ -283,7 +288,36 @@ pub(in crate::compilation) fn selected_predicate(
 ) -> Result<Option<bray_symbols::TraitPredicateFulfillmentSymbolId>, FactQueryError> {
     let name = fulfillment_name(binding_context, member.into())?.expect("a trait's predicate has a name");
 
-    matching_fulfillment(binding_context, fulfillments, name)
+    let selected = matching_fulfillment(binding_context, fulfillments, name)?;
+
+    with_parameters_of(binding_context, selected, member.into())
+}
+
+/// Returns `selected` if its generic parameters line up with those of the trait's `member`.
+fn with_parameters_of<T: Copy + Into<AnySymbolId>>(
+    binding_context: &CompilationBindingContext<'_>,
+    selected: Option<T>,
+    member: AnySymbolId,
+) -> Result<Option<T>, FactQueryError> {
+    let Some(fulfillment) = selected else {
+        return Ok(None);
+    };
+
+    let parameters = |symbol| {
+        let owner = GenericOwnerId::try_new(symbol).expect("a trait's function or predicate can be generic");
+
+        binding_context
+            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::GenericDeclarationTemplateQuery>::new(owner))
+            .map_err(binding_query_error)
+    };
+
+    let required = parameters(member)?;
+    let provided = parameters(fulfillment.into())?;
+
+    let [required, provided] =
+        [&required, &provided].map(|declaration| declaration.value().parameters().iter().map(std::mem::discriminant));
+
+    Ok(required.eq(provided).then_some(fulfillment))
 }
 
 /// Returns the trait member that an implementation's callable fulfills, or `None` when the implementation is invalid.

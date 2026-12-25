@@ -240,3 +240,95 @@ fn a_program_with_a_missing_name_gets_a_syntax_error() {
         );
     }
 }
+
+#[test]
+fn an_unknown_name_is_the_only_error_of_the_code_that_depends_on_it() {
+    for (declarations, name) in [
+        (
+            "func f(pos value: &Missing) -> u8 { return match value { case Missing.One { yield 1; } }; }",
+            "Missing",
+        ),
+        ("func f() { let make = lambda () -> [u8; MISSING] { return [7]; }; }", "MISSING"),
+        (
+            "struct Buffer<const N: Missing> { const VALUES: [i32; N] = [7; N]; }
+             const ELEMENT: i32 = Buffer<3>.VALUES[2];",
+            "Missing",
+        ),
+        (
+            "impl Item(Capacity) { const VALUE: Missing = 2; }
+             const FIRST: i32 = Item(Capacity).VALUES[0];",
+            "Missing",
+        ),
+        (
+            "trait Converts<T> { func convert() -> T; }
+             impl ToNumber = Item(Converts<i32>) { func convert() -> i32 { return 1; } }
+             impl ToTruth = Item(Missing<bool>) { func convert() -> bool { return true; } }
+             overload Item(Converts) = { ToNumber, ToTruth, }",
+            "Missing",
+        ),
+    ] {
+        assert_errors(declarations, &[(DiagnosticKind::BindingUnresolvedName, name)]);
+    }
+}
+
+#[test]
+fn an_unfinished_type_or_implementation_is_the_only_error_of_the_code_that_uses_it() {
+    for (declarations, kind, text) in [
+        (
+            "struct Guard { destruct() {} destruct() {} } func f(pos guard: Guard) {}",
+            DiagnosticKind::DeclarationDuplicateLifecycleSlot,
+            "destruct() {}",
+        ),
+        (
+            "struct Node { next: Node; } func f(pos node: &Node) -> &Node { return &node.next; }",
+            DiagnosticKind::CheckingRecursiveTypeRepresentation,
+            "struct Node { next: Node; }",
+        ),
+        (
+            "trait Measured { const func size() -> usize; }
+             impl Item(Measured) {}
+             const func measure<T>(pos value: &T) -> usize with(T: Measured) { return value.size(); }
+             const SIZE: usize = measure(&Item { id = 1 });",
+            DiagnosticKind::CheckingMissingTraitFulfillment,
+            "impl Item(Measured) {}",
+        ),
+        (
+            "impl Item(Shown) { func show<T>() {} }
+             func f<T>(pos value: &T) with(T: Shown) { value.show(); }
+             func g(pos item: &Item) { f(item); }",
+            DiagnosticKind::CheckingIncompatibleTraitFulfillment,
+            "func show<T>() {}",
+        ),
+    ] {
+        assert_errors(declarations, &[(kind, text)]);
+    }
+}
+
+#[test]
+fn an_unfinished_link_directive_is_the_only_error_of_the_function_that_needs_it() {
+    let source = r#"
+        @link(name = "native)
+        module app;
+
+        @symbol(name = "read")
+        @abi(c)
+        extern trusted func read() -> i32
+            uses(foreign_call);
+    "#;
+
+    let kinds = compilation(source)
+        .check_diagnostics()
+        .errors()
+        .map(bray_diagnostics::Diagnostic::kind)
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        kinds,
+        [
+            DiagnosticKind::LexicalUnterminatedStringLiteral,
+            DiagnosticKind::SyntaxExpectedExpression,
+            DiagnosticKind::SyntaxExpectedToken,
+            DiagnosticKind::BindingMalformedDirectiveArgument,
+        ]
+    );
+}

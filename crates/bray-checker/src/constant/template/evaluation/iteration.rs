@@ -29,9 +29,12 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
         );
 
         let count = self.evaluate_term(count, usize_type)?;
-        let count = self.context.semantic_values().constant_value_data(count);
 
-        Ok(super::support::integer_index(count.kind()).expect("checked element count retains its usize value"))
+        match self.context.semantic_values().constant_value_data(count).kind() {
+            // The error of an invalid count is already reported.
+            ConstantValueKind::Error => Err(TemplateEvaluationFailure::Diagnosed),
+            count => Ok(super::support::integer_index(count).expect("checked element count retains its usize value")),
+        }
     }
 
     pub(super) fn repeat_array_value(
