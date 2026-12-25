@@ -178,7 +178,12 @@ where
     };
 
     let declaration = callable_declaration_template(context, symbol, generic, generic_arguments)?
-        .and_then(|(declaration, has_diagnostics)| (!has_diagnostics).then_some(declaration));
+        .and_then(|(declaration, has_diagnostics)| (!has_diagnostics).then_some(declaration))
+        .map(|declaration| {
+            let inherited = context.semantic_values().generic_substitution_data(inherited);
+
+            declaration.with_inherited_choices(inherited.choices())
+        });
 
     Ok(DiagnosticResult::new(declaration, diagnostics))
 }

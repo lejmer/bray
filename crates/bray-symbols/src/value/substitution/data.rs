@@ -1,8 +1,12 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_symbols_derive::SemanticValue;
 
-use crate::{AnySymbolId, GenericParameterSymbolId, SelfTypeContext, SemanticIds, SymbolIds, TypeId, UncheckedIds};
+use crate::{
+    AnySymbolId, GenericParameterSymbolId, ImplementationSymbolId, SelfTypeContext, SemanticIds, SymbolIds, TypeId,
+    UncheckedIds,
+};
 
 /// A validated symbol that owns an ordered generic parameter list.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -94,6 +98,128 @@ impl<I: SemanticIds> GenericBinding<I> {
     }
 }
 
+/// One trait constraint of a generic declaration.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct ConstraintReference<I: SemanticIds = SymbolIds> {
+    declaration: I::Symbol<GenericOwnerId>,
+    position: u32,
+}
+
+impl<I: SemanticIds> ConstraintReference<I> {
+    /// Creates a reference from the position of a constraint among the trait constraints of a declaration.
+    pub const fn new(declaration: I::Symbol<GenericOwnerId>, position: u32) -> Self {
+        Self { declaration, position }
+    }
+
+    /// Returns the declaration that states the constraint.
+    pub fn declaration(&self) -> I::Symbol<GenericOwnerId> {
+        self.declaration.clone()
+    }
+}
+
+/// How a generic instance satisfies one of its trait constraints, where that can differ from what the current package
+/// would select.
+///
+/// This names definitions instead of instances, because the type arguments of an instance can contain the type that the
+/// implementation belongs to. Matching the header of the implementation with the constraint gives them again.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub struct SatisfiedConstraint<I: SemanticIds = SymbolIds> {
+    constraint: ConstraintReference<I>,
+    choice: ConstraintChoice<I>,
+}
+
+impl<I: SemanticIds> SatisfiedConstraint<I> {
+    /// Creates the choice for one constraint.
+    pub const fn new(constraint: ConstraintReference<I>, choice: ConstraintChoice<I>) -> Self {
+        Self { constraint, choice }
+    }
+
+    /// Returns the constraint that is satisfied.
+    pub const fn constraint(&self) -> &ConstraintReference<I> {
+        &self.constraint
+    }
+
+    /// Returns what satisfies the constraint.
+    pub const fn choice(&self) -> &ConstraintChoice<I> {
+        &self.choice
+    }
+}
+
+/// What satisfies a trait constraint.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum ConstraintChoice<I: SemanticIds = SymbolIds> {
+    /// An implementation, with the choices for its own constraints.
+    #[semantic(tag = 1)]
+    Implementation {
+        /// The selected implementation.
+        implementation: I::Symbol<ImplementationSymbolId>,
+        /// The choices for the constraints of the implementation, in constraint order.
+        nested: Arc<[SatisfiedConstraint<I>]>,
+    },
+    /// The same as what satisfies a constraint of the generic declaration that contains the instance.
+    #[semantic(tag = 2)]
+    Constraint {
+        /// The constraint of the containing declaration.
+        constraint: ConstraintReference<I>,
+        /// A generic parameter that the constraint is about. An argument for it decides what satisfies the constraint.
+        parameter: I::Symbol<GenericParameterSymbolId>,
+    },
+}
+
+fn find_choice<'choices, I: SemanticIds>(
+    choices: &'choices [SatisfiedConstraint<I>],
+    constraint: &ConstraintReference<I>,
+) -> Option<&'choices ConstraintChoice<I>> {
+    choices
+        .iter()
+        .find(|satisfied| satisfied.constraint == *constraint)
+        .map(|satisfied| &satisfied.choice)
+}
+
+/// Collects the choices that make a type with generic parameters equal to another type.
+#[derive(Clone, Debug, Default)]
+pub struct InferredChoices(BTreeMap<ConstraintReference, Option<ConstraintChoice>>);
+
+impl InferredChoices {
+    /// Compares the choices of two instances of one declaration, and records what the constraints that `pattern` refers
+    /// to stand for. Returns whether nothing contradicts that the instances are equal.
+    pub fn match_choices(&mut self, pattern: &[SatisfiedConstraint], actual: &[SatisfiedConstraint]) -> bool {
+        let is_expected = actual
+            .iter()
+            .all(|satisfied| find_choice(pattern, &satisfied.constraint).is_some());
+
+        // Every constraint is compared, so that an inequality doesn't hide what the others stand for.
+        pattern.iter().fold(is_expected, |is_equal, satisfied| {
+            let actual = find_choice(actual, &satisfied.constraint);
+
+            let matches = match (&satisfied.choice, actual) {
+                (ConstraintChoice::Constraint { constraint, .. }, actual) => self.record(*constraint, actual),
+                (
+                    ConstraintChoice::Implementation { implementation: pattern, nested: pattern_nested },
+                    Some(ConstraintChoice::Implementation { implementation, nested }),
+                ) => pattern == implementation && self.match_choices(pattern_nested, nested),
+                (ConstraintChoice::Implementation { .. }, _) => false,
+            };
+
+            is_equal && matches
+        })
+    }
+
+    fn record(&mut self, constraint: ConstraintReference, choice: Option<&ConstraintChoice>) -> bool {
+        // The nested choices are shared.
+        let recorded = self.0.entry(constraint).or_insert_with(|| choice.cloned());
+
+        recorded.as_ref() == choice
+    }
+
+    /// Returns the choices for the constraints of the declarations that contain the pattern.
+    pub fn into_choices(self) -> impl Iterator<Item = SatisfiedConstraint> {
+        self.0
+            .into_iter()
+            .filter_map(|(constraint, choice)| Some(SatisfiedConstraint::new(constraint, choice?)))
+    }
+}
+
 /// Reports malformed ordered generic substitution input.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum GenericSubstitutionShapeError {
@@ -124,6 +250,10 @@ pub struct GenericSubstitutionData<I: SemanticIds = SymbolIds> {
     bindings: Arc<[GenericBinding<I>]>,
     /// The type that a trait's `Self` stands for in a member that the trait declares.
     contextual_self: Option<(I::Symbol<SelfTypeContext>, I::Ty)>,
+    /// What satisfies the trait constraints of the owner and of the declaration that contains it, in constraint order. A
+    /// constraint that isn't here has the implementation that the current package selects. Few instances state a choice,
+    /// so the others have no list instead of an empty one, which every mapping would allocate again.
+    choices: Option<Arc<[SatisfiedConstraint<I>]>>,
 }
 
 impl<I: SemanticIds> GenericSubstitutionData<I> {
@@ -141,6 +271,30 @@ impl<I: SemanticIds> GenericSubstitutionData<I> {
     pub fn contextual_self(&self) -> Option<(I::Symbol<SelfTypeContext>, I::Ty)> {
         self.contextual_self.clone()
     }
+
+    /// Returns what satisfies the trait constraints of the owner and of the declaration that contains it, except where
+    /// the current package selects the implementation.
+    pub fn choices(&self) -> &[SatisfiedConstraint<I>] {
+        self.choices.as_deref().unwrap_or_default()
+    }
+
+    /// Returns what satisfies a constraint, unless the current package selects it.
+    pub fn choice(&self, constraint: &ConstraintReference<I>) -> Option<&ConstraintChoice<I>> {
+        find_choice(self.choices(), constraint)
+    }
+
+    /// Returns this substitution with other choices.
+    #[must_use]
+    pub fn with_choices(mut self, choices: impl IntoIterator<Item = SatisfiedConstraint<I>>) -> Self {
+        let mut choices = choices.into_iter().collect::<Vec<_>>();
+
+        choices.sort_unstable();
+        choices.dedup();
+
+        self.choices = (!choices.is_empty()).then(|| choices.into());
+
+        self
+    }
 }
 
 impl<I: UncheckedIds> GenericSubstitutionData<I> {
@@ -156,6 +310,7 @@ impl<I: UncheckedIds> GenericSubstitutionData<I> {
                 .map(|(parameter, argument)| GenericBinding { parameter, argument })
                 .collect(),
             contextual_self: None,
+            choices: None,
         }
     }
 }
@@ -193,7 +348,13 @@ impl GenericSubstitutionData {
             .map(|(parameter, argument)| GenericBinding { parameter, argument })
             .collect();
 
-        Self { owner, bindings, contextual_self: None }.checked()
+        Self {
+            owner,
+            bindings,
+            contextual_self: None,
+            choices: None,
+        }
+        .checked()
     }
 
     /// Rejects an argument whose category differs from its parameter's.
@@ -226,11 +387,25 @@ impl GenericSubstitutionData {
         self
     }
 
+    /// Returns this substitution with other arguments for the same parameters.
+    pub fn with_arguments(
+        &self,
+        arguments: impl IntoIterator<Item = GenericArgument>,
+    ) -> Result<Self, GenericSubstitutionShapeError> {
+        let parameters = self.bindings.iter().map(GenericBinding::parameter);
+
+        Ok(Self {
+            bindings: Self::try_new(self.owner, parameters, arguments)?.bindings,
+            ..self.clone()
+        })
+    }
+
     pub(in crate::value) fn with_owner(&self, owner: GenericOwnerId) -> Self {
         Self {
             owner,
             bindings: Arc::clone(&self.bindings),
             contextual_self: self.contextual_self,
+            choices: self.choices.clone(),
         }
     }
 }

@@ -239,7 +239,15 @@ impl Compilation {
             parameters,
             arguments,
         )
-        .expect("each parameter of the trait has its argument");
+        .expect("each parameter of the trait has its argument")
+        .with_choices(
+            // The nested choices are shared.
+            around
+                .choices()
+                .iter()
+                .filter(|choice| choice.constraint().declaration().symbol() == definition.into())
+                .cloned(),
+        );
 
         let application = values
             .intern_generic_substitution(substitution)

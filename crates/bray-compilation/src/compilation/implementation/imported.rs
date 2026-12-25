@@ -1,10 +1,8 @@
-use std::collections::BTreeSet;
-
 use bray_binder::{BindingQueryContext, SymbolQueryProvider, can_access_symbol};
 use bray_symbols::{
-    AnySymbolId, GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationCoherenceDomainKey,
-    ImplementationRequirementKey, ImplementationSymbolId, MemberLookupResult, NameAccess, ProofOutcome, SymbolKey,
-    SymbolName, SymbolQueryRequest, TraitApplicationId, TypeId,
+    AnySymbolId, GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationRequirementKey, ImplementationSymbolId,
+    MemberLookupResult, NameAccess, ProofOutcome, SymbolKey, SymbolName, SymbolQueryRequest, TraitApplicationId,
+    TypeId,
 };
 
 use super::index::ImplementationHeader;
@@ -95,15 +93,7 @@ impl Compilation {
         };
 
         let values = context.semantic_values();
-        let domain = ImplementationCoherenceDomainKey::new(self.package_identity().clone());
-        let participation = self.implementation_participation_with_cancellation(domain, cancellation)?;
-
-        let participating = participation
-            .value()
-            .implementations()
-            .iter()
-            .map(|participant| participant.implementation())
-            .collect::<BTreeSet<_>>();
+        let participating = self.participating_implementations(cancellation)?;
 
         let is_accessible = |symbol: AnySymbolId| {
             can_access_symbol(Some(context.symbols()), Some(imported), symbol, NameAccess::Public)

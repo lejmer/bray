@@ -1,6 +1,4 @@
-use bray_symbols::{
-    AnySymbolId, GenericArgument, GenericSubstitutionData, GenericSubstitutionId, SemanticValueStore, TypeData,
-};
+use bray_symbols::{AnySymbolId, GenericArgument, GenericSubstitutionId, SemanticValueStore, TypeData};
 
 use crate::compilation::Compilation;
 use crate::fact::FactQueryError;
@@ -63,12 +61,9 @@ fn element_substitutions(
     elements
         .iter()
         .map(|element| {
-            let element = GenericSubstitutionData::try_new(
-                data.owner(),
-                data.bindings().iter().map(|binding| binding.parameter()),
-                data.bindings().iter().map(|_| GenericArgument::Type(*element)),
-            )
-            .unwrap_or_else(|cause| panic!("an element substitution keeps the shape of {data:?}: {cause:?}"));
+            let element = data
+                .with_arguments(data.bindings().iter().map(|_| GenericArgument::Type(*element)))
+                .unwrap_or_else(|cause| panic!("an element substitution keeps the shape of {data:?}: {cause:?}"));
 
             values.intern_generic_substitution(element)
         })

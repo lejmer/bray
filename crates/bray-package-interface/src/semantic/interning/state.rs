@@ -1,6 +1,8 @@
+use std::collections::BTreeSet;
+
 use bray_symbols::{
     CallableInstanceId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId,
-    SemanticValueStore, TraitApplicationId, TypeId,
+    ImplementationSymbolId, SemanticValueStore, TraitApplicationId, TypeId,
 };
 
 use crate::InterfaceSemantics;
@@ -74,8 +76,9 @@ impl<'store> InternState<'store> {
         semantics: &InterfaceSemantics,
         store: &SemanticValueStore,
         symbols: &impl InterfaceSymbolResolver,
+        participating: &BTreeSet<ImplementationSymbolId>,
     ) -> Result<(), InterfaceSemanticInternError> {
-        self.intern_substitutions(semantics, store, symbols)?;
+        self.intern_substitutions(semantics, store, symbols, participating)?;
         self.intern_trait_applications(semantics, store, symbols)?;
         self.intern_callable_instances(semantics, store, symbols)?;
         self.intern_implementation_instances(semantics, store, symbols)?;

@@ -59,7 +59,18 @@ impl<'a> SemanticExporter<'a> {
             id,
             bray_package_interface::InterfaceSemanticTableKind::GenericSubstitution,
             {
-                let substitution = self.value(self.values.generic_substitution_data(id))?;
+                let choices = self
+                    .compilation
+                    .stated_choices(id, &self.compilation.state.cancellation)
+                    .map_err(super::super::fact_query_export_error)?;
+
+                let substitution = self.values.generic_substitution_data(id);
+
+                let substitution = if choices.is_empty() {
+                    self.value(substitution)?
+                } else {
+                    self.value(&substitution.clone().with_choices(choices))?
+                };
 
                 let exported = InterfaceGenericSubstitutionId::new(index(self.substitutions.len())?);
 

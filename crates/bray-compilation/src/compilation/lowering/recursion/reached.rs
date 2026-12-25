@@ -580,7 +580,7 @@ impl Compilation {
         let mut found = Vec::new();
 
         for requirement in self.constraint_requirements(owner, substitution, cancellation)?.value() {
-            let ConstraintRequirement { constraint, required } = *requirement;
+            let ConstraintRequirement { constraint, required, .. } = *requirement;
 
             let source = match self.selected_witness(required, available, cancellation)? {
                 Some(witness) if inside.contains(&witness) => EvidenceSource::Repeated,

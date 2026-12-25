@@ -49,6 +49,28 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(checker_query_error)
     }
 
+    fn differing_implementations(
+        &self,
+        first: bray_symbols::TypeId,
+        second: bray_symbols::TypeId,
+    ) -> CheckerQueryResult<Option<[bray_symbols::ImplementationSymbolId; 2]>> {
+        self.binding_context
+            .compilation()
+            .differing_implementations(first, second, self.binding_context.cancellation())
+            .map_err(checker_query_error)
+    }
+
+    fn stated_implementation(
+        &self,
+        substitution: bray_symbols::GenericSubstitutionId,
+        requirement: bray_symbols::ImplementationRequirementKey,
+    ) -> CheckerQueryResult<Option<bray_symbols::ImplementationInstanceId>> {
+        self.binding_context
+            .compilation()
+            .stated_requirement_implementation(substitution, requirement, self.binding_context.cancellation())
+            .map_err(checker_query_error)
+    }
+
     fn inherited_callable_substitution(
         &self,
         instance: bray_symbols::CallableInstanceData,

@@ -43,6 +43,22 @@ impl Compilation {
         self.implementation_participation_with_cancellation(domain, &self.state.cancellation)
     }
 
+    /// Returns the implementations that participate in the coherence domain of this package.
+    pub(in crate::compilation) fn participating_implementations(
+        &self,
+        cancellation: &crate::fact::CancellationToken,
+    ) -> Result<BTreeSet<ImplementationSymbolId>, FactQueryError> {
+        let domain = ImplementationCoherenceDomainKey::new(self.package_identity().clone());
+        let participation = self.implementation_participation_with_cancellation(domain, cancellation)?;
+
+        Ok(participation
+            .value()
+            .implementations()
+            .iter()
+            .map(|participant| participant.implementation())
+            .collect())
+    }
+
     pub(in crate::compilation) fn implementation_participation_with_cancellation(
         &self,
         domain: ImplementationCoherenceDomainKey,

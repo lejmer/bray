@@ -154,9 +154,17 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
                 self.compilation
                     .concrete_codegen_callable_data(owner, &callable, &target, self.cancellation)?
             }
-            None => self
-                .compilation
-                .concrete_codegen_callable(callable, [], &target, self.cancellation)?,
+            None => {
+                let witnesses = self.compilation.concrete_codegen_callable_witnesses(
+                    callable.definition().symbol(),
+                    callable.substitution(),
+                    &[],
+                    self.cancellation,
+                )?;
+
+                self.compilation
+                    .concrete_codegen_callable(callable, witnesses, &target, self.cancellation)?
+            }
         };
 
         let key = instance.key().clone();
