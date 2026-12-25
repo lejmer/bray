@@ -323,6 +323,7 @@ fn only_normal_returns_state_that_the_outcome_is_empty() {
     };
 
     let blocks = returning_blocks(bray_codegen::OptimizationLevel::Full);
+
     let (failed, normal): (Vec<_>, Vec<_>) = blocks.iter().partition(|block| block.starts_with("outcome.propagated"));
 
     assert!(!failed.is_empty() && !normal.is_empty(), "{blocks:#?}");
