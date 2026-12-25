@@ -44,6 +44,15 @@ pub(super) enum MemoryChangeKind {
     Store(TypeId),
 }
 
+impl MemoryChange {
+    /// Whether the change can matter for some memory.
+    pub(super) fn affects_memory(&self) -> bool {
+        !self.changed.is_empty()
+            || !self.shared.is_empty()
+            || self.kind == MemoryChangeKind::OtherCode { outside: true }
+    }
+}
+
 impl MemoryOrigins<'_, '_> {
     /// Returns what an operation does to raw memory, without what the code that it runs can find in there.
     pub(super) fn changes(
