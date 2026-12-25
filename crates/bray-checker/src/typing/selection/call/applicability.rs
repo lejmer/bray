@@ -394,11 +394,8 @@ where
         };
     };
 
-    // A borrow lends the value it reaches, so a method that consumes that value can't be called through it.
-    let consumes = expected.mode().consumes();
-
-    let consumes_view =
-        consumes && matches!(request.semantic_values().type_data(expected.ty()), TypeData::TraitView(_));
+    let consumes_view = expected.mode().consumes()
+        && matches!(request.semantic_values().type_data(expected.ty()), TypeData::TraitView(_));
 
     let expression = if consumes_view {
         consumed_view_source(request, types, actual.expression(), expected.ty())
@@ -419,10 +416,11 @@ where
         });
     };
 
+    // A borrow lends the value it reaches, so a method that consumes that value can't be called through it.
     let capability = match borrow {
-        Some(BorrowKind::Shared) if consumes => ReceiverCapability::Shared,
-        Some(BorrowKind::Mutable) if consumes => ReceiverCapability::Mutable,
-        _ => actual.capability(),
+        Some(BorrowKind::Shared) => ReceiverCapability::Shared,
+        Some(BorrowKind::Mutable) => ReceiverCapability::Mutable,
+        None => actual.capability(),
     };
 
     if !receiver_capability_supports(capability, expected.mode()) {

@@ -49,8 +49,7 @@ impl Compilation {
         site: &OperationSite<'_, '_>,
         semantics: &bray_bound_tree::CheckedExpressionSemantics,
         receiver: BoundExpressionId,
-        raw_receiver_type: TypeId,
-        receiver_type: TypeId,
+        subjects: &[TypeId],
         name: &SymbolName,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
@@ -70,11 +69,7 @@ impl Compilation {
         let mut inaccessible = DiagnosticBag::new();
         let mut undetermined = None;
 
-        for subject_type in [raw_receiver_type, receiver_type]
-            .into_iter()
-            .enumerate()
-            .filter_map(|(index, ty)| (index == 0 || ty != raw_receiver_type).then_some(ty))
-        {
+        for subject_type in subjects.iter().copied() {
             for header in index.value().headers() {
                 let application = values.trait_application_data(header.trait_application());
                 let definition = application.definition();
@@ -153,7 +148,7 @@ impl Compilation {
             if let TypeData::Named {
                 definition: NamedTypeSymbolId::Union(union),
                 substitution,
-            } = values.type_data(receiver_type)
+            } = values.type_data(*subjects.last().expect("an access has a subject"))
                 && let fields = payload_fields(binding_context, *union, name.as_str())?
                 && !fields.is_empty()
             {
@@ -173,8 +168,8 @@ impl Compilation {
             return Ok(None);
         }
 
-        if receiver_type != raw_receiver_type {
-            keep_matching_arms(binding_context, &mut candidates, raw_receiver_type, receiver_type)?;
+        if candidates.len() > 1 {
+            keep_matching_arms(binding_context, &mut candidates, subjects[0])?;
         }
 
         if let [(subject_type, application, member, requirement, witness)] = candidates.as_slice() {
@@ -229,16 +224,12 @@ impl Compilation {
                     )
                 })?;
 
-            let candidate = OperationCandidate::symbol(
-                key.clone(),
-                operation,
-                [raw_receiver_type],
-                OperationCandidateState::Available,
-            )
-            .with_implementation_selections([ImplementationSelectionEvidence::new(
-                requirement,
-                ImplementationSelection::Selected(witness),
-            )]);
+            let candidate =
+                OperationCandidate::symbol(key.clone(), operation, [subjects[0]], OperationCandidateState::Available)
+                    .with_implementation_selections([ImplementationSelectionEvidence::new(
+                        requirement,
+                        ImplementationSelection::Selected(witness),
+                    )]);
 
             operation_candidates.push(candidate);
         }
@@ -701,54 +692,58 @@ impl Compilation {
     }
 }
 
-/// Keeps the members that receiver matching accepts, each implementation once, when a receiver borrows or boxes a value.
+/// Keeps the members that receiver matching accepts, and each implementation once.
 fn keep_matching_arms(
     context: &CompilationBindingContext<'_>,
     candidates: &mut Vec<ParticipatingMember>,
     receiver: TypeId,
-    inner: TypeId,
 ) -> Result<(), FactQueryError> {
     let values = context.semantic_values();
+    let mut fitting = Vec::with_capacity(candidates.len());
 
     // A borrow lends the value it reaches. Where another implementation fits, one that needs more authority over that
-    // value doesn't participate. A single one stays, so that the call can say what is wrong.
-    if candidates.len() > 1
-        && let Some(Some(borrow)) = values.implicit_projection(receiver, inner)
-    {
-        let mut fitting = Vec::with_capacity(candidates.len());
+    // value doesn't participate. If none fits, all stay, so that the call can say what is wrong.
+    for candidate in candidates.iter() {
+        let signature = context
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(candidate.2.into()))
+            .map_err(binding_query_error)?;
 
-        for candidate in candidates.iter() {
-            let signature = context
-                .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(candidate.2.into()))
-                .map_err(binding_query_error)?;
+        let mode = signature.value().receiver().map(|receiver| receiver.mode());
 
-            let accepts = signature.value().receiver().is_none_or(|receiver| match receiver.mode() {
-                ReceiverMode::Shared => true,
-                ReceiverMode::Mutable => borrow == BorrowKind::Mutable,
-                ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => false,
-            });
+        let accepts = match values.implicit_projection(receiver, candidate.0).flatten() {
+            Some(borrow) => match mode {
+                None | Some(ReceiverMode::Shared) => true,
+                Some(ReceiverMode::Mutable) => borrow == BorrowKind::Mutable,
+                Some(ReceiverMode::Consuming | ReceiverMode::ConsumingMutable) => false,
+            },
+            None => true,
+        };
 
-            if candidate.0 == receiver || accepts {
-                fitting.push(*candidate);
-            }
-        }
-
-        if !fitting.is_empty() {
-            *candidates = fitting;
+        if accepts {
+            fitting.push(*candidate);
         }
     }
 
-    // One implementation that fits both types is one arm. The call uses it for the inner one.
-    let implementation =
-        |candidate: &ParticipatingMember| values.implementation_instance_data(candidate.4).definition();
+    if !fitting.is_empty() {
+        *candidates = fitting;
+    }
 
-    let inner_arms = candidates
+    // One implementation that fits several of the types is one arm. The call uses it for the innermost one, which comes
+    // last.
+    let arms = candidates
         .iter()
-        .filter(|candidate| candidate.0 == inner)
-        .map(implementation)
+        .map(|candidate| (candidate.0, values.implementation_instance_data(candidate.4).definition()))
         .collect::<Vec<_>>();
 
-    candidates.retain(|candidate| candidate.0 == inner || !inner_arms.contains(&implementation(candidate)));
+    let mut position = 0;
+
+    candidates.retain(|_| {
+        let (subject, implementation) = arms[position];
+
+        position += 1;
+
+        !arms[position..].iter().any(|arm| arm.0 != subject && arm.1 == implementation)
+    });
 
     Ok(())
 }

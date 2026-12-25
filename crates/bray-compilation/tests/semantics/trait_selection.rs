@@ -559,6 +559,7 @@ fn one_implementation_for_every_type_is_called_for_the_innermost_type_that_the_r
         ("source: &mut Silent", "change", false),
         ("source: box Silent", "finish", false),
         ("source: &Silent", "finish", true),
+        ("mut source: &Silent", "change", true),
     ] {
         let source = format!("{declarations} func read(pos {parameter}) -> u32 {{ return source.{call}(); }}");
         let compilation = compilation(&source);
@@ -610,4 +611,49 @@ fn separate_implementations_for_a_type_and_its_borrow_stay_ambiguous() {
     );
 
     assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingAmbiguousCandidate);
+}
+
+#[test]
+fn a_method_that_changes_a_borrow_needs_a_mutable_place_that_holds_it() {
+    for (subject, parameter, valid) in [
+        ("&Silent", "mut source: &Silent", true),
+        ("&Silent", "source: &Silent", false),
+        ("&Silent", "source: &mut &Silent", true),
+        ("&Silent", "source: &&Silent", false),
+        ("&mut Silent", "mut source: &mut Silent", true),
+        ("&mut Silent", "source: &mut Silent", false),
+        ("Silent", "source: &mut Silent", true),
+        ("Silent", "source: &mut &Silent", false),
+    ] {
+        let source = format!(
+            "module app;
+            trait Source {{ mut func change() -> u32; }}
+            struct Silent {{}}
+            impl {subject}(Source) {{ mut func change() -> u32 {{ return 1; }} }}
+            func read(pos {parameter}) -> u32 {{ return source.change(); }}"
+        );
+
+        let compilation = compilation(&source);
+        let diagnostics = compilation.check_diagnostics();
+
+        bray_testing::assert_error_free(diagnostics, valid, &source);
+
+        if !valid {
+            assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingIncompatibleCandidate);
+        }
+    }
+}
+
+#[test]
+fn a_borrow_of_a_borrow_that_ends_with_the_body_cannot_leave_it() {
+    let compilation = compilation(
+        "module app;
+        struct Silent {}
+        func escape(pos source: &Silent) -> &&Silent { return &(&source.*); }",
+    );
+
+    assert_goal_state_diagnostic_kind(
+        compilation.check_diagnostics(),
+        DiagnosticKind::CheckingEscapingStorageDependency,
+    );
 }

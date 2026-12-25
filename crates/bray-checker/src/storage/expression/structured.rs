@@ -53,6 +53,7 @@ where
                 };
 
                 let operand_access = self.plan_expression(operand, None)?;
+                let operand_access = self.borrowable_access(operand, operand_access)?;
 
                 let borrow_kind = self
                     .request

@@ -286,6 +286,8 @@ where
         mut access: StorageAccessId,
         subject: Option<bray_symbols::TypeId>,
     ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
+        let subject = subject.map(|subject| self.request.semantic_values().unborrowed_type(subject));
+
         loop {
             let reached = self
                 .builder()
