@@ -6,17 +6,27 @@ use super::terms::Sum;
 
 /// Pairs of sums with the same difference. A limit for one pair is a limit for all of them. The newest sums can be
 /// removed again.
+///
+/// Most pairs are the only one with their difference, and a limit for them says nothing about others. A pair is separate
+/// when its sums only add and have no part in common. Each difference has at most one separate pair, so separate pairs
+/// aren't kept until another pair has the same difference.
 #[derive(Default)]
 pub(super) struct Differences {
-    /// A number for each sum. The numbers of two sums differ by what their difference says, so pairs with the same
-    /// difference are found without calculating it.
-    numbers: Vec<u128>,
+    sums: Vec<Summary>,
     table: HashTable<usize>,
     groups: Vec<Group>,
     /// The group that each pair joined.
     joined: Vec<usize>,
     /// How many pairs there were when each sum was added.
     marks: Vec<usize>,
+}
+
+struct Summary {
+    /// The numbers of two sums differ by what their difference says, so pairs with the same difference are found without
+    /// calculating it.
+    number: u128,
+    /// Whether the sum subtracts nothing.
+    only_adds: bool,
 }
 
 struct Group {
@@ -40,7 +50,11 @@ impl Differences {
         let last = sums.len() - 1;
 
         self.marks.push(self.joined.len());
-        self.numbers.push(number(&sums.keys()[last]));
+
+        self.sums.push(Summary {
+            number: number(&sums.keys()[last]),
+            only_adds: sums.keys()[last].iter().all(|(_, factor)| factor.sign() == Sign::Plus),
+        });
 
         let is_single = is_value(&sums.keys()[last]);
 
@@ -74,12 +88,12 @@ impl Differences {
         }
 
         self.marks.truncate(sums);
-        self.numbers.truncate(sums);
+        self.sums.truncate(sums);
     }
 
     fn add_pair(&mut self, sums: &Interned<Sum>, left: usize, right: usize) {
         // The opposite pair has the opposite difference, so one of the two stands for both.
-        let number = self.numbers[left].wrapping_sub(self.numbers[right]);
+        let number = self.sums[left].number.wrapping_sub(self.sums[right].number);
         let opposite = number.wrapping_neg();
 
         let (number, left, right) = if number <= opposite {
@@ -102,6 +116,10 @@ impl Differences {
             return self.join(group, (left, right));
         }
 
+        if self.sums[left].only_adds && self.sums[right].only_adds && !share_part(parts, other_parts) {
+            return;
+        }
+
         let group = self.groups.len();
 
         self.groups.push(Group { number, pairs: Vec::new() });
@@ -111,8 +129,8 @@ impl Differences {
 
         self.join(group, (left, right));
 
-        if let Some(values) = value_pair(sums, left, right) {
-            self.join(group, values);
+        if let Some(separate) = separate_pair(sums, left, right) {
+            self.join(group, separate);
         }
     }
 
@@ -122,27 +140,33 @@ impl Differences {
     }
 }
 
-/// Returns two single values with the same difference as two longer sums, when there are some.
-fn value_pair(sums: &Interned<Sum>, left: usize, right: usize) -> Option<(usize, usize)> {
+/// Returns the pair with the same difference whose sums only add and have no part in common, when there are such sums.
+fn separate_pair(sums: &Interned<Sum>, left: usize, right: usize) -> Option<(usize, usize)> {
     let [left, right] = [left, right].map(|sum| &sums.keys()[sum]);
 
-    let one = BigInt::from(1);
-    let mut values = [0, 0];
+    let (mut added, mut subtracted) = (Sum::new(), Sum::new());
 
-    // Zero stands for itself, so a difference can also be a single value.
     for (part, factor) in difference(left, right) {
-        let side = usize::from(factor.sign() == Sign::Minus);
-
-        if values[side] != 0 || *factor.magnitude() != *one.magnitude() {
-            return None;
+        if factor.sign() == Sign::Minus {
+            subtracted.push((part, -factor));
+        } else {
+            added.push((part, factor));
         }
-
-        values[side] = sums
-            .get(&vec![(part, one.clone())])
-            .expect("each part of a sum is a value of its own");
     }
 
-    Some((values[0], values[1]))
+    Some((sums.get(&added)?, sums.get(&subtracted)?))
+}
+
+fn share_part(left: &Sum, right: &Sum) -> bool {
+    let (short, long) = if left.len() < right.len() {
+        (left, right)
+    } else {
+        (right, left)
+    };
+
+    short
+        .iter()
+        .any(|(part, _)| long.binary_search_by_key(part, |(other, _)| *other).is_ok())
 }
 
 /// Whether a sum is zero or a single value.
@@ -222,9 +246,89 @@ const fn hash(number: u128) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
     use num_bigint::BigInt;
 
-    use super::number;
+    use super::super::super::interned::Interned;
+    use super::super::terms::Sum;
+    use super::{Differences, difference, number};
+
+    const PARTS: usize = 4;
+
+    /// Adds different sums of a few parts, which each count from `least` to 2 times.
+    fn add_sums(sums: &mut Interned<Sum>, differences: &mut Differences, least: i64, count: usize, state: &mut u64) {
+        while sums.len() < count {
+            let sum = (0..PARTS)
+                .map(|part| {
+                    *state = state.wrapping_mul(0x5851_f42d_4c95_7f2d).wrapping_add(1);
+
+                    let choices = u64::try_from(3 - least).expect("there are choices");
+                    let factor = i64::try_from((*state >> 33) % choices).expect("a small number") + least;
+
+                    (part, BigInt::from(factor))
+                })
+                .filter(|(_, factor)| *factor != BigInt::ZERO)
+                .collect::<Sum>();
+
+            if sums.insert(sum).1 {
+                differences.add_last(sums);
+            }
+        }
+    }
+
+    /// The groups of two or more pairs, with the pair that stands for the positive difference.
+    fn shared(differences: &Differences) -> BTreeSet<BTreeSet<(usize, usize)>> {
+        let groups = differences.groups.iter().map(|group| group.pairs.iter().copied().collect());
+
+        groups.filter(|pairs: &BTreeSet<_>| pairs.len() > 1).collect()
+    }
+
+    fn expected(sums: &Interned<Sum>, differences: &Differences) -> BTreeSet<BTreeSet<(usize, usize)>> {
+        let mut groups = BTreeMap::<Vec<(usize, BigInt)>, BTreeSet<_>>::new();
+
+        for left in 0..sums.len() {
+            for right in (0..sums.len()).filter(|right| *right != left) {
+                let number = |sum: usize| differences.sums[sum].number;
+
+                if number(left).wrapping_sub(number(right)) < number(right).wrapping_sub(number(left)) {
+                    let difference = difference(&sums.keys()[left], &sums.keys()[right]).collect();
+
+                    groups.entry(difference).or_default().insert((left, right));
+                }
+            }
+        }
+
+        groups.into_values().filter(|pairs| pairs.len() > 1).collect()
+    }
+
+    #[test]
+    fn all_pairs_that_share_a_difference_are_found() {
+        for seed in 0..40 {
+            for least in [0, -1] {
+                let mut state = seed;
+                let mut sums = Interned::new();
+                let mut differences = Differences::default();
+
+                // The parts of a sum are sums themselves.
+                for sum in std::iter::once(Vec::new()).chain((0..PARTS).map(|part| vec![(part, BigInt::from(1))])) {
+                    sums.insert(sum);
+                    differences.add_last(&sums);
+                }
+
+                for (count, kept) in [(20, 12), (24, 9), (16, 16)] {
+                    add_sums(&mut sums, &mut differences, least, count, &mut state);
+
+                    assert_eq!(shared(&differences), expected(&sums, &differences));
+
+                    sums.truncate(kept);
+                    differences.truncate(kept);
+
+                    assert_eq!(shared(&differences), expected(&sums, &differences));
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_multiple_of_a_part_has_its_own_number() {
