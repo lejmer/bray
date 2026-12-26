@@ -52,8 +52,6 @@ pub(in crate::output::diagnostic::json) fn native_symbol_directive_problem_json(
 ) -> DiagnosticProblemJson {
     match problem {
         SymbolProblem::Argument(problem) => directive_argument_problem_json(problem),
-        SymbolProblem::MissingIdentity => DiagnosticProblemJson::without_context("missing_identity"),
-        SymbolProblem::ConflictingIdentity => DiagnosticProblemJson::without_context("conflicting_identity"),
         SymbolProblem::UnsupportedValue { name, provided } => DiagnosticProblemJson {
             reason: "unsupported_value",
             context: vec![

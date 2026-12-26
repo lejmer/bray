@@ -104,7 +104,7 @@ pub(super) const fn format_english_interface_field(field: DiagnosticInterfaceVal
         Field::RuntimeObservations => "runtime observation mode",
         Field::NativeDirection => "native boundary direction",
         Field::NativeBoundaryKind => "native boundary kind",
-        Field::NativeSymbolIdentity => "native symbol identity",
+        Field::NativeSymbolName => "native symbol name",
         Field::NativeSymbolVersion => "native symbol version",
         Field::NativeSymbolBinding => "native symbol binding",
         Field::NativeSymbolPresence => "native symbol presence",

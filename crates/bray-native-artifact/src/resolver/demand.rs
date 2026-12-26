@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
-use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence};
+use bray_base::NonEmptySharedStr;
+use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolPresence};
 
 use super::selection::{
     NativeUnitInclusion, NativeUnitLocation, NativeUnitSelection, SelectionDependency, SelectionState, SymbolKey,
@@ -38,12 +39,12 @@ pub struct NativeUnitResolver {
     locations: Vec<(usize, usize)>,
     providers: BTreeMap<SymbolKey, Vec<(usize, usize)>>,
     statics: BTreeMap<[u8; 32], (usize, usize)>,
-    static_symbols: BTreeMap<NativeSymbolIdentity, BTreeSet<[u8; 32]>>,
+    static_symbols: BTreeMap<NonEmptySharedStr, BTreeSet<[u8; 32]>>,
     groups: BTreeMap<usize, BTreeSet<usize>>,
     // Each provider is an archive unit and the member that defines the symbol.
-    archive_providers: BTreeMap<NativeSymbolIdentity, Vec<(usize, usize)>>,
+    archive_providers: BTreeMap<NonEmptySharedStr, Vec<(usize, usize)>>,
     // Archives whose short import records bind a symbol to a dynamic library export.
-    import_providers: BTreeMap<NativeSymbolIdentity, Vec<usize>>,
+    import_providers: BTreeMap<NonEmptySharedStr, Vec<usize>>,
     selections: Mutex<BTreeMap<Vec<NativeSymbolContract>, SelectionResult>>,
 }
 
@@ -70,12 +71,10 @@ impl NativeUnitResolver {
                 for (entry_index, entry) in unit.statics().iter().enumerate() {
                     statics.entry(entry.identity()).or_insert((unit_index, entry_index));
 
-                    let symbol = NativeSymbolIdentity::Name(
-                        bray_base::NonEmptySharedStr::try_new(
-                            index.target().object_symbol_name(entry.symbol()).as_ref(),
-                        )
-                        .expect("validated native static must have a nonempty host symbol"),
-                    );
+                    let symbol = bray_base::NonEmptySharedStr::try_new(
+                        index.target().object_symbol_name(entry.symbol()).as_ref(),
+                    )
+                    .expect("validated native static must have a nonempty host symbol");
 
                     static_symbols.entry(symbol).or_default().insert(entry.identity());
                 }
@@ -191,7 +190,7 @@ impl NativeUnitResolver {
     pub fn select_with_provided(
         &self,
         demands: impl IntoIterator<Item = NativeSymbolContract>,
-        provided: impl IntoIterator<Item = (NativeSymbolIdentity, NativeSymbolBinding)>,
+        provided: impl IntoIterator<Item = (NonEmptySharedStr, NativeSymbolBinding)>,
         seeds: impl IntoIterator<Item = NativeUnitLocation>,
         static_demands: impl IntoIterator<Item = [u8; 32]>,
         native_links: &[bray_symbols::NativeLinkRequirement],
@@ -202,8 +201,8 @@ impl NativeUnitResolver {
 
         let mut definitions = BTreeMap::new();
 
-        for (identity, binding) in provided {
-            let existing = definitions.entry(identity).or_insert(binding);
+        for (name, binding) in provided {
+            let existing = definitions.entry(name).or_insert(binding);
 
             *existing = existing.strongest(binding);
         }
@@ -227,7 +226,7 @@ impl NativeUnitResolver {
     fn select_uncached(
         &self,
         demands: &[NativeSymbolContract],
-        provided: &BTreeMap<NativeSymbolIdentity, NativeSymbolBinding>,
+        provided: &BTreeMap<NonEmptySharedStr, NativeSymbolBinding>,
         seeds: &[NativeUnitLocation],
         static_demands: impl IntoIterator<Item = [u8; 32]>,
         external_links: bool,
@@ -464,7 +463,7 @@ impl NativeUnitResolver {
         symbol: &NativeSymbolContract,
         reason: NativeUnitInclusion,
         from: Option<SelectionDependency>,
-        provided: &BTreeMap<NativeSymbolIdentity, NativeSymbolBinding>,
+        provided: &BTreeMap<NonEmptySharedStr, NativeSymbolBinding>,
         state: &mut SelectionState,
     ) -> Result<(), NativeResolutionError> {
         if from.is_none() {
@@ -476,7 +475,7 @@ impl NativeUnitResolver {
         }
 
         if symbol.version().is_none()
-            && let Some(identities) = self.static_symbols.get(symbol.identity())
+            && let Some(identities) = self.static_symbols.get(symbol.name())
         {
             for identity in identities {
                 let entry = self
@@ -491,7 +490,7 @@ impl NativeUnitResolver {
         let provided_binding = symbol
             .version()
             .is_none()
-            .then(|| provided.get(symbol.identity()).copied())
+            .then(|| provided.get(symbol.name()).copied())
             .flatten();
 
         if provided_binding == Some(NativeSymbolBinding::Strong) {
@@ -501,7 +500,7 @@ impl NativeUnitResolver {
         let candidates = self.providers.get(&symbol_key(symbol));
 
         if symbol.version().is_none()
-            && let Some(archives) = self.archive_providers.get(symbol.identity())
+            && let Some(archives) = self.archive_providers.get(symbol.name())
         {
             let precise = candidates.is_some_and(|providers| {
                 providers.iter().any(|&(unit, definition)| {
@@ -560,7 +559,7 @@ impl NativeUnitResolver {
             // library provides, so it selects its archive only for an otherwise undeclared demand.
             if !declared
                 && symbol.version().is_none()
-                && let Some(archives) = self.import_providers.get(symbol.identity())
+                && let Some(archives) = self.import_providers.get(symbol.name())
             {
                 for &archive in archives {
                     state.include(archive, reason.clone(), from);
@@ -702,8 +701,7 @@ mod tests {
 
     use bray_base::NonEmptySharedStr;
     use bray_symbols::{
-        NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity,
-        NativeSymbolPresence,
+        NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding, NativeSymbolContract, NativeSymbolPresence,
     };
     use bray_target::NativeTarget;
 
@@ -722,12 +720,7 @@ mod tests {
     }
 
     fn symbol(name: &str, binding: NativeSymbolBinding, presence: NativeSymbolPresence) -> NativeSymbolContract {
-        NativeSymbolContract::new(
-            NativeSymbolIdentity::Name(NonEmptySharedStr::try_new(name).expect("test name")),
-            None,
-            binding,
-            presence,
-        )
+        NativeSymbolContract::new(NonEmptySharedStr::try_new(name).expect("test name"), None, binding, presence)
     }
 
     fn required(name: &str) -> NativeSymbolContract {
@@ -810,9 +803,7 @@ mod tests {
 
         let provided = |name| {
             (
-                NativeSymbolIdentity::Name(
-                    NonEmptySharedStr::try_new(name).expect("fixture non empty shared str must be valid"),
-                ),
+                NonEmptySharedStr::try_new(name).expect("fixture non empty shared str must be valid"),
                 NativeSymbolBinding::Strong,
             )
         };
@@ -896,9 +887,7 @@ mod tests {
 
         let provided = |name| {
             (
-                NativeSymbolIdentity::Name(
-                    NonEmptySharedStr::try_new(name).expect("fixture non empty shared str must be valid"),
-                ),
+                NonEmptySharedStr::try_new(name).expect("fixture non empty shared str must be valid"),
                 NativeSymbolBinding::Strong,
             )
         };
@@ -1225,7 +1214,7 @@ mod tests {
             &[],
         );
 
-        let provided = NativeSymbolIdentity::Name(NonEmptySharedStr::try_new("callee").expect("test name"));
+        let provided = NonEmptySharedStr::try_new("callee").expect("test name");
 
         let selection = NativeUnitResolver::new([index([callee, caller], [])])
             .select_with_provided([required("caller")], [(provided, NativeSymbolBinding::Strong)], [], [], &[])
@@ -1266,7 +1255,7 @@ mod tests {
 
         let provided = || {
             (
-                NativeSymbolIdentity::Name(NonEmptySharedStr::try_new("callee").expect("test name")),
+                NonEmptySharedStr::try_new("callee").expect("test name"),
                 NativeSymbolBinding::Weak,
             )
         };
@@ -1484,8 +1473,8 @@ mod tests {
             NativeUnitKind::OpaqueArchive,
             NativeUnitSummary::lazy_archive(
                 [
-                    NativeArchiveMember::new([required("used").identity().clone()], [required("needed")]),
-                    NativeArchiveMember::new([required("unused").identity().clone()], [required("unneeded")]),
+                    NativeArchiveMember::new([required("used").name().clone()], [required("needed")]),
+                    NativeArchiveMember::new([required("unused").name().clone()], [required("unneeded")]),
                 ],
                 [],
             ),
@@ -1518,8 +1507,8 @@ mod tests {
             NativeUnitSummary::lazy_archive(
                 [],
                 [
-                    required("WaitOnAddress").identity().clone(),
-                    required("__imp_WaitOnAddress").identity().clone(),
+                    required("WaitOnAddress").name().clone(),
+                    required("__imp_WaitOnAddress").name().clone(),
                 ],
             ),
             [],
@@ -1573,7 +1562,7 @@ mod tests {
     #[test]
     fn interchangeable_providers_select_one_unit_and_prefer_a_selected_one() {
         let any = NativeDefinitionSelection::Comdat {
-            group: NativeSymbolIdentity::Name(NonEmptySharedStr::try_new("group").expect("test group name")),
+            group: NonEmptySharedStr::try_new("group").expect("test group name"),
             rule: NativeComdatSelection::Any,
             associative_with: None,
         };
@@ -1681,7 +1670,7 @@ mod tests {
 
     #[test]
     fn comdat_providers_remain_together_for_target_linker_selection() {
-        let group = NativeSymbolIdentity::Name(NonEmptySharedStr::try_new("group").expect("test group name"));
+        let group = NonEmptySharedStr::try_new("group").expect("test group name");
 
         let selection = NativeDefinitionSelection::Comdat {
             group,
@@ -1773,7 +1762,7 @@ mod tests {
             NativeUnitKind::OpaqueArchive,
             NativeUnitSummary::lazy_archive(
                 [NativeArchiveMember::new(
-                    [required("service").identity().clone()],
+                    [required("service").name().clone()],
                     [required("bridge"), required("external")],
                 )],
                 [],
@@ -1823,7 +1812,7 @@ mod tests {
                 NativeUnitKind::OpaqueArchive,
                 NativeUnitSummary::lazy_archive(
                     [NativeArchiveMember::new(
-                        [required("service").identity().clone()],
+                        [required("service").name().clone()],
                         [],
                     )],
                     [],
@@ -1850,7 +1839,7 @@ mod tests {
                 resolver
                     .select_with_provided(
                         [required("service")],
-                        [(required("service").identity().clone(), NativeSymbolBinding::Strong)],
+                        [(required("service").name().clone(), NativeSymbolBinding::Strong)],
                         [],
                         [],
                         &[],
@@ -1870,7 +1859,7 @@ mod tests {
                 NativeUnitKind::OpaqueArchive,
                 NativeUnitSummary::lazy_archive(
                     [NativeArchiveMember::new(
-                        [required("builtin").identity().clone()],
+                        [required("builtin").name().clone()],
                         [],
                     )],
                     [],

@@ -229,13 +229,8 @@ impl Compilation {
         {
             let contract = self.native_static_contract(reference, cancellation)?;
 
-            let name = BinarySymbolName::try_new(
-                contract
-                    .symbol
-                    .object_name()
-                    .expect("checked native static must have a named symbol"),
-            )
-            .expect("checked native static must have a valid symbol name");
+            let name = BinarySymbolName::try_new(contract.symbol.object_name())
+                .expect("checked native static must have a valid symbol name");
 
             match contract.direction {
                 bray_symbols::ForeignCallableDirection::Import => {
@@ -284,19 +279,15 @@ impl Compilation {
             .chain([bray_codegen::LINKED_PRODUCT_HOST_SYMBOL])
             .map(|symbol| {
                 (
-                    bray_symbols::NativeSymbolIdentity::Name(
-                        bray_base::NonEmptySharedStr::try_new(native_target.object_symbol_name(symbol).as_ref())
-                            .expect("runtime symbol must be nonempty"),
-                    ),
+                    bray_base::NonEmptySharedStr::try_new(native_target.object_symbol_name(symbol).as_ref())
+                        .expect("runtime symbol must be nonempty"),
                     bray_symbols::NativeSymbolBinding::Strong,
                 )
             })
             .chain(symbols.definitions.iter().map(|(name, &binding)| {
                 (
-                    bray_symbols::NativeSymbolIdentity::Name(
-                        bray_base::NonEmptySharedStr::try_new(native_target.object_symbol_name(name.as_str()).as_ref())
-                            .expect("mapped native definition must be nonempty"),
-                    ),
+                    bray_base::NonEmptySharedStr::try_new(native_target.object_symbol_name(name.as_str()).as_ref())
+                        .expect("mapped native definition must be nonempty"),
                     binding,
                 )
             }));
@@ -594,7 +585,7 @@ impl NativeLibraries {
     pub(super) fn select(
         &self,
         demands: impl IntoIterator<Item = bray_symbols::NativeSymbolContract>,
-        provided: impl IntoIterator<Item = (bray_symbols::NativeSymbolIdentity, bray_symbols::NativeSymbolBinding)>,
+        provided: impl IntoIterator<Item = (bray_base::NonEmptySharedStr, bray_symbols::NativeSymbolBinding)>,
         static_demands: impl IntoIterator<Item = [u8; 32]>,
         runtime: Option<&bray_runtime_interface::RuntimeArtifactPlan>,
         native_links: &[bray_symbols::NativeLinkRequirement],
@@ -613,9 +604,9 @@ impl NativeLibraries {
                 if runtime.native_index().units().iter().any(|unit| match unit.summary() {
                     bray_native_artifact::NativeUnitSummary::Exact { definitions, .. } => definitions
                         .iter()
-                        .any(|definition| definition.symbol().identity().name() == Some(symbol.as_ref())),
+                        .any(|definition| definition.symbol().name().as_str() == symbol.as_ref()),
                     bray_native_artifact::NativeUnitSummary::LazyArchive { provided, .. } => {
-                        provided.iter().any(|identity| identity.name() == Some(symbol.as_ref()))
+                        provided.iter().any(|name| name.as_str() == symbol.as_ref())
                     }
                     bray_native_artifact::NativeUnitSummary::Opaque { .. } => false,
                 }) {
@@ -625,10 +616,8 @@ impl NativeLibraries {
                 // The selected foreign archive supplies this declared ABI override. Its opaque
                 // summary cannot index it, so prevent weak fallbacks from satisfying the reference.
                 Some((
-                    bray_symbols::NativeSymbolIdentity::Name(
-                        bray_base::NonEmptySharedStr::try_new(symbol.as_ref())
-                            .expect("runtime platform catalog must publish nonempty native names"),
-                    ),
+                    bray_base::NonEmptySharedStr::try_new(symbol.as_ref())
+                        .expect("runtime platform catalog must publish nonempty native names"),
                     bray_symbols::NativeSymbolBinding::Strong,
                 ))
             })
@@ -684,9 +673,9 @@ impl NativeLibraries {
             for reference in self.unit(location).summary().references() {
                 roles.extend(bray_runtime_interface::RuntimeAbiRole::ALL.into_iter().filter(|role| {
                     role.native_symbol().is_some_and(|name| {
-                        reference.identity().name().is_some_and(|actual| {
-                            actual == self.resolver.artifacts()[location.artifact].target().object_symbol_name(name)
-                        })
+                        let target = self.resolver.artifacts()[location.artifact].target();
+
+                        reference.name().as_str() == target.object_symbol_name(name)
                     })
                 }));
             }

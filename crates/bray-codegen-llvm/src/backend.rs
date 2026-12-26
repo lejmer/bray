@@ -922,7 +922,7 @@ mod tests {
             assert!(
                 unit.summary()
                     .defined_symbols()
-                    .any(|name| name.name() == Some("_finalized_storage"))
+                    .any(|name| name.as_str() == "_finalized_storage")
             );
 
             assert_eq!(

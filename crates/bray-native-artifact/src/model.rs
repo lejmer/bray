@@ -1,8 +1,8 @@
 use std::fmt;
 use std::sync::Arc;
 
-use bray_base::sorted_unique_shared_slice;
-use bray_symbols::{NativeLinkRequirement, NativeSymbolContract, NativeSymbolIdentity};
+use bray_base::{NonEmptySharedStr, sorted_unique_shared_slice};
+use bray_symbols::{NativeLinkRequirement, NativeSymbolContract};
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 
 /// SHA-256 digest of exact artifact bytes or serialized producer configuration.
@@ -100,12 +100,12 @@ pub enum NativeDefinitionSelection {
     Fallback,
     /// A COMDAT definition, optionally retained with its parent definition.
     Comdat {
-        /// Exact target COMDAT group identity.
-        group: NativeSymbolIdentity,
+        /// Exact target COMDAT group name.
+        group: NonEmptySharedStr,
         /// Native duplicate-provider selection rule.
         rule: NativeComdatSelection,
-        /// An associative parent's exact symbol identity, when present.
-        associative_with: Option<NativeSymbolIdentity>,
+        /// An associative parent's exact symbol name, when present.
+        associative_with: Option<NonEmptySharedStr>,
     },
 }
 
@@ -148,7 +148,7 @@ pub enum NativeUnitSummary {
     /// The payload remains conservative while its known external references close normally.
     Opaque {
         /// Known symbols provided by the payload, without exact selection or retention claims.
-        provided: Arc<[NativeSymbolIdentity]>,
+        provided: Arc<[NonEmptySharedStr]>,
         /// Known references outside this physical payload. This inventory may be incomplete.
         references: Arc<[NativeSymbolContract]>,
     },
@@ -158,9 +158,9 @@ pub enum NativeUnitSummary {
         /// Object members in archive order.
         members: Arc<[NativeArchiveMember]>,
         /// Symbols that short import records bind to dynamic library exports.
-        imports: Arc<[NativeSymbolIdentity]>,
+        imports: Arc<[NonEmptySharedStr]>,
         /// Every externally selectable symbol in the physical archive.
-        provided: Arc<[NativeSymbolIdentity]>,
+        provided: Arc<[NonEmptySharedStr]>,
         /// Every member reference that leaves the physical archive.
         references: Arc<[NativeSymbolContract]>,
     },
@@ -174,7 +174,7 @@ impl NativeUnitSummary {
 
     /// Creates conservative retention with stable unique provider and external reference inventories.
     pub fn opaque_with_providers(
-        provided: impl IntoIterator<Item = NativeSymbolIdentity>,
+        provided: impl IntoIterator<Item = NonEmptySharedStr>,
         references: impl IntoIterator<Item = NativeSymbolContract>,
     ) -> Self {
         Self::Opaque {
@@ -184,7 +184,7 @@ impl NativeUnitSummary {
     }
 
     /// Iterates known physical definitions, excluding deferred fallback-provider names.
-    pub fn defined_symbols(&self) -> impl Iterator<Item = &NativeSymbolIdentity> {
+    pub fn defined_symbols(&self) -> impl Iterator<Item = &NonEmptySharedStr> {
         let (exact, opaque) = match self {
             Self::Exact { definitions, .. } => (definitions.as_ref(), &[][..]),
             Self::Opaque { provided, .. } | Self::LazyArchive { provided, .. } => (&[][..], provided.as_ref()),
@@ -193,12 +193,12 @@ impl NativeUnitSummary {
         exact
             .iter()
             .filter(|definition| definition.selection() != &NativeDefinitionSelection::Fallback)
-            .map(|definition| definition.symbol().identity())
+            .map(|definition| definition.symbol().name())
             .chain(opaque)
     }
 
     /// Iterates deferred fallback-provider definitions, which the link keeps only without another provider.
-    pub fn fallback_symbols(&self) -> impl Iterator<Item = &NativeSymbolIdentity> {
+    pub fn fallback_symbols(&self) -> impl Iterator<Item = &NonEmptySharedStr> {
         let definitions = match self {
             Self::Exact { definitions, .. } => definitions.as_ref(),
             Self::Opaque { .. } | Self::LazyArchive { .. } => &[][..],
@@ -207,19 +207,17 @@ impl NativeUnitSummary {
         definitions
             .iter()
             .filter(|definition| definition.selection() == &NativeDefinitionSelection::Fallback)
-            .map(|definition| definition.symbol().identity())
+            .map(|definition| definition.symbol().name())
     }
 
     /// Combines known member symbols while retaining an archive as an opaque linker input.
     pub fn opaque_archive(
-        provided: impl IntoIterator<Item = NativeSymbolIdentity>,
+        provided: impl IntoIterator<Item = NonEmptySharedStr>,
         references: impl IntoIterator<Item = NativeSymbolContract>,
     ) -> Self {
         let provided = provided.into_iter().collect::<std::collections::BTreeSet<_>>();
 
-        let references = references
-            .into_iter()
-            .filter(|reference| !provided.contains(reference.identity()));
+        let references = references.into_iter().filter(|reference| !provided.contains(reference.name()));
 
         // Reference filtering borrows the provider set until both inventories are collected.
         Self::opaque_with_providers(provided.iter().cloned(), references)
@@ -228,7 +226,7 @@ impl NativeUnitSummary {
     /// Creates a lazy archive after the producer establishes every member's exports.
     pub fn lazy_archive(
         members: impl IntoIterator<Item = NativeArchiveMember>,
-        imports: impl IntoIterator<Item = NativeSymbolIdentity>,
+        imports: impl IntoIterator<Item = NonEmptySharedStr>,
     ) -> Self {
         let members = members.into_iter().collect::<Arc<[_]>>();
         let imports = sorted_unique_shared_slice(imports);
@@ -242,7 +240,7 @@ impl NativeUnitSummary {
         let references = members
             .iter()
             .flat_map(|member| member.references.iter())
-            .filter(|reference| !provided.contains(reference.identity()))
+            .filter(|reference| !provided.contains(reference.name()))
             .cloned();
 
         Self::LazyArchive {
@@ -266,21 +264,21 @@ impl NativeUnitSummary {
 /// One linker-extractable member of a lazy static archive.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct NativeArchiveMember {
-    provided: Arc<[NativeSymbolIdentity]>,
+    provided: Arc<[NonEmptySharedStr]>,
     references: Arc<[NativeSymbolContract]>,
 }
 
 impl NativeArchiveMember {
     /// Creates a member from its exports and its references to other definitions.
     pub fn new(
-        provided: impl IntoIterator<Item = NativeSymbolIdentity>,
+        provided: impl IntoIterator<Item = NonEmptySharedStr>,
         references: impl IntoIterator<Item = NativeSymbolContract>,
     ) -> Self {
         let provided = sorted_unique_shared_slice(provided);
 
         let references = references
             .into_iter()
-            .filter(|reference| provided.binary_search(reference.identity()).is_err());
+            .filter(|reference| provided.binary_search(reference.name()).is_err());
 
         Self {
             references: sorted_unique_shared_slice(references),
@@ -289,7 +287,7 @@ impl NativeArchiveMember {
     }
 
     /// Returns the symbols whose demand makes the linker extract this member.
-    pub fn provided(&self) -> &[NativeSymbolIdentity] {
+    pub fn provided(&self) -> &[NonEmptySharedStr] {
         &self.provided
     }
 
@@ -422,8 +420,8 @@ fn sorted<T: Clone + Ord>(items: Arc<[T]>) -> Arc<[T]> {
 #[cfg(test)]
 mod tests {
     use super::{
-        NativeContentDigest, NativeDefinition, NativeDefinitionSelection, NativeSymbolContract, NativeSymbolIdentity,
-        NativeUnitKind, NativeUnitSummary,
+        NativeContentDigest, NativeDefinition, NativeDefinitionSelection, NativeSymbolContract, NativeUnitKind,
+        NativeUnitSummary,
     };
     use bray_symbols::{NativeSymbolBinding, NativeSymbolPresence};
     use bray_target::NativeTarget;
@@ -433,9 +431,7 @@ mod tests {
         let definition = |name: &str, selection| {
             NativeDefinition::new(
                 NativeSymbolContract::new(
-                    NativeSymbolIdentity::Name(
-                        bray_base::NonEmptySharedStr::try_new(name).expect("fixture symbol name is nonempty"),
-                    ),
+                    bray_base::NonEmptySharedStr::try_new(name).expect("fixture symbol name is nonempty"),
                     None,
                     NativeSymbolBinding::Strong,
                     NativeSymbolPresence::Required,
@@ -456,12 +452,12 @@ mod tests {
 
         let defined = summary
             .defined_symbols()
-            .filter_map(NativeSymbolIdentity::name)
+            .map(bray_base::NonEmptySharedStr::as_str)
             .collect::<Vec<_>>();
 
         let fallback = summary
             .fallback_symbols()
-            .filter_map(NativeSymbolIdentity::name)
+            .map(bray_base::NonEmptySharedStr::as_str)
             .collect::<Vec<_>>();
 
         assert_eq!(defined, ["physical"]);

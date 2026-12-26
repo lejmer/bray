@@ -132,10 +132,9 @@ pub struct TargetOperationSupport {
     callable_addresses: bool,
 }
 
-/// Native symbol identity and resolution policies available on one target.
+/// Native symbol versions and resolution policies available on one target.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct TargetNativeSymbolSupport {
-    ordinals: bool,
     versions: bool,
     weak_binding: bool,
     optional_data: bool,
@@ -143,13 +142,8 @@ pub struct TargetNativeSymbolSupport {
 
 impl TargetNativeSymbolSupport {
     /// Creates target native-symbol capability properties.
-    pub const fn new(ordinals: bool, versions: bool, weak_binding: bool, optional_data: bool) -> Self {
-        Self { ordinals, versions, weak_binding, optional_data }
-    }
-
-    /// Returns whether native symbols can be selected by ordinal.
-    pub const fn ordinals(self) -> bool {
-        self.ordinals
+    pub const fn new(versions: bool, weak_binding: bool, optional_data: bool) -> Self {
+        Self { versions, weak_binding, optional_data }
     }
 
     /// Returns whether native symbols can select a version.
@@ -170,7 +164,7 @@ impl TargetNativeSymbolSupport {
 
 impl Default for TargetNativeSymbolSupport {
     fn default() -> Self {
-        Self::new(false, false, false, false)
+        Self::new(false, false, false)
     }
 }
 
@@ -234,7 +228,7 @@ impl TargetProperties {
             address_spaces,
             alignments,
             operations,
-            native_symbols: TargetNativeSymbolSupport::new(false, false, false, false),
+            native_symbols: TargetNativeSymbolSupport::new(false, false, false),
             dynamic_loading: false,
             native_threads: false,
         }

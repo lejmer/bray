@@ -219,7 +219,7 @@ fn standard_library_fallback_publication_is_exact() {
         assert!(
             definitions
                 .iter()
-                .any(|definition| definition.symbol().identity().name() == Some(role.native_symbol())
+                .any(|definition| definition.symbol().name().as_str() == role.native_symbol()
                     && definition.selection() == &bray_native_artifact::NativeDefinitionSelection::Fallback)
         );
     }
@@ -240,12 +240,12 @@ fn standard_library_fallback_publication_is_exact() {
             bray_native_artifact::NativeUnitSummary::Exact { definitions, .. } => {
                 ordinary |= definitions
                     .iter()
-                    .any(|definition| definition.symbol().identity().name() == Some("live"));
+                    .any(|definition| definition.symbol().name().as_str() == "live");
             }
             bray_native_artifact::NativeUnitSummary::Opaque { provided, .. }
             | bray_native_artifact::NativeUnitSummary::LazyArchive { provided, .. } => {
                 assert!(
-                    !provided.iter().any(|symbol| symbol.name() == Some("live")),
+                    !provided.iter().any(|symbol| symbol.as_str() == "live"),
                     "an opaque fallback must not hide the ordinary export"
                 );
             }
@@ -358,14 +358,12 @@ fn macho_string_and_static_helpers_keep_unrelated_exports_exact() {
                     exact.extend(
                         definitions
                             .iter()
-                            .filter_map(|definition| definition.symbol().identity().name().map(str::to_owned)),
+                            .map(|definition| definition.symbol().name().as_str().to_owned()),
                     );
                 }
                 NativeUnitSummary::Opaque { provided, .. } | NativeUnitSummary::LazyArchive { provided, .. } => {
                     assert!(
-                        provided
-                            .iter()
-                            .all(|symbol| { symbol.name().is_none_or(|name| !ordinary.contains(name)) }),
+                        provided.iter().all(|symbol| !ordinary.contains(symbol.as_str())),
                         "MachO weak helpers must not hide unrelated strong exports"
                     );
                 }
@@ -453,7 +451,7 @@ fn library_publication_preserves_named_native_dependencies() {
             let references = summary
                 .references()
                 .iter()
-                .filter_map(|symbol| symbol.identity().name())
+                .map(|symbol| symbol.name().as_str())
                 .filter(|name| matches!(*name, "native_a" | "native_b"))
                 .collect::<BTreeSet<_>>();
 
@@ -540,14 +538,14 @@ fn optional_native_storage_keeps_unrelated_library_exports_exact() {
             bray_native_artifact::NativeUnitSummary::Exact { definitions, .. } => {
                 ordinary |= definitions
                     .iter()
-                    .any(|definition| definition.symbol().identity().name() == Some(ordinary_symbol.as_str()));
+                    .any(|definition| definition.symbol().name().as_str() == ordinary_symbol.as_str());
             }
             bray_native_artifact::NativeUnitSummary::Opaque { provided, .. }
             | bray_native_artifact::NativeUnitSummary::LazyArchive { provided, .. } => {
-                optional |= provided.iter().any(|symbol| symbol.name() == Some(optional_symbol.as_str()));
+                optional |= provided.iter().any(|symbol| symbol.as_str() == optional_symbol.as_str());
 
                 assert!(
-                    !provided.iter().any(|symbol| symbol.name() == Some(ordinary_symbol.as_str())),
+                    !provided.iter().any(|symbol| symbol.as_str() == ordinary_symbol.as_str()),
                     "an optional native reference must not hide the ordinary export"
                 );
             }
@@ -738,14 +736,14 @@ define i32 @main() {{
         assert!(
             definitions
                 .iter()
-                .any(|definition| definition.symbol().identity().name() == Some("live")
+                .any(|definition| definition.symbol().name().as_str() == "live"
                     && definition.selection() == &bray_native_artifact::NativeDefinitionSelection::Ordinary)
         );
 
         assert!(
             definitions
                 .iter()
-                .any(|definition| definition.symbol().identity().name() == Some(role.native_symbol())
+                .any(|definition| definition.symbol().name().as_str() == role.native_symbol()
                     && definition.selection() == &bray_native_artifact::NativeDefinitionSelection::Fallback)
         );
 

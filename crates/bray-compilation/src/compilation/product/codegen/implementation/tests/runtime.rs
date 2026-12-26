@@ -493,7 +493,7 @@ trusted internal func initialize() -> u32
         })
         .collect::<Vec<_>>();
 
-    assert!(definitions.iter().any(|symbol| symbol.name() == Some(storage.as_str())));
+    assert!(definitions.iter().any(|symbol| symbol.as_str() == storage.as_str()));
 }
 
 #[test]
@@ -559,9 +559,7 @@ trusted internal func initialize() -> u32
         .filter(|mapping| mapping.defines_storage())
     {
         assert!(
-            definitions
-                .iter()
-                .any(|symbol| symbol.name() == Some(mapping.symbol().as_str())),
+            definitions.iter().any(|symbol| symbol.as_str() == mapping.symbol().as_str()),
             "a preceding reference declaration must not suppress its definition"
         );
     }

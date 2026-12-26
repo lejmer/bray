@@ -28,7 +28,7 @@ pub(super) fn missing_directive(anchor: bray_declarations::SyntaxAnchor, expecte
 
 pub(super) fn duplicate_native_symbol(
     anchor: bray_declarations::SyntaxAnchor,
-    symbol: &bray_symbols::NativeSymbolIdentity,
+    symbol: &bray_symbols::NativeSymbolContract,
     previous: &[bray_declarations::SyntaxAnchor],
 ) -> Diagnostic {
     let mut diagnostic = source_diagnostic(anchor, DiagnosticKind::CheckingDuplicateNativeSymbol)

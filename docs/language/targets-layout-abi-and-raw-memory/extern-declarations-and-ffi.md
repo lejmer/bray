@@ -102,7 +102,7 @@ loaded.
 
 For exported Bray callable and static declarations, `@symbol(...)` names the native symbol made visible to foreign code.
 
-Name, ordinal, version, binding, and presence options are defined in
+Name, version, binding, and presence options are defined in
 [Foreign data and symbols](foreign-data-and-symbols.md#symbol-identity-and-availability). The selected target profile
 applies its exact symbol encoding and validates every requested option.
 

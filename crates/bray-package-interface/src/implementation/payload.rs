@@ -8,7 +8,7 @@ use bray_codegen::{
 use bray_runtime_interface::ExecutionLaneRequirement;
 use bray_symbols::{
     ForeignCallableDirection, InterfaceSymbolId, NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding,
-    NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence, StaticStorageDuration,
+    NativeSymbolContract, NativeSymbolPresence, StaticStorageDuration,
 };
 
 use crate::{
@@ -110,7 +110,7 @@ pub(super) fn decode_native_binding(
 
     let unit = reader.read_array::<32>().map_err(wire_error(InterfaceValidationField::Hash))?;
 
-    let symbol = read_nonempty_string(&mut reader, limits, InterfaceValidationField::NativeSymbolIdentity)?;
+    let symbol = read_nonempty_string(&mut reader, limits, InterfaceValidationField::NativeSymbolName)?;
 
     let lanes = reader
         .read_u8()
@@ -259,16 +259,7 @@ pub(super) fn encode_native_boundary(boundary: &InterfaceNativeBoundary) -> Vec<
 
     encoder.write_u8(kind);
 
-    match boundary.symbol().identity() {
-        NativeSymbolIdentity::Name(name) => {
-            encoder.write_u8(0);
-            write_string(&mut encoder, name.as_str());
-        }
-        NativeSymbolIdentity::Ordinal(ordinal) => {
-            encoder.write_u8(1);
-            encoder.write_u64(*ordinal);
-        }
-    }
+    write_string(&mut encoder, boundary.symbol().name().as_str());
 
     match boundary.symbol().version() {
         Some(version) => {
@@ -350,24 +341,7 @@ pub(super) fn decode_native_boundary(
         }
     };
 
-    let raw_identity = reader
-        .read_u8()
-        .map_err(wire_error(InterfaceValidationField::NativeSymbolIdentity))?;
-
-    let identity = match raw_identity {
-        0 => NativeSymbolIdentity::Name(read_nonempty_string(
-            &mut reader,
-            limits,
-            InterfaceValidationField::NativeSymbolIdentity,
-        )?),
-        1 => NativeSymbolIdentity::Ordinal(reader.read_u64().map_err(wire_error(InterfaceValidationField::Ordinal))?),
-        _ => {
-            return Err(invalid_discriminant(
-                InterfaceValidationField::NativeSymbolIdentity,
-                raw_identity,
-            ));
-        }
-    };
+    let name = read_nonempty_string(&mut reader, limits, InterfaceValidationField::NativeSymbolName)?;
 
     let raw_version = reader
         .read_u8()
@@ -441,7 +415,7 @@ pub(super) fn decode_native_boundary(
 
     reader.finish().map_err(wire_error(InterfaceValidationField::RecordPayload))?;
 
-    let symbol = NativeSymbolContract::new(identity, version, binding, presence);
+    let symbol = NativeSymbolContract::new(name, version, binding, presence);
 
     Ok(InterfaceNativeBoundary::new(owner, direction, kind, symbol).with_links(links))
 }

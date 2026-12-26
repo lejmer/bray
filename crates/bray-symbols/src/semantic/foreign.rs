@@ -14,33 +14,6 @@ pub enum ForeignCallableDirection {
     Export,
 }
 
-/// One native symbol identity selected independently of its resolution policy.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum NativeSymbolIdentity {
-    /// An exact target symbol spelling.
-    Name(NonEmptySharedStr),
-    /// A target-supported symbol ordinal.
-    Ordinal(u64),
-}
-
-impl NativeSymbolIdentity {
-    /// Returns the exact target symbol spelling when this identity is name based.
-    pub fn name(&self) -> Option<&str> {
-        match self {
-            Self::Name(name) => Some(name.as_str()),
-            Self::Ordinal(_) => None,
-        }
-    }
-
-    /// Returns the target symbol ordinal when this identity is ordinal based.
-    pub const fn ordinal(&self) -> Option<u64> {
-        match self {
-            Self::Name(_) => None,
-            Self::Ordinal(ordinal) => Some(*ordinal),
-        }
-    }
-}
-
 /// Native link-selection strength for one symbol.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum NativeSymbolBinding {
@@ -69,10 +42,10 @@ pub enum NativeSymbolPresence {
     Optional,
 }
 
-/// Target symbol identity and resolution policy selected by `@symbol(...)`.
+/// Target symbol name and resolution policy selected by `@symbol(...)`.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct NativeSymbolContract {
-    identity: NativeSymbolIdentity,
+    name: NonEmptySharedStr,
     version: Option<NonEmptySharedStr>,
     binding: NativeSymbolBinding,
     presence: NativeSymbolPresence,
@@ -81,27 +54,22 @@ pub struct NativeSymbolContract {
 impl NativeSymbolContract {
     /// Creates one validated native symbol contract.
     pub const fn new(
-        identity: NativeSymbolIdentity,
+        name: NonEmptySharedStr,
         version: Option<NonEmptySharedStr>,
         binding: NativeSymbolBinding,
         presence: NativeSymbolPresence,
     ) -> Self {
-        Self { identity, version, binding, presence }
+        Self { name, version, binding, presence }
     }
 
     /// Creates the ordinary strong and required contract for one exact name.
     pub const fn required_name(name: NonEmptySharedStr) -> Self {
-        Self::new(
-            NativeSymbolIdentity::Name(name),
-            None,
-            NativeSymbolBinding::Strong,
-            NativeSymbolPresence::Required,
-        )
+        Self::new(name, None, NativeSymbolBinding::Strong, NativeSymbolPresence::Required)
     }
 
-    /// Returns the exact target symbol identity.
-    pub const fn identity(&self) -> &NativeSymbolIdentity {
-        &self.identity
+    /// Returns the exact target symbol name.
+    pub const fn name(&self) -> &NonEmptySharedStr {
+        &self.name
     }
 
     /// Returns the optional target symbol version.
@@ -109,16 +77,16 @@ impl NativeSymbolContract {
         self.version.as_ref().map(NonEmptySharedStr::as_str)
     }
 
-    /// Returns the spelling that object files use for a symbol identified by name.
+    /// Returns the spelling that object files use for the symbol.
     ///
     /// ELF object files request an exact version with the suffix `@version`. No other object format has versions.
-    pub fn object_name(&self) -> Option<Cow<'_, str>> {
-        let name = self.identity.name()?;
+    pub fn object_name(&self) -> Cow<'_, str> {
+        let name = self.name.as_str();
 
-        Some(match self.version() {
+        match self.version() {
             Some(version) => Cow::Owned(format!("{name}@{version}")),
             None => Cow::Borrowed(name),
-        })
+        }
     }
 
     /// Returns the native link-selection strength.
@@ -242,7 +210,7 @@ impl ForeignCallableContract {
         self.abi
     }
 
-    /// Returns the exact native symbol identity and resolution policy.
+    /// Returns the exact native symbol name and resolution policy.
     pub const fn symbol(&self) -> &NativeSymbolContract {
         &self.symbol
     }
@@ -291,7 +259,7 @@ impl ForeignStaticContract {
         self.direction
     }
 
-    /// Returns the exact native symbol identity and resolution policy.
+    /// Returns the exact native symbol name and resolution policy.
     pub const fn symbol(&self) -> &NativeSymbolContract {
         &self.symbol
     }
@@ -337,7 +305,7 @@ mod tests {
         assert_eq!(contract.callable(), callable);
         assert_eq!(contract.direction(), ForeignCallableDirection::Import);
         assert_eq!(contract.abi(), CallableAbi::C);
-        assert_eq!(contract.symbol().identity().name(), Some("native_run"));
+        assert_eq!(contract.symbol().name().as_str(), "native_run");
         assert_eq!(contract.links()[0].name(), "runtime");
         assert_eq!(contract.links()[0].kind(), NativeLinkKind::Dynamic);
     }

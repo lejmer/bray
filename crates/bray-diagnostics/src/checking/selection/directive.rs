@@ -66,10 +66,6 @@ pub enum DiagnosticNativeLinkDirectiveProblem {
 pub enum DiagnosticNativeSymbolDirectiveProblem {
     /// Named-argument shape or required value is invalid.
     Argument(DiagnosticDirectiveArgumentProblem),
-    /// Neither target symbol identity form was supplied.
-    MissingIdentity,
-    /// Both target symbol identity forms were supplied.
-    ConflictingIdentity,
     /// A policy option uses an unrecognized value.
     UnsupportedValue {
         /// Directive argument name.

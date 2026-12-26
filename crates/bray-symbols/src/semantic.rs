@@ -67,7 +67,7 @@ pub use execution::{
 };
 pub use foreign::{
     ForeignCallableContract, ForeignCallableDirection, ForeignStaticContract, NativeLinkKind, NativeLinkRequirement,
-    NativeSymbolBinding, NativeSymbolContract, NativeSymbolIdentity, NativeSymbolPresence,
+    NativeSymbolBinding, NativeSymbolContract, NativeSymbolPresence,
 };
 pub use generic_need::GenericNeed;
 pub use implementation::{
