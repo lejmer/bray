@@ -7,6 +7,7 @@ mod fixed_text;
 mod fragment;
 mod green;
 mod identifier;
+mod index;
 mod kind;
 mod layout;
 mod list;

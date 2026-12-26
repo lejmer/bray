@@ -27,6 +27,8 @@ struct GreenNodeData {
     /// The width of the trivia before the first and after the last token text. Each anchor of a node asks for them.
     leading_trivia_width: TextSize,
     trailing_trivia_width: TextSize,
+    /// The number of nodes in this subtree, including this one.
+    node_count: u32,
     children: Box<[GreenElement]>,
 }
 
@@ -49,6 +51,13 @@ impl GreenNode {
 
         let contains_recovery = contains_recovery(&children);
 
+        let node_count = children.iter().fold(1_u32, |count, child| match child {
+            GreenElement::Token(_) => count,
+            GreenElement::Node(node) => count
+                .checked_add(node.node_count())
+                .expect("a source has fewer nodes than a node count can hold"),
+        });
+
         // A child without width, such as a missing token, doesn't move the text of its node.
         let has_width = |child: &&GreenElement| child.full_width() != TextSize::ZERO;
         let first = children.iter().find(has_width);
@@ -61,6 +70,7 @@ impl GreenNode {
                 contains_recovery,
                 leading_trivia_width: first.map_or(TextSize::ZERO, GreenElement::leading_trivia_width),
                 trailing_trivia_width: last.map_or(TextSize::ZERO, GreenElement::trailing_trivia_width),
+                node_count,
                 children,
             }),
         }
@@ -89,6 +99,11 @@ impl GreenNode {
     /// Returns the full source width covered by this node and its children.
     pub(crate) fn full_width(&self) -> TextSize {
         self.data.full_width
+    }
+
+    /// Returns the number of nodes in this subtree, including this one.
+    pub(crate) fn node_count(&self) -> u32 {
+        self.data.node_count
     }
 
     /// Returns this node's source-order children.
