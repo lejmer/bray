@@ -103,5 +103,5 @@ internal func real_bits(pos value: RealBits) -> u128
 
 internal func complex_bits(pos value: ComplexBits) -> [u128; 2]
 {
-    return[real_bits(value.real), real_bits(value.imaginary)];
+    return [real_bits(value.real), real_bits(value.imaginary)];
 }

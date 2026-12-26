@@ -52,7 +52,7 @@ func increase(pos values: &mut [i32])
 func doubled(pos values: &[i32]) -> [i32; 3]
     requires(values.length() == 3)
 {
-    return[
+    return [
         each value in move values
         {
             yield value.* * 2;

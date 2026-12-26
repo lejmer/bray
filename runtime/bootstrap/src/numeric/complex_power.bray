@@ -16,7 +16,7 @@ trusted internal func multiply_guarded(
     let ad = bray.runtime.bootstrap.numeric.number.product(&left[0], &right[1], precision);
     let bc = bray.runtime.bootstrap.numeric.number.product(&left[1], &right[0], precision);
 
-    return[
+    return [
         bray.runtime.bootstrap.numeric.number.difference(&ac, &bd, precision),
         bray.runtime.bootstrap.numeric.number.sum(&ad, &bc, precision)
     ];
@@ -32,7 +32,7 @@ trusted internal func reciprocal(
     let divisor = bray.runtime.bootstrap.numeric.number.sum(&aa, &bb, 0);
     let negative = bray.runtime.bootstrap.numeric.number.negate(&value[1]);
 
-    return[
+    return [
         bray.runtime.bootstrap.numeric.number.divide(&value[0], &divisor, precision),
         bray.runtime.bootstrap.numeric.number.divide(&negative, &divisor, precision)
     ];
@@ -65,12 +65,12 @@ trusted internal func evaluate(
         let result = magnitude_power(&base[0], &exponent[0], precision);
         let imaginary = bray.runtime.bootstrap.numeric.number.zero(base[1].negative != exponent[0].negative);
 
-        return[result, imaginary];
+        return [result, imaginary];
     }
 
     if exponent[0].kind == 1 || exponent[1].kind == 1
     {
-        return[
+        return [
             bray.runtime.bootstrap.numeric.number.special(2, false),
             bray.runtime.bootstrap.numeric.number.special(2, false)
         ];
@@ -181,7 +181,7 @@ trusted internal func evaluate(
     {
         if !bray.runtime.bootstrap.numeric.number.is_zero(&exponent[1])
         {
-            return[
+            return [
                 bray.runtime.bootstrap.numeric.number.special(2, false),
                 bray.runtime.bootstrap.numeric.number.special(2, false)
             ];
@@ -233,12 +233,12 @@ trusted internal func complex_power(
         bray.runtime.bootstrap.numeric.format.is_zero(format, exponent[1]) || base[0] == format.one &&
         bray.runtime.bootstrap.numeric.format.is_zero(format, base[1])
     {
-        return[format.one, 0];
+        return [format.one, 0];
     }
 
     if exponent[0] == format.one && bray.runtime.bootstrap.numeric.format.is_zero(format, exponent[1])
     {
-        return[
+        return [
             if bray.runtime.bootstrap.numeric.format.is_nan(format, base[0])
             {
                 yield format.nan;
@@ -264,7 +264,7 @@ trusted internal func complex_power(
     ) || bray.runtime.bootstrap.numeric.format.is_nan(format, exponent[0]) ||
         bray.runtime.bootstrap.numeric.format.is_nan(format, exponent[1])
     {
-        return[format.nan; 2];
+        return [format.nan; 2];
     }
 
     let a: [bray.runtime.bootstrap.numeric.number.Number; 2] = [
@@ -297,7 +297,7 @@ trusted internal func complex_power(
     let precision: usize = working_precision(format, growth);
     let result = evaluate(&a, &b, precision, growth);
 
-    return[
+    return [
         bray.runtime.bootstrap.numeric.format.encode(format, &result[0]),
         bray.runtime.bootstrap.numeric.format.encode(format, &result[1])
     ];

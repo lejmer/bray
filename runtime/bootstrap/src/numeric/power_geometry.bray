@@ -13,7 +13,7 @@ trusted internal func complex_square_root(
 {
     if imaginary.kind == 1
     {
-        return[
+        return [
             bray.runtime.bootstrap.numeric.number.special(1, false),
             bray.runtime.bootstrap.numeric.number.special(1, imaginary.negative)
         ];
@@ -21,7 +21,7 @@ trusted internal func complex_square_root(
 
     if bray.runtime.bootstrap.numeric.number.is_zero(real) && bray.runtime.bootstrap.numeric.number.is_zero(imaginary)
     {
-        return[
+        return [
             bray.runtime.bootstrap.numeric.number.zero(false),
             bray.runtime.bootstrap.numeric.number.zero(imaginary.negative)
         ];
@@ -58,10 +58,10 @@ trusted internal func complex_square_root(
         small.negative = false;
         large.negative = imaginary.negative;
 
-        return[small, large];
+        return [small, large];
     }
 
-    return[large, small];
+    return [large, small];
 }
 
 trusted internal func axis_power(
@@ -132,22 +132,22 @@ trusted internal func axis_power(
 
     if quadrant == 0
     {
-        return[scale, zero];
+        return [scale, zero];
     }
 
     if quadrant == 1
     {
-        return[bray.runtime.bootstrap.numeric.number.zero(false), scale];
+        return [bray.runtime.bootstrap.numeric.number.zero(false), scale];
     }
 
     scale.negative = true;
 
     if quadrant == 2
     {
-        return[scale, zero];
+        return [scale, zero];
     }
 
-    return[bray.runtime.bootstrap.numeric.number.zero(false), scale];
+    return [bray.runtime.bootstrap.numeric.number.zero(false), scale];
 }
 
 trusted internal func argument(
@@ -237,5 +237,5 @@ trusted internal func polar(
         yield bray.runtime.bootstrap.numeric.number.product(scale, &components[1], precision);
     };
 
-    return[real, imaginary];
+    return [real, imaginary];
 }

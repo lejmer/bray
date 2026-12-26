@@ -273,7 +273,7 @@ internal func exceeded(
         return text_limit(PART_SUPPRESSED, leading + position, &excess);
     }
 
-    for (part, stream) in[(PART_OUTPUT, output), (PART_ERROR, error)]
+    for (part, stream) in [(PART_OUTPUT, output), (PART_ERROR, error)]
     {
         if stream.bytes.length() > bray.runtime.test_host.command.FRAME_LIMIT
         {

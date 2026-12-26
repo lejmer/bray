@@ -27,7 +27,7 @@ func a_block_has_the_alignment_of_its_frame()
 
     while align <= 65536
     {
-        for bytes in[align, align * 3, align * 5 + 8]
+        for bytes in [align, align * 3, align * 5 + 8]
         {
             let index = class_of(bytes.*, align);
 

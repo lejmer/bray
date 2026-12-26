@@ -619,7 +619,7 @@ impl WordOrder
     }
 }
 
-impl WordOrderSequence = WordOrder(OrderedSequence)
+impl WordOrderSequence = WordOrder(std.order.OrderedSequence)
 {
     type Element = [u8];
 
@@ -670,19 +670,19 @@ impl WordOrderSequence = WordOrder(OrderedSequence)
 @test
 func sequences_of_elements_without_a_fixed_size_sort()
 {
-    let letters: &[u8] = b"pear fig plum apple date ";
+    let letters: bytes<25> = b"pear fig plum apple date ";
 
-    for stable in[false, true]
+    for way in 0..2
     {
         let mut starts: [usize; 5] = [0, 5, 9, 14, 20];
 
         let mut words: WordOrder =
         {
-            letters = letters,
+            letters = &letters[..],
             starts = &mut starts[..]
         };
 
-        if stable
+        if way == 0
         {
             words.sort_stable();
         }
