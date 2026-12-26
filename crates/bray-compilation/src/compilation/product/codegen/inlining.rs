@@ -698,45 +698,6 @@ mod tests {
     }
 
     #[test]
-    fn async_boundary_does_not_inline() {
-        let source = r#"
-            module app;
-
-            async func enabled(pos value: bool) -> bool
-            {
-                return value;
-            }
-
-            async func main()
-            {
-                if await enabled(false) {}
-            }
-        "#;
-
-        let full = reachability(source, crate::BuildConfiguration::Release.codegen_options());
-
-        let instances = full.graph().instances();
-
-        let frames = instances
-            .iter()
-            .filter(|instance| instance.mir().frame_descriptor().is_some())
-            .count();
-
-        assert_eq!(frames, 2, "the caller and the awaited function keep their own frames");
-
-        assert!(
-            instances
-                .iter()
-                .flat_map(|instance| instance.mir().operations())
-                .any(|operation| matches!(
-                    operation.kind(),
-                    MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame { .. })
-                )),
-            "the awaited call creates its frame instead of being inlined"
-        );
-    }
-
-    #[test]
     fn scalar_splice_passes_the_argument_to_a_branching_callee() {
         let compilation = crate::test_support::compilation_with_product(
             r#"

@@ -71,6 +71,7 @@ pub struct MirCallableSelection {
     reference: MirCallableReference,
     trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
     conversion: Option<bray_symbols::TypeId>,
+    completes_directly: bool,
     witnesses: Arc<[ImplementationInstanceId]>,
 }
 
@@ -86,8 +87,14 @@ impl MirCallableSelection {
             reference,
             trait_dispatch,
             conversion,
+            completes_directly: false,
             witnesses: sorted_unique_shared_slice(witnesses),
         }
+    }
+
+    /// Whether the call enters an async function that never suspends as an ordinary function.
+    pub const fn completes_directly(&self) -> bool {
+        self.completes_directly
     }
 
     /// Returns the declaration reference before concrete trait realization.
@@ -299,6 +306,7 @@ pub struct MirCall {
     trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
     conversion: Option<bray_symbols::TypeId>,
     takes_present_completion: bool,
+    completes_directly: bool,
     witnesses: Arc<[SelectedImplementationWitness]>,
 }
 
@@ -504,6 +512,7 @@ impl MirCall {
             trait_dispatch,
             conversion,
             takes_present_completion: false,
+            completes_directly: false,
             witnesses: sorted_unique_shared_slice(witnesses),
         }
     }
@@ -548,6 +557,7 @@ impl MirCall {
             trait_dispatch: None,
             conversion: None,
             takes_present_completion: false,
+            completes_directly: false,
             witnesses: sorted_unique_shared_slice(witnesses),
         }
     }
@@ -578,6 +588,24 @@ impl MirCall {
     /// Whether the future of the call takes the `T` out of the `T?` that the called async function completes with.
     pub const fn takes_present_completion(&self) -> bool {
         self.takes_present_completion
+    }
+
+    /// Returns the call that replaces an await of this one. It enters the async function, which never suspends, as an
+    /// ordinary function that returns its completion.
+    pub(crate) fn completing_directly(self, completion: bray_symbols::TypeId) -> Self {
+        Self {
+            result: BoundCallResult::Immediate(completion),
+            // They describe the creation of a future.
+            phase_behaviors: None,
+            contract: None,
+            completes_directly: true,
+            ..self
+        }
+    }
+
+    /// Whether the call enters an async function that never suspends as an ordinary function.
+    pub const fn completes_directly(&self) -> bool {
+        self.completes_directly
     }
 
     /// Returns a protocol call that a built-in conversion to `target` realizes after specialization.
@@ -616,6 +644,7 @@ impl MirCall {
             trait_dispatch,
             conversion: None,
             takes_present_completion: false,
+            completes_directly: false,
             witnesses: sorted_unique_shared_slice(witnesses),
         }
     }
@@ -631,7 +660,7 @@ impl MirCall {
             return None;
         };
 
-        Some(MirCallableSelection::new(
+        let selection = MirCallableSelection::new(
             *reference,
             self.trait_dispatch,
             self.conversion,
@@ -639,7 +668,12 @@ impl MirCall {
                 .iter()
                 .copied()
                 .chain(self.witnesses.iter().map(|selection| selection.witness())),
-        ))
+        );
+
+        Some(MirCallableSelection {
+            completes_directly: self.completes_directly,
+            ..selection
+        })
     }
 
     /// Returns whether invocation executes immediately or creates a lazy future.

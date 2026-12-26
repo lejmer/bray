@@ -88,6 +88,10 @@ impl MirStorage {
         self.addresses.as_ref()
     }
 
+    pub(crate) fn become_temporary(&mut self) {
+        self.kind = MirStorageKind::Temporary;
+    }
+
     pub(crate) fn forget_address(&mut self) {
         self.addresses = None;
     }
