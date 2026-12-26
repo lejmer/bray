@@ -19,14 +19,16 @@ static void* nested_memory;
 // the overridden allocation functions as their builtin implementations.
 #ifdef _WIN32
 static void* (*volatile observed_allocate)(size_t, size_t) = _aligned_malloc;
+static char* (*volatile libc_copy)(const char*) = _strdup;
 static void* (*volatile observed_resize)(void*, size_t, size_t) = _aligned_realloc;
 static void (*volatile observed_release)(void*) = _aligned_free;
 #else
-static void* (*volatile observed_allocate)(size_t, size_t) = aligned_alloc;
+static void* (*volatile observed_allocate)(size_t) = malloc;
+static void* (*volatile observed_allocate_aligned)(size_t, size_t) = aligned_alloc;
+static char* (*volatile libc_copy)(const char*) = strdup;
 static void* (*volatile observed_resize)(void*, size_t) = realloc;
 static void (*volatile observed_release)(void*) = free;
 #endif
-static void* (*volatile libc_allocate)(size_t) = malloc;
 static void* (*volatile libc_resize)(void*, size_t) = realloc;
 static void (*volatile libc_release)(void*) = free;
 
@@ -35,7 +37,8 @@ static void* allocate_observed(size_t bytes, size_t alignment)
 #ifdef _WIN32
     void* memory = observed_allocate(bytes, alignment);
 #else
-    void* memory = observed_allocate(alignment, bytes);
+    // A Bray product asks for the ordinary alignment with malloc.
+    void* memory = alignment <= 16 ? observed_allocate(bytes) : observed_allocate_aligned(alignment, bytes);
 #endif
 
     if (memory != NULL)
@@ -121,7 +124,8 @@ int main(void)
     assert(atomic_load(&live_allocations) == 2);
     assert(atomic_load(&allocated_bytes) == 64 + 4096);
 
-    void* unrelated = libc_allocate(1);
+    // The C library allocates this memory for itself.
+    void* unrelated = libc_copy("");
     assert(unrelated != NULL);
     unrelated = libc_resize(unrelated, 128);
     assert(unrelated != NULL);
