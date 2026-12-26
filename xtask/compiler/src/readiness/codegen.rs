@@ -38,7 +38,6 @@ const REQUIRED_CLOSED_CATEGORIES: &[&str] = &[
     "MirCallTarget",
     "MirDefaultOwner",
     "MirCleanupPhase",
-    "MirFrameInitializer",
     "MirImmediateValue",
     "MirOperand",
     "MirPanicCause",

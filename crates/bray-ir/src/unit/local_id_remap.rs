@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bray_symbols::TypeId;
 
 use crate::{
-    MirAsyncOperation, MirBlockId, MirCleanupEdge, MirEdge, MirFrameInitializer, MirHostOperation, MirOperand,
-    MirOperationKind, MirPanicCause, MirStorageId, MirTerminatorKind, MirValueId,
+    MirAsyncOperation, MirBlockId, MirCleanupEdge, MirEdge, MirHostOperation, MirOperand, MirOperationKind,
+    MirPanicCause, MirStorageId, MirTerminatorKind, MirValueId,
 };
 
 pub(crate) trait MirLocalIdMapping {
@@ -227,10 +227,7 @@ fn remap_panic_cause(cause: &mut MirPanicCause, mappings: &impl MirLocalIdMappin
 
 fn remap_async_operation(operation: &mut MirAsyncOperation, mappings: &impl MirLocalIdMapping) {
     match operation {
-        MirAsyncOperation::CreateFrame { initializer, .. } => match initializer {
-            MirFrameInitializer::Callable(call) => call.remap_local_ids(mappings),
-            MirFrameInitializer::TaskObservation { task, .. } => task.remap_local_ids(mappings),
-        },
+        MirAsyncOperation::CreateFrame { call, .. } => call.remap_local_ids(mappings),
         MirAsyncOperation::MoveInactiveFrame { source, destination, .. } => {
             source.remap_local_ids(mappings);
             destination.remap_local_ids(mappings);
@@ -247,10 +244,8 @@ fn remap_async_operation(operation: &mut MirAsyncOperation, mappings: &impl MirL
             *completion = completion.map(|storage| mappings.storage(storage));
         }
         MirAsyncOperation::StartTask { value, .. } => value.remap_local_ids(mappings),
-        MirAsyncOperation::DestroyTerminalTask { task } => task.remap_local_ids(mappings),
-        MirAsyncOperation::RequestTaskCancellation { task, .. } | MirAsyncOperation::ResolveTask { task, .. } => {
-            task.remap_local_ids(mappings)
-        }
+        MirAsyncOperation::ResolveTask { task, .. } => task.remap_local_ids(mappings),
+        MirAsyncOperation::RequestTaskCancellation { task, .. } => task.remap_local_ids(mappings),
         MirAsyncOperation::PublishTerminalState { state, .. } => {
             for operand in state.operands_mut() {
                 operand.remap_local_ids(mappings);

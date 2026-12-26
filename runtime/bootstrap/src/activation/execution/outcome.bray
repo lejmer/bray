@@ -17,7 +17,7 @@ internal func broadcast_pending(pos header: &Snapshot) -> bool
 internal func suspended(pos kind: u32) -> bool
     executes(pure, total)
 {
-    return kind == 0 || kind == 5 || kind == 6;
+    return kind == 0 || kind >= 5;
 }
 
 internal func cleanup_exit(pos kind: u32) -> usize
@@ -154,7 +154,7 @@ trusted internal func accept_progress(
     )
     uses(intrinsic)
 {
-    if progress.kind > 6 || operation > 3
+    if progress.kind > 7 || operation > 3
     {
         trusted core.target.abort();
     }

@@ -1,7 +1,4 @@
-use bray_ir::{
-    MirAsyncOperation, MirFrameInitializer, MirFrameReference, MirHostOperation, MirRuntimeReference,
-    MirTaskTerminalState,
-};
+use bray_ir::{MirAsyncOperation, MirFrameReference, MirHostOperation, MirRuntimeReference, MirTaskTerminalState};
 
 use super::data::MirInspectionModelError;
 use super::operation::{MirInspectionContext, OperationParts};
@@ -14,27 +11,14 @@ pub(super) fn async_operation(
     context: &MirInspectionContext<'_>,
 ) -> Result<&'static str, MirInspectionModelError> {
     let kind = match operation {
-        MirAsyncOperation::CreateFrame { frame, initializer } => {
+        MirAsyncOperation::CreateFrame { frame, call } => {
             frame_reference("frame", *frame, parts);
 
-            match initializer {
-                MirFrameInitializer::Callable(call) => {
-                    parts.attribute("initializer", "callable");
-
-                    if call.takes_present_completion() {
-                        parts.attribute("takes_present_completion", true);
-                    }
-
-                    call_parts(call, parts, context)?;
-                }
-                MirFrameInitializer::TaskObservation { task, result, request_cancellation, .. } => {
-                    parts.attribute("initializer", "task_observation");
-                    parts.attribute("request_cancellation", *request_cancellation);
-                    parts.operand("task", task, context)?;
-                    parts.r#type("completion", result.completion_type(), context)?;
-                    parts.r#type("result", result.future_type(), context)?;
-                }
+            if call.takes_present_completion() {
+                parts.attribute("takes_present_completion", true);
             }
+
+            call_parts(call, parts, context)?;
 
             "create_frame"
         }
@@ -104,7 +88,7 @@ pub(super) fn async_operation(
         }
         MirAsyncOperation::ResolveTask { task, runtime, .. } => {
             runtime_reference("runtime", *runtime, parts);
-            parts.place("task", task, context)?;
+            parts.operand("task", task, context)?;
 
             "resolve_task"
         }
@@ -152,11 +136,6 @@ pub(super) fn async_operation(
             parts.place("incident", incident, context)?;
 
             "report_cleanup_incident"
-        }
-        MirAsyncOperation::DestroyTerminalTask { task } => {
-            parts.operand("task", task, context)?;
-
-            "destroy_terminal_task"
         }
     };
 

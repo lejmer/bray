@@ -248,7 +248,7 @@ impl TrustedConditions<'_, '_> {
         }
 
         let offset = match wanted.pointer.kind() {
-            ExecutionConditionKind::Offset(base, index) => Some((base.as_ref(), index.as_ref())),
+            ExecutionConditionKind::Offset(base, index) => Some((base, index)),
             _ => None,
         };
 

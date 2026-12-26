@@ -41,8 +41,15 @@ pub(super) fn declare<'context>(
             .expect("frame header and completion are concrete struct fields")
     });
 
+    let state = if needs_certain_thread(descriptor) {
+        frame_operation_function(module, request, instance, ProtectedFrameOperation::StateDescription)
+            .as_global_value()
+            .as_pointer_value()
+    } else {
+        context.ptr_type(inkwell::AddressSpace::default()).const_null()
+    };
+
     let callbacks = [
-        ProtectedFrameOperation::StateDescription,
         ProtectedFrameOperation::Resume,
         ProtectedFrameOperation::CancellationEntry,
         ProtectedFrameOperation::TaskBroadcast,
@@ -77,13 +84,13 @@ pub(super) fn declare<'context>(
                 false,
             )
             .into(),
+        state.into(),
         callbacks[0].into(),
         callbacks[1].into(),
         callbacks[2].into(),
         callbacks[3].into(),
         callbacks[4].into(),
         callbacks[5].into(),
-        callbacks[6].into(),
     ]);
 
     let name = format!(
@@ -100,6 +107,16 @@ pub(super) fn declare<'context>(
     Ok(global)
 }
 
+/// Whether an entry of the frame has to run on a certain thread. A frame without such an entry has no state callback.
+fn needs_certain_thread(descriptor: &bray_ir::MirFrameDescriptor) -> bool {
+    descriptor
+        .states()
+        .iter()
+        .flat_map(|state| state.retention().operation_requirements())
+        .any(|requirements| !requirements.is_empty())
+}
+
+/// Defines the callback that says where each entry of the frame has to run, if any has to run on a certain thread.
 pub(super) fn translate_state_callback<'context>(
     context: &'context Context,
     module: &Module<'context>,
@@ -107,12 +124,16 @@ pub(super) fn translate_state_callback<'context>(
     instance: &CodegenInstance,
     context_type: StructType<'context>,
 ) -> Result<(), CodegenFailure> {
-    let function = frame_operation_function(module, request, instance, ProtectedFrameOperation::StateDescription);
-
     let descriptor = instance
         .mir()
         .frame_descriptor()
         .expect("protected-frame translation requires an established mapping or value");
+
+    if !needs_certain_thread(descriptor) {
+        return Ok(());
+    }
+
+    let function = frame_operation_function(module, request, instance, ProtectedFrameOperation::StateDescription);
 
     let state = function
         .get_nth_param(1)

@@ -167,9 +167,9 @@ fn condition<C: CheckerRequestContext + ?Sized>(
         crate::ExecutionConditionKind::Slice { sequence, start, end } => {
             let value = Box::new(condition(scope, sequence, budget)?);
 
-            let mut bound = |bound: &Option<std::sync::Arc<ExecutionCondition>>| {
+            let mut bound = |bound: &Option<ExecutionCondition>| {
                 bound
-                    .as_deref()
+                    .as_ref()
                     .map(|bound| condition(scope, bound, budget).map(Box::new))
                     .transpose()
             };

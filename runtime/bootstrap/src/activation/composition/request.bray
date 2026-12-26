@@ -2,13 +2,12 @@
 trusted internal module bray.runtime.bootstrap.activation.composition;
 
 using internal bray.runtime.bootstrap.activation;
-using internal bray.runtime.bootstrap.activation.callback;
 using internal bray.runtime.bootstrap.activation.run;
 
 internal struct RequestAcquisition {}
 
-// The pending request retains the exact child, continuation, destination and
-// callback before its caller discovers the currently executing parent.
+// The pending request retains the exact child, continuation and destination
+// before its caller discovers the currently executing parent.
 internal struct Request
 {
     acquisition: RequestAcquisition;
@@ -16,7 +15,6 @@ internal struct Request
     state: u32;
     destination: usize;
     disposition: u8;
-    ready: bray.runtime.bootstrap.activation.callback.Ready;
 }
 
 trusted internal predicate request_owned(owner: &RequestAcquisition);

@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 use bray_bound_tree::{BoundOperator, StorageProjection};
 use bray_symbols::TypeId;
@@ -230,12 +229,7 @@ impl ExecutionCondition {
             condition.at_position(position, &named.plus(&first, &(-1).into()))
         };
 
-        Self::new(K::Every {
-            position,
-            start: Arc::new(start),
-            end: Arc::new(end),
-            condition: Arc::new(condition),
-        })
+        Self::new(K::Every { position, start, end, condition })
     }
 
     /// Returns the conditions about each integer of a range that this one consists of.
@@ -274,10 +268,10 @@ impl ExecutionCondition {
         };
 
         let bound = |sum: &IndexSum| sum.index(position.ty);
-        let every = |start, end| Self::every_position(*position, start, end, condition.as_ref().clone());
+        let every = |start, end| Self::every_position(*position, start, end, condition.clone());
 
-        let before = counted(start).map(|counter| every(start.as_ref().clone(), bound(&counter)));
-        let after = counted(end).map(|counter| every(bound(&counter), end.as_ref().clone()));
+        let before = counted(start).map(|counter| every(start.clone(), bound(&counter)));
+        let after = counted(end).map(|counter| every(bound(&counter), end.clone()));
 
         before.into_iter().chain(after).collect()
     }
@@ -315,7 +309,7 @@ impl ExecutionCondition {
     /// Returns, for each index of an element in this condition, what the condition says with `counter` as that index.
     pub(crate) fn with_index(&self, counter: &Self) -> BTreeSet<Self> {
         let index_of = |value: &Self| match value.kind() {
-            K::Element(_, index) if !index.names_position() => Some(ElementIndex::Value(index.as_ref().clone())),
+            K::Element(_, index) if !index.names_position() => Some(ElementIndex::Value(index.clone())),
             K::Projection(StorageProjection::ElementFromStart(index), _) => Some(ElementIndex::Constant(index.raw())),
             _ => None,
         };
@@ -329,7 +323,7 @@ impl ExecutionCondition {
                     K::Element(sequence, _) | K::Projection(_, sequence)
                         if index_of(value).as_ref() == Some(&index) =>
                     {
-                        Some(sequence.as_ref().clone().element(counter.clone()))
+                        Some(sequence.clone().element(counter.clone()))
                     }
                     _ => matches!(&index, ElementIndex::Value(index) if index == value).then(|| counter.clone()),
                 };
@@ -456,14 +450,14 @@ impl ExecutionCondition {
     /// Returns the sequence before other values replaced some elements, and the indices of those elements.
     fn changed_elements(&self) -> Option<(Self, Vec<IndexSum>)> {
         match self.kind() {
-            K::Updated { sequence, index, .. } => Some((sequence.as_ref().clone(), vec![IndexSum::of(index)])),
+            K::Updated { sequence, index, .. } => Some((sequence.clone(), vec![IndexSum::of(index)])),
             K::Constructed(base, elements) => {
                 let indices = elements.iter().map(|(part, _)| match part {
                     StorageProjection::ElementFromStart(index) => Some(IndexSum::constant(index.raw())),
                     _ => None,
                 });
 
-                Some((base.as_ref().clone(), indices.collect::<Option<_>>()?))
+                Some((base.clone(), indices.collect::<Option<_>>()?))
             }
             _ => None,
         }
@@ -574,7 +568,7 @@ impl ExecutionCondition {
             K::Every { position: own, .. } if *own == position => self.clone(),
             K::Element(sequence, at) => sequence.at_position(position, value).element(index(at)),
             K::Slice { sequence, start, end } if self.names(position) => {
-                let [start, end] = [start, end].map(|bound| bound.as_deref().map(index));
+                let [start, end] = [start, end].map(|bound| bound.as_ref().map(index));
 
                 sequence.at_position(position, value).slice(start, end)
             }

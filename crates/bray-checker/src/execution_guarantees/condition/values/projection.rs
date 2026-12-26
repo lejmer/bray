@@ -1,6 +1,5 @@
 use super::super::{ExecutionCondition, ExecutionConditionKind as K};
 use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
-use std::sync::Arc;
 
 impl ExecutionCondition {
     pub(crate) fn predicate(predicate: bray_symbols::PredicateInstanceData, mut arguments: Vec<Self>) -> Self {
@@ -26,7 +25,7 @@ impl ExecutionCondition {
         if let K::Present(payload) = argument.kind() {
             // Predicate arguments name the nullable value. Structural visitors
             // separately retain its explicit initialized payload snapshot.
-            argument = payload.as_ref().clone().present();
+            argument = payload.clone().present();
         }
 
         if let K::Observation { owner, contents, kind: ObservationKind::Reference } = argument.kind() {
@@ -35,7 +34,7 @@ impl ExecutionCondition {
                 .and_then(|(context, data)| (context == data.owner_identity()).then_some(data));
 
             if let Some(reached) = reached {
-                argument = Self::reference_value(owner.as_ref().clone(), reached.clone());
+                argument = Self::reference_value(owner.clone(), reached.clone());
             }
         }
 
@@ -44,7 +43,7 @@ impl ExecutionCondition {
                 || contents.is_reference_computation())
         {
             // Retain the actual referent or checked reference computation.
-            argument = contents.as_ref().clone().borrowed();
+            argument = contents.clone().borrowed();
         }
 
         argument
@@ -73,7 +72,7 @@ impl ExecutionCondition {
                 StorageProjection::ElementFromStart(_) | StorageProjection::ElementFromEnd(_)
             )
         {
-            return element.as_ref().clone();
+            return element.clone();
         }
 
         // Only a literal says which type an index has, so an element after an unknown start keeps its position.
@@ -81,11 +80,11 @@ impl ExecutionCondition {
             (self.kind(), projection)
         {
             let Some(start) = start else {
-                return sequence.as_ref().clone().project(projection);
+                return sequence.clone().project(projection);
             };
 
             if let Some(index) = start.position_after(position) {
-                return sequence.as_ref().clone().element(index);
+                return sequence.clone().element(index);
             }
         }
 
@@ -103,13 +102,13 @@ impl ExecutionCondition {
         // A field access through a borrow observes the referent's field,
         // rather than projecting a field from the borrow value itself.
         if let K::Observation { owner, contents, kind } = self.kind() {
-            let selected = contents.as_ref().clone().project(projection);
+            let selected = contents.clone().project(projection);
 
-            return Self::projected_observation(*kind, selected, || owner.as_ref().clone().project(projection));
+            return Self::projected_observation(*kind, selected, || owner.clone().project(projection));
         }
 
         if let K::Borrowed(value) = self.kind() {
-            return value.as_ref().clone().project(projection).borrowed();
+            return value.clone().project(projection).borrowed();
         }
 
         // A contract can't name the target of an owned indirection, so only the terms of a body do.
@@ -119,8 +118,8 @@ impl ExecutionCondition {
                 K::Constructed(base, fields) => fields
                     .iter()
                     .find(|(field, _)| *field == projection)
-                    .map_or_else(|| base.as_ref().clone().project(projection), |(_, target)| target.clone()),
-                _ => ExecutionCondition::new(K::Projection(projection, Arc::new(self))),
+                    .map_or_else(|| base.clone().project(projection), |(_, target)| target.clone()),
+                _ => ExecutionCondition::new(K::Projection(projection, self)),
             };
         }
 
@@ -136,13 +135,13 @@ impl ExecutionCondition {
         }
 
         match self.kind() {
-            K::Present(value) if projection == StorageProjection::NullableValue => value.as_ref().clone(),
+            K::Present(value) if projection == StorageProjection::NullableValue => value.clone(),
             K::Input(name) => ExecutionCondition::new(K::Input(name.clone().component(projection))),
-            K::Tagged(_, value) => value.as_ref().clone().project(projection),
+            K::Tagged(_, value) => value.clone().project(projection),
             // Retain the nullable owner's identity when extracting its payload. Rewrapping
             // that payload can then name the acquisition witness without asserting presence.
             K::Constructed(_, _) if projection == StorageProjection::NullableValue => {
-                ExecutionCondition::new(K::Projection(projection, Arc::new(self)))
+                ExecutionCondition::new(K::Projection(projection, self))
             }
             K::Projection(StorageProjection::NullableValue, owner)
                 if let K::Constructed(base, fields) = owner.kind() =>
@@ -151,12 +150,7 @@ impl ExecutionCondition {
                     .iter()
                     .find(|(field, _)| *field == StorageProjection::NullableValue)
                     .map(|(_, value)| value.clone().project(projection))
-                    .unwrap_or_else(|| {
-                        base.as_ref()
-                            .clone()
-                            .project(StorageProjection::NullableValue)
-                            .project(projection)
-                    })
+                    .unwrap_or_else(|| base.clone().project(StorageProjection::NullableValue).project(projection))
             }
             K::Constructed(base, fields) => fields
                 .iter()
@@ -169,13 +163,10 @@ impl ExecutionCondition {
                             && matches!(projection, StorageProjection::ElementFromStart(_))
                     });
 
-                    elements
-                        .map_or(base.as_ref(), |(_, elements)| elements)
-                        .clone()
-                        .project(projection)
+                    elements.map_or(base, |(_, elements)| elements).clone().project(projection)
                 }),
             K::Unknown | K::Discriminant(_) | K::Descriptor(..) => ExecutionCondition::unknown(),
-            _ => ExecutionCondition::new(K::Projection(projection, Arc::new(self))),
+            _ => ExecutionCondition::new(K::Projection(projection, self)),
         }
     }
 
@@ -184,7 +175,7 @@ impl ExecutionCondition {
         use bray_bound_tree::StorageProjection;
 
         if let K::Repeated(element) = self.kind() {
-            return element.as_ref().clone();
+            return element.clone();
         }
 
         if self.is_unknown() || index.is_unknown() {
@@ -194,15 +185,15 @@ impl ExecutionCondition {
         // An element of a slice is an element of the whole sequence.
         if let K::Slice { sequence, start, .. } = self.kind() {
             let index = match start {
-                Some(start) => start.as_ref().clone().plus(index),
+                Some(start) => start.clone().plus(index),
                 None => index,
             };
 
-            return sequence.as_ref().clone().element(index);
+            return sequence.clone().element(index);
         }
 
         match self.kind() {
-            K::Updated { index: updated, element, .. } if **updated == index => return element.as_ref().clone(),
+            K::Updated { index: updated, element, .. } if *updated == index => return element.clone(),
             K::Constructed(_, fields) => {
                 let elements = fields.iter().find(|(field, _)| *field == StorageProjection::AnyElement);
 
@@ -215,7 +206,7 @@ impl ExecutionCondition {
 
         match index.constant_position() {
             Some(position) => self.project(position),
-            None => Self::new(K::Element(Arc::new(self), Arc::new(index))),
+            None => Self::new(K::Element(self, index)),
         }
     }
 
@@ -249,31 +240,27 @@ impl ExecutionCondition {
         }
 
         if let K::Borrowed(value) = self.kind() {
-            return value.as_ref().clone().slice(start, end).borrowed();
+            return value.clone().slice(start, end).borrowed();
         }
 
         let (sequence, start, end) = match self.kind() {
             // The bounds of a slice of a slice count from the start of the first one.
             K::Slice { sequence, start: Some(outer), end: outer_end } => {
-                let after = |bound: Self| outer.as_ref().clone().plus(bound);
+                let after = |bound: Self| outer.clone().plus(bound);
 
                 (
-                    Arc::clone(sequence),
-                    Some(start.map_or_else(|| outer.as_ref().clone(), after)),
-                    end.map(after).or_else(|| outer_end.as_deref().cloned()),
+                    sequence.clone(),
+                    Some(start.map_or_else(|| outer.clone(), after)),
+                    end.map(after).or_else(|| outer_end.clone()),
                 )
             }
             K::Slice { sequence, start: None, end: outer_end } => {
-                (Arc::clone(sequence), start, end.or_else(|| outer_end.as_deref().cloned()))
+                (sequence.clone(), start, end.or_else(|| outer_end.clone()))
             }
-            _ => (Arc::new(self), start, end),
+            _ => (self, start, end),
         };
 
-        Self::new(K::Slice {
-            sequence,
-            start: start.map(Arc::new),
-            end: end.map(Arc::new),
-        })
+        Self::new(K::Slice { sequence, start, end })
     }
 
     /// Returns the sum of two integers.
@@ -318,15 +305,11 @@ impl ExecutionCondition {
         }
 
         let sequence = match self.kind() {
-            K::Updated { sequence, index: updated, .. } if **updated == index => Arc::clone(sequence),
-            _ => Arc::new(self),
+            K::Updated { sequence, index: updated, .. } if *updated == index => sequence.clone(),
+            _ => self,
         };
 
-        Self::new(K::Updated {
-            sequence,
-            index: Arc::new(index),
-            element: Arc::new(element),
-        })
+        Self::new(K::Updated { sequence, index, element })
     }
 
     /// Returns the raw pointer `count` elements after this one.
@@ -341,7 +324,7 @@ impl ExecutionCondition {
             return self;
         }
 
-        Self::new(K::Offset(Arc::new(self), Arc::new(count)))
+        Self::new(K::Offset(self, count))
     }
 }
 

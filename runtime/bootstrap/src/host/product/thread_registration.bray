@@ -44,7 +44,7 @@ trusted internal func access_thread_dependencies(pos key: usize, pos identity: I
                     {
                         found = true;
 
-                        if entry.order <= owner.order || entry.duration == 1 && trusted entry.access() == 0
+                        if entry.order <= owner.order || entry.duration == 1 && !trusted prepare_storage(entry)
                         {
                             return false;
                         }
@@ -139,4 +139,21 @@ trusted internal func thread_static_cleanup_registration(pos pointer: DataPointe
     }
 
     return 3;
+}
+
+// Whether the storage of a thread is ready on this thread, which its first access prepares.
+trusted internal func prepare_storage(pos entry: Static) -> bool
+    requires(trusted native_host(), entry.duration == 1)
+    uses(foreign_call, layout_reinterpret)
+{
+    // The storage of every thread comes with an access function.
+    let authorize = trusted lambda(pos address: FunctionPointer<Access>)
+        ensures(trusted core.memory.callable_address_valid<Access>(pointer = address))
+        executes(pure, total) {};
+
+    authorize(entry.access);
+
+    let access = trusted std.memory.callable_from_pointer<Access>(entry.access);
+
+    return trusted access() != 0;
 }

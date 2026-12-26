@@ -2,8 +2,7 @@ use std::collections::BTreeSet;
 
 use crate::{CodegenSymbolKey, CodegenSymbolMapping, CodegenUnit, FOREIGN_CALLBACK_RUNTIME_ROLES};
 use bray_ir::{
-    MirAsyncOperation, MirFrameInitializer, MirHostOperation, MirOperationKind, MirRuntimeReference, MirSourceAnchor,
-    MirTerminatorKind,
+    MirAsyncOperation, MirHostOperation, MirOperationKind, MirRuntimeReference, MirSourceAnchor, MirTerminatorKind,
 };
 use bray_runtime_interface::RuntimeAbiRole;
 
@@ -64,17 +63,6 @@ pub fn demanded_runtime_references_for_mir(mir: &bray_ir::MirUnit) -> BTreeSet<M
                 .map(|role| MirRuntimeReference::new(role, runtime_abi))
                 .map(Some),
         )
-        .chain(
-            mir.operations()
-                .iter()
-                .filter_map(|operation| match operation.kind() {
-                    MirOperationKind::Async(MirAsyncOperation::CreateFrame { initializer, .. }) => {
-                        frame_creation_runtime_role(initializer)
-                    }
-                    _ => None,
-                })
-                .map(|role| Some(MirRuntimeReference::new(role, runtime_abi))),
-        )
         .chain(boundary_panic.then_some(Some(MirRuntimeReference::new(
             bray_runtime_interface::RuntimeAbiRole::PanicPropagation,
             runtime_abi,
@@ -130,14 +118,6 @@ fn boundary_panic_propagation_is_demanded(mir: &bray_ir::MirUnit) -> bool {
                 })
         })
     })
-}
-
-/// Returns runtime roles required by an operation's frame initializer mapping.
-pub fn frame_creation_runtime_role(initializer: &MirFrameInitializer) -> Option<RuntimeAbiRole> {
-    match initializer {
-        MirFrameInitializer::Callable(_) => None,
-        MirFrameInitializer::TaskObservation { .. } => Some(RuntimeAbiRole::TaskObservationCreation),
-    }
 }
 
 /// Returns runtime roles required by a mapped callable symbol.
@@ -216,20 +196,6 @@ fn operation_runtime_references(
         | MirOperationKind::DischargeOutgoing { runtime, .. }
         | MirOperationKind::SuppressReport { runtime, .. }
         | MirOperationKind::ReportPanic { runtime, .. } => [Some(*runtime), None, None],
-        MirOperationKind::Async(
-            MirAsyncOperation::BroadcastInactiveFrame { runtime, .. }
-            | MirAsyncOperation::ResolveInactiveFrame { runtime, .. },
-        ) => [
-            Some(*runtime),
-            Some(MirRuntimeReference::new(
-                bray_runtime_interface::RuntimeAbiRole::ActivationCallback,
-                abi,
-            )),
-            Some(MirRuntimeReference::new(
-                bray_runtime_interface::RuntimeAbiRole::ActivationActionReadiness,
-                abi,
-            )),
-        ],
         MirOperationKind::Memory(operation) => {
             let mut roles = operation.runtime_roles();
 
@@ -267,10 +233,6 @@ fn operation_runtime_references(
             Some(*start),
             Some(MirRuntimeReference::new(RuntimeAbiRole::TaskAdmissionFailure, abi)),
         ],
-        MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-            initializer: bray_ir::MirFrameInitializer::TaskObservation { runtime, .. },
-            ..
-        }) => [Some(*runtime), None, None],
         MirOperationKind::Host(MirHostOperation::ResolveRootTerminal { completion, panic, entry_failure, .. }) => {
             [Some(*completion), Some(*panic), Some(*entry_failure)]
         }
@@ -279,7 +241,9 @@ fn operation_runtime_references(
             | MirAsyncOperation::RequestTaskCancellation { runtime, .. }
             | MirAsyncOperation::ObserveCurrentRunCancellation { runtime }
             | MirAsyncOperation::ResolveTask { runtime, .. }
-            | MirAsyncOperation::RunInactiveFrame { runtime, .. },
+            | MirAsyncOperation::RunInactiveFrame { runtime, .. }
+            | MirAsyncOperation::BroadcastInactiveFrame { runtime, .. }
+            | MirAsyncOperation::ResolveInactiveFrame { runtime, .. },
         )
         | MirOperationKind::Host(
             MirHostOperation::InitializeRuntime { runtime }
@@ -316,16 +280,12 @@ fn operation_runtime_references(
             | MirHostOperation::BeginStaticCleanup,
         )
         | MirOperationKind::Async(
-            MirAsyncOperation::CreateFrame {
-                initializer: bray_ir::MirFrameInitializer::Callable(_),
-                ..
-            }
+            MirAsyncOperation::CreateFrame { .. }
             | MirAsyncOperation::PublishTerminalState { .. }
             | MirAsyncOperation::MoveInactiveFrame { .. }
             | MirAsyncOperation::ComposeAwaitedFrame { .. }
             | MirAsyncOperation::CommitAwaitedCompletion { .. }
-            | MirAsyncOperation::ObserveFrameCancellation
-            | MirAsyncOperation::DestroyTerminalTask { .. },
+            | MirAsyncOperation::ObserveFrameCancellation,
         ) => [None, None, None],
     };
 
@@ -335,8 +295,6 @@ fn operation_runtime_references(
         MirOperationKind::Async(MirAsyncOperation::RunInactiveFrame { .. }) => &[
             RuntimeAbiRole::InactiveFrameBroadcast,
             RuntimeAbiRole::InactiveFrameResolution,
-            RuntimeAbiRole::ActivationCallback,
-            RuntimeAbiRole::ActivationActionReadiness,
             RuntimeAbiRole::PanicReportSuppression,
         ],
         _ => &[],
@@ -375,28 +333,6 @@ mod tests {
 
     use crate::test_support::codegen_request;
     use crate::{CodegenLinkage, CodegenNativeEntryMapping, CodegenSymbolMapping, mapped_runtime_references};
-
-    #[test]
-    fn indirect_frame_creation_uses_its_callable_value() {
-        let call = bray_ir::MirCall::imported(
-            bray_ir::MirCallTarget::Indirect {
-                callee: bray_ir::MirOperand::Value(bray_ir::MirValueId::from_slot(bray_ir::MirUnitId::new(0), 0)),
-                abi: bray_symbols::CallableAbi::Bray,
-            },
-            bray_bound_tree::BoundCallResult::Immediate(bray_testing::test_mir_type()),
-            [],
-            None,
-            [],
-            None,
-            None,
-            [],
-        );
-
-        assert_eq!(
-            super::frame_creation_runtime_role(&bray_ir::MirFrameInitializer::Callable(Box::new(call))),
-            None,
-        );
-    }
 
     #[test]
     fn callback_runtime_roles_follow_explicit_native_entry() {

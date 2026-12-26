@@ -1,7 +1,6 @@
 use bray_codegen::{
     CodegenCallableSignature, CodegenHelperMapping, CodegenInstance, CodegenOperationMapping, CodegenParameterMapping,
     CodegenResultMapping, CodegenSymbolKey, CodegenSymbolMapping, CodegenTarget, CodegenUnit,
-    frame_creation_runtime_role,
 };
 use bray_ir::{
     MirAsyncOperation, MirCall, MirCallArgument, MirCallTarget, MirHelperReference, MirOperation, MirOperationId,
@@ -13,7 +12,7 @@ use super::super::super::CodegenPreparationError;
 use super::super::super::Compilation;
 use super::super::specialization::{ConcreteCodegenInstance, ConcreteCodegenReachability};
 use super::support::{
-    dependency_symbol, direct_helper_symbol, helper_runtime_symbol, is_void_result, operation_result_type,
+    dependency_symbol, direct_helper_symbol, is_void_result, operation_result_type,
 };
 use super::types::CodegenTypeRealization;
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
@@ -326,12 +325,6 @@ impl Compilation {
                 .map(|symbol| CodegenHelperMapping::new(reference, symbol));
         }
 
-        if matches!(reference, MirHelperReference::CreateFrame(_)) {
-            let symbol = self.frame_creation_symbol(owner, operation, &reference)?;
-
-            return Ok(CodegenHelperMapping::new(reference, symbol));
-        }
-
         panic!("checked native MissingHelperInstance contract failed: {:?}", reference)
     }
 
@@ -416,10 +409,8 @@ impl Compilation {
                 self.concrete_codegen_lifecycle(concrete_reference, target)?
             }
             MirHelperReference::PanicReport
-            | MirHelperReference::CreateFrame(_)
             | MirHelperReference::ComposeAwaitedFrame(_)
-            | MirHelperReference::CommitAwaitedCompletion(_)
-            | MirHelperReference::DestroyTerminalTask => return Ok(None),
+            | MirHelperReference::CommitAwaitedCompletion(_) => return Ok(None),
         };
 
         Ok(Some(dependency))
@@ -469,26 +460,9 @@ impl Compilation {
             | MirHelperReference::Conversion(_)
             | MirHelperReference::StandardLibrary(_)
             | MirHelperReference::PanicReport
-            | MirHelperReference::CreateFrame(_)
             | MirHelperReference::ComposeAwaitedFrame(_)
-            | MirHelperReference::CommitAwaitedCompletion(_)
-            | MirHelperReference::DestroyTerminalTask => reference.clone(),
+            | MirHelperReference::CommitAwaitedCompletion(_) => reference.clone(),
         })
-    }
-
-    fn frame_creation_symbol(
-        &self,
-        owner: &CodegenInstance,
-        operation: &MirOperationKind,
-        reference: &MirHelperReference,
-    ) -> Result<CodegenSymbolKey, CodegenPreparationError> {
-        let MirOperationKind::Async(MirAsyncOperation::CreateFrame { initializer, .. }) = operation else {
-            panic!("checked native MissingHelperInstance contract failed: {:?}", reference,);
-        };
-
-        frame_creation_runtime_role(initializer)
-            .map(|role| helper_runtime_symbol(owner, role))
-            .ok_or_else(|| panic!("checked native MissingHelperInstance contract failed: {:?}", reference))
     }
 
     pub(in crate::compilation) fn codegen_generated_lifecycle_mir(

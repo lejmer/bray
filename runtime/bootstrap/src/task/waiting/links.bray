@@ -233,8 +233,7 @@ trusted internal func link_slot(
 // address bits. The shared lease freezes its linked membership while accessed.
 trusted internal func task_head_access(
     pos owner: &Reference,
-    pos lease: &bray.runtime.bootstrap.host.HostLease,
-    pos retirement: u8
+    pos lease: &bray.runtime.bootstrap.host.HostLease
 ) -> LinkAccess
     requires(
         trusted retained(owner = owner),
@@ -248,14 +247,7 @@ trusted internal func task_head_access(
     let mut access = trusted task_slot_access(owner, lease);
     let slot = trusted link_slot(lease, &mut access);
 
-    let head = if retirement == 0
-    {
-        yield slot.terminal_waiters;
-    }
-    else
-    {
-        yield slot.retirement_waiters;
-    };
+    let head = slot.terminal_waiters;
 
     if head.empty()
     {

@@ -1,7 +1,5 @@
 //! Copies of values that carry trusted guarantees, and moves of parts out of them.
 
-use std::sync::Arc;
-
 use bray_bound_tree::{CheckedMemoryOperationKind, PatternOperation, StorageProjection};
 use bray_diagnostics::DiagnosticWitnessTransferKind as Transfer;
 use bray_ir::{
@@ -376,7 +374,7 @@ fn is_opaque(value: &ExecutionCondition) -> bool {
 /// union that holds the value as a field, or else the value itself.
 fn complete_value(value: &ExecutionCondition) -> (ExecutionCondition, Vec<StorageProjection>) {
     match value.kind() {
-        ExecutionConditionKind::Projection(part, whole) if is_field(part) => (whole.as_ref().clone(), vec![*part]),
+        ExecutionConditionKind::Projection(part, whole) if is_field(part) => (whole.clone(), vec![*part]),
         _ => (value.clone(), Vec::new()),
     }
 }
@@ -431,7 +429,7 @@ pub(super) fn as_value(term: &ExecutionCondition) -> ExecutionCondition {
             ExecutionCondition::new(ExecutionConditionKind::BodyValue(*name, *ty))
         }
         ExecutionConditionKind::Projection(part, whole) => {
-            ExecutionCondition::new(ExecutionConditionKind::Projection(*part, Arc::new(as_value(whole))))
+            ExecutionCondition::new(ExecutionConditionKind::Projection(*part, as_value(whole)))
         }
         _ => term.clone(),
     }

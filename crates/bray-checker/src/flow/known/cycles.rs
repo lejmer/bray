@@ -579,8 +579,8 @@ impl CalculatedFrom {
         let is_name = |term: &ExecutionCondition| matches!(term.kind(), ExecutionConditionKind::BodyValue(..));
 
         match (is_name(left), is_name(right)) {
-            (true, false) if *holds => self.0.push((left.as_ref().clone(), right.as_ref().clone())),
-            (false, true) if *holds => self.0.push((right.as_ref().clone(), left.as_ref().clone())),
+            (true, false) if *holds => self.0.push((left.clone(), right.clone())),
+            (false, true) if *holds => self.0.push((right.clone(), left.clone())),
             _ => {}
         }
     }

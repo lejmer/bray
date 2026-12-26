@@ -1,8 +1,7 @@
 use bray_bound_tree::{BoundOperator, CheckedMemoryOperationKind, ConversionTarget, StorageProjection};
 use bray_ir::{
-    MirAsyncOperation, MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirConstantCall, MirFrameInitializer,
-    MirMemoryOperation, MirOperand, MirOperation, MirOperationContract, MirOperationId, MirOperationKind, MirPlace,
-    MirValueId,
+    MirAsyncOperation, MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirConstantCall, MirMemoryOperation,
+    MirOperand, MirOperation, MirOperationContract, MirOperationId, MirOperationKind, MirPlace, MirValueId,
 };
 use bray_symbols::{
     CallableInstanceData, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary,
@@ -31,6 +30,8 @@ pub(super) struct FoundInBlock {
     pub(super) operations: Vec<OperationFacts>,
     /// The calls that the block makes frames for, which complete where the body awaits them.
     pub(super) frames: Vec<StartedCall>,
+    /// Whether the block says the same whatever holds where it starts.
+    pub(super) is_settled: bool,
 }
 
 /// Finds what the operations of one block say, and decides what its calls require when the caller wants the decisions.
@@ -90,7 +91,7 @@ impl StartedCall {
         Self { completion, ..self.clone() }
     }
 
-    /// Returns the call of a frame that a task runs, which completes where the body awaits an observation of the task.
+    /// Returns the call of a frame that a task runs, which completes where the body takes the result of the task.
     pub(super) fn observed(&self, completion: MirOperationId, task: ObservedTask) -> Self {
         Self { completion, observed: Some(task), ..self.clone() }
     }
@@ -197,7 +198,11 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
             }
         });
 
-        result.map(|()| FoundInBlock { operations: self.operations, frames: self.frames })
+        result.map(|()| FoundInBlock {
+            is_settled: self.facts.is_none(),
+            operations: self.operations,
+            frames: self.frames,
+        })
     }
 
     fn visit(&mut self, location: BodyLocation, terms: &TermsAt<'_>) -> Result<(), SemanticValueStoreError> {
@@ -696,10 +701,7 @@ impl<'body> ContractCall<'body> {
 
         let (call, completes) = match operation.kind() {
             MirOperationKind::Call(call) => (call, true),
-            MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                initializer: MirFrameInitializer::Callable(call),
-                ..
-            }) => (call, false),
+            MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) => (call, false),
             MirOperationKind::Memory(memory) => {
                 let contract = memory.contract()?;
 

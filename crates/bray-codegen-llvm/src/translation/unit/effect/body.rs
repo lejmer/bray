@@ -574,9 +574,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
         // Keep this exhaustive so every async operation requires an explicit translation.
         match asynchronous {
-            MirAsyncOperation::CreateFrame { frame, initializer } => {
-                self.translate_frame_creation(operation_id, *frame, initializer)
-            }
+            MirAsyncOperation::CreateFrame { call, .. } => self.translate_frame_creation(operation_id, call),
             MirAsyncOperation::MoveInactiveFrame { source, destination, .. } => {
                 let ty = self.types.map(source.ty())?;
                 let source = self.place(source)?;
@@ -673,7 +671,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 Ok(None)
             }
             MirAsyncOperation::ResolveTask { task, variants, runtime } => {
-                let task = int_value(self.observed_place(task)?)
+                let task = int_value(self.operand(task)?)
                     .expect("checked MIR effect translation requires an established mapping or value");
 
                 let result = self.operation_result_type(operation);
@@ -710,43 +708,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Ok(None)
             }
-            MirAsyncOperation::DestroyTerminalTask { task } => {
-                let task = self.operand(task)?;
-
-                let status = self
-                    .invoke_single_operation_helper(operation_id, MirHelperReference::DestroyTerminalTask, &[task])?
-                    .expect("checked MIR effect translation requires an established mapping or value");
-
-                crate::translation::require_runtime_success(
-                    self.module,
-                    self.types.context(),
-                    &self.builder,
-                    status,
-                    "task.destruction",
-                )?;
-
-                Ok(None)
-            }
         }
-    }
-
-    pub(super) fn invoke_single_operation_helper(
-        &mut self,
-        operation: bray_ir::MirOperationId,
-        expected: MirHelperReference,
-        arguments: &[BasicValueEnum<'context>],
-    ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
-        let helpers = self.operation_helpers(operation)?;
-
-        let [helper] = helpers.as_slice() else {
-            panic!("checked MIR effect translation violated an established compiler contract");
-        };
-
-        if helper.reference() != &expected {
-            panic!("checked MIR effect translation violated an established compiler contract");
-        }
-
-        self.invoke_helper(helper, arguments)
     }
 
     pub(super) fn operation_runtime_helper(

@@ -3,8 +3,8 @@
 use std::collections::{HashMap, HashSet};
 
 use bray_ir::{
-    MirAsyncOperation, MirCallTarget, MirCleanupPhase, MirFrameInitializer, MirOperand, MirOperationKind,
-    MirPlaceEffect, MirProjection, MirStorageId, MirStorageKind, MirUnit, MirValueId,
+    MirAsyncOperation, MirCallTarget, MirCleanupPhase, MirOperand, MirOperationKind, MirPlaceEffect, MirProjection,
+    MirStorageId, MirStorageKind, MirUnit, MirValueId,
 };
 use bray_symbols::BorrowKind;
 
@@ -45,11 +45,7 @@ pub(super) fn made_futures(unit: &MirUnit, loans: &Loans<'_>) -> HashMap<MirStor
         .operations()
         .iter()
         .filter_map(|operation| {
-            let MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-                initializer: MirFrameInitializer::Callable(call),
-                ..
-            }) = operation.kind()
-            else {
+            let MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) = operation.kind() else {
                 return None;
             };
 

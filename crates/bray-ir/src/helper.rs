@@ -5,10 +5,7 @@ use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::DefaultValueProvider;
 use bray_symbols::{CallableAbi, CallableInstanceData, TypeId};
 
-use crate::{
-    MirAnonymousCallableReference, MirAsyncOperation, MirCleanupPhase, MirFrameInitializer, MirFrameReference,
-    MirOperationKind,
-};
+use crate::{MirAnonymousCallableReference, MirAsyncOperation, MirCleanupPhase, MirFrameReference, MirOperationKind};
 
 /// Exact semantic role of one callable helper required to realize MIR.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -53,14 +50,10 @@ pub enum MirHelperReference {
         /// Owner retained by the borrowing cleanup frame.
         ty: TypeId,
     },
-    /// Create one inactive protected frame.
-    CreateFrame(MirFrameReference),
     /// Compose one directly awaited child frame.
     ComposeAwaitedFrame(MirFrameReference),
     /// Move one awaited completion result.
     CommitAwaitedCompletion(MirFrameReference),
-    /// Destroy one terminal task control record.
-    DestroyTerminalTask,
 }
 
 impl MirHelperReference {
@@ -87,10 +80,8 @@ impl MirHelperReference {
             | Self::ReleaseOwnedStorage(_)
             | Self::Cleanup { .. }
             | Self::LifecycleFrame { .. }
-            | Self::CreateFrame(_)
             | Self::ComposeAwaitedFrame(_)
-            | Self::CommitAwaitedCompletion(_)
-            | Self::DestroyTerminalTask => CallableAbi::Bray,
+            | Self::CommitAwaitedCompletion(_) => CallableAbi::Bray,
         }
     }
 
@@ -112,10 +103,8 @@ impl MirHelperReference {
             | Self::Conversion(_)
             | Self::PanicReport
             | Self::StandardLibrary(_)
-            | Self::CreateFrame(_)
             | Self::ComposeAwaitedFrame(_)
-            | Self::CommitAwaitedCompletion(_)
-            | Self::DestroyTerminalTask => None,
+            | Self::CommitAwaitedCompletion(_) => None,
         }
     }
 
@@ -125,7 +114,6 @@ impl MirHelperReference {
             Self::PanicReport => Some(RuntimeAbiRole::PanicReportConstruction),
             Self::ComposeAwaitedFrame(_) => Some(RuntimeAbiRole::AwaitedFrameComposition),
             Self::CommitAwaitedCompletion(_) => Some(RuntimeAbiRole::FrameCompletionMove),
-            Self::DestroyTerminalTask => Some(RuntimeAbiRole::TaskDestruction),
             Self::AnonymousCallable(_)
             | Self::DeclaredCallable(_)
             | Self::TraitViewEntry(_)
@@ -139,8 +127,7 @@ impl MirHelperReference {
             | Self::ReleaseBuffer(_)
             | Self::ReleaseOwnedStorage(_)
             | Self::Cleanup { .. }
-            | Self::LifecycleFrame { .. }
-            | Self::CreateFrame(_) => None,
+            | Self::LifecycleFrame { .. } => None,
         }
     }
 }
@@ -209,25 +196,9 @@ impl MirOperationKind {
             Self::Cleanup { phase, place, .. } => {
                 helpers.push(MirHelperReference::Cleanup { phase: *phase, ty: place.ty() })
             }
-            Self::Async(MirAsyncOperation::CreateFrame { frame, initializer }) => {
-                if let MirFrameInitializer::Callable(call) = initializer
-                    && let crate::MirCallTarget::Lifecycle { role, ty } = call.target()
-                {
+            Self::Async(MirAsyncOperation::CreateFrame { call, .. }) => {
+                if let crate::MirCallTarget::Lifecycle { role, ty } = call.target() {
                     helpers.push(MirHelperReference::LifecycleFrame { role: *role, ty: *ty });
-                }
-
-                if let MirFrameInitializer::TaskObservation { result, .. } = initializer {
-                    let ty = result.completion_type();
-
-                    helpers.push(MirHelperReference::Cleanup { phase: MirCleanupPhase::TaskCancellation, ty });
-
-                    helpers.push(MirHelperReference::LifecycleFrame {
-                        role: crate::MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::LifecycleResolution),
-                        ty,
-                    });
-
-                    helpers.push(MirHelperReference::Cleanup { phase: MirCleanupPhase::LifecycleResolution, ty });
-                    helpers.push(MirHelperReference::CreateFrame(*frame));
                 }
             }
             Self::Async(MirAsyncOperation::MoveInactiveFrame { .. }) => {}
@@ -236,9 +207,6 @@ impl MirOperationKind {
             }
             Self::Async(MirAsyncOperation::CommitAwaitedCompletion { child, .. }) => {
                 helpers.push(MirHelperReference::CommitAwaitedCompletion(*child));
-            }
-            Self::Async(MirAsyncOperation::DestroyTerminalTask { .. }) => {
-                helpers.push(MirHelperReference::DestroyTerminalTask);
             }
             Self::Host(crate::MirHostOperation::ResolveRootTerminal { error: Some(error), .. }) => {
                 helpers.push(MirHelperReference::Cleanup {

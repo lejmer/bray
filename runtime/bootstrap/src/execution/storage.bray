@@ -71,7 +71,6 @@ trusted internal func initialize_domain(
             identity = identity,
             arena = arena,
             configuration = configuration,
-            task_services = task_services(),
             owners = core.atomic.initialize<usize>(1),
             pins = core.atomic.initialize<usize>(1),
             shared = shared,
@@ -175,17 +174,4 @@ trusted internal func pin(
 
         count = previous;
     }
-}
-
-trusted internal func dispatch_services(
-    pos owner: &bray.runtime.bootstrap.execution.Reference
-) -> &bray.runtime.bootstrap.task.Services
-    requires(trusted bray.runtime.bootstrap.execution.retained(owner = owner))
-    ensures(
-        trusted bray.runtime.bootstrap.execution.retained(owner = owner),
-        trusted bray.runtime.bootstrap.task.native_services(owner = result)
-    )
-    executes(pure, total)
-{
-    return &(trusted domain(owner)).task_services;
 }

@@ -464,14 +464,6 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: []
             }
-            ExecutionTaskWake {
-                "Wake a task through its retained Source execution owner.", "execution_task_wake",
-                native: (EXECUTION_TASK_WAKE_SYMBOL = "bray_runtime_execution_task_wake", [Pointer, U32] -> U32),
-                service: Execution,
-                call_hook: (), compiler: C [Pointer, U32] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.wake_task"), host_control: false,
-                capabilities: [CooperativeExecution], effects: []
-            }
             TaskAllocation {
                 "Allocate stable task-owned storage.", "task_allocation",
                 native: (TASK_ALLOCATION_SYMBOL = "bray_runtime_task_allocation", [] -> TaskAllocation),
@@ -587,78 +579,6 @@ macro_rules! runtime_role_catalog {
                 call_hook: (BlockingAnnouncement),
                 compiler: Bray [Bool] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("entry.control.announce_blocking"), host_control: false,
-                capabilities: [],
-                effects: []
-            }
-            TaskObservationCreation {
-                "Create one lazy task-observation frame.", "task_observation_creation",
-                native: (TASK_OBSERVATION_CREATION_SYMBOL = "bray_runtime_task_observation_creation", [U64, U8, Pointer, Pointer, Pointer] -> InactiveFrame),
-                call_hook: (),
-                compiler: Bray [] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("task.observer.create"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: [CreateFrame]
-            }
-            TaskObservationResume {
-                "Resume one task observation within its active protected execution.", "task_observation_resume",
-                native: (TASK_OBSERVATION_RESUME_SYMBOL = "bray_runtime_task_observation_resume", [Pointer, Usize] -> Void),
-                call_hook: (),
-                compiler: C [] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("task.observer.resume"), host_control: false,
-                capabilities: [],
-                effects: []
-            }
-            TaskObservationCancel {
-                "Cancel one task observation within its active protected execution.", "task_observation_cancel",
-                native: (TASK_OBSERVATION_CANCEL_SYMBOL = "bray_runtime_task_observation_cancel", [Pointer, Usize] -> Void),
-                call_hook: (),
-                compiler: C [] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("task.observer.cancel"), host_control: false,
-                capabilities: [],
-                effects: []
-            }
-            TaskObservationBroadcast {
-                "Broadcast cancellation to one retained task observation.", "task_observation_broadcast",
-                native: (TASK_OBSERVATION_BROADCAST_SYMBOL = "bray_runtime_task_observation_broadcast", [Pointer, Usize] -> Void),
-                call_hook: (),
-                compiler: C [] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("task.observer.broadcast"), host_control: false,
-                capabilities: [],
-                effects: []
-            }
-            TaskObservationResolve {
-                "Resolve one retained task observation.", "task_observation_resolve",
-                native: (TASK_OBSERVATION_RESOLVE_SYMBOL = "bray_runtime_task_observation_resolve", [Pointer, Usize, U32] -> Void),
-                call_hook: (),
-                compiler: C [] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("task.observer.resolve"), host_control: false,
-                capabilities: [],
-                effects: []
-            }
-            TaskObservationMove {
-                "Move one resolved task observation completion.", "task_observation_move",
-                native: (TASK_OBSERVATION_MOVE_SYMBOL = "bray_runtime_task_observation_move", [Usize, Usize] -> Void),
-                call_hook: (),
-                compiler: C [] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("task.observer.move_completion"), host_control: false,
-                capabilities: [],
-                effects: []
-            }
-            TaskObservationDestroy {
-                "Destroy one resolved task observation.", "task_observation_destroy",
-                native: (TASK_OBSERVATION_DESTROY_SYMBOL = "bray_runtime_task_observation_destroy", [Usize] -> Void),
-                call_hook: (),
-                compiler: C [] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("task.observer.destroy"), host_control: false,
-                capabilities: [],
-                effects: []
-            }
-            TaskObservationQuery {
-                "Query one task observation execution requirement.", "task_observation_query",
-                native: (TASK_OBSERVATION_QUERY_SYMBOL = "bray_runtime_task_observation_query", [Usize, U32, U32, Usize] -> FrameState),
-                call_hook: (),
-                compiler: C [] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("task.observer.query_requirements"), host_control: false,
                 capabilities: [],
                 effects: []
             }
@@ -904,33 +824,17 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: [PropagatePanic]
             }
-            ActivationCallback {
-                "Invoke one producer through its complete Bray activation context.", "activation_callback",
-                native: (ACTIVATION_CALLBACK_SYMBOL = "bray_runtime_activation_callback", [Pointer] -> Void),
-                call_hook: (),
-                compiler: Bray [] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.invoke_task"), host_control: false,
-                capabilities: [CooperativeExecution],
-                effects: []
-            }
-            ActivationActionReadiness {
-                "Check a synchronous described action against its retained caller execution context.", "activation_action_readiness",
-                native: (ACTIVATION_ACTION_READINESS_SYMBOL = "bray_runtime_activation_action_readiness", [Pointer] -> Void),
-                call_hook: (), compiler: Bray [] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("execution.action_readiness"), host_control: false,
-                capabilities: [CooperativeExecution], effects: []
-            }
             InactiveFrameBroadcast {
                 "Broadcast cancellation to an inactive computation's captured owners.", "inactive_frame_broadcast",
-                native: (INACTIVE_FRAME_BROADCAST_SYMBOL = "bray_runtime_inactive_frame_broadcast", [Pointer, Pointer, Pointer, Pointer] -> Void),
-                call_hook: (), compiler: C [Pointer, Pointer, Pointer, Pointer] -> Void,
+                native: (INACTIVE_FRAME_BROADCAST_SYMBOL = "bray_runtime_inactive_frame_broadcast", [Pointer, Pointer] -> Void),
+                call_hook: (), compiler: C [Pointer, Pointer] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("activation.inactive.broadcast"), host_control: false,
                 capabilities: [CooperativeExecution], effects: []
             }
             InactiveFrameResolution {
                 "Resolve synchronously admitted inactive captures and consume their computation's backing.", "inactive_frame_resolution",
-                native: (INACTIVE_FRAME_RESOLUTION_SYMBOL = "bray_runtime_inactive_frame_resolution", [Pointer, Pointer, Pointer, Pointer] -> Void),
-                call_hook: (), compiler: C [Pointer, Pointer, Pointer, Pointer] -> Void,
+                native: (INACTIVE_FRAME_RESOLUTION_SYMBOL = "bray_runtime_inactive_frame_resolution", [Pointer, Pointer] -> Void),
+                call_hook: (), compiler: C [Pointer, Pointer] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("activation.inactive.dispose"), host_control: false,
                 capabilities: [CooperativeExecution], effects: []
             }

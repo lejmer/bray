@@ -191,7 +191,7 @@ fn generator_cleanup_admits_and_expands_suspending_prefix_traversal() {
     assert!(
         expanded.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
-            initializer: bray_ir::MirFrameInitializer::Callable(call), ..
+            call, ..
         }) if matches!(call.target(), bray_ir::MirCallTarget::Lifecycle {
             role: MirGeneratedLifecycleRole::ReleaseBuffer, ty
         } if *ty == generator))),

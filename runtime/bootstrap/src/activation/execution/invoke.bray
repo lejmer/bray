@@ -35,7 +35,7 @@ trusted internal predicate completion_destination(
 // which reaches the run that the producer belongs to.
 trusted internal func invoke_retaining(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
-    pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
+    pos driver: usize,
     pos operation: u32,
     pos argument: usize,
     pos outcome: &mut bray.runtime.bootstrap.activation.Progress,
@@ -83,18 +83,18 @@ trusted internal func invoke_retaining(
         argument,
         outcome,
         &mut records,
-        callbacks.driver
+        driver
     );
 
-    trusted bray.runtime.bootstrap.activation.callback.admit(&cursor.*, callbacks.ready, &mut invocation);
+    let (status, thread) = trusted bray.runtime.bootstrap.activation.callback.admit(&cursor.*, &invocation);
 
-    if invocation.admission != bray.runtime.bootstrap.STATUS_SUCCESS
+    if status != bray.runtime.bootstrap.STATUS_SUCCESS
     {
-        return invocation.admission;
+        return status;
     }
 
     // The callback finds what preparation left.
-    let outgoing = trusted take_outgoing(cursor, invocation.thread);
+    let outgoing = trusted take_outgoing(cursor, thread);
 
     trusted bray.runtime.bootstrap.activation.callback.supply_records(&cursor.*, &invocation, outgoing);
 
@@ -102,7 +102,6 @@ trusted internal func invoke_retaining(
     // resident during reentry, and a fresh read preserves callback changes.
     let call = trusted lambda(
         pos cursor: &bray.runtime.bootstrap.activation.run.Cursor,
-        pos callback: bray.runtime.bootstrap.activation.callback.Invoke,
         pos invocation: &mut bray.runtime.bootstrap.activation.callback.Invocation,
     )
         requires(
@@ -117,10 +116,10 @@ trusted internal func invoke_retaining(
             trusted bray.runtime.bootstrap.activation.callback.returned(owner = &invocation.acquisition),
         )
     {
-        trusted bray.runtime.bootstrap.activation.callback.execute_callback(callback, invocation);
+        trusted bray.runtime.bootstrap.execution.run_producer(invocation);
     };
 
-    trusted call(&cursor.*, callbacks.invoke, &mut invocation);
+    trusted call(&cursor.*, &mut invocation);
 
     // The returned call filled the caller's outcome.
     let accept = trusted lambda(pos outcome: &mut bray.runtime.bootstrap.activation.Progress)
@@ -152,7 +151,7 @@ trusted internal func invoke_retaining(
 // unused report records, the status and the outcome that the frame still had.
 trusted internal func destroy(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
-    pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
+    pos driver: usize,
 ) -> (
         bray.runtime.bootstrap.activation.Progress,
         bray.runtime.bootstrap.ReportRecords,
@@ -189,7 +188,7 @@ trusted internal func destroy(
 
     outcome.kind = 4;
 
-    let mut invocation = trusted bray.runtime.bootstrap.activation.callback.prepare_invocation(
+    let invocation = trusted bray.runtime.bootstrap.activation.callback.prepare_invocation(
         cursor,
         &execution,
         &description,
@@ -197,12 +196,10 @@ trusted internal func destroy(
         0,
         &mut outcome,
         &mut records,
-        callbacks.driver
+        driver
     );
 
-    trusted bray.runtime.bootstrap.activation.callback.admit(&cursor.*, callbacks.ready, &mut invocation);
-
-    let status = invocation.admission;
+    let (status, thread) = trusted bray.runtime.bootstrap.activation.callback.admit(&cursor.*, &invocation);
 
     if status != bray.runtime.bootstrap.STATUS_SUCCESS
     {
@@ -215,12 +212,12 @@ trusted internal func destroy(
     }
 
     let retired = trusted take_terminal(cursor);
-    let outgoing = trusted take_outgoing(cursor, invocation.thread);
+    let outgoing = trusted take_outgoing(cursor, thread);
 
     trusted bray.runtime.bootstrap.activation.callback.supply_records(&cursor.*, &invocation, outgoing);
 
     // The call retains the descriptor independently of consuming destruction.
-    let (progress, remaining) = trusted bray.runtime.bootstrap.activation.callback.invoke(callbacks.invoke, invocation);
+    let (progress, remaining) = trusted bray.runtime.bootstrap.activation.callback.invoke(invocation);
 
     return (progress, remaining, bray.runtime.bootstrap.STATUS_SUCCESS, retired);
 }

@@ -1,7 +1,7 @@
 use super::super::core::UnitTranslator;
-use super::super::support::{extract_value, int_value, llvm, next_helper};
-use bray_codegen::{CodegenFailure, CodegenHelperMapping, CodegenSymbolKey, CodegenTypeKind};
-use bray_ir::{MirFrameInitializer, MirHelperReference, MirRunResultVariants};
+use super::super::support::{extract_value, int_value, llvm};
+use bray_codegen::{CodegenFailure, CodegenTypeKind};
+use bray_ir::{MirHelperReference, MirRunResultVariants};
 use inkwell::values::{BasicValueEnum, PointerValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
@@ -66,33 +66,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         runtime: bray_ir::MirRuntimeReference,
         outcome: PointerValue<'context>,
     ) -> Result<(), CodegenFailure> {
-        let callback = crate::native::declare_runtime_function(
-            self.module,
-            self.types.context(),
-            self.request.target(),
-            bray_runtime_interface::RuntimeAbiRole::ActivationCallback,
-        )?
-        .as_global_value()
-        .as_pointer_value();
-
-        let ready = crate::native::declare_runtime_function(
-            self.module,
-            self.types.context(),
-            self.request.target(),
-            bray_runtime_interface::RuntimeAbiRole::ActivationActionReadiness,
-        )?
-        .as_global_value()
-        .as_pointer_value();
-
-        self.invoke_native_runtime(
-            runtime,
-            &[
-                storage.into(),
-                callback.into(),
-                ready.into(),
-                outcome.into(),
-            ],
-        )?;
+        self.invoke_native_runtime(runtime, &[storage.into(), outcome.into()])?;
 
         Ok(())
     }
@@ -258,137 +232,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.set_pending_call_context(context)?;
 
         Ok(task)
-    }
-
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "task observation creation retains its typed result and two cleanup phases"
-    )]
-    pub(super) fn create_task_observation_frame(
-        &mut self,
-        creation: &CodegenHelperMapping,
-        task: BasicValueEnum<'context>,
-        future_type: bray_symbols::TypeId,
-        request_cancellation: bool,
-        result: bray_symbols::TypeId,
-        variants: MirRunResultVariants,
-        cancellation: &CodegenHelperMapping,
-        lifecycle: &CodegenHelperMapping,
-        end: &CodegenHelperMapping,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let Some(CodegenSymbolKey::Runtime(runtime)) = creation.symbol() else {
-            panic!("checked MIR effect translation violated an established compiler contract");
-        };
-
-        let layout = self.run_result_layout(result, variants)?;
-
-        let task = int_value(task).expect("checked MIR effect translation requires an established mapping or value");
-
-        let boolean = self.types.context().i8_type().const_int(u64::from(request_cancellation), false);
-
-        let callback_type = self.types.context().ptr_type(inkwell::AddressSpace::default());
-
-        let requirements =
-            bray_runtime_interface::ExecutionLaneRequirement::set([cancellation, end].into_iter().flat_map(|helper| {
-                helper
-                    .execution_requirements()
-                    .expect("observation cleanup has concrete checked execution requirements")
-                    .iter()
-                    .copied()
-            }));
-
-        let (affinity, lanes) = crate::native::activation::frame_placement(requirements);
-
-        let cancellation =
-            crate::mapping::frame::cleanup_callback(self.module, self.request.mappings(), cancellation, self.types)?
-                .unwrap_or_else(|| callback_type.const_null());
-
-        let end = crate::mapping::frame::cleanup_callback(self.module, self.request.mappings(), end, self.types)?
-            .unwrap_or_else(|| callback_type.const_null());
-
-        let (lifecycle, lifecycle_storage) = crate::mapping::frame::lifecycle_factory_callback(
-            self.module,
-            self.request.mappings(),
-            lifecycle,
-            self.types,
-        )?
-        .unwrap_or_else(|| (callback_type.const_null(), callback_type.const_null()));
-
-        let context = self.types.context();
-        let state_type = context.struct_type(&[context.i32_type().into(); 2], false);
-
-        let glue_type = context.struct_type(
-            &[
-                callback_type.into(),
-                callback_type.into(),
-                callback_type.into(),
-                callback_type.into(),
-                state_type.into(),
-                self.pointer_integer_type().into(),
-            ],
-            false,
-        );
-
-        let glue = self.allocate_temporary(glue_type, "observation.glue")?;
-
-        let state = state_type.const_named_struct(&[
-            context.i32_type().const_int(u64::from(affinity.code()), false).into(),
-            context.i32_type().const_int(u64::from(lanes), false).into(),
-        ]);
-
-        let provider = crate::mapping::provider::key(self.module, &self.builder, self.types)?;
-        let mut value = glue_type.const_zero();
-
-        let fields: [BasicValueEnum<'context>; 6] = [
-            lifecycle.into(),
-            cancellation.into(),
-            end.into(),
-            lifecycle_storage.into(),
-            state.into(),
-            provider.into(),
-        ];
-
-        for (index, field) in fields.into_iter().enumerate() {
-            value = llvm(self.builder.build_insert_value(
-                value,
-                field,
-                u32::try_from(index).expect("glue fields fit u32"),
-                "observation.glue.field",
-            ))?
-            .into_struct_value();
-        }
-
-        llvm(self.builder.build_store(glue, value))?;
-
-        let outcome = self.checked_call_panic_report_context()?;
-
-        let arguments = [
-            task.into(),
-            boolean.into(),
-            layout.into(),
-            glue.into(),
-            outcome.into(),
-        ];
-
-        let token = self
-            .invoke_native_runtime(*runtime, &arguments)?
-            .expect("task-observation creation runtime must return its owned inactive token");
-
-        self.set_pending_call_context(outcome)?;
-
-        let lease = extract_value(&self.builder, token, 0)?;
-        let address = extract_value(&self.builder, lease, 4)?.into_int_value();
-
-        let context = llvm(self.builder.build_int_to_ptr(address, callback_type, "observation.context"))?;
-
-        let descriptor = extract_value(&self.builder, token, 1)?;
-
-        let future = self.types.map(future_type)?.into_struct_type().const_zero();
-
-        let future = llvm(self.builder.build_insert_value(future, context, 0, "observation.frame"))?;
-
-        llvm(self.builder.build_insert_value(future, descriptor, 1, "observation.descriptor"))
-            .map(|value| value.into_struct_value().into())
     }
 
     pub(super) fn resolve_native_task(
@@ -577,77 +420,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     pub(super) fn translate_frame_creation(
         &mut self,
         operation_id: bray_ir::MirOperationId,
-        frame: bray_ir::MirFrameReference,
-        initializer: &MirFrameInitializer,
+        call: &bray_ir::MirCall,
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
-        let helpers = self.operation_helpers(operation_id)?;
-        let mut helpers = helpers.iter();
+        let future = self.translate_call(operation_id, call)?;
 
-        match initializer {
-            MirFrameInitializer::Callable(call) => {
-                let future = self.translate_call(operation_id, call)?;
-
-                if call.takes_present_completion() {
-                    self.take_present_completion(future.expect("a call of an async function returns its future"))?;
-                }
-
-                Ok(future)
-            }
-            MirFrameInitializer::TaskObservation { task, result, variants, request_cancellation, .. } => {
-                let future_type = self.operation_result_type(
-                    self.unit
-                        .operation(operation_id)
-                        .expect("task-observation creation retains its MIR operation"),
-                );
-
-                let cancellation = next_helper(
-                    &mut helpers,
-                    &MirHelperReference::Cleanup {
-                        phase: bray_ir::MirCleanupPhase::TaskCancellation,
-                        ty: result.completion_type(),
-                    },
-                );
-
-                let lifecycle = next_helper(
-                    &mut helpers,
-                    &MirHelperReference::LifecycleFrame {
-                        role: bray_ir::MirGeneratedLifecycleRole::Cleanup(
-                            bray_ir::MirCleanupPhase::LifecycleResolution,
-                        ),
-                        ty: result.completion_type(),
-                    },
-                );
-
-                let end = next_helper(
-                    &mut helpers,
-                    &MirHelperReference::Cleanup {
-                        phase: bray_ir::MirCleanupPhase::LifecycleResolution,
-                        ty: result.completion_type(),
-                    },
-                );
-
-                let creation = next_helper(&mut helpers, &MirHelperReference::CreateFrame(frame));
-
-                let task = self.operand(task)?;
-
-                let result = self.create_task_observation_frame(
-                    creation,
-                    task,
-                    future_type,
-                    *request_cancellation,
-                    result.completion_type(),
-                    *variants,
-                    cancellation,
-                    lifecycle,
-                    end,
-                )?;
-
-                if helpers.next().is_some() {
-                    panic!("checked MIR effect translation violated an established compiler contract");
-                }
-
-                Ok(Some(result))
-            }
+        if call.takes_present_completion() {
+            self.take_present_completion(future.expect("a call of an async function returns its future"))?;
         }
+
+        Ok(future)
     }
 }

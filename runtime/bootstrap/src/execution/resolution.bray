@@ -1,11 +1,12 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.execution;
 
+using core.atomic;
 using core.memory;
 using std.memory;
 using internal bray.runtime.bootstrap;
 
-// The protected Task owner lends its source claim and concrete, disjoint
+// The protected Task owner gives up its source claim and lends a concrete, disjoint
 // RunResult destination. Observation moves the outcome before retiring frames.
 trusted internal predicate task_result_destination(
     task: &u64,
@@ -28,88 +29,94 @@ trusted internal func task_resolution(
     )
 {
     let output = trusted bray.runtime.bootstrap.task.result.acquire_resolution(&handle, &destination, layout);
-    let mut nested = std.memory.uninit<Context>();
-    let scope = trusted root_scope(&mut nested);
-
-    let result = if scope.status == 0
-    {
-        yield trusted task_resolution_action(trusted entry_current(&scope), output);
-    }
-    else
-    {
-        yield scope.status;
-    };
-
-    let ended = trusted finish_entry_scope(scope);
-
-    return if result != 0
-    {
-        yield result;
-    }
-    else
-    {
-        yield ended;
-    };
-}
-
-trusted internal func task_resolution_action(
-    pos selected: &Current,
-    pos output: bray.runtime.bootstrap.task.result.Resolution
-) -> u32
-    requires(
-        trusted view_owned(owner = &selected.acquisition),
-        trusted resolution_input(owner = output.task),
-        trusted bray.runtime.bootstrap.task.result.resolution_owned(owner = &output),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-{
-    if selected.status != 0
-    {
-        return selected.status;
-    }
-
     let owner = trusted bray.runtime.bootstrap.task.retain_source_claim(output.task);
-    let result = trusted transfer_task_result(selected, &owner, output);
+    let selected = trusted entered_current();
+
+    let dispatching = selected.status == 0 && core.atomic.load<usize, 0>(&(trusted context(&selected)).task) != 0;
+
+    let mut outcome = trusted task_outcome(&owner, &handle, dispatching);
+    let transferred = trusted bray.runtime.bootstrap.task.result.transfer_resolution(output, &mut outcome);
+
+    let result = if transferred != 0
+    {
+        yield transferred;
+    }
+    else if selected.status == 0 && dispatching && trusted retire_with_thread(&selected, &owner) == 0
+    {
+        yield trusted destroy_reference(&selected, &owner);
+    }
+    else
+    {
+        yield trusted root_completion(handle);
+    };
 
     trusted bray.runtime.bootstrap.task.dispose_reference(owner);
 
     return result;
 }
 
-trusted internal func transfer_task_result(
-    pos selected: &Current,
+// An awaited task already has its outcome when its waiter runs again. Taking it then needs no nested driver.
+trusted internal func task_outcome(
     pos reference: &bray.runtime.bootstrap.task.Reference,
-    pos output: bray.runtime.bootstrap.task.result.Resolution
-) -> u32
+    pos handle: &u64,
+    pos dispatching: bool
+) -> bray.runtime.bootstrap.ReportOutcome
     requires(
-        trusted view_owned(owner = &selected.acquisition),
-        selected.status == 0,
         trusted bray.runtime.bootstrap.task.retained(owner = reference),
+        trusted bray.runtime.bootstrap.task.owned_reference(owner = reference),
         trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference),
-        trusted bray.runtime.bootstrap.task.result.resolution_owned(owner = &output),
+        trusted resolution_input(owner = handle),
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(
-        trusted view_owned(owner = &selected.acquisition),
         trusted bray.runtime.bootstrap.task.retained(owner = reference),
-        trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference)
+        trusted bray.runtime.bootstrap.task.owned_reference(owner = reference),
+        trusted bray.runtime.bootstrap.task.resolution_owner(owner = reference),
+        trusted resolution_input(owner = handle),
+        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report)
     )
-    when(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
-    {
-        ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = reference))
-    }
 {
-    let mut outcome = trusted observe_reference(selected, reference);
-    let status = trusted bray.runtime.bootstrap.task.result.transfer_resolution(output, &mut outcome);
-
-    if status != 0
+    if dispatching
     {
-        return status;
+        match consume trusted bray.runtime.bootstrap.task.observe_reference(reference)
+        {
+            case Ok(outcome) { return outcome; }
+            case Error(_) {}
+        }
     }
 
-    return trusted retire_reference(selected, reference);
+    return trusted wait_for_outcome(handle);
+}
+
+// Runs other tasks on this thread until the task has its outcome.
+trusted internal func wait_for_outcome(pos handle: &u64) -> bray.runtime.bootstrap.ReportOutcome
+    requires(
+        trusted resolution_input(owner = handle),
+        trusted bray.runtime.bootstrap.entry.native_entry(),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(
+        trusted resolution_input(owner = handle),
+        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report)
+    )
+{
+    let mut nested = std.memory.uninit<Context>();
+    let scope = trusted root_scope(&mut nested);
+
+    let outcome = if scope.status == 0
+    {
+        yield trusted root_observation_action(trusted entry_current(&scope), handle);
+    }
+    else
+    {
+        yield runtime_failure(scope.status);
+    };
+
+    // The outcome has left its task, so it is returned whatever ending the scope reports.
+    _ = trusted finish_entry_scope(scope);
+
+    return outcome;
 }

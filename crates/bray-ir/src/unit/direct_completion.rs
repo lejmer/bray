@@ -8,9 +8,9 @@ use bray_mir_construction::MirConstructionCapability;
 use super::reconstruction::{reconstruct_reachable, reconstruct_without_entries};
 use crate::{
     MirAsyncOperation, MirBlock, MirBlockId, MirCall, MirCapacityError, MirFrameComposition, MirFrameDescriptor,
-    MirFrameInitializer, MirFrameStateId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirOutgoingOwner,
-    MirRuntimeReference, MirStorageKind, MirStoreKind, MirSuspensionKind, MirTaskTerminalState, MirTerminator,
-    MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind, MirValue, MirValueId, MirValueOrigin,
+    MirFrameStateId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirOutgoingOwner, MirRuntimeReference,
+    MirStorageKind, MirStoreKind, MirSuspensionKind, MirTaskTerminalState, MirTerminator, MirTerminatorKind, MirUnit,
+    MirUnitBuilder, MirUnitKind, MirValue, MirValueId, MirValueOrigin,
 };
 
 /// An await of a direct call whose future exists only for the await.
@@ -362,11 +362,7 @@ fn awaited_call<'unit>(
         next = operations.next()?;
     }
 
-    let MirOperationKind::Async(MirAsyncOperation::CreateFrame {
-        initializer: MirFrameInitializer::Callable(call),
-        ..
-    }) = next.1.kind()
-    else {
+    let MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) = next.1.kind() else {
         return None;
     };
 

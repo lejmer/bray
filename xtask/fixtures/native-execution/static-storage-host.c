@@ -241,15 +241,12 @@ static int exercise_host(
 
         if (entry->duration == 0)
         {
-            uintptr_t first = entry->access();
-            uintptr_t second = entry->access();
-
-            if (first == 0 || first != second || first != entry->storage)
+            if (entry->access != NULL || entry->storage == 0)
                 return 44;
 
             for (size_t previous = 0; previous < product_count; previous += 1)
             {
-                if (product_entries[previous].storage == first)
+                if (product_entries[previous].storage == entry->storage)
                     return 45;
             }
 
@@ -484,7 +481,7 @@ int main(int argument_count, char** arguments)
 
         if (entry.duration == 0)
         {
-            second_product_address = entry.access();
+            second_product_address = entry.storage;
             break;
         }
     }

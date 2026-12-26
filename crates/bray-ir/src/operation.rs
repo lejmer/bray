@@ -10,4 +10,4 @@ pub use host::MirHostOperation;
 pub use intrinsic::{MirMemoryOperation, MirOperationContract, MirTextOperation, MirTextOperationKind};
 pub use kind::{MirOperation, MirOperationCommit, MirOperationKind, MirOutgoingOwner, MirPanicCause, MirStoreKind};
 pub use operator::{MirBinaryOperator, MirNumericConversionKind, MirUnaryOperator};
-pub use task::{MirAsyncOperation, MirFrameInitializer, MirTaskTerminalState};
+pub use task::{MirAsyncOperation, MirTaskTerminalState};

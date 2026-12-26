@@ -60,11 +60,7 @@ trusted internal func retire_runtime_slot(pos owner: &bray.runtime.bootstrap.exe
         trusted bray.runtime.bootstrap.execution.services_retiring(owner = &owner.acquisition)
     )
 {
-    let (unused, retired) = trusted detach_runtime_slot(owner, index);
-
-    // Detachment retires the resident acquisition before invoking callbacks.
-    // Keep the task's actual pin through report disposal.
-    _ = trusted bray.runtime.bootstrap.consume_record_values(unused, 0);
+    let retired = trusted detach_runtime_slot(owner, index);
 
     trusted dispose_optional_retired_cell(retired);
 }
@@ -72,7 +68,7 @@ trusted internal func retire_runtime_slot(pos owner: &bray.runtime.bootstrap.exe
 trusted internal func detach_runtime_slot(
     pos owner: &bray.runtime.bootstrap.execution.Reference,
     pos index: usize
-) -> (bray.runtime.bootstrap.ReportRecords, RetiredCell?)
+) -> RetiredCell?
     requires(
         trusted bray.runtime.bootstrap.execution.retained(owner = owner),
         trusted bray.runtime.bootstrap.execution.services_retiring(owner = &owner.acquisition),
@@ -83,7 +79,7 @@ trusted internal func detach_runtime_slot(
     ensures(
         trusted bray.runtime.bootstrap.execution.retained(owner = owner),
         trusted bray.runtime.bootstrap.execution.services_retiring(owner = &owner.acquisition),
-        trusted optional_retired_cell(owner = &result.1)
+        trusted optional_retired_cell(owner = &result)
     )
     uses(intrinsic)
 {
@@ -101,7 +97,7 @@ trusted internal func detach_runtime_slot(
 
     if slot.runtime != (trusted bray.runtime.bootstrap.execution.domain(owner)).identity || slot.control matches none
     {
-        return (bray.runtime.bootstrap.empty_records(), none);
+        return none;
     }
 
     // This view stays inside the actual resident acquisition. It borrows the
@@ -130,18 +126,16 @@ trusted internal func detach_runtime_slot(
     };
 
     let reference = trusted issue_reference(&lease, &slot.*, index);
-    let (last, unused) = trusted close_runtime_admission(&lease, &reference, owner);
+    let (last, record) = trusted close_runtime_admission(&lease, &reference, owner);
 
-    let retired: RetiredCell? = if last
+    return if last
     {
-        yield trusted take_released(&lease, reference);
+        yield trusted take_released(&lease, reference, record);
     }
     else
     {
         yield none;
     };
-
-    return (unused, retired);
 }
 
 trusted internal func close_runtime_admission(
@@ -178,10 +172,5 @@ trusted internal func close_runtime_admission(
     control.phase = Phase.Resolved;
     control.retirement = Retirement.Complete;
 
-    let unused = std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
-        &mut control.failure_records,
-        bray.runtime.bootstrap.empty_records()
-    );
-
-    return (release(control), unused);
+    return (release(control), control.failure_records);
 }

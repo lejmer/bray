@@ -80,7 +80,8 @@ internal struct Static
     identity: Identity;
     order: u64;
     storage: usize;
-    access: Access;
+    // Prepares the storage of a thread at its first access. The storage of the product has none.
+    access: FunctionPointer<Access>;
     prepare: Transition;
     finalizer: Finalizer;
     destroy: End;

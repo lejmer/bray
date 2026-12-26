@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use bray_ir::{MirBlock, MirBlockId, MirOperation, MirOperationId, MirTerminatorKind, MirUnit};
 use bray_symbols::{CallableInstanceData, SemanticValueStore, SemanticValueStoreError, TypeId};
@@ -37,6 +37,8 @@ pub(in crate::flow) struct KnownFacts {
     pub(super) first_paths: HashMap<MirBlockId, u32>,
     /// The calls that the body makes frames for, by the operation that makes each frame.
     pub(super) frames: HashMap<MirOperationId, StartedCall>,
+    /// The blocks whose operations say the same whatever holds where the block starts.
+    settled: HashSet<MirBlockId>,
 }
 
 /// What the facts of a body decide about what its calls, its declaration and the types of its values ask for.
@@ -122,8 +124,8 @@ pub(in crate::flow) struct BodyPremises<'body> {
     pub(in crate::flow) cleanups: CleanupCalls,
     /// The operation that makes the frame which the body awaits, by the block where the body goes on after it.
     pub(in crate::flow) awaited: HashMap<MirBlockId, MirOperationId>,
-    /// The call whose task the body observes, by the block where the body goes on after it awaits the observation.
-    pub(in crate::flow) observed: HashMap<MirBlockId, ObservedTask>,
+    /// The call whose task the body observes, by the operation that takes the result of the task.
+    pub(in crate::flow) observed: HashMap<MirOperationId, ObservedTask>,
 }
 
 impl Decisions {
@@ -136,23 +138,14 @@ impl BodyPremises<'_> {
     /// Finds the facts of the whole body, and decides what its calls require and what its declaration promises.
     pub(in crate::flow) fn find(&self) -> Result<(KnownFacts, Decisions), SemanticValueStoreError> {
         let mut decisions = Decisions::default();
-        let known = self.find_keeping(self.facts.order(), &KeptFacts::new(), Some(&mut decisions))?;
+        let known = self.find_keeping(self.facts.order(), &KeptFacts::new(), None, Some(&mut decisions))?;
 
         // Most bodies prove everything without what their merges keep.
         if decisions.prove_everything() {
             return Ok((known, decisions));
         }
 
-        let known = self.find_with_merges(self.facts.order(), known, &decisions.failed, |found| {
-            let decisions = self.decide_all(found)?;
-
-            Ok(if decisions.prove_everything() {
-                Vec::new()
-            } else {
-                decisions.failed
-            })
-        })?;
-
+        let known = self.find_with_merges(self.facts.order(), known, &decisions.failed, true)?;
         let decisions = self.decide_all(&known)?;
 
         Ok((known, decisions))
@@ -172,18 +165,27 @@ impl BodyPremises<'_> {
     }
 
     /// Finds the facts of some blocks in one pass, given what their merges keep. `blocks` has every block that leads to one
-    /// of them, in order. The pass also makes `decisions` when the caller wants them.
+    /// of them, in order. `previous` has what an earlier pass found with other facts that the merges keep, and spares the
+    /// work that doesn't depend on those. The pass also makes `decisions` when the caller wants them, which needs all of the
+    /// work.
     pub(super) fn find_keeping(
         &self,
         blocks: &[MirBlockId],
         kept: &KeptFacts,
+        previous: Option<&KnownFacts>,
         mut decisions: Option<&mut Decisions>,
     ) -> Result<KnownFacts, SemanticValueStoreError> {
+        assert!(
+            previous.is_none() || decisions.is_none(),
+            "a pass that decides visits every block"
+        );
+
         let mut known = KnownFacts {
             blocks: self.unit.blocks().iter().map(|_| BlockFacts::default()).collect(),
             paths: self.cleanups.count(),
             first_paths: HashMap::new(),
             frames: HashMap::new(),
+            settled: HashSet::new(),
         };
 
         // The dominator of a block and the blocks that lead to it, other than through a loop, come before it.
@@ -191,7 +193,10 @@ impl BodyPremises<'_> {
             let mut start = if *block == self.unit.entry() {
                 self.entry_facts()?
             } else if self.facts.entry_count(*block) == 1 {
-                self.edge_facts(self.dominator(*block), *block)
+                match previous {
+                    Some(previous) => previous.blocks[block_index(*block)].start.clone(),
+                    None => self.edge_facts(self.dominator(*block), *block),
+                }
             } else if self.starts_loop(*block) {
                 Vec::new()
             } else {
@@ -211,7 +216,24 @@ impl BodyPremises<'_> {
 
             known.blocks[block_index(*block)].start = start;
 
+            if let Some(previous) = previous.filter(|previous| previous.settled.contains(block)) {
+                let frames = self.block(*block).operations().iter();
+
+                known
+                    .frames
+                    .extend(frames.filter_map(|id| Some((*id, previous.frames.get(id)?.clone()))));
+
+                known.blocks[block_index(*block)].operations = previous.blocks[block_index(*block)].operations.clone();
+                known.settled.insert(*block);
+
+                continue;
+            }
+
             let found = BlockPass::new(self, &known, *block, decisions.as_deref_mut()).run()?;
+
+            if found.is_settled {
+                known.settled.insert(*block);
+            }
 
             known.blocks[block_index(*block)].operations = found.operations;
             known.frames.extend(found.frames.into_iter().map(|call| (call.operation, call)));

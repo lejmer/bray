@@ -348,7 +348,7 @@ fn task_operations_retain_normal_completion_before_await() {
             })
             .collect::<Vec<_>>();
 
-        assert_eq!(admissions.len(), 2, "start and observation both admit owned inputs");
+        assert_eq!(admissions.len(), 1, "only a start hands its input back");
 
         assert!(
             admissions
@@ -379,68 +379,58 @@ fn task_operations_retain_normal_completion_before_await() {
             assert!(ends_input, "{observation}: the input that a rejected admission hands back ends");
         }
 
-        let observed_operation = mir
+        let requests = mir
+            .operations()
+            .iter()
+            .filter(|operation| {
+                matches!(
+                    operation.kind(),
+                    MirOperationKind::Async(bray_ir::MirAsyncOperation::RequestTaskCancellation { .. })
+                )
+            })
+            .count();
+
+        assert_eq!(requests > 0, observation == "cancel");
+
+        assert!(
+            mir.blocks().iter().any(|block| matches!(
+                block.terminator().kind(),
+                MirTerminatorKind::Suspend {
+                    kind: bray_ir::MirSuspensionKind::Task,
+                    payload: Some(_),
+                    ..
+                }
+            )),
+            "{observation} waits in the frame of its caller: {mir:?}"
+        );
+
+        let resolution = mir
             .operations()
             .iter()
             .find(|operation| {
                 matches!(
                     operation.kind(),
-                    MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
-                        initializer: bray_ir::MirFrameInitializer::TaskObservation { .. },
+                    MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveTask {
+                        task: bray_ir::MirOperand::Move(_),
                         ..
                     })
                 )
             })
-            .expect("join and cancel construct lazy observations");
+            .expect("the awaited task gives its result to the caller");
 
-        let MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame {
-            initializer: bray_ir::MirFrameInitializer::TaskObservation { request_cancellation, .. },
-            ..
-        }) = observed_operation.kind()
-        else {
-            unreachable!("the selected operation constructs a task observation");
-        };
+        assert!(resolution.result().is_some());
 
-        assert_eq!(*request_cancellation, observation == "cancel");
-
-        let helpers = observed_operation.kind().helper_references();
-
-        assert!(
-            helpers.iter().any(|helper| matches!(
-                helper,
-                bray_ir::MirHelperReference::LifecycleFrame {
-                    role: bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution),
-                    ..
-                }
-            )),
-            "an observation in async code ends its result in a frame"
-        );
-
-        assert!(
-            helpers.iter().any(|helper| matches!(
-                helper,
-                bray_ir::MirHelperReference::Cleanup {
-                    phase: bray_ir::MirCleanupPhase::LifecycleResolution,
-                    ..
-                }
-            )),
-            "synchronous disposal ends the result without a frame"
-        );
-
-        assert!(
-            mir.operations().iter().any(|operation| matches!(
+        let frames = mir.operations().iter().filter(|operation| {
+            matches!(
                 operation.kind(),
-                MirOperationKind::Async(bray_ir::MirAsyncOperation::ComposeAwaitedFrame { .. })
-            )),
-            "{observation} must remain reachable after task construction: {mir:?}"
-        );
+                MirOperationKind::Async(bray_ir::MirAsyncOperation::CreateFrame { .. })
+            )
+        });
 
-        assert!(
-            mir.operations().iter().any(|operation| matches!(
-                operation.kind(),
-                MirOperationKind::Async(bray_ir::MirAsyncOperation::CommitAwaitedCompletion { .. })
-            )),
-            "{observation} must resume and transfer its result: {mir:?}"
+        assert_eq!(
+            frames.count(),
+            1,
+            "only the task has a frame, not the awaited {observation}: {mir:?}"
         );
     }
 }

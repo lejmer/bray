@@ -4,12 +4,12 @@ use super::fixtures::{assert_lowers_without_errors, production_host_compilation}
 #[ignore = "tier:proof"]
 fn activation_retirement_does_not_preserve_dispatch_ownership() {
     let cases = [
-        ("invoke_retaining(cursor, callbacks, 0, 0, outcome)", true),
-        ("destroy(cursor, callbacks)", false),
+        ("invoke_retaining(cursor, 0, 0, 0, &mut outcome)", true),
+        ("destroy(cursor, 0)", false),
     ]
     .into_iter()
     .enumerate()
-    .map(|(case, (earlier, valid))| {
+    .map(|(case, (action, valid))| {
         let caller = format!(
             r#"
             trusted internal module bray.runtime.bootstrap;
@@ -18,8 +18,6 @@ fn activation_retirement_does_not_preserve_dispatch_ownership() {
             using internal bray.runtime.bootstrap.entry;
             trusted func production_probe_{case}(
                 pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
-                pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
-                pos outcome: &mut bray.runtime.bootstrap.activation.Progress,
             )
                 requires(
                     trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
@@ -28,8 +26,10 @@ fn activation_retirement_does_not_preserve_dispatch_ownership() {
                     trusted bray.runtime.bootstrap.activation.execution.retiring(pointer = cursor.pointer),
                 )
             {{
-                _ = trusted bray.runtime.bootstrap.activation.execution.{earlier};
-                _ = bray.runtime.bootstrap.activation.execution.invoke_retaining(cursor, callbacks, 0, 0, outcome);
+                let mut outcome = bray.runtime.bootstrap.activation.empty_progress();
+
+                _ = trusted bray.runtime.bootstrap.activation.execution.{action};
+                _ = bray.runtime.bootstrap.activation.execution.invoke_retaining(cursor, 0, 0, 0, &mut outcome);
             }}
             "#
         );
@@ -58,7 +58,6 @@ fn activation_deferred_retirement_preserves_dispatch_ownership() {
         using internal bray.runtime.bootstrap.entry;
         trusted func production_probe(
             pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
-            pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
         )
             requires(
                 trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
@@ -67,7 +66,7 @@ fn activation_deferred_retirement_preserves_dispatch_ownership() {
                 trusted bray.runtime.bootstrap.activation.execution.retiring(pointer = cursor.pointer),
             )
         {
-            let (_, _, status, _) = trusted bray.runtime.bootstrap.activation.execution.destroy(cursor, callbacks);
+            let (_, _, status, _) = trusted bray.runtime.bootstrap.activation.execution.destroy(cursor, 0);
 
             if status == 0
             {
@@ -109,8 +108,6 @@ fn activation_completion_requires_the_exact_admitted_destination() {
             trusted func production_probe_{case}(
                 pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
                 pos other: DataPointer<bray.runtime.bootstrap.activation.Header>,
-                pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
-                pos outcome: &mut bray.runtime.bootstrap.activation.Progress,
                 pos destination: usize,
                 pos other_destination: usize,
             )
@@ -121,7 +118,9 @@ fn activation_completion_requires_the_exact_admitted_destination() {
                 )
                 {requirement}
             {{
-                _ = bray.runtime.bootstrap.activation.execution.invoke_retaining(cursor, callbacks, 4, destination, outcome);
+                let mut outcome = bray.runtime.bootstrap.activation.empty_progress();
+
+                _ = bray.runtime.bootstrap.activation.execution.invoke_retaining(cursor, 0, 4, destination, &mut outcome);
             }}
         "#
         );
@@ -153,7 +152,6 @@ fn inactive_cleanup_retains_only_its_independent_native_destination() {
 
             func production_probe_{case}(
                 pos mut cursor: bray.runtime.bootstrap.activation.run.Cursor,
-                pos callbacks: bray.runtime.bootstrap.activation.callback.Callbacks,
                 pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
                 pos other: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
             )
@@ -166,7 +164,7 @@ fn inactive_cleanup_retains_only_its_independent_native_destination() {
                     trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
                 )
             {{
-                _ = trusted resolve(cursor, callbacks, outcome, disposing = true);
+                _ = trusted resolve(cursor, outcome, disposing = true);
             }}
             "#,
         );

@@ -214,13 +214,9 @@ impl ExecutionCondition {
         match self.kind() {
             K::BodyValue(name, ty) => Self::new(K::BodyOwner(*name, *ty)),
             // An index says which element it is by what it contains.
-            K::Element(sequence, index) => sequence.as_owner().element(index.as_ref().clone()),
-            K::Slice { sequence, start, end } => {
-                sequence.as_owner().slice(start.as_deref().cloned(), end.as_deref().cloned())
-            }
-            K::Updated { sequence, index, element } => {
-                sequence.as_owner().updated(index.as_ref().clone(), element.as_owner())
-            }
+            K::Element(sequence, index) => sequence.as_owner().element(index.clone()),
+            K::Slice { sequence, start, end } => sequence.as_owner().slice(start.clone(), end.clone()),
+            K::Updated { sequence, index, element } => sequence.as_owner().updated(index.clone(), element.as_owner()),
             _ => self.map_children(Self::as_owner),
         }
     }
@@ -325,7 +321,7 @@ fn decode_term(
             decode_part(values, *subject, inputs, parts)?.matches_variant(*variant)
         }
         ConstantTermData::NullablePresent(value) => {
-            ExecutionCondition::new(K::Present(Arc::new(decode_part(values, *value, inputs, parts)?)))
+            ExecutionCondition::new(K::Present(decode_part(values, *value, inputs, parts)?))
         }
         ConstantTermData::CallableArgument(ordinal) => {
             let index = usize::try_from(ordinal.raw()).ok();
@@ -347,12 +343,12 @@ fn decode_term(
 
             let claimed = ExecutionCondition::predicate(*predicate, arguments);
 
-            ExecutionCondition::new(K::Trusted(Arc::new(claimed)))
+            ExecutionCondition::new(K::Trusted(claimed))
         }
         ConstantTermData::Unary {
             operation: ConstantUnaryOperation::PredicateTrust,
             operand,
-        } => ExecutionCondition::new(K::Trusted(Arc::new(decode_part(values, *operand, inputs, parts)?))),
+        } => ExecutionCondition::new(K::Trusted(decode_part(values, *operand, inputs, parts)?)),
         ConstantTermData::Unary {
             operation: ConstantUnaryOperation::BorrowObservation | ConstantUnaryOperation::ValueDescriptorObservation,
             operand,
@@ -407,7 +403,7 @@ fn decode_term(
             operation: ConstantUnaryOperation::EntryCondition,
             operand,
         } => ExecutionCondition::new(K::Entry {
-            condition: Arc::new(decode_part(values, *operand, inputs, parts)?),
+            condition: decode_part(values, *operand, inputs, parts)?,
             captured: false,
         }),
         ConstantTermData::Unary { operation, operand } => ExecutionCondition::operation(

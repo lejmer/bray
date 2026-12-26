@@ -456,23 +456,16 @@ impl<'body> Obligations<'body> {
             return Ok(true);
         }
 
-        let holds = |known: &KnownFacts| self.premises.prove(&mut self.premises.at(known, location), goal);
-        let goals = std::slice::from_ref(goal);
-
         // The search replaces what it starts from, and the next question starts from the same.
         let base = self.known()?.clone();
 
         let blocks = self.premises.facts.leading_to([self.premises.facts.block(location)]);
 
-        let known = self.premises.find_with_merges(&blocks, base, goals, |known| {
-            Ok(if !bounds || holds(known) {
-                Vec::new()
-            } else {
-                goals.to_vec()
-            })
-        })?;
+        let known = self
+            .premises
+            .find_with_merges(&blocks, base, std::slice::from_ref(goal), bounds)?;
 
-        Ok(holds(&known))
+        Ok(self.premises.prove(&mut self.premises.at(&known, location), goal))
     }
 
     /// Decides the asserted checks of the body. A check without a result here stays for run time.
@@ -763,7 +756,7 @@ mod tests {
 
             let known = obligations
                 .premises
-                .find_with_merges(facts.order(), known, &goals, |_| Ok(Vec::new()))
+                .find_with_merges(facts.order(), known, &goals, false)
                 .expect("test conditions decode");
 
             let learned = obligations.premises.groups.learned_facts();

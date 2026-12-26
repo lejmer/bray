@@ -201,7 +201,6 @@ trusted internal func make_wait(
             target = bray.runtime.bootstrap.task.WaitTarget.Event(event),
             waiter = waiter
         },
-        retirement = 0,
         previous = bray.runtime.bootstrap.task.no_wait_link(),
         next = bray.runtime.bootstrap.task.no_wait_link()
     };

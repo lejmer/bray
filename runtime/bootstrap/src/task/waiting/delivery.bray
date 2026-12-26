@@ -18,7 +18,7 @@ internal struct Delivery
 
 trusted internal predicate delivery_owned(owner: &Delivery);
 
-trusted internal func take_waiters(pos reference: &Reference, pos retirement: u8) -> Delivery
+trusted internal func take_waiters(pos reference: &Reference) -> Delivery
     requires(trusted retained(owner = reference))
     ensures(trusted delivery_owned(owner = &result), trusted retained(owner = reference))
     borrows(reference.pointer.address.*)
@@ -34,18 +34,9 @@ trusted internal func take_waiters(pos reference: &Reference, pos retirement: u8
     let mut access = trusted task_slot_access(reference, &lease);
     let slot = trusted link_slot(&lease, &mut access);
 
-    let next = if retirement == 0
-    {
-        yield std.memory.replace<WaitLink>(&mut slot.terminal_waiters, no_wait_link());
-    }
-    else
-    {
-        yield std.memory.replace<WaitLink>(&mut slot.retirement_waiters, no_wait_link());
-    };
-
     return
     {
-        next = next
+        next = std.memory.replace<WaitLink>(&mut slot.terminal_waiters, no_wait_link())
     };
 }
 
@@ -99,35 +90,30 @@ trusted internal func pop_delivery(pos owner: Delivery) -> (WaitRegistration, De
     return (registration, remaining);
 }
 
-// Wakes the tasks that wait for the outcome or the retirement of this one. The dispatch that brought it about has
+// Wakes the tasks that wait for the outcome of this one. The dispatch that brought it about has
 // returned, so a waiter can retire the task at once.
-trusted internal func notify_waiters(pos reference: &Reference, pos services: &Services, pos retirement: u8)
-    requires(
-        trusted retained(owner = reference),
-        trusted native_services(owner = services),
-        trusted bray.runtime.bootstrap.host.product.native_host()
-    )
-    ensures(trusted retained(owner = reference), trusted native_services(owner = services))
+trusted internal func notify_waiters(pos reference: &Reference)
+    requires(trusted retained(owner = reference), trusted bray.runtime.bootstrap.host.product.native_host())
+    ensures(trusted retained(owner = reference))
 {
-    let mut delivery = trusted take_waiters(reference, retirement);
+    let mut delivery = trusted take_waiters(reference);
 
     while !delivery.next.empty()
     {
-        delivery = trusted deliver_waiter(services, delivery);
+        delivery = trusted deliver_waiter(delivery);
     }
 }
 
-trusted internal func deliver_waiter(pos services: &Services, pos delivery: Delivery) -> Delivery
+trusted internal func deliver_waiter(pos delivery: Delivery) -> Delivery
     requires(
         !delivery.next.empty(),
         trusted delivery_owned(owner = &delivery),
-        trusted native_services(owner = services),
         trusted bray.runtime.bootstrap.host.product.native_host()
     )
-    ensures(trusted delivery_owned(owner = &result), trusted native_services(owner = services))
+    ensures(trusted delivery_owned(owner = &result))
 {
     let (registration, remaining) = trusted pop_delivery(delivery);
-    let next = trusted wake_waiter(services, &registration, remaining);
+    let next = trusted wake_waiter(&registration, remaining);
 
     trusted release_wait(registration);
 
@@ -136,25 +122,12 @@ trusted internal func deliver_waiter(pos services: &Services, pos delivery: Deli
 
 // Callback reentrancy can register another wait in the now-vacant parent slot.
 // This independent noncopy owner still retains the old target through return.
-trusted internal func wake_waiter(
-    pos services: &Services,
-    pos registration: &WaitRegistration,
-    pos remaining: Delivery
-) -> Delivery
-    requires(
-        trusted registration_owned(owner = &registration.resources),
-        trusted delivery_owned(owner = &remaining),
-        trusted native_services(owner = services)
-    )
-    ensures(
-        trusted registration_owned(owner = &registration.resources),
-        trusted delivery_owned(owner = &result),
-        trusted native_services(owner = services)
-    )
+trusted internal func wake_waiter(pos registration: &WaitRegistration, pos remaining: Delivery) -> Delivery
+    requires(trusted registration_owned(owner = &registration.resources), trusted delivery_owned(owner = &remaining))
+    ensures(trusted registration_owned(owner = &registration.resources), trusted delivery_owned(owner = &result))
     borrows(remaining)
 {
-    trusted wake_service(
-        services,
+    _ = trusted bray.runtime.bootstrap.execution.wake_reference(
         trusted registration_waiter(registration),
         bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT
     );

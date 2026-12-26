@@ -103,7 +103,7 @@ impl ExecutionCondition {
                 };
 
                 if let Some(tag) = tag {
-                    return Self::operation(operator, vec![(**tag).clone(), Self::new(K::Literal(Arc::clone(absent)))]);
+                    return Self::operation(operator, vec![tag.clone(), Self::new(K::Literal(Arc::clone(absent)))]);
                 }
             }
         }
@@ -249,7 +249,6 @@ mod tests {
     use crate::ValueName;
 
     use bray_symbols::SymbolOrdinal;
-    use std::sync::Arc;
 
     #[test]
     fn equality_polarity_keeps_guarded_trusted_evidence_composable() {
@@ -257,7 +256,7 @@ mod tests {
         use std::collections::BTreeSet;
 
         let input = |ordinal| ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
-        let predicate = ExecutionCondition::new(K::Trusted(Arc::new(input(2))));
+        let predicate = ExecutionCondition::new(K::Trusted(input(2)));
 
         for (operator, opposite) in [
             (BoundOperator::Equal, BoundOperator::NotEqual),
@@ -361,7 +360,7 @@ mod tests {
         let input = |ordinal| ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
         let negate = |value| ExecutionCondition::operation(BoundOperator::LogicalNot, vec![value]);
         let compare = |operator| ExecutionCondition::operation(operator, vec![input(0), input(1)]);
-        let trusted = ExecutionCondition::new(K::Trusted(Arc::new(input(2))));
+        let trusted = ExecutionCondition::new(K::Trusted(input(2)));
 
         for operator in [BoundOperator::LogicalAnd, BoundOperator::LogicalOr] {
             let absorbing = ExecutionCondition::boolean(operator == BoundOperator::LogicalOr);

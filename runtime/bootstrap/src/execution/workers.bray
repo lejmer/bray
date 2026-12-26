@@ -238,7 +238,7 @@ trusted internal func workers_startup() -> u32
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
 {
-    let selected = current();
+    let selected = trusted entered_current();
 
     if selected.status != 0
     {

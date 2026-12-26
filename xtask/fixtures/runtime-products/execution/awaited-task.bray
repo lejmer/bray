@@ -1,0 +1,260 @@
+module awaited_task;
+
+using core.atomic;
+using std.task;
+
+static STARTED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static ENDED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static RESUMED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+struct Held
+{
+    async finalize()
+    {
+        await std.task.yield_now();
+    }
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 4>(&ENDED, value = 1);
+    }
+}
+
+func started()
+{
+    _ = core.atomic.fetch_add<usize, 4>(&STARTED, value = 1);
+}
+
+func reset()
+{
+    core.atomic.store<usize, 4>(&STARTED, 0);
+    core.atomic.store<usize, 4>(&ENDED, 0);
+    core.atomic.store<usize, 4>(&RESUMED, 0);
+}
+
+async func until_started(pos count: usize)
+{
+    while core.atomic.load<usize, 4>(&STARTED) < count
+    {
+        await std.task.yield_now();
+    }
+}
+
+async func answer(pos turns: i32) -> i32
+{
+    for _ in 0..turns
+    {
+        await std.task.yield_now();
+    }
+
+    return turns + 1;
+}
+
+async func held(pos turns: i32) -> Held
+{
+    for _ in 0..turns
+    {
+        await std.task.yield_now();
+    }
+
+    return Held {};
+}
+
+async func fails(pos turns: i32) -> i32
+{
+    for _ in 0..turns
+    {
+        await std.task.yield_now();
+    }
+
+    panic("the child failed");
+}
+
+async func endless(pos value: Held) -> Held
+{
+    started();
+
+    loop
+    {
+        await std.task.yield_now();
+    }
+}
+
+struct Stubborn
+{
+    destruct()
+    {
+        panic("the child failed while it ended");
+    }
+}
+
+async func holds_stubborn() -> i32
+{
+    let value = Stubborn {};
+
+    started();
+
+    loop
+    {
+        await std.task.yield_now();
+    }
+}
+
+async func waits_for_stubborn() -> i32
+{
+    return try await holds_stubborn().start().join();
+}
+
+async func on_main_thread(pos turns: i32) -> i32
+    requires(main_thread_execution())
+{
+    return await answer(turns);
+}
+
+// Waits for its child until it is cancelled itself. The child then stops first.
+async func waits() -> i32
+{
+    let own = Held {};
+    let child = endless(Held {}).start();
+
+    started();
+
+    let result = await child.join();
+
+    _ = core.atomic.fetch_add<usize, 4>(&RESUMED, value = 1);
+
+    return 0;
+}
+
+// Joins through another body, so that a cancellation passes through both.
+async func waits_for_waiter() -> i32
+{
+    return match consume await waits().start().join()
+    {
+        case Completed(value) { yield value; }
+        case Cancelled { yield 1; }
+        case Panicked(_) { yield 2; }
+    };
+}
+
+async func verify_results()
+{
+    for turns in 0..4
+    {
+        assert((try await answer(turns).start().join()) == turns + 1, "the result of the child was lost");
+        assert((await fails(turns).start().join()) matches Panicked(_), "the panic of the child was lost");
+
+        reset();
+
+        {
+            let result = await held(turns).start().join();
+
+            assert(result matches Completed(_), "the owned result of the child was lost");
+            assert(core.atomic.load<usize, 4>(&ENDED) == 0, "the result ended before its owner");
+        }
+
+        assert(core.atomic.load<usize, 4>(&ENDED) == 1, "the result did not end once");
+    }
+}
+
+async func verify_ended_child()
+{
+    let task = answer(2).start();
+
+    for _ in 0..50
+    {
+        await std.task.yield_now();
+    }
+
+    assert((try await task.join()) == 3, "an ended child has its result");
+}
+
+async func verify_cancel()
+{
+    reset();
+
+    let task = endless(Held {}).start();
+
+    await until_started(1);
+
+    assert((await task.cancel()) matches Cancelled, "the child did not stop");
+    assert(core.atomic.load<usize, 4>(&ENDED) == 1, "the child kept its input");
+}
+
+async func verify_cancelled_wait()
+{
+    reset();
+
+    let task = waits().start();
+
+    await until_started(2);
+
+    for _ in 0..20
+    {
+        await std.task.yield_now();
+    }
+
+    assert((await task.cancel()) matches Cancelled, "a body that waits for a task stops");
+    assert(core.atomic.load<usize, 4>(&RESUMED) == 0, "a stopped body ran on");
+    assert(core.atomic.load<usize, 4>(&ENDED) == 2, "the child or the body kept a value");
+
+    reset();
+
+    let outer = waits_for_waiter().start();
+
+    await until_started(2);
+
+    assert((await outer.cancel()) matches Cancelled, "a body that waits for a waiting task stops");
+    assert(core.atomic.load<usize, 4>(&RESUMED) == 0, "a stopped body ran on");
+    assert(core.atomic.load<usize, 4>(&ENDED) == 2, "a child or a body kept a value");
+}
+
+// The panic of a child that ends with the body that waits for it is reported.
+async func verify_reported_panic()
+{
+    reset();
+
+    let task = waits_for_stubborn().start();
+
+    await until_started(1);
+
+    assert((await task.cancel()) matches Cancelled, "a panic of the child replaced the cancellation");
+}
+
+async func verify_many()
+{
+    let mut total: i64 = 0;
+
+    for round in 0..2000
+    {
+        let first = answer(round % 3).start();
+        let second = answer(round % 2).start();
+
+        total += (try await second.join()) as i64;
+        total += (try await first.join()) as i64;
+    }
+
+    assert(total == 6999, "a result was lost or doubled");
+}
+
+async func main()
+    requires(main_thread_execution())
+{
+    await verify_results();
+    await verify_ended_child();
+    await verify_cancel();
+    await verify_cancelled_wait();
+    await verify_reported_panic();
+    await verify_many();
+
+    let movable = verify_many().start();
+
+    for turns in 0..4
+    {
+        assert((await on_main_thread(turns).start().join()) matches Completed(_), "a child on the main thread ends");
+    }
+
+    try await movable.join();
+}
