@@ -25,17 +25,23 @@ pub(super) const fn binary_operator(operator: MirBinaryOperator) -> Option<Bound
         | MirBinaryOperator::ComplexMultiply
         | MirBinaryOperator::ComplexDivide
         | MirBinaryOperator::ComplexExponentiate
+        | MirBinaryOperator::RotateLeft
+        | MirBinaryOperator::RotateRight
         | MirBinaryOperator::AddOverflows
         | MirBinaryOperator::SubtractOverflows
         | MirBinaryOperator::MultiplyOverflows => return None,
     })
 }
 
-/// Returns how a condition names a unary operator of a body.
-pub(super) const fn unary_operator(operator: MirUnaryOperator) -> BoundOperator {
-    match operator {
+/// Returns how a condition names a unary operator of a body, or `None` when conditions have no such operator.
+pub(super) const fn unary_operator(operator: MirUnaryOperator) -> Option<BoundOperator> {
+    Some(match operator {
         MirUnaryOperator::Negate => BoundOperator::Subtract,
         MirUnaryOperator::Not => BoundOperator::LogicalNot,
         MirUnaryOperator::BitwiseNot => BoundOperator::BitwiseNot,
-    }
+        MirUnaryOperator::CountOnes
+        | MirUnaryOperator::CountLeadingZeros
+        | MirUnaryOperator::CountTrailingZeros
+        | MirUnaryOperator::ReverseBytes => return None,
+    })
 }

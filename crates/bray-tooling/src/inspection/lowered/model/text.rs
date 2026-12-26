@@ -148,6 +148,10 @@ pub(super) fn unary_operator(operator: MirUnaryOperator) -> &'static str {
         MirUnaryOperator::Negate => "negate",
         MirUnaryOperator::Not => "not",
         MirUnaryOperator::BitwiseNot => "bitwise_not",
+        MirUnaryOperator::CountOnes => "count_ones",
+        MirUnaryOperator::CountLeadingZeros => "count_leading_zeros",
+        MirUnaryOperator::CountTrailingZeros => "count_trailing_zeros",
+        MirUnaryOperator::ReverseBytes => "reverse_bytes",
     }
 }
 
@@ -169,6 +173,8 @@ pub(super) fn binary_operator(operator: MirBinaryOperator) -> &'static str {
         MirBinaryOperator::BitwiseXor => "bitwise_xor",
         MirBinaryOperator::ShiftLeft => "shift_left",
         MirBinaryOperator::ShiftRight => "shift_right",
+        MirBinaryOperator::RotateLeft => "rotate_left",
+        MirBinaryOperator::RotateRight => "rotate_right",
         MirBinaryOperator::Exponentiate => "exponentiate",
         MirBinaryOperator::ComplexMultiply => "complex_multiply",
         MirBinaryOperator::ComplexDivide => "complex_divide",

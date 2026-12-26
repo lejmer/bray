@@ -64,9 +64,9 @@ struct Generator
 
     mut func next_u64() -> u64
     {
-        let multiplied: u64 = wrapping_multiply(left = self.state1, right = 5);
-        let rotated: u64 = rotate_left(value = multiplied, distance = 7);
-        let result: u64 = wrapping_multiply(left = rotated, right = 9);
+        let multiplied: u64 = std.numeric.wrapping_multiply<u64>(self.state1, 5);
+        let rotated: u64 = std.numeric.rotate_left<u64>(multiplied, 7);
+        let result: u64 = std.numeric.wrapping_multiply<u64>(rotated, 9);
         let shifted: u64 = self.state1 << 17;
 
         self.state2 ^= self.state0;
@@ -74,7 +74,7 @@ struct Generator
         self.state1 ^= self.state2;
         self.state0 ^= self.state3;
         self.state2 ^= shifted;
-        self.state3 = rotate_left(value = self.state3, distance = 45);
+        self.state3 = std.numeric.rotate_left<u64>(self.state3, 45);
 
         return result;
     }
@@ -159,18 +159,4 @@ internal const func seed_word(pos seed: &bytes<32>, start: usize) -> u64
     }
 
     return value;
-}
-
-internal func rotate_left(value: u64, distance: u64) -> u64
-{
-    return value << distance | value >> 64 - distance;
-}
-
-internal func wrapping_multiply(left: u64, right: u64) -> u64
-{
-    let widened_left: u128 = left as u128;
-    let widened_right: u128 = right as u128;
-    let product: u128 = widened_left * widened_right;
-
-    return std.numeric.truncate_to<u64>(product);
 }

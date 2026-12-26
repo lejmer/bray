@@ -321,6 +321,8 @@ pub(super) const fn integer_predicate(operator: MirBinaryOperator, signed: bool)
         | MirBinaryOperator::BitwiseXor
         | MirBinaryOperator::ShiftLeft
         | MirBinaryOperator::ShiftRight
+        | MirBinaryOperator::RotateLeft
+        | MirBinaryOperator::RotateRight
         | MirBinaryOperator::AddOverflows
         | MirBinaryOperator::SubtractOverflows
         | MirBinaryOperator::MultiplyOverflows => IntPredicate::EQ,
@@ -350,6 +352,8 @@ pub(super) const fn float_predicate(operator: MirBinaryOperator) -> FloatPredica
         | MirBinaryOperator::BitwiseXor
         | MirBinaryOperator::ShiftLeft
         | MirBinaryOperator::ShiftRight
+        | MirBinaryOperator::RotateLeft
+        | MirBinaryOperator::RotateRight
         | MirBinaryOperator::AddOverflows
         | MirBinaryOperator::SubtractOverflows
         | MirBinaryOperator::MultiplyOverflows => FloatPredicate::PredicateFalse,

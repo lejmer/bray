@@ -81,3 +81,35 @@ extern func checked_shift_left<T>(pos left: T, pos right: T) -> T?
 extern func checked_shift_right<T>(pos left: T, pos right: T) -> T?
     with(integer<T>())
     executes(pure, total);
+
+/// Returns the number of one bits in `value`.
+extern const func count_ones<T>(pos value: T) -> T
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns the number of zero bits above the highest one bit of `value`, or the bit width of `T` when it is zero.
+extern const func count_leading_zeros<T>(pos value: T) -> T
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns the number of zero bits below the lowest one bit of `value`, or the bit width of `T` when it is zero.
+extern const func count_trailing_zeros<T>(pos value: T) -> T
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns `value` with its bits moved left by `count` modulo the bit width of `T`. Bits that leave at the top enter at
+/// the bottom.
+extern const func rotate_left<T>(pos value: T, pos count: T) -> T
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns `value` with its bits moved right by `count` modulo the bit width of `T`. Bits that leave at the bottom
+/// enter at the top.
+extern const func rotate_right<T>(pos value: T, pos count: T) -> T
+    with(integer<T>())
+    executes(pure, total);
+
+/// Returns `value` with its bytes in the opposite order.
+extern const func reverse_bytes<T>(pos value: T) -> T
+    with(integer<T>())
+    executes(pure, total);

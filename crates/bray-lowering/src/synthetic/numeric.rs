@@ -140,6 +140,21 @@ pub fn lower_numeric_callable(
         return Ok(builder.finish(entry));
     }
 
+    if hook.is_integer_bit_operation() {
+        let operands = inputs.into_iter().map(|(operand, _)| operand).collect();
+        let operation = crate::synthetic::integer::bit_operation(hook, operands);
+
+        let commit = builder
+            .push_operation(entry, source.clone(), operation, Some(result))
+            .map_err(SyntheticLoweringError::Capacity)?;
+
+        let value = MirOperand::Value(commit.result().expect("a bit operation produces its typed value"));
+
+        builder.set_terminator(entry, source, MirTerminatorKind::Return { value: Some(value) });
+
+        return Ok(builder.finish(entry));
+    }
+
     let input = match inputs.as_slice() {
         [] => None,
         [input] => Some(input.clone()),
