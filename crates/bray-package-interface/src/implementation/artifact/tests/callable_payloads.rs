@@ -272,7 +272,7 @@ fn pre_specialized_mir_uses_the_complete_specialization_identity() {
         fixture.bundle.surface(),
     );
 
-    let skeleton = construct_imported_symbol_skeletons(SymbolId::new(0), [loaded])
+    let skeleton = construct_imported_symbol_skeletons([loaded])
         .unwrap_or_else(|error| panic!("test interface symbols must import: {error:?}"));
 
     let compiler_known = BTreeMap::new();

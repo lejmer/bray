@@ -57,10 +57,9 @@ macro_rules! define_imported_symbol_skeleton {
         impl ImportedSymbolSkeleton {
             /// Constructs one canonical skeleton from loaded interface surfaces.
             pub fn try_new(
-                first_symbol_id: crate::SymbolId,
                 inputs: impl IntoIterator<Item = super::ImportedSymbolSkeletonInput>,
             ) -> Result<Self, super::ImportedSymbolSkeletonBuildError> {
-                super::build::build_imported_symbol_skeleton(first_symbol_id, inputs)
+                super::build::build_imported_symbol_skeleton(inputs)
             }
 
             /// Returns imported package records in stable external-key order.

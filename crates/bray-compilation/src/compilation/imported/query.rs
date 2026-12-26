@@ -7,7 +7,7 @@ use bray_package_interface::{
     ImportedSemanticRecord, ImportedSemantics, LoadedInterfaceSurface, PackageInterfaceSurface,
     ValidatedPackageInterface, construct_imported_symbol_skeletons,
 };
-use bray_symbols::{ImportedInterfaceId, ImportedSymbolSkeleton, PackageIdentity, SymbolId};
+use bray_symbols::{ImportedInterfaceId, ImportedSymbolSkeleton, PackageIdentity};
 
 use super::construction::{dependency_graph_capacity_diagnostics, dependency_graph_diagnostics};
 use super::diagnostic::{contextual_interface_diagnostic, dependency_artifact_diagnostics, validation_diagnostics};
@@ -207,35 +207,9 @@ impl super::super::Compilation {
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
-        let graph = self.symbol_graph()?;
-
-        let imported_symbol_count = loaded.iter().fold(0_u64, |count, interface| {
-            count.saturating_add(stable_count(interface.surface().symbols().symbols().len()))
-        });
-
-        let existing_symbol_count = stable_count(graph.next_symbol_index());
-
-        let required_symbol_count = existing_symbol_count.saturating_add(imported_symbol_count);
-
-        if required_symbol_count > SymbolId::CAPACITY {
-            return Ok(DiagnosticResult::new(
-                None,
-                dependency_graph_capacity_diagnostics(
-                    self,
-                    DiagnosticInterfaceLimit::CompilationSymbolCount,
-                    required_symbol_count,
-                    SymbolId::CAPACITY,
-                ),
-            ));
-        }
-
-        let first_symbol = u32::try_from(graph.next_symbol_index())
-            .map(SymbolId::new)
-            .unwrap_or_else(|_| SymbolId::new(u32::MAX));
-
         cancellation.check()?;
 
-        match construct_imported_symbol_skeletons(first_symbol, loaded) {
+        match construct_imported_symbol_skeletons(loaded) {
             Ok(symbols) => Ok(DiagnosticResult::new(Some(Arc::new(symbols)), diagnostics)),
             Err(error) => Ok(DiagnosticResult::new(None, dependency_graph_diagnostics(self, error))),
         }
@@ -930,6 +904,47 @@ pub(super) mod tests {
             state(fixture.defined_predicate_owner),
             PredicateDefinitionState::Defined(_)
         ));
+    }
+
+    #[test]
+    fn a_new_declaration_keeps_the_imported_symbols_and_their_semantics() {
+        let fixture = encoded_semantic_test_interface();
+        let compilation = compilation([crate::test_support::encoded_semantic_dependency(&fixture)]);
+
+        let interface = compilation
+            .dependency_interface_id(&fixture.package, &fixture.product)
+            .expect("the dependency has an interface");
+
+        let key = ImportedSemanticRecordKey::new(
+            interface,
+            fixture.template_owner,
+            InterfaceSemanticRecordKind::CallableSignature,
+        );
+
+        let imported = |compilation: &Compilation| {
+            let skeleton = compilation.imported_symbol_skeleton_result().expect("the symbols load");
+            let skeleton = skeleton.value().as_ref().expect("the interface is valid");
+
+            // The Arc outlives the borrowed snapshot, so that both can be compared.
+            (
+                Arc::clone(skeleton),
+                compilation.imported_semantics(key).expect("the record decodes"),
+            )
+        };
+
+        let (symbols, semantics) = imported(&compilation);
+
+        let updated = compilation.updated_sources(vec![SourceInput::virtual_text(
+            SourceIdentity::new(1),
+            "main.bray",
+            SourceVersion::new(2),
+            "module example.current; struct New { }",
+        )]);
+
+        let (updated_symbols, updated_semantics) = imported(&updated);
+
+        assert!(Arc::ptr_eq(&symbols, &updated_symbols));
+        assert!(Arc::ptr_eq(&semantics, &updated_semantics));
     }
 
     #[test]

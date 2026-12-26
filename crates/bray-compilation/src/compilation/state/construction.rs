@@ -898,7 +898,7 @@ mod tests {
     }
 
     #[test]
-    fn check_diagnostics_request_syntax_and_declaration_semantics() {
+    fn check_diagnostics_of_unreadable_sources_request_no_declarations() {
         let invalid_utf8 =
             SourceInput::file_bytes(SourceIdentity::new(20), "bad-utf8.bray", SourceVersion::new(0), vec![0xff]);
 
@@ -922,7 +922,7 @@ mod tests {
             ]
         );
 
-        assert!(compilation.state.product_source_graph.get().is_some());
+        assert!(compilation.state.product_source_graph.get().is_none());
         assert!(compilation.declaration_diagnostics().is_empty());
     }
 

@@ -147,7 +147,7 @@ fn imported_symbol_diagnostic(
             DiagnosticKind::InterfaceSymbolCapacityExceeded,
             vec![
                 DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::of(&package)),
-                DiagnosticArg::interface_limit(DiagnosticInterfaceLimit::CompilationSymbolCount),
+                DiagnosticArg::interface_limit(DiagnosticInterfaceLimit::ImportedSymbolCount),
                 DiagnosticArg::actual_count(actual),
                 DiagnosticArg::maximum_count(maximum),
             ],
@@ -403,9 +403,9 @@ mod tests {
 
         let symbol_capacity = super::dependency_graph_capacity_diagnostics(
             &compilation,
-            DiagnosticInterfaceLimit::CompilationSymbolCount,
-            SymbolId::CAPACITY + 7,
-            SymbolId::CAPACITY,
+            DiagnosticInterfaceLimit::ImportedSymbolCount,
+            SymbolId::IMPORTED_CAPACITY + 7,
+            SymbolId::IMPORTED_CAPACITY,
         );
 
         let symbol_diagnostic = bray_testing::single_diagnostic(&symbol_capacity);
@@ -414,9 +414,9 @@ mod tests {
             symbol_diagnostic.args(),
             [
                 DiagnosticArg::actual_package_identity(bray_testing::diagnostic_name("example.current")),
-                DiagnosticArg::interface_limit(DiagnosticInterfaceLimit::CompilationSymbolCount,),
-                DiagnosticArg::actual_count(SymbolId::CAPACITY + 7),
-                DiagnosticArg::maximum_count(SymbolId::CAPACITY),
+                DiagnosticArg::interface_limit(DiagnosticInterfaceLimit::ImportedSymbolCount,),
+                DiagnosticArg::actual_count(SymbolId::IMPORTED_CAPACITY + 7),
+                DiagnosticArg::maximum_count(SymbolId::IMPORTED_CAPACITY),
             ]
         );
 

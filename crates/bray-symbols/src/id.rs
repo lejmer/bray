@@ -47,8 +47,12 @@ impl SemanticSymbol for AnySymbolId {
 pub struct SymbolId(u32);
 
 impl SymbolId {
-    /// Number of distinct values in the compact compilation-wide symbol identity domain.
-    pub const CAPACITY: u64 = 4_294_967_296;
+    /// The lowest ID of an imported symbol. The IDs below it belong to compiler-known and source symbols, so a new
+    /// declaration leaves the IDs of the imported symbols as they are.
+    pub(crate) const FIRST_IMPORTED: Self = Self(1 << 31);
+
+    /// The number of IDs for imported symbols.
+    pub const IMPORTED_CAPACITY: u64 = 1 << 31;
 
     /// Creates a compilation-local ID from its numeric representation.
     pub const fn new(raw: u32) -> Self {

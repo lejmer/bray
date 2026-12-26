@@ -440,18 +440,11 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
             .with_dependency_interfaces([dependency.clone()]),
         );
 
-        assert!(source_changed.state.imported_standard_library_recognition.get().is_none());
-
-        assert_ne!(
+        assert!(
             previous
                 .state
                 .imported_standard_library_recognition
-                .get()
-                .expect("previous hooks must remain published")
-                .as_ref(),
-            source_changed
-                .imported_standard_library_recognition(&source_changed.state.cancellation)
-                .expect("changed source hooks must resolve"),
+                .shares_storage_with(&source_changed.state.imported_standard_library_recognition)
         );
 
         let changed_target =
