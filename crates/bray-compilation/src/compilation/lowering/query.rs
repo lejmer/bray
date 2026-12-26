@@ -8,10 +8,13 @@ use bray_lowering::{CompileTimeUnit, LoweredUnit, LoweringError, LoweringInput, 
 use bray_symbols::{AnyLocalSymbolId, AnySymbolId, StaticInstanceTemplateId};
 
 use super::super::Compilation;
+use super::elaboration::{CheckedBody, PlannedCleanup};
+use super::proofs::BodyProofs;
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, QueryPriority};
 
 type LoweredUnitComputation = (DiagnosticResult<Option<LoweredUnit>>, Box<[bray_binder::BinderDependency]>);
+type UnitCheckComputation = (DiagnosticResult<bool>, Box<[bray_binder::BinderDependency]>);
 
 pub(super) fn lowering_error(error: LoweringError) -> FactQueryError {
     match error {
@@ -84,6 +87,72 @@ impl Compilation {
         self.lowered_unit_with_priority(key, cancellation, priority)
     }
 
+    /// Returns whether a unit can be lowered, with everything that its lowering reports.
+    ///
+    /// A compilation that generates code lowers each unit that it checks, so there the check shares that work. The others
+    /// leave out what only the code needs, such as which of its checks never fail.
+    pub(in crate::compilation) fn unit_check_with_cancellation(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<bool>, FactQueryError> {
+        if self.state.codegen.is_some() && CompileTimeUnit::try_new(key.clone()).is_none() {
+            let lowered = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
+
+            return Ok(DiagnosticResult::new(lowered.value().is_some(), lowered.diagnostics().clone()));
+        }
+
+        let checked = self.unit_query(
+            &self.state.unit_checks,
+            CompilationFactKey::UnitCheck(key.clone()),
+            key.clone(),
+            cancellation,
+            |cancellation| self.compute_unit_check(key, cancellation),
+        )?;
+
+        Ok(DiagnosticResult::clone(checked.result()))
+    }
+
+    fn compute_unit_check(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<UnitCheckComputation, FactQueryError> {
+        let result = match CompileTimeUnit::try_new(key.clone()) {
+            Some(unit) => DiagnosticResult::new(true, self.condition_errors(&unit, cancellation)?),
+            None => {
+                let (body, diagnostics) = self.checked_body(key, cancellation, |_, _| Ok(()))?;
+
+                DiagnosticResult::new(body.is_some(), diagnostics)
+            }
+        };
+
+        Ok((result, Box::new([])))
+    }
+
+    /// Lowers and checks the body of a unit, and returns it unless it has errors.
+    fn checked_body<T>(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+        derive: impl FnOnce(&BodyProofs<'_>, PlannedCleanup) -> Result<T, FactQueryError>,
+    ) -> Result<(Option<CheckedBody<T>>, DiagnosticBag), FactQueryError> {
+        let (mir, diagnostics) = match self.body_before_check(key, cancellation)? {
+            Ok(lowered) => lowered,
+            Err(diagnostics) => return Ok((None, diagnostics)),
+        };
+
+        let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
+        let unread = self.unread_store_warnings(key, &mir, cancellation)?;
+
+        Ok(
+            match self.check_lowered_body(mir, key, storage.result().value(), cancellation, derive)? {
+                Ok(body) => (Some(body), diagnostics.merged(&unread)),
+                Err(errors) => (None, diagnostics.merged(&errors)),
+            },
+        )
+    }
+
     fn compute_lowered_unit(
         &self,
         key: &BoundUnitKey,
@@ -91,33 +160,24 @@ impl Compilation {
     ) -> Result<LoweredUnitComputation, FactQueryError> {
         // The lowering result owns the same immutable unit identity independently of binding.
         if let Some(unit) = CompileTimeUnit::try_new(key.clone()) {
-            let diagnostics = self.condition_errors(&unit, cancellation)?;
+            let check = self.unit_check_with_cancellation(key, cancellation)?;
 
             return Ok((
-                DiagnosticResult::new(Some(LoweredUnit::CompileTime(unit)), diagnostics),
+                DiagnosticResult::new(Some(LoweredUnit::CompileTime(unit)), check.diagnostics().clone()),
                 Box::new([]),
             ));
         }
 
-        let (mir, diagnostics) = match self.body_before_check(key, cancellation)? {
-            Ok(lowered) => lowered,
-            Err(diagnostics) => return Ok((DiagnosticResult::new(None, diagnostics), Box::new([]))),
+        let (body, diagnostics) = self.checked_body(key, cancellation, Self::decide_elaboration)?;
+
+        let Some(body) = body else {
+            return Ok((DiagnosticResult::new(None, diagnostics), Box::new([])));
         };
 
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
         let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
 
-        let unread = self.unread_store_warnings(key, &mir, cancellation)?;
-
-        let (mir, targets) = match self.elaborate_lowered_body(mir, key, storage.result().value(), cancellation)? {
-            Ok(checked) => checked,
-            Err(errors) => {
-                return Ok((
-                    DiagnosticResult::new(None, DiagnosticBag::merged_all([&diagnostics, &errors])),
-                    Box::new([]),
-                ));
-            }
-        };
+        let (mir, targets) = self.elaborate_checked_body(body, key, storage.result().value(), cancellation)?;
 
         let mir = bray_lowering::expand_sequence_calls(
             mir,
@@ -147,7 +207,7 @@ impl Compilation {
         cancellation.check()?;
 
         Ok((
-            DiagnosticResult::new(Some(LoweredUnit::Mir(Box::new(mir))), diagnostics.merged(&unread)),
+            DiagnosticResult::new(Some(LoweredUnit::Mir(Box::new(mir))), diagnostics),
             Box::new([]),
         ))
     }

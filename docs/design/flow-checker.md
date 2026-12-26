@@ -279,6 +279,10 @@ each of them a check that panics, and the flow checker then takes out the checks
 decided where it stands asks what the loops of the body keep, like an obligation does. A proven check can't fail, so the
 panic behind it needs no value back after a raw move.
 
+Which checks go only matters to code, and so does the elaborated cleanup. A compilation without a code generator, such as
+a check or an editor session, reports the same errors and leaves this work out. One with a code generator lowers each body
+once and checks it on the way.
+
 The check solves first and builds diagnostics after. Proving an obligation never formats text, and a failed obligation
 looks up the context its diagnostic needs only then.
 

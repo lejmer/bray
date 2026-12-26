@@ -111,11 +111,11 @@ impl Compilation {
             key.kind(),
             bray_bound_tree::BoundUnitKind::ConstantTemplate | bray_bound_tree::BoundUnitKind::EmbeddedConstant
         ) {
-            match self.lowered_unit_with_cancellation(key.clone(), cancellation) {
-                Ok(lowered) => {
-                    diagnostics.add_range(lowered.diagnostics().iter().cloned());
+            match self.unit_check_with_cancellation(&key, cancellation) {
+                Ok(check) => {
+                    diagnostics.add_range(check.diagnostics().iter().cloned());
 
-                    if lowered.value().is_none() && !diagnostics.has_errors() {
+                    if !check.value() && !diagnostics.has_errors() {
                         self.report_incomplete_initializer(bound.result().value(), &mut diagnostics);
 
                         return Ok(DiagnosticResult::new(None, diagnostics));
@@ -195,9 +195,9 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
         cancellation: &crate::fact::CancellationToken,
     ) -> Result<(), FactQueryError> {
-        let body = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
+        let check = self.unit_check_with_cancellation(key, cancellation)?;
 
-        diagnostics.add_range(body.diagnostics().clone());
+        diagnostics.add_range(check.diagnostics().clone());
 
         Ok(())
     }

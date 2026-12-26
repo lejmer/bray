@@ -161,6 +161,7 @@ pub(in crate::compilation) struct CompilationState {
         UnitQueryCache<crate::compilation::binder::ContractClauseEntries>,
     pub(in crate::compilation) selected_body_behavior: UnitQueryCache<bray_bound_tree::BodyBehaviorContributions>,
     pub(in crate::compilation) checked_body_behaviors: UnitQueryCache<CheckedBodyBehavior>,
+    pub(in crate::compilation) unit_checks: UnitQueryCache<bool>,
     pub(in crate::compilation) lowered_units: UnitQueryCache<Option<bray_lowering::LoweredUnit>>,
     pub(in crate::compilation) source_outputs: crate::compilation::source_output::SourceOutputs,
     pub(in crate::compilation) codegen: Option<CodegenConfiguration>,

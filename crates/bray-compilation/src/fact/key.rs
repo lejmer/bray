@@ -457,6 +457,8 @@ pub(crate) enum CompilationFactKey {
     ContractClauseEntries(BoundUnitKey),
     /// Reachable normalized behavior of one checked semantic body.
     CheckedBodyBehavior(BoundUnitKey),
+    /// What the lowering of one checked semantic unit reports, without its code.
+    UnitCheck(BoundUnitKey),
     /// The lowering result for one exact checked semantic unit.
     LoweredUnit(BoundUnitKey),
     /// Completed source checks and raw MIR required by an output consumer.
@@ -624,6 +626,7 @@ impl CompilationFactKey {
             | Self::ContractClauseEntries(key)
             | Self::SelectedBodyBehavior(key)
             | Self::CheckedBodyBehavior(key)
+            | Self::UnitCheck(key)
             | Self::LoweredUnit(key)
             | Self::SourceOutputUnit(key)
             | Self::DeclaredValueTypeTemplates(key)
