@@ -39,9 +39,7 @@ trusted internal func retained_worker_value(pos owner: &WorkerReference) -> &Wor
     return trusted &pointer.*;
 }
 
-// Operation 0 demands a worker for movable tasks. Operations 1 and 2 start and end
-// an announced blocking operation of one worker. While a worker blocks, the pool
-// keeps another worker for the tasks that aren't bound to the blocked thread.
+// Runs one of the operations that `request` lists.
 trusted internal func apply(pos reference: &Reference, pos operation: u32) -> Failure
     requires(
         trusted retained(owner = &reference.marker),
@@ -51,32 +49,33 @@ trusted internal func apply(pos reference: &Reference, pos operation: u32) -> Fa
     ensures(trusted retained(owner = &reference.marker))
     uses(intrinsic)
 {
-    if operation > 2
+    if operation == DEMAND || operation == REPLACE
+    {
+        return trusted ensure(reference, operation == DEMAND);
+    }
+
+    if operation != BLOCK && operation != UNBLOCK
     {
         trusted core.target.abort();
     }
 
-    if operation != 0
+    let mut guard = trusted lock(reference);
+    let state = trusted locked_state(reference, &mut guard);
+
+    if operation == BLOCK
     {
-        let mut guard = trusted lock(reference);
-        let state = trusted locked_state(reference, &mut guard);
-
-        if operation == 2
-        {
-            if state.blocked == 0
-            {
-                trusted core.target.abort();
-            }
-
-            state.blocked -= 1;
-
-            return no_failure();
-        }
-
         state.blocked += 1;
     }
+    else if state.blocked == 0
+    {
+        trusted core.target.abort();
+    }
+    else
+    {
+        state.blocked -= 1;
+    }
 
-    return trusted ensure(reference, operation == 0);
+    return no_failure();
 }
 
 // Await the newest worker that hasn't failed to start, rather than an older

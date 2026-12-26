@@ -222,6 +222,11 @@ trusted internal func take_entry(
         let started_by = index_of(state, parent);
 
         set_parent(state, index, started_by);
+
+        if lane.placement == 0
+        {
+            state.movable += 1;
+        }
     }
 
     return if generation == 0

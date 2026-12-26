@@ -204,6 +204,8 @@ trusted internal func release_continuing(
         origin = execution.origin
     };
 
+    let mut became_movable = false;
+
     loop
     {
         let released = trusted bray.runtime.bootstrap.scheduler.release_registration(
@@ -224,6 +226,12 @@ trusted internal func release_continuing(
                     trusted core.target.abort();
                 }
 
+                // The worker that was found can have blocked before the task was on its movable lane.
+                if became_movable && lane.placement == 0
+                {
+                    _ = trusted demand_worker(owner, bray.runtime.bootstrap.worker.REPLACE);
+                }
+
                 return;
             }
             case Withdrawn
@@ -235,7 +243,7 @@ trusted internal func release_continuing(
             case Unstaffed {}
         }
 
-        let denied = trusted demand_worker(owner);
+        let denied = trusted demand_worker(owner, bray.runtime.bootstrap.worker.DEMAND);
 
         if denied.stage != 0
         {
@@ -245,6 +253,7 @@ trusted internal func release_continuing(
             _ = trusted wake_reference(reference, bray.runtime.bootstrap.scheduler.WAKE_EXPLICIT);
         }
 
+        became_movable = true;
         staffed = true;
     }
 }
