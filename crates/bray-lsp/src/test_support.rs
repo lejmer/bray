@@ -6,7 +6,7 @@ use bray_compilation::{Compilation, CompilationOptions, CompilationRequest, Sele
 use bray_project::{ProjectGraph, load_project_graph};
 use bray_source::{SourceId, SourceIdentity, SourceInput, SourceOrigin, SourceVersion};
 use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
-use bray_target::TargetIdentity;
+use bray_target::BuildTarget;
 use tempfile::TempDir;
 
 use crate::workspace::{CompilationRevision, DocumentSnapshot, Workspace, WorkspaceChange};
@@ -106,7 +106,7 @@ impl ProjectFixture {
     }
 
     /// Loads the project graph and its only target.
-    pub(crate) fn graph(&self) -> (Arc<ProjectGraph>, TargetIdentity) {
+    pub(crate) fn graph(&self) -> (Arc<ProjectGraph>, BuildTarget) {
         let graph =
             load_project_graph(self.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
 
@@ -114,8 +114,7 @@ impl ProjectFixture {
             .targets()
             .first()
             .unwrap_or_else(|| panic!("test target should exist"))
-            .identity()
-            .clone();
+            .selection();
 
         (Arc::new(graph), target)
     }
@@ -220,7 +219,9 @@ pub(crate) fn document_after(earlier: &[&str], text: &str) -> DocumentSnapshot {
     let product =
         ProductIdentity::try_new(package, "test").unwrap_or_else(|| panic!("test product identity should be valid"));
 
-    let target = SelectedTarget::baseline().profile().identity().clone();
+    let target = SelectedTarget::baseline()
+        .build_target()
+        .expect("the baseline target must be native");
 
     DocumentSnapshot {
         compilation: Arc::new(compilation),

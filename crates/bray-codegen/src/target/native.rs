@@ -2,7 +2,7 @@ use std::num::NonZeroU16;
 
 use bray_runtime_interface::PanicAbiIdentity;
 use bray_symbols::CallableAbi;
-use bray_target::{CodeModel, NativeTarget, RelocationModel, TargetScalarKind as ProfileScalarKind};
+use bray_target::{BuildTarget, CodeModel, NativeTarget, RelocationModel, TargetScalarKind as ProfileScalarKind};
 
 use super::{
     CallableAbiMapping, CodegenLinkage, CodegenTarget, TargetAbi, TargetAddressSpace, TargetAddressSpaceKind,
@@ -12,7 +12,8 @@ use super::{
 
 impl CodegenTarget {
     /// Returns the complete backend-neutral contract for one native toolchain target.
-    pub fn for_native(target: NativeTarget) -> Self {
+    pub fn for_native(target: impl Into<BuildTarget>) -> Self {
+        let target = target.into();
         let profile = target.profile();
 
         let contract = TargetContract::new(
@@ -20,18 +21,12 @@ impl CodegenTarget {
             target_abi(),
             panic_abi(),
             symbol_convention(),
-            compatibility(target),
+            compatibility(target.native()),
         );
 
-        let selection = TargetMachineSelection::try_new(
-            RelocationModel::PositionIndependent,
-            CodeModel::Small,
-            target.cpu(),
-            std::iter::empty::<&str>(),
-        )
-        .unwrap_or_else(|error| panic!("native target machine selection must be valid: {error:?}"));
+        let selection = TargetMachineSelection::new(RelocationModel::PositionIndependent, CodeModel::Small);
 
-        Self::try_new(profile, target.as_str(), contract, selection)
+        Self::try_new(profile, target.native().as_str(), contract, selection)
             .unwrap_or_else(|error| panic!("native codegen target must be valid: {error:?}"))
     }
 }
@@ -174,7 +169,7 @@ mod tests {
             assert_eq!(target.triple(), native.as_str());
             assert_eq!(target.machine().architecture(), native.architecture());
             assert_eq!(target.machine().object_format(), native.object_format());
-            assert_eq!(target.cpu(), native.cpu());
+            assert_eq!(*target.profile(), native.profile());
 
             assert_eq!(
                 target.abi().convention(CallableAbi::Bray).map(|convention| convention.as_str()),

@@ -87,7 +87,7 @@ where
         let source = constraints.part((start, length));
 
         let parsed = parse_constraint(control, &constraints.text()[start..start + length])
-            .map_err(|rejection| constraint_rejection(constraints, start, source, rejection))?;
+            .map_err(|rejection| constraint_rejection(control, constraints, start, source, rejection))?;
 
         let element = |elements: &[TypeId], ordinal: usize, group| {
             elements.get(ordinal).copied().ok_or_else(|| {
@@ -216,6 +216,7 @@ pub(super) fn constraint_problem(
 
 /// Names the rule a constraint breaks. `start` is where the constraint starts in the decoded constraint list.
 fn constraint_rejection(
+    control: TargetControlSupport,
     constraints: &LiteralText<'_>,
     start: usize,
     source: CheckerSource<'_>,
@@ -249,14 +250,26 @@ fn constraint_rejection(
             problem(|constraint| Problem::ConstraintReservedClassOutput { constraint })
         }
         ConstraintRejection::RegisterClass { class } => {
-            let class = constraints.part((start + class.0, class.1));
+            let range = (start + class.0, class.1);
+            let name = &constraints.text()[range.0..range.0 + range.1];
+            let class = constraints.part(range);
 
-            Rejection::Unsupported(class.span(), Requirement::RegisterClass { class: class.snippet() })
+            Rejection::Unsupported(
+                class.span(),
+                Requirement::RegisterClass { class: class.snippet() },
+                control.oldest_cpu_with(|control| control.register_constraint(name).is_some()),
+            )
         }
         ConstraintRejection::PhysicalRegister { register } => {
-            let register = constraints.part((start + register.0, register.1));
+            let range = (start + register.0, register.1);
+            let name = &constraints.text()[range.0..range.0 + range.1];
+            let register = constraints.part(range);
 
-            Rejection::Unsupported(register.span(), Requirement::PhysicalRegister { register: register.snippet() })
+            Rejection::Unsupported(
+                register.span(),
+                Requirement::PhysicalRegister { register: register.snippet() },
+                control.oldest_cpu_with(|control| control.supports_physical_register(name)),
+            )
         }
     }
 }

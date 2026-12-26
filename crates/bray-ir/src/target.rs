@@ -38,12 +38,14 @@ impl MirTargetContract {
     }
 
     /// Returns a stable identity for every target property that can affect MIR.
+    ///
+    /// The CPU is not one of them, so a package built for an older CPU keeps its identity.
     pub fn compatibility_digest(&self) -> [u8; 32] {
         let mut digest = StableDigestHasher::new();
 
         // Persisted MIR identity retains the original v1 domain separator.
         digest.write(b"bray.mir-target-facts.v1");
-        self.profile.hash(&mut digest);
+        self.profile.hash_platform(&mut digest);
         self.runtime_abi.hash(&mut digest);
 
         digest.finalize()
@@ -53,6 +55,7 @@ impl MirTargetContract {
 #[cfg(test)]
 mod tests {
     use bray_runtime_interface::RuntimeAbiVersion;
+    use bray_target::{BuildTarget, NativeTarget, TargetCpu};
 
     use super::MirTargetContract;
 
@@ -62,13 +65,26 @@ mod tests {
         let baseline = MirTargetContract::new(profile.clone(), RuntimeAbiVersion::new(1, 0));
         let different_abi = MirTargetContract::new(profile, RuntimeAbiVersion::new(1, 1));
 
-        let different_target = MirTargetContract::new(
-            bray_target::NativeTarget::X86_64WindowsMsvc.profile(),
-            RuntimeAbiVersion::new(1, 0),
-        );
+        let different_target =
+            MirTargetContract::new(NativeTarget::X86_64WindowsMsvc.profile(), RuntimeAbiVersion::new(1, 0));
 
         assert_ne!(baseline.compatibility_digest(), different_abi.compatibility_digest());
 
         assert_ne!(baseline.compatibility_digest(), different_target.compatibility_digest());
+    }
+
+    #[test]
+    fn compatibility_identity_is_equal_for_every_cpu_of_a_target() {
+        let contract = |cpu| {
+            let target = BuildTarget::try_new(NativeTarget::X86_64LinuxGnu, cpu).expect("x86 CPUs must be selectable");
+
+            MirTargetContract::new(target.profile(), RuntimeAbiVersion::new(1, 0))
+        };
+
+        let oldest = contract(TargetCpu::X86_64);
+        let newer = contract(TargetCpu::X86_64V3);
+
+        assert_ne!(oldest, newer);
+        assert_eq!(oldest.compatibility_digest(), newer.compatibility_digest());
     }
 }

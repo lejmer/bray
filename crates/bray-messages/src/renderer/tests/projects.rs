@@ -1,6 +1,6 @@
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticProjectManifestField,
-    DiagnosticTargetPredicateValueKind, SeverityKind,
+    DiagnosticTargetPredicateValueKind, DiagnosticUnavailableCpu, SeverityKind,
 };
 
 use crate::RenderedDiagnosticNoteKind;
@@ -69,6 +69,22 @@ fn renderer_preserves_both_target_predicate_failure_shapes() {
     assert_eq!(
         renderer.render(&mismatch).message(),
         "target predicate property 'target.pointer.BITS' in target predicate of bray-package.json accepts unsigned integer values, but received a string value"
+    );
+}
+
+#[test]
+fn unavailable_cpus_name_the_choices_of_the_target() {
+    let diagnostic = Diagnostic::new(DiagnosticKind::ProjectManifestUnknownCpu, SeverityKind::Error)
+        .with_arg(DiagnosticArg::file_path("bray-workspace.json"))
+        .with_arg(DiagnosticArg::unavailable_cpu(DiagnosticUnavailableCpu {
+            cpu: crate::test_support::snippet("native"),
+            target: crate::test_support::name("x86_64-unknown-linux-gnu"),
+            available: ["x86-64", "x86-64-v2"].map(crate::test_support::name).into(),
+        }));
+
+    assert_eq!(
+        DiagnosticRenderer::english().render(&diagnostic).message(),
+        "bray-workspace.json: CPU 'native' is not available for target 'x86_64-unknown-linux-gnu'. Select one of these CPUs: 'x86-64', 'x86-64-v2'"
     );
 }
 

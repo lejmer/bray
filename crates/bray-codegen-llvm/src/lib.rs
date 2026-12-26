@@ -8,6 +8,7 @@ mod callbr;
 mod comdat;
 mod conversion;
 mod environment;
+mod errors;
 mod initialization;
 mod installation;
 mod machine;

@@ -279,7 +279,7 @@ trusted internal func progress(pos key: usize, pos mut observation: Observation,
         {
             case Idle
             {
-                 // Another thread can have finished the cleanup since the last observation.
+                // Another thread can have finished the cleanup since the last observation.
                 return if wait
                 {
                     yield trusted transition(key, 6);

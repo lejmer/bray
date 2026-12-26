@@ -1,3 +1,5 @@
+use bray_target::{BuildTarget, NativeTarget, TargetCpu};
+
 use crate::{
     InterfaceExecutableTemplate, InterfaceValidationError, InterfaceValidationLimits,
     PackageImplementationArtifactBuildError, PackageImplementationConfiguration,
@@ -244,6 +246,47 @@ fn artifacts_publish_complete_inspectable_identity_and_reject_configuration_mism
         artifact.validate_configuration(&alternate_target),
         Err(InterfaceValidationError::ImplementationConfigurationMismatch { .. })
     ));
+}
+
+#[test]
+fn implementations_run_on_newer_cpus_but_not_on_older_ones() {
+    let fixture = artifact_fixture();
+    let base = fixture.bundle.implementation_configuration();
+
+    let configuration = |cpu| {
+        let target = BuildTarget::try_new(NativeTarget::X86_64LinuxGnu, cpu).expect("x86 CPUs must be selectable");
+
+        PackageImplementationConfiguration::for_mir_target(
+            &bray_ir::MirTargetContract::new(target.profile(), base.runtime_abi()),
+            None,
+            base.panic_abi().clone(),
+        )
+    };
+
+    let artifact = PackageImplementationArtifact::try_new(
+        &fixture.interface,
+        fixture.bundle.surface(),
+        fixture.bundle.semantics(),
+        configuration(TargetCpu::X86_64V2),
+        [],
+        [],
+        [],
+        [],
+        InterfaceValidationLimits::default(),
+    )
+    .expect("an implementation for a selectable CPU must round trip");
+
+    assert_eq!(artifact.identity().configuration(), &configuration(TargetCpu::X86_64V2));
+    assert_eq!(artifact.validate_configuration(&configuration(TargetCpu::X86_64V2)), Ok(()));
+    assert_eq!(artifact.validate_configuration(&configuration(TargetCpu::X86_64V3)), Ok(()));
+
+    assert_eq!(
+        artifact.validate_configuration(&configuration(TargetCpu::X86_64)),
+        Err(InterfaceValidationError::ImplementationCpuMismatch {
+            selected: TargetCpu::X86_64,
+            required: TargetCpu::X86_64V2,
+        })
+    );
 }
 
 /// Encodes the fixture's identity and one owner's executable templates without build-time family checks.

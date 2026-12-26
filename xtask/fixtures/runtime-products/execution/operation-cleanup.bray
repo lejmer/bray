@@ -268,7 +268,7 @@ trusted func main() -> i32
         {
             value = &mut fourth
         }
-    ] as[MutationTarget; 1];
+    ] as [MutationTarget; 1];
 
     assert(
         first.active && second.active && third.active && fourth.active,
@@ -280,7 +280,7 @@ trusted func main() -> i32
 
     let empty: [Doomed; 0] = [Doomed {}; 0];
 
-    let empty_targets = empty as[Target; 0];
+    let empty_targets = empty as [Target; 0];
 
     {
         let mut checked = false;
@@ -311,7 +311,7 @@ trusted func main() -> i32
                 {
                     value = 5
                 }
-            ] as[Target; 3];
+            ] as [Target; 3];
 
             let present: Source? = Source
             {
@@ -416,7 +416,7 @@ trusted func main() -> i32
                 {
                     value = 3
                 }
-            ] as[Target; 3];
+            ] as [Target; 3];
 
             yield unit;
         };
@@ -542,7 +542,7 @@ trusted func main() -> i32
         let rows: [[Source; 2]; 2] = [
             each row in 0..2
             {
-                yield[
+                yield [
                     each item in 0..2
                     {
                         yield Source
@@ -563,7 +563,7 @@ trusted func main() -> i32
             let rows: [[Source; 2]; 2] = [
                 each row in 0..2
                 {
-                    yield[
+                    yield [
                         each item in 0..2
                         {
                             if row == 1 && item == 1

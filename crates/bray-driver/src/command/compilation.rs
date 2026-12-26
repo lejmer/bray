@@ -10,7 +10,7 @@ use bray_runtime_interface::{PlatformServiceBinding, PlatformServiceRole, Runtim
 use bray_symbols::{
     NativeLinkKind, NativeLinkRequirement, PackageIdentity, PackageVersion, ProductIdentity, ProductKind,
 };
-use bray_target::NativeTarget;
+use bray_target::{BuildTarget, NativeTarget};
 use bray_tooling::CommandLineText;
 use clap::{Args, ValueEnum};
 
@@ -83,7 +83,7 @@ pub struct DriverCompilationConfiguration {
     source_package: PackageIdentity,
     package_version: PackageVersion,
     product_kind: ProductKind,
-    target: NativeTarget,
+    target: BuildTarget,
     dependencies: Vec<DriverDependencyInterface>,
     platform_services: Vec<PlatformServiceBinding>,
     runtime_roles: Vec<RuntimeRoleSourceBinding>,
@@ -101,7 +101,7 @@ impl DriverCompilationConfiguration {
         source_package: PackageIdentity,
         package_version: PackageVersion,
         product_kind: ProductKind,
-        target: NativeTarget,
+        target: impl Into<BuildTarget>,
         mut dependencies: Vec<DriverDependencyInterface>,
         mut platform_services: Vec<PlatformServiceBinding>,
         mut native_link_inputs: Vec<NativeLinkRequirement>,
@@ -121,7 +121,7 @@ impl DriverCompilationConfiguration {
             source_package,
             package_version,
             product_kind,
-            target,
+            target: target.into(),
             dependencies,
             platform_services,
             runtime_roles: Vec::new(),
@@ -160,8 +160,8 @@ impl DriverCompilationConfiguration {
         self.product_kind
     }
 
-    /// Returns the selected compilation target.
-    pub const fn target(&self) -> NativeTarget {
+    /// Returns the selected compilation target and CPU.
+    pub const fn target(&self) -> BuildTarget {
         self.target
     }
 
@@ -230,6 +230,8 @@ pub(crate) struct CliCompilationOptions {
         help = help::TARGET
     )]
     target: CliTarget,
+    #[arg(long, global = true, value_name = "CPU", help = help::CPU)]
+    cpu: Option<CommandLineText>,
     #[arg(
         long = "dependency-product",
         global = true,
@@ -341,12 +343,23 @@ impl CliCompilationOptions {
             })
             .collect::<Result<Vec<_>, _>>()?;
 
+        let native_target = NativeTarget::from(self.target);
+
+        let target = match &self.cpu {
+            Some(cpu) => BuildTarget::for_cpu_name(native_target, cpu.as_str()).ok_or_else(|| {
+                invalid_selection(DiagnosticProjectSelectionProblem::UnavailableCpu(
+                    native_target.unavailable_cpu(bray_diagnostics::DiagnosticSnippet::of(cpu)),
+                ))
+            })?,
+            None => native_target.into(),
+        };
+
         Ok(DriverCompilationConfiguration::new(
             product,
             source_package,
             package_version,
             self.product_kind.into(),
-            self.target.into(),
+            target,
             dependencies,
             platform_services,
             self.native_link_inputs,

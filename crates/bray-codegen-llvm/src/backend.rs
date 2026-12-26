@@ -153,6 +153,8 @@ impl LlvmCodeGenerator {
 
         crate::mapping::project_fallbacks(&module, request.mappings(), request.target(), &mut types)?;
 
+        crate::mapping::set_function_cpus(&module, request.target());
+
         Ok(Some((machine, module)))
     }
 
@@ -518,8 +520,9 @@ mod tests {
         CodeGenerator, CodegenFailure, CodegenStatus, OptimizationLevel as CodegenOptimizationLevel,
     };
     use bray_target::test_support::test_target_profile;
-    use bray_target::{NativeTarget, ObjectFormat, TargetArchitecture};
+    use bray_target::{BuildTarget, NativeTarget, ObjectFormat, TargetArchitecture, TargetCpu};
     use inkwell::OptimizationLevel;
+    use inkwell::attributes::AttributeLoc;
     use inkwell::targets::{CodeModel, RelocMode, Target, TargetTriple};
 
     use super::{LLVM_REVISION, LlvmCodeGenerator, representative_triple, verify_generated_module};
@@ -1019,6 +1022,29 @@ mod tests {
         let second = backend.generate(fixture.request());
 
         assert_eq!(artifact_bytes(&first), artifact_bytes(&second));
+    }
+
+    #[test]
+    fn generated_functions_record_the_selected_cpu() {
+        let backend = LlvmCodeGenerator::try_new().expect("LLVM backend constants must be valid");
+
+        for cpu in [TargetCpu::X86_64, TargetCpu::X86_64V3] {
+            let target = BuildTarget::try_new(NativeTarget::X86_64LinuxGnu, cpu).expect("x86-64 has the CPU");
+            let fixture = codegen_request_for_target_and_backend(target, backend.identity().clone());
+            let context = Context::create();
+
+            let Ok(Some((_, module))) = backend.prepare_module(fixture.request(), &context) else {
+                panic!("test mappings must produce a valid LLVM module");
+            };
+
+            let attribute = module
+                .get_function("bray_test_0")
+                .expect("the module defines the mapped function")
+                .get_string_attribute(AttributeLoc::Function, "target-cpu")
+                .expect("a defined function records its CPU");
+
+            assert_eq!(attribute.get_string_value().to_str(), Ok(cpu.as_str()));
+        }
     }
 
     #[test]

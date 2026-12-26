@@ -76,7 +76,7 @@ pub(crate) fn cache_key(request: &GeneratorRequest<'_>) -> GeneratorCacheKey {
     request.generator.hash(&mut hasher);
     request.executable.content_identity().hash(&mut hasher);
     request.executable.toolchain_identity().hash(&mut hasher);
-    request.target.hash(&mut hasher);
+    request.target.profile().hash(&mut hasher);
     request.inputs.hash(&mut hasher);
     request.policy_identity.hash(&mut hasher);
 
@@ -107,9 +107,9 @@ pub(crate) fn validate_outputs(
         })?;
 
         let source = GeneratedSource {
-            // Snapshots share the declaration's small Arc-backed identity and target values.
+            // Snapshots share the declaration's small Arc-backed identity.
             generator: request.generator.identity.clone(),
-            target: request.target.identity().clone(),
+            target: request.target,
             output: path.clone(),
             text: text.into(),
             cache_key: key,

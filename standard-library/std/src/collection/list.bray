@@ -311,6 +311,16 @@ impl ListOrderedSequence = List<T>(std.order.OrderedSequence)
     {
         swap_at<T>(&mut self, left = left, right = right);
     }
+
+    mut func sort_stable()
+    {
+        self.as_slice_mut().sort_stable();
+    }
+
+    mut func sort_unstable()
+    {
+        self.as_slice_mut().sort_unstable();
+    }
 }
 
 impl ListReadIterable = &List<T>(Iterable)

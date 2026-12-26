@@ -10,6 +10,7 @@ pub use command::{
     DiagnosticProjectCommandFailure, DiagnosticProjectOperation, DiagnosticProjectProcessFailure,
     DiagnosticProjectSelectionProblem, DiagnosticReusableBuildIdentityPart, DiagnosticTestBatchProblem,
     DiagnosticTestExecutionPlanProblem, DiagnosticTestSchedulingProblem, DiagnosticToolStream,
+    DiagnosticUnavailableCpu,
 };
 pub use manifest::{DiagnosticProjectDependencyCycleMember, DiagnosticProjectManifestField};
 pub use message_catalog::DiagnosticMessageCatalogProblem;

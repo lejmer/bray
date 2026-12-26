@@ -3,7 +3,7 @@ use std::num::NonZeroU16;
 use bray_codegen::{CodegenTarget, CodegenTargetBuildError};
 use bray_compiler_known::AvailabilityRule;
 use bray_runtime_interface::RuntimeAbiVersion;
-use bray_target::{NativeTarget, TargetIdentity, TargetProfile};
+use bray_target::{BuildTarget, NativeTarget, TargetIdentity, TargetProfile};
 
 /// The target profile and product ABI selected for one compilation.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -23,9 +23,9 @@ impl SelectedTarget {
         Self::for_native(NativeTarget::X86_64LinuxGnu)
     }
 
-    /// Creates a selected target from one native toolchain profile.
-    pub fn for_native(target: NativeTarget) -> Self {
-        Self::new(target.profile(), bray_runtime_interface::EXECUTION_ABI_VERSION)
+    /// Creates a selected target from one native toolchain target. A target without a CPU selects its default CPU.
+    pub fn for_native(target: impl Into<BuildTarget>) -> Self {
+        Self::new(target.into().profile(), bray_runtime_interface::EXECUTION_ABI_VERSION)
     }
 
     /// Returns the native selected target with the supplied canonical identity.
@@ -33,9 +33,9 @@ impl SelectedTarget {
         NativeTarget::for_identity(identity).map(Self::for_native)
     }
 
-    /// Returns the native toolchain target represented by this selection.
-    pub fn native_target(&self) -> Option<NativeTarget> {
-        NativeTarget::for_profile(&self.profile)
+    /// Returns the native toolchain target and CPU represented by this selection.
+    pub fn build_target(&self) -> Option<BuildTarget> {
+        BuildTarget::for_profile(&self.profile)
     }
 
     /// Returns the selected language-level target profile.
@@ -73,7 +73,7 @@ impl SelectedTarget {
 
     /// Returns the backend-neutral code generation target.
     pub fn codegen_target(&self) -> Result<CodegenTarget, CodegenTargetBuildError> {
-        self.native_target()
+        self.build_target()
             .map(CodegenTarget::for_native)
             .ok_or(CodegenTargetBuildError::UnsupportedProfile)
     }

@@ -92,6 +92,7 @@ pub(super) const fn format_english_interface_field(field: DiagnosticInterfaceVal
         Field::TargetPropertyValueKind => "target property value kind",
         Field::TargetPropertyBoolean => "target property boolean value",
         Field::Architecture => "architecture",
+        Field::Cpu => "CPU",
         Field::ObjectFormat => "object format",
         Field::Endianness => "endianness",
         Field::FrameAbi => "frame calling convention",

@@ -51,6 +51,7 @@ const fn diagnostic_kind(error: &InterfaceValidationError) -> DiagnosticKind {
         | InterfaceValidationError::SurfaceBuild { .. }
         | InterfaceValidationError::SpecializationKeyMismatch { .. }
         | InterfaceValidationError::ImplementationConfigurationMismatch { .. }
+        | InterfaceValidationError::ImplementationCpuMismatch { .. }
         | InterfaceValidationError::ExecutableTemplateTargetMismatch { .. }
         | InterfaceValidationError::ImplementationInterfaceIdentityMismatch { .. }
         | InterfaceValidationError::ImplementationDependencyMismatch { .. } => {
@@ -209,6 +210,12 @@ pub(crate) fn diagnostic_failure(error: &InterfaceValidationError) -> Diagnostic
                 actual: *actual,
             }
         }
+        InterfaceValidationError::ImplementationCpuMismatch { selected, required } => {
+            DiagnosticInterfaceValidationFailure::ImplementationCpuMismatch {
+                selected: DiagnosticName::of(selected),
+                required: DiagnosticName::of(required),
+            }
+        }
         InterfaceValidationError::ExecutableTemplateTargetMismatch { expected, actual } => {
             DiagnosticInterfaceValidationFailure::ExecutableTemplateTargetMismatch {
                 expected: *expected,
@@ -361,6 +368,7 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::TargetPropertyValueKind => Diagnostic::TargetPropertyValueKind,
         Field::TargetPropertyBoolean => Diagnostic::TargetPropertyBoolean,
         Field::Architecture => Diagnostic::Architecture,
+        Field::Cpu => Diagnostic::Cpu,
         Field::ObjectFormat => Diagnostic::ObjectFormat,
         Field::Endianness => Diagnostic::Endianness,
         Field::FrameAbi => Diagnostic::FrameAbi,

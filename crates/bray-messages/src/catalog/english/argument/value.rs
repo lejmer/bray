@@ -24,7 +24,7 @@ use super::native::{
 use super::project::{
     format_english_project_command_failure, format_english_project_dependency_cycle_member,
     format_english_project_generator_failure, format_english_project_manifest_field,
-    format_english_project_selection_problem,
+    format_english_project_selection_problem, format_english_unavailable_cpu,
 };
 use super::selection::{
     format_english_alignment_kind, format_english_callable_abi, format_english_native_link_directive_problem,
@@ -102,6 +102,7 @@ pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
         }
         DiagnosticArgValue::InterfaceSemanticProblem(problem) => format_english_interface_semantic_problem(problem),
         DiagnosticArgValue::InterfaceValidationFailure(failure) => format_english_interface_validation_failure(failure),
+        DiagnosticArgValue::UnavailableCpu(cpu) => format_english_unavailable_cpu(cpu),
         DiagnosticArgValue::ProjectSelectionProblem(problem) => format_english_project_selection_problem(problem),
         DiagnosticArgValue::ProjectGeneratorFailure(failure) => format_english_project_generator_failure(failure),
         DiagnosticArgValue::ProjectCommandFailure(failure) => format_english_project_command_failure(failure),

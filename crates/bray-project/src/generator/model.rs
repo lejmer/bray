@@ -5,7 +5,7 @@ use std::sync::Arc;
 use bray_base::StableDigestHasher;
 
 use bray_symbols::{PackageIdentity, ProductIdentity};
-use bray_target::{TargetIdentity, TargetProfile};
+use bray_target::BuildTarget;
 
 use crate::ProjectPath;
 
@@ -56,12 +56,12 @@ impl bray_diagnostics::DiagnosticNameSource for GeneratorLocalName<'_> {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct GeneratorTool {
     pub(crate) product: ProductIdentity,
-    pub(crate) target: TargetIdentity,
+    pub(crate) target: BuildTarget,
 }
 
 impl GeneratorTool {
     /// Identifies one exact host artifact supplied by the caller.
-    pub const fn new(product: ProductIdentity, target: TargetIdentity) -> Self {
+    pub const fn new(product: ProductIdentity, target: BuildTarget) -> Self {
         Self { product, target }
     }
     /// Returns the selected executable product.
@@ -69,15 +69,15 @@ impl GeneratorTool {
         &self.product
     }
     /// Returns the target for which the tool must be executable.
-    pub const fn target(&self) -> &TargetIdentity {
-        &self.target
+    pub const fn target(&self) -> BuildTarget {
+        self.target
     }
     pub(crate) fn qualified_name(&self) -> String {
         format!(
             "{}/{}/{}",
             self.product.package().as_str(),
             self.product.name(),
-            self.target.as_str()
+            bray_diagnostics::DiagnosticName::of(&self.target).as_str()
         )
     }
 }
@@ -218,7 +218,7 @@ impl GeneratorInput {
 pub struct GeneratorRequest<'a> {
     pub(crate) generator: &'a ProjectGenerator,
     pub(crate) executable: &'a GeneratorExecutable,
-    pub(crate) target: &'a TargetProfile,
+    pub(crate) target: BuildTarget,
     pub(crate) inputs: &'a [GeneratorInput],
     pub(crate) policy_identity: &'a [u8; 32],
 }
@@ -232,8 +232,8 @@ impl<'a> GeneratorRequest<'a> {
     pub const fn executable(&self) -> &'a GeneratorExecutable {
         self.executable
     }
-    /// Returns all language-defined properties of the selected generation target.
-    pub const fn target(&self) -> &'a TargetProfile {
+    /// Returns the selected generation target.
+    pub const fn target(&self) -> BuildTarget {
         self.target
     }
     /// Returns ordered immutable file snapshots. Inputs and outputs occupy separate namespaces.
@@ -261,7 +261,7 @@ impl GeneratorCacheKey {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct GeneratedSource {
     pub(crate) generator: GeneratorIdentity,
-    pub(crate) target: TargetIdentity,
+    pub(crate) target: BuildTarget,
     pub(crate) output: ProjectPath,
     pub(crate) text: Arc<str>,
     pub(crate) cache_key: GeneratorCacheKey,
@@ -273,8 +273,8 @@ impl GeneratedSource {
         &self.generator
     }
     /// Returns the selected generation target.
-    pub const fn target(&self) -> &TargetIdentity {
-        &self.target
+    pub const fn target(&self) -> BuildTarget {
+        self.target
     }
     /// Returns the generator-relative output identity, never a source-tree path.
     pub const fn output(&self) -> &ProjectPath {
@@ -298,13 +298,13 @@ pub enum ProjectBuildNode {
         /// Selected product.
         product: ProductIdentity,
         /// Product target.
-        target: TargetIdentity,
+        target: BuildTarget,
     },
     /// Execute one generator after its host tool and generated inputs.
     Generator {
         /// Selected generator.
         generator: GeneratorIdentity,
         /// Generated-source target.
-        target: TargetIdentity,
+        target: BuildTarget,
     },
 }

@@ -1,6 +1,7 @@
 use bray_bound_tree::{BoundExpressionId, CheckedMemoryOperation, CheckedMemoryOperationKind, SelectedArgument};
 use bray_ir::{MirBlockId, MirMemoryOperation, MirOperand, MirOperationKind, MirSourceAnchor, MirTerminatorKind};
-use bray_symbols::TypeData;
+use bray_symbols::{ConstantValueId, ConstantValueKind, TypeData};
+use bray_target::TargetControlSupport;
 
 use super::assembly::lower_inline_assembly_contract;
 use crate::lowering::expression::core::operation_contract;
@@ -16,6 +17,14 @@ impl Lowerer<'_> {
         operation: &CheckedMemoryOperation,
     ) -> Result<LoweredExpression, LoweringError> {
         let kind = operation.kind();
+
+        if let CheckedMemoryOperationKind::TargetFeatureEnabled { feature } = kind {
+            // The answer belongs to the package that contains the call, also when another product uses its code.
+            let enabled = self.target_feature_enabled(*feature);
+            let value = self.boolean_operand(self.expression_type(id), enabled);
+
+            return Ok(LoweredExpression::continuing(current, Some(value), source));
+        }
 
         let (kind, inline_assembly_symbols) = lower_inline_assembly_contract(kind);
 
@@ -198,6 +207,15 @@ impl Lowerer<'_> {
         }
 
         Ok(LoweredExpression::continuing(current, Some(value), source))
+    }
+
+    fn target_feature_enabled(&self, feature: ConstantValueId) -> bool {
+        let ConstantValueKind::String(feature) = self.input.semantic_values().constant_value_data(feature).kind()
+        else {
+            panic!("checked target feature query has a string literal: {feature:?}");
+        };
+
+        TargetControlSupport::for_profile(self.input.target().profile()).supports_feature(feature)
     }
 
     pub(in crate::lowering::expression) fn push_memory_call(

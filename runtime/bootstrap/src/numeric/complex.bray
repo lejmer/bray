@@ -40,7 +40,7 @@ trusted internal func decode(
         values[index] |= bits[index] & format.sign;
     }
 
-    return[
+    return [
         bray.runtime.bootstrap.numeric.format.decode(format, values[0]),
         bray.runtime.bootstrap.numeric.format.decode(format, values[1])
     ];
@@ -56,7 +56,7 @@ trusted internal func encode_scaled(
     let a = bray.runtime.bootstrap.numeric.number.product(real, scale, 0);
     let b = bray.runtime.bootstrap.numeric.number.product(imaginary, scale, 0);
 
-    return[
+    return [
         bray.runtime.bootstrap.numeric.format.encode(format, &a),
         bray.runtime.bootstrap.numeric.format.encode(format, &b)
     ];
@@ -95,7 +95,7 @@ trusted internal func multiply(
         return encode_scaled(format, &real, &imaginary, &scale);
     }
 
-    return[
+    return [
         bray.runtime.bootstrap.numeric.format.encode(format, &real),
         bray.runtime.bootstrap.numeric.format.encode(format, &imaginary)
     ];
@@ -126,7 +126,7 @@ trusted internal func divide(
 
     if left_infinite && right_infinite
     {
-        return[format.nan; 2];
+        return [format.nan; 2];
     }
 
     if left[0] & ~format.sign < format.infinity && left[1] & ~format.sign < format.infinity && right[0] & ~format.sign <
@@ -171,7 +171,7 @@ trusted internal func divide(
     let x = bray.runtime.bootstrap.numeric.number.quotient(&real, &divisor, format.fraction_bits + 4);
     let y = bray.runtime.bootstrap.numeric.number.quotient(&imaginary, &divisor, format.fraction_bits + 4);
 
-    return[
+    return [
         bray.runtime.bootstrap.numeric.format.encode(format, &x),
         bray.runtime.bootstrap.numeric.format.encode(format, &y)
     ];

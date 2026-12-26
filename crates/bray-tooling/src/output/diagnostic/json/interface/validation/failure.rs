@@ -114,6 +114,13 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
                 problem_text("actual", hex_bytes(actual)),
             ],
         ),
+        Failure::ImplementationCpuMismatch { selected, required } => problem(
+            failure.as_str(),
+            [
+                problem_text("selected", selected.as_str()),
+                problem_text("required", required.as_str()),
+            ],
+        ),
         Failure::InvalidPackageVersion { context, text } => problem(
             failure.as_str(),
             validation_context_fields(context)

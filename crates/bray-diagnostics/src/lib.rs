@@ -121,7 +121,7 @@ pub use project::{
     DiagnosticProjectGeneratorFailure, DiagnosticProjectManifestField, DiagnosticProjectOperation,
     DiagnosticProjectProcessFailure, DiagnosticProjectSelectionProblem, DiagnosticReusableBuildIdentityPart,
     DiagnosticTestBatchProblem, DiagnosticTestExecutionPlanProblem, DiagnosticTestSchedulingProblem,
-    DiagnosticToolStream,
+    DiagnosticToolStream, DiagnosticUnavailableCpu,
 };
 pub use quality::{DiagnosticQualityContract, DiagnosticQualityIssue};
 pub use related::{DiagnosticRelatedLocation, DiagnosticRelatedLocationKind};

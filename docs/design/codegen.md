@@ -23,8 +23,8 @@ runtime roles, layouts, callable signatures, binary symbols, linkage, and source
 translation.
 
 Target ABI classification is shared preparation work. Backends realize its passing modes and attributes without
-repeating language or target policy. Backend-private CPU features and machine controls must agree with the selected
-language-visible target profile.
+repeating language or target policy. The selected language-visible target profile also gives the CPU. A backend has no
+CPU or feature selection of its own, so generated code, inline assembly and feature queries always agree.
 
 Capability selection covers the requested product, target, artifacts, runtime, optimization, debug, and reproducibility
 needs. An unsupported requirement produces a typed failure rather than a silent substitution.

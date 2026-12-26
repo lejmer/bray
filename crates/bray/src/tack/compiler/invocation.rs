@@ -5,7 +5,7 @@ use bray_diagnostics::{
 };
 use bray_project::ProjectProduct;
 use bray_symbols::{ProductIdentity, ProductKind};
-use bray_target::{NativeTarget, TargetIdentity, TargetOutputKind, TargetOutputName};
+use bray_target::{BuildTarget, TargetOutputKind, TargetOutputName};
 use bray_tooling::{ProductCompilationInputs, product_dependencies};
 
 use super::graph::is_public_standard_library;
@@ -19,7 +19,7 @@ impl<'project> ProjectCompiler<'project> {
     pub(super) fn run_compiler(
         &self,
         product: &ProjectProduct,
-        target: &TargetIdentity,
+        target: BuildTarget,
         action: CompilerAction,
         progress: Option<&BuildProgressSession<'_>>,
     ) -> Result<ToolOutput, DiagnosticBag> {
@@ -33,7 +33,7 @@ impl<'project> ProjectCompiler<'project> {
 
         let runtime = action
             .requires_runtime(product)
-            .then(|| self.toolchain.runtime_metadata(target));
+            .then(|| self.toolchain.runtime_metadata(&target.identity()));
 
         let standard_library = self.toolchain.standard_library_root();
         let inputs = ProductCompilationInputs::for_project_product(self.graph, product, Some(&standard_library));
@@ -55,7 +55,9 @@ impl<'project> ProjectCompiler<'project> {
             .arg("--product-kind")
             .arg(product_kind_text(product.kind()))
             .arg("--target")
-            .arg(target.as_str());
+            .arg(target.native().as_str())
+            .arg("--cpu")
+            .arg(target.cpu().as_str());
 
         // A product of the standard library workspace compiles the library from source, but its runtime still comes
         // from the toolchain bundle.
@@ -150,7 +152,7 @@ impl<'project> ProjectCompiler<'project> {
         &self,
         output_directory: &Path,
         product: &ProjectProduct,
-        target: &TargetIdentity,
+        target: BuildTarget,
         action: &CompilerAction,
     ) -> Result<PathBuf, DiagnosticBag> {
         let output_directory = if output_directory.is_absolute() {
@@ -168,17 +170,18 @@ impl<'project> ProjectCompiler<'project> {
         })?;
 
         Ok(output_directory.join(format!(
-            "{}-{}-{}-{}.json",
+            "{}-{}-{}-{}-{}.json",
             product.identity().package().as_str(),
             product.identity().name(),
-            target.as_str(),
+            target.native().as_str(),
+            target.cpu().as_str(),
             action.profile_name(),
         )))
     }
     fn dependencies(
         &self,
         product: &ProjectProduct,
-        target: &TargetIdentity,
+        target: BuildTarget,
         configuration: Option<TackBuildConfiguration>,
     ) -> Result<Vec<DependencyArtifact>, DiagnosticBag> {
         product_dependencies(self.graph, product, target)
@@ -190,10 +193,10 @@ impl<'project> ProjectCompiler<'project> {
     fn dependency_artifact(
         &self,
         identity: ProductIdentity,
-        target: &TargetIdentity,
+        target: BuildTarget,
         configuration: Option<TackBuildConfiguration>,
     ) -> Result<DependencyArtifact, DiagnosticBag> {
-        let key = (identity.clone(), target.clone());
+        let key = (identity.clone(), target);
 
         let path = self
             .interfaces
@@ -213,9 +216,7 @@ impl<'project> ProjectCompiler<'project> {
                 .contains(&TargetOutputKind::PackageNativeImplementation)
         {
             let name = TargetOutputName::for_native(
-                NativeTarget::for_identity(target)
-                    .expect("selected project target must be native")
-                    .object_format(),
+                target.native().object_format(),
                 TargetOutputKind::PackageNativeImplementation,
             )
             .file_name(identity.name())

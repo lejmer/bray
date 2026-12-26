@@ -393,8 +393,8 @@
     {
       "name": "TargetFeatureEnabled",
       "checker": { "path": "crates/bray-checker/src/memory/classification.rs", "item": "classify_core_operation", "handles": "ImplementationHook::TargetFeatureEnabled" },
-      "lowering": { "path": "crates/bray-lowering/src/lowering/expression/memory/call.rs", "item": "Lowerer::lower_memory_call" },
-      "codegen": { "path": "crates/bray-codegen-llvm/src/translation/unit/memory/target/control.rs", "item": "UnitTranslator::translate_target_feature" }
+      "lowering": { "path": "crates/bray-lowering/src/lowering/expression/memory/call.rs", "item": "Lowerer::target_feature_enabled" },
+      "codegen": { "path": "crates/bray-codegen-llvm/src/translation/unit/value.rs", "item": "UnitTranslator::operand", "handles": "MirImmediateValue::Boolean" }
     },
     {
       "name": "InlineAssembly",

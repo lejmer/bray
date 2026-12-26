@@ -44,8 +44,8 @@ pub(super) fn run_profile_command(
                             match error {
                                 CompilationProfileComparisonError::Context { before, after } => {
                                     DiagnosticProfileComparisonProblem::Context {
-                                        before: diagnostic_profile_context(*before),
-                                        after: diagnostic_profile_context(*after),
+                                        before: Box::new(diagnostic_profile_context(*before)),
+                                        after: Box::new(diagnostic_profile_context(*after)),
                                     }
                                 }
                                 CompilationProfileComparisonError::Descriptor { kind, id } => {
@@ -180,6 +180,7 @@ fn diagnostic_profile_context(context: bray_profile::CompilationProfileContext) 
         package: bray_diagnostics::DiagnosticSnippet::of(&context.package),
         product: bray_diagnostics::DiagnosticSnippet::of(&context.product),
         target: bray_diagnostics::DiagnosticSnippet::of(&context.target),
+        cpu: bray_diagnostics::DiagnosticSnippet::of(&context.cpu),
     }
 }
 
@@ -215,6 +216,7 @@ mod tests {
                 package: crate::test_support::profile_text("example"),
                 product: crate::test_support::profile_text("application"),
                 target: crate::test_support::profile_text("x86_64-test"),
+                cpu: crate::test_support::profile_text("x86-64"),
             },
             trace_event_limit: None,
             elapsed_nanoseconds,

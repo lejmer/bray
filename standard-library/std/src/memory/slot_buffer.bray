@@ -46,6 +46,15 @@ trusted internal func borrow_slot_mut<T>(pos slots: &mut RawBuffer<T>, index: us
     return trusted &mut address.*;
 }
 
+/// Borrows the elements in `count` slots side by side. Each of them must hold one.
+trusted internal func borrow_slots_mut<T>(pos slots: &mut RawBuffer<T>, from: usize, count: usize) -> &mut [T]
+    uses(raw_memory, unchecked_alias)
+{
+    let first: DataPointer<T> = element_pointer<T>(&slots.*, from, count = count);
+
+    return trusted &mut first[0..count];
+}
+
 /// Moves an element into an empty slot. The caller records it in the occupancy.
 trusted internal func write_slot<T>(pos slots: &mut RawBuffer<T>, pos value: T, index: usize)
     uses(raw_memory, unchecked_init)

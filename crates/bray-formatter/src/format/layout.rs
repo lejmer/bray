@@ -134,6 +134,8 @@ impl Renderer<'_> {
                     self.write_text(",");
                 }
                 LayoutElement::TrailingComma => {}
+                // A comment asks for a space where a broken group already started a line.
+                LayoutElement::Space if self.output.ends_with([' ', '\n']) => {}
                 LayoutElement::Space => self.write_space(),
                 LayoutElement::Break(kind) => self.write_break(index, *kind),
                 LayoutElement::Indent(change) => self.change_indent(*change),

@@ -1,4 +1,4 @@
-use crate::{NativeTarget, TargetArchitecture, TargetProfile};
+use crate::{BuildTarget, NativeTarget, TargetArchitecture, TargetCpu, TargetProfile};
 
 /// Validated option bits controlling one trusted inline-assembly operation.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -67,20 +67,26 @@ impl InlineAssemblyUnknownOptions {
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct TargetControlSupport {
     architecture: TargetArchitecture,
+    cpu: TargetCpu,
     native_target: Option<NativeTarget>,
 }
 
 impl TargetControlSupport {
     /// Returns the complete target-control properties for one machine architecture.
     pub const fn for_architecture(architecture: TargetArchitecture) -> Self {
-        Self { architecture, native_target: None }
+        Self {
+            architecture,
+            cpu: TargetCpu::oldest(architecture),
+            native_target: None,
+        }
     }
 
     /// Returns the complete target-control properties for one exact target profile.
     pub fn for_profile(profile: &TargetProfile) -> Self {
         Self {
             architecture: profile.machine().architecture(),
-            native_target: NativeTarget::for_profile(profile),
+            cpu: profile.cpu(),
+            native_target: BuildTarget::for_profile(profile).map(BuildTarget::native),
         }
     }
 
@@ -99,22 +105,27 @@ impl TargetControlSupport {
         matches!(self.architecture, TargetArchitecture::X86 | TargetArchitecture::X86_64)
     }
 
+    /// Returns the oldest CPU of the native target that has a property.
+    pub fn oldest_cpu_with(self, has_property: impl Fn(Self) -> bool) -> Option<TargetCpu> {
+        self.native_target?
+            .cpus()
+            .iter()
+            .copied()
+            .find(|cpu| has_property(Self { cpu: *cpu, ..self }))
+    }
+
     /// Returns whether a target instruction feature is guaranteed by the profile.
     pub fn supports_feature(self, feature: &str) -> bool {
-        required_features(self.architecture).contains(&feature)
+        architecture_features(self.architecture).contains(&feature) || self.cpu.adds_feature(feature)
     }
 
-    /// Returns whether the named register or register class is available.
-    pub fn supports_register(self, register: &str) -> bool {
-        register_classes(self.architecture).contains(&register) || self.supports_physical_register(register)
-    }
-
-    /// Returns whether the name identifies one exact physical register on this architecture.
+    /// Returns whether the name identifies one exact physical register that an operand can select.
     pub fn supports_physical_register(self, register: &str) -> bool {
-        clobber_registers(self.architecture).contains(&register)
+        architecture_registers(self.architecture).contains(&register)
+            || (self.supports_feature("avx512f") && AVX512_XMM_REGISTERS.contains(&register))
     }
 
-    /// Returns whether the named portable clobber has meaning on this target.
+    /// Returns whether assembly on this target can declare the named clobber.
     pub fn supports_clobber(self, clobber: &str) -> bool {
         match clobber {
             "memory" => true,
@@ -128,7 +139,12 @@ impl TargetControlSupport {
                     | TargetArchitecture::Aarch64
                     | TargetArchitecture::PowerPc64
             ),
-            _ => false,
+            _ => {
+                self.supports_physical_register(clobber)
+                    || (self.supports_feature("avx") && AVX_REGISTERS.contains(&clobber))
+                    || (self.supports_feature("avx512f")
+                        && (AVX512_REGISTERS.contains(&clobber) || AVX512_MASK_REGISTERS.contains(&clobber)))
+            }
         }
     }
 
@@ -138,7 +154,9 @@ impl TargetControlSupport {
             TargetArchitecture::X86 | TargetArchitecture::X86_64 => match register_class {
                 "reg" => "r",
                 "reg_byte" => "q",
-                "xmm" | "ymm" | "zmm" => "x",
+                "xmm" if self.supports_feature("sse") => "x",
+                "ymm" if self.supports_feature("avx") => "x",
+                "zmm" if self.supports_feature("avx512f") => "x",
                 _ => return None,
             },
             TargetArchitecture::Arm => match register_class {
@@ -174,12 +192,14 @@ impl TargetControlSupport {
     }
 
     /// Returns the exact caller-saved register set for a supported assembly ABI.
-    pub fn abi_clobbers(self, abi: &str) -> Option<&'static [&'static str]> {
+    pub fn abi_clobbers(self, abi: &str) -> Option<impl Iterator<Item = &'static str>> {
         if !self.supports_clobber_abi(abi) {
             return None;
         }
 
-        Some(match self.native_target? {
+        let native_target = self.native_target?;
+
+        let registers: &[_] = match native_target {
             NativeTarget::X86_64LinuxGnu | NativeTarget::X86_64MacOs => &[
                 "rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4",
                 "xmm5", "xmm6", "xmm7", "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15",
@@ -192,35 +212,68 @@ impl TargetControlSupport {
                 "x16", "x17", "x30", "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v16", "v17", "v18", "v19", "v20",
                 "v21", "v22", "v23", "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31",
             ],
-        })
+        };
+
+        // Windows preserves only the lower halves of these registers across a call.
+        let avx: &[_] = if native_target == NativeTarget::X86_64WindowsMsvc && self.supports_feature("avx") {
+            &AVX_REGISTERS[6..]
+        } else {
+            &[]
+        };
+
+        let avx512: [&[_]; 2] = if self.supports_feature("avx512f") {
+            [
+                &AVX512_REGISTERS[..AVX512_ONLY_REGISTER_COUNT],
+                &AVX512_MASK_REGISTERS,
+            ]
+        } else {
+            [&[], &[]]
+        };
+
+        Some([registers, avx].into_iter().chain(avx512).flatten().copied())
     }
 }
 
-const fn required_features(architecture: TargetArchitecture) -> &'static [&'static str] {
+/// The 32-byte registers, in number order.
+const AVX_REGISTERS: [&str; 16] = [
+    "ymm0", "ymm1", "ymm2", "ymm3", "ymm4", "ymm5", "ymm6", "ymm7", "ymm8", "ymm9", "ymm10", "ymm11", "ymm12", "ymm13",
+    "ymm14", "ymm15",
+];
+
+/// The 128-bit registers that only AVX-512 names.
+const AVX512_XMM_REGISTERS: [&str; 16] = [
+    "xmm16", "xmm17", "xmm18", "xmm19", "xmm20", "xmm21", "xmm22", "xmm23", "xmm24", "xmm25", "xmm26", "xmm27",
+    "xmm28", "xmm29", "xmm30", "xmm31",
+];
+
+/// The wider registers that only AVX-512 names. The first ones do not overlap a register of an older CPU.
+const AVX512_REGISTERS: [&str; 48] = [
+    "zmm16", "zmm17", "zmm18", "zmm19", "zmm20", "zmm21", "zmm22", "zmm23", "zmm24", "zmm25", "zmm26", "zmm27",
+    "zmm28", "zmm29", "zmm30", "zmm31", "ymm16", "ymm17", "ymm18", "ymm19", "ymm20", "ymm21", "ymm22", "ymm23",
+    "ymm24", "ymm25", "ymm26", "ymm27", "ymm28", "ymm29", "ymm30", "ymm31", "zmm0", "zmm1", "zmm2", "zmm3", "zmm4",
+    "zmm5", "zmm6", "zmm7", "zmm8", "zmm9", "zmm10", "zmm11", "zmm12", "zmm13", "zmm14", "zmm15",
+];
+
+/// How many of [`AVX512_REGISTERS`] cover every register that no older CPU has.
+const AVX512_ONLY_REGISTER_COUNT: usize = 16;
+
+/// Registers that hold no operand value, so assembly can only declare them as clobbers.
+const AVX512_MASK_REGISTERS: [&str; 8] = ["k0", "k1", "k2", "k3", "k4", "k5", "k6", "k7"];
+
+/// Returns the features of every CPU of the architecture.
+const fn architecture_features(architecture: TargetArchitecture) -> &'static [&'static str] {
     match architecture {
         TargetArchitecture::X86 => &["x87"],
-        TargetArchitecture::X86_64 => &["x87", "sse2"],
+        TargetArchitecture::X86_64 => &["cmov", "cx8", "fxsr", "mmx", "sse", "sse2", "x87"],
         TargetArchitecture::Arm => &[],
-        TargetArchitecture::Aarch64 => &["neon"],
+        TargetArchitecture::Aarch64 => &["fp-armv8", "neon"],
         TargetArchitecture::Riscv32 | TargetArchitecture::Riscv64 => &["i"],
         TargetArchitecture::PowerPc64 => &[],
         TargetArchitecture::Wasm32 | TargetArchitecture::Wasm64 => &[],
     }
 }
 
-const fn register_classes(architecture: TargetArchitecture) -> &'static [&'static str] {
-    match architecture {
-        TargetArchitecture::X86 => &["reg", "reg_byte"],
-        TargetArchitecture::X86_64 => &["reg", "reg_byte", "xmm"],
-        TargetArchitecture::Arm => &["reg"],
-        TargetArchitecture::Aarch64 => &["reg", "vreg"],
-        TargetArchitecture::Riscv32 | TargetArchitecture::Riscv64 => &["reg"],
-        TargetArchitecture::PowerPc64 => &["reg"],
-        TargetArchitecture::Wasm32 | TargetArchitecture::Wasm64 => &[],
-    }
-}
-
-const fn clobber_registers(architecture: TargetArchitecture) -> &'static [&'static str] {
+const fn architecture_registers(architecture: TargetArchitecture) -> &'static [&'static str] {
     match architecture {
         TargetArchitecture::X86 => &["eax", "ebx", "ecx", "edx", "esi", "edi"],
         TargetArchitecture::X86_64 => &[
@@ -253,7 +306,7 @@ const fn clobber_registers(architecture: TargetArchitecture) -> &'static [&'stat
 #[cfg(test)]
 mod tests {
     use super::{InlineAssemblyOptions, TargetControlSupport};
-    use crate::{NativeTarget, TargetArchitecture};
+    use crate::{BuildTarget, NativeTarget, TargetArchitecture, TargetCpu};
 
     #[test]
     fn profiles_publish_exact_architecture_control_properties() {
@@ -264,8 +317,6 @@ mod tests {
         assert!(x86.inline_assembly());
         assert!(x86.intel_assembly_dialect());
         assert!(x86.supports_feature("sse2"));
-        assert!(x86.supports_register("reg"));
-        assert!(x86.supports_register("rax"));
         assert!(!x86.supports_physical_register("reg"));
         assert!(x86.supports_physical_register("rax"));
         assert!(x86.supports_clobber("dirflag"));
@@ -273,29 +324,78 @@ mod tests {
         assert!(x86.supports_clobber_abi("system"));
 
         assert_eq!(
-            x86.abi_clobbers("C"),
-            Some(
-                [
-                    "rax", "rcx", "rdx", "r8", "r9", "r10", "r11", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5",
-                ]
-                .as_slice()
-            )
+            abi_clobbers(x86),
+            [
+                "rax", "rcx", "rdx", "r8", "r9", "r10", "r11", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5",
+            ]
         );
 
         let system_v_profile = NativeTarget::X86_64LinuxGnu.profile();
         let system_v = TargetControlSupport::for_profile(&system_v_profile);
 
-        assert!(
-            system_v
-                .abi_clobbers("C")
-                .is_some_and(|registers| registers.contains(&"rsi") && registers.contains(&"xmm15"))
-        );
+        assert!(abi_clobbers(system_v).contains(&"rsi"));
+        assert!(abi_clobbers(system_v).contains(&"xmm15"));
 
         assert!(!TargetControlSupport::for_architecture(TargetArchitecture::X86_64).supports_clobber_abi("C"));
 
         assert!(!wasm.inline_assembly());
         assert!(!wasm.intel_assembly_dialect());
-        assert!(!wasm.supports_register("reg"));
+        assert!(!wasm.supports_clobber("cc"));
+    }
+
+    #[test]
+    fn newer_cpus_add_their_registers() {
+        let control = |native, cpu| {
+            let target = BuildTarget::try_new(native, cpu).expect("x86 CPUs must be selectable");
+
+            TargetControlSupport::for_profile(&target.profile())
+        };
+
+        let windows = NativeTarget::X86_64WindowsMsvc;
+        let linux = NativeTarget::X86_64LinuxGnu;
+        let oldest = control(linux, TargetCpu::X86_64);
+        let avx = control(linux, TargetCpu::X86_64V3);
+        let avx512 = control(linux, TargetCpu::X86_64V4);
+
+        assert_eq!(oldest.register_constraint("ymm"), None);
+        assert_eq!(avx.register_constraint("ymm"), Some("x"));
+        assert_eq!(avx.register_constraint("zmm"), None);
+        assert_eq!(avx512.register_constraint("zmm"), Some("x"));
+
+        assert!(!oldest.supports_clobber("ymm0"));
+        assert!(avx.supports_clobber("ymm0"));
+        assert!(!avx512.supports_physical_register("ymm0"));
+        assert!(!avx512.supports_physical_register("zmm0"));
+        assert!(!avx.supports_physical_register("xmm16"));
+        assert!(avx512.supports_physical_register("xmm16"));
+        assert!(!avx.supports_clobber("ymm16"));
+        assert!(avx512.supports_clobber("ymm16"));
+        assert!(!avx.supports_clobber("k1"));
+        assert!(avx512.supports_clobber("k1"));
+        assert!(!avx512.supports_physical_register("k1"));
+
+        assert_eq!(abi_clobbers(avx), abi_clobbers(oldest));
+
+        // Windows keeps xmm6 to xmm15 across calls, but not the upper halves of ymm6 to ymm15.
+        assert!(!abi_clobbers(control(windows, TargetCpu::X86_64V2)).contains(&"ymm6"));
+        assert!(abi_clobbers(control(windows, TargetCpu::X86_64V3)).contains(&"ymm6"));
+        assert!(!abi_clobbers(control(windows, TargetCpu::X86_64V3)).contains(&"ymm5"));
+
+        for native in [linux, windows] {
+            let registers = abi_clobbers(control(native, TargetCpu::X86_64V4));
+
+            assert!(registers.contains(&"zmm16"));
+            assert!(registers.contains(&"zmm31"));
+            assert!(registers.contains(&"k7"));
+            assert!(!registers.contains(&"zmm15"));
+        }
+    }
+
+    fn abi_clobbers(control: TargetControlSupport) -> Vec<&'static str> {
+        control
+            .abi_clobbers("C")
+            .expect("native targets must define the C ABI")
+            .collect()
     }
 
     #[test]

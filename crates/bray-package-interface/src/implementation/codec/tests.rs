@@ -98,7 +98,9 @@ fn target_machine_properties_must_match_their_individual_target_properties() {
     write_configuration(&mut encoder, &configuration);
 
     let mut bytes = encoder.into_bytes();
-    let pointer_width_offset = 4 + configuration.target().as_str().len() + 3;
+
+    // The identity follows its length. The CPU and three more single-byte properties precede the width.
+    let pointer_width_offset = 4 + configuration.target().as_str().len() + 4;
 
     bytes[pointer_width_offset..pointer_width_offset + 2].copy_from_slice(&32_u16.to_le_bytes());
 

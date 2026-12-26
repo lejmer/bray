@@ -201,14 +201,12 @@ pub(super) fn build_runtime_components(
 
 /// Returns the name of a target in the runtime workspace, which `bray` selects targets by.
 pub(super) fn workspace_target_name(graph: &ProjectGraph, target: NativeTarget) -> Result<&str, String> {
-    let identity = target.identity();
-
     graph
         .targets()
         .iter()
-        .find(|candidate| candidate.identity() == &identity)
+        .find(|candidate| candidate.selection() == target.into())
         .map(|candidate| candidate.name())
-        .ok_or_else(|| format!("runtime project does not support target {}", identity.as_str()))
+        .ok_or_else(|| format!("runtime project does not support target {}", target.as_str()))
 }
 
 /// Returns the release product directory that `bray build` uses for one runtime component, so
@@ -373,10 +371,8 @@ fn selected_product(
     target: NativeTarget,
     component: BrayRuntimeComponent,
 ) -> Result<(&ProjectPackage, &ProjectProduct), String> {
-    let target = target.identity();
-
     let plan = graph
-        .build_plan(&target)
+        .build_plan(target.into())
         .ok_or_else(|| format!("runtime project does not support target {}", target.as_str()))?;
 
     let selected = plan.products().iter().find_map(|identity| {

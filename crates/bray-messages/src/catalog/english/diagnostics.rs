@@ -427,6 +427,11 @@ const PROJECT_MANIFEST_UNKNOWN_TARGET: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" is not declared in "),
     MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
 ];
+const PROJECT_MANIFEST_UNKNOWN_CPU: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(": "),
+    MessageTemplatePart::Arg(DiagnosticArgName::UnavailableCpu),
+];
 const PROJECT_MANIFEST_UNKNOWN_TARGET_PREDICATE_PROPERTY: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("target predicate property "),
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
@@ -2629,6 +2634,14 @@ const NOTE_ARRAY_GENERATOR_MUST_YIELD_ONCE_PER_ELEMENT: &[MessageTemplatePart] =
     "Yield exactly one element on every path through the body, also on a path that ends with `continue`.",
 )];
 
+const NOTE_SELECT_NEWER_CPU: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("CPU "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+    MessageTemplatePart::Text(
+        " and newer ones provide it. Select that CPU for the target if the program doesn't have to run on older machines.",
+    ),
+];
+
 const NOTE_CALLBACK_STATE_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "use the first context parameter of a trusted C or system ABI callable with a native symbol directive",
 )];
@@ -2829,6 +2842,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::NameStaticInBorrows
         | DiagnosticNoteKind::NameStaticContentsInBorrows
         | DiagnosticNoteKind::ReturnStaticBorrow
+        | DiagnosticNoteKind::SelectNewerCpu
         | DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength
         | DiagnosticNoteKind::CallbackStateRequirements
         | DiagnosticNoteKind::RefutablePatternRequiresConditionalContext
@@ -2917,6 +2931,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::ProjectManifestUndeclaredFeature => MessageTemplate::new(PROJECT_MANIFEST_UNDECLARED_FEATURE),
         DiagnosticKind::ProjectManifestUnknownSourceRoot => MessageTemplate::new(PROJECT_MANIFEST_UNKNOWN_SOURCE_ROOT),
         DiagnosticKind::ProjectManifestUnknownTarget => MessageTemplate::new(PROJECT_MANIFEST_UNKNOWN_TARGET),
+        DiagnosticKind::ProjectManifestUnknownCpu => MessageTemplate::new(PROJECT_MANIFEST_UNKNOWN_CPU),
         DiagnosticKind::ProjectManifestUnknownTargetPredicateProperty => {
             MessageTemplate::new(PROJECT_MANIFEST_UNKNOWN_TARGET_PREDICATE_PROPERTY)
         }
@@ -3922,6 +3937,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::TakeDefaultSourceByBorrow => MessageTemplate::new(&[MessageTemplatePart::Text(
             "A default value runs before the function gets its arguments, so it can only read an argument that the function takes by value. Take the earlier parameter by borrow, with `&` or `&mut`, or remove the default and let callers pass this argument.",
         )]),
+        DiagnosticNoteKind::SelectNewerCpu => MessageTemplate::new(NOTE_SELECT_NEWER_CPU),
         DiagnosticNoteKind::CallbackStateRequirements => MessageTemplate::new(NOTE_CALLBACK_STATE_REQUIREMENTS),
         DiagnosticNoteKind::RefutablePatternRequiresConditionalContext => {
             MessageTemplate::new(NOTE_REFUTABLE_PATTERN_REQUIRES_CONDITIONAL_CONTEXT)

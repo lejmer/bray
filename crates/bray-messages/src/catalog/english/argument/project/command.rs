@@ -310,7 +310,10 @@ const fn format_english_tool_stream(stream: bray_diagnostics::DiagnosticToolStre
 }
 
 fn format_english_profile_context(context: &bray_diagnostics::DiagnosticProfileContext) -> String {
-    format!("{}/{}/{}", context.package, context.product, context.target)
+    format!(
+        "{}/{}/{} for CPU {}",
+        context.package, context.product, context.target, context.cpu
+    )
 }
 
 const fn format_english_profile_descriptor_kind(

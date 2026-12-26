@@ -92,7 +92,7 @@ pub(super) fn check_clobber(
         return Err(ClobberRejection::PureMemory);
     }
 
-    if control.supports_clobber(clobber) || control.supports_register(clobber) {
+    if control.supports_clobber(clobber) {
         return Ok(());
     }
 

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use bray_base::{NonEmptySharedStr, sorted_unique_shared_slice};
+use bray_base::NonEmptySharedStr;
 use bray_runtime_interface::PanicAbiIdentity;
 use bray_target::{CodeModel, RelocationModel, TargetIdentity, TargetMachineProperties, TargetProfile};
 
@@ -36,42 +36,16 @@ impl TargetContract {
 }
 
 /// Backend-private machine selection that does not change language-visible target semantics.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct TargetMachineSelection {
     relocation_model: RelocationModel,
     code_model: CodeModel,
-    cpu: NonEmptySharedStr,
-    features: Arc<[NonEmptySharedStr]>,
 }
 
 impl TargetMachineSelection {
-    /// Creates a machine selection from non-empty canonical CPU and feature names.
-    pub fn try_new<Features, Feature>(
-        relocation_model: RelocationModel,
-        code_model: CodeModel,
-        cpu: impl Into<Arc<str>>,
-        features: Features,
-    ) -> Result<Self, CodegenTargetBuildError>
-    where
-        Features: IntoIterator<Item = Feature>,
-        Feature: Into<Arc<str>>,
-    {
-        let Some(cpu) = NonEmptySharedStr::try_new(cpu) else {
-            return Err(CodegenTargetBuildError::EmptyCpu);
-        };
-
-        let features: Option<Vec<_>> = features.into_iter().map(NonEmptySharedStr::try_new).collect();
-
-        let Some(features) = features else {
-            return Err(CodegenTargetBuildError::EmptyFeature);
-        };
-
-        Ok(Self {
-            relocation_model,
-            code_model,
-            cpu,
-            features: sorted_unique_shared_slice(features),
-        })
+    /// Creates a machine selection from its independent policies.
+    pub const fn new(relocation_model: RelocationModel, code_model: CodeModel) -> Self {
+        Self { relocation_model, code_model }
     }
 }
 
@@ -161,16 +135,6 @@ impl CodegenTarget {
         self.selection.code_model
     }
 
-    /// Returns the canonical target CPU name.
-    pub fn cpu(&self) -> &str {
-        self.selection.cpu.as_str()
-    }
-
-    /// Returns enabled target features in canonical deterministic order.
-    pub fn features(&self) -> impl ExactSizeIterator<Item = &str> {
-        self.selection.features.iter().map(NonEmptySharedStr::as_str)
-    }
-
     pub(crate) fn matches_mir_target(&self, target: &bray_ir::MirTargetContract) -> bool {
         target.identity() == self.identity() && target.machine() == self.machine()
     }
@@ -183,20 +147,4 @@ pub enum CodegenTargetBuildError {
     UnsupportedProfile,
     /// The canonical target triple is empty.
     EmptyTriple,
-    /// The canonical target CPU name is empty.
-    EmptyCpu,
-    /// One target feature has an empty canonical name.
-    EmptyFeature,
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::test_support::codegen_target;
-
-    #[test]
-    fn targets_canonicalize_machine_features() {
-        let target = codegen_target();
-
-        assert_eq!(target.features().collect::<Vec<_>>(), ["avx", "sse4.2"]);
-    }
 }
