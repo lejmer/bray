@@ -211,7 +211,7 @@ impl Compilation {
         self.state.sources.is_empty()
     }
 
-    pub(super) fn compiler_known_provider(&self) -> &Arc<CompilerKnownSymbolProvider> {
+    pub(in crate::compilation) fn compiler_known_provider(&self) -> &Arc<CompilerKnownSymbolProvider> {
         shared_catalog()
     }
 }

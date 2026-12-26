@@ -11,10 +11,27 @@ using std.memory;
 internal struct Execution
 {
     address: usize;
-    identity: [u8; 32];
     state: u32;
     requirements: State;
     origin: u64;
+}
+
+// What the selected frame needs for an action that it can always run.
+trusted internal func required(
+    pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
+    pos state: u32,
+    pos operation: u32,
+    pos argument: usize
+) -> Execution
+    requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
+    ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
+    uses(intrinsic)
+{
+    return match consume trusted active(cursor, state, operation, argument)
+    {
+        case ?execution { yield execution; }
+        case none { yield trusted core.target.abort(); }
+    };
 }
 
 trusted internal func active(
@@ -95,7 +112,6 @@ trusted internal func active(
     let execution: Execution =
     {
         address = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(cursor.pointer),
-        identity = descriptor.storage.identity,
         state = state,
         requirements = requirements,
         origin = origin

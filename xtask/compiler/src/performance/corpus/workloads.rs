@@ -5,7 +5,7 @@ use super::model::{
     NO_RETENTION_CONTRACT, RetentionContract, StorageExpectation, Workload,
 };
 
-pub(in crate::performance) const WORKLOADS: [Workload; 31] = [
+pub(in crate::performance) const WORKLOADS: [Workload; 33] = [
     Workload {
         id: "small_output",
         category: WorkloadCategory::Small,
@@ -494,6 +494,8 @@ func main()
         retention: NO_RETENTION_CONTRACT,
         storage: None,
     },
+    super::tasks::SWITCHES,
+    super::tasks::STARTS,
     Workload {
         id: "captured_output",
         category: WorkloadCategory::Streaming,

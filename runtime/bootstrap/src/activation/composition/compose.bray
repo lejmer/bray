@@ -82,7 +82,6 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
     let requested: bray.runtime.bootstrap.activation.requirements.Execution =
     {
         address = execution.address,
-        identity = execution.identity,
         state = execution.state,
         requirements = combined,
         origin = if execution.requirements.affinity == 1
@@ -106,7 +105,8 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
         operation,
         argument,
         &mut progress,
-        &mut records
+        &mut records,
+        0
     );
 
     trusted bray.runtime.bootstrap.activation.callback.admit(&owner.parent, owner.request.ready, &mut invocation);

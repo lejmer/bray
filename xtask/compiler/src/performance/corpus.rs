@@ -1,5 +1,6 @@
 mod model;
 mod real_formatting;
+mod tasks;
 mod workloads;
 
 pub(super) use model::{

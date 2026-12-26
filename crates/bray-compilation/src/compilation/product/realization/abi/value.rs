@@ -17,7 +17,7 @@ use crate::compilation::CodegenPreparationError;
 pub(super) struct DirectValue {
     pub(super) coercion: Option<CodegenAggregateCoercion>,
     pub(super) extension: Option<CodegenIntegerExtension>,
-    /// Applies to a parameter only.
+    /// Applies to a parameter in selected registers only.
     pub(super) attribute: Option<CodegenValueAttribute>,
 }
 

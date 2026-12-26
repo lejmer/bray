@@ -1,7 +1,9 @@
 use std::num::NonZeroU64;
 
-use bray_codegen::{CodegenCallableSignature, CodegenParameterMapping, CodegenResultMapping, CodegenValueAttribute};
-use bray_symbols::{BorrowKind, CallableAbi, TypeId};
+use bray_codegen::{
+    CodegenCallableSignature, CodegenParameterMapping, CodegenResultMapping, CodegenTypeKind, CodegenValueAttribute,
+};
+use bray_symbols::{BorrowKind, CallableAbi, TypeData, TypeId};
 
 use super::super::types::CodegenTypeRealization;
 use super::sysv;
@@ -95,11 +97,60 @@ impl Compilation {
         )? {
             return Ok(match value.coercion {
                 Some(coercion) => CodegenParameterMapping::coerced(ty, coercion, value.extension, value.attribute),
-                None => CodegenParameterMapping::direct(ty, value.extension, value.attribute),
+                None => CodegenParameterMapping::direct(ty, value.extension, self.borrow_attributes(ty, realization)?),
             });
         }
 
         self.indirect_codegen_parameter(ty, abi, realization)
+    }
+
+    /// Returns what the borrow rules guarantee about a borrowed parameter while the call runs.
+    ///
+    /// A borrow that a call receives stays active until the call returns, so its target stays alive and only changes
+    /// through that borrow. Open storage changes behind a borrow, and another thread can free it before the call returns.
+    fn borrow_attributes(
+        &self,
+        ty: TypeId,
+        realization: &mut CodegenTypeRealization<'_>,
+    ) -> Result<Vec<CodegenValueAttribute>, CodegenPreparationError> {
+        let TypeData::Borrow { kind, target } = *self.semantic_value_store()?.type_data(ty) else {
+            return Ok(Vec::new());
+        };
+
+        // The address of a slice or of a trait view shares its value with a length or with an implementation.
+        if !matches!(realization.mappings[&ty].kind(), CodegenTypeKind::Pointer { .. }) {
+            return Ok(Vec::new());
+        }
+
+        let mut attributes = vec![
+            CodegenValueAttribute::NonNull,
+            CodegenValueAttribute::NoUndef,
+        ];
+
+        self.codegen_type(target, realization)?;
+
+        // A native type can be incomplete, and has no layout then.
+        let layout = realization.mappings[&target].layout();
+
+        attributes.extend(layout.map(|layout| CodegenValueAttribute::Aligned(layout.alignment())));
+
+        if self.may_have_open_storage(target)? {
+            return Ok(attributes);
+        }
+
+        attributes.push(CodegenValueAttribute::NoAlias);
+
+        attributes.extend(
+            layout
+                .and_then(|layout| NonZeroU64::new(layout.size()))
+                .map(CodegenValueAttribute::Dereferenceable),
+        );
+
+        if kind == BorrowKind::Shared {
+            attributes.push(CodegenValueAttribute::ReadOnly);
+        }
+
+        Ok(attributes)
     }
 
     fn indirect_codegen_parameter(
@@ -187,7 +238,7 @@ mod tests {
     };
     use bray_compiler_known::RepresentationRole;
     use bray_symbols::testing::intern_type;
-    use bray_symbols::{CallableAbi, NamedTypeSymbolId, ProductKind, SymbolOrigin, TypeData, TypeId};
+    use bray_symbols::{BorrowKind, CallableAbi, NamedTypeSymbolId, ProductKind, SymbolOrigin, TypeData, TypeId};
     use bray_target::{NativeTarget, TargetLayoutContract, TargetValueLayout};
 
     use super::super::super::types::CodegenTypeRealization;
@@ -859,6 +910,130 @@ mod tests {
                     .expect("fixture `named_type` call must succeed")
             })
             .collect()
+    }
+
+    #[test]
+    fn a_borrow_of_plain_storage_carries_what_the_borrow_rules_guarantee() {
+        let compilation = compilation("module app;");
+
+        let (_, pair) = pair_types(&compilation);
+
+        let unshared = [
+            CodegenValueAttribute::NoAlias,
+            CodegenValueAttribute::NonNull,
+            CodegenValueAttribute::NoUndef,
+            CodegenValueAttribute::Aligned(NonZeroU64::new(8).expect("the alignment isn't zero")),
+            CodegenValueAttribute::Dereferenceable(NonZeroU64::new(16).expect("the size isn't zero")),
+        ];
+
+        assert_eq!(borrow_attributes(&compilation, BorrowKind::Mutable, pair), unshared);
+
+        let mut read_only = unshared.to_vec();
+
+        read_only.push(CodegenValueAttribute::ReadOnly);
+        read_only.sort();
+
+        assert_eq!(borrow_attributes(&compilation, BorrowKind::Shared, pair), read_only);
+    }
+
+    #[test]
+    fn a_borrow_of_storage_that_others_can_change_only_carries_its_address() {
+        let compilation = compilation(
+            r#"
+            module app;
+
+            using core.atomic;
+            using core.memory;
+
+            struct Counter { hits: core.atomic.Atomic<u64>; }
+            struct Cell { content: core.memory.Guarded<u64>; }
+            struct Job { task: Task<u64>; }
+            struct Later { work: Future<u64>; }
+            struct Holder<T> { value: T; }
+            struct Generic { held: Holder<Counter>; }
+            struct Nested { cells: [(Cell?, u64); 2]; }
+            "#,
+        );
+
+        bray_testing::assert_error_free(compilation.check_diagnostics(), true, "storage that others can change");
+
+        let values = compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store");
+
+        let symbols = compilation
+            .symbol_graph()
+            .expect("fixture compilation must build its symbol graph");
+
+        for name in ["Counter", "Cell", "Job", "Later", "Generic", "Nested"] {
+            let structure = symbols
+                .structures()
+                .iter()
+                .filter(|structure| structure.origin() == SymbolOrigin::Source)
+                .find(|structure| {
+                    symbols
+                        .member_name(structure.id().into())
+                        .is_some_and(|found| found.as_str() == name)
+                })
+                .unwrap_or_else(|| panic!("the fixture declares {name}"));
+
+            let ty = named_type(values, NamedTypeSymbolId::Struct(structure.id()))
+                .expect("fixture `named_type` call must succeed");
+
+            for kind in [BorrowKind::Shared, BorrowKind::Mutable] {
+                let attributes = borrow_attributes(&compilation, kind, ty);
+
+                assert!(
+                    matches!(
+                        attributes[..],
+                        [
+                            CodegenValueAttribute::NonNull,
+                            CodegenValueAttribute::NoUndef,
+                            CodegenValueAttribute::Aligned(_)
+                        ]
+                    ),
+                    "{name} {kind:?}: {attributes:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_raw_pointer_carries_no_borrow_attributes() {
+        let compilation = compilation("module app;");
+
+        let (_, pair) = pair_types(&compilation);
+
+        let values = compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store");
+
+        let pointer = compilation
+            .available_compiler_known_symbols()
+            .unary_representation_type(values, RepresentationRole::RawPointer, pair)
+            .expect("fixture compiler-known type must resolve")
+            .expect("a pair has a raw pointer type");
+
+        assert_eq!(parameter_attributes(&compilation, pointer), []);
+    }
+
+    fn borrow_attributes(compilation: &Compilation, kind: BorrowKind, target: TypeId) -> Vec<CodegenValueAttribute> {
+        let values = compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store");
+
+        parameter_attributes(compilation, intern_type(values, TypeData::Borrow { kind, target }))
+    }
+
+    fn parameter_attributes(compilation: &Compilation, ty: TypeId) -> Vec<CodegenValueAttribute> {
+        let target = CodegenTarget::for_native(NativeTarget::X86_64LinuxGnu);
+        let signature = classify(compilation, &target, CallableAbi::Bray, [ty], ty);
+
+        let [CodegenParameterMapping::Direct { attributes, .. }] = signature.parameters() else {
+            panic!("an address is passed directly");
+        };
+
+        attributes.to_vec()
     }
 
     fn pair_types(compilation: &Compilation) -> (TypeId, TypeId) {

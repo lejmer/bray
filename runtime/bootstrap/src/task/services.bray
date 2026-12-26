@@ -40,16 +40,6 @@ internal struct Services
 
 trusted internal predicate native_services(owner: &Services);
 
-trusted internal func activation_callbacks(
-    pos owner: &Services
-) -> (bray.runtime.bootstrap.activation.callback.Invoke, bray.runtime.bootstrap.activation.callback.Ready)
-    requires(trusted native_services(owner = owner))
-    ensures(trusted native_services(owner = owner))
-    executes(pure, total)
-{
-    return (owner.invoke, owner.ready);
-}
-
 trusted internal func wake_service(pos owner: &Services, pos reference: &Reference, pos cause: u32)
     requires(trusted native_services(owner = owner), trusted retained(owner = reference))
     ensures(trusted native_services(owner = owner))

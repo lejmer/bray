@@ -24,7 +24,7 @@ internal struct Arena
 {
     references: core.atomic.Atomic<usize>;
     identity: u64;
-    entries: Uninit<Entries>;
+    entries: core.memory.Guarded<Uninit<Entries>>;
 }
 
 trusted internal predicate arena_acquired(owner: &ArenaMarker);
@@ -81,7 +81,7 @@ trusted internal func initialize_arena(pos memory: core.memory.OwnedPointer<Aren
         {
             references = core.atomic.initialize<usize>(1),
             identity = identity,
-            entries = internal std.memory.store_without_cleanup<Entries>(
+            entries = internal std.memory.open_slot<Entries>(
                 {
                     slabs = none,
                     free = 0,
@@ -201,7 +201,7 @@ trusted internal func arena_entries(
     uses(raw_memory, unchecked_alias)
 {
     let value = trusted arena(anchor.owner);
-    let pointer = std.memory.uninit_pointer<Entries>(&value.entries);
+    let pointer = internal std.memory.open_slot_pointer<Entries>(&value.entries);
 
     let permit = trusted lambda(
         pos lease: &bray.runtime.bootstrap.host.HostLease,
@@ -257,7 +257,7 @@ trusted internal func last_arena_reference(pos owner: &ArenaReference) -> bool
 
 trusted internal func release_arena(pos owner: ArenaReference)
     requires(trusted arena_retained(owner = &owner))
-    uses(unchecked_init, intrinsic)
+    uses(raw_memory, intrinsic)
 {
     if !trusted last_arena_reference(&owner)
     {
@@ -281,7 +281,20 @@ trusted internal func release_arena(pos owner: ArenaReference)
             yield trusted take_retired_arena(owner, &lease);
         };
 
-        let entries = trusted std.memory.assume_initialized<Entries>(retired.entries);
+        let storage = internal std.memory.open_slot_pointer<Entries>(&retired.entries);
+
+        // Creating the arena stored its entries, and only this last owner moves them out.
+        let permit = trusted lambda(pos storage: DataPointer<Entries>)
+            ensures(
+                trusted core.memory.valid_read<Entries>(pointer = storage, count = 1),
+                trusted core.memory.initialized_as<Entries>(pointer = storage),
+                trusted core.memory.aligned_for<Entries>(pointer = storage)
+            )
+            executes(pure, total) {};
+
+        permit(storage);
+
+        let entries = trusted std.memory.read<Entries>(storage);
 
         if entries.active != 0
         {
@@ -304,7 +317,6 @@ trusted internal func take_retired_arena(
         lease.active,
         trusted bray.runtime.bootstrap.host.host_access_live(owner = &lease.acquisition)
     )
-    ensures(trusted core.memory.uninit_initialized<Entries>(storage = &result.entries))
     borrows(owner.pointer.address)
     uses(raw_memory)
 {

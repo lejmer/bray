@@ -38,22 +38,10 @@ trusted internal func compose_reference(
     }
     uses(intrinsic)
 {
-    let address =
-    {
-        let mut guard = trusted lock_cell(reference);
-        let control = guard.get();
+    let producer = core.atomic.load<usize, 0>(&(trusted cell(reference)).producer);
+    let address = producer & ~RESUMABLE;
 
-        yield if control.dispatching && control.resumable
-        {
-            yield control.callback;
-        }
-        else
-        {
-            yield 0;
-        };
-    };
-
-    if address == 0
+    if address == producer
     {
         return 3;
     }

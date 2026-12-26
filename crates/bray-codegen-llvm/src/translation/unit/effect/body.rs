@@ -290,12 +290,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         value: &bray_ir::MirOperand,
     ) -> Result<(), CodegenFailure> {
         if let bray_ir::MirOperand::Move(source) = value {
-            if source == destination {
-                return Ok(());
-            }
-
             let source_pointer = self.place(source)?;
             let destination_pointer = self.place(destination)?;
+
+            // Storages that only pass a result along are one slot, which keeps its report.
+            if source_pointer == destination_pointer {
+                return Ok(());
+            }
 
             let layout = self
                 .type_mapping(destination.ty())

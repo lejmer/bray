@@ -66,7 +66,8 @@ Conformance also fails when a release executable is too large:
 - `file_output`, `format_writer`, `monotonic_clock`, `process_context` and `text_characters` are compared only with
   Rust, because their C++ peers use little more than the C library. On Windows, every workload is compared only with
   Rust, because the C++ peers load the C++ library from a DLL.
-- `async_output` and `contended_output` have no limit, because their executables contain the task scheduler.
+- `async_output`, `contended_output`, `task_switches` and `task_starts` have no limit, because their executables contain
+  the task scheduler.
 
 Pull requests do not run the corpus.
 They check the `hello_world` bound in the [runtime artifact smoke test](runtime-artifacts.md#verify-packaging-and-native-linking).

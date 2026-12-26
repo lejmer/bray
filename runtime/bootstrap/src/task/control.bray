@@ -48,7 +48,7 @@ trusted internal func release(pos owner: &mut Control) -> bool
 trusted internal func end_dispatch(pos owner: &mut Control) -> bool
     uses(intrinsic)
 {
-    if !owner.dispatching || owner.callback != 0 || owner.phase matches Phase.Executing
+    if !owner.dispatching || owner.phase matches Phase.Executing
     {
         trusted core.target.abort();
     }
@@ -99,7 +99,7 @@ trusted internal func suspend(
 )
     uses(intrinsic)
 {
-    if !(owner.phase matches Phase.Executing) || !owner.dispatching || owner.callback != 0
+    if !(owner.phase matches Phase.Executing) || !owner.dispatching
     {
         trusted core.target.abort();
     }
@@ -113,7 +113,7 @@ trusted internal func suspend(
 trusted internal func complete(pos owner: &mut Control, pos outcome: bray.runtime.bootstrap.ReportOutcome)
     uses(intrinsic)
 {
-    if !(owner.phase matches Phase.Executing) || !owner.dispatching || outcome.state > 3 || owner.callback != 0
+    if !(owner.phase matches Phase.Executing) || !owner.dispatching || outcome.state > 3
     {
         trusted core.target.abort();
     }

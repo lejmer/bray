@@ -123,14 +123,9 @@ trusted internal func thread_report_destination<T>(
 {
     let storage: &ThreadStorage<T> = trusted internal transferred_shared_value<ThreadStorage<T>>(pointer);
 
-    let report_pointer: DataPointer<Uninit<PanicReport>> = std.memory.address_of<Uninit<PanicReport>>(&storage.report);
-
-    let report: &mut Uninit<PanicReport> = trusted internal transferred_value<Uninit<PanicReport>>(report_pointer);
-    let destination: DataPointer<PanicReport> = std.memory.uninit_pointer_mut<PanicReport>(report);
-
     // The native producer initializes the report only for a panicked outcome.
     // Completed and cancelled outcomes never read or dispose this storage.
-    return destination;
+    return internal std.memory.open_slot_pointer<PanicReport>(&storage.report);
 }
 
 @abi(c)

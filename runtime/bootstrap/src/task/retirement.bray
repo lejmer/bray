@@ -5,6 +5,7 @@ using core.memory;
 using core.atomic;
 using core.target;
 using std.memory;
+using internal std.memory;
 using std.numeric;
 using std.sync;
 using internal std.sync.spin_lock;
@@ -135,7 +136,7 @@ trusted internal func take_retired_cell(
     )
     ensures(trusted retired_cell(owner = &result.1))
     borrows(reference.pointer.address.*)
-    uses(unchecked_init, intrinsic)
+    uses(raw_memory, unchecked_init, intrinsic)
 {
     let mut access = trusted released_slot_access(&reference, lease);
     let slot = trusted link_slot(lease, &mut access);
@@ -153,7 +154,7 @@ trusted internal func take_retired_cell(
         pos retiring: &Reference,
         pos resident: &bray.runtime.bootstrap.host.HostLease,
         pos arena_storage: &Uninit<(ArenaReference?)>,
-        pos execution_storage: &Uninit<(bray.runtime.bootstrap.execution.Reference?)>,
+        pos execution_storage: DataPointer<(bray.runtime.bootstrap.execution.Reference?)>,
         pos control_storage: &Uninit<std.sync.SpinLock<Control>>
     )
         requires(
@@ -163,8 +164,13 @@ trusted internal func take_retired_cell(
         )
         ensures(
             trusted core.memory.uninit_initialized<(ArenaReference?)>(storage = arena_storage),
-            trusted core.memory.uninit_initialized<(bray.runtime.bootstrap.execution.Reference?)>(
-                storage = execution_storage
+            trusted core.memory.valid_read<(bray.runtime.bootstrap.execution.Reference?)>(
+                pointer = execution_storage,
+                count = 1
+            ),
+            trusted core.memory.aligned_for<(bray.runtime.bootstrap.execution.Reference?)>(pointer = execution_storage),
+            trusted core.memory.initialized_as<(bray.runtime.bootstrap.execution.Reference?)>(
+                pointer = execution_storage
             ),
             trusted core.memory.uninit_initialized<std.sync.SpinLock<Control>>(storage = control_storage)
         )
@@ -176,13 +182,14 @@ trusted internal func take_retired_cell(
         {
             // These are the actual fields reached through the released reference
             // under its resident lease. No field has been taken before this boundary.
-            trusted initialized(&reference, lease, &slot.arena_owner, &slot.execution_owner, &storage);
+            let execution_storage = internal std.memory.open_slot_pointer<
+                (bray.runtime.bootstrap.execution.Reference?)
+            >(&slot.execution_owner);
 
+            trusted initialized(&reference, lease, &slot.arena_owner, execution_storage, &storage);
+
+            let execution = trusted std.memory.read<(bray.runtime.bootstrap.execution.Reference?)>(execution_storage);
             let arena_owner = trusted std.memory.move_initialized<(ArenaReference?)>(&mut slot.arena_owner);
-
-            let execution = trusted std.memory.move_initialized<(bray.runtime.bootstrap.execution.Reference?)>(
-                &mut slot.execution_owner
-            );
 
             let control = trusted std.memory.move_initialized<std.sync.SpinLock<Control>>(&mut storage);
 

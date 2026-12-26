@@ -62,6 +62,12 @@ pub enum CodegenValueAttribute {
     NoUndef,
     /// The value starts at a multiple of 16 bytes when it is passed on the stack.
     StackAlignment16,
+    /// The call writes nothing through the pointer.
+    ReadOnly,
+    /// The pointer has at least this alignment in bytes.
+    Aligned(NonZeroU64),
+    /// The pointer leads to at least this many readable bytes when the call starts.
+    Dereferenceable(NonZeroU64),
 }
 
 /// Indirect parameter semantics selected by target ABI classification.

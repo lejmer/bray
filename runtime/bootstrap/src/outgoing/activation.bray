@@ -40,7 +40,7 @@ trusted internal func activation(
     {
         let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-        return bray.runtime.bootstrap.activate_record(guard.get());
+        return bray.runtime.bootstrap.activate_records(guard.get(), 1).head;
     }
 
     let value = trusted std.memory.read<bray.runtime.bootstrap.storage.Descriptor>(descriptor);
@@ -69,7 +69,7 @@ trusted internal func acquire(
     let pool = guard.get();
     let lease = bray.runtime.bootstrap.storage.claim_value(pool, descriptor);
 
-    return (bray.runtime.bootstrap.activate_record(pool), lease);
+    return (bray.runtime.bootstrap.activate_records(pool, 1).head, lease);
 }
 
 @abi(c)

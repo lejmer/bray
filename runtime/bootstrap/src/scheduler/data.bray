@@ -85,6 +85,26 @@ internal struct Entry
     mut driver: Lane?;
 }
 
+// What becomes of the queue slot of a task after its turn.
+@copy
+internal union Next
+{
+    // The task has ended, or keeps waiting on its lane.
+    Rests(pos lane: Lane);
+    // The task continues where its requirements put it. The caller made sure that a movable task has a worker.
+    Continues(pos requirements: Requirements, pos staffed: bool);
+}
+
+@copy
+internal union Release
+{
+    Released(pos lane: Lane);
+    // Nothing has changed yet, because the task continues on a movable lane that may have no worker.
+    Unstaffed;
+    // The task was withdrawn, which released its slot.
+    Withdrawn;
+}
+
 internal struct State
 {
     mut worker_closed: bool;
@@ -98,6 +118,8 @@ internal struct State
     mut head: usize;
     mut tail: usize;
     mut running: usize;
+    // Live tasks on the movable lane, also while they run or wait.
+    mut movable: usize;
     mut readied: u64;
     mut walks: u64;
     // A wait has taken only the tasks that it depends on. A new dependency can then make a queued task eligible.

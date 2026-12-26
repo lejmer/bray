@@ -45,6 +45,16 @@ internal struct Progress
     mut report: bray.runtime.bootstrap.PanicReportData;
 }
 
+// Why one step of a run ended. A report never leaves the frames with it, so it stays small.
+@copy
+internal struct Step
+{
+    outcome: u32;
+    kind: u32;
+    state: u32;
+    payload: usize;
+}
+
 // The exclusive run dispatcher owns these links in the admitted frame itself.
 // No mutable borrow of this header crosses a source callback.
 @layout(c)

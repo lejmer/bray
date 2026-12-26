@@ -54,13 +54,11 @@ impl super::super::Compilation {
             .find(|loaded| loaded.interface() == interface)
             .unwrap_or_else(|| panic!("constructed imported skeleton must contain {interface:?}"));
 
-        let symbols = self.symbol_graph()?;
-
         Ok(ImportedInterfaceSymbolResolver::new(
             current,
             interfaces,
             skeleton,
-            symbols.compiler_known_provider().symbol_keys(),
+            self.compiler_known_provider().symbol_keys(),
         ))
     }
 }

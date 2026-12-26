@@ -68,7 +68,7 @@ trusted internal func state_pointer(pos owner: &Acquisition) -> DataPointer<Stat
 {
     let context = trusted &context_pointer(owner).*;
 
-    return std.memory.uninit_pointer<State>(&context.storage);
+    return internal std.memory.open_slot_pointer<State>(&context.storage);
 }
 
 trusted internal func access_state(pos owner: &mut Invocation) -> &mut State
@@ -128,7 +128,7 @@ trusted internal func outcomes_pointer(pos owner: &Acquisition) -> DataPointer<O
 {
     let context = trusted &context_pointer(owner).*;
 
-    return std.memory.uninit_pointer<Outcomes>(&context.outcomes);
+    return internal std.memory.open_slot_pointer<Outcomes>(&context.outcomes);
 }
 
 trusted internal func result_size(pos owner: &Invocation) -> usize

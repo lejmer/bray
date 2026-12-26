@@ -23,6 +23,22 @@ trusted internal const func store_without_cleanup<T>(pos value: T) -> Uninit<T>
     return trusted uninit_from<T>(value);
 }
 
+/// Keeps a value in storage that doesn't end it, and that can change behind a shared borrow.
+/// The caller ends the value or moves it out again, unless the storage lasts as long as the program.
+trusted internal const func open_slot<T>(pos value: T) -> core.memory.Guarded<Uninit<T>>
+    executes(pure, total)
+{
+    return core.memory.guarded<Uninit<T>>(store_without_cleanup<T>(value));
+}
+
+/// Returns where an open slot keeps its value. The caller decides who has access at a time.
+trusted internal func open_slot_pointer<T>(pos slot: &core.memory.Guarded<Uninit<T>>) -> DataPointer<T>
+    executes(pure, total)
+    uses(layout_reinterpret)
+{
+    return trusted reinterpret<T, Uninit<T>>(core.memory.guarded_address<Uninit<T>>(slot));
+}
+
 extern func uninit_pointer<T>(pos storage: &Uninit<T>) -> DataPointer<T>
     executes(pure, total);
 

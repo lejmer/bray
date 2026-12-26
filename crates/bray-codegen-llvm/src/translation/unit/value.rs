@@ -49,8 +49,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     .type_mapping(place.ty())
                     .is_some_and(|mapping| mapping.behavior() == Some(CodegenTypeBehavior::PanicReport))
                     && !self.moved_reports.contains(place)
+                    && !self.rests_in_result(place.storage())
                 {
-                    // Native report slots use an empty value after ownership transfer.
+                    // Native report slots use an empty value after ownership transfer. A slot that is already the
+                    // result of the unit keeps its report for the caller.
                     self.moved_reports.push(place.clone());
                 }
 

@@ -78,49 +78,72 @@ trusted internal func announce(pos selected: &Current, pos entering: bool)
         return;
     }
 
-    let operation: u32 = if entering
+    if entering
     {
-        if core.atomic.fetch_add<u32, 0>(&value.blocking, 1) != 0
+        if core.atomic.fetch_add<u32, 0>(&value.blocking, 1) == 0
         {
-            return;
+            trusted enter_blocking(value, trusted bound_execution(selected));
         }
 
-        yield 1;
+        return;
     }
-    else
-    {
-        let previous = core.atomic.fetch_sub<u32, 0>(&value.blocking, 1);
 
-        if previous == 0
+    let previous = core.atomic.fetch_sub<u32, 0>(&value.blocking, 1);
+
+    if previous == 0
+    {
+        trusted core.target.abort();
+    }
+
+    if previous == 1
+    {
+        if let ?service = trusted workers(trusted bound_execution(selected))
         {
-            trusted core.target.abort();
+            _ = trusted bray.runtime.bootstrap.worker.request(service, bray.runtime.bootstrap.worker.UNBLOCK);
         }
 
-        if previous != 1
+        core.atomic.store<u32, 0>(&value.stranded, 0);
+    }
+}
+
+// Another worker starts only when a task could run on it. A task that starts later asks for a worker itself after it
+// has registered. Counting this worker as blocked before looking for registered tasks makes sure that one of the two
+// sees the other.
+trusted internal func enter_blocking(pos value: &Context, pos execution: &Reference)
+    requires(
+        trusted retained(owner = execution),
+        trusted bray.runtime.bootstrap.host.product.native_host(),
+        trusted bray.runtime.bootstrap.pool.protocol_access()
+    )
+    ensures(trusted retained(owner = execution))
+{
+    if let ?service = trusted workers(execution)
+    {
+        _ = trusted bray.runtime.bootstrap.worker.request(service, bray.runtime.bootstrap.worker.BLOCK);
+
+        // The task that this thread runs, or that waits on it, can't continue elsewhere.
+        let running = core.atomic.load<u64, 0>(&value.registration);
+
+        let held = if running == 0
+        {
+            yield value.waiter;
+        }
+        else
+        {
+            yield running;
+        };
+
+        if !(trusted bray.runtime.bootstrap.scheduler.has_other_movable(trusted scheduler_reference(execution), held))
         {
             return;
         }
 
-        yield 2;
-    };
-
-    if let ?service = trusted workers(trusted bound_execution(selected))
-    {
         // Only a native host attaches workers. A failed start leaves the blocked
         // worker's tasks for the workers that remain.
-        let failure = trusted bray.runtime.bootstrap.worker.request(service, operation);
-
-        core.atomic.store<u32, 0>(
-            &value.stranded,
-            if entering && failure.stage != 0
-            {
-                yield 1;
-            }
-            else
-            {
-                yield 0;
-            }
-        );
+        if (trusted bray.runtime.bootstrap.worker.request(service, bray.runtime.bootstrap.worker.REPLACE)).stage != 0
+        {
+            core.atomic.store<u32, 0>(&value.stranded, 1);
+        }
     }
 }
 

@@ -1087,7 +1087,7 @@ bool workload()
 
     return written == sizeof(bytes) && status == 0;
 }
-#elif BRAY_WORKLOAD >= 21 && BRAY_WORKLOAD <= 25
+#elif (BRAY_WORKLOAD >= 21 && BRAY_WORKLOAD <= 25) || BRAY_WORKLOAD == 32 || BRAY_WORKLOAD == 33
 bool workload();
 #else
 #error "unsupported performance peer workload"

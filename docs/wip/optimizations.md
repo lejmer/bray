@@ -26,6 +26,7 @@ We should keep these off the "missing" list:
 - small union discriminants
 - `none` as an unused bit pattern of a borrow, box, callable, slice, string, `bool`, `char`, union tag or nullable, also inside a struct, tuple or array
 - zero-size argument omission
+- borrow parameters that tell LLVM their alignment and size, that nothing else reaches the borrowed memory, and that a shared borrow only reads it
 - demand-based native selection
 - native library reuse
 - ThinLTO
@@ -96,14 +97,14 @@ Some of these enable LLVM optimizations. Others must happen earlier so unnecessa
 | 26 | **Simplify exact contract arithmetic before runtime lowering.** Avoid unnecessarily expensive overflow-aware implementations when an equivalent cheaper check is proved. | `Basic` | Candidate |
 | 27 | **Expose proven arithmetic ranges to LLVM.** Supply valid facts about overflow, division, shifts, conversions, and alignment.                                            | `Basic` | Extend    |
 | 28 | **Expose scalar validity facts.** Communicate proven non-nullness, valid discriminants, and restricted value ranges.                                                     | `None`  | Extend    |
-| 29 | **Expose borrowing and memory-effect facts.** Derive valid alias, capture, dereferenceability, and memory-access attributes from established contracts.                  | `None`  | Extend    |
+| 29 | **Expose borrowing and memory-effect facts.** Extend the attributes of borrow parameters to slices, results, captures and borrows inside a function where a measurement shows a gain. | `None`  | Extend    |
 | 30 | **Propagate aggregate contents and active variants.** Extend current scalar/nullable propagation to fields, union payloads, and projections.                             | `Basic` | Extend    |
 | 31 | **Share pattern tests and projections across match arms.** Build better decision structures while preserving guard order, borrowing, and consumption.                    | `Full`  | Candidate |
 | 32 | **Partially evaluate eligible runtime calls with constant inputs.** Reuse constant-evaluation machinery under bounded work and the correct execution contract.           | `Full`  | Extend    |
 
 For rows 28 and 29, emitting already established facts can happen at every level. Expensive new analysis to discover additional facts should need its own `Basic` or `Full` policy.
 
-Bray already emits some ABI attributes. The opportunity is broader, evidence-backed coverage, not blanket `noalias` on mutable-looking pointers.
+Borrow parameters already carry the facts that the borrow rules guarantee. LLVM uses only `noalias` among them in the programs measured so far. The MIR inliner drops these facts together with the call, while the inliner of LLVM keeps them for the inlined code.
 
 **Dispatch and specialization**
 

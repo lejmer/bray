@@ -4,7 +4,7 @@ trusted internal module bray.runtime.bootstrap.event;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.memory;
+using internal std.memory;
 using std.numeric;
 using internal bray.runtime.bootstrap.domain;
 using internal bray.runtime.bootstrap.heap;
@@ -89,7 +89,7 @@ trusted internal func event_state(
 
     let owner = trusted borrow_owner(&anchor.*);
     let value = trusted domain(owner);
-    let pointer = std.memory.uninit_pointer<State>(&value.state);
+    let pointer = internal std.memory.open_slot_pointer<State>(&value.state);
 
     let permit = trusted lambda(pos anchor: &Anchor, pos pointer: DataPointer<State>)
         requires(trusted anchored(owner = anchor))
@@ -148,7 +148,7 @@ trusted internal func event_tail(
         return pointer;
     };
 
-    let pointer = trusted resident(lease, std.memory.uninit_pointer<State>(&value.state));
+    let pointer = trusted resident(lease, internal std.memory.open_slot_pointer<State>(&value.state));
     let state = trusted &pointer.*;
 
     return state.tail;
