@@ -210,8 +210,7 @@ mod tests {
         updated.share_snapshots(&previous);
 
         let is_shared = [0, 1].map(|id| {
-            let [previous, updated] =
-                [&previous, &updated].map(|store| store.text(SourceId::new(id)).unwrap().as_ptr());
+            let [previous, updated] = [&previous, &updated].map(|store| store.text(SourceId::new(id)).map(str::as_ptr));
 
             previous == updated
         });
