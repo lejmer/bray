@@ -205,6 +205,8 @@ fn acquire_archive(url: &str, size: u64, sha256: &str, archive: &Path) -> Result
             "--location",
             "--retry",
             "3",
+            // Without this, a connection that breaks during the transfer isn't retried.
+            "--retry-all-errors",
             "--proto",
             "=https",
             "--output",
