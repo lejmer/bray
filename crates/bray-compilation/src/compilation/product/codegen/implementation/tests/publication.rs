@@ -8,7 +8,7 @@ use bray_ir::MirUnitKind;
 use bray_native_artifact::NativeUnitSummary;
 use bray_runtime_interface::{PlatformServiceBinding, PlatformServiceRole};
 use bray_symbols::{NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding, ProductKind};
-use bray_target::NativeTarget;
+use bray_target::{NativeTarget, ObjectFormat};
 use std::collections::BTreeSet;
 use std::fs;
 
@@ -565,7 +565,12 @@ fn optional_native_storage_keeps_unrelated_library_exports_exact() {
 fn mixed_standard_library_fallbacks_yield_to_strong_objects_and_lazy_archives() {
     let role = PlatformServiceRole::StandardOutputFlush;
 
-    let (backend, plan) = fallback_library_plan(NativeTarget::X86_64WindowsMsvc);
+    // Windows runs the result, so it needs the target of the host.
+    let target = NativeTarget::current()
+        .filter(|target| target.object_format() == ObjectFormat::Coff)
+        .unwrap_or(NativeTarget::X86_64WindowsMsvc);
+
+    let (backend, plan) = fallback_library_plan(target);
 
     let directory = bray_testing::temporary_directory();
 
@@ -713,7 +718,7 @@ define void @{symbol}(ptr %out) {{
             bray_native_artifact::scan_object_unit_summary(&bytes)
                 .expect("fixture object unit must have a native summary")
         } else {
-            bray_codegen_llvm::inspect_bitcode_unit_summary(&bytes, NativeTarget::X86_64WindowsMsvc)
+            bray_codegen_llvm::inspect_bitcode_unit_summary(&bytes, target)
                 .expect("fixture bitcode unit must have a native summary")
         };
 
