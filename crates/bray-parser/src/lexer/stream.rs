@@ -36,25 +36,18 @@ impl LexResult {
 pub fn lex_source_unit(snapshot: &SourceSnapshot) -> LexResult {
     // A token with its trivia takes more than three bytes on average, so the list rarely has to move while it grows.
     let mut tokens = Vec::with_capacity(snapshot.bytes().len() / 3);
-    let mut diagnostics = Vec::new();
+    let mut diagnostics = DiagnosticBag::new();
     let mut offset = TextSize::ZERO;
 
     loop {
-        let scan = scan_token_at(snapshot, offset, LexerScanMode::Normal);
-
-        if !scan.diagnostics().is_empty() {
-            // A bag shares its diagnostics with its clones.
-            diagnostics.push(scan.diagnostics().clone());
-        }
-
-        let token = scan.into_token();
+        let token = scan_token_at(snapshot, offset, LexerScanMode::Normal, &mut diagnostics);
         let reached_end = token.is_end_of_file();
 
         offset = token.full_range().end();
         tokens.push(token);
 
         if reached_end {
-            return LexResult::new(tokens, DiagnosticBag::merged_all(&diagnostics));
+            return LexResult::new(tokens, diagnostics);
         }
     }
 }
