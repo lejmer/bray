@@ -152,11 +152,6 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
 
     let (mut admitted, address) = trusted begin_child(owner, admission);
 
-    if address == 0
-    {
-        return 0;
-    }
-
     // Successful resident admission establishes the new child owner. These local
     // writes only connect the returned header to the already retained parent.
     let connect = trusted lambda(

@@ -669,25 +669,15 @@ macro_rules! runtime_role_catalog {
                 capabilities: [],
                 effects: [DestroyPanicReport]
             }
-            ActivationPublication {
-                "Publish initialized activation backing before transferring its token.", "activation_publication",
-                native: (ACTIVATION_PUBLICATION_SYMBOL = "bray_runtime_activation_publication", [Pointer] -> U32),
-                service: Host,
+            FrameClaim {
+                "Take the admitted storage and the report record of a new frame.", "frame_claim",
+                native: (FRAME_CLAIM_SYMBOL = "bray_runtime_frame_claim", [Pointer, Pointer] -> Void),
+                service: Report,
                 call_hook: (),
-                compiler: C [Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("activation.publication"), host_control: false,
+                compiler: C [Pointer, Pointer] -> Void,
+                owner: Bootstrap, availability: All, bootstrap: ("outgoing.frame_claim"), host_control: false,
                 capabilities: [],
                 effects: [ActivateCleanupStorage]
-            }
-            CleanupStorageRelease {
-                "Release concrete backing after its final initialized user.", "cleanup_storage_release",
-                native: (CLEANUP_STORAGE_RELEASE_SYMBOL = "bray_runtime_cleanup_storage_release", [Pointer] -> U32),
-                service: Host,
-                call_hook: (),
-                compiler: C [Pointer] -> U32,
-                owner: Bootstrap, availability: All, bootstrap: ("storage.retire"), host_control: false,
-                capabilities: [],
-                effects: [ReleaseCleanupStorage]
             }
             OutgoingAdmission {
                 "Reserve local outgoing records before accepting an owner.", "outgoing_admission",
@@ -731,20 +721,20 @@ macro_rules! runtime_role_catalog {
             }
             OutgoingActivation {
                 "Activate an admitted outgoing record before entering a local cleanup action.", "outgoing_activation",
-                native: (OUTGOING_ACTIVATION_SYMBOL = "bray_runtime_outgoing_activation", [Pointer, Pointer] -> Usize),
+                native: (OUTGOING_ACTIVATION_SYMBOL = "bray_runtime_outgoing_activation", [] -> Usize),
                 service: Report,
                 call_hook: (),
-                compiler: C [Pointer, Pointer] -> Usize,
+                compiler: C [] -> Usize,
                 owner: Bootstrap, availability: All, bootstrap: ("outgoing.activation"), host_control: false,
                 capabilities: [],
                 effects: [TransferCleanupIncident]
             }
             OutgoingRetirement {
                 "Retire an action record or transfer it with its outgoing report.", "outgoing_retirement",
-                native: (OUTGOING_RETIREMENT_SYMBOL = "bray_runtime_outgoing_retirement", [Usize, Pointer, Pointer] -> Void),
+                native: (OUTGOING_RETIREMENT_SYMBOL = "bray_runtime_outgoing_retirement", [Usize, Pointer] -> Void),
                 service: Report,
                 call_hook: (),
-                compiler: C [Usize, Pointer, Pointer] -> Void,
+                compiler: C [Usize, Pointer] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("outgoing.retirement"), host_control: false,
                 capabilities: [],
                 effects: [TransferCleanupIncident]
@@ -850,7 +840,7 @@ macro_rules! runtime_role_catalog {
             }
             AwaitedFrameComposition {
                 "Compose one erased directly awaited frame into its parent.", "awaited_frame_composition",
-                native: (AWAITED_FRAME_COMPOSITION_SYMBOL = "bray_runtime_awaited_frame_composition", [InactiveFrame, U32, Usize, U8] -> Void),
+                native: (AWAITED_FRAME_COMPOSITION_SYMBOL = "bray_runtime_awaited_frame_composition", [Pointer, U32, Usize, U8] -> Void),
                 service: Execution,
                 call_hook: (),
                 compiler: Bray [] -> Void,

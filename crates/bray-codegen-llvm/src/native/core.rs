@@ -115,10 +115,7 @@ pub(crate) fn runtime_indirect_result_type<'context>(
 
     if matches!(
         result,
-        RuntimeAbiType::PanicReport
-            | RuntimeAbiType::RunOutcome
-            | RuntimeAbiType::FrameProgress
-            | RuntimeAbiType::InactiveFrame
+        RuntimeAbiType::PanicReport | RuntimeAbiType::RunOutcome | RuntimeAbiType::FrameProgress
     ) || uses_microsoft_x64_abi(target) && aggregate_is_indirect(result)
     {
         runtime_value_type(context, target, result)
@@ -208,21 +205,6 @@ pub(crate) fn frame_operation_function<'context>(
     module
         .get_function(symbol.name().as_str())
         .unwrap_or_else(|| panic!("protected-frame operation must be declared: {operation:?}"))
-}
-
-pub(crate) fn inactive_frame_type<'context>(
-    context: &'context Context,
-    target: &CodegenTarget,
-) -> StructType<'context> {
-    let pointer = context.ptr_type(AddressSpace::default());
-
-    context.struct_type(
-        &[
-            crate::mapping::cleanup::lease_type(context, target).into(),
-            pointer.into(),
-        ],
-        false,
-    )
 }
 
 pub(crate) fn frame_progress_type(context: &Context) -> StructType<'_> {
@@ -363,7 +345,6 @@ pub(super) fn aggregate_is_indirect(kind: RuntimeAbiType) -> bool {
             | RuntimeAbiType::RootStart
             | RuntimeAbiType::RunOutcome
             | RuntimeAbiType::TaskAllocation
-            | RuntimeAbiType::InactiveFrame
             | RuntimeAbiType::FrameProgress
     )
 }
@@ -389,7 +370,6 @@ pub(super) fn runtime_value_type<'context>(
         RuntimeAbiType::RunOutcome => run_outcome_type(context, target).into(),
         RuntimeAbiType::PanicReport => panic_report_type(context).into(),
         RuntimeAbiType::TaskAllocation => task_allocation_type(context).into(),
-        RuntimeAbiType::InactiveFrame => inactive_frame_type(context, target).into(),
         RuntimeAbiType::FrameProgress => frame_progress_type(context).into(),
     })
 }
@@ -415,7 +395,6 @@ pub(crate) fn frame_operation_type<'context>(
             ],
             false,
         ),
-        ProtectedFrameOperation::Destruction => context.void_type().fn_type(&[usize.into()], false),
         ProtectedFrameOperation::LifecycleResolution => context
             .void_type()
             .fn_type(&[pointer.into(), usize.into(), context.i32_type().into()], false),
@@ -461,26 +440,6 @@ mod tests {
             ] {
                 assert_eq!(data.offset_of_element(&report, element), Some(offset));
             }
-        }
-    }
-
-    #[test]
-    fn inactive_tokens_retain_the_complete_native_lease_on_every_target() {
-        let context = Context::create();
-
-        for native in NativeTarget::ALL {
-            let target = CodegenTarget::for_native(native);
-
-            let machine =
-                crate::machine::LlvmTargetMachine::create(&target).expect("native target must create an LLVM machine");
-
-            let data = machine.target_data();
-            let token = super::inactive_frame_type(&context, &target);
-
-            assert_eq!(data.get_store_size(&token), 48, "{native:?}");
-            assert_eq!(data.get_abi_alignment(&token), 8, "{native:?}");
-            assert_eq!(data.offset_of_element(&token, 0), Some(0), "{native:?}");
-            assert_eq!(data.offset_of_element(&token, 1), Some(40), "{native:?}");
         }
     }
 
@@ -650,11 +609,6 @@ mod tests {
         assert_eq!(
             parameters.first().copied(),
             Some(super::pointer_integer_type(&context, &target).into())
-        );
-
-        assert_ne!(
-            parameters.first().copied(),
-            Some(super::inactive_frame_type(&context, &target).into())
         );
     }
 

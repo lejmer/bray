@@ -30,16 +30,10 @@ pub(super) fn declare<'context>(
     let completion = types.map(descriptor.result_type())?;
     let word = crate::native::pointer_integer_type(context, request.target());
 
-    let offsets = [
-        context_type.count_fields() - 1,
-        super::support::FRAME_COMPLETION_FIELD,
-    ]
-    .map(|field| {
-        types
-            .target_data()
-            .offset_of_element(&context_type, field)
-            .expect("frame header and completion are concrete struct fields")
-    });
+    let completion_offset = types
+        .target_data()
+        .offset_of_element(&context_type, super::support::FRAME_COMPLETION_FIELD)
+        .expect("the completion is a concrete struct field");
 
     let state = if needs_certain_thread(descriptor) {
         frame_operation_function(module, request, instance, ProtectedFrameOperation::StateDescription)
@@ -55,7 +49,6 @@ pub(super) fn declare<'context>(
         ProtectedFrameOperation::TaskBroadcast,
         ProtectedFrameOperation::LifecycleResolution,
         ProtectedFrameOperation::CompletionMove,
-        ProtectedFrameOperation::Destruction,
     ]
     .map(|operation| {
         frame_operation_function(module, request, instance, operation)
@@ -69,8 +62,7 @@ pub(super) fn declare<'context>(
         storage
             .get_initializer()
             .expect("concrete storage layout is initialized before its activation descriptor"),
-        word.const_int(offsets[0], false).into(),
-        word.const_int(offsets[1], false).into(),
+        word.const_int(completion_offset, false).into(),
         word.const_int(types.target_data().get_store_size(&completion), false).into(),
         word.const_int(u64::from(types.target_data().get_abi_alignment(&completion)), false)
             .into(),
@@ -90,7 +82,6 @@ pub(super) fn declare<'context>(
         callbacks[2].into(),
         callbacks[3].into(),
         callbacks[4].into(),
-        callbacks[5].into(),
     ]);
 
     let name = format!(
@@ -197,13 +188,13 @@ pub(super) fn translate_state_callback<'context>(
                 u64::from(lane_requirements),
             )?;
 
-            // Abandonment selects cancellation before this switch. Other resolution,
-            // result movement and empty backing release execute no source cleanup.
+            // Abandonment selects cancellation before this switch. Other resolution
+            // and result movement execute no source cleanup.
             let ordinals: &[u64] = match index {
                 0 => &[0],
                 1 => &[1],
                 2 => &[2],
-                3 => &[3, 4, 5],
+                3 => &[3, 4],
                 _ => unreachable!("source metadata has three checked entry kinds"),
             };
 

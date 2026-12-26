@@ -600,13 +600,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 let outcome = self.checked_call_panic_report_context()?;
 
-                let frame_type = self.frame_context().expect("await belongs to a protected frame");
-
                 let frame = self.frame_context_pointer()?;
 
-                let header = crate::translation::frame::header_pointer(&self.builder, frame_type, frame)?;
-
-                self.invoke_native_runtime(runtime, &[header.into(), outcome.into()])?;
+                self.invoke_native_runtime(runtime, &[frame.into(), outcome.into()])?;
 
                 self.set_pending_call_context(outcome)?;
 
@@ -648,7 +644,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.load_value(selected, semantic, "awaited.result").map(Some)
             }
             MirAsyncOperation::StartTask { value, allocation, start, .. } => {
-                let frame = self.native_inactive_frame(value)?;
+                let frame = self.inactive_frame(value)?;
                 let task = self.start_native_task(*allocation, *start, frame)?;
 
                 Ok(Some(task.into()))

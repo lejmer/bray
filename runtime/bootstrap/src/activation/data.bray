@@ -3,7 +3,6 @@ trusted internal module bray.runtime.bootstrap.activation;
 
 using core.memory;
 using internal bray.runtime.bootstrap;
-using std.memory;
 
 // All pointers in this record refer to immutable compiler or native-provider data.
 // Their producer retains that provider until the admitted frame is released.
@@ -12,7 +11,6 @@ using std.memory;
 internal struct Descriptor
 {
     storage: bray.runtime.bootstrap.storage.Descriptor;
-    header: usize;
     completion: usize;
     completion_bytes: usize;
     completion_align: usize;
@@ -24,17 +22,6 @@ internal struct Descriptor
     broadcast: core.memory.SharedPointer<u8>;
     resolve: core.memory.SharedPointer<u8>;
     move_completion: core.memory.SharedPointer<u8>;
-    destroy: core.memory.SharedPointer<u8>;
-}
-
-// Crossing the native boundary copies a lease, never its ownership. Activation
-// checks the resident slot and its phase before consuming the inactive token.
-@copy
-@layout(c)
-internal struct Inactive
-{
-    lease: bray.runtime.bootstrap.storage.Lease;
-    descriptor: DataPointer<Descriptor>;
 }
 
 @layout(c)
@@ -56,14 +43,12 @@ internal struct Step
     payload: usize;
 }
 
-// The exclusive run dispatcher owns these links in the admitted frame itself.
+// Every frame starts with its header. The exclusive run dispatcher owns the links in it.
 // No mutable borrow of this header crosses a source callback.
 @layout(c)
 internal struct Header
 {
-    lease: bray.runtime.bootstrap.storage.Lease;
     descriptor: DataPointer<Descriptor>;
-    context: usize;
     mut parent: usize;
     mut child: usize;
     mut current: usize;

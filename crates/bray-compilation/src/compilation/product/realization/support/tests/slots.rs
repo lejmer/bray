@@ -64,7 +64,7 @@ fn a_slot_buffer_admits_its_traversal_when_it_is_made() {
 
     let frames = calls
         .iter()
-        .map(|(instance, _, _)| instance.generated_lifecycle_reference())
+        .map(|(instance, _)| instance.generated_lifecycle_reference())
         .collect::<Vec<_>>();
 
     assert_eq!(

@@ -25,9 +25,9 @@ internal struct ReportPool
     mut available: usize;
     mut total: usize;
     mut credits: usize;
-    mut storage: std.memory.RawBuffer<bray.runtime.bootstrap.storage.Shape>?;
-    mut next_epoch: u64;
-    mut remaining_epochs: u64;
+    // The memory that the blocks of all classes are part of.
+    mut regions: std.memory.RawBuffer<std.memory.RawBuffer<u8>>?;
+    mut classes: [bray.runtime.bootstrap.storage.Class; bray.runtime.bootstrap.storage.CLASS_COUNT];
 }
 
 trusted internal func slab_index(pos pool: &mut ReportPool) -> &mut std.memory.RawBuffer<ReportSlab>

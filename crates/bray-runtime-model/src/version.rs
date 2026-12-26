@@ -11,18 +11,15 @@ pub enum ProtectedFrameAbiOperation {
     LifecycleResolution,
     /// Move an initialized completion value out of the frame.
     CompletionMove,
-    /// Infallibly destroy terminal frame storage.
-    Destruction,
 }
 
 impl ProtectedFrameAbiOperation {
     /// Every protected-frame operation in deterministic ABI order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 4] = [
         Self::Resume,
         Self::TaskBroadcast,
         Self::LifecycleResolution,
         Self::CompletionMove,
-        Self::Destruction,
     ];
 
     /// Returns the stable machine key for this operation.
@@ -32,7 +29,6 @@ impl ProtectedFrameAbiOperation {
             Self::TaskBroadcast => "task_broadcast",
             Self::LifecycleResolution => "lifecycle_resolution",
             Self::CompletionMove => "completion_move",
-            Self::Destruction => "destruction",
         }
     }
 }
@@ -44,7 +40,6 @@ pub struct ProtectedFrameAbiVersions {
     task_broadcast: RuntimeAbiVersion,
     lifecycle_resolution: RuntimeAbiVersion,
     completion_move: RuntimeAbiVersion,
-    destruction: RuntimeAbiVersion,
 }
 
 impl ProtectedFrameAbiVersions {
@@ -54,20 +49,18 @@ impl ProtectedFrameAbiVersions {
         task_broadcast: RuntimeAbiVersion,
         lifecycle_resolution: RuntimeAbiVersion,
         completion_move: RuntimeAbiVersion,
-        destruction: RuntimeAbiVersion,
     ) -> Self {
         Self {
             resume,
             task_broadcast,
             lifecycle_resolution,
             completion_move,
-            destruction,
         }
     }
 
     /// Creates a version set when every operation uses one ABI version.
     pub const fn uniform(version: RuntimeAbiVersion) -> Self {
-        Self::new(version, version, version, version, version)
+        Self::new(version, version, version, version)
     }
 
     /// Returns the version of one protected-frame operation.
@@ -77,7 +70,6 @@ impl ProtectedFrameAbiVersions {
             ProtectedFrameAbiOperation::TaskBroadcast => self.task_broadcast,
             ProtectedFrameAbiOperation::LifecycleResolution => self.lifecycle_resolution,
             ProtectedFrameAbiOperation::CompletionMove => self.completion_move,
-            ProtectedFrameAbiOperation::Destruction => self.destruction,
         }
     }
 
@@ -107,7 +99,6 @@ impl ProtectedFrameAbiVersions {
                 other.completion_move,
                 ProtectedFrameAbiOperation::CompletionMove,
             )?,
-            merge_version(self.destruction, other.destruction, ProtectedFrameAbiOperation::Destruction)?,
         ))
     }
 }

@@ -36,14 +36,9 @@ pub(crate) fn translate_protected_instance<'context, 'request>(
     let layout = FrameLayout::new(storage.name().as_str(), instance, types)?;
     let context_type = layout.context_type();
 
-    let identity = instance
-        .protected_frame_identity()
-        .expect("protected frame has a concrete instance identity");
-
     let value = crate::mapping::cleanup::descriptor_value(
         context,
         request.target(),
-        identity.digest(),
         types.target_data().get_store_size(&context_type),
         types.target_data().get_abi_alignment(&context_type),
     );
@@ -141,8 +136,6 @@ fn translate_constructor<'context>(
     let storage = super::storage::claim(module, request, instance, layout, activation, &builder, types)?;
 
     initialize_parameters(&builder, function, symbol.signature(), instance, layout, storage, types)?;
-
-    super::storage::publish(module, request, layout.context_type(), storage, activation, &builder, types)?;
 
     let result_type = match symbol.signature().result() {
         CodegenResultMapping::Direct { ty, .. } | CodegenResultMapping::Indirect { pointee: ty, .. } => {

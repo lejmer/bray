@@ -202,7 +202,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         if let Some(frame_context) = self.frame_context() {
             let pointer = self.frame_context_pointer()?;
 
-            let state_pointer = llvm(self.builder.build_struct_gep(frame_context, pointer, 0, "frame.state.pointer"))?;
+            let state_pointer = llvm(self.builder.build_struct_gep(
+                frame_context,
+                pointer,
+                crate::translation::frame::FRAME_STATE_FIELD,
+                "frame.state.pointer",
+            ))?;
 
             let state = self.types.context().i32_type().const_int(u64::from(resume_state.raw()), false);
 

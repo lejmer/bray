@@ -5,7 +5,8 @@ using core.target;
 using internal bray.runtime.bootstrap;
 using std.memory;
 
-trusted internal func retire(pos mut cursor: Cursor, pos driver: usize) -> (bray.runtime.bootstrap.ReportRecords, u32)
+// Ends a committed child and gives its outcome to its parent. Returns the report records that the child did not use.
+trusted internal func retire(pos mut cursor: Cursor) -> bray.runtime.bootstrap.ReportRecords
     requires(
         trusted selected(cursor = &cursor),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -16,30 +17,17 @@ trusted internal func retire(pos mut cursor: Cursor, pos driver: usize) -> (bray
 
     let consuming = trusted lambda(
         pos mut cursor: Cursor,
-        pos driver: usize,
-    ) -> (
-            Cursor,
-            bray.runtime.bootstrap.activation.Progress,
-            bray.runtime.bootstrap.ReportRecords,
-            u32,
-            bray.runtime.bootstrap.activation.Progress
-        )
-        requires(
-            trusted selected(cursor = &cursor),
-            trusted bray.runtime.bootstrap.entry.native_entry(),
-            trusted bray.runtime.bootstrap.pool.protocol_access()
-        )
+        pos parent: usize
+    ) -> (Cursor, bray.runtime.bootstrap.ReportRecords, bray.runtime.bootstrap.activation.Progress)
+        requires(trusted selected(cursor = &cursor), trusted bray.runtime.bootstrap.pool.protocol_access())
         ensures(
             trusted selected(cursor = &result.0),
             trusted bray.runtime.bootstrap.pool.protocol_access(),
-            trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.1.report),
-            trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.4.report),
+            trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.2.report),
         )
         uses(intrinsic)
     {
-        let header = trusted bray.runtime.bootstrap.activation.execution.read(&mut cursor);
-
-        if header.parent == 0
+        if parent == 0
         {
             trusted core.target.abort();
         }
@@ -54,85 +42,48 @@ trusted internal func retire(pos mut cursor: Cursor, pos driver: usize) -> (bray
 
         trusted permit(&mut cursor);
 
-        // Admission precedes all mutation. On deferral, both headers and their links
-        // remain intact. On success, only the retained parent may be accessed again.
-        let (progress, mut remaining, status, mut outcome) =
-            trusted bray.runtime.bootstrap.activation.execution.destroy(&mut cursor, driver);
+        let (mut remaining, mut outcome) = trusted bray.runtime.bootstrap.activation.execution.destroy(&mut cursor);
 
-        if status == bray.runtime.bootstrap.STATUS_SUCCESS
-        {
-            cursor.pointer = trusted core.target.from_exposed_address<bray.runtime.bootstrap.activation.Header>(
-                address = header.parent
-            );
-
-            // The parent can already carry a panic. Its cleanup then keeps this report as a suppressed entry, which
-            // needs the record that the retired frame no longer uses.
-            if remaining.count != 0
-            {
-                outcome.report = trusted bray.runtime.bootstrap.activation.execution.admitted_report(
-                    trusted bray.runtime.bootstrap.activation.execution.take_report(&mut outcome),
-                    &mut remaining
-                );
-            }
-        }
-
-        return (cursor, progress, remaining, status, outcome);
-    };
-
-    let (ancestor, progress, remaining, status, outcome) = trusted consuming(cursor, driver);
-
-    if status != bray.runtime.bootstrap.STATUS_SUCCESS
-    {
-        return (remaining, status);
-    }
-
-    let report = trusted lambda(
-        pos mut first: bray.runtime.bootstrap.activation.Progress,
-        pos second: bray.runtime.bootstrap.activation.Progress,
-    ) -> bray.runtime.bootstrap.activation.Progress
-        requires(
-            trusted bray.runtime.bootstrap.pool.protocol_access(),
-            trusted bray.runtime.bootstrap.native_report_callbacks(report = &first.report),
-            trusted bray.runtime.bootstrap.native_report_callbacks(report = &second.report),
-        )
-        ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
-    {
-        // The second report owns its provider independently. Reporting the first
-        // record's previous primary cannot consume this retained report owner.
-        trusted bray.runtime.bootstrap.activation.execution.report_unreceived(
-            trusted bray.runtime.bootstrap.activation.execution.take_report(&mut first)
+        cursor.pointer = trusted core.target.from_exposed_address<bray.runtime.bootstrap.activation.Header>(
+            address = parent
         );
 
-        return second;
+        // The parent can already carry a panic. Its cleanup then keeps this report as a suppressed entry, which needs
+        // the record that the retired frame no longer uses.
+        if remaining.count != 0
+        {
+            outcome.report = trusted bray.runtime.bootstrap.activation.execution.admitted_report(
+                trusted bray.runtime.bootstrap.activation.execution.take_report(&mut outcome),
+                &mut remaining
+            );
+        }
+
+        return (cursor, remaining, outcome);
     };
 
-    let (retained, discarded) = trusted deliver(ancestor, before.disposition, progress, outcome);
+    let (ancestor, remaining, outcome) = trusted consuming(cursor, before.parent);
+
+    let mut discarded = trusted deliver(ancestor, before.disposition, outcome);
 
     // All header access has ended before report disposal can invoke native code.
-    let mut incident = trusted report(discarded, retained);
-
     trusted bray.runtime.bootstrap.activation.execution.report_unreceived(
-        trusted bray.runtime.bootstrap.activation.execution.take_report(&mut incident)
+        trusted bray.runtime.bootstrap.activation.execution.take_report(&mut discarded)
     );
 
-    return (remaining, status);
+    return remaining;
 }
 
+// Returns the outcome that the parent does not receive.
 trusted internal func deliver(
     pos mut cursor: Cursor,
     pos disposition: u32,
-    pos progress: bray.runtime.bootstrap.activation.Progress,
     pos incoming: bray.runtime.bootstrap.activation.Progress,
-) -> (bray.runtime.bootstrap.activation.Progress, bray.runtime.bootstrap.activation.Progress)
+) -> bray.runtime.bootstrap.activation.Progress
     requires(
         trusted selected(cursor = &cursor),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &progress.report),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &incoming.report),
     )
-    ensures(
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.0.report),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.1.report),
-    )
+    ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
     uses(intrinsic)
 {
     trusted select(&mut cursor);
@@ -146,13 +97,13 @@ trusted internal func deliver(
         trusted core.target.abort();
     }
 
-    // The returned reports are independent owners removed from the retired child.
+    // The returned outcome is an independent owner removed from the retired child.
     // Only the retained parent's empty delivery slot changes, without callbacks.
     if disposition != 0
     {
         if parent.phase == bray.runtime.bootstrap.activation.CLEANUP
         {
-            return (progress, incoming);
+            return incoming;
         }
 
         // Abandonment has no result to install. No code receives the report of a
@@ -169,11 +120,11 @@ trusted internal func deliver(
                 report = bray.runtime.bootstrap.empty_panic_report()
             };
 
-            return (progress, incoming);
+            return incoming;
         }
     }
 
     parent.incoming = incoming;
 
-    return (progress, bray.runtime.bootstrap.activation.empty_progress());
+    return bray.runtime.bootstrap.activation.empty_progress();
 }

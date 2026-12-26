@@ -8,85 +8,16 @@ using internal bray.runtime.bootstrap.activation;
 using internal bray.runtime.bootstrap.activation.run;
 using internal bray.runtime.bootstrap.activation.execution;
 
-// Retirement consumes frame access while retaining the independent cell claim.
-// No path projects the old header after its producer's destroy callback.
-trusted internal func retire_dispatch(pos owner: &Dispatch) -> bool
+// Retirement consumes frame access while retaining the independent cell claim. Nothing reaches the frame afterward.
+trusted internal func retire_dispatch(pos owner: &Dispatch)
     requires(
         owner.active,
         owner.root != 0,
         trusted dispatch_acquired(owner = &owner.acquisition),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access()
     )
     ensures(trusted dispatch_acquired(owner = &owner.acquisition))
     uses(intrinsic)
-{
-    let (progress, unused, status, outcome) = trusted retire_frame(owner);
-
-    // The frame can only end on another thread.
-    if status == 6
-    {
-        return false;
-    }
-
-    if status != 0
-    {
-        trusted core.target.abort();
-    }
-
-    let report = trusted lambda(
-        pos mut first: bray.runtime.bootstrap.activation.Progress,
-        pos second: bray.runtime.bootstrap.activation.Progress
-    ) -> bray.runtime.bootstrap.activation.Progress
-        requires(
-            trusted bray.runtime.bootstrap.pool.protocol_access(),
-            trusted bray.runtime.bootstrap.native_report_callbacks(report = &first.report),
-            trusted bray.runtime.bootstrap.native_report_callbacks(report = &second.report)
-        )
-        ensures(trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.report))
-    {
-        trusted bray.runtime.bootstrap.activation.execution.report_unreceived(
-            trusted bray.runtime.bootstrap.activation.execution.take_report(&mut first)
-        );
-
-        return second;
-    };
-
-    let mut incident = trusted report(progress, outcome);
-
-    trusted bray.runtime.bootstrap.activation.execution.report_unreceived(
-        trusted bray.runtime.bootstrap.activation.execution.take_report(&mut incident)
-    );
-
-    _ = trusted bray.runtime.bootstrap.consume_record_values(unused, 0);
-
-    trusted finish_retirement(owner);
-
-    return true;
-}
-
-trusted internal func retire_frame(
-    pos owner: &Dispatch
-) -> (
-        bray.runtime.bootstrap.activation.Progress,
-        bray.runtime.bootstrap.ReportRecords,
-        u32,
-        bray.runtime.bootstrap.activation.Progress
-    )
-    requires(
-        owner.active,
-        owner.root != 0,
-        trusted dispatch_acquired(owner = &owner.acquisition),
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-    ensures(
-        trusted dispatch_acquired(owner = &owner.acquisition),
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.0.report),
-        trusted bray.runtime.bootstrap.native_report_callbacks(report = &result.3.report)
-    )
 {
     let mut selected = trusted cursor(owner);
 
@@ -97,14 +28,23 @@ trusted internal func retire_frame(
         )
         ensures(
             trusted bray.runtime.bootstrap.activation.run.selected(cursor = &selected.*),
-            trusted bray.runtime.bootstrap.activation.execution.retiring(pointer = selected.pointer),
-            trusted bray.runtime.bootstrap.activation.execution.observed(pointer = selected.pointer)
+            trusted bray.runtime.bootstrap.activation.execution.retiring(pointer = selected.pointer)
         )
         executes(pure, total) {};
 
     trusted permit(owner, &mut selected);
 
-    return trusted bray.runtime.bootstrap.activation.execution.destroy(&mut selected, owner.driver);
+    let (unused, outcome) = trusted bray.runtime.bootstrap.activation.execution.destroy(&mut selected);
+
+    // The dispatch that finished the task took its outcome.
+    if outcome.kind != 0
+    {
+        trusted core.target.abort();
+    }
+
+    _ = trusted bray.runtime.bootstrap.consume_record_values(unused, 0);
+
+    trusted finish_retirement(owner);
 }
 
 trusted internal func finish_retirement(pos owner: &Dispatch)

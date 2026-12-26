@@ -420,7 +420,6 @@ pub(super) fn read_runtime_requirements(
             read_version(reader)?,
             read_version(reader)?,
             read_version(reader)?,
-            read_version(reader)?,
         )),
         actual => {
             return Err(invalid_discriminant(InterfaceValidationField::FrameAbi, u64::from(actual)));

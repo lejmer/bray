@@ -11,6 +11,7 @@ trusted internal func snapshot(
 ) -> bray.runtime.bootstrap.activation.requirements.Execution
     requires(trusted owned(root = root))
     ensures(trusted owned(root = root))
+    uses(intrinsic)
 {
     let acquire = trusted lambda(pos root: DataPointer<bray.runtime.bootstrap.activation.Header>) -> Cursor
         requires(trusted owned(root = root))
@@ -24,6 +25,10 @@ trusted internal func snapshot(
         };
     };
 
+    let retained = trusted lambda(pos root: DataPointer<bray.runtime.bootstrap.activation.Header>)
+        ensures(trusted owned(root = root))
+        executes(pure, total) {};
+
     let mut cursor = trusted acquire(root);
 
     trusted current(&mut cursor);
@@ -31,27 +36,41 @@ trusted internal func snapshot(
     let header = trusted bray.runtime.bootstrap.activation.execution.read(&mut cursor);
     let root_state = trusted bray.runtime.bootstrap.activation.execution.read(&mut cursor, root = true);
 
+    // Nothing of a committed frame runs any more. Its parent continues, so its requirements decide.
+    if root_state.broadcast_next == 0 && (header.phase == bray.runtime.bootstrap.activation.COMMITTED || header.phase ==
+        bray.runtime.bootstrap.activation.TERMINAL && (header.kind != 1 || header.disposition != 0))
+    {
+        let continuing: bray.runtime.bootstrap.activation.requirements.Execution =
+        {
+            address = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(cursor.pointer),
+            state = header.state,
+            requirements =
+            {
+                affinity = header.retained_affinity,
+                lanes = header.retained_lanes
+            },
+            origin = if header.retained_affinity == 1
+            {
+                yield header.retained_origin;
+            }
+            else
+            {
+                yield header.origin;
+            }
+        };
+
+        retained(root);
+
+        return continuing;
+    }
+
     let (operation, argument): (u32, usize) = if root_state.broadcast_next != 0
     {
         yield (2, 0);
     }
     else if header.phase == bray.runtime.bootstrap.activation.TERMINAL
     {
-        yield (
-            if header.kind == 1 && header.disposition == 0
-            {
-                yield 4;
-            }
-            else
-            {
-                yield 5;
-            },
-            0
-        );
-    }
-    else if header.phase == bray.runtime.bootstrap.activation.COMMITTED
-    {
-        yield (5, 0);
+        yield (4, 0);
     }
     else
     {
@@ -64,10 +83,6 @@ trusted internal func snapshot(
         operation,
         argument
     );
-
-    let retained = trusted lambda(pos root: DataPointer<bray.runtime.bootstrap.activation.Header>)
-        ensures(trusted owned(root = root))
-        executes(pure, total) {};
 
     retained(root);
 

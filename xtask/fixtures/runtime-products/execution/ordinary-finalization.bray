@@ -274,11 +274,18 @@ async func reject_generator_admission()
 {
     _ = catch
     {
+        // Each list reserves storage for its cleanup. Together they need more than earlier frames left free.
         let owners =
         {
-            each item in 0..0
+            each list in 0..256
             {
-                yield FirstAdmissionOwner {};
+                yield
+                {
+                    each item in 0..0
+                    {
+                        yield FirstAdmissionOwner {};
+                    }
+                };
             }
         };
 
@@ -347,8 +354,7 @@ trusted async func main()
         "reported error, its inactive capture or its owner were not destroyed"
     );
 
-    // The future is admitted before denial; the empty generator's distinct
-    // element type has not registered its local cleanup storage yet.
+    // The future is admitted before denial. The cleanup of its lists still needs storage.
     let initial = reject_generator_admission();
 
     core.atomic.store<u32, 4>(&ALLOCATIONS, trusted deny_allocation());

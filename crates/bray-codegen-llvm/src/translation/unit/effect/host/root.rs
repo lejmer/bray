@@ -149,28 +149,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             &[backing.into()],
         )?;
 
-        let context = crate::translation::unit::support::extract_value(&self.builder, inactive, 0)?;
-
-        let context = pointer_value(context).expect("inactive root frames must contain a pointer context");
-
-        let descriptor =
-            crate::translation::unit::support::extract_value(&self.builder, inactive, 1)?.into_pointer_value();
-
-        let frame = crate::native::activation::inactive_token(
-            self.types.context(),
-            self.request.target(),
-            &self.builder,
-            context,
-            descriptor,
-        )?;
-
-        let frame_storage = self.allocate_temporary(frame.get_type(), "root.frame.transfer.storage")?;
-
-        llvm(self.builder.build_store(frame_storage, frame))?;
+        let frame = crate::translation::unit::support::extract_value(&self.builder, inactive, 0)?;
+        let frame = pointer_value(frame).expect("inactive root frames must contain a pointer context");
 
         let usize = crate::native::pointer_integer_type(self.types.context(), self.request.target());
 
-        let frame_transfer = llvm(self.builder.build_ptr_to_int(frame_storage, usize, "root.frame.transfer"))?;
+        let frame_transfer = llvm(self.builder.build_ptr_to_int(frame, usize, "root.frame.transfer"))?;
 
         let start = self
             .invoke_native_runtime(runtime, &[frame_transfer.into(), outcome.into()])?
@@ -199,7 +183,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         // Root startup takes the inactive frame only on success. A rejected
         // host-owned frame still owes capture cleanup before product teardown.
-        self.resolve_rejected_frame(frame_storage, runtime.abi_version(), outcome)?;
+        self.resolve_rejected_frame(frame, runtime.abi_version(), outcome)?;
 
         llvm(self.builder.build_unconditional_branch(joined))?;
         self.builder.position_at_end(joined);

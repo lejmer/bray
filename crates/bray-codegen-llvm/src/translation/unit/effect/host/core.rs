@@ -444,7 +444,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let pointer = self.frame_context_pointer()?;
 
-        let state_pointer = llvm(self.builder.build_struct_gep(frame_context, pointer, 0, "frame.state.pointer"))?;
+        let state_pointer = llvm(self.builder.build_struct_gep(
+            frame_context,
+            pointer,
+            crate::translation::frame::FRAME_STATE_FIELD,
+            "frame.state.pointer",
+        ))?;
 
         let completion_state = if matches!(state, bray_ir::MirTaskTerminalState::Completed(_)) {
             self.unit
@@ -532,7 +537,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (_, offset) = crate::translation::frame::present_completion_value(mapping);
 
-        let flag = crate::translation::frame::present_completion_flag(context, &self.builder, frame)?;
+        let flag =
+            crate::translation::frame::present_completion_flag(context, self.request.target(), &self.builder, frame)?;
 
         let flag = llvm(self.builder.build_load(context.i8_type(), flag, "frame.present"))?.into_int_value();
         let takes_present = crate::translation::unit::nonzero_integer(&self.builder, flag, "frame.takes_present")?;

@@ -365,8 +365,8 @@ typedef struct
 } CleanupBundle;
 
 extern void bray_runtime_outgoing_admission(const CleanupBundle* bundle, RunOutcome* outcome);
-extern uintptr_t bray_runtime_outgoing_activation(const void* descriptor, void* lease);
-extern void bray_runtime_outgoing_retirement(uintptr_t record, const void* lease, RunOutcome* outcome);
+extern uintptr_t bray_runtime_outgoing_activation(void);
+extern void bray_runtime_outgoing_retirement(uintptr_t record, RunOutcome* outcome);
 extern void bray_runtime_outgoing_discharge(const CleanupBundle* bundle);
 
 static void reenter_pool_on_release(void)
@@ -411,9 +411,9 @@ static void reentrant_release(uintptr_t message, uintptr_t length, RunOutcome* o
     if (admitted.state != 0)
         abort();
 
-    uintptr_t record = bray_runtime_outgoing_activation(NULL, NULL);
+    uintptr_t record = bray_runtime_outgoing_activation();
 
-    bray_runtime_outgoing_retirement(record, NULL, &admitted);
+    bray_runtime_outgoing_retirement(record, &admitted);
     bray_runtime_outgoing_discharge(&(CleanupBundle){1, NULL, 0});
 }
 
@@ -500,8 +500,8 @@ static int consume_after_allocator_failure(void)
     if (admission.state != 0)
         return 10;
 
-    uintptr_t first = bray_runtime_outgoing_activation(NULL, NULL);
-    uintptr_t second = bray_runtime_outgoing_activation(NULL, NULL);
+    uintptr_t first = bray_runtime_outgoing_activation();
+    uintptr_t second = bray_runtime_outgoing_activation();
 
     atomic_store(&reject_allocations, 1);
 
@@ -537,8 +537,8 @@ static int consume_after_allocator_failure(void)
 
     unsigned before = atomic_load(&allocation_attempts);
 
-    bray_runtime_outgoing_retirement(first, NULL, &primary);
-    bray_runtime_outgoing_retirement(second, NULL, &incident);
+    bray_runtime_outgoing_retirement(first, &primary);
+    bray_runtime_outgoing_retirement(second, &incident);
     bray_runtime_outgoing_discharge(&(CleanupBundle){2, NULL, 0});
 
     bray_runtime_panic_report_suppression(&primary.report, &incident.report);
@@ -593,7 +593,7 @@ static PanicReport nested_report(uintptr_t message)
     if (outcome.state != 0)
         abort();
 
-    uintptr_t record = bray_runtime_outgoing_activation(NULL, NULL);
+    uintptr_t record = bray_runtime_outgoing_activation();
 
     outcome = (RunOutcome){
         .state = 2,
@@ -605,7 +605,7 @@ static PanicReport nested_report(uintptr_t message)
         },
     };
 
-    bray_runtime_outgoing_retirement(record, NULL, &outcome);
+    bray_runtime_outgoing_retirement(record, &outcome);
     bray_runtime_outgoing_discharge(&bundle);
 
     return outcome.report;
@@ -1096,7 +1096,7 @@ static int check_pool_retirement(void)
     if (outcome.state != 0)
         return 43;
 
-    uintptr_t record = bray_runtime_outgoing_activation(NULL, NULL);
+    uintptr_t record = bray_runtime_outgoing_activation();
     unsigned before = atomic_load(&allocation_attempts);
 
     atomic_store(&reject_allocations, 1);
@@ -1104,7 +1104,7 @@ static int check_pool_retirement(void)
     if (shutdown_product() != 4)
         return 44;
 
-    bray_runtime_outgoing_retirement(record, NULL, &outcome);
+    bray_runtime_outgoing_retirement(record, &outcome);
     bray_runtime_outgoing_discharge(&(CleanupBundle){1, NULL, 0});
 
     uint32_t shutdown_status = shutdown_product();
@@ -1135,8 +1135,8 @@ static int check_pool_retirement(void)
     if (outcome.state != 0)
         return 47;
 
-    record = bray_runtime_outgoing_activation(NULL, NULL);
-    bray_runtime_outgoing_retirement(record, NULL, &outcome);
+    record = bray_runtime_outgoing_activation();
+    bray_runtime_outgoing_retirement(record, &outcome);
     bray_runtime_outgoing_discharge(&(CleanupBundle){1, NULL, 0});
 
     if (shutdown_product() != 0 || atomic_load(&live_allocations) != 0)
@@ -1147,29 +1147,17 @@ static int check_pool_retirement(void)
 
 typedef struct
 {
-    unsigned char identity[32];
     uintptr_t bytes;
     uintptr_t alignment;
-} CleanupShape;
-
-typedef struct
-{
-    uintptr_t domain;
-    uintptr_t shape;
-    uintptr_t slot;
-    uint64_t epoch;
-    uintptr_t address;
-} CleanupLease;
-
-extern uint32_t bray_runtime_cleanup_storage_release(CleanupLease*);
+} FrameStorage;
 
 static int check_cleanup_bundle(void)
 {
     unsigned admission_attempts = atomic_load(&allocation_attempts);
     size_t admission_bytes = atomic_load(&allocated_bytes);
 
-    CleanupShape shapes[2] = {{{3}, 65537, 4096}, {{3}, 65537, 4096}};
-    CleanupBundle bundle = {2, shapes, 2};
+    FrameStorage frames[2] = {{65537, 4096}, {65537, 4096}};
+    CleanupBundle bundle = {2, frames, 2};
     RunOutcome outcome = {0};
 
     bray_runtime_outgoing_admission(&bundle, &outcome);
@@ -1181,68 +1169,38 @@ static int check_cleanup_bundle(void)
         "cleanup bundle: allocations=%u bytes=%zu payload_bytes=%zu alignment=%zu\n",
         atomic_load(&allocation_attempts) - admission_attempts,
         atomic_load(&allocated_bytes) - admission_bytes,
-        2 * shapes[0].bytes,
-        shapes[0].alignment
+        2 * frames[0].bytes,
+        frames[0].alignment
     );
 
     atomic_store(&reject_allocations, 1);
+
     unsigned attempts = atomic_load(&allocation_attempts);
 
-    CleanupLease first = {0};
-
-    uintptr_t record = bray_runtime_outgoing_activation(&shapes[0], &first);
-    unsigned char* bytes = (unsigned char*)first.address;
-
-    bytes[0] = 11;
-    bytes[65536] = 17;
-
     bray_runtime_outgoing_discharge(&bundle);
 
-    // Storage in use stays with its owner when the bundle is reserved again.
-    CleanupBundle single = {1, shapes, 1};
-    CleanupLease other = {0};
-
-    bray_runtime_outgoing_admission(&single, &outcome);
-
-    uintptr_t other_record = bray_runtime_outgoing_activation(&shapes[0], &other);
-
-    if (outcome.state != 0 || other.address == first.address || other.address % shapes[0].alignment != 0)
-        return 69;
-
-    bray_runtime_outgoing_retirement(other_record, &other, &outcome);
-    bray_runtime_outgoing_discharge(&single);
-
-    if (bytes[0] != 11 || bytes[65536] != 17)
-        return 70;
-
-    bray_runtime_outgoing_retirement(record, &first, &outcome);
-
-    if (bray_runtime_cleanup_storage_release(&first) != 3 || atomic_load(&allocation_attempts) != attempts)
-        return 71;
-
+    // The same storage serves the next owner without another allocation.
     bray_runtime_outgoing_admission(&bundle, &outcome);
 
-    if (outcome.state != 0)
-        return 73;
+    if (outcome.state != 0 || atomic_load(&allocation_attempts) != attempts)
+        return 69;
 
     bray_runtime_outgoing_discharge(&bundle);
 
-    if (bray_runtime_cleanup_storage_release(&first) != 3 || atomic_load(&allocation_attempts) != attempts)
-        return 74;
-
-    CleanupShape invalid[2] = {shapes[0], {{4}, 64, 3}};
-    CleanupBundle rejected = {2, invalid, 2};
+    // A frame that no memory can hold fails the whole bundle and keeps nothing of it.
+    FrameStorage oversized[2] = {frames[0], {UINTPTR_MAX / 2, 64}};
+    CleanupBundle rejected = {2, oversized, 2};
 
     bray_runtime_outgoing_admission(&rejected, &outcome);
 
     if (outcome.state != 2 || outcome.report.cause != 4)
-        return 72;
+        return 70;
 
     outcome = (RunOutcome){0};
     bray_runtime_outgoing_admission(&bundle, &outcome);
 
-    if (outcome.state != 0)
-        return 75;
+    if (outcome.state != 0 || atomic_load(&allocation_attempts) != attempts)
+        return 71;
 
     bray_runtime_outgoing_discharge(&bundle);
     atomic_store(&reject_allocations, 0);
