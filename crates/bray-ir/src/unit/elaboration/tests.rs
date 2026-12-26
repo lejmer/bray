@@ -4,9 +4,10 @@ use bray_testing::test_bound_unit;
 
 use super::{
     MirCleanupPlan, MirCleanupScalars, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction, MirExitCleanup,
-    MirMatchedEnds, MirValueEnd, elaborate_cleanup, merge::merge_blocks,
+    MirMatchedEnds, MirValueEnd, elaborate_cleanup, merge::join_blocks,
 };
 use crate::test_support::{test_constant_value, test_other_type, test_target, test_type};
+use crate::unit::reconstruction::Edits;
 use crate::{
     MirAsyncOperation, MirBlockId, MirBlockKind, MirCallReportEdge, MirCleanupCollection, MirCleanupEdge,
     MirCleanupPhase, MirEdge, MirFrameDescriptor, MirFrameReference, MirFrameRetention, MirFrameState, MirFrameStateId,
@@ -974,7 +975,10 @@ fn a_run_of_blocks_becomes_one_block_and_keeps_the_order_in_which_it_reads_stora
 
     body.end(last, MirTerminatorKind::Return { value: Some(MirOperand::Value(returned)) });
 
-    let joined = merge_blocks(body.builder.finish(entry)).expect("joined body fits");
+    let joined = join_blocks(Edits::none(&body.builder.finish(entry)))
+        .expect("joined body fits")
+        .expect("the blocks join");
+
     let stores = joined.operations().len();
 
     assert_eq!(joined.blocks().len(), 1);
@@ -1017,7 +1021,7 @@ fn a_value_read_from_storage_is_not_carried_past_a_write_to_it() {
 
     body.end(last, MirTerminatorKind::Return { value: Some(MirOperand::Value(read)) });
 
-    let joined = merge_blocks(body.builder.finish(entry)).expect("unchanged body fits");
+    let joined = join_blocks(Edits::none(&body.builder.finish(entry))).expect("unchanged body fits");
 
-    assert_eq!(joined.blocks().len(), 2);
+    assert!(joined.is_none());
 }
