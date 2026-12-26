@@ -68,6 +68,16 @@ impl SourceStore {
         Ok(self.insert_loaded_snapshot(snapshot))
     }
 
+    /// Replaces each snapshot that `previous` also holds, so that both stores share it and what was derived from its text.
+    pub fn share_snapshots(&mut self, previous: &Self) {
+        for (snapshot, previous) in self.snapshots.iter_mut().zip(&previous.snapshots) {
+            if snapshot == previous {
+                // The stores share the Arc-backed snapshot.
+                snapshot.clone_from(previous);
+            }
+        }
+    }
+
     /// Returns the source snapshot for `source_id`.
     pub fn get(&self, source_id: SourceId) -> Option<&SourceSnapshot> {
         self.snapshots.get(source_id.to_index()?)

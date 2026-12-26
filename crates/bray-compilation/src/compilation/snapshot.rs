@@ -18,7 +18,7 @@ impl Compilation {
     /// The current snapshot remains independently usable after the revised
     /// snapshot is created.
     pub fn updated(&self, request: CompilationRequest) -> Self {
-        let mut updated = Self::load_inner(request, self.state.codegen.clone());
+        let mut updated = Self::load_inner(request, self.state.codegen.clone(), Some(&self.state.sources));
 
         if self.state.package_identity != updated.state.package_identity || self.state.fact_runtime.is_worn_out() {
             return updated;
@@ -76,8 +76,6 @@ impl Compilation {
 }
 
 fn reuse_resolved_queries(previous: &super::state::CompilationState, updated: &mut super::state::CompilationState) {
-    updated.sources = shared_sources(&previous.sources, &updated.sources);
-
     fork_semantic_values(previous, updated);
 
     let worker_budget = updated.options.worker_budget();
@@ -333,23 +331,6 @@ fn fork_semantic_values(previous: &super::state::CompilationState, updated: &mut
     };
 
     updated.semantic_values = std::sync::OnceLock::from(previous_store.fork());
-}
-
-fn shared_sources(previous: &SourceStore, updated: &SourceStore) -> SourceStore {
-    // Cloning equal snapshots shares their immutable source-text allocation.
-    let snapshots = updated
-        .iter()
-        .map(|snapshot| {
-            previous
-                .get(snapshot.source_id())
-                .filter(|previous| *previous == snapshot)
-                .unwrap_or(snapshot)
-                .clone()
-        })
-        .collect();
-
-    SourceStore::from_snapshots(snapshots)
-        .unwrap_or_else(|| panic!("loaded source snapshots must remain in source ID order"))
 }
 
 fn reuse_fixed_cells(
