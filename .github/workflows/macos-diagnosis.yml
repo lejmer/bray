@@ -51,5 +51,5 @@ jobs:
           export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=$PWD/target/toolchains/llvm/active/bin/clang
           export DYLD_FALLBACK_LIBRARY_PATH=$PWD/target/toolchains/llvm/active/lib BRAY_PREBUILT_COMPILER_TOOLS=1
           X=$(find target -name xtask-compiler -type f -perm +111 | head -1)
-          $X runtime-artifact smoke 2>&1 | tail -c 6000; echo "runtime smoke $?"
+          $X runtime-artifact smoke-test 2>&1 | tail -c 6000; echo "runtime smoke $?"
           $X readiness native-execution 2>&1 | tail -c 12000; echo "native execution $?"
