@@ -633,20 +633,16 @@ trusted internal func unix_status_storage(pos storage: &mut [u64; 18]) -> DataPo
 
 internal func unix_status_value(pos storage: &[u64], offset: usize, bytes: usize) -> u64
 {
-    assert(bytes <= 8, "native file status field exceeds its value width");
+    assert(offset % 8 + bytes <= 8, "native file status field crosses a word");
 
-    let mut value: u64 = 0;
+    let value: u64 = storage[offset / 8] >> (offset % 8) as u64 * 8;
 
-    for byte in 0..bytes
+    if bytes == 8
     {
-        let position: usize = offset + byte;
-        let shift: u64 = (position % 8) as u64 * 8;
-        let part: u64 = storage[position / 8] >> shift & 255;
-
-        value |= part << byte as u64 * 8;
+        return value;
     }
 
-    return value;
+    return value & (1 << bytes as u64 * 8) - 1;
 }
 
 trusted internal func unix_metadata(pos storage: &[u64]) -> Result<FileMetadata, std.io.IoError>

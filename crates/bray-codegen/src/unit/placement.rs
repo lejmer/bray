@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use super::partition::PartitionGraph;
 use super::{CodegenDefinitionVisibility, CodegenPartitionPolicy, CodegenWork};
-use crate::CodegenLinkage;
+use crate::{CodegenInstance, CodegenLinkage};
 
 /// What a unit does with a definition that it contains.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -102,7 +102,8 @@ fn copied_definitions(graph: &PartitionGraph<'_>, members: &[usize]) -> Vec<usiz
 
 /// Whether each copy of a definition works in any unit.
 fn may_be_copied(graph: &PartitionGraph<'_>, definition: usize) -> bool {
-    is_ordinary_function(graph, definition)
+    // Nothing can replace an exported function, so its callers can rely on its body.
+    (is_ordinary_function(graph, definition) || is_exported_function(graph, definition))
         && !graph.dependencies[definition]
             .iter()
             .any(|&(kind, target)| graph.needs_same_unit(kind, target))
@@ -117,14 +118,21 @@ fn may_be_local(graph: &PartitionGraph<'_>, definition: usize) -> bool {
 
 /// Whether a definition is one function that only this product uses.
 fn is_ordinary_function(graph: &PartitionGraph<'_>, definition: usize) -> bool {
-    let instance = &graph.instances[definition];
     let class = &graph.classes[definition];
 
-    // A frame has symbols of its own, and the product host refers to the unit that defines a static.
     matches!(class.linkage(), CodegenLinkage::Internal | CodegenLinkage::LinkOnce)
         && class.visibility() == CodegenDefinitionVisibility::Product
-        && instance.protected_frame_identity().is_none()
-        && !instance.key().template().belongs_to_static()
+        && is_one_function(&graph.instances[definition])
+}
+
+/// Whether a definition is one function that others can refer to, but not replace.
+fn is_exported_function(graph: &PartitionGraph<'_>, definition: usize) -> bool {
+    graph.classes[definition].linkage() == CodegenLinkage::Export && is_one_function(&graph.instances[definition])
+}
+
+/// A frame has symbols of its own, and the product host refers to the unit that defines a static.
+fn is_one_function(instance: &CodegenInstance) -> bool {
+    instance.protected_frame_identity().is_none() && !instance.key().template().belongs_to_static()
 }
 
 /// The units whose definitions refer to one definition.
@@ -224,7 +232,7 @@ mod tests {
     }
 
     #[test]
-    fn exported_functions_are_neither_local_nor_copied() {
+    fn exported_functions_are_copied_but_never_local() {
         let callee = instance(1, &[]);
 
         let [caller, sibling] = [2, 3].map(|ordinal| instance(ordinal, &[&callee]));
@@ -235,7 +243,20 @@ mod tests {
         let apart = placements(OPTIMIZED, CodegenLinkage::Export, &roots, &[&[&caller, &sibling], &[&callee]]);
 
         assert_eq!(together[0][callee.key()], CodegenPlacement::Shared);
-        assert_eq!(apart[0].get(callee.key()), None);
+        assert_eq!(apart[0][callee.key()], CodegenPlacement::Copy);
+        assert_eq!(apart[1][callee.key()], CodegenPlacement::Shared);
+    }
+
+    #[test]
+    fn functions_that_another_definition_can_replace_are_not_copied() {
+        let callee = instance(1, &[]);
+        let caller = instance(2, &[&callee]);
+
+        for linkage in [CodegenLinkage::Fallback, CodegenLinkage::Weak] {
+            let units = placements(OPTIMIZED, linkage, &[&caller], &[&[&caller], &[&callee]]);
+
+            assert_eq!(units[0].get(callee.key()), None);
+        }
     }
 
     #[test]

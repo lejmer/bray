@@ -166,7 +166,7 @@ impl CodegenPartitionPolicy {
     ///
     /// The units are small and a product can link them as they are, so nothing else inlines the calls between them.
     pub const OPTIMIZED_LIBRARY_PUBLICATION: Self = Self {
-        copied_definition_bound: CodegenWork::new(512),
+        copied_definition_bound: CodegenWork::new(2_048),
         least_copied_work: CodegenWork::new(16_384),
         ..Self::NATIVE_LIBRARY_PUBLICATION
     };
