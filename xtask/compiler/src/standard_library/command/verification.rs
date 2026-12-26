@@ -22,7 +22,7 @@ pub(super) fn verify(mut arguments: impl Iterator<Item = String>) -> Result<(), 
     .map_err(BuildError::UnicodeData)?;
 
     xtask::progress::run(
-        "Checking standard library source for every native target",
+        "Checking standard library and runtime source for every native target",
         verify_source_targets,
     )?;
 
@@ -50,7 +50,7 @@ fn verify_source_targets() -> Result<(), BuildError> {
         product,
         version,
         &source_paths,
-        "standard library source",
+        "standard library and runtime source",
         verify_source_target,
     )
 }
@@ -60,22 +60,6 @@ fn verify_source_target(
     selected: &SelectedTarget,
     compilation: &Compilation,
 ) -> Result<(), BuildError> {
-    let export = compilation.package_interface_export_bundle().ok_or_else(|| {
-        BuildError::conformance(
-            "cross-target-source",
-            format!("{} did not configure interface export", target.as_str()),
-        )
-    })?;
-
-    if let Err(error) = export {
-        return Err(BuildError::compilation_failed(
-            selected.profile().identity().clone(),
-            format!("{error:?}"),
-            [compilation.check_diagnostics()],
-            compilation.sources(),
-        ));
-    }
-
     let diagnostics = compilation.check_diagnostics();
 
     if !diagnostics.is_empty() {
@@ -87,5 +71,13 @@ fn verify_source_target(
         ));
     }
 
-    Ok(())
+    let name = format!("{}-std", target.as_str());
+
+    let library = crate::standard_library::dependency_input(compilation, &name)
+        .map_err(|error| BuildError::conformance("cross-target-source", format!("{}: {error}", target.as_str())))?;
+
+    crate::standard_library::interoperability::audit_target_module(target, selected, &library)?;
+
+    crate::runtime_artifact::check_source(target, selected, &library)
+        .map_err(|error| BuildError::conformance("cross-target-source", format!("{}: {error}", target.as_str())))
 }
