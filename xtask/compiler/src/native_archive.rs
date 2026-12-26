@@ -288,7 +288,7 @@ pub(crate) fn configure_c_toolchain(
                 bray_llvm_toolchain::tool_path(root, tools.archiver),
             )
             .env(target_environment("CFLAGS", target), &flags)
-            .env(target_environment("CXXFLAGS", target), flags);
+            .env(target_environment("CXXFLAGS", target), cpp_compiler_flags(flags, target));
 
         return;
     }
@@ -330,6 +330,23 @@ fn c_compiler_flags(root: &Path, target: NativeTarget, compilation: NativeCompil
     }
 
     flags
+}
+
+/// Compiled products link the C++ library of the macOS SDK. The headers of the pinned toolchain are newer and use
+/// functions that this library does not have, so the C++ sources take the headers of the same SDK.
+fn cpp_compiler_flags(flags: String, target: NativeTarget) -> String {
+    if target.object_format() != bray_target::ObjectFormat::MachO {
+        return flags;
+    }
+
+    let Some(sdk) = std::env::var_os("SDKROOT") else {
+        return flags;
+    };
+
+    let sdk = sdk.to_str().expect("the path of the macOS SDK must contain UTF-8");
+    let headers = format_c_flags([format!("-stdlib++-isystem{sdk}/usr/include/c++/v1")]);
+
+    format!("{flags} {headers}")
 }
 
 fn format_c_flags(flags: impl IntoIterator<Item = String>) -> String {
