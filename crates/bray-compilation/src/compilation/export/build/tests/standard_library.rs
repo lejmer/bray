@@ -1650,8 +1650,8 @@ trusted internal func observe_cursor() {{ BODY _ = trusted internal native_text_
             &windows_platform,
             [
                 "{ let arguments: LocalAllocation = internal native_arguments(); if arguments.count > 0 { _ = trusted internal native_argument(&arguments, index = 0); } }; let owner: EnvironmentBlock = internal native_environment();",
-                "let original = internal native_environment(); let owner: EnvironmentBlock = { identity = original.identity, pointer = original.pointer, current = internal std.memory.store_without_cleanup<DataPointer<u16>>(std.memory.null<u16>()) };",
-                "let owner: EnvironmentBlock = { identity = NativeTextOwner {}, pointer = std.memory.null<u16>(), current = internal std.memory.store_without_cleanup<DataPointer<u16>>(std.memory.null<u16>()) };",
+                "let original = internal native_environment(); let owner: EnvironmentBlock = { identity = original.identity, pointer = original.pointer, current = std.memory.null<u16>() };",
+                "let owner: EnvironmentBlock = { identity = NativeTextOwner {}, pointer = std.memory.null<u16>(), current = std.memory.null<u16>() };",
             ],
         ),
     ] {
